@@ -77,6 +77,12 @@ expression: described
                     "must authenticate",
                 ],
                 sign_in: "Run gemini in a terminal once and sign in with Google, or set GEMINI_API_KEY.",
+                untrusted_env: [
+                    (
+                        "GEMINI_CLI_TRUST_WORKSPACE",
+                        "false",
+                    ),
+                ],
             },
         ),
     ),
@@ -151,6 +157,7 @@ expression: described
                     "Authentication required",
                 ],
                 sign_in: "Run codex login in a terminal, or set OPENAI_API_KEY.",
+                untrusted_env: [],
             },
         ),
     ),

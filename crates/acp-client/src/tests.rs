@@ -972,3 +972,21 @@ async fn an_agent_not_on_path_is_not_installed() {
         .await;
     assert_eq!(setup.state, SetupState::NotFound);
 }
+
+#[test]
+fn geminis_project_settings_stay_off_until_the_project_is_trusted() {
+    let gemini = crate::gemini();
+    let untrusted = AgentSpec {
+        trusted: false,
+        ..spec()
+    };
+    assert_eq!(
+        untrusted_env(&gemini, &untrusted),
+        vec![(
+            OsString::from("GEMINI_CLI_TRUST_WORKSPACE"),
+            Some(OsString::from("false"))
+        )]
+    );
+    assert_eq!(untrusted_env(&gemini, &spec()), Vec::new());
+    assert_eq!(untrusted_env(&crate::codex(), &untrusted), Vec::new());
+}

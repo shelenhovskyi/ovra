@@ -232,6 +232,16 @@ impl AgentRuntime for AcpAgents {
     }
 }
 
+/// What keeps the project's own settings of the agent from loading in a
+/// project the person does not trust.
+fn untrusted_env(agent: &AcpAgent, spec: &AgentSpec) -> Vec<(OsString, Option<OsString>)> {
+    let set = agent.known.map_or(&[][..], |k| k.untrusted_env);
+    set.iter()
+        .filter(|_| !spec.trusted)
+        .map(|(name, value)| (OsString::from(name), Some(OsString::from(value))))
+        .collect()
+}
+
 /// Ovra's own `PATH`, for `find` when the login shell's is unknown.
 #[allow(non_snake_case)]
 fn PATH() -> Option<OsString> {
@@ -374,7 +384,7 @@ async fn session(
     let line = CommandLine {
         program,
         args: agent.args.clone(),
-        env: Vec::new(),
+        env: untrusted_env(&agent, &spec),
         cwd: spec.cwd.clone(),
     };
     // An agent whose policy Ovra cannot enforce never runs unsandboxed.

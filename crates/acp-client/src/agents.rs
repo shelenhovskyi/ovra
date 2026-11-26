@@ -36,6 +36,9 @@ pub struct Known {
     pub signed_out: &'static [&'static str],
     /// What the person does to sign in, in the vendor's own words.
     pub sign_in: &'static str,
+    /// Variables that keep the project's own settings of the agent from
+    /// loading while the person does not trust the project.
+    pub untrusted_env: &'static [(&'static str, &'static str)],
 }
 
 /// What `gemini` keeps in `~/.gemini`. Its settings stay read-only; its
@@ -131,6 +134,9 @@ pub(crate) const GEMINI: Known = Known {
         "must authenticate",
     ],
     sign_in: "Run gemini in a terminal once and sign in with Google, or set GEMINI_API_KEY.",
+    // `.gemini/settings.json` can start MCP servers and hooks; this treats
+    // the folder as untrusted whatever Gemini's own folder trust says.
+    untrusted_env: &[("GEMINI_CLI_TRUST_WORKSPACE", "false")],
 };
 
 pub(crate) const CODEX: Known = Known {
@@ -138,6 +144,9 @@ pub(crate) const CODEX: Known = Known {
     check: &["--help"],
     signed_out: &["Authentication required"],
     sign_in: "Run codex login in a terminal, or set OPENAI_API_KEY.",
+    // It loads `.codex/config.toml` only for folders trusted in Codex
+    // itself, which a session's work dir is not.
+    untrusted_env: &[],
 };
 
 /// Gemini CLI, which speaks ACP itself.

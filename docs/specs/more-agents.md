@@ -118,12 +118,11 @@ macOS sandbox (see "Open question").
    independent reviewer's verdict before it lands. Until it lands, ACP
    workers run without IDE tools and their turn's end asks for review.
 
-Still open after the first real runs (2026-11-26): Gemini reads the
-project's `.gemini/settings.json` (MCP servers, hooks) in an untrusted
-project too, and Ovra cannot switch that off with a flag as it does for
-Claude; Codex is said to load `.codex/config.toml` only for folders
-trusted in Codex itself (to verify). The next step is a tightening: an
-untrusted ACP session gets those folders hidden by its sandbox.
+After the first real runs (2026-11-26): Gemini reads the project's
+`.gemini/settings.json` (MCP servers, hooks) unless it counts the folder
+as untrusted, so an untrusted session gets `GEMINI_CLI_TRUST_WORKSPACE=false`,
+which wins over Gemini's own folder trust. Codex loads `.codex/config.toml`
+only for folders trusted in Codex itself, which a session's work dir is not.
 
 ## macOS
 
