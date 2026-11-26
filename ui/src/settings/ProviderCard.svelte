@@ -2,7 +2,7 @@
 // One agent other than Claude in Settings > Agents: whether it is installed
 // and signed in, what to do if not, and the program Ovra runs.
 import { providers } from "../agents/providers.svelte";
-import { programOf, providerState } from "../agents/setup/provider-texts";
+import { programOf, providerState, rulesLine } from "../agents/setup/provider-texts";
 import type { AgentKind } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
@@ -33,6 +33,8 @@ async function save(value: string | null): Promise<void> {
   }
 }
 
+const rules = $derived(rulesLine(id, names.name(id)));
+
 async function again(): Promise<void> {
   busy = true;
   await names.check();
@@ -44,6 +46,7 @@ async function again(): Promise<void> {
   <h4 id={`provider-${id}-name`}>{names.name(id)}</h4>
   <p>{said.line}</p>
   {#if said.fix}<p class="fix"><code>{said.fix}</code></p>{/if}
+  {#if rules}<p class="muted" data-testid={`provider-${id}-rules`}>{rules}</p>{/if}
   {#if setup?.executable}
     <p class="muted"><code>{setup.executable}</code> {setup.path ? "chosen by you" : "found automatically"}</p>
   {/if}

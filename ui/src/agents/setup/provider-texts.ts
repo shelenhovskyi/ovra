@@ -4,24 +4,32 @@
 
 import type { AgentKind, AgentSetup } from "../../lib/protocol";
 
-type Texts = { program: string; install: string; signIn: string };
+type Texts = { program: string; install: string; signIn: string; rules: string };
 
 const TEXTS: Partial<Record<AgentKind, Texts>> = {
   gemini: {
     program: "gemini",
     install: "Install Gemini CLI: npm install -g @google/gemini-cli",
     signIn: "Run gemini in a terminal once and sign in with Google, or set GEMINI_API_KEY.",
+    rules: "GEMINI.md",
   },
   codex: {
     program: "codex-acp",
     install: "Install Codex for editors: npm install -g @zed-industries/codex-acp",
     signIn: "Run codex login in a terminal (from npm install -g @openai/codex), or set OPENAI_API_KEY.",
+    rules: "AGENTS.md",
   },
 };
 
 /** The program Ovra runs for `id`. */
 export function programOf(id: AgentKind): string {
   return TEXTS[id]?.program ?? id;
+}
+
+/** Which rules file of a project the agent reads, in one line. Ovra never writes one. */
+export function rulesLine(id: AgentKind, name: string): string | undefined {
+  const file = TEXTS[id]?.rules;
+  return file ? `In a project, ${name} follows the rules in ${file}.` : undefined;
 }
 
 /** One line on `setup`, and what to do about it when something is wrong. */

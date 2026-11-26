@@ -102,12 +102,13 @@ macOS sandbox (see "Open question").
    the session as failed with the vendor's sign-in hint ("Run `gemini` in
    a terminal once and sign in", "Run `codex login`"), and the provider's
    card turns `SignedOut` until the next successful start.
-6. **Rules files.** The trust card's "rules files" list says which file
-   each ready provider reads: Claude `CLAUDE.md` (and `AGENTS.md` when only
-   that exists), Gemini `GEMINI.md`, Codex `AGENTS.md`. Ovra recommends
-   `AGENTS.md` in that card's one line of help and never writes rules
-   files. Project config readers for `.gemini/settings.json` and
-   `.codex/config.toml` join the trust fingerprint.
+6. **Rules files.** Each provider's card in Settings > Agents says which
+   file it follows in a project: Gemini `GEMINI.md`, Codex `AGENTS.md`
+   (Claude's setup already says `CLAUDE.md`). Ovra never writes rules
+   files. Instead of readers for `.gemini/settings.json` on the trust
+   card, an untrusted session keeps Gemini's project settings off (below);
+   a reader joins the trust fingerprint once a trusted project may load
+   them.
 7. **IDE tools for ACP agents (MCP bridge).** A worker's tools reach an
    ACP agent as a stdio MCP server in `session/new`: Ovra's own binary in
    bridge mode (`ovra-daemon --mcp-bridge`, the app likewise), which the

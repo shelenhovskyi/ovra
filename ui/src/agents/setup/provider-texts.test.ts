@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSetup } from "../../lib/protocol";
-import { programOf, providerState } from "./provider-texts";
+import { programOf, providerState, rulesLine } from "./provider-texts";
 
 const setup = (state: AgentSetup["state"], version: string | null = null): AgentSetup => ({
   path: null,
@@ -26,5 +26,11 @@ describe("provider texts", () => {
       "Codex could not be checked: exit 2",
     );
     expect(programOf("codex")).toBe("codex-acp");
+  });
+
+  it("names the rules file each agent reads", () => {
+    expect(rulesLine("gemini", "Gemini")).toBe("In a project, Gemini follows the rules in GEMINI.md.");
+    expect(rulesLine("codex", "Codex")).toBe("In a project, Codex follows the rules in AGENTS.md.");
+    expect(rulesLine("claude", "Claude")).toBeUndefined();
   });
 });
