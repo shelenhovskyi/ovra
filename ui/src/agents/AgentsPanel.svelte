@@ -22,7 +22,9 @@ import { approvalQueue } from "../approvals/queue.svelte";
 import Board from "../board/Board.svelte";
 import { type WorkerChanges, whoChanges } from "../board/describe";
 import { taskBoards } from "../board/boards.svelte";
+import { Away } from "../focus/away.svelte";
 import { focusMode } from "../focus/mode.svelte";
+import { focusSections } from "../focus/model";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { browserPicks, pickLabel } from "../browser/picks.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
@@ -617,6 +619,22 @@ $effect(() => {
   });
 });
 
+// "While you were away" (docs/specs/focus-mode.md), at the top of the list in Tasks:
+// after a break, what ended meanwhile and what waits now.
+const away = new Away();
+const ends = $derived(project && focusMode.on ? focusSections(sessions, project.id) : null);
+const moment = () => ({
+  done: ends?.done ?? [],
+  waiting: approvals.pending.length + (ends?.reviews.length ?? 0),
+});
+const here = () => focusMode.on && away.here(Date.now(), moment());
+const left = () => focusMode.on && away.left(Date.now(), moment());
+
+/** In Tasks, which spans the window, a window from TWO_PANE_PX wide shows the list beside the open task. */
+let windowWidth = $state(0);
+const TWO_PANE_PX = 720;
+const twoPane = $derived(focusMode.on && windowWidth >= TWO_PANE_PX);
+
 /** How tall the window is: a short one (zoomed, small) leaves the cards at the column's top, where they come first. */
 let windowHeight = $state(0);
 // The approval cards of the open task show in its conversation (approvals/place.svelte.ts).
@@ -763,11 +781,6 @@ async function showBox(field: () => HTMLTextAreaElement | undefined): Promise<vo
 
 /** From a folded Agents column, New task unfolds it first, through the shell's own command. */
 async function newTask(): Promise<void> {
-  // In Focus the panel is hidden: its own task box takes the new task.
-  if (focusMode.on) {
-    document.getElementById("focus-task")?.focus();
-    return;
-  }
   selected = null;
   await showBox(() => promptField);
 }
@@ -1230,70 +1243,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   </div>
 {/snippet}
 
-<svelte:window bind:innerHeight={windowHeight} />
-
-<!-- Not a landmark of its own: the column around it is "Agents and
-     approvals", and Settings > Agents is a region named Agents too. -->
-<section class="agents" data-testid="agents-panel">
-  <header class="head">
-    <h2 id="agents-heading">Agents</h2>
-    <!-- Nothing ran yet: "0 of 3" would only be one more thing to read. -->
-    {#if capacity && (list.length > 0 || capacity.working + capacity.queued + capacity.research_working > 0)}
-      <span
-        class="capacity"
-        data-testid="agents-capacity"
-        title="Agents working in this project, of how many may"
-      >
-        {`${capacity.working} of ${capacity.limit}`}{capacity.queued > 0 ? ` · ${capacity.queued} queued` : ""}{planning
-          ? ` · ${planning} planning`
-          : ""}{capacity.research_working > 0 ? ` · ${capacity.research_working} researching` : ""}{pressure
-            ? ` · ${pressureNote(pressure)}`
-            : ""}
-      </span>
-      <span class="slots" aria-hidden="true">
-        {#each { length: capacity.limit } as _, n (n)}<i class:on={n < capacity.working}></i>{/each}
-      </span>
-    {/if}
-    <!-- Resource numbers are opt-in (Settings > Agents): they distract. -->
-    {#if projectDisk && agentPrefs.showResources}
-      <span class="capacity" data-testid="agents-disk" title="Disk used by this project's worktrees"
-        >{diskLabel(projectDisk)}</span
-      >
-    {/if}
-    <span class="end">
-      {#if project}<Attention />{/if}
-      <KeepAwakeButton />
-      {#if project}
-        <button
-          type="button"
-          class="quiet icon-only"
-          title="History: past tasks of every project"
-          aria-label="History"
-          data-testid="agents-history"
-          onclick={() => runCommand("agents.history")}
-          >{@render icon("M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2")}</button
-        >
-      {/if}
-      {#if current}
-        <button
-          type="button"
-          class="quiet icon-only"
-          title="New task"
-          aria-label="New task"
-          onclick={newTask}>{@render icon("M12 5v14M5 12h14")}</button
-        >
-      {/if}
-    </span>
-  </header>
-  {#if unsandboxed && !current}
-    <p class="no-sandbox security" role="note" data-testid="agents-no-sandbox">
-      <Icon name="shield-alert" small />{unsandboxed}
-    </p>
-  {/if}
-
-  {#if !project}
-    <p class="intro">Open a project to start an agent.</p>
-  {:else if current}
+{#snippet detailPart()}
+{#if current}
     <div class="detail" data-testid="agent-session">
       <div class="bar">
         <button type="button" class="quiet back" onclick={() => open(null)}>{@render icon("M15 18l-6-6 6-6")}Tasks</button>
@@ -1660,8 +1611,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       </div>
       {/if}
     </div>
-  {:else}
-    <div class="scroll">
+{/if}
+{/snippet}
+
+{#snippet sessionList()}
       {#if list.length === 0}
         <!-- One quiet line in the free room: the task box under it is the way in. -->
         <p class="empty" data-testid="agents-empty">Your tasks show up here.</p>
@@ -1767,6 +1720,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {/each}
         </ul>
       {/if}
+{/snippet}
+
+{#snippet startExtras()}
       {#if project}<Leftovers project={project.id} />{/if}
       {#if reviewHint}
         <p class="line hint" data-testid="agents-review-hint">Changes wait in Reviews.</p>
@@ -1790,7 +1746,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       {/if}
       <AgentSetup open={setupOpen} />
       <ProjectTrust />
-    </div>
+{/snippet}
+
+{#snippet startForm()}
+{#if project}
     <!-- While requests wait, the box is one line, so the list and the requests keep the room; focus opens it.
          Mod+Enter from any of its controls starts the task, as from the field. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -2016,6 +1975,109 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         onclick={() => (setupOpen ? (setupOpen = false) : openSetup())}>{names.name(agent)} · {billing}</button
       >
     </p>
+{/if}
+{/snippet}
+
+<svelte:window
+  bind:innerHeight={windowHeight}
+  bind:innerWidth={windowWidth}
+  onkeydown={here}
+  onpointerdown={here}
+  onfocus={here}
+  onblur={left}
+/>
+<svelte:document onvisibilitychange={() => (document.visibilityState === "hidden" ? left() : here())} />
+
+<!-- Not a landmark of its own: the column around it is "Agents and
+     approvals", and Settings > Agents is a region named Agents too. -->
+<section class="agents" data-testid="agents-panel">
+  <header class="head">
+    <h2 id="agents-heading">Agents</h2>
+    <!-- Nothing ran yet: "0 of 3" would only be one more thing to read. -->
+    {#if capacity && (list.length > 0 || capacity.working + capacity.queued + capacity.research_working > 0)}
+      <span
+        class="capacity"
+        data-testid="agents-capacity"
+        title="Agents working in this project, of how many may"
+      >
+        {`${capacity.working} of ${capacity.limit}`}{capacity.queued > 0 ? ` · ${capacity.queued} queued` : ""}{planning
+          ? ` · ${planning} planning`
+          : ""}{capacity.research_working > 0 ? ` · ${capacity.research_working} researching` : ""}{pressure
+            ? ` · ${pressureNote(pressure)}`
+            : ""}
+      </span>
+      <span class="slots" aria-hidden="true">
+        {#each { length: capacity.limit } as _, n (n)}<i class:on={n < capacity.working}></i>{/each}
+      </span>
+    {/if}
+    <!-- Resource numbers are opt-in (Settings > Agents): they distract. -->
+    {#if projectDisk && agentPrefs.showResources}
+      <span class="capacity" data-testid="agents-disk" title="Disk used by this project's worktrees"
+        >{diskLabel(projectDisk)}</span
+      >
+    {/if}
+    <span class="end">
+      {#if project}<Attention />{/if}
+      <KeepAwakeButton />
+      {#if project}
+        <button
+          type="button"
+          class="quiet icon-only"
+          title="History: past tasks of every project"
+          aria-label="History"
+          data-testid="agents-history"
+          onclick={() => runCommand("agents.history")}
+          >{@render icon("M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2")}</button
+        >
+      {/if}
+      {#if current}
+        <button
+          type="button"
+          class="quiet icon-only"
+          title="New task"
+          aria-label="New task"
+          onclick={newTask}>{@render icon("M12 5v14M5 12h14")}</button
+        >
+      {/if}
+    </span>
+  </header>
+  {#if unsandboxed && !current}
+    <p class="no-sandbox security" role="note" data-testid="agents-no-sandbox">
+      <Icon name="shield-alert" small />{unsandboxed}
+    </p>
+  {/if}
+
+  {#if !project}
+    <p class="intro">Open a project to start an agent.</p>
+  {:else if twoPane}
+    <!-- Tasks (docs/specs/tasks-window.md): the list beside the open task, or beside the box for a new one. -->
+    <div class="panes">
+      <div class="scroll list-pane">
+        <div role="status">
+          {#if away.line}<p class="away" data-testid="focus-away">
+              <span>{away.line}</span>
+              <button type="button" class="btn sm" onclick={() => away.dismiss()}>Got it</button>
+            </p>{/if}
+        </div>
+        {@render sessionList()}
+      </div>
+      <div class="task-pane">
+        {#if current}
+          {@render detailPart()}
+        {:else}
+          <div class="scroll">{@render startExtras()}</div>
+          {@render startForm()}
+        {/if}
+      </div>
+    </div>
+  {:else if current}
+    {@render detailPart()}
+  {:else}
+    <div class="scroll">
+      {@render sessionList()}
+      {@render startExtras()}
+    </div>
+    {@render startForm()}
   {/if}
 </section>
 
@@ -2387,6 +2449,39 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+  /* Tasks: the list on the left, the open task (or the box for a new one) in a readable column. */
+  .panes {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  }
+  .list-pane {
+    padding-top: 4px;
+    border-right: 1px solid var(--separator);
+  }
+  .away {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 8px 8px 12px;
+    border-radius: var(--r-lg);
+    background: var(--s2);
+  }
+  .away span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .task-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    width: min(100%, 760px);
+    justify-self: center;
   }
   .info {
     flex: 0 1 auto;

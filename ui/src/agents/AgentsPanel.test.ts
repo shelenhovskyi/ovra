@@ -1368,18 +1368,26 @@ describe("AgentsPanel", () => {
     column.remove();
   });
 
-  it("puts New task in Focus's own task box while Focus is on", async () => {
-    await setup();
-    const box = document.createElement("textarea");
-    box.id = "focus-task";
-    document.body.append(box);
-    focusMode.set(true);
-    await listCommands()
-      .find((c) => c.id === "agents.new_session")
-      ?.run();
-    expect(document.activeElement).toBe(box);
-    focusMode.set(false);
-    box.remove();
+  it("shows the list beside the open task in Tasks, when the window is wide", async () => {
+    try {
+      focusMode.set(true);
+      const core = new FakeAgentCore();
+      core.addSession("p1", "Fix the typo", { state: "working" });
+      await setup(core);
+      const panes = () => target.querySelector(".panes");
+      expect(panes()?.querySelector(".list-pane [data-session]")).not.toBeNull();
+      // No task open: the box for a new one stands beside the list.
+      expect(panes()?.querySelector(".task-pane #agent-prompt")).not.toBeNull();
+      panes()?.querySelector<HTMLButtonElement>(".list-pane [data-session]")?.click();
+      await settle();
+      expect(panes()?.querySelector(".task-pane [data-testid=agent-session]")).not.toBeNull();
+      expect(panes()?.querySelector(".list-pane [data-session]")).not.toBeNull();
+      focusMode.set(false);
+      await settle();
+      expect(panes()).toBeNull();
+    } finally {
+      focusMode.set(false);
+    }
   });
 });
 
