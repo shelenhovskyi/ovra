@@ -41,7 +41,11 @@ async fn a_side_question_is_answered_while_the_turn_goes_on() {
         AgentStatus::WaitingForApproval
     );
     // It branches the session's own conversation, with nothing to act with.
-    let asides = agent.asides.lock().unwrap_or_else(|e| e.into_inner());
+    let asides = agent
+        .asides
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let spec = &asides[0];
     assert_eq!(spec.resume.as_deref(), Some("scripted-s1"));
     assert_eq!(spec.prompt, "what are you doing?");
@@ -49,7 +53,6 @@ async fn a_side_question_is_answered_while_the_turn_goes_on() {
     assert!(spec.servers.is_empty() && spec.images.is_empty() && spec.add_dirs.is_empty());
     assert!(spec.sandbox.work_dir_read_only);
     assert!(spec.sandbox.write.is_empty() && spec.sandbox.forward.is_empty());
-    drop(asides);
     // Another one may follow once the first is answered.
     ok(&core, aside("and then?")).await;
 }
