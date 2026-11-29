@@ -650,6 +650,13 @@ async function answer(id: SessionId): Promise<void> {
     ?.run();
 }
 
+/** Back to the task list, on the row of the task that was open (round 11, A11Y-6). */
+async function backToList(id: SessionId): Promise<void> {
+  open(null);
+  await tick();
+  document.querySelector<HTMLElement>(`.session-list .row-button[data-session="${CSS.escape(id)}"]`)?.focus();
+}
+
 /** Back to the task list, where the trust card opens its lists. */
 async function reviewTrust(): Promise<void> {
   open(null);
@@ -1334,7 +1341,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
 {#if current}
     <div class="detail" data-testid="agent-session">
       <div class="bar">
-        <button type="button" class="quiet back" onclick={() => open(null)}>{@render icon("M15 18l-6-6 6-6")}Tasks</button>
+        <button type="button" class="quiet back" aria-label="All tasks" onclick={() => void backToList(current.id)}
+          >{@render icon("M15 18l-6-6 6-6")}Tasks</button
+        >
         <span class="buttons">
           {#if busyAgent}
             <button

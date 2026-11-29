@@ -301,9 +301,10 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   await expect(status).toBeHidden();
   await expect(session.getByRole("textbox", { name: "Reply" })).toBeHidden();
   // The list says so too; Close takes it off.
-  await session.getByRole("button", { name: "Tasks" }).click();
+  await session.getByRole("button", { name: "All tasks" }).click();
   const agents = page.getByTestId("agents-panel");
-  await expect(agents.getByRole("button", { name: /Tidy up.*Stopped/ })).toBeVisible();
+  // Back on the list, focus is on the task that was open.
+  await expect(agents.getByRole("button", { name: /Tidy up.*Stopped/ })).toBeFocused();
   await agents.getByRole("button", { name: "Archive Tidy up" }).click();
   await expect(agents.getByTestId("agents-empty")).toBeVisible();
 
