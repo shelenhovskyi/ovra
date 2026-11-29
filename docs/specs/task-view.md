@@ -41,6 +41,10 @@ the task, where its work is, not in separate panels.
   (`ui/src/inbox/AfterUndo.svelte`, `review.reject` / `review.undo_reject`
   of the direct item; the core puts back only files it knows are the
   agent's, `orchestration/direct.rs`).
+  In the editor, a file such a task changed shows a line above each part
+  ("Claude: 1 line added, 2 lines removed") with Keep (the person's mark,
+  shared with Reviews) and Undo (`review.discard_hunk`), while the buffer
+  holds exactly the file on disk (`ui/src/editor/agent-parts.ts`).
 - **What next?** After Keep, the task says "Kept. The changes are in your
   folder." with Undo keep beside it while the keep can still be taken back,
   then one row: What next? New task, Write tests, Open pull request… (a

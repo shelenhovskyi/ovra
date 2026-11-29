@@ -848,6 +848,28 @@ test("go back to a message: its file is gone, the message is back in the box, un
   expect(readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
 });
 
+test("a task in this folder's part is undone in the editor, from the line above it", async ({ page }) => {
+  // The "Checkpoint" agent writes one.txt over what is there.
+  const dir = await openGitProject(page, "ovra-agents-parts-", { "one.txt": "first\nsecond\n" });
+  await page.getByRole("textbox", { name: "Describe a task" }).fill("Checkpoint: write one");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  const card = page.getByTestId("approvals").getByRole("group", { name: "Write one.txt" });
+  await expect(card).toBeVisible();
+  await arm(page);
+  await card.getByRole("button", { name: "Allow" }).click();
+  await expect(page.getByTestId("task-decision")).toBeVisible();
+
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("treeitem", { name: /one\.txt/ }).click();
+  await page.keyboard.press("ControlOrMeta+Alt+E");
+  const part = page.getByTestId("main").getByTestId("agent-part");
+  await expect(part).toHaveAttribute("aria-label", "Claude: 1 line added, 2 lines removed");
+  await part.getByRole("button", { name: /^Undo this part/ }).click();
+  await expect(part).toHaveCount(0);
+  await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("first\nsecond\n");
+  await expect(page.getByTestId("main").locator(".cm-line").first()).toHaveText("first");
+});
+
 // Worktree setup (docs/specs/worktree-setup.md): the fake dev servers run a
 // setup step named `fail` as a failure, so each worker stays preparing with
 // the failed step until the person starts it anyway.

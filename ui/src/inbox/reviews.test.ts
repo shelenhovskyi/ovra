@@ -138,4 +138,14 @@ describe("ReviewInbox", () => {
     await inbox.show("p1");
     expect(inbox.waiting.map((i) => i.id)).toEqual(["r1"]);
   });
+
+  it("keeps the person's part marks per item and file, for Reviews and the editor alike", () => {
+    const inbox = new ReviewInbox(new FakeReviewCore());
+    inbox.toggleKept("r1", "a.md", "+x");
+    inbox.toggleKept("r1", "b.md", "+y");
+    expect([...inbox.keptIn("r1", "a.md")]).toEqual(["+x"]);
+    expect([...inbox.keptIn("r2", "a.md")]).toEqual([]);
+    inbox.toggleKept("r1", "a.md", "+x");
+    expect([...inbox.keptIn("r1", "a.md")]).toEqual([]);
+  });
 });

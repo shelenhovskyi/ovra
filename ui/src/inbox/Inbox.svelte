@@ -114,8 +114,6 @@ const drafts = new Map<ReviewId, string>();
 let lineComments = $state<LineComment[]>([]);
 /** Unsent line comments of the items not selected now, by item. */
 const lineDrafts = new Map<ReviewId, LineComment[]>();
-/** Hunks marked kept, by item, file and hunk text: a mark of the person's, never sent. */
-let keptParts = $state(new Set<string>());
 let announcement = $state("");
 /** Approve was stopped because the diff shown was older than the item. */
 let staleDiff = $state(false);
@@ -271,15 +269,7 @@ $effect(() => {
   };
 });
 const diffKey = $derived(item && file ? `${item.id}\n${file.path}\n${inbox.changes}` : null);
-/** Prefix of the selected file's keys in `keptParts`. */
-const partPrefix = $derived(item && file ? `${item.id}\n${file.path}\n` : null);
-const keptHere = $derived(
-  new Set(
-    [...keptParts]
-      .filter((k) => partPrefix !== null && k.startsWith(partPrefix))
-      .map((k) => k.slice(partPrefix?.length ?? 0)),
-  ),
-);
+const keptHere = $derived(item && file ? inbox.keptIn(item.id, file.path) : new Set<string>());
 /** Whether the selected file's parts can be discarded, or why not. */
 const discardable = $derived.by((): true | string => {
   if (!item || !file) return "";
@@ -290,10 +280,7 @@ const discardable = $derived.by((): true | string => {
 });
 
 function toggleKept(key: string): void {
-  if (partPrefix === null) return;
-  const next = new Set(keptParts);
-  if (!next.delete(partPrefix + key)) next.add(partPrefix + key);
-  keptParts = next;
+  if (item && file) inbox.toggleKept(item.id, file.path, key);
 }
 
 async function discardPart(review: ReviewItem, path: string, hunk: Hunk): Promise<void> {

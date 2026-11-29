@@ -38,6 +38,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import type { FileContent, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import { agentPartsExtension } from "./agent-parts";
 import type { AutoSaver } from "./autosave";
 import { autoClose, bracketMarks } from "./brackets";
 import type { Drafts } from "./drafts.svelte";
@@ -580,6 +581,7 @@ export class Buffer {
       // Language features live in the buffer's own view.
       mirror ? [] : this.server.of(this.serverExtension),
       gitExtension({ file: this.git, dirty: () => this.dirty, saved: () => this.saved }),
+      agentPartsExtension(),
     ];
   }
 }

@@ -45,6 +45,10 @@ first.
 - **Part of a file**: in Reviews, a file with several changed parts lets
   you Keep, Discard or Comment on each part on its own, and Undo discard
   brings a part back.
+- **In the editor**: while a task In this folder waits for review, a file
+  it changed shows a line above each changed part, such as "Claude: 1 line
+  added", with **Keep** and **Undo**. Undo puts back that part only; Keep
+  marks it, as in Reviews. An unsaved edit hides the lines until you save.
 
 ## After a keep
 

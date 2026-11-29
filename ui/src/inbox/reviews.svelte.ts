@@ -267,6 +267,27 @@ export class ReviewInbox {
     });
   }
 
+  /**
+   * Parts the person marked kept, as `id\npath\nkey` (key: `ParsedHunk.key`):
+   * a mark of theirs that folds the part in Reviews and in the editor, never
+   * sent. Item Keep lands the rest with them.
+   */
+  keptParts = $state(new Set<string>());
+
+  /** The keys of `path`'s parts marked kept in item `id`. */
+  keptIn(id: ReviewId, path: string): Set<string> {
+    const prefix = `${id}\n${path}\n`;
+    return new Set([...this.keptParts].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)));
+  }
+
+  /** Marks the part `key` of `path` kept, or takes the mark off. */
+  toggleKept(id: ReviewId, path: string, key: string): void {
+    const next = new Set(this.keptParts);
+    const full = `${id}\n${path}\n${key}`;
+    if (!next.delete(full)) next.add(full);
+    this.keptParts = next;
+  }
+
   /** Throws one hunk of `path` away in the agent's workspace, as the diff showed it. */
   discardHunk(id: ReviewId, path: string, hunk: Hunk): Promise<boolean> {
     return this.act(id, async () => {

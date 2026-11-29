@@ -39,8 +39,13 @@ import { noteCursor } from "./navigation.svelte";
 import { hideView, showView } from "./search";
 import { indentLabel } from "./indent";
 import { clearFacts, cursorOf, type FileFacts, publishFacts } from "./status.svelte";
+import { parseHunks } from "../inbox/hunks";
+import { reviewInbox } from "../inbox/reviews.svelte";
+import { agentParts, setAgentParts } from "./agent-parts";
+import { agentFile } from "./agent-file";
 
-const { workspace } = useOvra();
+const { workspace, transport } = useOvra();
+const inbox = reviewInbox(transport);
 const viewKeys = formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple());
 const saveKeys = formatShortcut("Mod+S", isApple());
 
@@ -126,6 +131,52 @@ $effect(() => {
     clearFacts(facts);
     hideView(target);
     lsp?.hiding(next, target);
+  };
+});
+
+// What an agent In this folder changed in the shown file, part by part,
+// with Keep and Undo on each (agent-parts.ts), while its review waits.
+$effect(() => {
+  const target = shownView;
+  const next = shown;
+  const project = tabs.current?.project ?? null;
+  if (project && inbox.project === null) untrack(() => void inbox.show(project));
+  const found = next && project ? agentFile(inbox.items, project, next.path) : null;
+  // Read again after each edit or save: an edit hides the parts until the file is saved.
+  void revision;
+  const dirty = next?.dirty ?? true;
+  const kept = found ? inbox.keptIn(found.id, found.path) : null;
+  if (!target || !next || !found || !kept || dirty) {
+    untrack(() => target?.dispatch({ effects: setAgentParts.of({ parts: [], actions: null }) }));
+    return;
+  }
+  let live = true;
+  untrack(() => {
+    void inbox
+      .diff(found.id, found.path)
+      .then(({ patch }) => {
+        if (!live || shownView !== target || next.dirty) return;
+        const hunks = parseHunks(patch);
+        const actions = {
+          keep: (key: string) => {
+            inbox.toggleKept(found.id, found.path, key);
+            target.dispatch({ effects: EditorView.announce.of("Part kept.") });
+          },
+          undo: (key: string) => {
+            const hunk = hunks.find((h) => h.key === key)?.hunk;
+            if (!hunk) return;
+            void inbox.discardHunk(found.id, found.path, hunk).then((done) => {
+              const said = done ? "Part undone." : `Could not undo the part: ${inbox.error ?? "it changed"}`;
+              if (shownView === target) target.dispatch({ effects: EditorView.announce.of(said) });
+            });
+          },
+        };
+        target.dispatch({ effects: setAgentParts.of({ parts: agentParts(hunks, kept, target.state.doc), actions }) });
+      })
+      .catch(() => {});
+  });
+  return () => {
+    live = false;
   };
 });
 
