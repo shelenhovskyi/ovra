@@ -1,5 +1,8 @@
 # Focus mode
 
+> Being replaced by Tasks and Code (`docs/specs/tasks-window.md`): the switch
+> is now **Tasks | Code** in the title bar, `Mod+E`, remembered as `ovra.view`.
+
 Status: approved by the owner on 2026-11-26 (D1-D5 of
 `docs/research/focus-mode.md` with the recommended options). Research and
 mockup: `docs/research/focus-mode.md`, `docs/research/focus-mode/mockup.html`.
