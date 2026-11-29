@@ -46,6 +46,42 @@ const pages: { id: PaneId; title: string; value: () => string }[] = [
   { id: "trust", title: "Trust", value: trustValue },
 ];
 
+// Arrowing through the radios is how a screen reader reads them: the
+// arrows only move the mark, and Space, Enter or a click saves the level
+// under it (round 11, A11Y-2).
+let arrowed = false;
+/** The level the arrows moved to, not saved yet. */
+let pending = $state<Level | null>(null);
+
+function onLevelKey(event: KeyboardEvent): void {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  if (event.code.startsWith("Arrow")) arrowed = true;
+  else if (event.code === "Space" || event.code === "Enter") {
+    event.preventDefault();
+    pending = null;
+    if (input.value !== policy.level) void choose(input.value as Level, input);
+  }
+}
+
+function onLevelChange(level: Level, input: HTMLInputElement): void {
+  if (arrowed) {
+    arrowed = false;
+    pending = level === policy.level ? null : level;
+    return;
+  }
+  pending = null;
+  void choose(level, input);
+}
+
+/** Leaving the group unsaved puts the mark back on the saved level. */
+function onLevelsOut(event: FocusEvent & { currentTarget: HTMLFieldSetElement }): void {
+  const to = event.relatedTarget;
+  if (to instanceof Node && event.currentTarget.contains(to)) return;
+  pending = null;
+  for (const radio of event.currentTarget.querySelectorAll("input")) radio.checked = radio.value === policy.level;
+}
+
 async function choose(level: Level, input: HTMLInputElement): Promise<void> {
   if (!busy) {
     busy = true;
@@ -66,7 +102,13 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
 </script>
 
 <div class="safety" data-testid="safety">
-  <fieldset class="levels" disabled={policy.rules === null}>
+  <fieldset
+    class="levels"
+    disabled={policy.rules === null}
+    onkeydown={onLevelKey}
+    onfocusout={onLevelsOut}
+    aria-describedby="safety-pending"
+  >
     <legend>How freely can Claude work here?</legend>
     {#each LEVELS as level (level.id)}
       <label class="level">
@@ -75,12 +117,15 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
           name="safety-level"
           value={level.id}
           checked={policy.level === level.id}
-          onchange={(event) => void choose(level.id, event.currentTarget)}
+          onchange={(event) => onLevelChange(level.id, event.currentTarget)}
           data-testid={`safety-${level.id}`}
         />
         <span class="text"><strong>{level.title}</strong><span>{level.line}</span></span>
       </label>
     {/each}
+    <p class="pending" id="safety-pending" role="status" data-testid="safety-pending">
+      {pending ? `Press Space to use ${LEVELS.find((l) => l.id === pending)?.title}.` : ""}
+    </p>
   </fieldset>
   {#if policy.level !== "ask"}
     <details class="note" data-testid="safety-still-asks">
@@ -94,7 +139,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
     </details>
   {/if}
   {#if policy.level === "own"}
-    <p class="warning" data-testid="safety-risk">
+    <p class="warning" role="status" data-testid="safety-risk">
       A harmful instruction in a file could then run unseen and send data to any allowed site. Changes still wait for
       your review.
     </p>
@@ -125,6 +170,14 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
     border: 0;
     border-radius: var(--r-md);
     box-shadow: 0 0 0 1px var(--separator);
+  }
+  .pending {
+    margin: 0;
+    padding: 0 var(--sp-4);
+    color: var(--text-2);
+  }
+  .pending:empty {
+    display: none;
   }
   legend {
     float: left;

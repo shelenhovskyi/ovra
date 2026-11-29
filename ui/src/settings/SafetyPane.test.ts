@@ -110,3 +110,22 @@ it("says None, not Not trusted, when the project brings no Claude settings", asy
   cleanup = [];
   expect((await show(false, 0)).$("safety-open-trust")?.textContent).toBe("TrustNone");
 });
+
+it("saves a level on Space or Enter, not as the arrows pass over it", async () => {
+  const { core, $ } = await show();
+  const ask = $<HTMLInputElement>("safety-ask");
+  const commands = $<HTMLInputElement>("safety-commands");
+  ask?.focus();
+  // What a browser does on ArrowDown: the key, then the next radio is checked.
+  ask?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
+  if (commands) commands.checked = true;
+  commands?.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  expect([core.quiet.has("p1"), core.askCommands.has("p1")]).toEqual([false, false]);
+  expect($("safety-pending")?.textContent).toContain("Press Space to use Ask before commands");
+
+  commands?.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", bubbles: true }));
+  await settle();
+  expect([core.quiet.has("p1"), core.askCommands.has("p1")]).toEqual([true, true]);
+  expect($("safety-pending")?.textContent?.trim()).toBe("");
+});
