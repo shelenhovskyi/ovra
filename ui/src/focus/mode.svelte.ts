@@ -4,7 +4,7 @@
 // the shell and the Tasks view care.
 
 const KEY = "ovra.view";
-/** Focus mode's key, from before Tasks replaced it: Focus on means Tasks. */
+/** Focus mode's key, from before Tasks replaced it; dropped on the first switch. */
 const OLD_KEY = "ovra.focus";
 
 export class FocusMode {
@@ -27,11 +27,11 @@ export class FocusMode {
 
 function read(): boolean {
   try {
+    // Tasks is the home: a first visit starts there, as does anyone who had Focus on.
     const view = localStorage.getItem(KEY);
-    if (view) return view === "tasks";
-    return localStorage.getItem(OLD_KEY) === "1";
+    return view ? view === "tasks" : true;
   } catch {
-    return false;
+    return true;
   }
 }
 

@@ -4,8 +4,8 @@ import { FocusMode, focusMode, leaveFocus } from "./mode.svelte";
 afterEach(() => localStorage.clear());
 
 describe("the Tasks or Code view", () => {
-  it("is remembered in this browser", () => {
-    expect(new FocusMode().on).toBe(false);
+  it("starts in Tasks and is remembered in this browser", () => {
+    expect(new FocusMode().on).toBe(true);
     const mode = new FocusMode();
     mode.set(true);
     expect(localStorage.getItem("ovra.view")).toBe("tasks");

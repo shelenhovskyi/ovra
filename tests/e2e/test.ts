@@ -12,6 +12,10 @@ import type { AxeResults, RunOptions } from "axe-core";
 export const test = base.extend({
   context: async ({ context }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
+    // A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are about Code.
+    await context.addInitScript(() => {
+      if (!localStorage.getItem("ovra.view")) localStorage.setItem("ovra.view", "code");
+    });
     await use(context);
   },
   page: async ({ page }, use) => {
