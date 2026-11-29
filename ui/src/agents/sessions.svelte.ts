@@ -3,6 +3,7 @@
 // notifications (`agentSessions(transport)`).
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { leaveFocus } from "../focus/mode.svelte";
 import { openInboxFor } from "../inbox/open";
 import { listCommands } from "../keys/commands";
 import type {
@@ -858,6 +859,8 @@ function waits(item: ReviewItem): boolean {
  */
 export function openReviews(sessions: SessionId[]): void {
   hints.mark("reviewed");
+  // Reviews shows in Code (docs/specs/tasks-window.md), even when it was already open behind Tasks.
+  leaveFocus();
   if (openInboxFor(sessions)) return;
   void listCommands()
     .find((c) => c.id === "inbox.toggle")

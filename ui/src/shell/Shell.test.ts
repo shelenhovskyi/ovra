@@ -1,9 +1,11 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { focusMode } from "../focus/mode.svelte";
 import { listCommands } from "../keys/commands";
 import { listContextKeys } from "../keys/context-keys";
 import type { Request } from "../lib/protocol";
 import { FrameRouter, type Transport } from "../lib/transport";
+import { mainView } from "./main-view.svelte";
 import Shell from "./Shell.svelte";
 
 /** A transport that answers info.get and nothing else. */
@@ -103,6 +105,36 @@ describe("Shell", () => {
     flushSync();
     expect(target.querySelector("[data-testid=project-name]")?.textContent).toMatch(/^\s*demo-app\s*$/);
     expect(localStorage.getItem("ovra.project")).toBe("p1");
+    unmount(app);
+    localStorage.clear();
+  });
+
+  it("opens a project in Tasks and switches to Code for a view of the main area", async () => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    localStorage.setItem("ovra.project", "p1");
+    const demo = { id: "p1", name: "demo-app", root: "/work/demo-app", last_opened_ms: null, trusted: false };
+    const transport = fakeTransport();
+    const base = transport.call;
+    transport.call = ((request: Request) =>
+      request.method === "projects.open"
+        ? Promise.resolve({ type: "projects.project", data: demo })
+        : base(request)) as Transport["call"];
+    const target = document.createElement("div");
+    focusMode.set(true);
+    const app = mount(Shell, { target, props: { transport } });
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+    flushSync();
+    expect(target.querySelector("[data-testid=focus-bar] h1")?.textContent).toBe("demo-app");
+    mainView.toggle("audit");
+    flushSync();
+    expect(focusMode.on).toBe(false);
+    expect(target.querySelector("[data-testid=focus-bar]")).toBeNull();
+    mainView.close(false);
     unmount(app);
     localStorage.clear();
   });

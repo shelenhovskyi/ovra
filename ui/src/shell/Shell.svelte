@@ -19,7 +19,7 @@ import ProblemCounts from "../editor/ProblemCounts.svelte";
 import ProblemsDock from "../editor/ProblemsDock.svelte";
 import FocusBar from "../focus/FocusBar.svelte";
 import { VIEW_KEYS } from "../focus/keys";
-import { focusMode } from "../focus/mode.svelte";
+import { focusMode, leaveFocus } from "../focus/mode.svelte";
 import Git from "../git/Git.svelte";
 import GitDiff from "../git/GitDiff.svelte";
 import History from "../history/History.svelte";
@@ -221,8 +221,6 @@ $effect(() => {
       category: "Agents",
       keywords: ["past tasks", "sessions", "search", "resume", "continue"],
       run: () => {
-        // Focus hides the main area: History needs it.
-        if (focusMode.on) focusMode.toggle();
         mainView.toggle("history");
       },
     }),
@@ -239,8 +237,12 @@ $effect(() => {
 });
 
 const view = $derived(VIEWS[workspace.sidebar]);
-/** Focus (docs/specs/focus-mode.md) shows once a project is open; the IDE stays mounted under it. */
+/** Tasks (docs/specs/tasks-window.md) shows once a project is open; the IDE stays mounted under it. */
 const focusing = $derived(focusMode.on && !!workspace.project);
+// Reviews, History, the Audit log and a git diff show in Code's main area: opened from Tasks, the window switches.
+$effect(() => {
+  if (mainView.current || workspace.gitDiff) untrack(() => leaveFocus());
+});
 const capacity = $derived(workspace.project ? sessions.capacity.get(workspace.project.id) : undefined);
 /** The requests that waited when the person folded Agents; a new one unfolds it again. */
 let seenWhenFolded = $state<string[]>([]);

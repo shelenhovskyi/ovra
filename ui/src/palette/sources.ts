@@ -1,6 +1,7 @@
 // What each palette mode lists and what choosing an entry does.
 
 import { modeOf, tabs } from "../editor/open-files.svelte";
+import { leaveFocus } from "../focus/mode.svelte";
 import { type Command, listCommands } from "../keys/commands";
 import type { Project } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
@@ -99,6 +100,7 @@ async function files(transport: Transport, workspace: Target, project: Project, 
     const covered = mainView.current !== null || settingsWindow.open;
     mainView.close(false);
     settingsWindow.close(false);
+    leaveFocus();
     // Picking the file already shown keeps its preview tab, as Enter in the tree does.
     if (workspace.openPath === path) tabs.current?.makePermanent(path);
     // An open file comes back in the mode its tab had; a new one keeps

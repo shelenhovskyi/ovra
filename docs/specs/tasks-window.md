@@ -22,7 +22,8 @@ task view (`docs/specs/task-view.md`) and replaces Focus mode
   terminals stay, as Focus did.
 - Whatever shows a file, a diff, Git, Search or History (a changed file in a
   task, Go to file, Find a file) switches to Code first, as leaving Focus
-  did. Reviews and Settings open over either view.
+  did, and so do Reviews, History and the Audit log, which show in Code's
+  main area. Settings opens over either view.
 
 ## The Tasks view
 
