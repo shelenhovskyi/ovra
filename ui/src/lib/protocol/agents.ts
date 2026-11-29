@@ -219,7 +219,26 @@ export type AgentMessage =
   | { kind: "turn_end"; usage: TurnUsage }
   /** The person stopped the turn before it finished; no failure. */
   | { kind: "interrupted" }
+  /** The agent summarized the conversation to make room in its context: details from before may be gone. */
+  | { kind: "compacted"; trigger: CompactTrigger; tokens_before?: number }
+  /** What the agent's process started with; recorded at each start and when it changes. */
+  | { kind: "started"; passport: SessionPassport }
   | { kind: "error"; message: string };
+
+/** Why an agent compacted its context: it was full, or someone asked (`/compact`). */
+export type CompactTrigger = "auto" | "manual";
+
+/** What an agent's process really ran with ("session passport"); what the agent does not say is absent. */
+export type SessionPassport = {
+  /** The agent's own version, such as Claude Code's `2.1.331`. */
+  version?: string;
+  /** The model, by the agent's own name for it. */
+  model?: string;
+  /** Instruction files read at the start, relative to its folder; `~/` for the account's folder. */
+  rules?: string[];
+  /** The project's own MCP servers and how each started (`connected`, `failed`, ...). */
+  servers?: { name: string; status: string }[];
+};
 
 /** Whether an agent can run on this machine. */
 export type AgentSetup = {

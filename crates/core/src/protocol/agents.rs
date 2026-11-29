@@ -389,9 +389,64 @@ pub enum AgentMessage {
     /// The person stopped the turn before it finished (an interrupt); no
     /// failure. The turn's end follows.
     Interrupted,
+    /// The agent summarized the conversation so far to make room in its
+    /// context: details from before this point may be gone.
+    Compacted {
+        /// Whether the agent did it on its own or a person asked (`/compact`).
+        trigger: CompactTrigger,
+        /// How many tokens the context held before, if the agent says.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tokens_before: Option<u64>,
+    },
+    /// What the agent's process started with; recorded at each start and
+    /// whenever it changes, so sessions can be compared later.
+    Started {
+        passport: SessionPassport,
+    },
     Error {
         message: String,
     },
+}
+
+/// Why an agent compacted its context.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompactTrigger {
+    /// Someone asked for it (`/compact`).
+    Manual,
+    /// The context was full, and a trigger Ovra does not know yet.
+    #[default]
+    #[serde(other)]
+    Auto,
+}
+
+/// What an agent's process really ran with, as the agent and the runtime
+/// reported it when it started (the "session passport"). Fields an agent
+/// does not report stay empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionPassport {
+    /// The agent's own version, such as Claude Code's `2.1.331`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// The model it runs, by the agent's own name for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The instruction files it reads at the start (`CLAUDE.md`, ...),
+    /// relative to its folder; a file in the account's folder starts with `~/`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
+    /// The project's own MCP servers and how each one started (Ovra's own
+    /// tools are left out).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub servers: Vec<PassportServer>,
+}
+
+/// One MCP server in a [`SessionPassport`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PassportServer {
+    pub name: String,
+    /// The agent's own word, such as `connected` or `failed`.
+    pub status: String,
 }
 
 /// What a tool call does, in the terms every agent shares (ADR 0011): the
