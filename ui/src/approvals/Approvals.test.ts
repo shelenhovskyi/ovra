@@ -410,6 +410,25 @@ describe("Approvals", () => {
     );
   });
 
+  it("names no worker on the card of a task with one agent in a separate copy", async () => {
+    const core = await setup((c) => {
+      c.tasks = [
+        {
+          id: "t1",
+          project: "p1",
+          coordinator: null,
+          workers: [{ session: "s1", name: "agent", branch: "ovra/t1/agent", worktree: "/demo/.wt/t1", kept: null }],
+          limits: { max_workers: 1, budget_micro_usd: null },
+          spent_micro_usd: 0,
+        },
+      ];
+    });
+    core.ask({ ...bash("perm1"), tool: "Write", cwd: "/demo/.wt/t1", input: { file_path: "/demo/.wt/t1/one.txt" } });
+    await settle();
+    expect(words(cards()[0]?.querySelector(".worker") ?? undefined)).toBe("");
+    expect(words(cards()[0]?.querySelector("[data-testid=approval-scope]") ?? undefined)).toBe("In the separate copy");
+  });
+
   it("says on the card when the session runs without a sandbox", async () => {
     const core = await setup();
     core.ask(bash("perm1"));
@@ -846,7 +865,7 @@ describe("Approvals", () => {
     expect(words(cards()[0])).not.toMatch(/old string|new string|\/demo\/README/);
   });
 
-  it("judges paths from the agent's own folder and warns about an unknown project", async () => {
+  it("judges paths from the task's separate copy and warns about an unknown project", async () => {
     const core = await setup();
     core.ask({ ...bash("perm1"), tool: "Read", cwd: "/demo/.wt/w1", input: { file_path: "/demo/src/a.rs" } });
     core.ask({ id: "perm2", session: "s1", project: "p9", tool: "Read", input: { file_path: "/demo/a" }, title: null });
@@ -855,7 +874,7 @@ describe("Approvals", () => {
     const lines = (testid: string) =>
       cards().map((c) => c.querySelector(`[data-testid=${testid}]`)?.textContent?.replace(/\s+/g, " ").trim());
     // A worker's worktree is its folder: the main checkout is outside it.
-    expect(lines("approval-scope")).toEqual(["Outside the agent's folder", "Cannot tell if in a project"]);
+    expect(lines("approval-scope")).toEqual(["Outside the separate copy", "Cannot tell if in a project"]);
     expect(cards().map((c) => words(c.querySelector("h3 code") ?? undefined))).toEqual(["/demo/src/a.rs", "/demo/a"]);
     expect(heads().map((h) => words(h.querySelector("[data-testid=approval-unknown-project]") ?? undefined))).toEqual([
       undefined,

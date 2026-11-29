@@ -312,7 +312,7 @@ export function stepIcon(step: Step): IconName {
       return "terminal";
     case "edit":
     case "read":
-      return "files";
+      return "file";
     case "search":
       return "search";
     case "subagent":

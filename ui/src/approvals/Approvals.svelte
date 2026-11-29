@@ -668,7 +668,8 @@ function folderOf(request: PermissionRequest, project: Project | undefined): { p
   const path = request.cwd ?? project?.root ?? null;
   if (path === null) return { path, name: "a project" };
   const own = project !== undefined && sameFolder(path, project.root);
-  return { path, name: own ? "the project" : "the agent's folder" };
+  // Anywhere else is the task's separate copy of the project (its worktree).
+  return { path, name: own ? "the project" : "the separate copy" };
 }
 
 /** A warning when the runtime said the session runs without a sandbox, or
@@ -924,6 +925,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
       {@const always = alwaysOf(request, scopes)}
       {@const gaps = gapsOf(request.session)}
       {@const role = sessions.roles.get(request.session)}
+      <!-- A task of one worker is the task itself: its name ("agent") would only be noise. -->
+      {@const workerName = role?.kind === "worker" && role.coordinator !== null ? role.name : null}
       {@const agentNote = request.title && !repeats(request.title, request, summary.action) ? request.title : null}
       <!-- The plan it is billed to: on the task's header under Details, so here under Details too. -->
       {@const billedNote = ownTask ? facts.billed.filter((b) => !b.key).map((b) => b.text).join(", ") : ""}
@@ -958,8 +961,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
           }}
         >
           <p class="worker" id="{domId}-session">
-            {#if role?.kind === "worker"}{role.name}{/if}{#if stack.length > 1}<span data-testid="approval-stack"
-                >{role?.kind === "worker" ? " · " : ""}{stack.length} identical requests, answered one at a time</span
+            {#if workerName}{workerName}{/if}{#if stack.length > 1}<span data-testid="approval-stack"
+                >{workerName ? " · " : ""}{stack.length} identical requests, answered one at a time</span
               >{/if}
           </p>
           <!-- A path inside the folder by its relative name; the scope line says which folder. -->

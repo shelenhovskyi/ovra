@@ -132,6 +132,8 @@ describe("stepMeta", () => {
     expect(write?.kind === "steps" && write.steps[0] && stepMeta(write.steps[0])).toBe("+1");
     const [edit] = entries([use("e1", "Edit", { file_path: "a.ts", old_string: "a\nb\n", new_string: "c\n" })]);
     expect(edit?.kind === "steps" && edit.steps[0] && stepMeta(edit.steps[0])).toBe("+1 −2");
+    // A file's icon, not a folder's.
+    expect(write?.kind === "steps" && write.steps[0] && stepIcon(write.steps[0])).toBe("file");
   });
 });
 
