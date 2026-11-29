@@ -22,7 +22,7 @@ const fine: SetupReport = {
     state: "checked",
     found: { installed: true, version: "2.60.0", host: "github.com", login: "octo", signed_in: true },
   },
-  sandbox: { state: "available", name: "bubblewrap", gaps: [] },
+  sandbox: { state: "available", name: "bubblewrap", gaps: [], quiet: true },
 };
 
 const short = (report: SetupReport) => checkRows(report).map((r) => `${r.level} ${r.id}: ${r.title}`);

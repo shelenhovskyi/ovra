@@ -72,6 +72,7 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Setup(SetupRe
             "DNS lookups"
           ],
           "name": "bubblewrap",
+          "quiet": true,
           "state": "available"
         }
       },

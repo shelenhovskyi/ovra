@@ -98,7 +98,11 @@ async fn check(services: Services, root: Option<PathBuf>) -> SetupReport {
         },
     };
     let sandbox = match services.sandbox.map(|s| s.status()) {
-        Some(SandboxStatus::Available { name, gaps }) => SandboxCheck::Available { name, gaps },
+        Some(SandboxStatus::Available { name, gaps }) => SandboxCheck::Available {
+            quiet: crate::policy::quiet::trusts_sandbox(&name),
+            name,
+            gaps,
+        },
         Some(SandboxStatus::Unavailable { reason }) => SandboxCheck::Unavailable { reason },
         None => SandboxCheck::Unavailable {
             reason: "this build of Ovra has no sandbox".into(),

@@ -15,6 +15,12 @@ pub(crate) const QUIET_RULE: &str = "quiet mode";
 /// its network gaps close.
 const QUIET_SANDBOXES: [&str; 1] = ["bubblewrap"];
 
+/// Whether quiet mode can apply under the sandbox called `name`: what the
+/// setup check tells the Safety pane, so the two cannot drift.
+pub(crate) fn trusts_sandbox(name: &str) -> bool {
+    QUIET_SANDBOXES.iter().any(|start| name.starts_with(start))
+}
+
 /// Git's subcommands that only read. Any other may change git state.
 const GIT_READS: [&str; 25] = [
     "status",
@@ -69,10 +75,8 @@ pub(crate) fn allows(
     sandbox: Option<&SandboxReport>,
     mode: SessionMode,
 ) -> bool {
-    let trusted = sandbox.is_some_and(|s| {
-        s.network != SandboxNetwork::Open
-            && QUIET_SANDBOXES.iter().any(|name| s.name.starts_with(name))
-    });
+    let trusted =
+        sandbox.is_some_and(|s| s.network != SandboxNetwork::Open && trusts_sandbox(&s.name));
     if !policy.quiet || !trusted || tool.starts_with("mcp__") {
         return false;
     }

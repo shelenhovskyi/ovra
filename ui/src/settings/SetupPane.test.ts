@@ -25,7 +25,7 @@ const report: SetupReport = {
   ],
   git: { state: "checked", found: { installed: true, version: "2.47.1" } },
   gh: { state: "skipped" },
-  sandbox: { state: "available", name: "bubblewrap", gaps: ["DNS lookups"] },
+  sandbox: { state: "available", name: "bubblewrap", gaps: ["DNS lookups"], quiet: true },
 };
 
 let cleanup: (() => void)[] = [];

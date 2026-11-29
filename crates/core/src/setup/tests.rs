@@ -5,10 +5,10 @@ use serde_json::json;
 use crate::Core;
 use crate::fakes::{FakeSandbox, MemoryForge, MemoryGit, MemoryProjects, ScriptedAgent};
 use crate::protocol::agents::{AgentKind, AgentSettings, Capabilities, ProviderInfo};
-use crate::protocol::setup::{SetupReport, SetupResponse};
+use crate::protocol::setup::{SandboxCheck, SetupReport, SetupResponse};
 use crate::protocol::{ErrorCode, Request, Response};
 use crate::runtimes::AgentRuntimes;
-use crate::services::ProjectStore;
+use crate::services::{ProjectStore, SandboxStatus};
 
 async fn check(core: &Core, params: serde_json::Value) -> Result<SetupReport, ErrorCode> {
     let request = json!({"method": "setup.check", "params": params});
@@ -82,4 +82,34 @@ async fn without_a_project_gh_is_skipped_and_missing_services_say_why() {
         check(&core, json!({"project": "nope"})).await.err(),
         Some(ErrorCode::NotFound)
     );
+}
+
+#[tokio::test]
+async fn says_quiet_mode_applies_only_under_the_sandbox_it_trusts() {
+    for (name, quiet) in [
+        ("bubblewrap, Landlock, seccomp", true),
+        ("Seatbelt", false),
+        ("fake", false),
+    ] {
+        let sandbox = FakeSandbox {
+            status: SandboxStatus::Available {
+                name: name.into(),
+                gaps: Vec::new(),
+            },
+            ..FakeSandbox::available()
+        };
+        let core = Core::builder("test")
+            .projects(Arc::new(MemoryProjects::default()))
+            .agents(Arc::new(ScriptedAgent::default()))
+            .sandbox(Arc::new(sandbox))
+            .build();
+        let report = check(&core, json!({})).await;
+        let report = report.unwrap_or_else(|e| panic!("{e:?}"));
+        let expected = SandboxCheck::Available {
+            name: name.into(),
+            gaps: Vec::new(),
+            quiet,
+        };
+        assert_eq!(report.sandbox, expected, "{name}");
+    }
 }

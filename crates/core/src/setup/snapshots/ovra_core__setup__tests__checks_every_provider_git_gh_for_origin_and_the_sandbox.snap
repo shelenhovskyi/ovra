@@ -53,6 +53,7 @@ expression: report
   "sandbox": {
     "state": "available",
     "name": "fake",
-    "gaps": []
+    "gaps": [],
+    "quiet": false
   }
 }

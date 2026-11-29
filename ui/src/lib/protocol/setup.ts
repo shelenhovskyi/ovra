@@ -28,6 +28,7 @@ export type GitTool = { installed: boolean; version: string | null };
 /** What a check found, why it could not be made, or that it was not made. */
 export type Probe<T> = { state: "checked"; found: T } | { state: "failed"; message: string } | { state: "skipped" };
 
+/** `quiet`: whether quiet mode can apply under it, so the Safety levels above "ask" change anything. */
 export type SandboxCheck =
-  | { state: "available"; name: string; gaps: string[] }
+  | { state: "available"; name: string; gaps: string[]; quiet: boolean }
   | { state: "unavailable"; reason: string };

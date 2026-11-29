@@ -72,6 +72,10 @@ pub enum SandboxCheck {
         name: String,
         /// What it does not cover, each a short phrase.
         gaps: Vec<String>,
+        /// Whether quiet mode (ADR 0015) can apply under it: only a
+        /// sandbox Ovra trusts to contain a mistake lets the Safety
+        /// levels above "ask" change anything.
+        quiet: bool,
     },
     Unavailable {
         reason: String,
@@ -122,6 +126,7 @@ mod tests {
             sandbox: SandboxCheck::Available {
                 name: "bubblewrap".into(),
                 gaps: vec!["DNS lookups".into()],
+                quiet: true,
             },
         };
         insta::assert_json_snapshot!(serde_json::json!({
