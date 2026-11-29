@@ -109,12 +109,13 @@ test("start an agent and answer its requests from the keyboard", async ({ page }
   const approvals = page.getByTestId("approvals");
   const run = approvals.getByRole("group", { name: "Run ls -la" });
   await expect(run).toBeVisible();
-  // The fake agent runs without a sandbox, and the session and card say so.
-  await expect(page.getByTestId("agent-sandbox")).toHaveText("No sandbox: the agent can change anything you can");
+  // The fake agent runs without a sandbox: the card in the task says so, once
+  // (the task header's line gives way while the card is there).
   await expect(approvals.getByTestId("approval-unsandboxed")).toBeVisible();
+  await expect(page.getByTestId("agent-sandbox")).toHaveCount(0);
   // The card is in sight, so no toast repeats it. (Toasts about other
   // tests' agents can show up: they share the daemon.)
-  await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
+  await expect(page.getByTestId("toast").filter({ hasText: /needs? you/ })).toHaveCount(0);
   // The task opens, ready for a reply; nothing moves focus to the request.
   await expect(page.getByRole("textbox", { name: "Reply" })).toBeFocused();
   // In a 1280x720 window the request, the header and the reply box all fit:
@@ -237,7 +238,7 @@ test("at 1024x700 the request's answers are in sight and not covered; in a short
   await expect(banner).toBeHidden();
   await expect(page).toHaveTitle("(1) Ovra");
   // The card is in sight: no toast repeats it.
-  await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
+  await expect(page.getByTestId("toast").filter({ hasText: /needs? you/ })).toHaveCount(0);
 
   // About 200% zoom on a laptop: approvals sit under the main area.
   await page.setViewportSize({ width: 640, height: 400 });
@@ -359,10 +360,10 @@ test("a task's three workers wait in Reviews to be kept, discarded or sent back"
   // conversation): Hide gives the room back at once, and the toast says what waits.
   await page.getByTestId("agent-session").getByRole("button", { name: "Tasks" }).click();
   await approvals.getByRole("button", { name: "Hide" }).click();
-  await expect(page.getByTestId("toast")).toContainText("3 requests need approval");
+  await expect(page.getByTestId("toast")).toContainText("3 requests need you");
   expect((await approvals.boundingBox())?.height).toBeLessThan(48);
   await approvals.getByRole("button", { name: "Show" }).click();
-  await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
+  await expect(page.getByTestId("toast").filter({ hasText: /needs? you/ })).toHaveCount(0);
   for (let allowed = 0; allowed < 3; allowed++) {
     const card = approvals.getByRole("group", { name: "Write NOTES.md" }).first();
     await expect(card).toBeVisible();
@@ -743,7 +744,7 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await expect(page.getByRole("list", { name: "Needs you" })).toContainText("Fix the typo");
   await expect(page.getByTestId("approval-slot").getByRole("group", { name: "Run ls -la" })).toBeVisible();
   // The card is on screen: no toast repeats it.
-  await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
+  await expect(page.getByTestId("toast").filter({ hasText: /needs? you/ })).toHaveCount(0);
   await expectAccessible(page, "in Tasks");
 
   await page.keyboard.press("Alt+Shift+A");
