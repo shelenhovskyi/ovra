@@ -9,7 +9,7 @@
 
 import { SvelteMap } from "svelte/reactivity";
 import { PATHS_DRAG_TYPE } from "../lib/drag";
-import type { ContextWhat, ProjectId } from "../lib/protocol";
+import type { ContextWarning, ContextWhat, ProjectId } from "../lib/protocol";
 import type { Transport, WindowDrop } from "../lib/transport";
 
 /** A pasted or dropped file can be this large at most (the core's limit). */
@@ -109,13 +109,13 @@ export async function secretLooking(transport: Transport, project: ProjectId, pa
   };
   const items = paths.map((path) => ({ kind: "file" as const, path: `${ATTACHMENTS}/${tail(path)}` }));
   // The core checks 20 items a call at most.
-  const notes: unknown[] = [];
+  const notes: (ContextWarning | null)[] = [];
   for (let at = 0; at < items.length; at += 20) {
     const batch = items.slice(at, at + 20);
     const answer = await transport.call({ method: "context.check", params: { project, items: batch } });
     notes.push(...answer.data.notes);
   }
-  return paths.filter((_, i) => notes[i] != null).map(baseName);
+  return paths.filter((_, i) => notes[i] === "secret_file" || notes[i] === "secret_text").map(baseName);
 }
 
 function baseName(path: string): string {

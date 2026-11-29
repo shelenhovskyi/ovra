@@ -34,7 +34,11 @@ function fake(withDrops = true) {
             type: "context.checked",
             data: {
               notes: request.params.items.map((i) =>
-                "path" in i && /id_ed25519|\.env$/.test(i.path) ? "secret_file" : null,
+                "path" in i && /id_ed25519|\.env$/.test(i.path)
+                  ? "secret_file"
+                  : "path" in i && i.path.endsWith("CLAUDE.md")
+                    ? "protected"
+                    : null,
               ),
             },
           };
@@ -125,6 +129,8 @@ describe("files from a drop or a paste", () => {
       "/Users/me/.ssh/id_ed25519",
       "/Users/me/Desktop/shot.png",
       ".env",
+      // Agent instructions are protected, not a secret store.
+      "/Users/me/notes/CLAUDE.md",
     ]);
     expect(risky).toEqual(["id_ed25519", ".env"]);
     // More than the core's 20 items a call go in batches.
@@ -138,6 +144,7 @@ describe("files from a drop or a paste", () => {
           { kind: "file", path: ".ovra-attachments/.ssh/id_ed25519" },
           { kind: "file", path: ".ovra-attachments/Desktop/shot.png" },
           { kind: "file", path: ".ovra-attachments/.env" },
+          { kind: "file", path: ".ovra-attachments/notes/CLAUDE.md" },
         ],
       },
     });
