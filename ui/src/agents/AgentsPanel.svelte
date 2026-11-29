@@ -93,6 +93,7 @@ import { sessionSummary } from "./summary";
 import TaskSummary from "./TaskSummary.svelte";
 import {
   attemptAgents,
+  MODE_WORDS,
   modesFor,
   rememberAgent,
   rememberedAgent,
@@ -115,12 +116,9 @@ const boards = taskBoards(transport);
 const rows = new TaskRows(sessions, boards);
 
 /** `more`: what choosing it means, in the menu; the hint under the box adds the sandbox. */
-const MODES: { id: TaskMode; label: string; more: string }[] = [
-  { id: "here", label: "In this folder", more: "Changes your files; asks first." },
-  { id: "own", label: "Separate copy", more: "Works on a copy; you review." },
-  { id: "split", label: "Split into parts", more: "Up to 3 copies; you review." },
-  { id: "research", label: "Research", more: "Reads only; changes nothing." },
-];
+const MODES: { id: TaskMode; label: string; more: string }[] = (["here", "own", "split", "research"] as const).map(
+  (id) => ({ id, ...MODE_WORDS[id] }),
+);
 
 /** The session whose transcript is open; null shows the list. */
 let selected = $state<SessionId | null>(null);
@@ -532,7 +530,7 @@ const itemsBlock = $derived(
   agent === "claude" && accounts.signedOut(account ?? accounts.projectAccount)
     ? "The account is signed out."
     : project && noRepo === project.id
-      ? "Needs git: each item works on its own copy of the project."
+      ? "Needs git: each item works on a separate copy of the project."
       : null,
 );
 
@@ -1998,7 +1996,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <LinkedRepos project={project.id} bind:picked={linkedRepos} />
         {/if}
         {#if how === "own" && agentPrefs.attempts && repos.length === 0}
-          <label class="agent-picker" data-testid="attempts-picker" title="Each attempt works on its own copy">
+          <label class="agent-picker" data-testid="attempts-picker" title="Each attempt works on a separate copy">
             <span class="visually-hidden">Attempts</span>
             <select bind:value={tries}>
               <option value={1}>1 attempt</option>

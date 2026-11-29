@@ -1,8 +1,26 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Capabilities } from "../lib/protocol";
-import { attemptAgents, modesFor, rememberAgent, rememberedAgent, rememberedMode, rememberMode } from "./task-mode";
+import {
+  attemptAgents,
+  MODE_WORDS,
+  modesFor,
+  rememberAgent,
+  rememberedAgent,
+  rememberedMode,
+  rememberMode,
+} from "./task-mode";
 
 describe("task mode", () => {
+  it("names each mode with the glossary's word, the one every screen uses", () => {
+    const glossary = readFileSync(`${import.meta.dirname}/../../../docs/glossary.md`, "utf8");
+    const said = glossary
+      .slice(glossary.indexOf("## Words in the UI"))
+      .split("\n")
+      .map((line) => line.split("|")[1]?.trim() ?? "");
+    for (const { label } of Object.values(MODE_WORDS)) expect(said).toContain(label);
+  });
+
   it("remembers the last mode per project and survives a blocked storage", () => {
     const items = new Map<string, string>();
     const store = {

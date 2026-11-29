@@ -15,7 +15,7 @@ describe("provider texts", () => {
   it("says what is wrong with an agent and how its vendor fixes it", () => {
     expect(providerState("gemini", "Gemini", undefined).line).toBe("Checking Gemini…");
     expect(providerState("gemini", "Gemini", setup({ state: "ready" }, "0.71.1")).line).toBe(
-      "Gemini is ready (0.71.1). It works only on its own copy.",
+      "Gemini is ready (0.71.1). It works only on a separate copy.",
     );
     expect(providerState("gemini", "Gemini", setup({ state: "signed_out" }))).toEqual({
       line: "Gemini is not signed in.",

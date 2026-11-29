@@ -223,7 +223,7 @@ async function start(name: string): Promise<void> {
         {#if workDir === null}
           {@render addForm()}
         {:else}
-          <p class="muted">This worker's servers come from <code>{CONFIG}</code> in its own copy of the project.</p>
+          <p class="muted">This worker's servers come from <code>{CONFIG}</code> in its separate copy of the project.</p>
         {/if}
         {@render details()}
       </div>

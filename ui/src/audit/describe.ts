@@ -124,7 +124,7 @@ export function describe(entry: AuditEntry): Described {
       const where = {
         direct: "In the project folder",
         research: "Reading the project folder, changing nothing",
-        isolated: "In its own copy of the project",
+        isolated: "In a separate copy of the project",
       }[event.mode];
       const settings = event.trusted ? "with the project's agent settings" : "without the project's agent settings";
       const sandbox = event.sandbox ? `sandbox ${event.sandbox.name}, network ${event.sandbox.network}` : "no sandbox";

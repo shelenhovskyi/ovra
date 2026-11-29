@@ -36,7 +36,7 @@ const line = $derived(
     : (why ??
         (waits > 0
           ? `${ordered.length - waits} start now, ${waits} ${waits === 1 ? "waits" : "wait"} for a free agent.`
-          : "Each picked item gets its own agent and its own copy of the project.")),
+          : "Each picked item gets its own agent and a separate copy of the project.")),
 );
 </script>
 

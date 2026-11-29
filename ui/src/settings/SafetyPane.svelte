@@ -73,7 +73,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
         {policy.level === "own"
           ? "Reads in the project folder, web requests to named sites, and edits and commands in a separate copy run without asking."
           : "Reads in the project folder and edits in a separate copy run without asking. Commands, web requests and edits to files that say what commands run ask, unless your rules allow them."}
-        Protected files, git changes, files your rules hold, work in your own folder, keys and pushes still ask.
+        Protected files, git changes, files your rules hold, tasks in this folder, keys and pushes still ask.
       </p>
     </details>
   {/if}

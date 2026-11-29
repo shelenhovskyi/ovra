@@ -4,6 +4,7 @@
 // Shown only while scheduled tasks are on (Settings > Agents).
 import { tick, untrack } from "svelte";
 import { providers } from "../agents/providers.svelte";
+import { MODE_WORDS } from "../agents/task-mode";
 import type { AgentKind, Schedule, ScheduleKind } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
@@ -129,7 +130,7 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
           <div class="head">
             <strong>{schedule.name}</strong>
             <span class="muted">{whenText(schedule.when)}</span>
-            <span class="muted">{schedule.kind === "research" ? "Research" : "Own copy, then Reviews"}</span>
+            <span class="muted">{MODE_WORDS[schedule.kind === "research" ? "research" : "own"].label}</span>
           </div>
           <p class="muted" data-testid="schedule-next">
             {schedule.paused ? "Paused" : schedule.next_ms ? `Next run ${momentText(schedule.next_ms, now)}` : "Not scheduled"}
@@ -176,11 +177,11 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
         <legend>Kind</legend>
         <label class="choice">
           <input type="radio" name="schedule-kind" value="research" bind:group={form.kind} />
-          Research <span class="muted">Reads and reports, changes nothing.</span>
+          {MODE_WORDS.research.label} <span class="muted">{MODE_WORDS.research.more}</span>
         </label>
         <label class="choice">
           <input type="radio" name="schedule-kind" value="own_copy" bind:group={form.kind} />
-          Separate copy <span class="muted">Changes wait in Reviews.</span>
+          {MODE_WORDS.own.label} <span class="muted">{MODE_WORDS.own.more}</span>
         </label>
       </fieldset>
       {#if agents.length > 1}

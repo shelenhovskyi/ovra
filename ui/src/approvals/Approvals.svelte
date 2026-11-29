@@ -36,6 +36,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { hints } from "../agents/hints.svelte";
 import { sandboxGaps, sandboxState } from "../agents/sandbox";
 import { agentSessions } from "../agents/sessions.svelte";
+import { MODE_WORDS } from "../agents/task-mode";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { registerCommand } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
@@ -630,7 +631,7 @@ function gapsOf(session: SessionId): string | null {
 function workerCopy(session: SessionId): string {
   const role = sessions.roles.get(session);
   const branch = role?.kind === "worker" ? role.branch : "";
-  return `Own copy, branch ${branch}`;
+  return `${MODE_WORDS.own.label}, branch ${branch}`;
 }
 
 /** "Sandboxed" once the runtime said so; warnings above say the rest. */

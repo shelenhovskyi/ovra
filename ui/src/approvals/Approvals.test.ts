@@ -352,7 +352,7 @@ describe("Approvals", () => {
     expect(words(heads()[0]?.querySelector(".session") ?? undefined)).toBe("Worker docs");
     expect(words(cards()[0]?.querySelector(".worker") ?? undefined)).toBe("docs");
     expect(cards()[0]?.querySelector("[data-testid=approval-worker-copy]")?.textContent).toBe(
-      "Own copy, branch ovra/t1/docs",
+      "Separate copy, branch ovra/t1/docs",
     );
   });
 

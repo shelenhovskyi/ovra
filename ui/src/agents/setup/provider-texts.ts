@@ -43,7 +43,9 @@ export function providerState(
     case undefined:
       return { line: `Checking ${name}…` };
     case "ready":
-      return { line: `${name} is ready${setup.version ? ` (${setup.version})` : ""}. It works only on its own copy.` };
+      return {
+        line: `${name} is ready${setup.version ? ` (${setup.version})` : ""}. It works only on a separate copy.`,
+      };
     case "signed_out":
       return { line: `${name} is not signed in.`, ...(texts ? { fix: texts.signIn } : {}) };
     case "not_found":

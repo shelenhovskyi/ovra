@@ -73,7 +73,7 @@ group("describe", () => {
       sandbox: { name: "bwrap", network: "proxy", gaps: [] },
     });
     expect(boxed.detail).toBe(
-      "In its own copy of the project, with the project's agent settings, sandbox bwrap, network proxy.",
+      "In a separate copy of the project, with the project's agent settings, sandbox bwrap, network proxy.",
     );
     expect(boxed.tone).toBe("plain");
   });

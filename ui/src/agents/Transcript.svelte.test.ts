@@ -198,7 +198,7 @@ it("folds Ovra's notes in a row into one quiet line, and a tool's raw answer beh
   // The spawn result's JSON is folded under its plain sentence.
   const body = items[0]?.querySelector(".body");
   expect(body?.querySelector("p:not(.detail)")?.textContent).toBe(
-    "Worker docs started on its own copy of the project (branch ovra/t1/docs)",
+    "Worker docs started on a separate copy of the project (branch ovra/t1/docs)",
   );
   const raw = body?.querySelector("details");
   expect(raw?.querySelector("summary")?.textContent).toBe("What Claude beta got");

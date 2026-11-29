@@ -1041,7 +1041,7 @@ describe("AgentsPanel", () => {
       // One folded card per call; a worker's task only inside.
       "Message worker docs Text: Also add tests. Then ask for review.",
       "Started worker docs Task: Write the notes. " +
-        'Worker docs started on its own copy of the project (branch ovra/t1/docs) What Claude got {"agent_id":"s2","branch":"ovra/t1/docs","name":"docs","worktree":"/wt/docs"}',
+        'Worker docs started on a separate copy of the project (branch ovra/t1/docs) What Claude got {"agent_id":"s2","branch":"ovra/t1/docs","name":"docs","worktree":"/wt/docs"}',
       "Message a worker Text: x",
     ]);
     const labels = [...target.querySelectorAll("[data-testid=transcript] .step > summary")].map((s) =>

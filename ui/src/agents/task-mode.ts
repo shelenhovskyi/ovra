@@ -6,6 +6,18 @@ import type { AgentKind, AgentModel, Capabilities, ProjectId } from "../lib/prot
 
 export type TaskMode = "here" | "own" | "split" | "research";
 
+/**
+ * Each mode's name and what choosing it means, in the task box's mode menu.
+ * Every screen that names a mode (Settings, schedules, approvals) uses these
+ * words, so a mode is called the same everywhere (docs/glossary.md).
+ */
+export const MODE_WORDS: Record<TaskMode, { label: string; more: string }> = {
+  here: { label: "In this folder", more: "Changes your files; asks first." },
+  own: { label: "Separate copy", more: "Works on a copy; you review." },
+  split: { label: "Split into parts", more: "Up to 3 copies; you review." },
+  research: { label: "Research", more: "Reads only; changes nothing." },
+};
+
 const KEY = "ovra.task-mode.";
 const AGENT_KEY = "ovra.task-agent.";
 const MODES: TaskMode[] = ["here", "own", "split", "research"];

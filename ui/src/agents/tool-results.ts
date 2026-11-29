@@ -26,7 +26,7 @@ export function ideResult(tool: string, output: string): string | null {
       const name = typeof json?.name === "string" ? json.name : null;
       const branch = typeof json?.branch === "string" ? json.branch : null;
       if (!name) return null;
-      return `Worker ${name} started on its own copy of the project${branch ? ` (branch ${branch})` : ""}`;
+      return `Worker ${name} started on a separate copy of the project${branch ? ` (branch ${branch})` : ""}`;
     }
     case "list_agents":
       return Array.isArray(json?.agents) ? `Listed ${count(json.agents.length, "worker", "workers")}` : null;

@@ -57,7 +57,7 @@ function remove(id: ProjectId): void {
       </span>
     {/each}
     {#if picked.length < MAX && offered.length > 0}
-      <label class="agent-picker" title="Other repositories this agent changes too, each in its own copy">
+      <label class="agent-picker" title="Other repositories this agent changes too, each in a separate copy">
         <span class="visually-hidden">Also change another repository</span>
         <select
           value=""
