@@ -131,6 +131,21 @@ it("says a worker's folder was kept where its state goes, once it ended", async 
   expect(worker && rows.state(worker, "done")).toBe("Folder kept");
 });
 
+it("files a failed task under Needs you, not Done, with its error as its state", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Ended", { state: "stopped" });
+  core.addSession("p1", "Working", { state: "working" });
+  core.addSession("p1", "Broke", { state: "failed", message: "claude exited with exit status 1" });
+  const { rows, list } = await rowsOf(core);
+  expect(
+    rows.sections(list).map((s) => [s.name, s.rows.map((r) => `${r.title} (${rows.state(r, s.key)})`).join(", ")]),
+  ).toEqual([
+    ["Needs you", "Broke (Failed: claude exited with exit status 1)"],
+    ["Working", "Working (null)"],
+    ["Done", "Ended (Stopped)"],
+  ]);
+});
+
 it("keeps a task Done when it is stopped after all its workers finished", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Write the notes", { state: "stopped" });

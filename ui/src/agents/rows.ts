@@ -13,8 +13,8 @@ export type Chip = { text: string; tone: "warn" | "ok" };
 export type Section = { key: string; name: string; rows: SessionInfo[] };
 
 /**
- * By rank: needs the person, working, queued (under Working, as on the
- * phone), changes to review, the rest. The phone's Tasks has the same four.
+ * By rank: needs the person (failed tasks too), working, queued (under
+ * Working, as on the phone), changes to review, the rest. The phone's Tasks has the same four.
  */
 const SECTIONS: [string, string][] = [
   ["needs-you", "Needs you"],
@@ -156,10 +156,13 @@ export class TaskRows {
     return s.status.state;
   }
 
-  /** Needs the person first, then working, then queued, then changes to review, then the rest. */
+  /**
+   * Needs the person first (a failed task too: someone has to read why), then
+   * working, then queued, then changes to review, then the rest.
+   */
   private rank(s: SessionInfo, list: readonly SessionInfo[]): number {
     const chip = this.chip(s, list);
-    if (chip?.tone === "warn") return 0;
+    if (chip?.tone === "warn" || this.tone(s) === "failed") return 0;
     if (isBusy(s.status)) return 1;
     if (s.status.state === "queued") return 2;
     return chip ? 3 : 4;
