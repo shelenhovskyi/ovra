@@ -14,12 +14,12 @@ nothing lands unseen.
 What happens to your files depends on how the task ran
 ([Ways to run a task](task-modes.md)):
 
-|                     | In this folder                                                     | Separate copy                                               |
-| ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
-| While Claude works  | The changes are already in your files.                             | The changes are only in the copy.                           |
-| **Keep changes**    | They stay. Ovra stops tracking them.                               | Ovra copies them into your folder.                          |
-| **Discard…**        | The files Claude changed go back to how they were when it started. | The copy's changes are dropped. Your folder is not touched. |
-| **Ask for changes** | Claude works on the same task again, with your note.               | The same, in the same copy.                                 |
+|                     | In this folder                                                                                               | Separate copy                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| While Claude works  | The changes are already in your files.                                                                       | The changes are only in the copy.                           |
+| **Keep changes**    | They stay. Ovra stops tracking them.                                                                         | Ovra copies them into your folder.                          |
+| **Discard…**        | In the task it is **Undo these changes**: the files Claude changed go back to how they were when it started. | The copy's changes are dropped. Your folder is not touched. |
+| **Ask for changes** | Claude works on the same task again, with your note.                                                         | The same, in the same copy.                                 |
 
 Discard puts back files only. It cannot take back what a command did, such
 as a package it installed or a request it sent. That is why commands ask
@@ -27,6 +27,11 @@ first.
 
 ## Undo
 
+- **Undo these changes**: a task In this folder ends with a card that
+  says what changed "in your folder", each file's diff, and Undo these
+  changes. One press puts the files Claude changed back as they were before
+  the task; a file that changed after the task (you edited it) stays as it
+  is, and the card names it. **Put the changes back** takes the undo back.
 - **Undo keep**: right after a keep, Reviews says "The changes are in your
   folder" and offers Undo keep. For a separate copy it puts your files back
   as they were before the keep; for In this folder your files stay and the
