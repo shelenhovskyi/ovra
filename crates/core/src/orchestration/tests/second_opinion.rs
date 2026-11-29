@@ -185,9 +185,11 @@ async fn a_reading_acp_agent_is_never_resumed() {
         json!({"method": "agents.stop", "params": {"session": reviewer.0}}),
     )
     .await;
+    until(&mut rx, &reviewer.0, AgentStatus::Stopped).await;
     let resume =
         json!({"method": "agents.resume", "params": {"session": reviewer.0, "prompt": "again"}});
-    assert!(call(&core, resume).await.is_err());
+    let refused = call(&core, resume).await.expect_err("refused");
+    assert!(refused.message.contains("own copy"), "{}", refused.message);
     let started = agent.started.lock().map(|s| s.len()).unwrap_or(0);
     assert_eq!(started, 2, "a worker and one reviewer, never resumed");
 }
