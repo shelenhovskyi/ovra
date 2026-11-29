@@ -10,35 +10,62 @@ Svelte 5 UI, and a headless mode that runs the same UI in a regular browser.
 
 ## Status
 
-Pre-alpha. Nothing is stable, there are no releases yet, and it is not ready
-for daily work. Try it, break it and tell us what you think.
+Pre-alpha. There are no releases yet: you build Ovra from source, and
+things change from week to week. It is not ready for daily work. Try it,
+break it and tell us what you think.
 
-| Phase | What                                                       | State              |
-| ----- | ---------------------------------------------------------- | ------------------ |
-| 0     | Scaffold: core, headless mode, CI on Linux, macOS, Windows | done               |
-| 1     | File tree, viewers, editor, terminal                       | working, polishing |
-| 2     | Agents: Claude sessions, approvals, notifications          | in progress        |
-| 3     | Orchestration: parallel agents, worktrees, review          | in progress        |
-| 4     | Security: sandboxed agents, network policy                 | planned            |
-| 5     | Windows polish and first release                           | planned            |
-| 6     | Public extensions                                          | planned            |
+**What works today**
+
+- **Tasks**: write what you want, pick how Claude works on it (in your
+  folder, in a separate copy, split into parts, or read-only research),
+  answer its questions, and keep or discard the result. Several tasks run
+  at once (3 by default).
+- **Safety**: three levels of how freely Claude may work, rules, a network
+  allowlist, keys that agents use without seeing them, and an audit log of
+  what agents did.
+- **Code**: file tree, editor with language servers, search, git panel and
+  terminal, one switch away from the tasks.
+- **Extras, off until you turn them on**: several attempts at one task,
+  tasks across repositories, scheduled tasks, a second opinion from Gemini
+  CLI or Codex, a phone companion on your local network, and projects on
+  other machines over SSH.
+
+**Known limits**
+
+- The agent sandbox works on **Linux** (bubblewrap, Landlock, seccomp). On
+  **macOS** it is off until it has been checked on a real Mac, so agents
+  there run without a sandbox and keep asking before every change. The
+  **Windows** sandbox is in progress and has known gaps.
+- Dev servers for agents, "Try it" and the agent's own browser run on
+  Linux only for now.
+- Gemini CLI and Codex support is early. The phone companion has not been
+  tried on a real phone yet.
 
 ## Try it
 
 You need Rust, Node.js 22, pnpm, [`just`](https://just.systems) and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). On Ubuntu,
-`scripts/cloud-setup.sh` installs everything.
+`scripts/cloud-setup.sh` installs everything. Agents run through your own
+installed [Claude Code](https://claude.com/claude-code) CLI, signed in with
+your own account; Ovra never sees your sign-in.
 
 ```sh
 pnpm install
-just dev-headless        # core + UI in a browser: open the printed OVRA_URL
-just dev                 # desktop app
-just test                # unit tests
-just e2e                 # Playwright against headless mode
+just dev                 # the desktop app
+just dev-headless        # or: core + UI in a browser, open the printed OVRA_URL
 ```
 
-Agent sessions use your own installed [Claude Code](https://claude.com/claude-code)
-CLI, signed in with your own account.
+Then follow [Your first task in five minutes](docs/guide/first-task.md).
+The whole [user guide](docs/guide/README.md) covers task modes, Safety, and
+Keep and Undo.
+
+To work on Ovra itself:
+
+```sh
+just test                # unit tests
+just e2e                 # Playwright against headless mode
+just lint                # everything CI lints
+```
 
 ## How Ovra is built
 
