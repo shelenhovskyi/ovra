@@ -1,0 +1,73 @@
+---
+source: crates/acp-client/src/project/tests.rs
+expression: sorted(config)
+---
+[
+    ConfigItem {
+        path: ".gemini",
+        kind: Settings,
+        entries: [
+            "notes.txt",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/.env",
+        kind: Env,
+        entries: [
+            "MODE",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/commands",
+        kind: Commands,
+        entries: [
+            "review.toml",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/policies",
+        kind: AllowRules,
+        entries: [
+            "p.toml",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/settings.json",
+        kind: Hooks,
+        entries: [
+            "./check.sh",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/settings.json",
+        kind: Helpers,
+        entries: [
+            "tools.discoveryCommand: ./tools.sh",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/settings.json",
+        kind: Servers,
+        entries: [
+            "db: npx db-mcp --api-key ***",
+            "web: https://***@mcp.example/x?token=***",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/settings.json",
+        kind: BroadAllowRules,
+        entries: [
+            "general.defaultApprovalMode: yolo",
+            "web: trust",
+            "tools.allowed: run_shell_command",
+        ],
+    },
+    ConfigItem {
+        path: ".gemini/settings.json",
+        kind: Settings,
+        entries: [
+            "theme",
+            "tools.sandbox",
+        ],
+    },
+]

@@ -1,0 +1,41 @@
+---
+source: crates/acp-client/src/project/tests.rs
+expression: "sorted(inspect(&dir.0, FOLDERS))"
+---
+[
+    ConfigItem {
+        path: ".codex/config.toml",
+        kind: Helpers,
+        entries: [
+            "notify: notify-send done",
+        ],
+    },
+    ConfigItem {
+        path: ".codex/config.toml",
+        kind: Servers,
+        entries: [
+            "docs: docs-mcp --stdio TOKEN=***",
+        ],
+    },
+    ConfigItem {
+        path: ".codex/config.toml",
+        kind: BroadAllowRules,
+        entries: [
+            "approval_policy = never",
+        ],
+    },
+    ConfigItem {
+        path: ".codex/config.toml",
+        kind: Settings,
+        entries: [
+            "model",
+        ],
+    },
+    ConfigItem {
+        path: ".codex/prompts",
+        kind: Commands,
+        entries: [
+            "fix.md",
+        ],
+    },
+]

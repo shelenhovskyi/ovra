@@ -3490,11 +3490,14 @@ name = "ovra-acp-client"
 version = "0.1.0"
 dependencies = [
  "insta",
+ "libc",
  "ovra-core",
  "rand 0.9.5",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
+ "toml 1.2.2+spec-1.1.0",
 ]
 
 [[package]]

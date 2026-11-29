@@ -8,6 +8,7 @@ mod agents;
 #[cfg(unix)]
 mod bridge;
 mod driver;
+mod project;
 mod tools;
 mod v1;
 
@@ -24,8 +25,8 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
 use ovra_core::protocol::agents::{
-    AgentKind, AgentSetup, AgentStatus, ProviderInfo, SandboxNetwork, SandboxReport, SessionMode,
-    SetupState,
+    AgentKind, AgentSetup, AgentStatus, ProjectAgentConfig, ProviderInfo, SandboxNetwork,
+    SandboxReport, SessionMode, SetupState,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
@@ -109,6 +110,24 @@ impl AgentRuntime for AcpAgents {
                 info
             })
             .collect()
+    }
+
+    /// The project's own settings of every agent it describes, which load
+    /// once the person trusts the project.
+    fn project_config(&self, root: PathBuf) -> BoxFuture<'_, Result<ProjectAgentConfig>> {
+        let mut folders: Vec<&'static str> = self
+            .agents
+            .iter()
+            .filter_map(|a| a.known)
+            .flat_map(|k| k.project_settings.iter().copied())
+            .collect();
+        folders.sort_unstable();
+        folders.dedup();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || project::inspect(&root, &folders))
+                .await
+                .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))
+        })
     }
 
     /// Runs the program with its check arguments, outside the sandbox
@@ -284,18 +303,7 @@ fn untrusted_refused(agent: &AcpAgent, spec: &AgentSpec) -> Option<PathBuf> {
     if folders.is_empty() {
         return None;
     }
-    let there = |p: &Path| {
-        std::fs::symlink_metadata(p)
-            .map_or_else(|e| e.kind() != std::io::ErrorKind::NotFound, |_| true)
-    };
-    let up_to_root: Vec<&Path> = match spec.cwd.ancestors().position(|d| there(&d.join(".git"))) {
-        Some(root) => spec.cwd.ancestors().take(root + 1).collect(),
-        None => vec![spec.cwd.as_path()],
-    };
-    up_to_root
-        .into_iter()
-        .flat_map(|dir| folders.iter().map(move |f| dir.join(f)))
-        .find(|p| there(p))
+    project::searched(&spec.cwd, folders).0.into_iter().next()
 }
 
 /// Ovra's own `PATH`, for `find` when the login shell's is unknown.

@@ -24,9 +24,14 @@ required-features = ["fake-acp"]
 [dependencies]
 ovra-core.workspace = true
 rand.workspace = true
+sha2 = "0.10"
+toml = "1"
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 ovra-core = { workspace = true, features = ["fakes"] }

@@ -46,6 +46,10 @@ pub struct Known {
     /// off: a session in a project Ovra does not trust refuses to start
     /// while its work dir has one.
     pub untrusted_refused: &'static [&'static str],
+    /// Folders of a project, or of a folder above it in its repository,
+    /// whose settings it loads once the person trusts the project: on the
+    /// trust card and in its fingerprint (`project.rs`).
+    pub project_settings: &'static [&'static str],
 }
 
 /// What `gemini` keeps in `~/.gemini`. Its settings stay read-only; its
@@ -145,6 +149,8 @@ pub(crate) const GEMINI: Known = Known {
     // the folder as untrusted whatever Gemini's own folder trust says.
     untrusted_env: &[("GEMINI_CLI_TRUST_WORKSPACE", "false")],
     untrusted_refused: &[],
+    // It reads `.gemini/.env`, else `.env`, in each folder up from its own.
+    project_settings: &[".gemini", ".env"],
 };
 
 pub(crate) const CODEX: Known = Known {
@@ -157,6 +163,7 @@ pub(crate) const CODEX: Known = Known {
     // itself, a worktree of such a repository too, and `-c` cannot say
     // otherwise (checked with codex-acp 0.16).
     untrusted_refused: &[".codex"],
+    project_settings: &[".codex"],
 };
 
 /// Gemini CLI, which speaks ACP itself.

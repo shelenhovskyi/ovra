@@ -83,6 +83,10 @@ expression: described
                     ),
                 ],
                 untrusted_refused: [],
+                project_settings: [
+                    ".gemini",
+                    ".env",
+                ],
             },
         ),
     ),
@@ -159,6 +163,9 @@ expression: described
                 sign_in: "Run codex login in a terminal, or set OPENAI_API_KEY.",
                 untrusted_env: [],
                 untrusted_refused: [
+                    ".codex",
+                ],
+                project_settings: [
                     ".codex",
                 ],
             },
