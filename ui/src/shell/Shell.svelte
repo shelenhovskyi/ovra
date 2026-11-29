@@ -25,7 +25,7 @@ import Git from "../git/Git.svelte";
 import GitDiff from "../git/GitDiff.svelte";
 import History from "../history/History.svelte";
 import Inbox from "../inbox/Inbox.svelte";
-import { ReviewInbox } from "../inbox/reviews.svelte";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
 import { registerContextKeys } from "../keys/context-keys";
 import Keybindings from "../keys/Keybindings.svelte";
@@ -69,8 +69,7 @@ const sessions = agentSessions(transport);
 // svelte-ignore state_referenced_locally
 const approvals = approvalQueue(transport);
 // svelte-ignore state_referenced_locally
-const reviews = new ReviewInbox(transport);
-$effect(() => () => reviews.dispose());
+const reviews = reviewInbox(transport);
 
 const VIEWS: Record<SidebarView, { name: string }> = {
   files: { name: "Files" },

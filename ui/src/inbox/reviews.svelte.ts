@@ -404,6 +404,18 @@ export class ReviewInbox {
   }
 }
 
+const instances = new WeakMap<Transport, ReviewInbox>();
+
+/** The one inbox of a transport, shared by Reviews, the title bar and the task view. */
+export function reviewInbox(transport: Transport): ReviewInbox {
+  let inbox = instances.get(transport);
+  if (!inbox) {
+    inbox = new ReviewInbox(transport);
+    instances.set(transport, inbox);
+  }
+  return inbox;
+}
+
 export function message(err: unknown): string {
   if (err instanceof CoreError) return err.error.message;
   return err instanceof Error ? err.message : String(err);
