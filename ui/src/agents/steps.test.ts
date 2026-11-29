@@ -126,6 +126,15 @@ describe("edits in a row", () => {
   });
 });
 
+describe("stepMeta", () => {
+  it("counts lines as the diff does: a final newline adds no line", () => {
+    const [write] = entries([use("w1", "Write", { file_path: "one.txt", content: "one\n" }), result("w1")]);
+    expect(write?.kind === "steps" && write.steps[0] && stepMeta(write.steps[0])).toBe("+1");
+    const [edit] = entries([use("e1", "Edit", { file_path: "a.ts", old_string: "a\nb\n", new_string: "c\n" })]);
+    expect(edit?.kind === "steps" && edit.steps[0] && stepMeta(edit.steps[0])).toBe("+1 −2");
+  });
+});
+
 describe("keepSame", () => {
   it("keeps the earlier entry object where the same messages show, and takes changed ones", () => {
     const text: AgentMessage = { kind: "assistant_text", text: "Looking." };

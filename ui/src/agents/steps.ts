@@ -200,7 +200,12 @@ export function verbAndObject(label: string, object: string): { verb: string; ob
   return { verb: label.slice(0, label.length - object.length - 1), object };
 }
 
-const lineCount = (text: unknown): number => (typeof text === "string" && text !== "" ? text.split("\n").length : 0);
+/** Lines in a text as a diff counts them: a final newline ends the last line, it starts none. */
+const lineCount = (text: unknown): number => {
+  if (typeof text !== "string" || text === "") return 0;
+  const lines = text.split("\n").length;
+  return text.endsWith("\n") ? lines - 1 : lines;
+};
 
 /** A step's numbers, right-aligned on its line: lines added and removed by an edit or a write. */
 export function stepMeta(step: Step): string {
