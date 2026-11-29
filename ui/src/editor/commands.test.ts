@@ -172,7 +172,7 @@ test("find in view mode switches to editing and says so", async () => {
   const view = new EditorView({ parent: document.body });
   buffer.attach(view);
   await done;
-  expect([workspace.mode, tabs.notice]).toEqual(["edit", "Switched to Edit. View (Ctrl+E) goes back."]);
+  expect([workspace.mode, tabs.notice]).toEqual(["edit", "Switched to Edit. View (Ctrl+Alt+E) goes back."]);
   buffer.detach();
   view.destroy();
   unregister();

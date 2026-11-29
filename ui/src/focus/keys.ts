@@ -1,2 +1,2 @@
-/** Turns Focus on and off (docs/specs/focus-mode.md). */
-export const FOCUS_KEYS = "Mod+Shift+.";
+/** Switches between Tasks and Code (docs/specs/tasks-window.md). */
+export const VIEW_KEYS = "Mod+E";

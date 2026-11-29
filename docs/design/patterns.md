@@ -60,14 +60,14 @@ Settings, a window over the app like macOS System Settings (owner,
 Built from the command registry: each item runs a command id, so the menu,
 palette, More and shortcuts share one source. Disabled items stay visible.
 
-| Menu         | Items                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Ovra         | About Ovra · Settings… ⌘, · Hide · Quit                                                                                |
-| File         | New Task ⌘N · Open Folder… ⌘O · Open Recent · Save ⌘S · Close Tab ⌘W                                                   |
-| Edit         | Undo, Redo, Cut, Copy, Paste, Select All · Find ⌘F · Find in Files ⇧⌘F                                                 |
-| View         | Search or Run… ⌘K · Files ⇧⌘E · Git ⌃⇧G · Show/Hide Sidebar ⌘0 · Show/Hide Agents ⌥⌘0 · Swap Side Panels · Terminal ⌃` |
-| Agents       | New Task · Go to Approvals ⇧⌘A · Reviews ⇧⌘R · Agent Browser ⇧⌘B · Servers ⌥⌘S · Audit Log ⌥⌘L                         |
-| Window, Help | system items · Keyboard Shortcuts ⌘/                                                                                   |
+| Menu         | Items                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ovra         | About Ovra · Settings… ⌘, · Hide · Quit                                                                                                           |
+| File         | New Task ⌘N · Open Folder… ⌘O · Open Recent · Save ⌘S · Close Tab ⌘W                                                                              |
+| Edit         | Undo, Redo, Cut, Copy, Paste, Select All · Find ⌘F · Find in Files ⇧⌘F                                                                            |
+| View         | Search or Run… ⌘K · Switch Tasks and Code ⌘E · Files ⇧⌘E · Git ⌃⇧G · Show/Hide Sidebar ⌘0 · Show/Hide Agents ⌥⌘0 · Swap Side Panels · Terminal ⌃` |
+| Agents       | New Task · Go to Approvals ⇧⌘A · Reviews ⇧⌘R · Agent Browser ⇧⌘B · Servers ⌥⌘S · Audit Log ⌥⌘L                                                    |
+| Window, Help | system items · Keyboard Shortcuts ⌘/                                                                                                              |
 
 Shortcut fixes: Servers moves off ⇧⌘S (Save As) to ⌥⌘S; Git moves off ⇧⌘G
 (Find Previous) to ⌃⇧G; add ⌘K and ⌘,.

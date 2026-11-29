@@ -152,7 +152,7 @@ describe("Viewer", () => {
   it("keeps Edit in the file's bar and answers typing with how to edit", async () => {
     const { target, workspace } = show({ "a.txt": { kind: "text", text: "hi" } }, "a.txt");
     await settle();
-    const keys = formatShortcut(liveKeys("Mod+E", true), isApple());
+    const keys = formatShortcut(liveKeys("Alt+Mod+E", true), isApple());
     const edit = target.querySelector<HTMLButtonElement>(".bar .edit");
     expect(edit?.textContent).toBe(`Edit ${keys}`);
     target.querySelector(".content")?.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));

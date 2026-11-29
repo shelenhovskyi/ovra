@@ -123,6 +123,7 @@ pub(crate) const MENU_BAR: &[Group] = &[
         id: None,
         entries: &[
             run("palette.search", "Search or Run…", "Mod+K"),
+            run("view.switch", "Switch Tasks and Code", "Mod+E"),
             Sep,
             run("tree.focus", "Files", "Mod+Shift+E"),
             run("git.show", "Git", "Ctrl+Shift+G"),

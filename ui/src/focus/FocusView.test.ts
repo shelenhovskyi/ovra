@@ -222,14 +222,20 @@ describe("FocusView", () => {
     off();
   });
 
-  it("leaves Focus for the IDE and hides parts with nothing in them", async () => {
+  it("switches to Code from its title bar and hides parts with nothing in them", async () => {
     await setup(() => {});
+    const off = registerCommand({ id: "view.switch", title: "Switch Tasks and Code", run: () => focusMode.toggle() });
     expect(text("focus-head")).toBe("demo");
     expect(target.querySelector("[data-testid=focus-progress]")).toBeNull();
     expect(target.querySelector("[data-testid=focus-next]")).toBeNull();
     expect(target.querySelector("[data-testid=focus-done]")).toBeNull();
-    target.querySelector<HTMLButtonElement>("[data-testid=focus-open-ide]")?.click();
+    const [tasks, code] = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=view-switch] button")];
+    expect(tasks?.getAttribute("aria-pressed")).toBe("true");
+    tasks?.click();
+    expect(focusMode.on).toBe(true);
+    code?.click();
     expect(focusMode.on).toBe(false);
+    off();
   });
 
   it("gives the agents a new task without leaving Focus, the way last chosen", async () => {

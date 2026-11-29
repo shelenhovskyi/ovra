@@ -19,7 +19,7 @@ import ProblemCounts from "../editor/ProblemCounts.svelte";
 import ProblemsDock from "../editor/ProblemsDock.svelte";
 import FocusBar from "../focus/FocusBar.svelte";
 import FocusView from "../focus/FocusView.svelte";
-import { FOCUS_KEYS } from "../focus/keys";
+import { VIEW_KEYS } from "../focus/keys";
 import { focusMode } from "../focus/mode.svelte";
 import Git from "../git/Git.svelte";
 import GitDiff from "../git/GitDiff.svelte";
@@ -166,18 +166,18 @@ $effect(() => {
   const offMachines = registerMachineCommands();
   const off = [
     registerCommand({
-      id: "focus.toggle",
-      title: "Focus: agents only",
+      id: "view.switch",
+      title: "Switch Tasks and Code",
       category: "View",
-      keywords: ["zen", "distraction", "quiet", "ide"],
-      keys: FOCUS_KEYS,
+      keywords: ["focus", "agents only", "ide", "editor", "files"],
+      keys: VIEW_KEYS,
       run: async () => {
         focusMode.toggle();
         if (!workspace.project) return;
         // What had focus may be hidden now: put it where the person can go on.
         await tick();
         const to = focusMode.on
-          ? document.querySelector<HTMLElement>("[data-testid=focus-open-ide]")
+          ? document.querySelector<HTMLElement>("[data-testid=view-switch] [aria-pressed=true]")
           : document.getElementById("ovra-tabpanel");
         to?.focus();
       },

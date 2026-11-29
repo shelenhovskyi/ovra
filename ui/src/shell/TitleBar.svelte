@@ -1,7 +1,7 @@
 <script lang="ts">
 // The window's top row, in three groups (docs/design/components.md): the
 // sidebar toggle, project and branch; a search field that opens the palette;
-// the one "N needs you" count, Focus, Reviews and the Agents toggle. The
+// the one "N needs you" count, Tasks | Code, Reviews and the Agents toggle. The
 // start screen keeps only the Ovra mark and Settings. What the More menu
 // held is in the palette, the app menu and the rail. In the desktop app on macOS it is the title bar itself
 // (`data-chrome="overlay"` on the root, set by the app): the traffic lights
@@ -9,7 +9,7 @@
 
 import BrowserButton from "../browser/BrowserButton.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
-import { focusMode } from "../focus/mode.svelte";
+import ViewSwitch from "../focus/ViewSwitch.svelte";
 import InboxButton from "../inbox/InboxButton.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
@@ -42,8 +42,8 @@ let {
 
 // Mod+K: "Search or run", files and commands.
 const SEARCH = "palette.search";
-// Focus mode (docs/specs/focus-mode.md): shown by name, so people find it.
-const FOCUS = "focus.toggle";
+// Tasks | Code (docs/specs/tasks-window.md): shown by name, so people find it.
+const VIEW = "view.switch";
 const TOGGLES: Record<Panel, { name: string; command: string }> = {
   side: { name: "Sidebar", command: "layout.toggle_side" },
   agents: { name: "Agents", command: "layout.toggle_agents" },
@@ -172,15 +172,7 @@ function tip(panel: Panel): string {
       <button type="button" class="needs-you" data-testid="needs-you" onclick={goToNeeds}>{needsYou} needs you</button>
     {/if}
     {#if workspace.project}
-      <button
-        type="button"
-        class="focus-switch tip"
-        data-tip={`Hide files and code, show only tasks${keys[FOCUS] ? ` ${formatShortcut(keys[FOCUS], isApple())}` : ""}`}
-        data-testid="focus-switch"
-        aria-pressed={focusMode.on}
-        aria-keyshortcuts={keys[FOCUS]}
-        onclick={() => run(FOCUS)}>Focus</button
-      >
+      <ViewSwitch run={() => run(VIEW)} />
       <InboxButton {inbox} />
     {/if}
     {#if workspace.project}
@@ -289,22 +281,6 @@ function tip(panel: Panel): string {
     color: var(--accent-ink);
     background: var(--accent);
     border-radius: 8px;
-  }
-  .focus-switch {
-    position: relative;
-    height: var(--ctl-sm);
-    margin-right: 4px;
-    padding: 0 10px;
-    font: 500 12px var(--font);
-    color: var(--text-2);
-    background: none;
-    border: 1px solid var(--separator);
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  .focus-switch:hover {
-    color: var(--text);
-    background: var(--s3);
   }
   .needs-you {
     height: var(--ctl-sm);

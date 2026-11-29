@@ -1,0 +1,54 @@
+<script lang="ts">
+// Tasks | Code in the title bar (docs/specs/tasks-window.md): which view the
+// window shows, in both views, through the shell's command so its key and
+// where focus goes stay in one place.
+import { formatShortcut, isApple } from "../keys/shortcut";
+import { VIEW_KEYS } from "./keys";
+import { focusMode } from "./mode.svelte";
+
+let { run }: { run: () => void } = $props();
+
+const keys = formatShortcut(VIEW_KEYS, isApple());
+</script>
+
+<div class="switch" role="group" aria-label="View" data-testid="view-switch">
+  {#each [{ label: "Tasks", tasks: true }, { label: "Code", tasks: false }] as view (view.label)}
+    <button
+      type="button"
+      aria-pressed={focusMode.on === view.tasks}
+      aria-keyshortcuts={VIEW_KEYS}
+      title={`${view.tasks ? "Your tasks and their work" : "Files, search, git and the editor"} (${keys})`}
+      onclick={() => {
+        if (focusMode.on !== view.tasks) run();
+      }}>{view.label}</button
+    >
+  {/each}
+</div>
+
+<style>
+  .switch {
+    display: inline-flex;
+    padding: 2px;
+    gap: 2px;
+    background: var(--s1);
+    border-radius: var(--r-pill);
+  }
+  button {
+    height: calc(var(--ctl-sm) - 4px);
+    padding: 0 12px;
+    font: 500 12px var(--font);
+    color: var(--text-2);
+    background: none;
+    border: 0;
+    border-radius: var(--r-pill);
+    cursor: default;
+  }
+  button:hover {
+    color: var(--text);
+  }
+  button[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--s2);
+    box-shadow: 0 0 0 1px var(--separator);
+  }
+</style>

@@ -13,7 +13,7 @@ test("split right shows one text in two groups; an edit on the right saves, a re
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   await loadProject(page, dir, url);
   await page.getByRole("treeitem", { name: /a\.txt/ }).dblclick();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
 
   const main = page.getByTestId("main");
   const left = main.locator('[data-group="0"]');

@@ -131,7 +131,7 @@ test("the editor marks changed lines against the index", async ({ page }) => {
   await page.clock.install();
   await open(page, dir);
   await page.getByRole("treeitem", { name: /notes\.txt/ }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const main = page.getByTestId("main");
   const text = main.locator(".cm-content");
   await expect(text).toContainText("line 30");

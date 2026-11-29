@@ -21,7 +21,7 @@ export function registerPaletteCommands(workspace: Target): () => void {
   const unregister = [
     registerCommand({ id: "palette.show", title: "Show all commands", keys: "Mod+Shift+P", run: show("commands") }),
     registerCommand({ id: "palette.go_to_file", title: "Go to file", keys: "Mod+P", category: "File", run: goToFile }),
-    // Mod+E, JetBrains' key for it, toggles editing here; no key of its own.
+    // Mod+E, JetBrains' key for it, switches Tasks and Code here; no key of its own.
     registerCommand({
       id: "palette.recent_files",
       title: "Recent files",

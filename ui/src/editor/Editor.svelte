@@ -40,7 +40,7 @@ import { indentLabel } from "./indent";
 import { clearFacts, cursorOf, type FileFacts, publishFacts } from "./status.svelte";
 
 const { workspace } = useOvra();
-const viewKeys = formatShortcut(liveKeys("Mod+E", inBrowserTab()), isApple());
+const viewKeys = formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple());
 const saveKeys = formatShortcut("Mod+S", isApple());
 
 let host = $state<HTMLDivElement>();

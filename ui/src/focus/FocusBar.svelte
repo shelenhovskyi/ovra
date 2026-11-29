@@ -1,27 +1,23 @@
 <script lang="ts">
-// The title bar while Focus is on: the project, a quiet "Focus" word and
-// Exit Focus, the way back to files and code (a label, never a second
-// button-like pill). Its empty space drags the window, like the IDE's.
-import { formatShortcut, isApple } from "../keys/shortcut";
+// The title bar in Tasks: the project and Tasks | Code, the way to files and
+// code. Its empty space drags the window, like the IDE's.
+import { listCommands } from "../keys/commands";
 import { useOvra } from "../shell/context";
-import { FOCUS_KEYS } from "./keys";
-import { focusMode } from "./mode.svelte";
+import ViewSwitch from "./ViewSwitch.svelte";
 
 const { workspace } = useOvra();
+
+function run(): void {
+  void listCommands()
+    .find((c) => c.id === "view.switch")
+    ?.run();
+}
 </script>
 
 <header class="bar" data-tauri-drag-region data-testid="focus-bar">
   <span class="project" data-tauri-drag-region>{workspace.project?.name ?? ""}</span>
-  <span class="label" data-tauri-drag-region>Focus</span>
   <span class="spacer" data-tauri-drag-region></span>
-  <button
-    class="btn"
-    type="button"
-    onclick={() => focusMode.set(false)}
-    title={`Show files and code again (${formatShortcut(FOCUS_KEYS, isApple())})`}
-    aria-keyshortcuts={FOCUS_KEYS}
-    data-testid="focus-open-ide">Exit Focus</button
-  >
+  <ViewSwitch {run} />
 </header>
 
 <style>
@@ -41,13 +37,6 @@ const { workspace } = useOvra();
   }
   .project {
     color: var(--text-2);
-  }
-  .label {
-    color: var(--text-2);
-  }
-  .label::before {
-    content: "·";
-    margin-right: 10px;
   }
   .spacer {
     flex: 1;

@@ -31,7 +31,7 @@ test("tabs switch with the keyboard, keep undo and focus, and ask before closing
 
   // Ctrl+E puts the caret in the text right away.
   await tabs.getByRole("tab", { name: "a.txt" }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(content).toBeFocused();
   await page.keyboard.type("edited ");
   await expect(tabs.getByRole("tab", { name: "a.txt, unsaved changes" })).toBeVisible();
@@ -66,7 +66,7 @@ test("tabs switch with the keyboard, keep undo and focus, and ask before closing
   await expect(page.getByTestId("text-view")).toHaveText("beta");
 
   // Cancel goes back to the text; Ctrl+S while the question is open saves and closes it.
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(content).toBeFocused();
   await page.keyboard.type("more ");
   await page.keyboard.press("Alt+W");
@@ -198,7 +198,7 @@ test("Edit sits in the file's bar and switches modes, and focus follows into the
   await expect(content).toBeFocused();
   await expect(content).toHaveAccessibleName("Edit sub/notes.txt");
   await page.keyboard.type("x");
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(main.getByRole("button", { name: /^Edit/ })).toBeVisible();
   await expect(page.locator("#ovra-tabpanel .content")).toBeFocused();
 
@@ -211,7 +211,7 @@ test("unsaved text survives a reload and an outside change becomes a conflict", 
   const dir = project({ "notes.txt": "first\n" });
   await open(page, dir);
   await page.getByRole("treeitem", { name: /notes\.txt/ }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const content = page.getByTestId("main").locator(".cm-content");
   await expect(content).toBeFocused();
   await page.keyboard.type("draft ");
@@ -221,7 +221,7 @@ test("unsaved text survives a reload and an outside change becomes a conflict", 
   await expect(page.getByTestId("project-name")).toContainText(basename(dir));
   const tabs = page.getByRole("tablist", { name: "Open files" });
   await expect(tabs.getByRole("tab", { name: "notes.txt, unsaved changes" })).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(content).toContainText("draft first");
 
   writeFileSync(join(dir, "notes.txt"), "written by an agent\n");
@@ -238,12 +238,12 @@ test("the viewer shows unsaved text, and binary files explain why they cannot be
   writeFileSync(join(dir, "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
   await open(page, dir);
   await page.getByRole("treeitem", { name: /readme\.md/ }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const content = page.getByTestId("main").locator(".cm-content");
   await expect(content).toBeFocused();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("Draft paragraph");
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const main = page.getByTestId("main");
   await expect(main.getByTestId("unsaved-preview")).toHaveText("Showing unsaved changes from the editor.");
   await expect(main.getByText("Draft paragraph")).toBeVisible();
@@ -254,7 +254,7 @@ test("the viewer shows unsaved text, and binary files explain why they cannot be
   expect(readFileSync(join(dir, "readme.md"), "utf8")).toContain("Draft paragraph");
 
   await page.getByRole("treeitem", { name: /logo\.png/ }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(page.getByRole("alert").filter({ hasText: "logo.png" })).toHaveText(
     "logo.png is a binary file and cannot be edited here.",
   );

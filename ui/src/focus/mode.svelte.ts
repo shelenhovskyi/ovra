@@ -1,8 +1,11 @@
-// Whether the window shows Focus (docs/specs/focus-mode.md): one quiet screen
-// about the agents' work instead of the IDE. Kept here rather than in the
-// workspace state, like the main view: only the shell and Focus care.
+// Which view the window shows (docs/specs/tasks-window.md): Tasks, the
+// agents' work without the IDE, or Code, the IDE. `on` is true for Tasks.
+// Kept here rather than in the workspace state, like the main view: only
+// the shell and the Tasks view care.
 
-const KEY = "ovra.focus";
+const KEY = "ovra.view";
+/** Focus mode's key, from before Tasks replaced it: Focus on means Tasks. */
+const OLD_KEY = "ovra.focus";
 
 export class FocusMode {
   on = $state(read());
@@ -10,10 +13,10 @@ export class FocusMode {
   set(on: boolean): void {
     this.on = on;
     try {
-      if (on) localStorage.setItem(KEY, "1");
-      else localStorage.removeItem(KEY);
+      localStorage.setItem(KEY, on ? "tasks" : "code");
+      localStorage.removeItem(OLD_KEY);
     } catch {
-      // Storage may be blocked: Focus lasts for this window only.
+      // Storage may be blocked: the view lasts for this window only.
     }
   }
 
@@ -24,7 +27,9 @@ export class FocusMode {
 
 function read(): boolean {
   try {
-    return localStorage.getItem(KEY) === "1";
+    const view = localStorage.getItem(KEY);
+    if (view) return view === "tasks";
+    return localStorage.getItem(OLD_KEY) === "1";
   } catch {
     return false;
   }
@@ -32,7 +37,7 @@ function read(): boolean {
 
 export const focusMode = new FocusMode();
 
-/** A command that shows an IDE panel Focus hides (Git, Search, Files) leaves Focus first, rather than doing nothing. */
+/** A command that shows an IDE panel Tasks hides (Git, Search, Files) switches to Code first, rather than doing nothing. */
 export function leaveFocus(): void {
   if (focusMode.on) focusMode.set(false);
 }

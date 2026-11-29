@@ -162,7 +162,7 @@ export class LanguageClients {
       this.options.note(
         view && language && LANGUAGES[language.id]
           ? "No language server is running for this file."
-          : "Open a file for editing (Mod+E) to use language features.",
+          : "Open a file for editing (Alt+Mod+E) to use language features.",
       );
     }
   }
@@ -437,7 +437,7 @@ export class LanguageClients {
     const plugin = LSPPlugin.get(view);
     if (!plugin) return false;
     if (view.state.readOnly) {
-      this.options.note("Open the file for editing (Mod+E) to apply a quick fix.");
+      this.options.note("Open the file for editing (Alt+Mod+E) to apply a quick fix.");
       return true;
     }
     const server = [...this.servers.values()].find((s) => s.client === plugin.client);

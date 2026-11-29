@@ -27,7 +27,7 @@ const { transport, workspace } = useOvra();
 const lsp = languageServers(transport);
 // The viewer has no language features: say where they are.
 const lspHint = $derived(workspace.openPath ? serverFor(workspace.openPath, lsp.status)?.name : undefined);
-const editKeys = formatShortcut(liveKeys("Mod+E", inBrowserTab()), isApple());
+const editKeys = formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple());
 
 /** The editor's text size and line height (1.65, editor/theme.ts). */
 const fontSize = $derived(editorPrefs.fontSize);

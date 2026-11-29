@@ -89,7 +89,7 @@ export async function toggle(workspace: Target): Promise<void> {
 /**
  * `action`, run in the editor: in view mode the open file switches to editing
  * first (the markers live there), and the action waits for its changes. A
- * file that cannot be edited says why instead, as Mod+E does.
+ * file that cannot be edited says why instead, as Alt+Mod+E does.
  */
 function inEditor(workspace: Target, action: () => unknown, switched?: string): () => Promise<void> {
   // A function, so the check after `toggle` is not narrowed away.
@@ -101,7 +101,7 @@ function inEditor(workspace: Target, action: () => unknown, switched?: string): 
       if (!editing()) return;
       // Said when the person asked only to look, not to edit.
       if (switched)
-        tabs.notice = `${switched} View (${formatShortcut(liveKeys("Mod+E", inBrowserTab()), isApple())}) goes back.`;
+        tabs.notice = `${switched} View (${formatShortcut(liveKeys("Alt+Mod+E", inBrowserTab()), isApple())}) goes back.`;
       await ready;
     }
     await action();
@@ -164,7 +164,7 @@ export function registerEditorCommands(workspace: Target): () => void {
     registerCommand({
       id: "editor.toggle",
       title: "Toggle editing the open file",
-      keys: "Mod+E",
+      keys: "Alt+Mod+E",
       run: () => toggle(workspace),
     }),
     // Registered in every mode, so Mod+S never reaches the browser's "Save page".

@@ -93,7 +93,7 @@ test("Alt+P goes to a file; the palette switches and closes projects", async ({ 
   await expect(page.getByRole("tab", { name: "target.md" })).toHaveAttribute("aria-selected", "true");
 
   // Going to a file while editing keeps editing, with the text focused.
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const text = page.getByTestId("main").locator(".cm-content");
   await expect(text).toBeFocused();
   await page.keyboard.press("Alt+P");

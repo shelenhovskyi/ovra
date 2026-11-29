@@ -12,7 +12,7 @@ test("edit a file with highlighting and save it to disk", async ({ page }) => {
   await page.clock.install();
   await loadProject(page, dir, url);
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
 
   const editor = page.getByTestId("main");
   await expect(editor.locator(".cm-line").first()).toHaveText("fn main() {");
@@ -100,7 +100,7 @@ test("the editor's context menu finds in the file, Ctrl+G and file:line go to a 
 
   await loadProject(page, dir, url);
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const content = page.getByTestId("main").locator(".cm-content");
   await expect(content).toHaveText("fn main() {}");
 

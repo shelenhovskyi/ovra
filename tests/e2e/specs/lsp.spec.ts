@@ -18,7 +18,7 @@ async function trustedProject(page: Page, files: Record<string, string>): Promis
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
   await expect(trust).toHaveCount(0);
   // The editor asks for a server, so the status bar offers to turn them on.
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   await page.getByTestId("lsp-status").click();
   await page.getByTestId("lsp-panel").getByRole("button", { name: "Review and trust…" }).click();
   await expect(trust.getByTestId("trust-language-servers")).toContainText("language servers");
@@ -27,7 +27,7 @@ async function trustedProject(page: Page, files: Record<string, string>): Promis
   // The server starts; then back to the viewer, where each test starts.
   await expect(page.getByRole("button", { name: /fake-lsp/ })).toBeVisible();
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(page.getByTestId("lsp-edit-hint")).toBeVisible();
   return dir;
 }
@@ -38,7 +38,7 @@ test("a trusted project's rust file gets diagnostics and hover from its language
   await trustedProject(page, { "main.rs": "fn main() {\n    // TODO: greet\n}\n" });
   // The viewer has no language features and says where they are.
   await expect(page.getByTestId("lsp-edit-hint")).toHaveText("fake-lsp in Edit");
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const editor = page.getByTestId("main");
   await expect(editor.locator(".cm-lintRange-error")).toHaveCount(1);
 
@@ -92,7 +92,7 @@ test("references and rename reach files that are not open; renamed files wait un
     "main.rs": "fn greet() {}\nfn main() { greet(); }\n",
     "other.rs": "use crate::greet;\n",
   });
-  await page.keyboard.press("ControlOrMeta+E");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
   const editor = page.getByTestId("main");
   // The cursor goes on the word only once the editor shows the file.
   await expect(page.getByRole("button", { name: /fake-lsp/ })).toBeVisible();

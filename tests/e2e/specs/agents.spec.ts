@@ -760,10 +760,13 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await expect(run).toBeVisible();
 
   // Found by name in the title bar.
-  await page.getByTestId("focus-switch").click();
+  const views = page.getByTestId("view-switch");
+  await views.getByRole("button", { name: "Tasks" }).click();
   await expect(page.getByTestId("focus-bar")).toBeVisible();
-  // What had focus is hidden: it moves to the way back.
-  await expect(page.getByTestId("focus-open-ide")).toBeFocused();
+  await expect(page.getByTestId("view-switch").getByRole("button", { name: "Tasks" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   // No code, tree or terminal: only the agents' work.
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeHidden();
   await expect(page.getByTestId("focus-progress")).toContainText("Fix the typo");
@@ -784,7 +787,7 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await page.keyboard.press("n");
   await expect(page.getByTestId("focus-nothing")).toHaveText("Nothing waits for you.");
 
-  await page.keyboard.press("ControlOrMeta+Shift+Period");
+  await page.keyboard.press("ControlOrMeta+E");
   await expect(page.getByTestId("focus-bar")).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 }
