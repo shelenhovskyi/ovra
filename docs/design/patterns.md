@@ -123,7 +123,7 @@ shows commands to copy.
 | Terminal, none            | No terminals         | Opens a shell in this project's folder.                                          | New terminal                                            |
 | Agents, no tasks          | (the checklist)      |                                                                                  | Start                                                   |
 | Approvals, none           | (takes no space)     |                                                                                  |                                                         |
-| Reviews, none             | Nothing to review    | Changes from Split into parts wait here until you keep or discard them.            |                                                         |
+| Reviews, none             | Nothing to review    | Changes from your tasks wait here.                                               |                                                         |
 | Servers, none             | No dev servers       | Add the command that starts your app, so agents can open it.                     | Add server                                              |
 | Network, none             | No extra hosts       | Sandboxed agents reach only listed hosts; other requests are refused and logged. | Add host                                                |
 | Rules, none               | No rules yet         | Anything your Claude settings don't allow is asked about.                        | Add rule                                                |
