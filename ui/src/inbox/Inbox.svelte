@@ -179,7 +179,7 @@ const busy = $derived(item ? inbox.busy.includes(item.id) : false);
 /** The agent's plain words on the selected file, once "Explain" has them. */
 const fileExplained = $derived.by(() => {
   const state = item ? explainer.state(item.id) : null;
-  return state?.kind === "done" && file ? (state.explanation.files[file.path] ?? null) : null;
+  return state?.kind === "done" && file ? (state.result.files[file.path] ?? null) : null;
 });
 /** The list, newest first as the core sends it, a task's workers under the task's name once. */
 const groups = $derived.by(() => {

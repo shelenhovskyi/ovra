@@ -18,9 +18,7 @@ let {
 const current = $derived(explainer.state(item.id));
 const stale = $derived(explainer.stale(item));
 /** The files the agent explained, in the review's order. */
-const explained = $derived(
-  current?.kind === "done" ? item.files.filter((f) => f.path in current.explanation.files) : [],
-);
+const explained = $derived(current?.kind === "done" ? item.files.filter((f) => f.path in current.result.files) : []);
 </script>
 
 {#if !current}
@@ -48,7 +46,7 @@ const explained = $derived(
 {:else}
   <section class="card" aria-labelledby="inbox-explain-title" data-testid="inbox-explanation">
     <h4 id="inbox-explain-title" class="visually-hidden">In plain words</h4>
-    {#each current.explanation.overall as line, i (i)}
+    {#each current.result.overall as line, i (i)}
       <p>{line}</p>
     {/each}
     {#if explained.length > 0}
@@ -56,7 +54,7 @@ const explained = $derived(
         {#each explained as f (f.path)}
           <li>
             <button type="button" class="link" title={f.path} onclick={() => onselect(f.path)}>{fileName(f)}</button>:
-            {current.explanation.files[f.path]}
+            {current.result.files[f.path]}
           </li>
         {/each}
       </ul>
