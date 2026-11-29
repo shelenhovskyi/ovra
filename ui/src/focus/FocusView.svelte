@@ -114,7 +114,7 @@ function seeChanges(id: SessionId): void {
     <div role="status" class="away-slot">
       {#if away.line}<p class="away" data-testid="focus-away">
           <span>{away.line}</span>
-          <button type="button" class="dismiss" onclick={() => away.dismiss()}>Got it</button>
+          <button type="button" class="btn sm dismiss" onclick={() => away.dismiss()}>Got it</button>
         </p>{/if}
     </div>
   </div>
@@ -136,7 +136,7 @@ function seeChanges(id: SessionId): void {
         {#if summary}<p class="summary">{summary}</p>{/if}
         <p class="facts">{filesLine(id)}</p>
         <div class="acts">
-          <button type="button" class="primary" onclick={() => seeChanges(id)}>See changes</button>
+          <button type="button" class="btn primary lg" onclick={() => seeChanges(id)}>See changes</button>
         </div>
       </article>
     {/each}
@@ -294,23 +294,5 @@ function seeChanges(id: SessionId): void {
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
     overflow-wrap: anywhere;
-  }
-  button {
-    min-height: var(--control-h);
-    padding: 0 12px;
-    color: var(--text);
-    background: var(--s3);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    white-space: nowrap;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  .primary,
-  .primary:hover {
-    color: var(--accent-ink);
-    background: var(--accent);
-    font-weight: 500;
   }
 </style>

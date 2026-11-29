@@ -15,6 +15,7 @@ const { workspace } = useOvra();
   <span class="label" data-tauri-drag-region>Focus</span>
   <span class="spacer" data-tauri-drag-region></span>
   <button
+    class="btn"
     type="button"
     onclick={() => focusMode.set(false)}
     title={`Show files and code again (${formatShortcut(FOCUS_KEYS, isApple())})`}
@@ -50,17 +51,5 @@ const { workspace } = useOvra();
   }
   .spacer {
     flex: 1;
-  }
-  button {
-    min-height: var(--control-h-sm);
-    padding: 0 12px;
-    color: var(--text);
-    background: var(--s3);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    white-space: nowrap;
-  }
-  button:hover {
-    background: var(--s4);
   }
 </style>

@@ -121,6 +121,7 @@ function onkeydown(event: KeyboardEvent): void {
     <div class="options" role="group" aria-label="Answers">
       {#each options as option, i (i)}
         <button
+          class="btn lg"
           type="button"
           class:recommended={recommended === i}
           disabled={busy}
@@ -142,7 +143,7 @@ function onkeydown(event: KeyboardEvent): void {
     {onkeydown}
   ></textarea>
   <div class="acts">
-    <button type="submit" class:primary={!options.length} disabled={busy || !text.trim()}>Answer</button>
+    <button class="btn lg" type="submit" class:primary={!options.length} disabled={busy || !text.trim()}>Answer</button>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </form>
@@ -189,19 +190,6 @@ function onkeydown(event: KeyboardEvent): void {
   .acts {
     display: flex;
     gap: 8px;
-  }
-  button {
-    min-height: var(--control-h);
-    padding: 0 12px;
-    color: var(--text);
-    background: var(--s3);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-  }
-  .primary:not(:disabled) {
-    color: var(--accent-ink);
-    background: var(--accent);
-    font-weight: 500;
   }
   .options {
     display: flex;

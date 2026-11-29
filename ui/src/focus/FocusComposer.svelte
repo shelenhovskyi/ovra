@@ -107,7 +107,7 @@ function onkeydown(event: KeyboardEvent): void {
     <!-- The same @ as typing it, for whoever cannot drag or would not guess it. -->
     <button
       type="button"
-      class="add-context"
+      class="btn icon lg add-context"
       aria-label="Add context"
       title="Add a file, selection, problem or terminal output (@)"
       data-testid="focus-add-context"
@@ -117,7 +117,7 @@ function onkeydown(event: KeyboardEvent): void {
     <select id="focus-mode" bind:value={mode} data-testid="focus-mode">
       {#each MODES as option (option.id)}<option value={option.id}>{option.label}</option>{/each}
     </select>
-    <button type="submit" class="primary" disabled={busy || !text.trim() || waiting} data-testid="focus-start">Start</button>
+    <button type="submit" class="btn primary lg" disabled={busy || !text.trim() || waiting} data-testid="focus-start">Start</button>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </form>
@@ -147,8 +147,7 @@ function onkeydown(event: KeyboardEvent): void {
     justify-content: flex-end;
     gap: 8px;
   }
-  select,
-  button {
+  select {
     min-height: var(--control-h);
     padding: 0 12px;
     color: var(--text);
@@ -158,17 +157,7 @@ function onkeydown(event: KeyboardEvent): void {
     font: inherit;
   }
   .add-context {
-    width: var(--control-h);
     margin-right: auto;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .primary:not(:disabled) {
-    color: var(--accent-ink);
-    background: var(--accent);
-    font-weight: 500;
   }
   .error {
     margin: 0;
