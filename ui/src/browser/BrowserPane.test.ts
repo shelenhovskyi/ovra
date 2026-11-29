@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installKeybindings } from "../keys/keybindings";
 import type { FrameMetadata, PageInfo } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
+import { sessionBrowsers } from "./browser.svelte";
 import { FakeBrowserCore } from "./fake-browser";
 import { browserPicks } from "./picks.svelte";
 import TestHost from "./TestHost.svelte";
@@ -120,6 +121,23 @@ describe("the agent browser", () => {
     await settle();
     expect(core.sent("browser.close")).toEqual([{ page: "pg2" }]);
     expect(tabs().map((t) => t.textContent)).toEqual(["Home"]);
+  });
+
+  it("comes up on the page another view asks for, in that page's session", async () => {
+    const core = new FakeBrowserCore();
+    const [first] = core.sessions;
+    if (first) core.sessions = [first, { ...first, id: "w1", title: "Worker" }];
+    await setup(core, { frame: false });
+    const browsers = sessionBrowsers(core);
+    browsers.shown = false;
+    // Left alone, the pane would show the newest session with pages: the worker's.
+    core.pages("w1", [{ ...PAGE, id: "pgw", session: "w1", title: "Worker's page" }]);
+    core.pages("s1", [PAGE, { ...PAGE, id: "pg2", title: "Try it" }]);
+    browsers.reveal("s1", "pg2");
+    await settle();
+    expect($<HTMLSelectElement>("[data-testid=browser-session]")?.value).toBe("s1");
+    expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Try it");
+    expect(browsers.wanted).toBeNull();
   });
 
   it("draws the newest frame scaled to fit and hides with its shortcut", async () => {

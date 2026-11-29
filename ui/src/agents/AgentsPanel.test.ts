@@ -6,7 +6,7 @@ import { focusMode } from "../focus/mode.svelte";
 import { handleOpenFor } from "../inbox/open";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
-import type { BoardEntry, FileChange, Pick, ReviewItem } from "../lib/protocol";
+import type { BoardEntry, FileChange, Pick, Request, ReviewItem } from "../lib/protocol";
 import { CoreError, type WindowDrop } from "../lib/transport";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
@@ -121,6 +121,31 @@ describe("AgentsPanel", () => {
     await reviewInbox(core).reload();
     await settle();
     expect(decision()).toBeNull();
+  });
+
+  it("offers Try it in a ready task whose project defines a server, for the agent that made the changes", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "idle" });
+    core.reviews = [review("s1", [file("README.md", "agent")])];
+    const call = core.call.bind(core);
+    const asked: unknown[] = [];
+    core.call = (async (request: Request) => {
+      if (request.method === "servers.list") {
+        asked.push(request.params);
+        const definitions = [{ name: "web", command: ["pnpm", "dev"], port: 5173 }];
+        return { type: "servers.list", data: { definitions, servers: [], error: null } };
+      }
+      if (request.method === "browser.status") return { type: "browser.status", data: { state: "available" } };
+      return call(request);
+    }) as typeof core.call;
+    await setup(core);
+    await reviewInbox(core).show("p1");
+    selectRow("Fix the typo");
+    await settle();
+    const tryIt = target.querySelector("[data-testid=try-it]");
+    expect(tryIt?.closest("section")?.querySelector("[data-testid=task-decision]")).not.toBeNull();
+    expect(tryIt?.textContent).toContain("Opens web with these changes");
+    expect(asked).toEqual([{ project: "p1", work_dir: "s1" }]);
   });
 
   it("gives the open task a place for its approval cards, and takes it back on the list", async () => {

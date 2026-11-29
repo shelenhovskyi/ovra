@@ -48,6 +48,7 @@ import { reveal } from "./reveal.svelte";
 import { approvalPlace, ROOMY_PX } from "../approvals/place.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { decidesInTask } from "../inbox/task-decision";
+import TryIt from "../browser/TryIt.svelte";
 import TaskDecision from "../inbox/TaskDecision.svelte";
 import Icon from "../shell/Icon.svelte";
 import { menuTarget } from "../shell/menu";
@@ -552,13 +553,14 @@ const inbox = reviewInbox(transport);
  * (inbox/task-decision.ts): Keep changes, Discard… and Ask for changes sit
  * in the task then, under its summary. Others say "Review".
  */
-const decision = $derived.by(() => {
+/** The open task's one review waiting for the person, if it has exactly one. */
+const waitingHere = $derived.by(() => {
   if (!current || isBusy(current.status) || current.mode === "research") return null;
   const own = new Set([current.id, ...sessions.workers(current.id)]);
   const items = inbox.waiting.filter((i) => own.has(i.session));
-  const [only] = items;
-  return items.length === 1 && only && decidesInTask(only, inbox.items) ? only : null;
+  return items.length === 1 ? (items[0] ?? null) : null;
 });
+const decision = $derived(waitingHere && decidesInTask(waitingHere, inbox.items) ? waitingHere : null);
 /**
  * The open task's files, for Tasks' Changes column (docs/specs/tasks-window.md):
  * those waiting in Reviews for it or its workers, else what it changed here.
@@ -1402,6 +1404,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <section class="card outcome" aria-labelledby="agent-summary-heading">
             <h4 id="agent-summary-heading" class:visually-hidden={!outcome}>Summary</h4>
             {#if outcome}<TaskSummary summary={outcome} />{/if}
+            {#if waitingHere}
+              {#key waitingHere.session}
+                <TryIt project={waitingHere.project} session={waitingHere.session} />
+              {/key}
+            {/if}
             {#if decision}
               {#key decision.id}
                 <TaskDecision {inbox} item={decision} onreviews={() => current && reviewOf(current.id)} />

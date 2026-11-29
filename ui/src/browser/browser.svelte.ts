@@ -22,6 +22,8 @@ export class SessionBrowsers {
   private readonly asked = new Map<SessionId, number>();
   /** Whether the pane is shown. */
   shown = $state(false);
+  /** A page someone asked the pane to show (Try it), until the pane takes it. */
+  wanted = $state<{ session: SessionId; page: PageId } | null>(null);
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));
@@ -42,6 +44,12 @@ export class SessionBrowsers {
     const known = this.of(session);
     if (!known.some((p) => p.id === data.id)) this.pages.set(session, [...known, data]);
     return data;
+  }
+
+  /** Shows the pane on `page` of `session`. */
+  reveal(session: SessionId, page: PageId): void {
+    this.wanted = { session, page };
+    this.shown = true;
   }
 
   async close(page: PageInfo): Promise<void> {

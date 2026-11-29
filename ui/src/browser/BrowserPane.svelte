@@ -83,6 +83,17 @@ $effect(() => {
   if (shown) untrack(() => void browsers.check(shown));
 });
 
+// A page asked for elsewhere (Try it) comes on screen.
+$effect(() => {
+  const wanted = browsers.wanted;
+  if (!wanted) return;
+  untrack(() => {
+    chosen = wanted.session;
+    activePage = wanted.page;
+    browsers.wanted = null;
+  });
+});
+
 // The field shows the address of the page on screen.
 $effect(() => {
   const url = page?.url ?? "";

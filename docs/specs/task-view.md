@@ -44,6 +44,26 @@ the task, where its work is, not in separate panels.
   and any warning sends the decision to Reviews. Anything else keeps the
   "Review" button that opens Reviews.
 
+## Try it
+
+A ready task whose project defines servers (`.ovra/servers.json`) shows
+"Try it" next to its summary (`ui/src/browser/TryIt.svelte`). One press
+starts the servers that do not run yet in the copy the agent worked in (its
+worktree, or the main checkout for an agent that works there), waits until
+the first one in the file is ready, and shows that server's page in the
+agent's own browser, in the browser pane. A page already open there comes
+back instead of a new one. The other servers start too (an API the page
+calls) but are not waited for. A server that ends before it is ready says so
+and points to Servers for its output.
+
+It does only what the person can already do by hand in Servers and the
+browser pane, so nothing becomes reachable that was not: the servers run in
+their sandbox pod, the page in the session's sandboxed browser behind its
+netproxy, through the session's loopback grant (ADR 0008, ADR 0009). It is
+not offered where the agent's browser cannot run (`browser.status`), or
+once the agent has ended, since its worktree's servers stop with it.
+Keeping or discarding stops them as before.
+
 ## One count
 
 The title bar shows one "N needs you": permission requests, reviews and the
