@@ -2809,6 +2809,22 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .info.deciding {
     max-height: 65%;
   }
+  /* A short window (zoomed in, small; below ROOMY_PX): the bar, the reply box
+     and the transcript's least height leave the info next to no room, so a
+     focused Keep changes sat in a box too short to show it, under the bar and
+     the transcript. The task scrolls as one instead, and focus brings any
+     control fully into view. */
+  @media (max-height: 559px) {
+    .detail {
+      overflow-y: auto;
+    }
+    .info,
+    .info.deciding {
+      flex: none;
+      max-height: none;
+      overflow: visible;
+    }
+  }
   .bar {
     display: flex;
     flex: none;
