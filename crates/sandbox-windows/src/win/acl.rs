@@ -4,19 +4,24 @@
 
 use std::path::Path;
 
-use windows_sys::Win32::Foundation::{ERROR_SUCCESS, GENERIC_ALL, GENERIC_WRITE, LocalFree};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_SUCCESS, GENERIC_ALL, GENERIC_WRITE, INVALID_HANDLE_VALUE, LocalFree,
+};
 use windows_sys::Win32::Security::Authorization::{
-    DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, SE_FILE_OBJECT,
-    SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
+    DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, GetSecurityInfo,
+    SE_FILE_OBJECT, SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN,
+    TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, EqualSid, GetAce,
     INHERIT_ONLY_ACE, PSECURITY_DESCRIPTOR, PSID, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_APPEND_DATA, FILE_DELETE_CHILD,
-    FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_WRITE_ATTRIBUTES,
-    FILE_WRITE_DATA, FILE_WRITE_EA, WRITE_DAC, WRITE_OWNER,
+    CreateFileW, DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_APPEND_DATA, FILE_DELETE_CHILD,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_EXECUTE,
+    FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FILE_WRITE_EA, OPEN_EXISTING, READ_CONTROL, WRITE_DAC,
+    WRITE_OWNER,
 };
 
 use super::{Sid, wide};
@@ -127,55 +132,88 @@ const DENIED_TYPE: u8 = 1;
 const ALLOWED_CALLBACK: u8 = 9;
 const REPARSE_POINT: u32 = 0x400;
 
-/// The first entry in `root` (itself included) that a session holding
-/// `session` among its restricting SIDs could change despite the deny
-/// [`deny`] put on `root`: one whose ACL lets Everyone change it before
-/// any deny of `session` does (an explicit ACE on a file comes before an
-/// inherited deny), or that has no ACL at all (a FAT drive). Links and
-/// junctions are checked, not followed. A walk past `limit` entries
-/// counts as found, so a session never starts unchecked.
-pub(crate) fn changeable(
-    root: &Path,
-    session: &Sid,
-    limit: usize,
-) -> std::io::Result<Option<std::path::PathBuf>> {
+/// Checks that a session holding `session` among its restricting SIDs
+/// can change nothing in `root` once [`deny`] is on it. Refused: an entry
+/// whose ACL lets Everyone or `session` change it before a deny of
+/// `session` does (an explicit ACE on a file comes before an inherited
+/// deny), or that has no ACL at all (a FAT drive); a parent that lets
+/// Everyone delete or rename `root` itself; more than `limit` entries,
+/// so a session never starts unchecked. Each entry's own ACL is read:
+/// links and junctions are checked, not followed. The error is the
+/// person's reason.
+pub(crate) fn unchangeable(root: &Path, session: &Sid, limit: usize) -> Result<(), String> {
     use std::os::windows::fs::MetadataExt as _;
-    let everyone = Sid::parse(EVERYONE)?;
+    let io = |e: std::io::Error| e.to_string();
+    let everyone = Sid::parse(EVERYONE).map_err(io)?;
+    let shown = root.display();
+    let open = |path: &Path| {
+        format!(
+            "{} lets everyone change it, so the sandbox cannot keep {shown} read-only. Remove that permission to run read-only agents here",
+            path.display()
+        )
+    };
     // Long paths need the `\\?\` form for the ACL calls.
     let start = if root.as_os_str().to_string_lossy().starts_with(r"\\") {
         root.to_path_buf()
     } else {
         std::path::PathBuf::from(format!(r"\\?\{}", root.display()))
     };
+    if let Some(parent) = start.parent()
+        && open_to(parent, &everyone, session, FILE_DELETE_CHILD | GENERIC_ALL).map_err(io)?
+    {
+        return Err(open(parent));
+    }
     let mut stack = vec![start];
     let mut seen = 0usize;
     while let Some(path) = stack.pop() {
         seen += 1;
-        if seen > limit || open_to(&path, &everyone, session)? {
-            return Ok(Some(path));
+        if seen > limit {
+            return Err(format!(
+                "{shown} holds more than {limit} files and folders, too many to check that it stays read-only"
+            ));
         }
-        let meta = std::fs::symlink_metadata(&path)?;
+        if open_to(&path, &everyone, session, CHANGES).map_err(io)? {
+            return Err(open(&path));
+        }
+        let meta = std::fs::symlink_metadata(&path).map_err(io)?;
         if meta.is_dir() && meta.file_attributes() & REPARSE_POINT == 0 {
-            for entry in std::fs::read_dir(&path)? {
-                stack.push(entry?.path());
+            for entry in std::fs::read_dir(&path).map_err(io)? {
+                stack.push(entry.map_err(io)?.path());
             }
         }
     }
-    Ok(None)
+    Ok(())
 }
 
-/// Whether `path`'s ACL lets `everyone` change it before a deny of
-/// `session` takes those rights away. ACEs apply in order: the first that
-/// grants or denies a right decides it.
-fn open_to(path: &Path, everyone: &Sid, session: &Sid) -> std::io::Result<bool> {
+/// Whether `path`'s own ACL (a link's, not its target's) lets `everyone`
+/// or `session` have any of `rights` before a deny of `session` takes
+/// them away. ACEs apply in order: the first that grants or denies a
+/// right decides it.
+fn open_to(path: &Path, everyone: &Sid, session: &Sid, rights: u32) -> std::io::Result<bool> {
     let name = wide(path.as_os_str());
-    // SAFETY: the descriptor is freed with LocalFree; every ACE pointer
-    // comes from GetAce on the ACL inside it and is read within its size.
+    let fail = |what: std::io::Error| {
+        std::io::Error::other(format!("reading the ACL of {}: {what}", path.display()))
+    };
+    // SAFETY: the handle is checked and closed once; the descriptor is
+    // freed with LocalFree; every ACE pointer comes from GetAce on the ACL
+    // inside it and is read within its size.
     unsafe {
+        let handle = CreateFileW(
+            name.as_ptr(),
+            READ_CONTROL,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+            std::ptr::null_mut(),
+        );
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(fail(std::io::Error::last_os_error()));
+        }
         let mut dacl: *mut ACL = std::ptr::null_mut();
         let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-        let code = GetNamedSecurityInfoW(
-            name.as_ptr(),
+        let code = GetSecurityInfo(
+            handle,
             SE_FILE_OBJECT,
             DACL_SECURITY_INFORMATION,
             std::ptr::null_mut(),
@@ -184,12 +222,9 @@ fn open_to(path: &Path, everyone: &Sid, session: &Sid) -> std::io::Result<bool> 
             std::ptr::null_mut(),
             &mut descriptor,
         );
+        CloseHandle(handle);
         if code != ERROR_SUCCESS {
-            return Err(std::io::Error::other(format!(
-                "reading the ACL of {}: {}",
-                path.display(),
-                std::io::Error::from_raw_os_error(code as i32)
-            )));
+            return Err(fail(std::io::Error::from_raw_os_error(code as i32)));
         }
         let open = if dacl.is_null() {
             true
@@ -208,11 +243,12 @@ fn open_to(path: &Path, everyone: &Sid, session: &Sid) -> std::io::Result<bool> 
                 }
                 let ace = &*ace.cast::<ACCESS_ALLOWED_ACE>();
                 let sid: PSID = (&raw const ace.SidStart).cast_mut().cast();
+                let ours = EqualSid(sid, session.as_ptr()) != 0;
                 match header.AceType {
-                    DENIED_TYPE if EqualSid(sid, session.as_ptr()) != 0 => denied |= ace.Mask,
+                    DENIED_TYPE if ours => denied |= ace.Mask,
                     ALLOWED | ALLOWED_CALLBACK
-                        if EqualSid(sid, everyone.as_ptr()) != 0
-                            && ace.Mask & CHANGES & !denied != 0 =>
+                        if (ours || EqualSid(sid, everyone.as_ptr()) != 0)
+                            && ace.Mask & rights & !denied != 0 =>
                     {
                         open = true;
                         break;

@@ -140,13 +140,7 @@ fn outer(args: &Args) -> Result<u32, String> {
     // in the project's other sessions.
     for path in &args.read_only {
         acl::deny(path, &project).map_err(io)?;
-        if let Some(open) = acl::changeable(path, &project, WALK_LIMIT).map_err(io)? {
-            return Err(format!(
-                "{} lets everyone change it, so the sandbox cannot keep {} read-only. Remove that permission to run read-only agents here",
-                open.display(),
-                path.display()
-            ));
-        }
+        acl::unchangeable(path, &project, WALK_LIMIT)?;
     }
     let env: Vec<(OsString, OsString)> = args
         .kept

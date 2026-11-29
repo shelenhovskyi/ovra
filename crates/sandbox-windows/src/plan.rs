@@ -182,8 +182,15 @@ impl Plan {
         }
         // Grants stay on a folder after its sessions, so the sandbox user
         // may still write it: a read-only session has a SID of its own,
-        // which no grant names (`docs/specs/sandbox-windows.md`).
+        // which no grant in the folder names (`docs/specs/sandbox-windows.md`).
         let read_only = profile.work_dir_read_only;
+        // A file server checks the sandbox user alone, never the token's
+        // restricting SIDs.
+        if read_only && work_dir.as_os_str().to_string_lossy().starts_with(r"\\") {
+            return Err(invalid(
+                "the Windows sandbox cannot keep a network folder read-only",
+            ));
+        }
         // It would show the default folder instead of the account's.
         let lists = profile.agent_state.as_ref().map(|state| state.lists);
         if let Some(state) = &profile.agent_state
@@ -549,7 +556,7 @@ pub(crate) fn project_dir(work_dir: &Path, read_only: bool) -> String {
 /// The SID that stands for one project in ACEs and in the session's
 /// token: `S-1-5-21-` and four numbers from [`project_hash`]. It names no
 /// account; only Ovra's grants mention it. The read-only one is only
-/// ever denied.
+/// ever denied in the work dir.
 pub(crate) fn project_sid(work_dir: &Path, read_only: bool) -> String {
     let hash = project_hash(work_dir, read_only);
     let part = |i: usize| u32::from_le_bytes([hash[i], hash[i + 1], hash[i + 2], hash[i + 3]]);

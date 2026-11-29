@@ -53,7 +53,7 @@ reader uses no disk and runs no builds. ADR 0005 knows only two modes,
 - The Linux sandbox binds the work dir read-only and makes nothing in it.
   The Windows sandbox gives a read-only session a SID of its own, which no
   grant names, and denies that SID every change to the work dir, so an
-  earlier direct session's grants do not reach it (amended 2026-11-30;
+  earlier direct session's grants do not reach it (amended 2026-11-29;
   `docs/specs/sandbox-windows.md`, "Read-only sessions"). Without a sandbox
   (macOS today) the tool list and the core's refusal are what keep it
   read-only.
