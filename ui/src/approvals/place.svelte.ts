@@ -26,17 +26,25 @@ export const ROOMY_PX = 560;
 /**
  * Moves the node into `slot` while there is one, and back to where it was
  * rendered otherwise. A comment marks its own place. The node is the one
- * root of its component, so Svelte removes it wherever it is.
+ * root of its component, so Svelte removes it wherever it is. Focus inside
+ * the node stays where it was: a browser drops it when an element moves.
  */
 export function placeIn(slot: HTMLElement | null): Attachment<HTMLElement> {
   return (node) => {
     const home = document.createComment("approvals");
     node.before(home);
-    if (slot) slot.append(node);
+    if (slot) keepingFocus(node, () => slot.append(node));
     return () => {
       // Back home first: the slot may be on its way out with its view.
-      if (home.isConnected) home.replaceWith(node);
+      if (home.isConnected) keepingFocus(node, () => home.replaceWith(node));
       else home.remove();
     };
   };
+}
+
+function keepingFocus(node: HTMLElement, move: () => void): void {
+  const active = document.activeElement;
+  const inside = active instanceof HTMLElement && node.contains(active) ? active : null;
+  move();
+  if (inside?.isConnected && document.activeElement !== inside) inside.focus({ preventScroll: true });
 }

@@ -189,6 +189,18 @@ describe("Approvals", () => {
       expect(allow()).toBe("false");
     });
 
+    it("keeps the focused card focused as it moves into the task, waiting again", async () => {
+      await twoTasks();
+      await settle(ARM_MS);
+      const first = cards()[0];
+      first?.focus();
+      await openTask("s1");
+      expect(document.activeElement).toBe(cards()[0]);
+      expect(allow()).toBe("true");
+      await settle(ARM_MS);
+      expect(allow()).toBe("false");
+    });
+
     it("goes to the task of the oldest request when the open task has none, and to the list for another project", async () => {
       const core = await twoTasks();
       await openTask("s2");

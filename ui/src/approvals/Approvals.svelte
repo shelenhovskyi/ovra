@@ -277,6 +277,7 @@ $effect(() =>
 // A card that had focus may have left without a focusout.
 $effect(() => {
   void inTask;
+  void approvalPlace.slot;
   untrack(() => {
     quiet();
     if (queue.focused && !section?.contains(document.activeElement)) queue.focused = null;
