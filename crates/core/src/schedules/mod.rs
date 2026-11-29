@@ -424,6 +424,7 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
                 model: None,
                 plan_first: false,
                 schedule: Some(draft.name.clone()),
+                review_of_worker: false,
             };
             agents::start(&core.agents_ctx(), new).await.map(|s| s.id)
         }

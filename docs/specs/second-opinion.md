@@ -57,8 +57,11 @@ The reviewer is a research session (ADR 0013), with two changes.
      `search` or `think` (`acp:read`, `acp:search`, `acp:think`);
    - a call it reports without asking whose kind is `execute`, `edit`,
      `delete`, `move` or `fetch` ends the session as failed at once:
-     "Gemini ran a command, which a second opinion may not; Ovra stopped
-     it." Other unasked kinds (its own to-do list, topic lines) go on.
+     "the agent ran a command, which a session that only reads may not;
+     Ovra stopped it". Gemini's other unasked kinds (its own to-do list,
+     topic lines) go on; Codex may run nothing else unasked, since its MCP
+     servers' tools are among them.
+
 - Always `no_web`: the prompt carries an agent's diff. Claude gets
   `Read,Grep,Glob` only. Gemini's built-in web search runs on Google's side
   and cannot be turned off by a flag; its queries go only to the vendor

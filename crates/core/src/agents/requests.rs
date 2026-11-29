@@ -137,6 +137,7 @@ pub(crate) async fn agents(
             no_web,
             model,
             plan_first,
+            review: reviewed,
         } => {
             if plan_first && mode != SessionMode::Direct {
                 return Err(ProtocolError::new(
@@ -156,6 +157,12 @@ pub(crate) async fn agents(
                     "isolated sessions are started by a coordinator (orchestration.start)",
                 ));
             }
+            if reviewed.is_some() && mode != SessionMode::Research {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "only a research session can read a review item",
+                ));
+            }
             let sees = sees_images(ctx, agent);
             let context = match sessions.core() {
                 Some(core) => {
@@ -164,13 +171,22 @@ pub(crate) async fn agents(
                 None if context.is_empty() => None,
                 None => return Err(shutting_down()),
             };
+            let review = match (&reviewed, sessions.core()) {
+                (None, _) => None,
+                (Some(id), Some(core)) => {
+                    let (dir, worker) = crate::orchestration::review_folder(&core, &project, id)?;
+                    Some(Reviewing { dir, worker })
+                }
+                (Some(_), None) => return Err(shutting_down()),
+            };
             let new = NewSession {
                 project,
                 agent,
                 mode,
                 prompt,
                 context,
-                cwd: None,
+                cwd: review.as_ref().map(|r| r.dir.clone()),
+                review_of_worker: review.is_some_and(|r| r.worker),
                 tools: None,
                 from: MessageFrom::Person,
                 account,
@@ -429,6 +445,15 @@ pub(crate) struct NewSession {
     pub(crate) plan_first: bool,
     /// The name of the schedule that starts it (ADR 0017).
     pub(crate) schedule: Option<String>,
+    /// A research session that reads a worker's worktree for a second
+    /// opinion (`docs/specs/second-opinion.md`), in `cwd`.
+    pub(crate) review_of_worker: bool,
+}
+
+/// The folder a second opinion reads, and whether it is a worker's.
+struct Reviewing {
+    dir: PathBuf,
+    worker: bool,
 }
 
 /// Only Claude takes a model for now (`docs/specs/task-commands.md`).
@@ -449,6 +474,9 @@ struct Asked<'a> {
     mode: SessionMode,
     tools: Option<ToolRole>,
     account: Option<&'a str>,
+    /// A research session that reads a worker's worktree for a second
+    /// opinion.
+    review_of_worker: bool,
 }
 
 /// Refuses what `asked.agent`'s provider cannot do (ADR 0011): without an
@@ -483,8 +511,12 @@ fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>) -> Result<()> {
                  its rules there; choose Separate copy"
             ));
         }
-        (SessionMode::Research, _) => {
-            return refused(format!("{name} cannot run research sessions yet"));
+        // Only in a worker's own copy, which it cannot write: never the
+        // main checkout (`docs/specs/second-opinion.md`).
+        (SessionMode::Research, _) if !asked.review_of_worker => {
+            return refused(format!(
+                "{name} reads only a worker's own copy, for a second opinion on its changes"
+            ));
         }
         _ => {}
     }
@@ -572,6 +604,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
             mode: new.mode,
             tools: new.tools,
             account: new.account.as_deref(),
+            review_of_worker: new.review_of_worker,
         },
     )
     .await?;
@@ -694,6 +727,7 @@ async fn start_waiting(ctx: &Ctx<'_>, id: &SessionId, parts: Parts) -> Result<Se
             mode: info.mode,
             tools,
             account: Some(account),
+            review_of_worker: false,
         },
     )
     .await;
@@ -778,6 +812,7 @@ async fn prepare(
         mode,
         tools,
         account,
+        ..
     } = asked;
     let target = ctx.projects.get(project)?;
     let settings = ctx.projects.agent_settings()?;
@@ -909,6 +944,7 @@ pub(crate) async fn resume(ctx: &Ctx<'_>, session: SessionId, parts: Parts) -> R
             mode: info.mode,
             tools,
             account: Some(account),
+            review_of_worker: false,
         },
     )
     .await?;
@@ -1003,6 +1039,10 @@ pub(crate) fn profile(
         work_dir_read_only: mode == SessionMode::Research,
         read: match mode {
             SessionMode::Isolated => vec![PathBuf::from(&project.root).join(".git")],
+            // A second opinion in a worker's worktree reads its history too.
+            SessionMode::Research if cwd != Path::new(&project.root) => {
+                vec![PathBuf::from(&project.root).join(".git")]
+            }
             SessionMode::Direct | SessionMode::Research => Vec::new(),
         },
         write: Vec::new(),

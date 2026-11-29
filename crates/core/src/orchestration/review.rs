@@ -2,7 +2,7 @@
 //! approves or rejects it; a comment reopens it and continues the session.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
@@ -599,6 +599,31 @@ pub(crate) async fn waits_for_review(core: &Core, session: &SessionId) -> bool {
         .changes(ws.dir, ws.base)
         .await
         .is_ok_and(|c| !c.is_empty())
+}
+
+/// The folder an open review item of `project` compares, for a second
+/// opinion to read (`docs/specs/second-opinion.md`), and whether it is a
+/// worker's own worktree. Refused for a decided item, another project's,
+/// or a worker's copy that was already removed.
+pub(crate) fn review_folder(
+    core: &Core,
+    project: &ProjectId,
+    id: &ReviewId,
+) -> Result<(PathBuf, bool)> {
+    let entry = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .reviews
+            .iter()
+            .find(|r| &r.id == id && &r.project == project)
+            .cloned()
+            .ok_or_else(|| not_found(format!("review {}", id.0)))?
+    };
+    if !live(entry.state) || super::tasks::cleaned(core, &entry.session) {
+        return Err(conflict("a second opinion reads only an open review item"));
+    }
+    Ok((entry.workspace.dir, entry.mode == SessionMode::Isolated))
 }
 
 /// Changes `id`'s entry and tells clients.

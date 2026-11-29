@@ -1,5 +1,6 @@
 import type { ContextItem } from "./context";
 import type { ProjectId } from "./projects";
+import type { ReviewId } from "./review";
 
 export type SessionId = string;
 
@@ -369,6 +370,8 @@ export type AgentsRequest =
         model?: AgentModel;
         /** Direct only: proposes a plan first and changes no file until the person approves it. */
         plan_first?: boolean;
+        /** Research only: an open review item of the project, whose own folder the session reads. */
+        review?: ReviewId;
       };
     }
   | { method: "agents.send"; params: { session: SessionId; text: string; context?: ContextItem[] } }

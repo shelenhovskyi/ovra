@@ -98,8 +98,9 @@ async fn a_provider_without_an_enforced_policy_works_only_in_its_own_copy() {
     let err = refused(call(&f.core, start("gemini", "direct")).await);
     assert_eq!(err.code, ErrorCode::Unavailable);
     assert!(err.message.contains("own copy"), "{}", err.message);
+    // It reads only a worker's copy, for a second opinion.
     let err = refused(call(&f.core, start("gemini", "research")).await);
-    assert!(err.message.contains("research"), "{}", err.message);
+    assert!(err.message.contains("own copy"), "{}", err.message);
     assert!(
         f.gemini
             .started
@@ -204,4 +205,54 @@ async fn a_side_question_goes_to_its_providers_runtime() {
     spec.agent = AgentKind::Codex;
     let refused = runtimes.aside(spec).await.err().map(|e| e.code);
     assert_eq!(refused, Some(ErrorCode::Unavailable));
+}
+
+#[tokio::test]
+async fn gemini_gives_no_second_opinion_on_the_main_checkout() {
+    use crate::fakes::MemoryWorktrees;
+    let root = crate::test_path!("/work/a");
+    let claude = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    let gemini = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hello")]]).as_provider(gemini()));
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(root, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(AgentRuntimes::new(vec![claude, gemini.clone()])))
+        .worktrees(wt.clone())
+        .build();
+    let mut rx = core.subscribe();
+    call(
+        &core,
+        json!({"method": "projects.add", "params": {"root": root}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    call(&core, start("claude", "direct"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    while let Some(event) = Core::next_event(&mut rx).await {
+        if let crate::protocol::Event::Agents(crate::protocol::agents::AgentsEvent::Status {
+            status: crate::protocol::agents::AgentStatus::Idle,
+            ..
+        }) = event
+        {
+            break;
+        }
+    }
+    wt.put(root, "a.rs", "one\ntwo\n");
+    let Ok(Response::Review(crate::protocol::review::ReviewResponse::List(items))) = call(
+        &core,
+        json!({"method": "review.list", "params": {"project": "p1"}}),
+    )
+    .await
+    else {
+        panic!("no review list");
+    };
+    let opinion = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "gemini", "mode": "research", "prompt": "x",
+        "no_web": true, "review": items[0].id}});
+    let err = refused(call(&core, opinion).await);
+    assert_eq!(err.code, ErrorCode::Unavailable);
+    assert!(err.message.contains("own copy"), "{}", err.message);
+    assert!(gemini.started.lock().map(|s| s.is_empty()).unwrap_or(false));
 }

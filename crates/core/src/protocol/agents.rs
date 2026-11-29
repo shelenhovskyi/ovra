@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::context::ContextItem;
 use super::projects::ProjectId;
+use super::review::ReviewId;
 
 /// Assigned by the core when a session starts.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -915,6 +916,11 @@ pub enum AgentsRequest {
         /// file until the person approves it (`docs/specs/plan-first.md`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         plan_first: bool,
+        /// Research only: an open review item of the project, whose own
+        /// folder the session reads instead of the main checkout
+        /// (`docs/specs/second-opinion.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        review: Option<ReviewId>,
     },
     /// Sends the next message. Answers `ok`.
     #[serde(rename = "agents.send")]

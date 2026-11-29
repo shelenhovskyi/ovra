@@ -259,6 +259,7 @@ async fn start(
         preparing: false,
         plan_first: false,
         schedule: None,
+        review_of_worker: false,
     };
     let coordinator = agents::start(&core.agents_ctx(), new).await?.id;
     let entry = {
@@ -1011,6 +1012,7 @@ async fn create_worker(
         preparing: !queued,
         plan_first,
         schedule,
+        review_of_worker: false,
     };
     let session = match agents::start(&core.agents_ctx(), new).await {
         Ok(session) => session.id,

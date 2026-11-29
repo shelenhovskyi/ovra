@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::orchestration::direct::Direct;
 use crate::protocol::agents::SandboxReport;
 use crate::protocol::agents::{
-    AgentMessage, AgentStatus, AgentsEvent, Billing, SessionId, SessionInfo, SessionMode, ToolCall,
-    ToolKind,
+    AgentKind, AgentMessage, AgentStatus, AgentsEvent, Billing, SessionId, SessionInfo,
+    SessionMode, ToolCall, ToolKind,
 };
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::permissions::{
@@ -1217,6 +1217,13 @@ impl AgentHost {
                     .decided(&tool, PermissionAnswer::allow(), DecidedBy::Role)
                     .await;
             }
+            // An ACP agent's read in its research session's read-only work
+            // dir: nobody watches a second opinion to answer it.
+            Ok(None) if self.reads_own_folder(&tool) => {
+                return self
+                    .decided(&tool, PermissionAnswer::allow(), DecidedBy::Role)
+                    .await;
+            }
             // Unreadable policy: ask, never decide on its own.
             _ => {}
         }
@@ -1338,6 +1345,11 @@ impl AgentHost {
 /// no others, and the core refuses any other one it is asked about.
 pub(crate) const RESEARCH_TOOLS: [&str; 4] = ["Read", "Grep", "Glob", WEB_SEARCH];
 const WEB_SEARCH: &str = "WebSearch";
+/// What an ACP agent may ask to do in a research session, by kind (its
+/// calls are named `acp:<kind>`): read, search and think, never run, edit,
+/// fetch or call an MCP server's tool (`acp:other`), with or without
+/// `no_web` (`docs/specs/second-opinion.md`).
+const ACP_RESEARCH_TOOLS: [&str; 3] = ["acp:read", "acp:search", "acp:think"];
 
 impl AgentHost {
     fn is_research(&self) -> bool {
@@ -1345,6 +1357,33 @@ impl AgentHost {
         self.sessions
             .find(&self.session, |s| s.info().mode == SessionMode::Research)
             .unwrap_or(false)
+    }
+
+    /// Whether `tool` is an ACP agent's read, search or thought in a
+    /// research session, on paths inside its work dir only.
+    fn reads_own_folder(&self, tool: &ToolRequest) -> bool {
+        if !ACP_RESEARCH_TOOLS.contains(&tool.name.as_str()) {
+            return false;
+        }
+        let Ok(Some(cwd)) = self.sessions.find(&self.session, |s| {
+            let info = s.info();
+            let research = info.mode == SessionMode::Research && info.agent != AgentKind::Claude;
+            research.then(|| s.launch().map(|l| l.cwd)).flatten()
+        }) else {
+            return false;
+        };
+        tool.call.paths.iter().all(|p| {
+            let p = Path::new(p);
+            let inside = if p.is_absolute() {
+                p.starts_with(&cwd)
+            } else {
+                true
+            };
+            inside
+                && !p
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+        })
     }
 
     /// Why a worker's file change is refused because another worker of
@@ -1368,14 +1407,22 @@ impl AgentHost {
     /// Why `tool` is refused, if this is a research session and the tool is
     /// not one of [`RESEARCH_TOOLS`].
     fn outside_research(&self, tool: &str) -> Option<String> {
-        let Ok((research, no_web)) = self.sessions.find(&self.session, |s| {
+        let Ok((research, no_web, acp)) = self.sessions.find(&self.session, |s| {
             let info = s.info();
-            (info.mode == SessionMode::Research, info.no_web)
+            (
+                info.mode == SessionMode::Research,
+                info.no_web,
+                info.agent != AgentKind::Claude,
+            )
         }) else {
             // Fails closed: a session that is gone runs nothing.
             return Some("The session has ended.".to_owned());
         };
-        let allowed = RESEARCH_TOOLS.contains(&tool) && !(no_web && tool == WEB_SEARCH);
+        let allowed = if acp {
+            ACP_RESEARCH_TOOLS.contains(&tool)
+        } else {
+            RESEARCH_TOOLS.contains(&tool) && !(no_web && tool == WEB_SEARCH)
+        };
         (research && !allowed).then(|| {
             let can = if no_web {
                 "only reads the project"
