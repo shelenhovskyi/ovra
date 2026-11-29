@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { listCommands } from "../keys/commands";
+import { contextMenu } from "../menu/context-menu.svelte";
 import FileTree from "./FileTree.svelte";
 import { dirsFromPaths, FakeCore, flatDir } from "./fake-core";
 import { FolderOpener } from "./folder-opener.svelte";
@@ -169,7 +170,9 @@ describe("FileTree", () => {
     const t = mountTree(new FakeCore(dirs));
     await settle();
     expect(document.querySelector('[data-path="gone.ts"]')).toBeNull();
-    document.querySelector<HTMLButtonElement>('[aria-label="Changed only"]')?.click();
+    await listCommands()
+      .find((c) => c.id === "tree.changed_only")
+      ?.run();
     await settle();
     const description = (el: HTMLElement) =>
       document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? null;
@@ -201,7 +204,9 @@ describe("FileTree", () => {
     core.emit({ type: "fs.changed", data: { project: "p1", paths: ["src/b.ts"] } });
     await settle();
     expect(t.row("src/c.ts").getAttribute("aria-selected")).toBe("true");
-    [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Collapse all")?.click();
+    await listCommands()
+      .find((c) => c.id === "tree.collapse_all")
+      ?.run();
     await settle();
     expect(t.row("src").getAttribute("aria-selected")).toBe("true");
     expect(t.rows().map((r) => r.dataset.path)).toEqual(["src"]);
@@ -243,7 +248,7 @@ describe("FileTree", () => {
     expect(t.kept).toEqual(["a.ts"]);
   });
 
-  it("collapses all, filters to changed files and reveals the open file from the toolbar", async () => {
+  it("collapses all, filters to changed files and reveals the open file from the toolbar's More menu", async () => {
     let revealed = 0;
     const core = new FakeCore(dirsFromPaths(["a/b/c.ts", "a/d.ts"], { a: "modified", "a/d.ts": "modified" }));
     const target = document.body.appendChild(document.createElement("div"));
@@ -254,24 +259,37 @@ describe("FileTree", () => {
     cleanup = () => unmount(app);
     await settle();
     const button = (name: string) =>
-      [...target.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name) as HTMLButtonElement;
+      [...target.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name) as
+        | HTMLButtonElement
+        | undefined;
     const paths = () => [...target.querySelectorAll<HTMLElement>("[role=treeitem]")].map((r) => r.dataset.path);
-    // Icon buttons have short names and tooltips.
-    expect(button("Reveal").title).toBe("Reveal the open file");
-    expect(button("Changed only").title).toBe("Show changed files only");
-    button("Reveal").click();
-    await settle();
+    /** Opens More and picks `label`; the shell draws the menu, so its entries are run here. */
+    const pick = async (label: string) => {
+      button("More")?.click();
+      const entries = contextMenu.open?.entries ?? [];
+      const item = entries.find((e) => e !== "separator" && e.label === label);
+      contextMenu.open = null;
+      if (!item || item === "separator") throw new Error(`no ${label} in ${JSON.stringify(entries)}`);
+      await item.run();
+      await settle();
+    };
+    // The header keeps New file, New folder and More; the filter shows only while it is on.
+    expect(button("More")?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(button("Changed only")).toBeUndefined();
+    await pick("Reveal the open file");
     // The sidebar is asked to show the tree first, also from the Git or Search view.
     expect(revealed).toBe(1);
     expect(paths()).toEqual(["a", "a/b", "a/b/c.ts", "a/d.ts"]);
     expect(target.querySelector("[aria-selected=true]")?.getAttribute("data-path")).toBe("a/b/c.ts");
-    button("Changed only").click();
-    await settle();
+    await pick("Show changed files only");
     expect(paths()).toEqual(["a", "a/d.ts"]);
-    expect(button("Changed only").getAttribute("aria-pressed")).toBe("true");
-    button("Collapse all").click();
-    await settle();
+    expect(button("Changed only")?.getAttribute("aria-pressed")).toBe("true");
+    await pick("Collapse all folders");
     expect(paths()).toEqual(["a"]);
+    // The pressed filter turns itself off.
+    button("Changed only")?.click();
+    await settle();
+    expect(button("Changed only")).toBeUndefined();
   });
 
   it("keeps the rows under the user's eyes in place when files appear above", async () => {

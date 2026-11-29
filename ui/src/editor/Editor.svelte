@@ -267,7 +267,7 @@ function discard(path: string): void {
         >{buffer.heavy ? "Plain text (large file)" : (buffer.language?.name ?? "Plain text")}</span
       >
       <button type="button" title="Back to the read-only view ({viewKeys})" onclick={() => toggle(workspace)}
-        >View <kbd>{viewKeys}</kbd></button
+        >View</button
       >
       {#if buffer.status === "ready"}
         <button
@@ -365,16 +365,6 @@ function discard(path: string): void {
   button:disabled {
     color: var(--text-2);
     cursor: default;
-  }
-  kbd {
-    font: 12px var(--mono);
-    color: var(--text-2);
-  }
-  /* A narrow editor group (a split at 1280 px): the bar keeps one line; the key stays in the title. */
-  @container (max-width: 520px) {
-    .bar kbd {
-      display: none;
-    }
   }
   .notice {
     display: flex;

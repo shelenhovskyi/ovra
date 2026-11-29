@@ -154,7 +154,10 @@ describe("Viewer", () => {
     await settle();
     const keys = formatShortcut(liveKeys("Alt+Mod+E", true), isApple());
     const edit = target.querySelector<HTMLButtonElement>(".bar .edit");
-    expect(edit?.textContent).toBe(`Edit ${keys}`);
+    // One word on the button, its key in the tooltip; opening elsewhere is an icon beside it.
+    expect(edit?.textContent).toBe("Edit");
+    expect(edit?.title).toBe(`Edit this file (${keys})`);
+    expect(target.querySelector(".bar [aria-label='Open in default app']")).not.toBeNull();
     target.querySelector(".content")?.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
     flushSync();
     expect(target.querySelector(".notice")?.textContent).toBe(
@@ -183,6 +186,7 @@ describe("Viewer", () => {
     await settle();
     expect(target.textContent).toContain("x.patch no longer exists.");
     expect(target.textContent).not.toContain("Open in default app");
+    expect(target.querySelector("[aria-label='Open in default app']")).toBeNull();
   });
 
   it("renders a patch with a summary, line numbers and spoken change labels", async () => {

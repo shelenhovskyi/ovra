@@ -16,6 +16,7 @@ import { CoreError } from "../lib/transport";
 import { languageServers } from "../lsp/servers.svelte";
 import { commandItem, isMenuKey, openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import ImageView from "./ImageView.svelte";
 import Lines from "./Lines.svelte";
 import { formatSize, type Loaded, loadView, touches } from "./load";
@@ -186,11 +187,17 @@ async function openExternal() {
           class="btn sm edit"
           aria-keyshortcuts={isApple() ? "Alt+Meta+E" : "Control+Alt+E"}
           title="Edit this file ({editKeys})"
-          onclick={() => toggle(workspace)}>Edit <kbd>{editKeys}</kbd></button
+          onclick={() => toggle(workspace)}>Edit</button
         >
       {/if}
       {#if loaded && "view" in loaded && loaded.view.kind !== "binary" && loaded.view.kind !== "too_large"}
-        <button type="button" class="btn sm" onclick={openExternal}>Open in default app</button>
+        <button
+          type="button"
+          class="btn quiet sm icon"
+          aria-label="Open in default app"
+          title="Open in default app"
+          onclick={openExternal}><Icon name="external" small /></button
+        >
       {/if}
     </div>
     <p class="notice" role="status">{notice}</p>
@@ -279,13 +286,8 @@ async function openExternal() {
   .notice:empty {
     display: none;
   }
-  kbd {
-    font: 12px var(--mono);
-    color: var(--text-2);
-  }
-  /* A narrow editor group (a split at 1280 px): the bar keeps one line; the key stays in the title. */
+  /* A narrow editor group (a split at 1280 px): the bar keeps one line. */
   @container (max-width: 520px) {
-    .bar kbd,
     .lsp-hint {
       display: none;
     }

@@ -588,6 +588,18 @@ async function reveal(): Promise<void> {
   viewport?.focus();
 }
 
+let moreButton = $state<HTMLElement>();
+
+/** The header's More menu: what only some people need, out of the way. */
+function more(): void {
+  const box = moreButton?.getBoundingClientRect();
+  openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton }, [
+    { label: "Reveal the open file", run: reveal, disabled: !openPath },
+    { label: filter === "changed" ? "Show all files" : "Show changed files only", run: toggleChanged },
+    { label: "Collapse all folders", run: collapseAll },
+  ]);
+}
+
 function toggleChanged(): void {
   void model.setFilter(model.filter === "changed" ? "all" : "changed");
 }
@@ -716,21 +728,29 @@ function onkeydown(e: KeyboardEvent): void {
     >
       <Icon name="folder" small />
     </button>
-    <button type="button" class="icon" onclick={collapseAll} aria-label="Collapse all" title="Collapse all folders">
-      <Icon name="collapse-all" small />
-    </button>
-    <button type="button" class="icon" onclick={reveal} disabled={!openPath} aria-label="Reveal" title="Reveal the open file">
-      <Icon name="reveal" small />
-    </button>
+    <!-- Only while the filter is on: it says why files are missing, and turns it off. -->
+    {#if filter === "changed"}
+      <button
+        type="button"
+        class="icon"
+        onclick={toggleChanged}
+        aria-pressed="true"
+        aria-label="Changed only"
+        title="Showing changed files only: show all"
+      >
+        <Icon name="filter" small />
+      </button>
+    {/if}
     <button
       type="button"
       class="icon"
-      onclick={toggleChanged}
-      aria-pressed={filter === "changed"}
-      aria-label="Changed only"
-      title="Show changed files only"
+      onclick={more}
+      aria-label="More"
+      title="More"
+      aria-haspopup="menu"
+      bind:this={moreButton}
     >
-      <Icon name="filter" small />
+      <Icon name="more" small />
     </button>
   </div>
   <WatchLimitNotice {unwatched} />
