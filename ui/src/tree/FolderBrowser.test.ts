@@ -75,6 +75,19 @@ describe("FolderBrowser", () => {
     expect(t.closed()).toBe(1);
   });
 
+  it("keeps a path typed before the home folder's listing arrives", async () => {
+    const t = mountBrowser();
+    flushSync();
+    const field = t.dialog().querySelector<HTMLInputElement>("#folder-browser-path");
+    field?.focus();
+    if (field) field.value = "/home";
+    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(t.names()).toEqual(["app", "notes"]);
+    expect(field?.value).toBe("/home");
+    expect(document.activeElement).toBe(field);
+  });
+
   it("moves with the keys: arrows select, right goes in, left goes up to the folder it came from", async () => {
     const t = mountBrowser();
     await settle();

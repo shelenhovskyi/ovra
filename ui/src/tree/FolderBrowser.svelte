@@ -49,9 +49,12 @@ async function go(path: string | undefined, select?: string): Promise<void> {
     const next = (await transport.call({ method: "projects.folders", params: path === undefined ? {} : { path } }))
       .data;
     if (ask !== asked) return;
+    // A path typed while the first listing loads stays, with the field's focus.
+    const typing = listing === null && typed !== "";
     listing = next;
-    typed = next.path;
     selected = select === undefined ? -1 : next.folders.findIndex((f) => f.name === select);
+    if (typing) return;
+    typed = next.path;
     await tick();
     // An empty folder has no list: the path field takes focus instead.
     (list ?? field)?.focus();
