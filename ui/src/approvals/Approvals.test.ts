@@ -206,12 +206,16 @@ describe("Approvals", () => {
       await twoTasks();
       await settle(ARM_MS);
       expect(allow()).toBe("false");
-      focusMode.set(!focusMode.on);
-      await settle();
-      expect(allow()).toBe("true");
-      await settle(ARM_MS);
-      expect(allow()).toBe("false");
-      focusMode.set(!focusMode.on);
+      const was = focusMode.on;
+      try {
+        focusMode.set(!was);
+        await settle();
+        expect(allow()).toBe("true");
+        await settle(ARM_MS);
+        expect(allow()).toBe("false");
+      } finally {
+        focusMode.set(was);
+      }
     });
 
     it("goes to the task of the oldest request when the open task has none, and to the list for another project", async () => {
