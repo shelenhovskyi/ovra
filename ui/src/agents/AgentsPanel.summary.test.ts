@@ -117,7 +117,7 @@ describe("AgentsPanel things to check", () => {
       agents: [{ id: "claude", name: "Claude", setup: { ...core.setup } }],
       git: { state: "checked", found: { installed: true, version: "2.45" } },
       gh: { state: "skipped" },
-      sandbox: { state: "available", name: "bubblewrap", gaps: [] },
+      sandbox: { state: "available", name: "bubblewrap", gaps: [], quiet: true },
     } satisfies typeof core.setupReport;
     // The first check timed out on a busy computer; the second finds all well.
     core.setupReport = {
