@@ -4,7 +4,7 @@
 //! (`ovra-netproxy`, `base.rs`) and the core the hosts that never take a
 //! secret.
 
-use ovra_core::protocol::agents::{AgentKind, Capabilities, ProviderInfo};
+use ovra_core::protocol::agents::{AgentKind, Capabilities, ProviderInfo, ToolKind};
 use ovra_core::services::ProviderLists;
 
 use crate::AcpAgent;
@@ -50,6 +50,24 @@ pub struct Known {
     /// whose settings it loads once the person trusts the project: on the
     /// trust card and in its fingerprint (`project.rs`).
     pub project_settings: &'static [&'static str],
+    /// How it runs as a second opinion's reader, which changes nothing
+    /// (`docs/specs/second-opinion.md`); `None` refuses research sessions.
+    pub research: Option<Research>,
+}
+
+/// What keeps an agent to reading in a research session, besides the
+/// read-only sandbox and the core's refusal of what it asks to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Research {
+    /// Arguments after its usual ones: its own read-only mode, no MCP
+    /// servers of the person's.
+    pub args: &'static [&'static str],
+    /// Its own mode set with `session/set_mode` before the first prompt;
+    /// the session fails if the agent does not offer it.
+    pub mode: Option<&'static str>,
+    /// Kinds of calls it may run without asking besides `read`, `search`
+    /// and `think`; any other one it runs ends the session.
+    pub unasked: &'static [ToolKind],
 }
 
 /// What `gemini` keeps in `~/.gemini`. Its settings stay read-only; its
@@ -151,6 +169,22 @@ pub(crate) const GEMINI: Known = Known {
     untrusted_refused: &[],
     // It reads `.gemini/.env`, else `.env`, in each folder up from its own.
     project_settings: &[".gemini", ".env"],
+    research: Some(Research {
+        // Plan is its read-only mode; where the person turned plan off, or
+        // the folder is untrusted, it falls back to its default, which asks
+        // before edits and commands. A server name nobody uses lets none
+        // of the person's MCP servers load (checked in gemini-cli 0.4x).
+        args: &[
+            "--approval-mode",
+            "plan",
+            "--allowed-mcp-server-names",
+            "ovra-no-mcp-servers",
+        ],
+        mode: None,
+        // Its to-do list, topic lines and plan notes, which touch nothing
+        // here.
+        unasked: &[ToolKind::Other],
+    }),
 };
 
 pub(crate) const CODEX: Known = Known {
@@ -164,6 +198,13 @@ pub(crate) const CODEX: Known = Known {
     // otherwise (checked with codex-acp 0.16).
     untrusted_refused: &[".codex"],
     project_settings: &[".codex"],
+    research: Some(Research {
+        args: &[],
+        // "Codex can read files in the current workspace" (codex-acp 0.16).
+        mode: Some("read-only"),
+        // Its MCP servers' tools are among `other`: none runs unasked.
+        unasked: &[],
+    }),
 };
 
 /// Gemini CLI, which speaks ACP itself.

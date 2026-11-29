@@ -8,7 +8,7 @@ Ignored
 Update(AgentMessageChunk { content: Text { text: "Hi" } })
 Update(AgentMessageChunk { content: Other })
 Update(AgentThoughtChunk)
-Update(Tool(ToolCallFields { tool_call_id: "c1", title: Some("Edit a.rs"), kind: Some(Edit), status: Some(Running), content: Some([Diff { new_text: "y" }]), locations: Some([Location { path: "/w/a.rs" }]), raw_input: Some(Object {"path": String("/w/a.rs")}), raw_output: None }))
+Update(Tool(ToolCallFields { tool_call_id: "c1", title: Some("Edit a.rs"), kind: Some(Edit), status: Some(Pending), content: Some([Diff { new_text: "y" }]), locations: Some([Location { path: "/w/a.rs" }]), raw_input: Some(Object {"path": String("/w/a.rs")}), raw_output: None }))
 Update(Tool(ToolCallFields { tool_call_id: "c1", title: None, kind: None, status: Some(Completed), content: Some([Content { content: Text { text: "done" } }, Other]), locations: None, raw_input: None, raw_output: None }))
 Update(Tool(ToolCallFields { tool_call_id: "c2", title: None, kind: Some(Other), status: Some(Running), content: None, locations: None, raw_input: None, raw_output: None }))
 Update(Other)

@@ -58,7 +58,7 @@ pub(crate) fn result(call: &ToolCallFields) -> Option<(String, bool)> {
     let failed = match call.status? {
         ToolStatus::Completed => false,
         ToolStatus::Failed => true,
-        ToolStatus::Running => return None,
+        ToolStatus::Pending | ToolStatus::Running => return None,
     };
     let texts: Vec<&str> = call
         .content

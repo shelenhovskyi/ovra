@@ -12,7 +12,7 @@ mod project;
 mod tools;
 mod v1;
 
-pub use agents::{Known, codex, gemini, known};
+pub use agents::{Known, Research, codex, gemini, known};
 #[cfg(unix)]
 pub use bridge::mcp_bridge_if_asked;
 
@@ -223,7 +223,7 @@ impl AgentRuntime for AcpAgents {
                 format!("no agent {:?} speaks ACP here", spec.agent),
             ));
         };
-        if let Some(what) = unsupported(&spec) {
+        if let Some(what) = unsupported(&agent, &spec) {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 format!("{} over ACP cannot {what} yet", agent.info.name),
@@ -387,8 +387,8 @@ fn version(out: &str) -> Option<String> {
 /// What `spec` asks for that an ACP session cannot do, if anything: it is
 /// refused rather than run without it (docs/specs/acp-adapter.md, not goals
 /// for v1).
-fn unsupported(spec: &AgentSpec) -> Option<&'static str> {
-    if spec.mode == SessionMode::Research {
+fn unsupported(agent: &AcpAgent, spec: &AgentSpec) -> Option<&'static str> {
+    if spec.mode == SessionMode::Research && research(agent, spec).is_none() {
         Some("run research sessions")
     } else if spec.tools.is_some() && !cfg!(target_os = "linux") {
         Some("use Ovra's IDE tools here")
@@ -401,6 +401,13 @@ fn unsupported(spec: &AgentSpec) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// What keeps `agent` to reading, in a research session of its own kind.
+fn research(agent: &AcpAgent, spec: &AgentSpec) -> Option<agents::Research> {
+    (spec.mode == SessionMode::Research)
+        .then_some(agent.known?.research)
+        .flatten()
 }
 
 /// Runs `session` on a task of its own, so that a panic in it still ends
@@ -474,9 +481,12 @@ async fn session(
     };
     #[cfg(not(unix))]
     let (servers, tools_dir): (Vec<serde_json::Value>, Option<&Path>) = (Vec::new(), None);
+    let research = research(&agent, &spec);
+    let mut args = agent.args.clone();
+    args.extend(research.iter().flat_map(|r| r.args).map(OsString::from));
     let line = CommandLine {
         program,
-        args: agent.args.clone(),
+        args,
         env: untrusted_env(&agent, &spec),
         cwd: spec.cwd.clone(),
     };
@@ -535,10 +545,13 @@ async fn session(
     let ended = driver::run(
         BufReader::new(stdout),
         stdin,
-        spec.cwd,
-        servers,
+        driver::Opening {
+            cwd: spec.cwd,
+            servers,
+            prompt: spec.prompt,
+            research,
+        },
         host,
-        spec.prompt,
         commands,
     )
     .await;

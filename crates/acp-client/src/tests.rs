@@ -81,6 +81,8 @@ impl Agent {
 struct Piped {
     agent: Mutex<Option<(DuplexStream, DuplexStream)>>,
     ended: Mutex<Option<tokio::sync::oneshot::Sender<Ended>>>,
+    /// What keeps its sessions to reading, as for a research session.
+    research: Mutex<Option<Research>>,
 }
 
 impl AgentRuntime for Piped {
@@ -89,15 +91,19 @@ impl AgentRuntime for Piped {
         let (ovra_stdin, agent_stdin) = tokio::io::duplex(1 << 16);
         *lock(&self.agent) = Some((agent_stdin, agent_stdout));
         let ended = lock(&self.ended).take();
+        let research = *lock(&self.research);
         let (commands, rx) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             let end = driver::run(
                 BufReader::new(ovra_stdout),
                 ovra_stdin,
-                spec.cwd,
-                Vec::new(),
+                driver::Opening {
+                    cwd: spec.cwd,
+                    servers: Vec::new(),
+                    prompt: spec.prompt,
+                    research,
+                },
                 host.clone(),
-                spec.prompt,
                 rx,
             )
             .await;
@@ -126,7 +132,13 @@ struct Session {
 }
 
 async fn session(prompt: &str) -> Session {
+    session_with(prompt, None).await
+}
+
+/// A session whose driver keeps it to reading as `research` says.
+async fn session_with(prompt: &str, research: Option<Research>) -> Session {
     let runtime = Arc::new(Piped::default());
+    *lock(&runtime.research) = research;
     let (tx, ended) = tokio::sync::oneshot::channel();
     *lock(&runtime.ended) = Some(tx);
     let core = Core::builder("test")
@@ -703,7 +715,8 @@ fn spec() -> AgentSpec {
 fn what_acp_sessions_cannot_do_is_refused() {
     use ovra_core::protocol::agents::SessionMode;
     use ovra_core::services::ToolRole;
-    assert_eq!(unsupported(&spec()), None);
+    let fake = described("fake-acp", &[]);
+    assert_eq!(unsupported(&fake, &spec()), None);
     let research = AgentSpec {
         mode: SessionMode::Research,
         ..spec()
@@ -724,9 +737,13 @@ fn what_acp_sessions_cannot_do_is_refused() {
         add_dirs: vec!["/w/api".into()],
         ..spec()
     };
+    // Gemini and Codex read for a second opinion; an agent Ovra does not
+    // know does not.
+    assert_eq!(unsupported(&crate::gemini(), &research), None);
+    assert_eq!(unsupported(&crate::codex(), &research), None);
     let refused: Vec<_> = [research, tools, resume, account, repos]
         .iter()
-        .map(unsupported)
+        .map(|spec| unsupported(&fake, spec))
         .collect();
     assert_eq!(
         refused,
@@ -1056,4 +1073,113 @@ async fn an_untrusted_codex_start_is_refused_before_anything_runs() {
     assert!(refused.message.contains(".codex"), "{}", refused.message);
     assert!(lock(&sandbox.wrapped).is_empty());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+const READS: Research = Research {
+    args: &[],
+    mode: Some("read-only"),
+    unasked: &[ovra_core::protocol::agents::ToolKind::Other],
+};
+
+impl Agent {
+    /// Answers `initialize` and `session/new` with the agent's modes.
+    async fn start_offering(&mut self, modes: Value) {
+        self.expect(v1::initialize(0)).await;
+        self.answer(0, json!({"protocolVersion": 1})).await;
+        self.expect(v1::new_session(1, std::path::Path::new(ROOT), &[]))
+            .await;
+        self.answer(1, json!({"sessionId": "acp-1", "modes": modes}))
+            .await;
+    }
+}
+
+fn offered(ids: &[&str]) -> Value {
+    let modes: Vec<Value> = ids.iter().map(|id| json!({"id": id, "name": id})).collect();
+    json!({"availableModes": modes, "currentModeId": ids[0]})
+}
+
+#[tokio::test]
+async fn a_reading_session_takes_its_mode_before_the_first_prompt() {
+    let mut s = session_with("look", Some(READS)).await;
+    s.agent
+        .start_offering(offered(&["auto", "read-only"]))
+        .await;
+    s.agent
+        .expect(v1::set_mode(1 << 40, "acp-1", "read-only"))
+        .await;
+    s.agent.answer(1 << 40, json!({})).await;
+    s.agent.expect(v1::prompt(2, "acp-1", "look")).await;
+    s.agent.end_turn(2, "end_turn").await;
+    s.wait_status("idle").await;
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn a_reading_session_without_its_mode_fails() {
+    let mut s = session_with("look", Some(READS)).await;
+    s.agent.start_offering(offered(&["auto"])).await;
+    s.wait_status("failed").await;
+    assert_eq!(
+        s.ended.await.expect("ended"),
+        Ended::Failed("the agent has no mode \"read-only\", which keeps it to reading".into())
+    );
+}
+
+#[tokio::test]
+async fn a_reading_session_that_runs_a_command_unasked_is_stopped() {
+    let mut s = session_with("look", Some(READS)).await;
+    s.agent.start_offering(offered(&["read-only"])).await;
+    s.agent
+        .expect(v1::set_mode(1 << 40, "acp-1", "read-only"))
+        .await;
+    s.agent.answer(1 << 40, json!({})).await;
+    s.agent.expect(v1::prompt(2, "acp-1", "look")).await;
+    // Its notes and reads go on; a pending command has not run.
+    for (id, kind, status) in [
+        ("t1", "other", "completed"),
+        ("t2", "read", "in_progress"),
+        ("t3", "execute", "pending"),
+    ] {
+        s.agent
+            .update(json!({"sessionUpdate": "tool_call", "toolCallId": id,
+                "title": id, "kind": kind, "status": status}))
+            .await;
+    }
+    s.agent
+        .update(
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": "t3",
+            "status": "in_progress"}),
+        )
+        .await;
+    s.wait_status("failed").await;
+    assert_eq!(
+        s.ended.await.expect("ended"),
+        Ended::Failed(
+            "the agent ran a command, which a session that only reads may not; Ovra stopped it"
+                .into()
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_reading_session_that_edits_unasked_is_stopped_even_if_it_failed() {
+    let mut s = session_with("look", Some(READS)).await;
+    s.agent.start_offering(offered(&["read-only"])).await;
+    s.agent
+        .expect(v1::set_mode(1 << 40, "acp-1", "read-only"))
+        .await;
+    s.agent.answer(1 << 40, json!({})).await;
+    s.agent.expect(v1::prompt(2, "acp-1", "look")).await;
+    s.agent
+        .update(json!({"sessionUpdate": "tool_call", "toolCallId": "e1",
+            "title": "Edit", "kind": "edit", "status": "failed"}))
+        .await;
+    s.wait_status("failed").await;
+    assert_eq!(
+        s.ended.await.expect("ended"),
+        Ended::Failed(
+            "the agent changed a file, which a session that only reads may not; Ovra stopped it"
+                .into()
+        )
+    );
 }

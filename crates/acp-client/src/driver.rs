@@ -1,13 +1,13 @@
 //! One session's conversation with an ACP agent, independent of how the
 //! process was started, so tests drive it through in-memory pipes.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use ovra_core::protocol::agents::{AgentMessage, AgentStatus, TurnUsage};
+use ovra_core::protocol::agents::{AgentMessage, AgentStatus, ToolKind, TurnUsage};
 use ovra_core::protocol::permissions::{Decision, PermissionReason};
 use ovra_core::services::{AgentHost, BeforeTool};
 use serde_json::Value;
@@ -15,8 +15,9 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWr
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::agents::Research;
 use crate::tools;
-use crate::v1::{self, Incoming, Outcome, StopReason, ToolCallFields, Update};
+use crate::v1::{self, Incoming, Outcome, StopReason, ToolCallFields, ToolStatus, Update};
 
 /// How long a stopped session may take to exit before it is killed: the
 /// Claude adapter's grace period.
@@ -25,6 +26,8 @@ pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
 /// The ids of Ovra's first two requests; prompts follow.
 const INITIALIZE: u64 = 0;
 const NEW_SESSION: u64 = 1;
+/// The id of `session/set_mode`, out of the prompts' way.
+const SET_MODE: u64 = 1 << 40;
 
 /// What the core asks of a running session.
 #[derive(Debug)]
@@ -132,6 +135,12 @@ struct Driver {
     /// Permission requests waiting for the core.
     asking: Vec<Asking>,
     stopping: bool,
+    /// What keeps a research session to reading; `None` for others.
+    research: Option<Research>,
+    /// The calls it asked about, in a research session.
+    asked: HashSet<String>,
+    /// `session/set_mode` was sent and not answered yet: no prompt before.
+    setting_mode: bool,
 }
 
 impl Driver {
@@ -143,7 +152,7 @@ impl Driver {
 
     /// Starts the next turn if the session is free.
     fn prompt(&mut self) {
-        let (Some(session), None) = (&self.session, self.turn) else {
+        let (Some(session), None, false) = (&self.session, self.turn, self.setting_mode) else {
             return;
         };
         let Some(text) = self.queued.pop_front() else {
@@ -312,14 +321,36 @@ impl Driver {
                 id: NEW_SESSION,
                 result,
             } => {
-                let session = result
+                let started = result
                     .and_then(|r| {
                         serde_json::from_value::<v1::NewSession>(r).map_err(|e| e.to_string())
                     })
-                    .map_err(|e| format!("the agent did not start the session: {e}"))?
-                    .session_id;
-                self.host.agent_session(session.clone());
-                self.session = Some(session);
+                    .map_err(|e| format!("the agent did not start the session: {e}"))?;
+                let mode = self.research.and_then(|r| r.mode);
+                if let Some(mode) = mode {
+                    let offered = started
+                        .modes
+                        .iter()
+                        .flat_map(|m| &m.available_modes)
+                        .any(|m| m.id == mode);
+                    if !offered {
+                        return Err(format!(
+                            "the agent has no mode {mode:?}, which keeps it to reading"
+                        ));
+                    }
+                    self.write(v1::set_mode(SET_MODE, &started.session_id, mode));
+                    self.setting_mode = true;
+                }
+                self.host.agent_session(started.session_id.clone());
+                self.session = Some(started.session_id);
+                self.prompt();
+            }
+            Incoming::Response {
+                id: SET_MODE,
+                result,
+            } if self.setting_mode => {
+                result.map_err(|e| format!("the agent did not switch to reading only: {e}"))?;
+                self.setting_mode = false;
                 self.prompt();
             }
             Incoming::Response { id, result } if Some(id) == self.turn => {
@@ -332,15 +363,53 @@ impl Driver {
                     self.host.text_delta(text.clone());
                     self.text.push_str(&text);
                 }
-                Update::Tool(fields) => self.tool(fields).await,
+                Update::Tool(fields) => {
+                    self.tool(fields).await;
+                    self.held()?;
+                }
                 Update::AgentMessageChunk { .. } | Update::AgentThoughtChunk | Update::Other => {}
             },
             Incoming::Permission { id, request } => {
+                if self.research.is_some() {
+                    self.asked.insert(request.tool_call.tool_call_id.clone());
+                }
                 self.tool(request.tool_call.clone()).await;
                 self.ask(id, *request);
             }
             Incoming::Refused { id, refusal } => self.write(v1::refuse(&id, &refusal)),
             Incoming::Response { .. } | Incoming::Ignored => {}
+        }
+        Ok(())
+    }
+
+    /// Ends a research session whose agent ran a call it may not without
+    /// asking, or after Ovra refused it: the sandbox kept the files, but a
+    /// second opinion only reads (`docs/specs/second-opinion.md`).
+    fn held(&self) -> Result<(), String> {
+        let Some(research) = self.research else {
+            return Ok(());
+        };
+        for (id, (call, _)) in &self.tools {
+            let kind = call.kind.unwrap_or_default();
+            let may = matches!(kind, ToolKind::Read | ToolKind::Search | ToolKind::Think)
+                || research.unasked.contains(&kind);
+            let ran = match call.status {
+                None | Some(ToolStatus::Pending) => false,
+                Some(ToolStatus::Running | ToolStatus::Completed) => true,
+                // A refused call fails; one that never asked ran.
+                Some(ToolStatus::Failed) => !self.asked.contains(id),
+            };
+            if ran && !may {
+                let what = match kind {
+                    ToolKind::Execute => "ran a command",
+                    ToolKind::Edit | ToolKind::Delete | ToolKind::Move => "changed a file",
+                    ToolKind::Fetch => "opened a web page",
+                    _ => "used a tool",
+                };
+                return Err(format!(
+                    "the agent {what}, which a session that only reads may not; Ovra stopped it"
+                ));
+            }
         }
         Ok(())
     }
@@ -395,17 +464,31 @@ fn forget_settled(tools: &mut HashMap<String, (ToolCallFields, bool)>) {
     tools.retain(|_, (_, settled)| !*settled);
 }
 
-/// Talks to the agent until it closes stdout or ignores a stop. `prompt`
-/// is the first message.
+/// What a session starts with.
+pub(crate) struct Opening {
+    pub(crate) cwd: PathBuf,
+    /// The MCP servers `session/new` gives the agent.
+    pub(crate) servers: Vec<Value>,
+    /// The first message.
+    pub(crate) prompt: String,
+    /// What keeps a research session to reading; `None` for others.
+    pub(crate) research: Option<Research>,
+}
+
+/// Talks to the agent until it closes stdout or ignores a stop.
 pub(crate) async fn run(
     stdout: impl AsyncBufRead + Unpin,
     stdin: impl AsyncWrite + Unpin + Send + 'static,
-    cwd: PathBuf,
-    servers: Vec<Value>,
+    opening: Opening,
     host: AgentHost,
-    prompt: String,
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) -> Ended {
+    let Opening {
+        cwd,
+        servers,
+        prompt,
+        research,
+    } = opening;
     let (out, lines) = mpsc::unbounded_channel();
     tokio::spawn(write_lines(stdin, lines));
     let mut driver = Driver {
@@ -422,6 +505,9 @@ pub(crate) async fn run(
         tools: HashMap::new(),
         asking: Vec::new(),
         stopping: false,
+        research,
+        asked: HashSet::new(),
+        setting_mode: false,
     };
     driver.write(v1::initialize(INITIALIZE));
     let mut stdout = stdout;
