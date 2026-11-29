@@ -2160,3 +2160,61 @@ async fn the_same_failing_call_three_times_is_hinted_until_the_turn_ends() {
 
 mod aside;
 mod plan_queue;
+
+#[test]
+fn an_acp_research_read_needs_nobody_only_inside_its_own_folder() {
+    use std::path::Path;
+    let cwd = Path::new(crate::test_path!("/data/worktrees/t1/agent"));
+    let call = |name: &str, paths: &[&str]| crate::services::ToolRequest {
+        name: name.to_owned(),
+        input: serde_json::Value::Null,
+        call: crate::protocol::agents::ToolCall {
+            paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+            ..Default::default()
+        },
+        written: None,
+    };
+    let inside = cwd.join("src/a.rs");
+    let inside = inside.to_str().unwrap_or_default();
+    let escaped = cwd.join("../other/a.rs");
+    let escaped = escaped.to_str().unwrap_or_default();
+    let cases = [
+        (call("acp:read", &[inside]), true),
+        (call("acp:read", &["src/a.rs", "./b.rs"]), true),
+        (call("acp:search", &[inside]), true),
+        (call("acp:think", &[]), true),
+        // A read or search that names no place, such as a web search.
+        (call("acp:read", &[]), false),
+        (call("acp:search", &[]), false),
+        (
+            call("acp:read", &[crate::test_path!("/home/u/.ssh/id_rsa")]),
+            false,
+        ),
+        (
+            call(
+                "acp:read",
+                &[crate::test_path!("/data/worktrees/t1/agent2/a.rs")],
+            ),
+            false,
+        ),
+        (call("acp:read", &[escaped]), false),
+        (call("acp:read", &["src/../../x"]), false),
+        (
+            call("acp:read", &[inside, crate::test_path!("/etc/passwd")]),
+            false,
+        ),
+        // Claude's own names and other kinds.
+        (call("Read", &[inside]), false),
+        (call("acp:execute", &[inside]), false),
+        (call("acp:other", &[]), false),
+    ];
+    for (tool, want) in cases {
+        assert_eq!(
+            super::reads_inside(cwd, &tool),
+            want,
+            "{} {:?}",
+            tool.name,
+            tool.call.paths
+        );
+    }
+}

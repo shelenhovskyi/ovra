@@ -47,6 +47,19 @@ pub fn tool(name: &str, input: Value) -> ToolRequest {
         "WebFetch" => (call.kind, call.url) = (ToolKind::Fetch, text("url")),
         "Task" | "Agent" => call.kind = ToolKind::Subagent,
         "TodoWrite" => call.kind = ToolKind::Think,
+        // An ACP agent's call, by kind, with the places it names.
+        acp if acp.starts_with("acp:") => {
+            call.kind =
+                serde_json::from_value(Value::String(acp[4..].to_owned())).unwrap_or_default();
+            call.paths = input
+                .get("paths")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+        }
         _ => {}
     }
     ToolRequest {

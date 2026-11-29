@@ -129,7 +129,12 @@ async fn a_reading_acp_agent_may_read_but_not_run_edit_or_call_servers() {
     let steps = vec![vec![
         Step::Use {
             tool: "acp:read",
-            input: json!({}),
+            input: json!({"paths": ["a.rs"]}),
+        },
+        // Without the web: a search that names no place is refused.
+        Step::Use {
+            tool: "acp:search",
+            input: json!({"query": "rust loops"}),
         },
         Step::Use {
             tool: "acp:execute",
@@ -162,5 +167,27 @@ async fn a_reading_acp_agent_may_read_but_not_run_edit_or_call_servers() {
         })
         .collect();
     // Its read needs nobody; the rest is refused without asking.
-    assert_eq!(results, [false, true, true, true]);
+    assert_eq!(results, [false, true, true, true, true]);
+}
+
+#[tokio::test]
+async fn a_reading_acp_agent_is_never_resumed() {
+    let (core, agent, wt) = gemini_core(say()).await;
+    let (item, _) = worker_item(&core, &wt).await;
+    let mut rx = core.subscribe();
+    let reviewer = match ok(&core, opinion("gemini", "research", &item.id.0)).await {
+        Response::Agents(AgentsResponse::Session(info)) => info.id,
+        other => panic!("unexpected {other:?}"),
+    };
+    until(&mut rx, &reviewer.0, AgentStatus::Idle).await;
+    ok(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": reviewer.0}}),
+    )
+    .await;
+    let resume =
+        json!({"method": "agents.resume", "params": {"session": reviewer.0, "prompt": "again"}});
+    assert!(call(&core, resume).await.is_err());
+    let started = agent.started.lock().map(|s| s.len()).unwrap_or(0);
+    assert_eq!(started, 2, "a worker and one reviewer, never resumed");
 }

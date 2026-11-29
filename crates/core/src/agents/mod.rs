@@ -975,7 +975,7 @@ impl AgentHost {
     pub async fn before_tool(&self, id: Option<&str>, tool: &ToolRequest) -> BeforeTool {
         let name = tool.name.as_str();
         if let Some(why) = self
-            .outside_research(name)
+            .outside_research(tool)
             .or_else(|| self.claimed_by_other(tool))
         {
             self.audit_tool(tool, false, DecidedBy::Role).await;
@@ -1161,7 +1161,7 @@ impl AgentHost {
         reason: Option<PermissionReason>,
     ) -> PermissionAnswer {
         if let Some(why) = self
-            .outside_research(&tool.name)
+            .outside_research(&tool)
             .or_else(|| self.claimed_by_other(&tool))
         {
             let answer = PermissionAnswer::deny(why);
@@ -1362,9 +1362,6 @@ impl AgentHost {
     /// Whether `tool` is an ACP agent's read, search or thought in a
     /// research session, on paths inside its work dir only.
     fn reads_own_folder(&self, tool: &ToolRequest) -> bool {
-        if !ACP_RESEARCH_TOOLS.contains(&tool.name.as_str()) {
-            return false;
-        }
         let Ok(Some(cwd)) = self.sessions.find(&self.session, |s| {
             let info = s.info();
             let research = info.mode == SessionMode::Research && info.agent != AgentKind::Claude;
@@ -1372,18 +1369,7 @@ impl AgentHost {
         }) else {
             return false;
         };
-        tool.call.paths.iter().all(|p| {
-            let p = Path::new(p);
-            let inside = if p.is_absolute() {
-                p.starts_with(&cwd)
-            } else {
-                true
-            };
-            inside
-                && !p
-                    .components()
-                    .any(|c| matches!(c, std::path::Component::ParentDir))
-        })
+        reads_inside(&cwd, tool)
     }
 
     /// Why a worker's file change is refused because another worker of
@@ -1406,7 +1392,8 @@ impl AgentHost {
 
     /// Why `tool` is refused, if this is a research session and the tool is
     /// not one of [`RESEARCH_TOOLS`].
-    fn outside_research(&self, tool: &str) -> Option<String> {
+    fn outside_research(&self, request: &ToolRequest) -> Option<String> {
+        let tool = request.name.as_str();
         let Ok((research, no_web, acp)) = self.sessions.find(&self.session, |s| {
             let info = s.info();
             (
@@ -1419,7 +1406,9 @@ impl AgentHost {
             return Some("The session has ended.".to_owned());
         };
         let allowed = if acp {
+            // A search with no place to search in is a web search.
             ACP_RESEARCH_TOOLS.contains(&tool)
+                && !(no_web && tool == "acp:search" && request.call.paths.is_empty())
         } else {
             RESEARCH_TOOLS.contains(&tool) && !(no_web && tool == WEB_SEARCH)
         };
@@ -1435,6 +1424,34 @@ impl AgentHost {
             )
         })
     }
+}
+
+/// Whether `tool`, an ACP research session's call, only reads, searches or
+/// thinks inside `cwd`: a read or search names where, every path inside,
+/// without `..`, a drive or a root of its own. Only a convenience in front
+/// of the sandbox, which keeps the work dir read-only and is the boundary:
+/// links are not resolved here.
+fn reads_inside(cwd: &Path, tool: &ToolRequest) -> bool {
+    use std::path::Component;
+    let name = tool.name.as_str();
+    if !ACP_RESEARCH_TOOLS.contains(&name) {
+        return false;
+    }
+    let paths = &tool.call.paths;
+    if name != "acp:think" && paths.is_empty() {
+        return false;
+    }
+    paths.iter().all(|p| {
+        let p = Path::new(p);
+        let (inside, rest) = match p.strip_prefix(cwd) {
+            Ok(rest) => (true, rest),
+            Err(_) => (!p.is_absolute(), p),
+        };
+        inside
+            && rest
+                .components()
+                .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    })
 }
 
 /// A tool call as a runtime passes it to the core ([`AgentHost::ask`],

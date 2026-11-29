@@ -19,8 +19,8 @@ export type Opinion = { problems: Problem[] };
 export const MAX_PROBLEMS = 12;
 const MAX_TEXT = 300;
 
-/** The order other vendors are asked in: another vendor's eyes first. */
-const ORDER: AgentKind[] = ["gemini", "codex", "claude"];
+/** The order other vendors are asked in, before a fresh Claude session. */
+const ORDER: AgentKind[] = ["gemini", "codex"];
 
 /**
  * The agents that may give a second opinion on a change `author` made,
@@ -30,7 +30,7 @@ const ORDER: AgentKind[] = ["gemini", "codex", "claude"];
  * main checkout.
  */
 export function reviewers(author: AgentKind | null, startable: readonly AgentKind[], isolated: boolean): AgentKind[] {
-  const others = ORDER.filter((a) => a !== author && a !== "claude" && startable.includes(a) && isolated);
+  const others = ORDER.filter((a) => a !== author && startable.includes(a) && isolated);
   return startable.includes("claude") ? [...others, "claude"] : others;
 }
 

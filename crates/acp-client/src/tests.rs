@@ -1183,3 +1183,26 @@ async fn a_reading_session_that_edits_unasked_is_stopped_even_if_it_failed() {
         )
     );
 }
+
+#[tokio::test]
+async fn a_reading_session_whose_mode_is_refused_fails() {
+    let mut s = session_with("look", Some(READS)).await;
+    s.agent.start_offering(offered(&["read-only"])).await;
+    s.agent
+        .expect(v1::set_mode(1 << 40, "acp-1", "read-only"))
+        .await;
+    s.agent
+        .write(
+            &json!({"jsonrpc": "2.0", "id": 1_u64 << 40, "error": {"code": -32603, "message": "no"}})
+                .to_string(),
+        )
+        .await;
+    s.wait_status("failed").await;
+    let Ended::Failed(message) = s.ended.await.expect("ended") else {
+        panic!("not failed");
+    };
+    assert!(
+        message.starts_with("the agent did not switch to reading only"),
+        "{message}"
+    );
+}
