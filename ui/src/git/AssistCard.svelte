@@ -58,15 +58,15 @@ $effect(() => {
 {#if current.kind === "starting" || current.kind === "running"}
   <div class="line" data-testid="git-assist-running" bind:this={card}>
     <p role="status">{RUNNING[current.action]}</p>
-    <button type="button" class="quiet" onclick={() => assist.stop()}>Stop</button>
+    <button type="button" class="btn sm" onclick={() => assist.stop()}>Stop</button>
   </div>
 {:else if current.kind === "error"}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="line error" role="group" aria-label="Agent action failed" data-testid="git-assist-error" bind:this={card} {onkeydown}>
     <p role="alert">{current.message}</p>
     <span class="buttons">
-      <button type="button" class="quiet" data-first onclick={() => void assist.run(current.action)}>Try again</button>
-      <button type="button" class="quiet" onclick={dismiss}>Dismiss</button>
+      <button type="button" class="btn sm" data-first onclick={() => void assist.run(current.action)}>Try again</button>
+      <button type="button" class="btn quiet sm" onclick={dismiss}>Dismiss</button>
     </span>
   </div>
 {:else if current.kind === "text"}
@@ -79,7 +79,7 @@ $effect(() => {
       {/each}
     </ul>
     <div class="buttons">
-      <button type="button" class="quiet" onclick={dismiss}>Dismiss</button>
+      <button type="button" class="btn quiet sm" onclick={dismiss}>Dismiss</button>
     </div>
   </section>
 {:else if current.kind === "plan"}
@@ -111,7 +111,7 @@ $effect(() => {
           {#if !current.committing}
             <button
               type="button"
-              class="quiet small"
+              class="btn quiet sm small"
               aria-label={`Skip commit ${i + 1}`}
               onclick={() => {
                 assist.drop(i);
@@ -144,7 +144,7 @@ $effect(() => {
     <div class="buttons">
       <button
         type="button"
-        class="primary"
+        class="btn primary sm"
         data-testid="git-assist-commit-all"
         aria-disabled={current.committing || current.commits.some((c) => !c.message.trim())}
         onclick={commitAll}
@@ -156,7 +156,7 @@ $effect(() => {
               ? "Commit"
               : "Commit all"}</button
       >
-      <button type="button" class="quiet" aria-disabled={current.committing} onclick={dismiss}>Dismiss</button>
+      <button type="button" class="btn quiet sm" aria-disabled={current.committing} onclick={dismiss}>Dismiss</button>
     </div>
   </section>
 {/if}
@@ -246,36 +246,8 @@ $effect(() => {
     display: flex;
     gap: 6px;
   }
-  button {
-    font: inherit;
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    padding: 3px 10px;
-    cursor: default;
-  }
-  .quiet {
-    color: var(--text-2);
-    background: transparent;
-  }
-  .quiet:hover {
-    background: var(--s3);
-  }
   .small {
     align-self: flex-start;
-    padding: 0 6px;
-    font-size: var(--fs-ui-sm);
-  }
-  .primary {
-    color: var(--accent-ink, white);
-    background: var(--accent);
-    font-weight: 500;
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.6;
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
   }
   .visually-hidden {
     position: absolute;

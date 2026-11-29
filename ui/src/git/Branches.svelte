@@ -219,8 +219,8 @@ function onfilterkeydown(event: KeyboardEvent): void {
             <p class="hint" id="git-branch-name-problem" data-testid="git-branch-name-problem">{problem}</p>
           {/if}
           <div class="buttons">
-            <button type="submit" aria-disabled={!name.trim() || !!problem || model.busy}>Create and switch</button>
-            <button type="button" onclick={cancelCreate}>Cancel</button>
+            <button class="btn primary sm" type="submit" aria-disabled={!name.trim() || !!problem || model.busy}>Create and switch</button>
+            <button class="btn quiet sm" type="button" onclick={cancelCreate}>Cancel</button>
           </div>
         </form>
       {:else}
@@ -341,11 +341,6 @@ function onfilterkeydown(event: KeyboardEvent): void {
     flex-wrap: wrap;
     gap: 4px;
     margin-top: 4px;
-  }
-  .buttons button {
-    padding: 2px 10px;
-    color: var(--text-2);
-    background: var(--s3);
   }
   /* Its own row under a line, never over the list. */
   .new {

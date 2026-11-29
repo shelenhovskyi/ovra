@@ -184,11 +184,11 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     {#if simple}
       <!-- Nothing to stage here: Commit takes every change. -->
     {:else if kind === "changes"}
-      <button type="button" aria-disabled={model.busy || files.length === 0} onclick={() => run(0, () => model.stage(all))}
+      <button class="btn quiet sm" type="button" aria-disabled={model.busy || files.length === 0} onclick={() => run(0, () => model.stage(all))}
         >Stage all</button
       >
     {:else if kind === "staged"}
-      <button type="button" aria-disabled={model.busy || files.length === 0} onclick={() => run(0, () => model.unstage(all))}
+      <button class="btn quiet sm" type="button" aria-disabled={model.busy || files.length === 0} onclick={() => run(0, () => model.unstage(all))}
         >Unstage all</button
       >
     {/if}
@@ -292,7 +292,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
             <div class="buttons">
               <button
                 type="button"
-                class="danger"
+                class="btn danger sm"
                 data-testid="git-confirm-discard"
                 aria-disabled={model.busy}
                 onclick={() => {
@@ -300,7 +300,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
                   void run(i, () => model.discard([file.path]));
                 }}>Discard</button
               >
-              <button type="button" data-cancel-discard onclick={cancelDiscard}>Cancel</button>
+              <button class="btn quiet sm" type="button" data-cancel-discard onclick={cancelDiscard}>Cancel</button>
             </div>
           </div>
         {/if}
@@ -386,18 +386,6 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
   }
   button[aria-disabled="true"] {
     opacity: 0.6;
-  }
-  .head button {
-    flex: none;
-    min-height: var(--ctl-sm);
-    padding: 0 8px;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    border-radius: var(--r-control);
-  }
-  .head button:hover {
-    color: var(--text);
-    background: var(--s3);
   }
   .name {
     display: flex;
@@ -495,15 +483,6 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-  }
-  .buttons button {
-    padding: 2px 10px;
-    color: var(--text);
-    background: var(--s3);
-  }
-  .buttons .danger {
-    color: var(--s1);
-    background: var(--danger);
   }
   .keys {
     margin: 4px 4px 0;

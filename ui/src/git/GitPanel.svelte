@@ -158,7 +158,7 @@ async function dismissGot(): Promise<void> {
       <p role="status">
         {model.stopping ? "Stopping…" : `${model.slow === "commit" ? "Committing" : "Switching branches"}: git or a hook is still running.`}
       </p>
-      <button type="button" class="bordered" aria-disabled={model.stopping} onclick={() => void model.cancel()}
+      <button type="button" class="btn quiet sm" aria-disabled={model.stopping} onclick={() => void model.cancel()}
         >Cancel</button
       >
     </div>
@@ -170,14 +170,14 @@ async function dismissGot(): Promise<void> {
     <div class="no-repo" data-testid="git-no-repo">
       <EmptyState headline="Not a git repository" line="Git keeps a history, so you can review and undo changes." />
       <!-- The panel's one primary action, so a newcomer sees a button, not a line of text. -->
-      <button type="button" class="primary" onclick={() => void setUp()}>Set up git</button>
+      <button type="button" class="btn primary" onclick={() => void setUp()}>Set up git</button>
     </div>
     {#if model.error?.scope === "setup"}
       <p class="error" role="alert" data-testid="git-setup-error">{model.error.message}</p>
     {/if}
   {:else if model.state.kind === "error"}
     <p class="error" role="alert" data-testid="git-error">{model.state.message}</p>
-    <button type="button" onclick={() => model.refresh()}>Try again</button>
+    <button class="btn sm" type="button" onclick={() => model.refresh()}>Try again</button>
   {:else if status && fresh}
     <Branches {model} {status} />
     <EmptyState
@@ -210,7 +210,7 @@ async function dismissGot(): Promise<void> {
             </p>
             <button
               type="button"
-              class="primary"
+              class="btn primary sm"
               data-testid="git-pull"
               aria-disabled={model.busy}
               onclick={() => void sync("pull", status.behind)}
@@ -231,7 +231,7 @@ async function dismissGot(): Promise<void> {
             {#if status.behind === 0}
               <button
                 type="button"
-                class="bordered"
+                class="btn sm"
                 data-testid="git-push"
                 aria-disabled={model.busy}
                 onclick={() => void sync("push", status.ahead)}
@@ -242,7 +242,7 @@ async function dismissGot(): Promise<void> {
         {/if}
         {#if model.error?.scope === "sync"}
           <p class="error" role="alert" data-testid="git-sync-error">{model.error.message}</p>
-          <button type="button" class="bordered" onclick={openTerminal}>Open terminal</button>
+          <button type="button" class="btn sm" onclick={openTerminal}>Open terminal</button>
         {/if}
       </div>
     {/if}
@@ -257,7 +257,7 @@ async function dismissGot(): Promise<void> {
           </p>
           <button
             type="button"
-            class="bordered"
+            class="btn sm"
             data-testid="git-publish"
             aria-disabled={model.busy}
             onclick={() => void model.publish(branch, remote)}
@@ -276,14 +276,14 @@ async function dismissGot(): Promise<void> {
           {#if status.head && !assist.busy}
             <button
               type="button"
-              class="bordered"
+              class="btn sm"
               onclick={() => {
                 model.got = null;
                 void assist.run("pulled");
               }}>What's new?</button
             >
           {/if}
-          <button type="button" onclick={() => void dismissGot()}>Dismiss</button>
+          <button class="btn quiet sm" type="button" onclick={() => void dismissGot()}>Dismiss</button>
         </div>
       </div>
     {/if}
@@ -296,7 +296,7 @@ async function dismissGot(): Promise<void> {
     {#if model.discarded}
       <div class="undo" role="group" aria-label="Undo discard">
         <p>Discarded the changes to {describePaths(model.discarded.paths)}.</p>
-        <button type="button" data-testid="git-undo-discard" aria-disabled={model.busy} onclick={undo}>Undo</button>
+        <button class="btn sm" type="button" data-testid="git-undo-discard" aria-disabled={model.busy} onclick={undo}>Undo</button>
       </div>
     {/if}
     {#if model.error?.scope === "files"}
@@ -496,9 +496,8 @@ async function dismissGot(): Promise<void> {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-  button[aria-disabled="true"] {
+  button:not(.btn)[aria-disabled="true"] {
     opacity: 0.6;
-    cursor: default;
   }
   .no-repo {
     display: flex;
@@ -507,22 +506,6 @@ async function dismissGot(): Promise<void> {
   /* In line with the empty state's text. */
   .no-repo .primary {
     margin-inline: 16px;
-  }
-  .primary,
-  .primary:hover {
-    height: var(--control-h-sm);
-    padding: 0 12px;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
-  .bordered {
-    height: var(--control-h-sm);
-    color: var(--text);
-    background: var(--s3);
-  }
-  .bordered:hover {
-    background: var(--s4);
   }
   .first {
     display: flex;

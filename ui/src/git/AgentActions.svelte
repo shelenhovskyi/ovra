@@ -103,7 +103,7 @@ function onfocusout(event: FocusEvent): void {
   <div class="actions" {onfocusout}>
     <button
       type="button"
-      class="toggle"
+      class="btn sm toggle"
       data-testid="git-assist"
       title={assist.busy ? "An agent is working on it" : "Ask an agent about these changes"}
       aria-haspopup="menu"
@@ -154,22 +154,10 @@ function onfocusout(event: FocusEvent): void {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: var(--ctl);
-    padding: 0 6px;
-    font-size: var(--fs-ui-sm);
-    white-space: nowrap;
-  }
   .note {
     margin: 4px 8px 2px;
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
-  }
-  .toggle[aria-disabled="true"] {
-    opacity: 0.6;
   }
   .menu {
     position: absolute;

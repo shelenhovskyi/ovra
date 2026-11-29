@@ -273,7 +273,7 @@ const range = (hunk: Hunk) =>
       >
     </h2>
     <!-- One action: the tab closes the diff, and each side opens from its list in the panel. -->
-    <button type="button" onclick={openFile}>Open file</button>
+    <button class="btn sm" type="button" onclick={openFile}>Open file</button>
   </header>
   <p class="visually-hidden" role="status">{announcement}</p>
   {#if model?.error?.scope === "diff"}
@@ -304,6 +304,7 @@ const range = (hunk: Hunk) =>
             </h3>
             {#if !noHunks}
               <button
+                class="btn sm"
                 type="button"
                 data-hunk-action
                 aria-label={`${target.staged ? "Unstage" : "Stage"} hunk ${i + 1}, ${range(hunk)}`}
@@ -329,7 +330,7 @@ const range = (hunk: Hunk) =>
         </div>
       {/each}
       {#if hiddenLines > 0}
-        <button type="button" class="more" onclick={() => (shownLines += PAGE)}
+        <button type="button" class="btn quiet more" onclick={() => (shownLines += PAGE)}
           >Show {hiddenLines.toLocaleString("en-US")} more lines</button
         >
       {/if}
@@ -375,17 +376,6 @@ const range = (hunk: Hunk) =>
     font-weight: 400;
     color: var(--text-2);
   }
-  button {
-    min-height: var(--control-h-sm);
-    padding: 2px 10px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
   /* Stage hunk on demand: on the pointed-at hunk, or while it has focus. */
   .hunk-head [data-hunk-action] {
     opacity: 0;
@@ -400,18 +390,9 @@ const range = (hunk: Hunk) =>
       opacity: 1;
     }
   }
-  button:hover {
-    color: var(--text);
-    background: var(--s3);
-  }
-  button:focus-visible,
   h2:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.6;
-    cursor: default;
   }
   .hint,
   .error {

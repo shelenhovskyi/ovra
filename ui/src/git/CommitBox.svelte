@@ -110,7 +110,7 @@ function onkeydown(event: KeyboardEvent): void {
   {#if model.amend}
     <p class="hint" data-testid="git-amend">
       Changes the last commit: its message{count ? ", and adds these files" : ""}. An empty message keeps the old one.
-      <button type="button" class="link" onclick={cancelAmend}>Cancel</button>
+      <button type="button" class="btn sm" onclick={cancelAmend}>Cancel</button>
     </p>
   {/if}
   <label class="message">
@@ -127,12 +127,12 @@ function onkeydown(event: KeyboardEvent): void {
   {#if replaced !== null}
     <p class="hint" data-testid="git-draft-replaced">
       An agent replaced your message.
-      <button type="button" class="link" onclick={undoDraft}>Undo</button>
+      <button type="button" class="btn sm" onclick={undoDraft}>Undo</button>
     </p>
   {/if}
   <button
     type="button"
-    class="primary"
+    class="btn primary lg"
     data-testid="git-commit"
     aria-disabled={!!why || model.busy}
     aria-describedby={why && tried ? "git-commit-why" : undefined}
@@ -201,31 +201,6 @@ function onkeydown(event: KeyboardEvent): void {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-  .primary {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: var(--control-h);
-    padding: 0 12px;
-    font: inherit;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  kbd {
-    font: inherit;
-    font-size: 11px;
-    font-weight: 400;
-    opacity: 0.7;
-  }
-  .primary[aria-disabled="true"] {
-    opacity: 0.5;
-    cursor: default;
-  }
   .hint,
   .ok,
   .error p {
@@ -250,18 +225,6 @@ function onkeydown(event: KeyboardEvent): void {
     overflow-wrap: anywhere;
     background: var(--s3);
     border-radius: var(--radius-sm);
-  }
-  .link {
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    background: none;
-    border: none;
-    cursor: default;
-  }
-  .link:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   details {
     font-size: var(--fs-ui);
