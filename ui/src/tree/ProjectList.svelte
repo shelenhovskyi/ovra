@@ -28,6 +28,7 @@ let creating = $state(false);
 let newName = $state("");
 let parent = $state("");
 let nameField = $state<HTMLInputElement>();
+let newButton = $state<HTMLButtonElement>();
 
 const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const error = $derived(opener.error ?? loadError);
@@ -91,6 +92,16 @@ async function startNew(): Promise<void> {
     .catch(() => "");
 }
 
+/** Closes the New project form and hands focus back to the button that opened it. */
+async function cancelNew(e?: KeyboardEvent): Promise<void> {
+  e?.preventDefault();
+  e?.stopPropagation();
+  creating = false;
+  opener.error = null;
+  await tick();
+  newButton?.focus();
+}
+
 async function changeParent(): Promise<void> {
   const picked = await transport.pickFolder?.().catch(() => null);
   if (picked) parent = picked;
@@ -136,13 +147,15 @@ function move(e: KeyboardEvent): void {
     <button type="button" class="btn primary lg pick" data-pick bind:this={pickButton} disabled={opener.busy} onclick={() => void opener.pick()}>
       <Icon name="folder" />Choose folder…<kbd aria-hidden="true">{pickKeys}</kbd>
     </button>
-    <button type="button" class="btn lg" disabled={opener.busy} onclick={() => void startNew()} data-testid="new-project"
+    <button type="button" class="btn lg" bind:this={newButton} disabled={opener.busy} onclick={() => void startNew()} data-testid="new-project"
       ><Icon name="plus" />New project…</button
     >
     {#if opener.native}<span class="muted">or drop one here</span>{/if}
   </div>
   {#if creating}
-    <form class="new" onsubmit={create} aria-label="New project">
+    <!-- Name, then where it goes, then Create: the folder is in sight before the button. Escape cancels. -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <form class="new" onsubmit={create} onkeydown={(e) => e.code === "Escape" && void cancelNew(e)} aria-label="New project">
       <label for="new-project-name">Name</label>
       <div class="row">
         <input
@@ -156,15 +169,7 @@ function move(e: KeyboardEvent): void {
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? "new-project-error" : "new-project-where"}
         />
-        <button type="submit" class="btn primary" disabled={opener.busy || !parent}
-          >{opener.busy ? "Creating…" : "Create"}</button
-        >
-        <button type="button" class="btn quiet" onclick={() => (creating = false)}>Cancel</button>
       </div>
-      {#if error}
-        <p id="new-project-error" class="error" role="alert">{error}</p>
-      {/if}
-      <p class="muted hint">Ovra sets up git in it, so changes can be reviewed and undone.</p>
       {#if opener.native}
         <p id="new-project-where" class="muted hint">
           {parent ? `In ${shortPath(parent)}` : "Choose where it goes."}
@@ -176,6 +181,16 @@ function move(e: KeyboardEvent): void {
         <label for="new-project-parent" class="muted hint" id="new-project-where">In folder</label>
         <input id="new-project-parent" bind:value={parent} spellcheck="false" autocomplete="off" />
       {/if}
+      {#if error}
+        <p id="new-project-error" class="error" role="alert">{error}</p>
+      {/if}
+      <div class="row actions">
+        <button type="submit" class="btn primary" disabled={opener.busy || !parent}
+          >{opener.busy ? "Creating…" : "Create"}</button
+        >
+        <button type="button" class="btn quiet" onclick={() => void cancelNew()}>Cancel</button>
+      </div>
+      <p class="muted hint">Ovra sets up git in it, so changes can be reviewed and undone.</p>
     </form>
   {/if}
   {#if error && !typing && !creating && !opener.browsing}<p class="error" role="alert">{error}</p>{/if}
@@ -346,6 +361,9 @@ function move(e: KeyboardEvent): void {
   }
   .new label.hint {
     margin: 10px 0 6px;
+  }
+  .new .actions {
+    margin-top: 12px;
   }
   input {
     flex: 1;

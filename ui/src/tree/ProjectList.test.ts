@@ -114,6 +114,23 @@ describe("ProjectList start screen", () => {
     expect(opened).toHaveLength(1);
   });
 
+  it("puts where a new project goes before Create, and Escape cancels back to New project", async () => {
+    const core = new FakeCore();
+    core.folders.set(FAKE_HOME, []);
+    const { target } = mountList(core);
+    await settle();
+    const button = target.querySelector<HTMLButtonElement>("[data-testid=new-project]");
+    button?.click();
+    await settle();
+    const form = target.querySelector<HTMLFormElement>("form.new");
+    const order = [...(form?.querySelectorAll("input, button") ?? [])].map((el) => el.id || el.textContent);
+    expect(order).toEqual(["new-project-name", "new-project-parent", "Create", "Cancel"]);
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+    await settle();
+    expect(target.querySelector("form.new")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
   it("asks for a full path before calling the core", async () => {
     const t = mountList(new FailingAdd({ code: "internal", message: "should not be called" }));
     await settle();

@@ -14,7 +14,8 @@ test("UI connects to the headless core, shows the start screen and refuses a wro
   await expect(page.getByRole("heading", { name: "Ovra" })).toBeVisible();
   await expect(page.getByTestId("status")).toHaveText("Connected");
   await expect(page.getByTestId("status")).toHaveAttribute("title", /^ovra \d+\.\d+\.\d+ \(headless\)$/);
-  await expect(page.getByTestId("sidebar")).toContainText("File tree");
+  // No tree yet, so no "File tree" heading.
+  await expect(page.getByTestId("sidebar")).not.toContainText("File tree");
   // On the start screen the start page takes the main area's place, and there is no rail.
   await expect(page.getByTestId("main")).toBeHidden();
   // The sidebar starts on the project list.

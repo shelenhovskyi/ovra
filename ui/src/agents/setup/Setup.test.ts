@@ -464,11 +464,22 @@ describe("AgentSetup", () => {
     await show(core);
     expect(card()?.textContent).toContain("claude auth login");
     expect(card()?.textContent).toContain("Signing in to the Claude desktop app or claude.ai does not sign in");
+    // Still signed out: focus stays on the button, which says what it is doing, and the result is said.
+    const again = button(card(), "Check again");
+    again?.focus();
+    again?.click();
+    flushSync();
+    expect(again?.textContent).toBe("Checking…");
+    expect(again?.getAttribute("aria-disabled")).toBe("true");
+    await settle();
+    expect(document.activeElement).toBe(again);
+    expect(document.querySelector("[data-testid=claude-check-said]")?.textContent).toBe("Sign in to Claude");
     core.setup = setup({ state: "ready" });
     button(card(), "Check again")?.click();
     await settle();
     expect(card()).toBeNull();
-    expect(core.sent("agents.setup")).toHaveLength(2);
+    expect(core.sent("agents.setup")).toHaveLength(3);
+    expect(document.querySelector("[data-testid=claude-check-said]")?.textContent).toMatch(/is ready$/);
   });
 });
 

@@ -112,6 +112,16 @@ function check(): Promise<void> {
   return run(async () => (await transport.call({ method: "agents.setup", params: { agent: "claude" } })).data);
 }
 
+/** What the last Check again found, said politely: the card may go when it is ready. */
+let said = $state("");
+
+async function checkAgain(): Promise<void> {
+  if (busy) return;
+  said = "";
+  await check();
+  said = error ? `Could not check ${names.name()}` : (tip?.title ?? "");
+}
+
 function savePath(value: string | null): Promise<void> {
   return run(
     async () => {
@@ -131,6 +141,7 @@ function openDocs(): void {
 }
 </script>
 
+<p class="sr-only" aria-live="polite" data-testid="claude-check-said">{said}</p>
 {#if hidden}
   {#if billing?.warning}
     <p class="warning alone" role="note" data-testid="claude-api-key">{billing.warning}</p>
@@ -160,7 +171,14 @@ function openDocs(): void {
   {:else}
     <div class="row">
       <h3 id="claude-setup-heading">{tip?.title ?? `Could not check ${names.name()}`}</h3>
-      <button class="btn sm" type="button" class:primary={!tip?.findAutomatically} disabled={busy} onclick={check}>Check again</button>
+      <!-- Stays focusable while it checks (aria-disabled, not disabled), so focus is still here after. -->
+      <button
+        class="btn sm"
+        type="button"
+        class:primary={!tip?.findAutomatically}
+        aria-disabled={busy}
+        onclick={() => void checkAgain()}>{busy ? "Checking…" : "Check again"}</button
+      >
     </div>
   {/if}
   {#if tip && !compact}
@@ -260,6 +278,14 @@ function openDocs(): void {
 {/if}
 
 <style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .setup {
     padding: 12px;
     display: flex;

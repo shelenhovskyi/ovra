@@ -27,7 +27,9 @@ describe("Shell", () => {
     flushSync(); // run effects: the shell asks the core for info.get
     await new Promise((resolve) => setImmediate(resolve)); // let the reply resolve
     flushSync();
-    expect(target.querySelector("[data-testid=sidebar]")?.textContent).toContain("File tree");
+    // The start screen: its own headings, no empty "File tree" one.
+    expect(target.querySelector("[data-testid=sidebar]")?.textContent).toContain("Open a project");
+    expect(target.querySelector("[data-testid=sidebar]")?.textContent).not.toContain("File tree");
     const status = target.querySelector("[data-testid=status]");
     expect(status?.textContent).toBe("Connected");
     // Said to screen readers only: a working connection needs nothing from a person.

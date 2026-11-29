@@ -59,11 +59,12 @@ $effect(() => {
 });
 </script>
 
-<h2 class="visually-hidden">File tree</h2>
 {#if opener.browsing}
   <FolderBrowser {transport} {opener} onclose={() => (opener.browsing = false)} />
 {/if}
 {#if workspace.project}
+  <!-- Only over a tree: the start screen has its own headings. -->
+  <h2 class="visually-hidden">File tree</h2>
   {#if opener.error && !opener.browsing}
     <p class="error" role="alert">
       {opener.error}
