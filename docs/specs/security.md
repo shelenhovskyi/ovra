@@ -370,7 +370,9 @@ subtree read-only. The backstop is outside the sandbox:
   direct session without a baseline), the files `core.attributesFile`
   and `core.excludesFile` name, and nested `.git` folders;
 - a change to agent configuration drops the project's trust (fingerprint,
-  task 2.F).
+  task 2.F): Claude's `.claude/` settings, and every file in `.gemini/`,
+  `.env` and `.codex/` in the project or above it up to its repository's
+  root (`docs/specs/more-agents.md`).
 
 **Without a sandbox.** If `status()` is `Unavailable`, the session runs
 unsandboxed, as it does today. The UI says so on the session, and the audit

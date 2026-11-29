@@ -105,10 +105,8 @@ macOS sandbox (see "Open question").
 6. **Rules files.** Each provider's card in Settings > Agents says which
    file it follows in a project: Gemini `GEMINI.md`, Codex `AGENTS.md`
    (Claude's setup already says `CLAUDE.md`). Ovra never writes rules
-   files. Instead of readers for `.gemini/settings.json` on the trust
-   card, an untrusted session keeps Gemini's project settings off (below);
-   a reader joins the trust fingerprint once a trusted project may load
-   them.
+   files. An untrusted session keeps Gemini's and Codex's project settings
+   off (below); the trust card shows them (`crates/acp-client/src/project.rs`).
 7. **IDE tools for ACP agents (MCP bridge).** A worker's tools reach an
    ACP agent as a stdio MCP server named `ovra` in `session/new`: Ovra's
    own program (the daemon or the app, the one already bound into the
@@ -137,8 +135,21 @@ for folders the person trusted in Codex itself, a worktree of such a
 repository too, and no flag or variable turns that off: in a project Ovra
 does not trust, Codex refuses to start while the work dir, or a folder above it up to
 its repository's root, has `.codex/`, and says to trust the project.
-Trusting does not yet show `.codex/` or `.gemini/` on the trust card or
-fingerprint them: a follow-up.
+The trust card lists what `.gemini/`, `.env` (Gemini reads it) and
+`.codex/` in the project, or in a folder above it up to its repository's
+root (never the home folder, where the agents keep their own), would
+load: MCP servers (a kind of their own, which runs code; secrets in their
+arguments and URLs masked), hook, tool and `notify` commands, what skips
+approvals (`tools.allowed`, `defaultApprovalMode`, `approval_policy`,
+`sandbox_mode`), variable names from `.env` files (never values),
+commands, extensions, policies, skills and the names of other settings.
+The trust fingerprint covers every file under them by content, with each
+field length-prefixed, and every link's target. A link pointing inside
+the repository is followed as the agent follows it; one pointing out of it
+counts by its target only (the sandbox keeps agents from writing there).
+Past 10,000 entries, 64 MiB or 8 folders deep the fingerprint is new each
+time, so such settings are never trusted. A project with none of these
+keeps the fingerprint it had.
 
 ## macOS
 

@@ -5,8 +5,11 @@ import type { ConfigItem, ConfigKind, ProjectAgentConfig } from "../../lib/proto
 
 /** Whether a change to these project paths may change what trusting the project loads. */
 export function touchesConfig(paths: string[]): boolean {
-  return paths.some((path) => path === ".claude" || path.startsWith(".claude/"));
+  return paths.some((path) => CONFIG_DIRS.some((dir) => path === dir || path.startsWith(`${dir}/`)));
 }
+
+/** The project folders whose agent settings the trust card covers. */
+const CONFIG_DIRS = [".claude", ".gemini", ".codex", ".env"];
 
 /** Headings of the configuration a trusted project loads, in the details. */
 export const KIND_LABELS: Record<ConfigKind, string> = {
