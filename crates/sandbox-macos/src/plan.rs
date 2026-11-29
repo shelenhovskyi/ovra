@@ -953,5 +953,6 @@ fn lexically_inside(path: &Path, dir: &Path) -> bool {
     normal.starts_with(dir) && normal != dir
 }
 
-#[cfg(test)]
+// The plan's tests make symbolic links and read Unix paths.
+#[cfg(all(test, unix))]
 mod tests;

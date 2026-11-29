@@ -35,6 +35,7 @@ pub const HELPER_FLAG: &str = "--ovra-sandbox-helper";
 
 /// Where Seatbelt's command-line front end is. Only this one: a
 /// `sandbox-exec` found on the person's `PATH` could be anyone's.
+#[cfg(unix)]
 pub(crate) const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
 /// Whether the checklist in `docs/specs/sandbox-macos.md` has passed on a

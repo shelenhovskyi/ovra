@@ -238,7 +238,7 @@ fn fold(text: &str) -> String {
 }
 
 /// [`fold`], for the plan's tests to read profiles back.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn fold_for_tests(text: &str) -> String {
     fold(text)
 }

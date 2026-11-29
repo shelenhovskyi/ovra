@@ -25,7 +25,10 @@ struct Root(PathBuf);
 
 impl Root {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("ovra-mac-plan-{}-{name}", std::process::id()));
+        // Under `/var/tmp`, which sorts the same against the system paths the
+        // profile lists on every OS (on macOS it is `/private/var/tmp`).
+        let dir =
+            Path::new("/var/tmp").join(format!("ovra-mac-plan-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         Self(real(&dir).unwrap())
