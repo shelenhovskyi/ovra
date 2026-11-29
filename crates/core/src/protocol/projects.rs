@@ -138,6 +138,40 @@ pub enum ProjectsRequest {
         id: ProjectId,
         state: ProjectStatePatch,
     },
+    /// The folders inside the absolute `path`, or inside the home folder
+    /// when it is absent: for choosing a project where the window has no
+    /// system folder dialog (headless mode, a remote machine's window).
+    /// Hidden folders are left out.
+    #[serde(rename = "projects.folders")]
+    Folders {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+}
+
+/// The answer to `projects.folders`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderListing {
+    /// The absolute path that was listed.
+    pub path: String,
+    /// The folder above it; `None` at the top of the file system.
+    pub parent: Option<String>,
+    /// Sorted by name, ignoring case. At most [`FolderListing::MAX`].
+    pub folders: Vec<Folder>,
+    /// Whether some folders were left out to stay within the limit.
+    pub truncated: bool,
+}
+
+impl FolderListing {
+    /// The most folders one answer lists.
+    pub const MAX: usize = 1000;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub name: String,
+    /// Whether the folder holds a git repository (`.git` inside it).
+    pub git: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +183,8 @@ pub enum ProjectsResponse {
     Project(Project),
     #[serde(rename = "projects.state")]
     State(ProjectState),
+    #[serde(rename = "projects.folders")]
+    Folders(FolderListing),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,4 +195,29 @@ pub enum ProjectsEvent {
     /// connection holds the project it opened last), sorted by id.
     #[serde(rename = "projects.changed")]
     Changed { open: Vec<ProjectId> },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_wire_format_is_stable() {
+        let listing = FolderListing {
+            path: "/home/ada".into(),
+            parent: Some("/home".into()),
+            folders: vec![Folder {
+                name: "app".into(),
+                git: true,
+            }],
+            truncated: false,
+        };
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                ProjectsRequest::Folders { path: None },
+                ProjectsRequest::Folders { path: Some("/srv".into()) },
+            ],
+            "response": ProjectsResponse::Folders(listing),
+        }));
+    }
 }

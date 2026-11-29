@@ -121,6 +121,35 @@ async fn relative_roots_are_rejected() {
 }
 
 #[tokio::test]
+async fn folders_list_the_home_folder_by_default_and_need_absolute_paths() {
+    let f = fixture();
+    let home = Path::new(MemoryFs::HOME);
+    f.fs.put(&home.join("app"), ".git/HEAD", "ref");
+    f.fs.put(&home.join("notes"), "a.md", "");
+    f.fs.put(home, ".config/x", "");
+    let r = f
+        .core
+        .handle(Request::Projects(ProjectsRequest::Folders { path: None }))
+        .await;
+    let Ok(Response::Projects(ProjectsResponse::Folders(listing))) = r else {
+        panic!("{r:?}");
+    };
+    let names: Vec<_> = listing
+        .folders
+        .iter()
+        .map(|f| (f.name.as_str(), f.git))
+        .collect();
+    assert_eq!(names, [("app", true), ("notes", false)]);
+    let r = f
+        .core
+        .handle(Request::Projects(ProjectsRequest::Folders {
+            path: Some("rel".into()),
+        }))
+        .await;
+    assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+}
+
+#[tokio::test]
 async fn project_state_is_saved_normalized_and_kept_inside() {
     let f = fixture();
     let p = add(&f.core, crate::test_path!("/work/a")).await;

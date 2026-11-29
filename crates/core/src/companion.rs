@@ -24,7 +24,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ProjectsRequest::Open { .. }
             | ProjectsRequest::Trust { .. }
             | ProjectsRequest::GetState { .. }
-            | ProjectsRequest::SetState { .. } => false,
+            | ProjectsRequest::SetState { .. }
+            // The computer's folders stay on the computer.
+            | ProjectsRequest::Folders { .. } => false,
         },
         Request::Agents(r) => match r {
             // A phone sends plain text; context items (selections, terminal

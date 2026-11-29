@@ -50,12 +50,36 @@ export type ProjectsRequest =
    */
   | { method: "projects.trust"; params: { id: ProjectId; trusted: boolean; fingerprint?: string } }
   | { method: "projects.get_state"; params: { id: ProjectId } }
-  | { method: "projects.set_state"; params: { id: ProjectId; state: ProjectStatePatch } };
+  | { method: "projects.set_state"; params: { id: ProjectId; state: ProjectStatePatch } }
+  /**
+   * The folders inside the absolute `path`, or the home folder when absent: for
+   * choosing a project where there is no system folder dialog. No hidden folders.
+   */
+  | { method: "projects.folders"; params: { path?: string } };
 
 export type ProjectsResponse =
   | { type: "projects.list"; data: Project[] }
   | { type: "projects.project"; data: Project }
-  | { type: "projects.state"; data: ProjectState };
+  | { type: "projects.state"; data: ProjectState }
+  | { type: "projects.folders"; data: FolderListing };
+
+/** The answer to `projects.folders`. */
+export type FolderListing = {
+  /** The absolute path that was listed. */
+  path: string;
+  /** The folder above it; null at the top of the file system. */
+  parent: string | null;
+  /** Sorted by name, ignoring case; at most 1000. */
+  folders: Folder[];
+  /** Whether some folders were left out to stay within the limit. */
+  truncated: boolean;
+};
+
+export type Folder = {
+  name: string;
+  /** Whether the folder holds a git repository. */
+  git: boolean;
+};
 
 /**
  * The list or the set of open projects changed. `open` lists the projects

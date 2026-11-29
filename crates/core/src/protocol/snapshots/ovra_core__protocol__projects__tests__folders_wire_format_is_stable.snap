@@ -1,0 +1,32 @@
+---
+source: crates/core/src/protocol/projects.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [ProjectsRequest::Folders { path: None }, ProjectsRequest::Folders\n    { path: Some(\"/srv\".into()) },], \"response\":\n    ProjectsResponse::Folders(listing),\n})"
+---
+{
+  "requests": [
+    {
+      "method": "projects.folders",
+      "params": {}
+    },
+    {
+      "method": "projects.folders",
+      "params": {
+        "path": "/srv"
+      }
+    }
+  ],
+  "response": {
+    "data": {
+      "folders": [
+        {
+          "git": true,
+          "name": "app"
+        }
+      ],
+      "parent": "/home",
+      "path": "/home/ada",
+      "truncated": false
+    },
+    "type": "projects.folders"
+  }
+}

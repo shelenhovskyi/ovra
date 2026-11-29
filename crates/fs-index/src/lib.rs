@@ -10,6 +10,7 @@
 mod edit;
 mod file_list;
 mod files;
+mod folders;
 mod git;
 mod import;
 mod listing;
@@ -23,7 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ovra_core::path::RelPath;
 use ovra_core::protocol::fs::{DirListing, FileContent, FileList};
-use ovra_core::protocol::projects::ProjectId;
+use ovra_core::protocol::projects::{FolderListing, ProjectId};
 use ovra_core::protocol::search::{SearchId, SearchQuery};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{BoxFuture, EventSink, FsService, Result, SearchCancel};
@@ -231,6 +232,10 @@ impl FsService for FsIndex {
 
     fn unwatch(&self, project: &ProjectId) {
         self.watches().remove(project);
+    }
+
+    fn list_folders(&self, path: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {
+        blocking(move || folders::list(path))
     }
 }
 

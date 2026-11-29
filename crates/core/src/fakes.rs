@@ -55,7 +55,9 @@ use crate::protocol::fs::{DirEntry, DirListing, EntryKind, FileBody, FileContent
 use crate::protocol::netproxy::{AllowedHost, Allowlist};
 use crate::protocol::permissions::Decision;
 use crate::protocol::policy::Policy;
-use crate::protocol::projects::{Project, ProjectId, ProjectState, ProjectStatePatch};
+use crate::protocol::projects::{
+    Folder, FolderListing, Project, ProjectId, ProjectState, ProjectStatePatch,
+};
 use crate::protocol::search::{FileMatches, LineMatch, SearchEvent, SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::terminals::{TermSize, TerminalId, TerminalsEvent};
@@ -334,7 +336,52 @@ impl MemoryFs {
     }
 }
 
+impl MemoryFs {
+    /// The home folder `list_folders` lists when given no path.
+    pub const HOME: &str = "/home/fake";
+}
+
 impl FsService for MemoryFs {
+    /// Folders are the directories that hold files or were created, under
+    /// any root; the folder must hold something to be found.
+    fn list_folders(&self, path: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {
+        Box::pin(async move {
+            let path = path.unwrap_or_else(|| PathBuf::from(Self::HOME));
+            let all: Vec<PathBuf> = lock(&self.files)
+                .keys()
+                .map(|(r, p)| r.join(p))
+                .chain(lock(&self.dirs).iter().map(|(r, p)| r.join(p)))
+                .collect();
+            let mut found = false;
+            let mut folders: BTreeMap<String, bool> = BTreeMap::new();
+            for full in &all {
+                let Ok(rest) = full.strip_prefix(&path) else {
+                    continue;
+                };
+                found = true;
+                let mut parts = rest.iter().filter_map(|c| c.to_str());
+                let (Some(name), Some(next)) = (parts.next(), parts.next()) else {
+                    continue;
+                };
+                if !name.starts_with('.') {
+                    *folders.entry(name.to_owned()).or_default() |= next == ".git";
+                }
+            }
+            if !found {
+                return Err(ProtocolError::new(ErrorCode::NotFound, "no such folder"));
+            }
+            Ok(FolderListing {
+                parent: path.parent().map(|p| p.display().to_string()),
+                path: path.display().to_string(),
+                folders: folders
+                    .into_iter()
+                    .map(|(name, git)| Folder { name, git })
+                    .collect(),
+                truncated: false,
+            })
+        })
+    }
+
     fn list_dir(&self, root: PathBuf, path: RelPath) -> BoxFuture<'_, Result<DirListing>> {
         Box::pin(async move {
             let prefix = if path.is_root() {

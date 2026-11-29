@@ -796,6 +796,20 @@ impl Core {
                 store.update_state(&id, checked_patch(state)?)?;
                 return Ok(Response::Ok(OkResponse::Ok));
             }
+            ProjectsRequest::Folders { path } => {
+                let path = path.map(PathBuf::from);
+                if path.as_ref().is_some_and(|p| !p.is_absolute()) {
+                    return Err(ProtocolError::new(
+                        ErrorCode::BadRequest,
+                        "folder path must be an absolute path",
+                    ));
+                }
+                self.inner
+                    .fs
+                    .list_folders(path)
+                    .await
+                    .map(ProjectsResponse::Folders)
+            }
         };
         response.map(Response::Projects)
     }

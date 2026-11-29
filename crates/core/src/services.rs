@@ -40,7 +40,9 @@ use crate::protocol::netproxy::{Allowlist, NetproxyEvent};
 use crate::protocol::orchestration::DiskUsage;
 use crate::protocol::policy::Policy;
 use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
-use crate::protocol::projects::{Project, ProjectId, ProjectState, ProjectStatePatch};
+use crate::protocol::projects::{
+    FolderListing, Project, ProjectId, ProjectState, ProjectStatePatch,
+};
 use crate::protocol::resources::{SystemLoad, Usage};
 use crate::protocol::review::ChangeKind;
 use crate::protocol::search::{SearchId, SearchQuery};
@@ -162,6 +164,9 @@ pub trait FsService: Send + Sync + Debug {
     /// Starts emitting `fs.changed` / `fs.git_changed` for a project.
     fn watch(&self, project: ProjectId, root: PathBuf, sink: EventSink) -> Result<()>;
     fn unwatch(&self, project: &ProjectId);
+    /// `projects.folders`: the folders in the absolute `path`, or in the
+    /// home folder when it is `None`; no hidden ones.
+    fn list_folders(&self, path: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>>;
 }
 
 /// Set by the core when a client cancels a search; the search stops soon
@@ -1867,6 +1872,9 @@ impl ProjectStore for Unavailable {
 }
 
 impl FsService for Unavailable {
+    fn list_folders(&self, _: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {
+        Box::pin(async move { self.err() })
+    }
     fn list_dir(&self, _: PathBuf, _: RelPath) -> BoxFuture<'_, Result<DirListing>> {
         Box::pin(async move { self.err() })
     }
