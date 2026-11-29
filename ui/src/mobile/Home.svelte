@@ -1,11 +1,12 @@
 <script lang="ts">
 // Tasks: every task on the computer, grouped as on the desktop's Tasks home,
 // each with one status and one short line. Tasks start on the computer.
+
+import StatusGlyph from "../kit/StatusGlyph.svelte";
 import Icon from "../shell/Icon.svelte";
 import Header from "./Header.svelte";
 import type { Phone } from "./phone.svelte";
 import { href } from "./route";
-import StatusGlyph from "./StatusGlyph.svelte";
 import { groupTasks, type PhoneTask, phoneTasks } from "./tasks";
 
 let { phone }: { phone: Phone } = $props();
@@ -16,7 +17,7 @@ const sections = $derived(
   [
     { id: "needs-you", title: "Needs you", rows: groups.needs },
     { id: "working", title: "Working", rows: groups.working },
-    { id: "ready", title: "Ready to review", rows: groups.ready },
+    { id: "ready", title: "Ready for review", rows: groups.ready },
     { id: "done", title: "Done", rows: groups.done },
   ].filter((s) => s.rows.length > 0),
 );
@@ -48,7 +49,7 @@ const sections = $derived(
 {#snippet row(task: PhoneTask)}
   <li>
     <a class="row" href={href({ screen: "task", session: task.lead })}>
-      <StatusGlyph kind={task.kind} />
+      <StatusGlyph kind={task.kind} still={task.still} />
       <span class="text">
         <span class="title">{task.title}</span>
         <span class="note">{task.note}</span>

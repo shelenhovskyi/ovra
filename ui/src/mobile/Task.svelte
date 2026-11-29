@@ -1,12 +1,14 @@
 <script lang="ts">
 // A task, the way the desktop shows it: its status, any request inline with
 // Allow and Deny, what it did (one line per run of steps), its summary when
-// it is ready, its workers, a reply box and Stop. Starting tasks, Always
+// it is ready, its parts, a reply box and Stop. Starting tasks, Always
 // allow, Keep and Discard stay on the computer (ADR 0014).
-import { isBusy, isEnded, statusLabel } from "../agents/status";
+import { isBusy, isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
 import { describeTool } from "../approvals/describe";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { isStill, STATUS_WORD, statusKind } from "../kit/status";
 import type { AgentMessage } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
@@ -14,9 +16,7 @@ import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
 import type { Phone } from "./phone.svelte";
 import { href } from "./route";
-import StatusGlyph from "./StatusGlyph.svelte";
-import { STATUS_WORD, statusKind } from "./status";
-import { files, taskOf } from "./tasks";
+import { files, phrase, taskOf } from "./tasks";
 
 let { phone, session: id }: { phone: Phone; session: string } = $props();
 
@@ -96,7 +96,7 @@ function who(requestSession: string): string | undefined {
   {#if session && isBusy(session.status)}
     <button type="button" class="btn sm" onclick={() => void phone.interrupt(id)}><Icon name="stop" small />Stop</button>
   {:else if session && !isEnded(session.status)}
-    <button type="button" class="btn quiet sm" onclick={() => void phone.stop(id)}>End</button>
+    <button type="button" class="btn quiet sm" onclick={() => void phone.stop(id)}>Close</button>
   {/if}
 {/snippet}
 
@@ -104,7 +104,7 @@ function who(requestSession: string): string | undefined {
 
 {#if session && task}
   <p class="state" data-testid="agent-state">
-    <StatusGlyph kind={task.kind} />
+    <StatusGlyph kind={task.kind} still={task.still} />
     <span>{task.kind === "failed" || task.kind === "working" ? task.note : STATUS_WORD[task.kind]}</span>
     {#if project && phone.projects.length > 1}<span>· {project}</span>{/if}
   </p>
@@ -115,7 +115,7 @@ function who(requestSession: string): string | undefined {
 
   {#if task.kind === "ready"}
     <section class="card" aria-labelledby="ready-title" data-testid="ready">
-      <h2 id="ready-title">Ready to review</h2>
+      <h2 id="ready-title">Ready for review</h2>
       {#if summary}
         <TaskSummary {summary} />
       {:else if task.reviews[0]?.summary}
@@ -126,7 +126,7 @@ function who(requestSession: string): string | undefined {
   {/if}
 
   {#if workers.length > 0 || task.task?.failed?.length}
-    <h2 class="group-title">Workers</h2>
+    <h2 class="group-title">Parts</h2>
     <ul class="island" data-testid="workers">
       {#each workers as worker (worker.session)}
         {@const info = phone.session(worker.session)}
@@ -134,10 +134,13 @@ function who(requestSession: string): string | undefined {
         {@const asks = task.asking.some((r) => r.session === worker.session)}
         <li>
           <a class="row" href={href({ screen: "task", session: worker.session })}>
-            <StatusGlyph kind={asks ? "needs-you" : info ? statusKind(info.status, waits) : "done"} />
+            <StatusGlyph
+              kind={asks ? "needs-you" : info ? statusKind(info.status, waits) : "done"}
+              still={!!info && isStill(info.status)}
+            />
             <span class="text">
               <span class="title">{worker.name}</span>
-              <span class="note">{worker.waiting ?? (info ? statusLabel(info.status) : "")}</span>
+              <span class="note">{worker.waiting ?? (info ? phrase(info.status) : "")}</span>
             </span>
           </a>
         </li>

@@ -3,10 +3,17 @@
 // workers, or one agent in its own copy) or one agent of its own. Each row
 // has one status of five and one short line under its title.
 
-import { statusLabel } from "../agents/status";
 import { describeTool } from "../approvals/describe";
-import type { PermissionRequest, Project, ReviewItem, SessionId, SessionInfo, Task } from "../lib/protocol";
-import { type StatusKind, statusKind } from "./status";
+import { isStill, type StatusKind, statusKind } from "../kit/status";
+import type {
+  AgentStatus,
+  PermissionRequest,
+  Project,
+  ReviewItem,
+  SessionId,
+  SessionInfo,
+  Task,
+} from "../lib/protocol";
 
 /** What the list reads; `Phone` is one. */
 export type TaskSource = {
@@ -25,6 +32,8 @@ export type PhoneTask = {
   sessions: SessionId[];
   title: string;
   kind: StatusKind;
+  /** Working, but nothing of it has begun: its glyph stands still. */
+  still: boolean;
   /** One short line under the title. */
   note: string;
   /** Requests waiting for the person, the oldest first. */
@@ -73,6 +82,28 @@ export function taskOf(source: TaskSource, session: SessionId): PhoneTask | null
   return source.sessions.some((s) => s.id === session) ? build(source, session, [session], null) : null;
 }
 
+/** What a task's agent does, in the glossary's words (docs/glossary.md, "Words in the UI"). */
+export function phrase(status: AgentStatus): string {
+  switch (status.state) {
+    case "queued":
+      return "Waiting for a free slot";
+    case "preparing":
+      return "Setting up a separate copy";
+    case "starting":
+      return "Starting";
+    case "working":
+      return "Working";
+    case "waiting_for_approval":
+      return "Needs you";
+    case "idle":
+      return "Done";
+    case "stopped":
+      return "Stopped";
+    case "failed":
+      return `Failed: ${status.message}`;
+  }
+}
+
 /** "1 file" or "4 files". */
 export function files(count: number): string {
   return count === 1 ? "1 file" : `${count} files`;
@@ -94,6 +125,7 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
     sessions: ids,
     title: leadInfo?.title || "Task",
     kind,
+    still: kind === "working" && kinds.every((x) => x.kind !== "working" || isStill(x.s.status)),
     note: withProject(source, note(kind, asking, reviews, kinds, leadInfo), leadInfo?.project ?? task?.project),
     asking,
     reviews,
@@ -115,7 +147,7 @@ function note(
     case "working": {
       const busy = kinds.filter((x) => x.kind === "working");
       if (kinds.length > 1) return `${busy.length} of ${kinds.length} working`;
-      return busy[0] ? statusLabel(busy[0].s.status) : "Working";
+      return busy[0] ? phrase(busy[0].s.status) : "Working";
     }
     case "ready": {
       const changed = reviews.flatMap((r) => r.files);
@@ -125,10 +157,10 @@ function note(
     }
     case "failed": {
       const failed = kinds.find((x) => x.kind === "failed");
-      return failed ? statusLabel(failed.s.status) : "Failed";
+      return failed ? phrase(failed.s.status) : "Failed";
     }
     case "done":
-      return lead ? statusLabel(lead.status) : "Done";
+      return lead ? phrase(lead.status) : "Done";
   }
 }
 

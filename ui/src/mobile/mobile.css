@@ -12,55 +12,22 @@ body {
   min-height: 100%;
 }
 
-/* Buttons: the four styles of the shared kit (secondary, primary, quiet,
-   danger), as capsules. Until the kit's buttons.css is on main these rules
-   stand in for it; the phone keeps only the 44 px targets after that. */
-:where(.btn) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-  min-height: 44px;
+/* Buttons are the shared kit's (kit/buttons.css, through theme.css); on a
+   phone they are 44 px tall so they are easy to tap. Same weight as the
+   kit's rules, and later, so these sizes win. */
+:is(.btn, #kit) {
+  height: 44px;
   padding: 0 var(--sp-5);
-  border-radius: var(--r-pill);
-  border: 1px solid var(--separator);
-  background: var(--s3);
-  color: var(--text);
-  font: 600 16px / 22px var(--font);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
+  font-size: 16px;
 }
-:where(.btn.primary) {
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--accent-ink);
-}
-:where(.btn.quiet) {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-2);
-}
-:where(.btn.danger) {
-  background: transparent;
-  color: var(--danger);
-}
-:where(.btn.sm) {
-  min-height: 36px;
+:is(.btn, #kit).sm {
+  height: 36px;
   padding: 0 var(--sp-4);
   font-size: 15px;
 }
-:where(.btn.icon) {
+:is(.btn, #kit).icon {
   width: 44px;
-  min-width: 44px;
   padding: 0;
-}
-:where(.btn[aria-disabled="true"], .btn:disabled) {
-  opacity: 0.5;
-}
-:where(.btn:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 :where(input[type="text"], input[type="url"], textarea) {

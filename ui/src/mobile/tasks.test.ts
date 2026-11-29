@@ -67,8 +67,10 @@ it("says how many of a task's agents work, and what a lone agent does", () => {
   });
   expect(phoneTasks(src).map((r) => [r.lead, r.kind, r.note])).toEqual([
     ["c", "working", "1 of 3 working"],
-    ["solo", "working", "Waiting for a free agent"],
+    ["solo", "working", "Waiting for a free slot"],
   ]);
+  // Waiting for a free slot has not begun: its glyph stands still.
+  expect(phoneTasks(src).map((r) => r.still)).toEqual([false, true]);
 });
 
 it("marks open changes ready, with their size, and keeps kept or failed work apart", () => {
