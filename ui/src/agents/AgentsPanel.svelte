@@ -2808,6 +2808,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   textarea:focus-visible {
     outline: none;
   }
+  /* While this task's request waits, the empty reply box is one line: the
+     decision keeps the room. Not tied to focus: a box that shrank as focus
+     left it would move the card's buttons under the pointer. */
+  .detail:has(:global(.approvals.has-cards)) .compose textarea:placeholder-shown {
+    height: calc(1lh + 12px);
+  }
   /* The start box gives way last: the list keeps a few rows, and in a short
      column the box scrolls on its own rather than falling under the edge. */
   .compose.new {
