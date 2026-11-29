@@ -132,12 +132,17 @@ function answer(decision: "allow" | "deny"): void {
     grid-template-columns: 1fr 1fr;
     gap: var(--sp-3);
   }
+  /* One line on a phone: the hint is small print beside the quiet answer. */
   .more {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-2);
+    gap: 0 var(--sp-2);
+    margin-top: calc(-1 * var(--sp-1));
+  }
+  .more .fine {
+    font: var(--t-caption);
   }
   .more .btn {
     margin-inline-start: calc(-1 * var(--sp-4));
