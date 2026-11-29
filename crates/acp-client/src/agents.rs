@@ -144,8 +144,9 @@ pub(crate) const CODEX: Known = Known {
     check: &["--help"],
     signed_out: &["Authentication required"],
     sign_in: "Run codex login in a terminal, or set OPENAI_API_KEY.",
-    // It loads `.codex/config.toml` only for folders trusted in Codex
-    // itself, which a session's work dir is not.
+    // It loads `.codex/config.toml` only for folders the person trusted in
+    // Codex itself; hiding `.codex` from an untrusted session is still to
+    // come.
     untrusted_env: &[],
 };
 
