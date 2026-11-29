@@ -229,6 +229,12 @@ impl TerminalService for Pty {
     fn close(&self, id: &TerminalId) -> Result<()> {
         let terminal = self.terminals().remove(id).ok_or_else(|| not_open(id))?;
         match terminal.session {
+            // portable-pty 0.9's Windows killer has its result inverted: an
+            // error when `TerminateProcess` succeeded, `Ok` when it failed.
+            Some(mut s) if cfg!(windows) => {
+                let _ = s.killer.kill();
+                Ok(())
+            }
             Some(mut s) => s
                 .killer
                 .kill()
