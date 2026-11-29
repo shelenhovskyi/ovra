@@ -900,6 +900,11 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                  \"files\": [{\"path\": \"NOTES.md\", \"explanation\": \"Adds a line about the agent's work.\"}]}\n```",
             ),
         ),
+        // Reviews' "Second opinion" (ui/src/inbox/second-opinion.ts).
+        (
+            "Review these changes",
+            say("One thing.\n- [medium] NOTES.md:1 - The note does not say which worker wrote it."),
+        ),
         // A task that writes a README: an answer that ends
         // with the three-line summary (agents/roles/task.md).
         (

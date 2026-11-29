@@ -1,8 +1,11 @@
 // Test-only fake of the core's review requests: records calls, answers them
 // like the core (task 3.B) and lets a test push events.
 
+import { providerName } from "../agents/providers.svelte";
 import type {
+  AgentKind,
   AgentMessage,
+  Capabilities,
   CoreEvent,
   FileChange,
   GhStatus,
@@ -17,6 +20,23 @@ import type {
   Task,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+
+const CAPABILITIES: Capabilities = {
+  approvals: true,
+  enforced_policy: false,
+  ide_tools: false,
+  read_only_role: false,
+  resume: false,
+  fork: false,
+  interrupt: true,
+  text_deltas: true,
+  subagents: false,
+  usage: false,
+  cost: false,
+  billing: false,
+  accounts: false,
+  images: false,
+};
 
 export const change = (path: string, extra: Partial<FileChange> = {}): FileChange => ({
   path,
@@ -93,6 +113,8 @@ export class FakeReviewCore implements Transport {
   listed: SessionInfo[] = [];
   /** What `orchestration.list` answers. */
   tasks: Task[] = [];
+  /** The providers `agents.providers` lists, each ready; null: not faked, Claude alone. */
+  providers: AgentKind[] | null = null;
   private listeners = new Set<(event: CoreEvent) => void>();
 
   async call<R extends Request>(request: R): Promise<ResponseFor<R>> {
@@ -345,6 +367,23 @@ export class FakeReviewCore implements Transport {
       }
       case "agents.stop":
         return { type: "ok" };
+      case "agents.providers": {
+        if (!this.providers) throw new CoreError({ code: "unavailable", message: "agents.providers is not faked" });
+        const data = this.providers.map((id) => ({ id, name: providerName(id), capabilities: CAPABILITIES }));
+        return { type: "agents.providers", data };
+      }
+      case "agents.setup":
+        return {
+          type: "agents.setup",
+          data: {
+            path: null,
+            executable: request.params.agent,
+            version: "1.0.0",
+            state: { state: "ready" },
+            billing: null,
+            api_key_in_env: false,
+          },
+        };
       case "agents.list":
         return { type: "agents.list", data: structuredClone(this.listed) };
       case "orchestration.list":

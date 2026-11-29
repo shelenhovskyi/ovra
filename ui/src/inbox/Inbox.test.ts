@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import type { SessionInfo, Task } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -26,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  agentPrefs.secondOpinion = false;
   mainView.close(false);
   if (app) unmount(app);
   app = null;
@@ -1187,6 +1189,64 @@ describe("Inbox", () => {
     await settle();
     expect(core.sent("agents.stop")).toHaveLength(1);
     expect($("[data-testid=inbox-explain]")).not.toBeNull();
+  });
+
+  it("offers a second opinion only when turned on, from another vendor, and sends a problem only on a press", async () => {
+    const worker: SessionInfo = {
+      id: "s1",
+      project: "p1",
+      agent: "claude",
+      mode: "isolated",
+      status: { state: "idle" },
+      title: "Fix the typo",
+      usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: null },
+      resumable: false,
+      billing: null,
+      sandbox: null,
+      sandbox_reported: false,
+      account: null,
+    };
+    const item = review("r1", { mode: "isolated", files: [change("README.md"), change("src/a.ts")] });
+    const core = await setup([item], async (c) => {
+      c.providers = ["claude", "gemini", "codex"];
+      c.listed = [worker];
+      await agentSessions(c).load("p1");
+    });
+    await open();
+    expect($("[data-testid=inbox-second-opinion]")).toBeNull();
+
+    agentPrefs.secondOpinion = true;
+    await settle();
+    // Claude made it: Gemini reads first, Codex or a fresh Claude can be picked instead.
+    const pick = $<HTMLSelectElement>("[data-testid=inbox-second-opinion-agent]");
+    expect([...(pick?.options ?? [])].map((o) => o.value)).toEqual(["gemini", "codex", "claude"]);
+    core.agentAnswer =
+      "Two things.\n- [high] src/a.ts:12 - The loop skips the last item.\n" +
+      "- [low] nope.ts:1 - Not a changed file.\n- [medium] README.md - The link is broken.";
+    $<HTMLButtonElement>("[data-testid=inbox-second-opinion]")?.click();
+    await settle();
+    const [start] = core.sent("agents.start");
+    expect(start?.params).toMatchObject({
+      project: "p1",
+      agent: "gemini",
+      mode: "research",
+      no_web: true,
+      review: "r1",
+    });
+    expect(start?.params.prompt).toContain("--- README.md");
+    expect(core.sent("agents.stop")).toHaveLength(1);
+    const card = $("[data-testid=inbox-opinion]");
+    expect(card?.textContent).toContain("Second opinion · Gemini");
+    expect(card?.textContent).toContain("The loop skips the last item.");
+    expect(card?.textContent).not.toContain("Not a changed file");
+    // Nothing went to the worker; a press puts the problem in the comment box.
+    expect(core.sent("review.reject")).toEqual([]);
+    $<HTMLButtonElement>("[data-testid=inbox-opinion-send]")?.click();
+    await settle();
+    expect($<HTMLTextAreaElement>("#inbox-comment")?.value).toBe(
+      "A second opinion found this in src/a.ts:12: The loop skips the last item.",
+    );
+    expect(core.sent("review.reject")).toEqual([]);
   });
 
   it("lists one task's items in several repositories together, each named by its repository", async () => {

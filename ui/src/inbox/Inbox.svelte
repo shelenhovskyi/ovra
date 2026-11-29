@@ -9,6 +9,7 @@
 // between changes in the diff, Mod+Enter sends a comment, Escape closes
 // (after leaving the discard step or the comment field).
 import { tick, untrack } from "svelte";
+import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
@@ -68,9 +69,12 @@ import PrDialog from "./PrDialog.svelte";
 import PrPanel from "./PrPanel.svelte";
 import { ProtectedLooks } from "./protected.svelte";
 import { canOpenPr } from "./pull-request";
+import { Reading } from "./reading.svelte";
 import { keepAllWaits, repoLine, repoTag, sameRepo, taskParts } from "./repos";
 import { message as errorText, type Outcome, type ReviewInbox } from "./reviews.svelte";
 import { byRisk, riskReason } from "./risk";
+import SecondOpinion from "./SecondOpinion.svelte";
+import { type Opinion, opinionPrompt, readOpinion } from "./second-opinion";
 import { fileSteps, stepOf } from "./steps";
 
 /** The shell's inbox, shared with the title bar's Reviews button. */
@@ -80,6 +84,14 @@ const sessions = agentSessions(transport);
 // svelte-ignore state_referenced_locally
 const explainer = new Explainer(transport, (id, path) => inbox.diff(id, path));
 $effect(() => () => explainer.dispose());
+// svelte-ignore state_referenced_locally
+const opinions = new Reading<Opinion>(transport, (id, path) => inbox.diff(id, path), {
+  prompt: opinionPrompt,
+  read: readOpinion,
+  inFolder: true,
+});
+$effect(() => () => opinions.dispose());
+const names = providers(transport);
 const modEnter = formatShortcut("Mod+Enter", isApple());
 
 const opened = $derived(mainView.current === "reviews");
@@ -1046,6 +1058,18 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                   {item}
                   task={taskOf(item, sessions.name(item.session)) ?? sessions.name(item.session)}
                   onselect={(path) => (selectedPath = path)}
+                />
+                <SecondOpinion
+                  reading={opinions}
+                  {item}
+                  task={taskOf(item, sessions.name(item.session)) ?? sessions.name(item.session)}
+                  author={sessions.byId.get(item.session)?.agent ?? null}
+                  startable={names.startable}
+                  onselect={(path) => (selectedPath = path)}
+                  onask={(text) => {
+                    comment = text;
+                    void tick().then(() => document.getElementById("inbox-comment")?.focus());
+                  }}
                 />
                 <ul class="files" aria-label="Changed files, those to look at most carefully first">
                   {#each ordered as changed (changed.path)}

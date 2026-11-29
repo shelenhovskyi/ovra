@@ -431,6 +431,8 @@ test("a task's three workers wait in Reviews to be kept, discarded or sent back"
 
 // One agent in its own copy: no coordinator, one worktree, kept from Reviews.
 test("one agent works on its own copy and its change is kept from Reviews, all from the keyboard", async ({ page }) => {
+  // The second opinion is turned on in Settings > Agents; here before the page loads.
+  await page.addInitScript(() => localStorage.setItem("ovra.agents.prefs", JSON.stringify({ secondOpinion: true })));
   const dir = await openGitProject(page, "ovra-agents-own-");
   await page.getByRole("textbox", { name: "Describe a task" }).fill("Write the notes");
   // The mode menu: Tab to it, open it with Enter, pick with the arrows.
@@ -479,6 +481,16 @@ test("one agent works on its own copy and its change is kept from Reviews, all f
   await page.keyboard.press("Enter");
   await expect(item.getByTestId("inbox-file-explained")).toHaveText("Adds a line about the agent's work.");
   await expectAccessible(page, "in Reviews with an item and its explanation open");
+  // "Second opinion": another agent reads the worker's copy and lists problems; sending one is the person's press.
+  await tabTo(page, item.getByTestId("inbox-second-opinion"));
+  await page.keyboard.press("Enter");
+  const opinion = item.getByTestId("inbox-opinion");
+  await expect(opinion).toContainText("The note does not say which worker wrote it.");
+  await opinion.getByTestId("inbox-opinion-send").click();
+  await expect(item.getByRole("textbox", { name: "Comment" })).toHaveValue(
+    "A second opinion found this in NOTES.md:1: The note does not say which worker wrote it.",
+  );
+  await item.getByRole("textbox", { name: "Comment" }).fill("");
   // Keep sits in the bar under the explanation and the files, and Enter presses it.
   const keep = item.getByRole("button", { name: "Keep changes" });
   await tabTo(page, keep);

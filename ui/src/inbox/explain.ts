@@ -19,7 +19,7 @@ const MAX_LISTED = 300;
 /** The most characters of one line the card shows. */
 const MAX_LINE = 600;
 /** The most characters of the agent's own summary the prompt carries. */
-const MAX_SUMMARY = 2000;
+export const MAX_SUMMARY = 2000;
 
 /** Which files changed and by how much: an explanation made for other changes says so. */
 export function explainedFor(item: ReviewItem): string {
@@ -30,7 +30,7 @@ function count(n: number, one: string): string {
   return `${n} ${one}${n === 1 ? "" : "s"}`;
 }
 
-function listed(files: readonly FileChange[]): string {
+export function listed(files: readonly FileChange[]): string {
   const lines = files.slice(0, MAX_LISTED).map((f) => {
     const from = f.from ? `, renamed from ${f.from}` : "";
     return `- ${f.path} (${f.kind}${from}, +${f.additions} -${f.deletions})`;
@@ -54,7 +54,10 @@ function cut(patch: string, budget: number): { text: string; cut: boolean } {
 }
 
 /** The diffs within the budgets; files that may hold a secret are named without content. */
-function diffsSection(patches: readonly { path: string; patch: string }[], files: readonly FileChange[]): string {
+export function diffsSection(
+  patches: readonly { path: string; patch: string }[],
+  files: readonly FileChange[],
+): string {
   const from = new Map(files.map((f) => [f.path, f.from]));
   const parts: string[] = [];
   const short: string[] = [];
