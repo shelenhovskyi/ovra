@@ -201,6 +201,15 @@ impl Direct {
         lock(&writer.turns).note.clone()
     }
 
+    /// The number of the latest turn `session` started, as kept with its
+    /// checkpoints; 0 for a session direct mode does not track.
+    pub(crate) fn last_turn(&self, session: &SessionId) -> u32 {
+        self.find(session).map_or(0, |(_, w)| {
+            let turns = lock(&w.turns);
+            turns.list.back().map_or(0, |t| t.turn).max(turns.current)
+        })
+    }
+
     /// Whether the last go-back of `session` can still be undone.
     pub(crate) fn can_undo_go_back(&self, session: &SessionId) -> bool {
         self.find(session)

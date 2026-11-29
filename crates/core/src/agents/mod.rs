@@ -193,8 +193,9 @@ impl Sessions {
                     transcript::with_call(m, |name, input| runtime.tool_call(agent, name, input))
                 })
                 .collect();
+            let numbered = direct.last_turn(&stored.info.id);
             let mut session = Session {
-                transcript: Transcript::restore(messages, stored.info.usage.clone()),
+                transcript: Transcript::restore(messages, stored.info.usage.clone(), numbered),
                 info: stored.info,
                 process: None,
                 stopping: false,

@@ -42,8 +42,10 @@ impl Transcript {
     }
 
     /// A transcript loaded from the store, with the usage summed when saved
-    /// (older turns may no longer be among the messages).
-    pub(crate) fn restore(messages: Vec<AgentMessage>, usage: TurnUsage) -> Self {
+    /// (older turns may no longer be among the messages). Turns count on
+    /// from `at_least`, the latest one numbered before (a checkpoint's), when
+    /// the oldest messages went and the kept ones count fewer.
+    pub(crate) fn restore(messages: Vec<AgentMessage>, usage: TurnUsage, at_least: u32) -> Self {
         let mut previous = None;
         let mut turns = 0;
         for message in &messages {
@@ -54,7 +56,7 @@ impl Transcript {
             seq: messages.len() as u64,
             messages: messages.into(),
             usage,
-            turns,
+            turns: turns.max(at_least),
         }
     }
 
@@ -184,8 +186,12 @@ mod tests {
             transcript.push(message);
         }
         assert_eq!(transcript.turns(), 2);
-        let restored = Transcript::restore(transcript.messages(), TurnUsage::default());
+        let restored = Transcript::restore(transcript.messages(), TurnUsage::default(), 0);
         assert_eq!(restored.turns(), 2);
+        // Older turns went with the oldest messages: numbers go on from the
+        // latest one known, so they never repeat.
+        let restored = Transcript::restore(transcript.messages(), TurnUsage::default(), 7);
+        assert_eq!(restored.turns(), 7);
     }
 
     #[test]
@@ -200,7 +206,7 @@ mod tests {
         // The numbers count the messages that went too.
         assert_eq!(transcript.seq(), MAX_MESSAGES as u64 + 1);
         assert_eq!(
-            Transcript::restore(messages, TurnUsage::default()).seq(),
+            Transcript::restore(messages, TurnUsage::default(), 0).seq(),
             MAX_MESSAGES as u64
         );
     }

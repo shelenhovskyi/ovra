@@ -208,6 +208,8 @@ async fn checkpoints_survive_a_restart_and_a_change_made_meanwhile_is_kept() {
 
     let h = h.restart();
     assert_eq!(h.turns().await, [2, 1]);
+    // The next turn's number goes on from there, whatever the transcript kept.
+    assert_eq!(h.direct.last_turn(&h.session), 2);
     assert_eq!(
         h.go_back(1).await,
         (strings(&["a.txt"]), strings(&["b.txt"]))
@@ -236,6 +238,8 @@ async fn what_the_agent_did_after_the_last_save_is_kept_after_a_restart() {
     // Ovra quits before turn 2 ends: the last save was at its start.
     let h = h.restart();
     assert_eq!(h.turns().await, [2, 1]);
+    // The next turn's number goes on from there, whatever the transcript kept.
+    assert_eq!(h.direct.last_turn(&h.session), 2);
     assert_eq!(
         h.go_back(1).await,
         (strings(&["a.txt"]), strings(&["b.txt"]))
