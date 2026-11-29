@@ -60,7 +60,7 @@ function firstLine(value: string): string {
 
 <section class="templates" aria-labelledby="task-templates-title" data-testid="task-templates">
   <h4 id="task-templates-title">Task templates</h4>
-  <p class="hint">Type <kbd>/</kbd> at the start of a task or reply to use one, or one of the project's commands.</p>
+  <p class="hint">Type <kbd>/</kbd> in a task to use one.</p>
   {#if agentPrefs.templates.length > 0}
     <ul>
       {#each agentPrefs.templates as template (template.id)}

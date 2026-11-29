@@ -16,8 +16,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
     Offer several attempts
   </label>
   <p class="hint" id="agent-attempts-why">
-    With "One agent, own copy", up to three agents try the same task, each in its own copy. You compare them in Reviews,
-    keep the best and discard the rest. Each attempt counts as an agent working.
+    Up to 3 separate copies try the same task. You keep the best in Reviews.
   </p>
 </div>
 

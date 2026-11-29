@@ -16,8 +16,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
     Choose the model for each task
   </label>
   <p class="hint" id="agent-model-why">
-    Adds a picker for Claude's tasks: Opus for hard work, Sonnet for most, Haiku for quick questions. "Default model"
-    keeps your account's own choice.
+    Opus for hard work, Sonnet for most, Haiku for quick questions.
   </p>
 </div>
 

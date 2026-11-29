@@ -35,8 +35,7 @@ async function toggle(input: HTMLInputElement): Promise<void> {
       Scheduled tasks
     </label>
     <p class="hint" id="schedules-switch-why">
-      Agents start by themselves at the times you set, only while Ovra is open. Each run uses your plan like a task you
-      start.
+      Tasks start by themselves at times you set, while Ovra is open.
       {#if store.on && workspace.project}
         <button type="button" class="link" onclick={() => openSettings("schedules")}>Set up schedules</button>
       {/if}

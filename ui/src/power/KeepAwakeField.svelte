@@ -20,7 +20,7 @@ $effect(() => untrack(() => power.follow()));
 
 {#if power.state}
   <fieldset class="awake" data-testid="keep-awake-field">
-    <legend>Keep the computer awake</legend>
+    <legend>Keep computer awake</legend>
     {#each MODES as { mode, label } (mode)}
       <label>
         <input
@@ -34,10 +34,7 @@ $effect(() => untrack(() => power.follow()));
       </label>
     {/each}
     <p class="hint" data-testid="keep-awake-state">{describe(power.state)}.</p>
-    <p class="hint">
-      Ovra stops only idle sleep: the display may turn off, and you can still put the computer to sleep. A closed laptop
-      lid may still put it to sleep. Each time Ovra starts, this is Off.
-    </p>
+    <p class="hint">The display may still turn off. Off again each time Ovra starts.</p>
     {#if power.error}<p class="error" role="alert">{power.error}</p>{/if}
   </fieldset>
 {/if}

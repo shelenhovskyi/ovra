@@ -110,7 +110,7 @@ it("lists every key by where it works, keys of one place too, and filters them",
     ["Editor", ["Rename symbolF2", "Open the menuShift+F10"]],
     ["Git", ["StageS"]],
   ]);
-  expect(target.querySelector("section.pane")?.textContent).toContain("Letters follow your Latin layout");
+  expect(target.querySelector("section.pane")?.textContent).toContain("Shortcuts work on any keyboard layout");
 
   const filter = target.querySelector<HTMLInputElement>("[data-testid=keys-filter]");
   if (!filter) throw new Error("no filter");
@@ -235,7 +235,7 @@ it("sets how many agents work at once and shows what the core kept", async () =>
   await settle();
   const field = () => target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input");
   expect(field()?.value).toBe("3");
-  expect(target.querySelector("[data-testid=agent-limit]")?.textContent).toContain("Claude usage limits");
+  expect(target.querySelector("[data-testid=agent-limit]")?.textContent).toContain("Claude limits");
   const change = async (value: string) => {
     const input = field();
     if (!input) throw new Error("no field");

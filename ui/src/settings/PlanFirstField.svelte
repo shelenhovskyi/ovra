@@ -16,8 +16,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
     Offer "Plan first"
   </label>
   <p class="hint" id="agent-plan-first-why">
-    The task form gets a Plan first box. The agent then looks around, shows you a plan and changes no file until you
-    approve it; until then Ovra asks you before each command it runs.
+    Claude shows a plan and waits for your OK before it changes files.
   </p>
 </div>
 

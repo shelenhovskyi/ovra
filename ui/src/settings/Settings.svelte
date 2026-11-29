@@ -281,14 +281,12 @@ function onListKeydown(event: KeyboardEvent): void {
         {:else if pane.id === "editor"}
           <EditorPane />
         {:else if pane.id === "claude"}
-          <h3 class="section">Claude</h3>
           <div class="box">
             <AgentsPane />
             {#each (names.list ?? []).filter((p) => p.id !== "claude") as other (other.id)}
               <ProviderCard id={other.id} />
             {/each}
           </div>
-          <h3 class="section">Running tasks</h3>
           <div class="box">
             <AgentLimitField />
             <PlanFirstField />
@@ -298,7 +296,7 @@ function onListKeydown(event: KeyboardEvent): void {
           <details class="extra" bind:open={settings.extra} data-testid="extra-features">
             <summary
               ><Icon name="chevron-right" small /><span>Extra features</span><span class="what"
-                >Research agents, several attempts, models, templates, schedules, several repositories</span
+                >Research, attempts, models, templates, schedules</span
               ></summary
             >
             <div class="box">
@@ -335,7 +333,7 @@ function onListKeydown(event: KeyboardEvent): void {
           {:else if permission === "denied"}
             <p class="note">Allow them for Ovra in your system's settings.</p>
           {/if}
-          <p class="note">Shown only while Ovra is in the background. Inside the window, toasts say the same.</p>
+          <p class="note">Only while Ovra is in the background.</p>
         {:else if pane.id === "phone"}
           <PhonePane />
         {:else if pane.id === "machines"}
@@ -366,7 +364,7 @@ function onListKeydown(event: KeyboardEvent): void {
           {:else}
             <p class="note">No shortcut matches “{keyFilter.trim()}”.</p>
           {/each}
-          <p class="note">Letters follow your Latin layout; on other layouts and for punctuation, the key's place counts.</p>
+          <p class="note">Shortcuts work on any keyboard layout.</p>
         {:else if pane.id === "accessibility"}
           <label class="check">
             <input
@@ -377,8 +375,7 @@ function onListKeydown(event: KeyboardEvent): void {
             />
             Read terminal output to a screen reader
           </label>
-          <p class="note">Every shortcut has a command in Search or run, and every panel can be reached with Tab.</p>
-        {:else if pane.id === "about"}
+                  {:else if pane.id === "about"}
           <p class="field">
             <span>Version</span><strong data-testid="about-version">{info ? `${info.name} ${info.version}` : "…"}</strong>
           </p>

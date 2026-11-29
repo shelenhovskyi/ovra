@@ -59,7 +59,7 @@ async function save(input: HTMLInputElement): Promise<void> {
 {#if limit}
   <div class="limit" data-testid={id}>
     <label class="field">
-      <span>{research ? "Research agents at once" : "Agents working at once"}</span>
+      <span>{research ? "Research agents at once" : "Agents at once"}</span>
       <input
         type="number"
         min={limit.min}
@@ -73,13 +73,9 @@ async function save(input: HTMLInputElement): Promise<void> {
     </label>
     <p class="hint" id="{id}-why">
       {#if research}
-        From {limit.min} to {limit.max} in each project ({limit.default} by default; 0 turns research off). Research agents
-        only read the project and search the web, so they do not count against the agents above, but each one still uses
-        your Claude usage limits.
+        They only read, and use your Claude limits too. 0 turns research off.
       {:else}
-      From {limit.min} to {limit.max} in each project ({limit.default} by default). More agents finish independent work
-      sooner, but each one uses your Claude usage limits and disk space for its own copy of the project, and leaves
-      more changes for you to review. Beyond the limit, workers wait their turn and new sessions cannot start.
+      More agents finish sooner but use more of your Claude limits. Extra tasks wait their turn.
       {/if}
     </p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}

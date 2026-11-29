@@ -16,8 +16,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
     Show resource usage
   </label>
   <p class="hint" id="agent-resources-why">
-    Each agent's memory and CPU in the agents list. Ovra holds new workers back while memory is low or the CPU is busy
-    either way, and says so.
+    Memory and CPU for each task in the list.
   </p>
 </div>
 

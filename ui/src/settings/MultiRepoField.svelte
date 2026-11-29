@@ -16,8 +16,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
     Tasks across several repositories
   </label>
   <p class="hint" id="agent-multi-repo-why">
-    With "One agent, own copy", one agent can also change up to three of your other projects, such as a frontend and
-    its backend. It gets its own copy of each, and Reviews shows one item per repository, together.
+    A task in a separate copy can also change up to 3 of your other projects.
   </p>
 </div>
 
