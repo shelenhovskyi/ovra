@@ -72,10 +72,14 @@
   border-color: transparent;
 }
 /* Disabled never fades a primary into "a lighter primary": every style turns
-   into the same flat grey, so it cannot be mistaken for the next step. */
+   into the same flat grey, so it cannot be mistaken for the next step. The
+   grey is --s3, the fill of a field, so the capsule shows on cards and the
+   composer: --s2 vanished there (both --s2), leaving the label floating in
+   its padding. No hairline and the faint label keep it apart from a
+   secondary button. */
 :is(.btn, #kit):is(:disabled, [aria-disabled="true"]) {
   color: var(--text-3);
-  background: var(--s2);
+  background: var(--s3);
   border-color: transparent;
 }
 :is(.btn, #kit).quiet:is(:disabled, [aria-disabled="true"]) {

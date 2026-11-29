@@ -122,4 +122,15 @@ test("the window never scrolls, whatever a panel scrolls into view, and icon but
   const awake = page.getByTestId("keep-awake");
   expect(await off(page.getByRole("button", { name: "Keep the computer awake while agents work" }))).toBeLessThan(0.5);
   expect(await awake.evaluate((b) => getComputedStyle(b).borderTopStyle)).not.toBe("outset");
+
+  // A disabled button keeps a visible capsule on its box's own colour (Start
+  // in the empty composer), so its label never floats in empty padding.
+  const start = page.getByRole("button", { name: "Start", exact: true });
+  await expect(start).toBeDisabled();
+  const [own, box] = await start.evaluate((b) => [
+    getComputedStyle(b).backgroundColor,
+    getComputedStyle(b.closest(".compose") ?? document.body).backgroundColor,
+  ]);
+  expect(own).not.toBe(box);
+  expect(own).not.toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/);
 });
