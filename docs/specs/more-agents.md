@@ -125,8 +125,10 @@ as untrusted, so an untrusted session gets `GEMINI_CLI_TRUST_WORKSPACE=false`,
 which wins over Gemini's own folder trust. Codex loads `.codex/config.toml`
 for folders the person trusted in Codex itself, a worktree of such a
 repository too, and no flag or variable turns that off: in a project Ovra
-does not trust, Codex refuses to start while the work dir has `.codex/`
-and says to trust the project.
+does not trust, Codex refuses to start while the work dir, or a folder above it up to
+its repository's root, has `.codex/`, and says to trust the project.
+Trusting does not yet show `.codex/` or `.gemini/` on the trust card or
+fingerprint them: a follow-up.
 
 ## macOS
 

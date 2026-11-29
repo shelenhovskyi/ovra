@@ -195,12 +195,14 @@ impl AgentRuntime for AcpAgents {
             ));
         }
         if let Some(folder) = untrusted_refused(&agent, &spec) {
+            let name = &agent.info.name;
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 format!(
-                    "This project has its own {} settings ({folder}/), which {} would load. \
-                     Trust the project to run {} here.",
-                    agent.info.name, agent.info.name, agent.info.name
+                    "{name} would load the project's own settings in {}, which you have not \
+                     trusted (or which changed since). Review and trust the project to run \
+                     {name} here.",
+                    folder.display()
                 ),
             ));
         }
@@ -252,17 +254,30 @@ fn untrusted_env(agent: &AcpAgent, spec: &AgentSpec) -> Vec<(OsString, Option<Os
         .collect()
 }
 
-/// The first of the agent's project settings folders in the work dir of a
-/// session in a project the person does not trust.
-fn untrusted_refused(agent: &AcpAgent, spec: &AgentSpec) -> Option<&'static str> {
+/// The first of the agent's project settings folders that would load in a
+/// session in a project the person does not trust: in the work dir or any
+/// folder above it up to its repository's root (the first with `.git`), as
+/// Codex looks for them. One that cannot be checked counts as there.
+fn untrusted_refused(agent: &AcpAgent, spec: &AgentSpec) -> Option<PathBuf> {
     if spec.trusted {
         return None;
     }
     let folders = agent.known.map_or(&[][..], |k| k.untrusted_refused);
-    folders
-        .iter()
-        .copied()
-        .find(|f| std::fs::symlink_metadata(spec.cwd.join(f)).is_ok())
+    if folders.is_empty() {
+        return None;
+    }
+    let there = |p: &Path| {
+        std::fs::symlink_metadata(p)
+            .map_or_else(|e| e.kind() != std::io::ErrorKind::NotFound, |_| true)
+    };
+    let up_to_root: Vec<&Path> = match spec.cwd.ancestors().position(|d| there(&d.join(".git"))) {
+        Some(root) => spec.cwd.ancestors().take(root + 1).collect(),
+        None => vec![spec.cwd.as_path()],
+    };
+    up_to_root
+        .into_iter()
+        .flat_map(|dir| folders.iter().map(move |f| dir.join(f)))
+        .find(|p| there(p))
 }
 
 /// Ovra's own `PATH`, for `find` when the login shell's is unknown.

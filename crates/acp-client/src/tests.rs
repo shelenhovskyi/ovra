@@ -994,21 +994,63 @@ fn geminis_project_settings_stay_off_until_the_project_is_trusted() {
 #[test]
 fn codex_refuses_an_untrusted_project_with_its_own_codex_settings() {
     let dir = std::env::temp_dir().join(format!("ovra-acp-codex-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("a folder");
+    let repo = dir.join("repo");
+    let sub = repo.join("pkg/app");
+    std::fs::create_dir_all(&sub).expect("a folder");
+    std::fs::create_dir_all(repo.join(".git")).expect("a folder");
     let codex = crate::codex();
     let untrusted = AgentSpec {
         trusted: false,
-        cwd: dir.clone(),
+        cwd: sub.clone(),
         ..spec()
     };
     assert_eq!(untrusted_refused(&codex, &untrusted), None);
+    // Above the repository's root it does not load.
     std::fs::create_dir_all(dir.join(".codex")).expect("a folder");
-    assert_eq!(untrusted_refused(&codex, &untrusted), Some(".codex"));
+    assert_eq!(untrusted_refused(&codex, &untrusted), None);
+    // At its root it does, with the work dir in a subfolder.
+    std::fs::create_dir_all(repo.join(".codex")).expect("a folder");
+    assert_eq!(
+        untrusted_refused(&codex, &untrusted),
+        Some(repo.join(".codex"))
+    );
+    std::fs::create_dir_all(sub.join(".codex")).expect("a folder");
+    assert_eq!(
+        untrusted_refused(&codex, &untrusted),
+        Some(sub.join(".codex"))
+    );
     let trusted = AgentSpec {
         trusted: true,
         ..untrusted.clone()
     };
     assert_eq!(untrusted_refused(&codex, &trusted), None);
     assert_eq!(untrusted_refused(&crate::gemini(), &untrusted), None);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn an_untrusted_codex_start_is_refused_before_anything_runs() {
+    let dir = std::env::temp_dir().join(format!("ovra-acp-codex-start-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join(".codex")).expect("a folder");
+    let mut agent = described("/fake-acp", &[]);
+    agent.known = Some(crate::agents::CODEX);
+    let sandbox = Arc::new(FakeSandbox::available());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(AcpAgents::new(vec![agent], sandbox.clone())))
+        .build();
+    let root = dir.to_string_lossy().into_owned();
+    call(
+        &core,
+        json!({"method": "projects.add", "params": {"root": root}}),
+    )
+    .await;
+    let request: Request = serde_json::from_value(json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "hi"}}))
+    .expect("a request");
+    let refused = core.handle(request).await.expect_err("refused");
+    assert!(refused.message.contains(".codex"), "{}", refused.message);
+    assert!(lock(&sandbox.wrapped).is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
