@@ -71,6 +71,7 @@ import SlashMenu from "./SlashMenu.svelte";
 import { chatLink } from "./links";
 import { diskLabel, pressureNote, resourcesLine, resourcesTip } from "./resources";
 import { listWarning, sandboxGaps, sandboxLine, sandboxState } from "./sandbox";
+import { autoArchive } from "./archive.svelte";
 import { agentSessions, openReviews, usageText } from "./sessions.svelte";
 import AccountPicker from "./setup/AccountPicker.svelte";
 import { billedShort, paidText, signInCommand } from "./setup/claude-texts";
@@ -198,6 +199,13 @@ const projectDisk = $derived(project ? sessions.disk.get(project.id) : undefined
 /** "No sandbox" for the whole list, once under the header. */
 const unsandboxed = $derived(listWarning(list));
 const current = $derived(list.find((s) => s.id === selected) ?? null);
+/** Whether any of the project's tasks is archived: History opens them. */
+const archived = $derived(project ? sessions.inProject(project.id).some((s) => sessions.closed.has(s.id)) : false);
+/** Kept and discarded tasks go to the archive once the person leaves them; History opens it. */
+const archive = autoArchive(sessions);
+$effect(() => {
+  if (project) archive.sweep(project.id, current?.id ?? null);
+});
 const messages = $derived(current ? sessions.transcripts.get(current.id) : undefined);
 /** What the open session's process ran with, when the person asked to see it. */
 const passport = $derived(agentPrefs.showPassport && messages ? latestPassport(messages) : null);
@@ -1919,6 +1927,15 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {/if}
         </div>
       {/if}
+      {#if archived}
+        <button
+          type="button"
+          class="quiet archived"
+          title="Tasks you archived, and kept or discarded ones: open, read or continue them"
+          data-testid="agents-archived"
+          onclick={() => runCommand("agents.history")}>Archived tasks</button
+        >
+      {/if}
 {/snippet}
 
 {#snippet startExtras()}
@@ -2359,6 +2376,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .intro {
     padding: 8px 16px;
     color: var(--text-2);
+  }
+  .archived {
+    align-self: flex-start;
+    margin: var(--sp-2) var(--sp-3);
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
   }
   .empty {
     margin: auto 0;

@@ -119,6 +119,18 @@ it("puts the same order in the phone's four sections for Tasks, without saying a
   expect(rows.sections([])).toEqual([]);
 });
 
+it("says a worker's folder was kept where its state goes, once it ended", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Split", { state: "stopped" });
+  core.addSession("p1", "docs notes", { state: "stopped" });
+  const kept = task([["s2", "docs"]]);
+  for (const w of kept.workers) w.kept = "it holds .env, which git ignores";
+  core.tasks.push(kept);
+  const { rows, list } = await rowsOf(core);
+  const worker = list.find((s) => s.id === "s2");
+  expect(worker && rows.state(worker, "done")).toBe("Folder kept");
+});
+
 it("keeps a task Done when it is stopped after all its workers finished", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Write the notes", { state: "stopped" });

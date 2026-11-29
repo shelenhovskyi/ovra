@@ -31,6 +31,25 @@ searched.
 - Nothing in History starts an agent: an agent starts only from the
   person's message in the panel.
 
+## The archive
+
+- **Archive** on a task hides it from the list and ends it; the core then
+  removes its separate copies once nothing in them waits for the person
+  (`docs/specs/orchestration.md`, "Cleaning up worktrees and branches").
+- A task whose work the person **kept or discarded** goes to the archive on
+  its own once it is not on screen (`ui/src/agents/archive.svelte.ts`): a
+  task in one folder or one separate copy when its newest review is kept or
+  discarded, a split task when every part's is and none failed to start.
+  One that works, waits, is partly kept or was never reviewed stays.
+- It comes back to the list when it needs the person again: its keep was
+  undone and the same changes wait, or the core kept its copy (git would
+  not remove it, for example because of an ignored `.env`); the row then
+  says "Folder kept". A task the person archived stays archived.
+- Undo keep still works from Reviews, and the copy stays while it does, so
+  the undone review can be reworked.
+- "Archived tasks" under the list opens History, where every archived task
+  can be read and continued.
+
 ## Core
 
 - `SessionInfo` gains `started_ms` and `active_ms` (ms since the Unix

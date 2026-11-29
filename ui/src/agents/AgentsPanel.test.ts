@@ -151,12 +151,16 @@ describe("AgentsPanel", () => {
   it("says what happened after Keep in the task and offers what comes next", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "idle" });
-    core.reviews = [
-      { ...review("s1", [file("README.md", "agent")]), mode: "isolated", state: "approved", can_undo_keep: true },
-    ];
+    core.reviews = [{ ...review("s1", [file("README.md", "agent")]), mode: "isolated" }];
     await setup(core);
     await reviewInbox(core).show("p1");
     selectRow("Fix the typo");
+    await settle();
+    // Kept while the task is open (a kept task not on screen goes to the archive).
+    core.reviews = [
+      { ...review("s1", [file("README.md", "agent")]), mode: "isolated", state: "approved", can_undo_keep: true },
+    ];
+    core.emit({ type: "review.changed", data: { project: "p1", id: "rs1" } });
     await settle();
     const nextRow = () => target.querySelector("[data-testid=after-keep]");
     expect(target.querySelector("[data-testid=task-decision]")).toBeNull();

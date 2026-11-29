@@ -6,7 +6,7 @@ import type { TaskBoards } from "../board/boards.svelte";
 import { isStill, type StatusKind, statusKind } from "../kit/status";
 import type { SessionId, SessionInfo } from "../lib/protocol";
 import type { AgentSessions } from "./sessions.svelte";
-import { isBusy } from "./status";
+import { isBusy, isEnded } from "./status";
 
 export type Chip = { text: string; tone: "warn" | "ok" };
 
@@ -104,6 +104,9 @@ export class TaskRows {
    * says it already ("Needs you" under Needs you, with Approve beside it).
    */
   state(s: SessionInfo, section: string): string | null {
+    // The core would not remove its copy: that is what the person needs to know.
+    const role = this.sessions.roles.get(s.id);
+    if (role?.kind === "worker" && role.kept && isEnded(s.status)) return "Folder kept";
     const label = this.sessions.status(s.id);
     return label === SAID[section] ? null : label;
   }
