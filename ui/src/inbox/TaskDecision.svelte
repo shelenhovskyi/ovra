@@ -2,7 +2,11 @@
 // The one decision bar inside a task (docs/specs/task-view.md): what changed,
 // each file's diff one press away, and Keep changes, Discard… and Ask for
 // changes; Open in Reviews sits on the line that says what changed. Only for plain reviews (task-decision.ts); the others say
-// "Review" and open Reviews. As there, nothing is kept unseen: Keep waits
+// "Review" and open Reviews. A task in this folder (direct mode) already
+// changed the person's files, so Discard is "Undo these changes" there: one
+// press, since the task can put them back (AfterUndo.svelte), and the core
+// restores only what it knows is the agent's (direct.rs).
+// As there, nothing is kept unseen: Keep waits
 // until each file's diff has been on screen, read from the same version of
 // the files that Keep would land (the item's fingerprint).
 import { tick, untrack } from "svelte";
@@ -66,6 +70,8 @@ let said = $state("");
 let box = $state<HTMLTextAreaElement>();
 
 const busy = $derived(inbox.busy.includes(item.id));
+/** The changes are in the person's folder already (In this folder): undone, not discarded. */
+const inFolder = $derived(item.mode === "direct");
 /** The diff of each file was on screen, from the version Keep would land. */
 const seenAll = $derived(
   closer === "none" &&
@@ -122,6 +128,11 @@ async function discard(): Promise<void> {
   }
 }
 
+async function undo(): Promise<void> {
+  if (busy) return;
+  await inbox.reject(item.id);
+}
+
 async function ask(): Promise<void> {
   asking = true;
   await tick();
@@ -147,7 +158,7 @@ async function send(): Promise<void> {
     </div>
   {:else}
   <p class="what">
-    {changeLine(item)}
+    <span>{changeLine(item)}{inFolder ? " · in your folder" : ""}</span>
     <button type="button" class="btn quiet sm" title="Commit, pull request and more" onclick={onreviews}
       >Open in Reviews</button
     >
@@ -213,11 +224,7 @@ async function send(): Promise<void> {
     </form>
   {:else if confirming}
     <div class="confirm" role="group" aria-labelledby="task-discard-hint">
-      <p id="task-discard-hint">
-        {item.mode === "isolated"
-          ? "The changes leave the separate copy. Your folder is not touched."
-          : "The agent's files go back to how they were when it started."}
-      </p>
+      <p id="task-discard-hint">The changes leave the separate copy. Your folder is not touched.</p>
       <div class="buttons">
         <button type="button" class="btn quiet sm" data-cancel onclick={() => (confirming = false)}>Cancel</button>
         <button type="button" class="btn danger sm" aria-disabled={busy} onclick={() => void discard()}
@@ -235,17 +242,28 @@ async function send(): Promise<void> {
         data-testid="task-keep"
         onclick={() => void keep()}>Keep changes</button
       >
-      <button
-        type="button"
-        class="btn danger sm"
-        aria-disabled={busy}
-        onclick={async () => {
-          confirming = true;
-          await tick();
-          // Start on the safe choice, so a second Enter does not discard.
-          document.querySelector<HTMLElement>("[data-testid=task-decision] [data-cancel]")?.focus();
-        }}>Discard…</button
-      >
+      {#if inFolder}
+        <button
+          type="button"
+          class="btn sm"
+          aria-disabled={busy}
+          title="Puts the files this task changed back as they were. Files changed since stay as they are."
+          data-testid="task-undo"
+          onclick={() => void undo()}>Undo these changes</button
+        >
+      {:else}
+        <button
+          type="button"
+          class="btn danger sm"
+          aria-disabled={busy}
+          onclick={async () => {
+            confirming = true;
+            await tick();
+            // Start on the safe choice, so a second Enter does not discard.
+            document.querySelector<HTMLElement>("[data-testid=task-decision] [data-cancel]")?.focus();
+          }}>Discard…</button
+        >
+      {/if}
       <button type="button" class="btn sm" onclick={() => void ask()}>Ask for changes</button>
     </div>
   {/if}

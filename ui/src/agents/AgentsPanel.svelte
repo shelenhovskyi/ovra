@@ -50,6 +50,7 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { decidesInTask } from "../inbox/task-decision";
 import TryIt from "../browser/TryIt.svelte";
 import AfterKeep from "../inbox/AfterKeep.svelte";
+import AfterUndo from "../inbox/AfterUndo.svelte";
 import PrDialog from "../inbox/PrDialog.svelte";
 import TaskDecision from "../inbox/TaskDecision.svelte";
 import Icon from "../shell/Icon.svelte";
@@ -598,6 +599,16 @@ const kept = $derived.by(() => {
   const items = inbox.items.filter((i) => own.has(i.session));
   const [only] = items;
   return items.length === 1 && only?.state === "approved" && !only.can_undo_take ? only : null;
+});
+/**
+ * The open task's one review once "Undo these changes" put the folder back
+ * (In this folder only): the task says "Undone." and can put the changes back.
+ */
+const undoneReview = $derived.by(() => {
+  if (!current || decision || kept || isBusy(current.status) || current.mode !== "direct") return null;
+  const items = inbox.items.filter((i) => i.session === current.id);
+  const [only] = items;
+  return items.length === 1 && only?.mode === "direct" && only.state === "rejected" ? only : null;
 });
 /** The kept review whose "Open pull request…" dialog is open. */
 let keptPr = $state<string | null>(null);
@@ -1478,7 +1489,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if error}
           <p class="error" role="alert">{error}</p>
         {/if}
-        {#if outcome || decision || kept}
+        {#if outcome || decision || kept || undoneReview}
           <!-- The task's result and the decision on it, in one place (docs/specs/task-view.md). -->
           <section class="card outcome" aria-labelledby="agent-summary-heading">
             <h4 id="agent-summary-heading" class:visually-hidden={!outcome}>Summary</h4>
@@ -1505,10 +1516,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               {#if keptPr === item.id}
                 <PrDialog {inbox} {item} onclose={() => (keptPr = null)} />
               {/if}
+            {:else if undoneReview}
+              {#key undoneReview.id}
+                <AfterUndo {inbox} item={undoneReview} />
+              {/key}
             {/if}
           </section>
         {/if}
-        {#if decision || kept}
+        {#if decision || kept || undoneReview}
           <!-- Decided above. -->
         {:else if changed.length > 0}
           <!-- One agent here changes the folder itself: what it changed, each

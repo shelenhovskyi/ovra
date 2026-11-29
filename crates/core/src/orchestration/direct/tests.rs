@@ -621,6 +621,43 @@ async fn undo_puts_back_what_reject_reverted_unless_it_changed_since() {
 }
 
 #[tokio::test]
+async fn undo_of_a_reject_while_the_agent_runs_gives_its_files_back_to_it() {
+    // "Undo these changes" in a task whose agent waits for the next message.
+    let h = Harness::start(&[("a.rs", "a\n"), ("b.rs", "b\n")]).await;
+    h.agent_writes("t1", "a.rs", "agent\n").await;
+    h.agent_writes("t2", "b.rs", "agent\n").await;
+    assert!(h.reject().await.is_empty());
+    assert!(h.by().await.is_empty());
+    h.put("b.rs", "mine\n");
+    let undone = h.direct.undo_reject(&h.session).await;
+    let undone = undone.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        (undone.restored, undone.conflicts),
+        (vec!["a.rs".into()], vec!["b.rs".into()])
+    );
+    assert_eq!(undone.base.as_deref(), Some("c1"), "the old baseline again");
+    assert_eq!(h.by().await, by(&[("a.rs", Agent), ("b.rs", Both)]));
+    assert_eq!(h.text("b.rs").as_deref(), Some("mine\n"));
+}
+
+#[tokio::test]
+async fn undo_of_a_reject_after_the_agent_worked_on_keeps_its_new_files() {
+    let h = Harness::start(&[("a.rs", "a\n")]).await;
+    h.agent_writes("t1", "a.rs", "agent\n").await;
+    assert!(h.reject().await.is_empty());
+    h.agent_writes("t2", "c.rs", "new\n").await;
+    let undone = h.direct.undo_reject(&h.session).await;
+    let undone = undone.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(undone.restored, ["a.rs"]);
+    assert_eq!(
+        undone.base, None,
+        "the review keeps the base after the reject"
+    );
+    // Only what the agent did since is its; a.rs came back from outside it.
+    assert_eq!(h.by().await, by(&[("a.rs", Outside), ("c.rs", Agent)]));
+}
+
+#[tokio::test]
 async fn a_person_save_during_a_shell_call_makes_the_file_both() {
     let h = Harness::start(&[("a.rs", "a\n")]).await;
     h.started("t1", "Bash", json!({"command": "make"})).await;

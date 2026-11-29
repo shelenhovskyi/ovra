@@ -789,7 +789,7 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await expect(float).toBeHidden();
 }
 
-test("go back to a message: its file is gone, the message is back in the box, and undo brings it back", async ({
+test("go back to a message: its file is gone, the message is back in the box, undo brings it back, and the task undoes as a whole", async ({
   page,
 }) => {
   // Tasks that start with "Checkpoint" write one.txt, then two.txt on the reply.
@@ -835,6 +835,17 @@ test("go back to a message: its file is gone, the message is back in the box, an
   await expect(result).toContainText("Put back: two.txt.");
   expect(readIfThere(join(dir, "two.txt"))).toBe("two.txt from the agent\n");
   await expect(session.getByTestId("set-back-divider")).toBeHidden();
+
+  // The whole task, from its summary card: undone in one press, and put back.
+  const decision = session.getByTestId("task-decision");
+  await expect(decision).toContainText("2 files · +2 −0 · in your folder");
+  await decision.getByRole("button", { name: "Undo these changes" }).click();
+  const undone = session.getByTestId("after-undo");
+  await expect(undone).toContainText("Undone. The files are back as they were before the task.");
+  expect([readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))]).toEqual([null, null]);
+  await undone.getByRole("button", { name: "Put the changes back" }).click();
+  await expect(decision).toBeVisible();
+  expect(readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
 });
 
 // Worktree setup (docs/specs/worktree-setup.md): the fake dev servers run a

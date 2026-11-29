@@ -33,7 +33,14 @@ the task, where its work is, not in separate panels.
   is a quiet button on the line that says what changed
   (`ui/src/inbox/TaskDecision.svelte`). Keep waits until each file's diff
   has been opened, read from the version Keep lands (the item's
-  fingerprint), as in Reviews.
+  fingerprint), as in Reviews. A task In this folder has already changed
+  the person's files, so its line ends "· in your folder" and Discard… is
+  "Undo these changes": one press, because the task then says "Undone. The
+  files are back as they were before the task.", names any file that
+  changed after the task and so stayed, and offers "Put the changes back"
+  (`ui/src/inbox/AfterUndo.svelte`, `review.reject` / `review.undo_reject`
+  of the direct item; the core puts back only files it knows are the
+  agent's, `orchestration/direct.rs`).
 - **What next?** After Keep, the task says "Kept. The changes are in your
   folder." with Undo keep beside it while the keep can still be taken back,
   then one row: What next? New task, Write tests, Open pull request… (a

@@ -123,8 +123,9 @@ describe("TaskDecision", () => {
     expect(keep()?.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("asks before it discards, starting on Cancel, and sends a request for changes", async () => {
-    const { core, opened } = await setup(review("r1"));
+  it("asks before it discards a separate copy, starting on Cancel, and sends a request for changes", async () => {
+    const { core, opened } = await setup(review("r1", { mode: "isolated" }));
+    expect(target.querySelector(".what")?.textContent).not.toContain("in your folder");
     buttonNamed("Discard…")?.click();
     await settle();
     expect(document.activeElement?.textContent?.trim()).toBe("Cancel");
@@ -148,5 +149,14 @@ describe("TaskDecision", () => {
     });
     buttonNamed("Open in Reviews")?.click();
     expect(opened).toEqual(["reviews"]);
+  });
+
+  it("undoes a task in this folder in one press, since the task can put the changes back", async () => {
+    const { core } = await setup(review("r1"));
+    expect(target.querySelector(".what span")?.textContent).toBe("1 file · +1 −1 · in your folder");
+    expect(buttonNamed("Discard…")).toBeUndefined();
+    buttonNamed("Undo these changes")?.click();
+    await settle();
+    expect(core.calls.filter((c) => c.method === "review.reject").map((c) => c.params)).toEqual([{ id: "r1" }]);
   });
 });

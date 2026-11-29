@@ -59,6 +59,7 @@ word budget.
 | Failed                              | Error, as a task state                                                    |
 | Allow / Deny                        | `Allow once`, Approve                                                     |
 | Keep changes / Discard…             | Approve, Reject, Accept                                                   |
+| Undo these changes (In this folder) | Discard, for changes already in the person's folder                       |
 | Stop (this step), End task, Archive | `Close task`                                                              |
 | Review (changes only)               | `Review and trust`, Review for settings (say Check)                       |
 | Safety                              | Trust, Rules and Network as three places to look                          |

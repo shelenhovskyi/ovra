@@ -725,7 +725,16 @@ impl Direct {
             .filter(|p| !back.contains(p))
             .map(|p| p.as_str().to_owned())
             .collect();
-        let base = if tracker.is_none() {
+        // A running agent's reject started a new tracker. While the agent
+        // has done nothing with it (no tool ran, no file is its), the old
+        // one comes back too, so the files put back are the agent's again;
+        // what changed since counts as outside on the next look, as for an
+        // ended session. Once the agent worked on, its new tracker stays and
+        // the files put back count as changed outside.
+        let untouched = tracker
+            .as_ref()
+            .is_none_or(|t| t.agent.is_empty() && t.tools.is_empty() && t.open.is_none());
+        let base = if untouched {
             let base = undo.baseline.clone();
             *tracker = Some(undo.tracker);
             Some(base)

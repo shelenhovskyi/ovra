@@ -184,6 +184,47 @@ describe("AgentsPanel", () => {
     expect(target.querySelector<HTMLTextAreaElement>("#agent-prompt")?.value).toBe("");
   });
 
+  it("undoes a task in this folder from the task, says what stayed, and can put the changes back", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "idle" });
+    core.reviews = [review("s1", [file("README.md", "agent"), file("notes.md", "agent")])];
+    const call = core.call.bind(core);
+    const decided: unknown[] = [];
+    core.call = (async (request: Request) => {
+      if (request.method === "review.reject" || request.method === "review.undo_reject") {
+        decided.push([request.method, request.params]);
+        const undo = request.method === "review.reject";
+        const [item] = core.reviews;
+        if (!item) throw new Error("no review");
+        core.reviews = [{ ...item, state: undo ? "rejected" : "open", can_undo: undo }];
+        return {
+          type: "review.done",
+          data: { item: core.reviews[0], conflicts: undo ? ["notes.md"] : [], restored: ["README.md"] },
+        };
+      }
+      return call(request);
+    }) as typeof core.call;
+    await setup(core);
+    await reviewInbox(core).show("p1");
+    selectRow("Fix the typo");
+    await settle();
+    button("Undo these changes")?.click();
+    await settle();
+    expect(decided).toEqual([["review.reject", { id: "rs1" }]]);
+    expect(target.querySelector("[data-testid=task-decision]")).toBeNull();
+    // Nothing is overwritten unsaid: a file changed after the task stays.
+    expect(target.querySelector("[data-testid=after-undo-said]")?.textContent).toBe(
+      "Undone. The files are back as they were before the task. notes.md changed after the task, so it stays as it is.",
+    );
+    const back = button("Put the changes back");
+    expect(document.activeElement).toBe(back);
+    back?.click();
+    await settle();
+    expect(decided.at(-1)).toEqual(["review.undo_reject", { id: "rs1" }]);
+    expect(target.querySelector("[data-testid=after-undo]")).toBeNull();
+    expect(target.querySelector("[data-testid=task-decision]")).not.toBeNull();
+  });
+
   it("gives the open task a place for its approval cards, and takes it back on the list", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });
