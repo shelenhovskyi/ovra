@@ -720,7 +720,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   {#if queue.pending.length > 0}
     <button
       type="button"
-      class="toggle"
+      class="btn quiet sm toggle"
       aria-expanded={!queue.hidden}
       aria-controls="approvals-list"
       onclick={() => (queue.hidden = !queue.hidden)}>{queue.hidden ? "Show" : "Hide"}</button
@@ -855,7 +855,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
               {/each}
             </div>
           {:else if parts.length > 0}
-            <button type="button" class="quiet more" data-testid="approval-details" onclick={() => expand(request.id)}
+            <button type="button" class="btn quiet sm more" data-testid="approval-details" onclick={() => expand(request.id)}
               >Show details</button
             >
           {/if}
@@ -875,14 +875,14 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
             <!-- Deny first, Allow once trailing: the macOS order. Return never allows. -->
             <button
               type="button"
-              class="deny"
+              class="btn deny"
               aria-disabled={!ready}
               aria-keyshortcuts="N"
               onclick={(event) => answerByClick(event, request, "deny")}>Deny <kbd aria-hidden="true" class:off={keysOn !== request.id}>N</kbd></button
             >
             <button
               type="button"
-              class="allow"
+              class="btn primary allow"
               aria-disabled={!allowable(request.id)}
               aria-keyshortcuts="Y"
               onclick={(event) => answerByClick(event, request, "allow")}
@@ -895,14 +895,14 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
             >
           </div>
           <div class="after">
-            <button type="button" class="quiet" aria-keyshortcuts="Shift+N" onclick={() => openDeny(request)}
+            <button type="button" class="btn quiet sm" aria-keyshortcuts="Shift+N" onclick={() => openDeny(request)}
               >Deny with a message…</button
             >
             {#if always && offerAlways}
               <!-- Writes a rule (Settings > Rules): the same wait and checks as Allow once, no key of its own. -->
               <button
                 type="button"
-                class="quiet always"
+                class="btn quiet sm always"
                 aria-disabled={!allowable(request.id)}
                 aria-describedby={request.call?.kind === "execute" || request.tool === KEY_TOOL
                   ? `approval-always-note-${request.id}`
@@ -942,8 +942,8 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
               <label for="{domId}-note">Message to the agent</label>
               <textarea id="{domId}-note" rows="2" bind:value={note}></textarea>
               <div class="actions">
-                <button type="button" class="quiet" onclick={() => (denying = null)}>Cancel</button>
-                <button type="submit" class="deny" aria-disabled={!ready} aria-keyshortcuts="Control+Enter"
+                <button type="button" class="btn quiet" onclick={() => (denying = null)}>Cancel</button>
+                <button type="submit" class="btn deny" aria-disabled={!ready} aria-keyshortcuts="Control+Enter"
                   >Send denial</button
                 >
               </div>
@@ -960,7 +960,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
       <li>
         <button
           type="button"
-          class="quiet more-line"
+          class="btn quiet sm more-line"
           data-testid="approvals-more"
           onclick={async () => {
             // The button goes away: focus moves on to the first card it showed, whole under the head.
@@ -1348,7 +1348,6 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   }
   .after .quiet {
     margin-left: -6px;
-    font-size: var(--fs-ui);
   }
   .always code {
     font: 12px / 1.3 var(--mono);
@@ -1367,31 +1366,9 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
     /* Scrolled to whole: fractional heights would leave a sliver clipped. */
     scroll-margin: 4px;
   }
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font: inherit;
-    font-weight: 500;
-    padding: 4px 10px;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button.allow {
+  .allow {
     position: relative;
     overflow: hidden;
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-  /* Bordered quiet: Deny must be found without hovering. */
-  button.deny {
-    background: var(--s3);
   }
   /* The wait before Allow counts, as a 2 px fill along the button's foot. */
   .fill {
@@ -1420,36 +1397,11 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
       transform: scaleX(0.5);
     }
   }
-  button.allow:hover {
-    filter: brightness(1.08);
-  }
-  button.quiet,
-  .toggle {
-    background: transparent;
-    color: var(--text-2);
-    font-weight: 400;
-    padding-inline: 6px;
-  }
-  button.quiet:hover,
-  .toggle:hover {
-    background: var(--s3);
-    color: var(--text);
-  }
-  .toggle,
-  .more {
-    padding: 1px 8px;
-    font-size: var(--fs-ui);
-  }
   .more {
     margin-top: 6px;
   }
   .more-line {
     margin-left: -6px;
-    font-size: var(--fs-ui);
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: default;
   }
   /* The keys answer only on the card itself; elsewhere they would type
      into a field. Out of sight, not out of the layout: the buttons never
