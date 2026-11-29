@@ -56,7 +56,8 @@ function allowed(command: Command, doc: Document): boolean {
  */
 export function installKeybindings(target: Window, apple = isApple(), browser = inBrowserTab()): () => void {
   const onKeydown = (event: KeyboardEvent): void => {
-    if (event.isComposing) return;
+    // AltGr arrives as Ctrl+Alt on Windows and types a character (€, ę): never a shortcut.
+    if (event.isComposing || event.getModifierState?.("AltGraph")) return;
     const command = findCommand(event, listCommands(), apple, browser);
     if (!command) return;
     // Also when it does not run here: the menu bar's echo of the key must not run it either.

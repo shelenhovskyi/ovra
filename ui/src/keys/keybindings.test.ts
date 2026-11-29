@@ -100,6 +100,17 @@ describe("keybindings", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it("leaves AltGr to type its character on Windows, though it arrives as Ctrl+Alt", () => {
+    const run = vi.fn();
+    cleanups.push(registerCommand({ id: "t.edit", title: "Edit", keys: "Alt+Mod+E", run }));
+    cleanups.push(installKeybindings(window, false, false));
+    const euro = keydown({ key: "€", code: "KeyE", ctrlKey: true, altKey: true, modifierAltGraph: true });
+    expect(run).not.toHaveBeenCalled();
+    expect(euro.defaultPrevented).toBe(false);
+    keydown({ key: "e", code: "KeyE", ctrlKey: true, altKey: true });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it("runs a command picked in the menu bar once, even when the window also reports its shortcut", () => {
     vi.useFakeTimers();
     cleanups.push(() => vi.useRealTimers());
