@@ -2280,6 +2280,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if current}
           {@render detailPart()}
         {:else}
+          <!-- One line when tasks need you, not their cards: the list beside stays put (approvals/place.svelte.ts). -->
+          <div class="start-slot" data-testid="approval-start-slot" bind:this={approvalPlace.start}></div>
           <div class="scroll">{@render startExtras()}</div>
           {@render startForm()}
         {/if}
@@ -2467,7 +2469,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   }
   /* The conversation keeps the detail's own layout. */
   .talk,
-  .approval-slot {
+  .approval-slot,
+  .start-slot {
     display: contents;
   }
   .tabs [aria-selected="true"] {

@@ -150,6 +150,7 @@ describe("Approvals", () => {
       approvalPlace.slot = null;
       approvalPlace.task = null;
       approvalPlace.open = null;
+      approvalPlace.start = null;
     });
 
     async function twoTasks() {
@@ -270,6 +271,59 @@ describe("Approvals", () => {
       } finally {
         focusMode.set(was);
       }
+    });
+
+    it("beside the new-task box says how many tasks need you on one line, and Open shows the oldest's card in its task", async () => {
+      await twoTasks();
+      const start = document.createElement("div");
+      target.append(start);
+      approvalPlace.start = start;
+      await settle(ARM_MS);
+      // No cards above the list: one line in the new-task pane.
+      expect(section()?.parentElement).toBe(start);
+      expect(cards()).toHaveLength(0);
+      const line = target.querySelector("[data-testid=approvals-waiting]");
+      expect(words(line ?? undefined)).toBe("2 tasks need you · Open");
+      expect(section()?.textContent).not.toContain("Nothing waits");
+      // The panel opens a task as it does: its view takes the cards, the new-task pane goes.
+      slot = document.createElement("div");
+      target.append(slot);
+      opened = [];
+      approvalPlace.open = (id) => {
+        opened.push(id);
+        if (!id) return;
+        approvalPlace.start = null;
+        approvalPlace.slot = slot;
+        approvalPlace.task = id;
+      };
+      line?.querySelector("button")?.click();
+      await settle();
+      expect(opened).toEqual(["s1"]);
+      expect(section()?.parentElement).toBe(slot);
+      expect(cards().map((c) => c.dataset.request)).toEqual(["perm1"]);
+      expect(document.activeElement).toBe(cards()[0]);
+    });
+
+    it("beside the new-task box, the shortcut opens the oldest request's task, or every card for another project", async () => {
+      const core = await setup();
+      core.ask({ ...bash("perm9"), project: "p9", session: "s7" });
+      const start = document.createElement("div");
+      target.append(start);
+      opened = [];
+      approvalPlace.open = (id) => opened.push(id);
+      approvalPlace.start = start;
+      await settle(ARM_MS);
+      expect(words(target.querySelector("[data-testid=approvals-waiting]") ?? undefined)).toBe(
+        "1 task needs you · Open",
+      );
+      await listCommands()
+        .find((c) => c.id === "approvals.focus")
+        ?.run();
+      await settle();
+      // Its task is not in this window: the cards show at the column's top instead.
+      expect(opened).toEqual([null, null]);
+      expect(section()?.parentElement).not.toBe(start);
+      expect(cards().map((c) => c.dataset.request)).toEqual(["perm9"]);
     });
 
     it("goes to the task of the oldest request when the open task has none, and to the list for another project", async () => {

@@ -245,6 +245,25 @@ describe("AgentsPanel", () => {
     expect(approvalPlace.slot).toBeNull();
   });
 
+  it("in Tasks' two panes gives the new-task box a place for one line about waiting requests, not the open task's", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 1280;
+    try {
+      focusMode.set(true);
+      const core = new FakeAgentCore();
+      core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });
+      await setup(core);
+      expect(approvalPlace.start?.dataset.testid).toBe("approval-start-slot");
+      target.querySelector<HTMLButtonElement>('.list-pane [data-session="s1"]')?.click();
+      await settle();
+      expect(approvalPlace.start).toBeNull();
+      expect(approvalPlace.slot?.dataset.testid).toBe("approval-slot");
+    } finally {
+      focusMode.set(false);
+      window.innerWidth = width;
+    }
+  });
+
   it("never says Ready in the footer while Claude is not installed or signed out", async () => {
     const core = new FakeAgentCore();
     const missing = {

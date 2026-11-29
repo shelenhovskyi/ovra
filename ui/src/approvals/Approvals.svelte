@@ -107,10 +107,19 @@ const inTask = $derived.by((): SessionId | null => {
   const task = approvalPlace.task;
   return task && approvalPlace.slot && approvalPlace.roomy && !approvalPlace.float ? taskOf(task) : null;
 });
+/** A request's task could not open from the line below: every card shows at the column's top, until nothing waits. */
+let wide = $state(false);
+/**
+ * Tasks with no task open, the new-task box beside the list: one line says
+ * how many tasks need you and opens the oldest, so nothing in the list moves.
+ */
+const compact = $derived(!inTask && approvalPlace.start !== null && !approvalPlace.float && !wide);
 const shownRequests = $derived(
-  inTask
-    ? queue.pending.filter((r) => r.project === workspace.project?.id && taskOf(r.session) === inTask)
-    : queue.pending,
+  compact
+    ? []
+    : inTask
+      ? queue.pending.filter((r) => r.project === workspace.project?.id && taskOf(r.session) === inTask)
+      : queue.pending,
 );
 /** Requests of other tasks while one task is open. */
 const elsewhere = $derived(queue.pending.filter((r) => !shownRequests.includes(r)));
@@ -293,6 +302,7 @@ $effect(() =>
 // A card that had focus may have left without a focusout.
 $effect(() => {
   void inTask;
+  void compact;
   void approvalPlace.slot;
   void approvalPlace.float;
   // Tasks and Code lay the cards out anew (and Tasks shows a folded Agents column).
@@ -350,6 +360,7 @@ async function goTo(request: PermissionRequest): Promise<void> {
   await tick();
   // The task could not open (not listed yet): the list shows every request instead.
   if (!shownRequests.includes(request)) {
+    wide = true;
     open(null);
     await tick();
     await tick();
@@ -421,7 +432,22 @@ $effect(() => {
   if (queue.pending.length > 0) return;
   showAll = false;
   queue.hidden = false;
+  wide = false;
 });
+// A task opened: the next new-task box has its one line again.
+$effect(() => {
+  if (inTask) wide = false;
+});
+
+/** Opens the oldest request's task from the one line; the line goes, so focus goes to its card. */
+async function openOldest(): Promise<void> {
+  const oldest = elsewhere[0];
+  if (!oldest) return;
+  remember();
+  await goTo(oldest);
+  const first = cards()[0];
+  if (first) await bringUp(first);
+}
 
 /** Only the first request shows its details at once, so a few requests leave room for the agents. */
 function isOpen(id: PermissionId): boolean {
@@ -793,6 +819,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   class="approvals"
   class:idle
   class:in-task={inTask !== null}
+  class:compact
   class:has-cards={shownRequests.length > 0}
   class:collapsed={queue.hidden && !inTask}
   class:keyed={!pointed}
@@ -803,7 +830,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   data-testid="approvals"
   data-task={inTask}
   data-elsewhere={elsewhere.length > 0 ? elsewhere.length : undefined}
-  {@attach placeIn(inTask ? approvalPlace.slot : approvalPlace.float)}
+  {@attach placeIn(inTask ? approvalPlace.slot : compact ? approvalPlace.start : approvalPlace.float)}
 >
   <div class="body">
   <div class="head">
@@ -841,8 +868,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   {#if queue.error}
     <p class="error" role="alert">{queue.error}</p>
   {/if}
-  {#if shownRequests.length === 0 && !(inTask && otherTasks > 0)}
-    <!-- In a task, the line to other tasks' requests says enough. -->
+  {#if shownRequests.length === 0 && !((inTask || compact) && otherTasks > 0)}
+    <!-- In a task or beside the new-task box, the line to the tasks' requests says enough. -->
     <p class="empty">Nothing waits for your approval.</p>
   {/if}
   <!-- The keys show on the buttons; screen readers hear them with each request. -->
@@ -1130,6 +1157,19 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
       }}>{otherTasks === 1 ? "Another task needs you" : "Other tasks need you"}</button
     >
   {/if}
+  {#if compact && otherTasks > 0}
+    <!-- No task open: one line, not the cards, so the list beside does not move. -->
+    <p class="waiting" data-testid="approvals-waiting">
+      <span class="dot" aria-hidden="true"></span><span id="approvals-waiting-count"
+        >{otherTasks === 1 ? "1 task needs you" : `${otherTasks} tasks need you`}</span
+      ><span aria-hidden="true">{" · "}</span><button
+        type="button"
+        class="btn quiet sm"
+        aria-describedby="approvals-waiting-count"
+        onclick={() => void openOldest()}>Open</button
+      >
+    </p>
+  {/if}
   </div>
 </section>
 
@@ -1160,7 +1200,23 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   .approvals.in-task.has-cards {
     min-height: min(100%, 140px);
   }
-  .in-task .head:not(:focus-within) {
+  /* Beside the new-task box: one line above it, never more. */
+  .approvals.compact {
+    max-height: none;
+    padding: 0 0 12px;
+  }
+  .approvals.compact:not(.idle) {
+    min-height: 0;
+  }
+  .waiting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-2);
+    font-size: var(--fs-ui);
+  }
+  .in-task .head:not(:focus-within),
+  .compact .head:not(:focus-within) {
     position: absolute;
     width: 1px;
     height: 1px;
