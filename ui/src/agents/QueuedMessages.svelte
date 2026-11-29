@@ -27,7 +27,7 @@ let {
     <div class="head">
       <span>{queue.length === 1 ? "Sends" : `${queue.length} messages send one by one`} when the agent finishes this step</span>
       {#if working}
-        <button type="button" class="quiet soft" {disabled} title="Stops the agent's current step" onclick={onsendnow}
+        <button type="button" class="btn sm" {disabled} title="Stops the agent's current step" onclick={onsendnow}
           >Send now</button
         >
       {/if}
@@ -36,10 +36,10 @@ let {
       {#each queue as message (message.id)}
         <li data-testid="queued-message">
           <span class="text" title={message.text}>{message.text}</span>
-          <button type="button" class="quiet soft" {disabled} aria-label={`Edit "${message.text}"`} onclick={() => onedit(message)}
+          <button type="button" class="btn sm" {disabled} aria-label={`Edit "${message.text}"`} onclick={() => onedit(message)}
             >Edit</button
           >
-          <button type="button" class="quiet soft" {disabled} aria-label={`Remove "${message.text}"`} onclick={() => onremove(message)}
+          <button type="button" class="btn danger sm" {disabled} aria-label={`Remove "${message.text}"`} onclick={() => onremove(message)}
             >Remove</button
           >
         </li>
@@ -76,26 +76,6 @@ let {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-  }
-  /* A component of its own: the agents panel's button styles do not reach it. */
-  .quiet {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    height: var(--ctl);
-    padding: 0 7px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text);
-    background: var(--s3);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-  }
-  .quiet:hover:not(:disabled) {
-    background: var(--s4);
-  }
-  .quiet:disabled {
-    opacity: 0.5;
   }
   .text {
     flex: 1;

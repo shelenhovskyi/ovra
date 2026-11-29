@@ -1202,8 +1202,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         : ""}{working ? " Working ones stop." : ""}
     </p>
     <span class="buttons">
-      <button type="button" class="quiet" onclick={() => (confirming = null)}>Cancel</button>
-      <button type="button" class="quiet strong" disabled={busy} onclick={() => close(id)}>Close task</button>
+      <button type="button" class="btn quiet sm" onclick={() => (confirming = null)}>Cancel</button>
+      <button type="button" class="btn sm" disabled={busy} onclick={() => close(id)}>Close task</button>
     </span>
   </div>
 {/snippet}
@@ -1281,7 +1281,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {#if busyAgent}
             <button
               type="button"
-              class="quiet"
+              class="btn sm"
               disabled={busy}
               title="Stops this step; you can reply"
               onclick={() => interrupt(current.id)}>Stop</button
@@ -1290,7 +1290,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {#if stoppable}
             <button
               type="button"
-              class="quiet"
+              class="btn sm"
               disabled={busy}
               title={sessions.roles.get(current.id)?.kind === "coordinator"
                 ? "Ends the task and its workers"
@@ -1303,7 +1303,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {#if closable(current)}
             <button
               type="button"
-              class="quiet"
+              class="btn sm"
               disabled={busy}
               aria-label="Close task {sessions.name(current.id)}"
               title="Hides it from the list and frees its folder for a new task; its record stays on this computer"
@@ -1359,14 +1359,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <div class="card signed-out" role="alert" data-testid="agent-signed-out">
             <p class="title">{name} account signed out</p>
             {#if fallback}
-              <button type="button" class="primary" disabled={busy} onclick={() => current && retry(current, fallback)}
+              <button type="button" class="btn primary" disabled={busy} onclick={() => current && retry(current, fallback)}
                 >Use {fallback.account.name}</button
               >
             {/if}
             <p class="line">{fallback ? "Or sign in" : "Sign in"} from a terminal:</p>
             <p class="command">
               <code data-testid="agent-sign-in">{command}</code>
-              <button type="button" class="quiet" onclick={() => copy(command)}>Copy</button>
+              <button type="button" class="btn quiet sm" onclick={() => copy(command)}>Copy</button>
             </p>
             <details class="more">
               <summary>Details</summary>
@@ -1392,7 +1392,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                 <span
                   >Done · Changed {changed[0]?.path}{changed.length > 1 ? ` and ${changed.length - 1} more` : ""}</span
                 >
-                <button type="button" class="quiet" onclick={() => current && openReviews([current.id])}
+                <button type="button" class="btn sm" onclick={() => current && openReviews([current.id])}
                   >Show changes</button
                 >
               </p>
@@ -1408,7 +1408,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             </ul>
             <div class="row">
               <span class="line">Already in your folder.</span>
-              <button type="button" class="quiet" onclick={() => current && openReviews([current.id])}>Review</button>
+              <button type="button" class="btn sm" onclick={() => current && openReviews([current.id])}>Review</button>
             </div>
           </section>
         {:else if report}
@@ -1417,15 +1417,15 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <span class="line">{saved ? `Saved as ${saved}` : "Research changes no files."}</span>
             <div class="row">
               {#if saved}
-                <button type="button" class="quiet" onclick={() => saved && workspace.openFile(saved, "edit")}
+                <button type="button" class="btn sm" onclick={() => saved && workspace.openFile(saved, "edit")}
                   >Open</button
                 >
               {:else}
-                <button type="button" class="quiet" data-testid="report-save" onclick={() => void saveReport()}
+                <button type="button" class="btn sm" data-testid="report-save" onclick={() => void saveReport()}
                   >Save as doc</button
                 >
               {/if}
-              <button type="button" class="quiet" data-testid="report-task" onclick={() => void toTask()}
+              <button type="button" class="btn sm" data-testid="report-task" onclick={() => void toTask()}
                 >Turn into task</button
               >
             </div>
@@ -1435,7 +1435,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <span>{waiting === 1 ? "1 change waits" : `${waiting} changes wait`} for your review.</span>
             <button
               type="button"
-              class="quiet soft"
+              class="btn sm"
               onclick={() => current && reviewOf(current.id)}
               >Review</button
             >
@@ -1508,7 +1508,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         <div class="went-back" data-testid="go-back-result">
           {#if wentBackLine}<p>{wentBackLine}</p>{/if}
           {#if goesBack && current.can_undo_go_back}
-            <button type="button" class="quiet soft" disabled={busy || isBusy(current.status)} onclick={() => void undoGoBack()}
+            <button type="button" class="btn sm" disabled={busy || isBusy(current.status)} onclick={() => void undoGoBack()}
               >Undo go back</button
             >
           {/if}
@@ -1588,7 +1588,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <span class="line">{canReply ? "Shift+Enter: new line" : queueFull ? `${MAX_QUEUED} messages wait already` : "Sends when the agent finishes this step"}</span>
             <button
               type="submit"
-              class="primary"
+              class="btn primary lg"
               title={canQueue ? "Waits for the agent; nothing is interrupted" : undefined}
               disabled={busy ||
                 !(canReply || (canQueue && !queueFull)) ||
@@ -1601,7 +1601,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if current.interrupted}
           <div class="cut-off" data-testid="agent-cut-off">
             <p>Stopped when Ovra closed, in the middle of a turn.</p>
-            <button type="button" class="primary" disabled={busy} onclick={() => void resumeCutOff(current.id)}
+            <button type="button" class="btn primary" disabled={busy} onclick={() => void resumeCutOff(current.id)}
               >Continue</button
             >
           </div>
@@ -1623,7 +1623,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           ></textarea>
           <div class="row">
             <span class="line">Picks up where it stopped</span>
-            <button type="submit" class="primary" disabled={busy || !reply.trim()}>Resume</button>
+            <button type="submit" class="btn primary" disabled={busy || !reply.trim()}>Resume</button>
           </div>
         </form>
       {/if}
@@ -1639,7 +1639,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if cutOff.length > 0}
           <div class="cut-off" data-testid="agents-cut-off">
             <p>{interruptedLine(cutOff.length)}</p>
-            <button type="button" class="quiet soft" disabled={busy || blocked} onclick={() => void resumeCutOff()}
+            <button type="button" class="btn sm" disabled={busy || blocked} onclick={() => void resumeCutOff()}
               >Continue all</button
             >
           </div>
@@ -1821,7 +1821,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         <span class="mode-menu">
           <button
             type="button"
-            class="quiet"
+            class="btn lg"
             aria-haspopup="menu"
             aria-expanded={modeMenu}
             aria-controls="agent-mode-menu"
@@ -1918,7 +1918,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {/if}
         <button
           type="submit"
-          class="primary"
+          class="btn primary lg"
           title={startBlock ??
             (!prompt.trim()
               ? "Type a task first"
@@ -1940,7 +1940,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             >{accounts.list.length > 1 ? accounts.name(account ?? accounts.projectAccount) : names.name()} is signed out.</span
           >
           {#if usable}
-            <button type="button" class="quiet" onclick={() => (account = usable.account.id)}
+            <button type="button" class="btn sm" onclick={() => (account = usable.account.id)}
               >Use {usable.account.name}</button
             >
           {/if}
@@ -1948,16 +1948,16 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       {:else if noGit}
         <p class="blocked" role="note" data-testid="agent-needs-git">
           <span>Needs git: {MODES.find((m) => m.id === how)?.label} works on copies of a git repository.</span>
-          <button type="button" class="quiet soft" onclick={() => project && setUpGit(project.id)}>Set up git</button>
+          <button type="button" class="btn sm" onclick={() => project && setUpGit(project.id)}>Set up git</button>
         </p>
       {:else if heldHere && holder}
         <p class="blocked calm" role="note" data-testid="agent-folder-held">
           {#if isBusy(holder.status) || holder.status.state === "queued"}
             <span>"{sessions.name(holder.id)}" works in this folder. One task works here at a time.</span>
-            {#if noRepo !== project.id}<button type="button" class="quiet" onclick={() => (mode = "split")}>Use Plan and split</button>{/if}
+            {#if noRepo !== project.id}<button type="button" class="btn sm" onclick={() => (mode = "split")}>Use Plan and split</button>{/if}
           {:else}
             <span>"{sessions.name(holder.id)}" still has this folder. Close it to start a new task here.</span>
-            <button type="button" class="quiet" onclick={() => holder && close(holder.id)}>Close it</button>
+            <button type="button" class="btn sm" onclick={() => holder && close(holder.id)}>Close it</button>
           {/if}
         </p>
       {:else if atCap}
@@ -1968,7 +1968,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       {/if}
       {#if startError}
         <p class="error" role="alert" data-testid="agent-start-error">
-          {startError.text}{#if startError.setup}{" "}<button type="button" class="quiet fix" onclick={openSetup}
+          {startError.text}{#if startError.setup}{" "}<button type="button" class="btn sm fix" onclick={openSetup}
               >Check {names.name()}</button
             >{/if}
         </p>
@@ -1978,7 +1978,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     <p class="foot">
       <button
         type="button"
-        class="quiet"
+        class="btn quiet sm"
         class:warn={billingKey}
         title="{names.name(agent)}: setup, accounts, billing"
         aria-expanded={setupOpen}
@@ -2100,16 +2100,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     border-radius: var(--r-control);
     cursor: pointer;
   }
-  button:disabled {
+  button:not(.btn):disabled {
     opacity: 0.5;
     cursor: default;
   }
   /* A primary that cannot be used is plainly a disabled button, not a pale accent one. */
-  .primary:disabled {
-    opacity: 1;
-    color: var(--text-2);
-    background: var(--s3);
-  }
   .quiet {
     display: inline-flex;
     align-items: center;
@@ -2118,17 +2113,6 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     padding: 0 8px;
     font-size: var(--fs-ui);
     color: var(--text-2);
-  }
-  .quiet:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .primary {
-    height: var(--ctl-lg);
-    padding: 0 14px;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
   }
 
   /* A task's Conversation and Board */
@@ -2338,10 +2322,6 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .confirm .buttons {
     justify-content: flex-end;
   }
-  .strong {
-    color: var(--text);
-    font-weight: 500;
-  }
   .cut-off {
     margin: 0 16px 8px;
     display: flex;
@@ -2473,11 +2453,6 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     justify-content: space-between;
     flex-wrap: wrap;
   }
-  .soft {
-    flex: none;
-    color: var(--text);
-    background: var(--s3);
-  }
   .signed-out .title {
     font-weight: 600;
     color: var(--warn);
@@ -2584,14 +2559,6 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     text-overflow: ellipsis;
   }
   /* The start box's controls are boxes of one height, like the account picker. */
-  .compose.new .row .quiet {
-    height: var(--control-h);
-    background: var(--s3);
-    border-radius: var(--radius-sm);
-  }
-  .compose.new .row .quiet:hover {
-    background: var(--s4);
-  }
   .add-context {
     width: 28px;
     padding: 0;
@@ -2607,9 +2574,6 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   }
   .mode-menu {
     position: relative;
-  }
-  .mode-menu > .quiet {
-    gap: 4px;
   }
   .menu {
     position: fixed;
@@ -2652,11 +2616,6 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .foot {
     flex: none;
     margin: -4px 8px 6px;
-  }
-  .foot .quiet {
-    height: var(--ctl-sm);
-    padding: 0 10px;
-    font-size: var(--fs-ui-sm);
   }
   .foot .warn {
     color: var(--warn);

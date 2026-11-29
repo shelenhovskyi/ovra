@@ -310,7 +310,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
       <Icon name="shield-alert" small /><span
         >Project settings: {changed ? "changed, not trusted" : "not trusted"}, so Claude runs without them</span
       >
-      <button type="button" class="link" onclick={onreview}>Review</button>
+      <button type="button" class="btn sm link" onclick={onreview}>Review</button>
     </p>
   {/if}
   <!-- No settings of its own: nothing to trust here until someone asks (the command). -->
@@ -332,12 +332,12 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
       <div class="row">
         <h3 id="trust-heading" tabindex="-1">{heading}</h3>
         {#if project.trusted}
-          <button type="button" class="link" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
+          <button type="button" class="btn danger sm link" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
         {:else}
           <!-- Nothing of the project's own runs with Claude: a quiet button, not the panel's primary. -->
           <button
             type="button"
-            class="link edge"
+            class="btn sm link edge"
             disabled={busy}
             aria-disabled={!armed}
             title={armed ? undefined : EARLY}
@@ -345,7 +345,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
             onclick={trustPress}>Trust project</button
           >
         {/if}
-        <button type="button" class="link" onclick={() => (details = false)}>Close</button>
+        <button type="button" class="btn quiet sm link" onclick={() => (details = false)}>Close</button>
       </div>
       <!-- Says why an early press did nothing; goes once the buttons are ready. -->
       <p class="wait" aria-live="polite" data-testid="trust-wait">{early && !armed ? EARLY : ""}</p>
@@ -425,7 +425,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
                 : "Review and trust…"}</button
             >
             {#if project.trusted}
-              <button type="button" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
+              <button class="btn danger sm link" type="button" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
             {/if}
           </div>
           {#if lists}
@@ -456,7 +456,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
                         {/each}
                       </ul>
                       {#if rows.length < file.rows.length}
-                        <button type="button" class="link" onclick={() => (more[key] = true)}
+                        <button type="button" class="btn quiet sm link" onclick={() => (more[key] = true)}
                           >+{file.rows.length - rows.length} more</button
                         >
                       {/if}
@@ -476,7 +476,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
                 <div class="row end">
                   <button
                     type="button"
-                    class="primary"
+                    class="btn primary"
                     disabled={busy}
                     aria-disabled={!armed}
                     title={armed ? undefined : EARLY}
@@ -603,15 +603,6 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     border-radius: var(--radius-sm);
     cursor: pointer;
   }
-  button:not(.primary):hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
-  }
-  button.primary {
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
   button.link {
     align-self: flex-start;
     padding: 0 4px;
@@ -651,8 +642,8 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     padding: 0 8px;
     box-shadow: inset 0 0 0 1px var(--s4);
   }
-  button:disabled,
-  button[aria-disabled="true"] {
+  button:not(.btn):disabled,
+  button:not(.btn)[aria-disabled="true"] {
     opacity: 0.5;
     cursor: default;
   }

@@ -369,7 +369,7 @@ const lastError = $derived.by(() => {
             <!-- Quiet until hovered or focused; while a turn runs it says why it waits. -->
             <button
               type="button"
-              class="back"
+              class="btn quiet sm back"
               class:shown={asking === turn}
               data-testid="go-back"
               aria-disabled={goBackBlocked !== null}
@@ -393,10 +393,10 @@ const lastError = $derived.by(() => {
                 <p>Undo the agent's changes from {turnsText(turn, Math.max(turn, latest))}?</p>
                 <p class="why">Your own changes are kept. Ignored files, such as node_modules, are not restored.</p>
                 <span class="buttons">
-                  <button type="button" class="quiet" onclick={() => (asking = null)}>Cancel</button>
+                  <button type="button" class="btn quiet sm" onclick={() => (asking = null)}>Cancel</button>
                   <button
                     type="button"
-                    class="quiet strong"
+                    class="btn sm"
                     onclick={() => {
                       asking = null;
                       ongoback(turn, message.text);
@@ -419,7 +419,7 @@ const lastError = $derived.by(() => {
           <span class="who">Error</span>
           <p>{isAuthFailure(message.message) ? "Account signed out" : message.message}</p>
           {#if onretry && lastError === entry && !isAuthFailure(message.message)}
-            <button type="button" class="retry" onclick={onretry}>Retry</button>
+            <button type="button" class="btn sm retry" onclick={onretry}>Retry</button>
           {/if}
         {/if}
       </li>
@@ -492,28 +492,12 @@ const lastError = $derived.by(() => {
   }
   .back {
     margin-top: 4px;
-    height: var(--ctl-sm);
-    padding: 0 8px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: transparent;
-    border: none;
-    border-radius: var(--r-control);
     opacity: 0;
   }
   .user_text:hover .back,
   .back:focus-visible,
   .back.shown {
     opacity: 1;
-  }
-  .back:hover:not([aria-disabled="true"]),
-  .quiet:hover {
-    color: var(--text);
-    background: var(--s4);
-  }
-  .back[aria-disabled="true"] {
-    cursor: default;
   }
   .why {
     font-size: var(--fs-ui);
@@ -533,20 +517,6 @@ const lastError = $derived.by(() => {
     display: flex;
     justify-content: flex-end;
     gap: 4px;
-  }
-  .quiet {
-    height: var(--ctl);
-    padding: 0 8px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: transparent;
-    border: none;
-    border-radius: var(--r-control);
-  }
-  .strong {
-    color: var(--text);
-    font-weight: 500;
   }
   /* Turns a go-back undid: still there to read, set apart by tone. */
   .undone {

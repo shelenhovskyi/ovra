@@ -58,7 +58,7 @@ function onkeydown(event: KeyboardEvent): void {
           <span class="size">{item.disk ? diskLabel(item.disk) : "size unknown"}</span>
           <button
             type="button"
-            class="quiet"
+            class="btn sm"
             aria-label={`Remove ${folderName(item.path)}`}
             disabled={busy}
             onclick={() => void ask(item.path)}>Remove</button
@@ -76,8 +76,8 @@ function onkeydown(event: KeyboardEvent): void {
             >
               <p>Delete {folderName(item.path)} and everything in it? This cannot be undone.</p>
               <span class="buttons">
-                <button type="button" class="quiet" disabled={busy} onclick={() => (asking = null)}>Cancel</button>
-                <button type="button" class="danger" disabled={busy} onclick={() => void remove(item.path)}
+                <button type="button" class="btn quiet sm" disabled={busy} onclick={() => (asking = null)}>Cancel</button>
+                <button type="button" class="btn danger sm" disabled={busy} onclick={() => void remove(item.path)}
                   >Delete</button
                 >
               </span>
@@ -145,30 +145,6 @@ function onkeydown(event: KeyboardEvent): void {
     display: flex;
     justify-content: flex-end;
     gap: 4px;
-  }
-  .quiet {
-    height: var(--control-h-sm);
-    padding: 0 8px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-  }
-  .quiet:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .danger {
-    height: var(--control-h-sm);
-    padding: 0 10px;
-    font-size: var(--fs-ui);
-    font-weight: 500;
-    color: var(--danger);
-    background: var(--danger-soft);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
   }
   .error {
     margin: 4px 0 0;

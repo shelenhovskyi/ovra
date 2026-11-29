@@ -59,6 +59,7 @@ const line = $derived(
     <span class="line" data-testid="agent-items-line">{line}</span>
     {#if !started}
       <button
+        class="btn sm"
         type="button"
         data-testid="agent-items-start"
         disabled={ordered.length === 0 || why !== null}
@@ -118,21 +119,5 @@ const line = $derived(
   .line {
     color: var(--text-2);
     font: var(--t-small);
-  }
-  button {
-    flex: none;
-    height: var(--ctl);
-    padding: 0 10px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text);
-    background: var(--s3);
-    border: none;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button:disabled {
-    color: var(--text-2);
-    cursor: default;
   }
 </style>

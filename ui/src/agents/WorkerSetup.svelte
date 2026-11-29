@@ -49,7 +49,7 @@ async function retry(skip: boolean): Promise<void> {
   {/if}
   <div class="actions">
     {#if setup && setup.log.length > 0}
-      <button type="button" class="quiet" aria-expanded={open} aria-controls={logId} onclick={() => (open = !open)}
+      <button type="button" class="btn sm" aria-expanded={open} aria-controls={logId} onclick={() => (open = !open)}
         >{open ? "Hide output" : "Show output"}</button
       >
     {/if}
@@ -57,12 +57,12 @@ async function retry(skip: boolean): Promise<void> {
       <span class="end">
         <button
           type="button"
-          class="quiet"
+          class="btn sm"
           disabled={busy}
           title="Start the agent without a ready worktree"
           onclick={() => void retry(true)}>Start anyway</button
         >
-        <button type="button" class="quiet strong" disabled={busy} onclick={() => void retry(false)}>Retry</button>
+        <button type="button" class="btn primary sm" disabled={busy} onclick={() => void retry(false)}>Retry</button>
       </span>
     {/if}
   </div>
@@ -104,24 +104,6 @@ async function retry(skip: boolean): Promise<void> {
     display: flex;
     align-items: center;
     gap: 4px;
-  }
-  .quiet {
-    height: var(--control-h-sm);
-    padding: 0 8px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-  }
-  .quiet:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .strong {
-    color: var(--text);
-    font-weight: 500;
   }
   .end {
     display: flex;

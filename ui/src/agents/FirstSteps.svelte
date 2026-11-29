@@ -81,7 +81,7 @@ const next = $derived(steps.findIndex((s) => !s.done));
   <section class="steps" aria-labelledby="first-steps-heading" data-testid="first-steps">
     <div class="head">
       <h3 id="first-steps-heading">Get started <span class="count">{done} of {steps.length}</span></h3>
-      <button type="button" class="hide" onclick={hide}>Hide</button>
+      <button type="button" class="btn quiet sm hide" onclick={hide}>Hide</button>
     </div>
     <ol>
       {#each steps as step, n (step.text)}
@@ -94,7 +94,7 @@ const next = $derived(steps.findIndex((s) => !s.done));
             {#if n === next && "detail" in step}<span class="detail" data-testid="first-steps-detail">{step.detail}</span>{/if}
           </span>
           {#if n === next && "action" in step && step.action}
-            <button type="button" class="act" onclick={step.action.run}>{step.action.label}</button>
+            <button type="button" class="btn primary sm act" onclick={step.action.run}>{step.action.label}</button>
           {/if}
         </li>
         {/if}
@@ -126,20 +126,6 @@ const next = $derived(steps.findIndex((s) => !s.done));
     margin-left: 4px;
     font-weight: 400;
     color: var(--text-2);
-  }
-  .hide {
-    height: var(--ctl-sm);
-    padding: 0 8px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: none;
-    border: none;
-    border-radius: var(--r-control);
-  }
-  .hide:hover {
-    color: var(--text);
-    background: var(--s3);
   }
   ol {
     margin: 0;
@@ -182,19 +168,7 @@ const next = $derived(steps.findIndex((s) => !s.done));
     background: var(--s3);
   }
   .act {
-    flex: none;
     align-self: center;
-    height: var(--ctl-sm);
-    padding: 0 10px;
-    font: var(--t-small);
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-    border: none;
-    border-radius: var(--r-control);
-  }
-  .act:hover {
-    filter: brightness(1.08);
   }
   .next .mark {
     color: var(--accent-ink);

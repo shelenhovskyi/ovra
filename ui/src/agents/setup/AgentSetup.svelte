@@ -130,12 +130,12 @@ function openDocs(): void {
         <h3 id="claude-setup-heading">{tip?.title}</h3>
         {#if paid}<span class="detail" data-testid="claude-billing"> · {paid}</span>{/if}
       </div>
-      <button type="button" class="link" onclick={() => (editing = true)}>Change</button>
+      <button type="button" class="btn quiet sm link" onclick={() => (editing = true)}>Change</button>
     </div>
   {:else}
     <div class="row">
       <h3 id="claude-setup-heading">{tip?.title ?? `Could not check ${names.name()}`}</h3>
-      <button type="button" class:primary={!tip?.findAutomatically} disabled={busy} onclick={check}>Check again</button>
+      <button class="btn sm" type="button" class:primary={!tip?.findAutomatically} disabled={busy} onclick={check}>Check again</button>
     </div>
   {/if}
   {#if tip && !compact}
@@ -154,7 +154,7 @@ function openDocs(): void {
           <li><span>{option.label}</span><code>{option.command}</code></li>
         {/each}
       </ul>
-      <button type="button" class="link" onclick={openDocs}>Installation guide</button>
+      <button type="button" class="btn sm link" onclick={openDocs}>Installation guide</button>
     {/if}
     {#if setup?.executable && setup.state.state !== "not_found"}
       <p class="detail" data-testid="claude-executable">Using {setup.executable}</p>
@@ -171,8 +171,8 @@ function openDocs(): void {
   {/if}
   {#if tip?.findAutomatically && !editing}
     <div class="row start">
-      <button type="button" class="primary" disabled={busy} onclick={() => savePath(null)}>Find automatically</button>
-      <button type="button" class="link" onclick={() => (editing = true)}>Choose another path</button>
+      <button type="button" class="btn primary" disabled={busy} onclick={() => savePath(null)}>Find automatically</button>
+      <button type="button" class="btn quiet sm link" onclick={() => (editing = true)}>Choose another path</button>
     </div>
   {:else if editing}
     <form
@@ -195,17 +195,17 @@ function openDocs(): void {
         <p class="error" id="claude-path-error" role="alert" data-testid="claude-path-error">{pathError}</p>
       {/if}
       <div class="row">
-        <button type="button" class="link" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
+        <button type="button" class="btn quiet sm link" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
         <span class="actions">
           {#if setup?.path}
-            <button type="button" disabled={busy} onclick={() => savePath(null)}>Find automatically</button>
+            <button class="btn sm" type="button" disabled={busy} onclick={() => savePath(null)}>Find automatically</button>
           {/if}
-          <button type="submit" disabled={busy}>Save path</button>
+          <button class="btn primary sm" type="submit" disabled={busy}>Save path</button>
         </span>
       </div>
     </form>
   {:else if setup && !ready}
-    <button type="button" class="link" onclick={() => (editing = true)}>Choose a path</button>
+    <button type="button" class="btn quiet sm link" onclick={() => (editing = true)}>Choose a path</button>
   {/if}
   {#if !first}<Accounts quiet={compact} />{/if}
 </section>
@@ -317,20 +317,11 @@ function openDocs(): void {
     border-radius: var(--radius-sm);
     cursor: pointer;
   }
-  button:not(.primary):hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
-  }
-  button.primary {
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
   button.link {
     align-self: flex-start;
     padding: 0 4px;
   }
-  button:disabled {
+  button:not(.btn):disabled {
     opacity: 0.5;
     cursor: default;
   }

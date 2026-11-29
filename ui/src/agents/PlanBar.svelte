@@ -19,7 +19,7 @@ let {
     <p>Planning. The agent changes no files until you approve its plan.</p>
   {:else}
     <p>Plan ready. Approve it to let the agent change files, or reply to change the plan.</p>
-    <button type="button" class="primary" {disabled} onclick={onapprove}>Approve plan</button>
+    <button type="button" class="btn primary lg" {disabled} onclick={onapprove}>Approve plan</button>
   {/if}
 </div>
 
@@ -31,22 +31,6 @@ let {
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
     border-top: 1px solid var(--border);
-  }
-  /* A component of its own: the agents panel's button styles do not reach it. */
-  .primary {
-    flex: none;
-    height: var(--ctl-lg);
-    padding: 0 14px;
-    font: inherit;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-  }
-  .primary:disabled {
-    color: var(--text-2);
-    background: var(--s3);
   }
   p {
     margin: 0;
