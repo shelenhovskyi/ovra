@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { focusMode } from "../focus/mode.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
 import type { PermissionRequest } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
@@ -199,6 +200,18 @@ describe("Approvals", () => {
       expect(allow()).toBe("true");
       await settle(ARM_MS);
       expect(allow()).toBe("false");
+    });
+
+    it("waits again when the window switches between Tasks and Code", async () => {
+      await twoTasks();
+      await settle(ARM_MS);
+      expect(allow()).toBe("false");
+      focusMode.set(!focusMode.on);
+      await settle();
+      expect(allow()).toBe("true");
+      await settle(ARM_MS);
+      expect(allow()).toBe("false");
+      focusMode.set(!focusMode.on);
     });
 
     it("goes to the task of the oldest request when the open task has none, and to the list for another project", async () => {

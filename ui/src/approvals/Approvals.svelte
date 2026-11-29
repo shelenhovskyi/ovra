@@ -44,6 +44,7 @@ import { useOvra } from "../shell/context";
 import { typed } from "../shell/menu";
 import { cardBody } from "./body";
 import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope, type ToolSummary } from "./describe";
+import { focusMode } from "../focus/mode.svelte";
 import { approvalPlace, placeIn } from "./place.svelte";
 import { ARM_MS, approvalQueue, HOLD_MS } from "./queue.svelte";
 import { type PathScope, pathScopes, sameFolder } from "./scope";
@@ -270,6 +271,8 @@ $effect(() =>
 $effect(() => {
   void inTask;
   void approvalPlace.slot;
+  // Tasks and Code lay the cards out anew (and Tasks shows a folded Agents column).
+  void focusMode.on;
   untrack(() => {
     quiet();
     if (queue.focused && !section?.contains(document.activeElement)) queue.focused = null;
