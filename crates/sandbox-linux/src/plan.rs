@@ -149,6 +149,11 @@ const HOME_READ: [&str; 4] = [
 /// `/dev/null`.
 const SECRETS: [&str; 3] = ["credentials", "credentials.toml", "credentials.json"];
 
+/// Secrets deeper in bound folders, covered the same way: npm's global
+/// config in a Node folder (nvm's versions, `~/.npm-global`), where
+/// `npm config set --global` writes registry tokens.
+const SECRETS_BELOW: [&str; 1] = ["etc/npmrc"];
+
 /// Folders under the home folder whose `bin` on `PATH` brings the whole
 /// folder (the toolchain's libraries live next to it). Any other `bin` is
 /// bound alone: `~/.docker`, `~/.pulumi` or `~/.fly` keep tokens next to it.
@@ -645,7 +650,7 @@ impl Plan {
             })
             .collect();
         for folder in bound {
-            for secret in SECRETS {
+            for secret in SECRETS.iter().chain(&SECRETS_BELOW) {
                 let secret = folder.join(secret);
                 if fs::symlink_metadata(&secret).is_ok_and(|m| m.is_file())
                     && let Ok(secret) = real(&secret)
@@ -678,34 +683,43 @@ impl Plan {
         }
     }
 
-    /// The sandbox's `PATH`: Ovra's, without relative entries and without
-    /// the home folder or its ancestors. Entries under the home folder are
-    /// bound read-only: a toolchain's `bin` with its toolchain, any other
-    /// alone. Entries inside the session's folders are shown anyway.
+    /// The sandbox's `PATH`: the login shell's entries first, then Ovra's
+    /// own, without relative entries and without the home folder or its
+    /// ancestors. Entries of Ovra's own under the home folder are bound
+    /// read-only: a toolchain's `bin` with its toolchain, any other alone.
+    /// Of the login shell's other entries under the home folder only a
+    /// toolchain's `bin` is kept: its rc files may add any folder, and
+    /// [`TOOLCHAINS`] are the ones known to hold no secrets. Entries inside
+    /// the session's folders are shown anyway.
     fn path_entries(&mut self, setup: &Setup, home: &Path, shown: &[PathBuf]) -> OsString {
-        let mut kept = Vec::new();
-        for entry in std::env::split_paths(&setup.path) {
-            if !entry.is_absolute() || home.starts_with(&entry) {
+        let own: Vec<PathBuf> = std::env::split_paths(&setup.path).collect();
+        let shell: Vec<PathBuf> = setup
+            .login_path
+            .as_ref()
+            .map(|p| std::env::split_paths(p).collect())
+            .unwrap_or_default();
+        let mut kept: Vec<PathBuf> = Vec::new();
+        for entry in shell.iter().chain(&own) {
+            if !entry.is_absolute() || home.starts_with(entry) || kept.contains(entry) {
                 continue;
             }
-            if entry.starts_with(home)
-                && let Ok(real_entry) = real(&entry)
-                && !shown.iter().any(|s| real_entry.starts_with(s))
-            {
-                let toolchain = real_entry.parent().filter(|parent| {
-                    real_entry.ends_with("bin")
-                        && parent
-                            .strip_prefix(home)
-                            .ok()
-                            .and_then(|rest| rest.components().next())
-                            .is_some_and(|top| TOOLCHAINS.iter().any(|t| top.as_os_str() == *t))
-                });
-                let bound = toolchain.map_or_else(|| real_entry.clone(), Path::to_path_buf);
-                if bound.starts_with(home) && !home.starts_with(&bound) {
-                    self.ro(bound);
+            let from_shell = !own.contains(entry);
+            if entry.starts_with(home) {
+                let real_entry = real(entry).ok();
+                let toolchain = real_entry.as_deref().and_then(|e| toolchain_of(e, home));
+                if from_shell && toolchain.is_none() {
+                    continue;
+                }
+                if let Some(real_entry) = real_entry
+                    && !shown.iter().any(|s| real_entry.starts_with(s))
+                {
+                    let bound = toolchain.unwrap_or(real_entry);
+                    if bound.starts_with(home) && !home.starts_with(&bound) {
+                        self.ro(bound);
+                    }
                 }
             }
-            kept.push(entry);
+            kept.push(entry.clone());
         }
         std::env::join_paths(kept).unwrap_or_default()
     }
@@ -1151,6 +1165,16 @@ fn account_dir(
         return refused("it holds Ovra's own data");
     }
     Ok(real_dir)
+}
+
+/// The toolchain folder whose `bin` the resolved `entry` is: its parent,
+/// if `entry` is a `bin` folder below one of [`TOOLCHAINS`] in `home`
+/// (`~/.nvm/versions/node/v22.1.0/bin`, `~/.volta/bin`, `~/.bun/bin`).
+fn toolchain_of(entry: &Path, home: &Path) -> Option<PathBuf> {
+    let parent = entry.parent()?;
+    let top = parent.strip_prefix(home).ok()?.components().next()?;
+    (entry.ends_with("bin") && TOOLCHAINS.iter().any(|t| top.as_os_str() == *t))
+        .then(|| parent.to_path_buf())
 }
 
 /// `path` with every link resolved; it must exist.

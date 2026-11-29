@@ -90,14 +90,21 @@ fn git(dir: &Path, args: &[&str]) {
 /// The sandbox with `home` as the home folder, or `None` (and why) where
 /// bubblewrap cannot run.
 fn sandbox(home: &Path, hidden: Vec<PathBuf>) -> Option<Bubblewrap> {
-    sandbox_on(home, hidden, "/usr/local/bin:/usr/bin:/bin")
+    sandbox_on(home, hidden, "/usr/local/bin:/usr/bin:/bin", None)
 }
 
-fn sandbox_on(home: &Path, hidden: Vec<PathBuf>, path: &str) -> Option<Bubblewrap> {
+/// The sandbox with Ovra's own `PATH` and the login shell's `login`.
+fn sandbox_on(
+    home: &Path,
+    hidden: Vec<PathBuf>,
+    path: &str,
+    login: Option<String>,
+) -> Option<Bubblewrap> {
     let sandbox = Bubblewrap::detect(Setup {
         helper: HELPER.into(),
         home: home.to_path_buf(),
         path: path.into(),
+        login_path: login.map(Into::into),
         toolchains: vec![home.join(".cargo")],
         caches: home.with_file_name("ovra-caches"),
         data_dir: home.with_file_name("ovra-data"),
@@ -249,7 +256,7 @@ fn a_direct_session_writes_its_project_and_nothing_else() {
     let data = root.0.join("data");
     root.file("data/store.db", "projects");
     let path = format!("{}/.docker/bin:/usr/bin:/bin", home.display());
-    let Some(sandbox) = sandbox_on(&home, vec![data.clone()], &path) else {
+    let Some(sandbox) = sandbox_on(&home, vec![data.clone()], &path, None) else {
         return;
     };
     let key: String = project
@@ -930,4 +937,66 @@ fn a_research_project_inside_the_home_folder_stays_read_only() {
         "read the project: yes\nwrite the project: no\nchange a file: no\n"
     );
     assert!(!project.join("new.txt").exists());
+}
+
+#[test]
+fn node_from_nvm_volta_and_bun_runs_from_the_login_shells_path() {
+    let root = Dir::new("login-path");
+    let home = root.0.join("home");
+    let project = root.0.join("project");
+    fs::create_dir_all(&project).unwrap();
+    let tool = |path: &str| {
+        let file = root.file(path, &format!("#!/bin/sh\necho {path}\n"));
+        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    };
+    tool("home/.nvm/versions/node/v22.1.0/bin/node");
+    tool("home/.volta/bin/volta");
+    tool("home/.bun/bin/bun");
+    tool("home/scripts/deploy");
+    root.file(
+        "home/.nvm/versions/node/v22.1.0/etc/npmrc",
+        "//registry/:_authToken=token",
+    );
+    let login = [
+        "/usr/bin:/bin",
+        ".nvm/versions/node/v22.1.0/bin",
+        ".volta/bin",
+        ".bun/bin",
+        "scripts",
+    ]
+    .iter()
+    .map(|p| {
+        if p.starts_with('/') {
+            (*p).to_string()
+        } else {
+            format!("{}/{p}", home.display())
+        }
+    })
+    .collect::<Vec<_>>()
+    .join(":");
+    let Some(sandbox) = sandbox_on(&home, Vec::new(), "/usr/bin:/bin", Some(login)) else {
+        return;
+    };
+    let checks = format!(
+        "run node: node
+        run volta: volta
+        run bun: bun
+        run a home script: deploy
+        read the global npm token: grep token {home}/.nvm/versions/node/v22.1.0/etc/npmrc
+        change node: echo x >> {home}/.nvm/versions/node/v22.1.0/bin/node",
+        home = home.display()
+    );
+    let out = run(
+        &sandbox,
+        &profile(&project, ProfileNetwork::Open),
+        &script(&checks),
+    );
+    insta::assert_snapshot!(out, @r"
+    run node: yes
+    run volta: yes
+    run bun: yes
+    run a home script: no
+    read the global npm token: no
+    change node: no
+    ");
 }

@@ -52,6 +52,7 @@ impl Root {
             path: path
                 .replace("HOME", &self.0.join("home").display().to_string())
                 .into(),
+            login_path: None,
             toolchains: vec![self.0.join("home/.cargo")],
             hidden: vec![self.0.join("data")],
             data_dir: self.0.join("data"),
@@ -993,4 +994,64 @@ fn more_work_dirs_that_overlap_or_are_not_an_agents_are_refused() {
     let mut missing = profile(&main);
     missing.more_work_dirs.push(root.0.join("nowhere"));
     assert!(Plan::new(&setup, &missing).is_err());
+}
+
+#[test]
+fn the_login_shells_path_brings_only_toolchains_from_the_home_folder() {
+    let root = Root::new("login-path");
+    let project = root.dir("project");
+    let home = root.0.join("home");
+    let nvm = root.dir("home/.nvm/versions/node/v22.1.0/bin");
+    let npmrc = root.file("home/.nvm/versions/node/v22.1.0/etc/npmrc");
+    let volta = root.dir("home/.volta/bin");
+    let bun = root.dir("home/.bun/bin");
+    let docker = root.dir("home/.docker/bin");
+    let scripts = root.dir("home/scripts");
+    let local = root.dir("home/.local/bin");
+    let mut setup = root.setup("/usr/bin:HOME/.local/bin");
+    let shell = [
+        nvm.clone(),
+        volta.clone(),
+        bun.clone(),
+        docker.clone(),
+        scripts.clone(),
+        home.join(".deno/bin"),
+        PathBuf::from("/opt/tools/bin"),
+        PathBuf::from("relative/bin"),
+        home.clone(),
+        PathBuf::from("/usr/bin"),
+    ];
+    setup.login_path = Some(std::env::join_paths(&shell).unwrap());
+    let plan = Plan::new(&setup, &profile(&project)).unwrap();
+    let want = [
+        nvm.clone(),
+        volta.clone(),
+        bun.clone(),
+        PathBuf::from("/opt/tools/bin"),
+        PathBuf::from("/usr/bin"),
+        local.clone(),
+    ];
+    assert_eq!(plan.path, std::env::join_paths(&want).unwrap());
+    // Each toolchain whole, read-only; npm's global config covered.
+    for bound in [
+        nvm.parent().unwrap(),
+        &home.join(".volta"),
+        &home.join(".bun"),
+    ] {
+        assert!(
+            plan.mounts.contains(&Mount::Ro(bound.to_path_buf())),
+            "{bound:?}"
+        );
+    }
+    assert!(plan.mounts.contains(&Mount::Null(npmrc)));
+    // Ovra's own entries still bound as before; the shell's others not at all.
+    assert!(plan.mounts.contains(&Mount::Ro(local)));
+    let binds = |p: &Path| {
+        plan.mounts
+            .iter()
+            .any(|m| matches!(m, Mount::Ro(b) | Mount::Rw(b) if b.starts_with(p)))
+    };
+    assert!(!binds(&docker));
+    assert!(!binds(&home.join(".docker")));
+    assert!(!binds(&scripts));
 }
