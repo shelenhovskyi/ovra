@@ -39,6 +39,8 @@ use crate::{Shared, auth, phone};
 /// A WebSocket lasts this long; then the phone signs a new challenge.
 const SESSION_LIFE: Duration = Duration::from_secs(15 * 60);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a closing session waits for the phone's own Close.
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
 /// How long a request's headers may take to arrive.
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 /// A plain HTTP connection only fetches the CA certificate or a redirect.
@@ -679,6 +681,18 @@ async fn serve(
         }
     }
     let _ = tx.send(Message::Close(None)).await;
+    // The closing handshake: read until the phone's own Close before the
+    // socket drops. Dropped with frames still unread (a Pong, the phone's
+    // Close), the connection is reset, and Windows then throws away what
+    // the phone had not read yet: the last reply, such as `phone.forget`'s.
+    let _ = tokio::time::timeout(CLOSE_WAIT, async {
+        while let Some(Ok(message)) = rx.next().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
 }
 
 #[cfg(test)]
