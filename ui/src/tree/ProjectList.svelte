@@ -1,8 +1,10 @@
 <script lang="ts">
-// Start screen: the known projects, most recently opened first, a button for
-// the system's folder dialog where there is one (and a place to drop a
-// folder), and a field to open a folder by its path.
-import { formatShortcut, isApple } from "../keys/shortcut";
+// Start screen: one button to choose a folder (the system's dialog, or Ovra's
+// folder browser where there is none), the known projects most recently
+// opened first, and, tucked away, a field to type a folder's path. In the
+// app a folder dropped onto the window opens too (Tree).
+import { tick } from "svelte";
+import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import type { Project } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import Icon from "../shell/Icon.svelte";
@@ -15,13 +17,15 @@ let projects = $state<Project[] | null>(null);
 let loadError = $state<string | null>(null);
 let root = $state("");
 let focused = $state(0);
+/** The path field is shown: the person asked for it. */
+let typing = $state(false);
 let input = $state<HTMLInputElement>();
 let pickButton = $state<HTMLButtonElement>();
 let list = $state<HTMLUListElement>();
 
 const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const error = $derived(opener.error ?? loadError);
-const pickKeys = formatShortcut("Mod+O", isApple());
+const pickKeys = formatShortcut(liveKeys("Mod+O", inBrowserTab()), isApple());
 const now = Date.now();
 
 function load(): void {
@@ -50,7 +54,7 @@ $effect(() => {
 });
 
 $effect(() => {
-  if (projects?.length === 0) (pickButton ?? input)?.focus();
+  if (projects?.length === 0) pickButton?.focus();
   // The list loaded with focus nowhere (a fresh window): the first project takes it, so Enter opens it.
   else if (projects?.length && (!document.activeElement || document.activeElement === document.body))
     list?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -59,6 +63,12 @@ $effect(() => {
 function open(project: Project): void {
   loadError = null;
   void opener.openKnown(project);
+}
+
+async function showField(): Promise<void> {
+  typing = true;
+  await tick();
+  input?.focus();
 }
 
 async function add(e: SubmitEvent): Promise<void> {
@@ -84,12 +94,21 @@ function move(e: KeyboardEvent): void {
 }
 </script>
 
-<section class="start" data-testid="project-list">
+<section class="start" data-testid="project-list" aria-busy={projects === null}>
   <h2>Open a project</h2>
-  {#if projects?.length === 0}
-    <p class="lead">No projects yet. Open a folder, describe a task for an agent, then approve its steps and review its changes.</p>
-  {:else if projects}
-    <p class="lead">Pick up where you left off.</p>
+  <p class="lead">
+    {projects?.length === 0
+      ? "Choose the folder with your code. Then describe a task for an agent and review what it changes."
+      : "Choose a folder, or pick up where you left off."}
+  </p>
+  <div class="choose">
+    <button type="button" class="pick" data-pick bind:this={pickButton} disabled={opener.busy} onclick={() => void opener.pick()}>
+      <Icon name="folder" />Choose folder…<kbd aria-hidden="true">{pickKeys}</kbd>
+    </button>
+    {#if opener.native}<span class="muted">or drop one here</span>{/if}
+  </div>
+  {#if error && !typing && !opener.browsing}<p class="error" role="alert">{error}</p>{/if}
+  {#if projects?.length}
     <h3 id="recent">Recent</h3>
     <!-- Arrow keys bubble up from the project buttons. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -114,37 +133,32 @@ function move(e: KeyboardEvent): void {
       {/each}
     </ul>
   {/if}
-  {#if opener.canPick}
-    <div class="drop">
-      <span class="tile"><Icon name="folder" /></span>
-      <span class="muted">Drop a folder here</span>
-      <button type="button" class="pick" bind:this={pickButton} disabled={opener.busy} onclick={() => opener.pick()}
-        >Open folder…<kbd aria-hidden="true">{pickKeys}</kbd></button
-      >
-    </div>
+  {#if typing}
+    <form onsubmit={add}>
+      <label for="project-root">Folder path</label>
+      <div class="row">
+        <input
+          id="project-root"
+          bind:this={input}
+          bind:value={root}
+          oninput={edited}
+          spellcheck="false"
+          autocomplete="off"
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error ? "project-root-error" : "project-root-hint"}
+        />
+        <button type="submit" disabled={opener.busy}>{opener.busy ? "Opening…" : "Open"}</button>
+      </div>
+      <!-- The error replaces the hint rather than repeating it. -->
+      {#if error}
+        <p id="project-root-error" class="error" role="alert">{error}</p>
+      {:else}
+        <p id="project-root-hint" class="muted hint">Full path, like /home/you/my-app</p>
+      {/if}
+    </form>
+  {:else}
+    <button type="button" class="link" onclick={() => void showField()}>Type a path instead</button>
   {/if}
-  <form onsubmit={add}>
-    <label for="project-root">{opener.canPick ? "Or type its path" : "Open a folder"}</label>
-    <div class="row">
-      <input
-        id="project-root"
-        bind:this={input}
-        bind:value={root}
-        oninput={edited}
-        spellcheck="false"
-        autocomplete="off"
-        aria-invalid={error ? "true" : undefined}
-        aria-describedby={error ? "project-root-error" : "project-root-hint"}
-      />
-      <button type="submit" disabled={opener.busy}>{opener.busy ? "Opening…" : "Open"}</button>
-    </div>
-    <!-- The error replaces the hint rather than repeating it. -->
-    {#if error}
-      <p id="project-root-error" class="error" role="alert">{error}</p>
-    {:else}
-      <p id="project-root-hint" class="muted hint">Full path, like /home/you/my-app</p>
-    {/if}
-  </form>
 </section>
 
 <style>
@@ -191,8 +205,7 @@ function move(e: KeyboardEvent): void {
   li button:hover {
     background: var(--s3);
   }
-  .initial,
-  .tile {
+  .initial {
     display: grid;
     place-items: center;
     width: var(--ctl-lg);
@@ -223,29 +236,50 @@ function move(e: KeyboardEvent): void {
     color: var(--text-2);
     white-space: nowrap;
   }
-  /* The drop target needs an edge to be found. */
-  .drop {
+  .choose {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 24px;
-    padding: 16px;
-    border: 1px dashed var(--s4);
-    border-radius: var(--radius);
+    margin-bottom: 32px;
   }
-  .drop .muted {
-    flex: 1;
-  }
+  /* The one primary action: a filled capsule, a size up from other controls. */
   .pick {
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    height: var(--ctl-lg);
+    padding: 0 18px 0 14px;
+    border: 0;
+    border-radius: var(--r-control);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: inherit;
+    font-weight: 500;
   }
+  .pick:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+  /* An outline, not a tint: the key keeps the button's own contrast. */
   kbd {
-    padding: 2px 6px;
+    padding: 1px 6px;
     font: 500 12px var(--font);
-    background: color-mix(in srgb, var(--accent-ink) 15%, transparent);
-    border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--accent-ink) 45%, transparent);
+    border-radius: 6px;
+  }
+  .link {
+    margin-left: -10px;
+    height: var(--ctl-sm);
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-control);
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--fs-ui);
+  }
+  .link:hover {
+    background: var(--s3);
+    color: var(--text);
   }
   label {
     display: block;
@@ -270,27 +304,17 @@ function move(e: KeyboardEvent): void {
   input[aria-invalid="true"] {
     border-color: var(--danger);
   }
-  form button,
-  .pick {
-    padding: 6px 12px;
+  form button {
+    padding: 6px 14px;
     border: 0;
     border-radius: var(--r-control);
-    background: var(--accent);
-    color: var(--accent-ink);
+    background: var(--s3);
+    color: var(--text);
     font: inherit;
     font-weight: 500;
   }
-  form button {
-    background: var(--s3);
-    color: var(--text);
-  }
   form button:hover {
     background: var(--s4);
-  }
-  /* Without a folder dialog, Open is the one primary action. */
-  .start:not(:has(.pick)) form button {
-    background: var(--accent);
-    color: var(--accent-ink);
   }
   form button:disabled,
   .pick:disabled {
@@ -308,11 +332,15 @@ function move(e: KeyboardEvent): void {
     font-size: var(--fs-ui);
     color: var(--danger);
   }
+  .choose + .error {
+    margin: -20px 0 24px;
+  }
 
   @media (forced-colors: active) {
     input,
     form button,
-    .pick {
+    .pick,
+    .link {
       border: 1px solid ButtonText;
     }
   }

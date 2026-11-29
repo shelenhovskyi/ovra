@@ -5,6 +5,7 @@
 import type {
   CoreEvent,
   DirEntry,
+  Folder,
   GitStatus,
   Project,
   ProjectId,
@@ -53,9 +54,14 @@ function sortKey(e: DirEntry): string {
   return `${e.kind === "dir" ? 0 : 1}${e.name}`;
 }
 
+/** The home folder `projects.folders` lists when given no path. */
+export const FAKE_HOME = "/home/ada";
+
 export class FakeCore implements Transport {
   calls: Request[] = [];
   states = new Map<string, ProjectState>();
+  /** `projects.folders`: the folders in each absolute path. */
+  folders = new Map<string, Folder[]>();
   private listeners = new Set<(event: CoreEvent) => void>();
 
   constructor(
@@ -180,6 +186,13 @@ export class FakeCore implements Transport {
         };
         this.projects.push(project);
         return { type: "projects.project", data: project };
+      }
+      case "projects.folders": {
+        const path = request.params.path ?? FAKE_HOME;
+        const folders = this.folders.get(path);
+        if (!folders) throw new CoreError({ code: "not_found", message: `${path}: No such file or directory` });
+        const parent = path === "/" ? null : path.slice(0, path.lastIndexOf("/")) || "/";
+        return { type: "projects.folders", data: { path, parent, folders, truncated: false } };
       }
       case "projects.get_state":
         return { type: "projects.state", data: this.state(request.params.id) };

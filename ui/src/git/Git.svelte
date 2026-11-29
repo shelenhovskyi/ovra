@@ -118,7 +118,7 @@ $effect(() => {
         // Without a project there is no git to show: say so, and go where one is opened.
         if (!workspace.project) {
           sayOutside("Open a project first. Git shows the changes in a project's folder.");
-          document.getElementById("project-root")?.focus();
+          document.querySelector<HTMLElement>("[data-testid=project-list] [data-pick]")?.focus();
           return;
         }
         const model = await showPanel();

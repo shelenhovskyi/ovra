@@ -48,7 +48,14 @@ function mountList(transport: Transport) {
   const opener = new FolderOpener(transport, (p) => opened.push(p.id));
   const app = mount(ProjectList, { target, props: { transport, opener } });
   cleanup = () => unmount(app);
-  const input = () => target.querySelector("input") as HTMLInputElement;
+  /** The path field, shown first with Type a path instead. */
+  const input = () => {
+    if (!target.querySelector("input")) {
+      [...target.querySelectorAll("button")].find((b) => b.textContent === "Type a path instead")?.click();
+      flushSync();
+    }
+    return target.querySelector("input") as HTMLInputElement;
+  };
   const submit = () => target.querySelector<HTMLButtonElement>("button[type=submit]") as HTMLButtonElement;
   const error = () => target.querySelector("[role=alert]")?.textContent ?? null;
   const type = (value: string) => {
@@ -96,7 +103,7 @@ describe("ProjectList start screen", () => {
   it("ties the error to the field and clears it on edit", async () => {
     const t = mountList(new FailingAdd({ code: "not_found", message: "gone" }));
     await settle();
-    expect(t.input().labels?.[0]?.textContent).toBe("Open a folder");
+    expect(t.input().labels?.[0]?.textContent).toBe("Folder path");
     expect(t.input().getAttribute("aria-invalid")).toBeNull();
     await t.send("/gone");
     expect(t.input().getAttribute("aria-invalid")).toBe("true");
@@ -126,10 +133,15 @@ describe("ProjectList start screen", () => {
     expect(t.error()).toBe("store crashed");
   });
 
-  it("focuses the field when there are no projects", async () => {
+  it("focuses Choose folder when there are no projects and tucks the path field away", async () => {
     const t = mountList(new FakeCore());
     await settle();
-    expect(document.activeElement).toBe(t.input());
+    expect(document.activeElement).toBe(t.target.querySelector("button.pick"));
+    expect(t.target.querySelector("input")).toBeNull();
+    // Asking for the field focuses it.
+    const field = t.input();
+    await settle();
+    expect(document.activeElement).toBe(field);
   });
 
   it("shows each path under a Recent heading and moves focus with arrows", async () => {
@@ -192,22 +204,28 @@ describe("ProjectList with the system's folder dialog", () => {
     }
   }
 
-  it("opens the picked folder from the Open folder button, which has focus", async () => {
+  it("opens the picked folder from Choose folder, which has focus, and offers a drop", async () => {
     const t = mountList(new DialogCore());
     await settle();
     const pick = t.target.querySelector<HTMLButtonElement>("button.pick");
-    expect(pick?.textContent).toBe("Open folder…Ctrl+O");
-
+    expect(pick?.textContent).toBe("Choose folder…Ctrl+O");
     expect(document.activeElement).toBe(pick);
-    expect(t.input().labels?.[0]?.textContent).toBe("Or type its path");
+    expect(t.target.textContent).toContain("or drop one here");
     pick?.click();
     await settle();
     expect(t.opened).toEqual(["p1"]);
   });
 
-  it("has no Open folder button without the dialog", async () => {
-    const t = mountList(new FakeCore());
+  it("without the dialog, Choose folder shows Ovra's folder browser and no drop", async () => {
+    const core = new FakeCore();
+    const target = document.body.appendChild(document.createElement("div"));
+    const opener = new FolderOpener(core, () => {});
+    const app = mount(ProjectList, { target, props: { transport: core, opener } });
+    cleanup = () => unmount(app);
     await settle();
-    expect(t.target.querySelector("button.pick")).toBeNull();
+    expect(target.textContent).not.toContain("drop");
+    target.querySelector<HTMLButtonElement>("button.pick")?.click();
+    await settle();
+    expect(opener.browsing).toBe(true);
   });
 });

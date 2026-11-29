@@ -6,7 +6,7 @@ import type { Project } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { settingsWindow } from "../settings/window.svelte";
 import { focusOpenFile, mainView } from "../shell/main-view.svelte";
-import { folderDialogCommand, openAnotherFolder } from "../shell/open-folder";
+import { openAnotherFolder } from "../shell/open-folder";
 import type { TextSpot, Workspace } from "../shell/workspace.svelte";
 import { projectFiles } from "./files";
 import { type PaletteMode, palette } from "./mode.svelte";
@@ -75,12 +75,6 @@ async function openProject(transport: Transport, workspace: Target, project: Pro
   workspace.project = opened;
 }
 
-function openFolder(workspace: Target): Promise<void> | void {
-  if (folderDialogCommand() || !workspace.project) return openAnotherFolder(workspace);
-  palette.mode = "folder";
-  workspace.paletteOpen = true;
-}
-
 function commands(keep: (command: Command) => boolean = () => true, group?: string): Entry[] {
   return listCommands()
     .filter(keep)
@@ -130,9 +124,8 @@ async function projects(transport: Transport, workspace: Target, group?: string)
       group,
       run: () => openProject(transport, workspace, p),
     })),
-    // A folder that is not a project yet: the system's dialog, else a path asked
-    // for here, so the open project stays until the new one opens.
-    { id: "palette.open_folder", label: "Open a folder…", group, run: () => openFolder(workspace) },
+    // A folder that is not a project yet; the open project stays until the new one opens.
+    { id: "palette.open_folder", label: "Open a folder…", group, run: openAnotherFolder },
   ];
 }
 
@@ -204,16 +197,6 @@ export function source(mode: PaletteMode, transport: Transport, workspace: Targe
         idle: (entries) => entries,
       };
     }
-    case "folder":
-      return {
-        name: "Open a folder",
-        placeholder: "Folder to open, for example /home/you/my-app",
-        empty: workspace.project
-          ? `${workspace.project.name} stays open until the new folder opens. Enter opens it.`
-          : "Enter opens the folder.",
-        limit: 0,
-        entries: () => [],
-      };
     case "list":
       return palette.list ?? { name: "List", placeholder: "", empty: "Nothing to show", limit: 0, entries: () => [] };
     case "projects":

@@ -406,7 +406,9 @@ describe("ProjectList", () => {
     });
     cleanup = () => unmount(app);
     await settle();
-    expect(target.textContent).toContain("No projects yet.");
+    expect(target.textContent).toContain("Choose the folder with your code.");
+    [...target.querySelectorAll("button")].find((b) => b.textContent === "Type a path instead")?.click();
+    flushSync();
     const input = target.querySelector("input") as HTMLInputElement;
     input.value = "/home/me/demo";
     input.dispatchEvent(new Event("input"));

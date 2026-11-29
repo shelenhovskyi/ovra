@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { expect, shortcutLabel, test } from "../test";
+import { expect, expectAccessible, openByPath, shortcutLabel, test } from "../test";
 
 function daemonUrl(): URL {
   const raw = process.env.OVRA_URL;
@@ -20,8 +20,10 @@ test("UI connects to the headless core, shows the start screen and refuses a wro
   // The sidebar starts on the project list.
   const projects = page.getByTestId("project-list");
   await expect(projects.getByRole("heading", { name: "Open a project" })).toBeVisible();
-  await expect(projects.getByRole("textbox", { name: "Open a folder" })).toBeVisible();
-  await expect(projects.getByRole("button", { name: "Open", exact: true })).toBeEnabled();
+  // One primary action; typing a path is tucked away.
+  await expect(projects.getByRole("button", { name: /^Choose folder…/ })).toBeVisible();
+  await expect(projects.getByRole("button", { name: "Type a path instead" })).toBeVisible();
+  await expect(projects.getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Views" })).toBeHidden();
   // Whether Claude is ready shows before any project is open.
   // Ready is plain facts with quiet actions, not a repair form.
@@ -39,13 +41,35 @@ test("UI connects to the headless core, shows the start screen and refuses a wro
   await expect(page.getByRole("heading", { name: "Ovra was restarted" })).toBeVisible();
 });
 
+test("Choose folder shows the folder browser in a browser tab, which opens the chosen folder", async ({ page }) => {
+  const base = mkdtempSync(join(tmpdir(), "ovra-choose-"));
+  for (const dir of ["app", "docs", ".hidden"]) mkdirSync(join(base, dir));
+  writeFileSync(join(base, "app", "main.rs"), "fn main() {}\n");
+  await page.goto(daemonUrl().href);
+  await page
+    .getByTestId("project-list")
+    .getByRole("button", { name: /^Choose folder…/ })
+    .click();
+  const browser = page.getByRole("dialog", { name: "Choose a folder" });
+  // It starts in the home folder; a typed path goes there.
+  await expect(browser).toBeVisible();
+  await browser.getByRole("textbox", { name: "Folder path" }).fill(base);
+  await page.keyboard.press("Enter");
+  const folders = browser.getByRole("listbox");
+  await expect(folders.getByRole("option")).toHaveText(["app", "docs"]);
+  await page.keyboard.press("ArrowDown");
+  await expect(folders.getByRole("option", { name: "app" })).toHaveAttribute("aria-selected", "true");
+  await expectAccessible(page, "in the folder browser");
+  await page.keyboard.press("Enter");
+  await expect(browser).toBeHidden();
+  await expect(page.getByRole("treeitem", { name: /main\.rs/ })).toBeVisible();
+});
+
 test("with no file open, the main area offers the next steps", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-start-"));
   writeFileSync(join(dir, "README.md"), "readme\n");
   await page.goto(daemonUrl().href);
-  const projects = page.getByTestId("project-list");
-  await projects.getByRole("textbox", { name: "Open a folder" }).fill(dir);
-  await projects.getByRole("button", { name: "Open", exact: true }).click();
+  await openByPath(page, dir);
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 
   const start = page.getByTestId("start");
@@ -75,26 +99,28 @@ test("the project name switches projects, opens another folder and survives a re
   writeFileSync(join(first, "a.md"), "a\n");
   writeFileSync(join(second, "b.md"), "b\n");
   await page.goto(daemonUrl().href);
-  const projects = page.getByTestId("project-list");
-  await projects.getByRole("textbox", { name: "Open a folder" }).fill(first);
-  await projects.getByRole("button", { name: "Open", exact: true }).click();
+  await openByPath(page, first);
   await expect(page.getByRole("treeitem", { name: /a\.md/ })).toBeVisible();
 
-  // A browser tab has no folder dialog: Open a folder… asks for a path in the
-  // menu, and the project stays open until the new folder opens.
+  // A browser tab has no folder dialog: Open a folder… shows Ovra's folder
+  // browser, and the project stays open until the new folder opens.
   const name = page.getByTestId("project-name");
+  const browser = page.getByRole("dialog", { name: "Choose a folder" });
   await name.click();
   await page.getByRole("menuitem", { name: "Open a folder…" }).click();
-  const field = page.getByRole("textbox", { name: "Folder to open" });
-  await expect(field).toBeFocused();
+  await expect(browser).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(field).toBeHidden();
+  await expect(browser).toBeHidden();
   await expect(name).toBeFocused();
   await expect(page.getByRole("treeitem", { name: /a\.md/ })).toBeVisible();
   await name.click();
   await page.getByRole("menuitem", { name: "Open a folder…" }).click();
-  await field.fill(second);
+  await browser.getByRole("textbox", { name: "Folder path" }).fill(second);
   await page.keyboard.press("Enter");
+  // It holds files only; Open opens the folder shown.
+  await expect(browser).toContainText(second);
+  await expect(browser).toContainText("No folders here.");
+  await browser.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: /b\.md/ })).toBeVisible();
 
   // Back to the first one with the keyboard: the menu lists it under Recent projects.
@@ -113,6 +139,7 @@ test("the project name switches projects, opens another folder and survives a re
   // Closing the project is remembered too.
   await name.click();
   await page.getByRole("menuitem", { name: "Close project" }).click();
+  const projects = page.getByTestId("project-list");
   await expect(projects).toBeVisible();
   await page.reload();
   await expect(projects).toBeVisible();
@@ -126,9 +153,7 @@ test("Settings opens over the open file, a view keeps the open tabs in sight, an
   writeFileSync(join(dir, "a.txt"), "alpha\n");
   writeFileSync(join(dir, "b.txt"), "beta\n");
   await page.goto(daemonUrl().href);
-  const projects = page.getByTestId("project-list");
-  await projects.getByRole("textbox", { name: "Open a folder" }).fill(dir);
-  await projects.getByRole("button", { name: "Open", exact: true }).click();
+  await openByPath(page, dir);
   await page.getByRole("treeitem", { name: /a\.txt/ }).dblclick();
 
   const tabs = page.getByRole("tablist", { name: "Open files" });

@@ -56,7 +56,8 @@ test("a coordinator splits a small task between two workers whose work waits for
 
   await page.goto(env("OVRA_URL"));
   const projects = page.getByTestId("project-list");
-  await projects.getByRole("textbox", { name: "Open a folder" }).fill(dir);
+  await projects.getByRole("button", { name: "Type a path instead" }).click();
+  await projects.getByRole("textbox", { name: "Folder path" }).fill(dir);
   await projects.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Describe a task" })).toBeEnabled();

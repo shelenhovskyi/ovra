@@ -94,6 +94,14 @@ async function callCore(url: string, calls: { method: string; params: unknown }[
   }
 }
 
+/** Opens the folder `dir` from the start screen by typing its path, as a person would. */
+export async function openByPath(page: Page, dir: string): Promise<void> {
+  const start = page.getByTestId("project-list");
+  await start.getByRole("button", { name: "Type a path instead" }).click();
+  await start.getByRole("textbox", { name: "Folder path" }).fill(dir);
+  await start.getByRole("button", { name: "Open", exact: true }).click();
+}
+
 /** Adds `root` to the daemon's projects over its WebSocket; resolves with the project's id. */
 export async function addProject(url: string, root: string): Promise<string> {
   const [project] = await callCore(url, [{ method: "projects.add", params: { root } }]);

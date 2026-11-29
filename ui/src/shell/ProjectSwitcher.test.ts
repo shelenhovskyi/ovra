@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Project } from "../lib/protocol";
 import { registerPaletteCommands } from "../palette/commands";
-import { FakeCore } from "../tree/fake-core";
+import { FAKE_HOME, FakeCore } from "../tree/fake-core";
 import SwitcherHarness from "./SwitcherHarness.svelte";
 import { Workspace } from "./workspace.svelte";
 
@@ -11,6 +11,9 @@ globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
   disconnect() {}
+};
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
 };
 
 const project = (id: string, name: string): Project => ({
@@ -74,11 +77,9 @@ describe("ProjectSwitcher", () => {
     button()?.click();
     await settle();
     expect(button()?.getAttribute("aria-expanded")).toBe("true");
-    expect(items().map((item) => item.getAttribute("aria-label") ?? item.textContent?.trim())).toEqual([
-      "empty",
-      "Open a folder…",
-      "Close project",
-    ]);
+    expect(
+      items().map((item) => item.getAttribute("aria-label") ?? item.textContent?.trim().replace(/\s+/g, " ")),
+    ).toEqual(["empty", "Open a folder… Ctrl+O", "Close project"]);
     expect(target.querySelector("[role=group]")?.textContent).toContain("/work/empty");
     expect(document.activeElement).toBe(items()[0]);
   });
@@ -128,40 +129,35 @@ describe("ProjectSwitcher", () => {
     expect(document.activeElement).toBe(button());
   });
 
-  it("without a folder dialog, Open a folder… asks for a path and keeps the project until it opens", async () => {
-    const { workspace, button, items, target, key } = await mountSwitcher();
-    const field = () => target.querySelector<HTMLInputElement>("#project-menu-path");
-    const submit = async (path: string) => {
-      const input = field();
-      if (!input) throw new Error("no path field");
-      input.value = path;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.form?.requestSubmit();
-      await settle();
-    };
+  it("without a folder dialog, Open a folder… shows the folder browser and keeps the project until it opens", async () => {
+    const core = new FakeCore(new Map([["", []]]), [project("p1", "demo-app"), project("p2", "empty")]);
+    core.folders.set(FAKE_HOME, [{ name: "new", git: false }]);
+    const { workspace, button, items } = await mountSwitcher(core);
+    const browser = () => document.querySelector("[data-testid=folder-browser]");
+    const press = (text: string) =>
+      [...(browser()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === text)?.click();
     button()?.click();
     await settle();
-    expect(items()[1]?.querySelector("kbd")).toBeNull();
     items()[1]?.click();
     await settle();
+    expect(browser()).not.toBeNull();
+    expect(items()).toEqual([]);
+    // Cancel goes back to the project as it was.
+    press("Cancel");
+    await settle();
+    expect(browser()).toBeNull();
     expect(workspace.project?.id).toBe("p1");
-    expect(document.activeElement).toBe(field());
-    // Escape goes back to the project as it was.
-    key("Escape");
-    flushSync();
-    expect(field()).toBeNull();
-    expect(document.activeElement).toBe(button());
 
     button()?.click();
     await settle();
     items()[1]?.click();
     await settle();
-    await submit("relative");
-    expect(target.querySelector("form [role=alert]")?.textContent).toContain("Use the full path");
-    expect(workspace.project?.id).toBe("p1");
-    await submit("/work/new");
-    expect(workspace.project?.root).toBe("/work/new");
-    expect(field()).toBeNull();
+    browser()?.querySelector<HTMLElement>("[role=option]")?.click();
+    flushSync();
+    press("Open");
+    await settle();
+    expect(workspace.project?.root).toBe(`${FAKE_HOME}/new`);
+    expect(browser()).toBeNull();
   });
 
   it("with a folder dialog, Open a folder… shows its shortcut and opens the picked folder", async () => {

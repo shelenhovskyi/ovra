@@ -89,7 +89,7 @@ function cardInSight(): boolean {
 /** The open modal, if any: it covers the approvals. */
 function modal(): HTMLElement | null {
   void looked;
-  return document.querySelector<HTMLElement>("[role=dialog][aria-modal=true]");
+  return document.querySelector<HTMLElement>("[role=dialog][aria-modal=true], dialog[open][aria-modal=true]");
 }
 
 const covered = $derived(approvals.pending.length > 0 && modal() !== null);

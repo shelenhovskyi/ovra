@@ -80,15 +80,13 @@ const PALETTE_KEYS = [
   { keys: "Escape", title: "Close" },
 ].map((key) => ({ ...key, where: "Search or run" }));
 
-/** Focuses the first project on the start screen, or its folder field when there are none; waits a few frames for the list. */
+/** Focuses the first project on the start screen, or Choose folder when there are none; waits a few frames for the list. */
 export async function focusStartScreen(): Promise<void> {
   for (let frame = 0; frame < 30; frame++) {
     // The person opened the palette or another dialog while the list loaded: focus is theirs now.
-    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-    const screen = document.querySelector('[data-testid="project-list"]');
-    const target =
-      screen?.querySelector<HTMLElement>("ul button") ??
-      (screen?.textContent?.includes("No projects yet") ? screen.querySelector<HTMLElement>("input") : null);
+    if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open][aria-modal="true"]')) return;
+    const screen = document.querySelector('[data-testid="project-list"]:not([aria-busy="true"])');
+    const target = screen?.querySelector<HTMLElement>("ul button") ?? screen?.querySelector<HTMLElement>("[data-pick]");
     if (target) {
       target.focus();
       return;

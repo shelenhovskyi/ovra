@@ -62,7 +62,7 @@ test("a machine is added after its key is shown, and opens in a window that name
   // The start screen may move focus once its projects load, closing the palette.
   await page.waitForFunction(() => {
     const list = document.querySelector("[data-testid=project-list]");
-    return list?.querySelector("ul") || list?.textContent?.includes("No projects yet");
+    return list?.getAttribute("aria-busy") === "false";
   });
   await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.keyboard.type("Connect to remote machine");

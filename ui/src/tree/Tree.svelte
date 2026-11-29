@@ -1,6 +1,7 @@
 <script lang="ts">
 // Sidebar: the start screen until a project is open, then its file tree.
-// Mod+O (the system's folder dialog) opens a folder from both; dropping a
+// Mod+O (the system's folder dialog, else Ovra's folder browser) opens a
+// folder from both; dropping a
 // folder onto the window opens it from the start screen only, so a drop on
 // the editor or a terminal never switches the project. With a project open,
 // a drop on the file tree copies into it (FileTree).
@@ -10,6 +11,7 @@ import { leaveFocus } from "../focus/mode.svelte";
 import { registerCommand } from "../keys/commands";
 import { useOvra } from "../shell/context";
 import FileTree from "./FileTree.svelte";
+import FolderBrowser from "./FolderBrowser.svelte";
 import { FolderOpener } from "./folder-opener.svelte";
 import ProjectList from "./ProjectList.svelte";
 
@@ -20,10 +22,9 @@ const opener = new FolderOpener(transport, (project) => {
   workspace.project = project;
 });
 
-$effect(() => {
-  if (!opener.canPick) return;
-  return registerCommand({ id: "tree.open_folder", title: "Open folder…", keys: "Mod+O", run: () => opener.pick() });
-});
+$effect(() =>
+  registerCommand({ id: "tree.open_folder", title: "Open folder…", keys: "Mod+O", run: () => opener.pick() }),
+);
 
 // Back to the files from Search or Git, as Mod+Shift+F and Ctrl+Shift+G go there.
 $effect(() => {
@@ -49,7 +50,7 @@ $effect(() =>
 
 // A failed Mod+O with a project on screen shows here, in the files view.
 $effect(() => {
-  if (opener.error && workspace.project) untrack(() => (workspace.sidebar = "files"));
+  if (opener.error && workspace.project && !opener.browsing) untrack(() => (workspace.sidebar = "files"));
 });
 
 // An error about another folder does not follow onto the start screen.
@@ -59,8 +60,11 @@ $effect(() => {
 </script>
 
 <h2 class="visually-hidden">File tree</h2>
+{#if opener.browsing}
+  <FolderBrowser {transport} {opener} onclose={() => (opener.browsing = false)} />
+{/if}
 {#if workspace.project}
-  {#if opener.error}
+  {#if opener.error && !opener.browsing}
     <p class="error" role="alert">
       {opener.error}
       <button type="button" onclick={() => (opener.error = null)}>Dismiss</button>

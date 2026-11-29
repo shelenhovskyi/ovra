@@ -28,14 +28,16 @@ export function folderError(err: unknown, path?: string): string {
 export class FolderOpener {
   error = $state<string | null>(null);
   busy = $state(false);
+  /** Ovra's own folder browser is up, where there is no system dialog. */
+  browsing = $state(false);
 
   constructor(
     private readonly transport: Transport,
     private readonly onopen: (project: Project) => void,
   ) {}
 
-  /** Whether the system's folder dialog is there to pick from. */
-  get canPick(): boolean {
+  /** Whether the system's folder dialog is there to pick from; otherwise `pick` shows Ovra's folder browser. */
+  get native(): boolean {
     return this.transport.pickFolder !== undefined;
   }
 
@@ -74,9 +76,17 @@ export class FolderOpener {
     }
   }
 
-  /** Opens the folder the person picks in the system's dialog; nothing when they cancel. */
+  /**
+   * Opens the folder the person picks in the system's dialog; nothing when
+   * they cancel. Without one, shows Ovra's folder browser instead.
+   */
   async pick(): Promise<void> {
-    if (!this.transport.pickFolder || this.busy) return;
+    if (this.busy) return;
+    if (!this.transport.pickFolder) {
+      this.error = null;
+      this.browsing = true;
+      return;
+    }
     this.error = null;
     let path: string | null;
     // Busy while the dialog is up, so a drop meanwhile cannot open another folder.

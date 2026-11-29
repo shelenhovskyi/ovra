@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, expectAccessible, test } from "../test";
+import { expect, expectAccessible, openByPath, test } from "../test";
 
 function daemonUrl(): string {
   const raw = process.env.OVRA_URL;
@@ -45,13 +45,12 @@ function repo(): string {
 
 async function open(page: Page, dir: string): Promise<void> {
   await page.goto(daemonUrl());
-  const projects = page.getByTestId("project-list");
+  const choose = page.getByTestId("project-list").getByRole("button", { name: /^Choose folder…/ });
   // Without a project the git shortcut goes to where a folder is opened.
-  await expect(projects.getByRole("textbox", { name: "Open a folder" })).toBeVisible();
+  await expect(choose).toBeVisible();
   await page.keyboard.press("Alt+Shift+G");
-  await expect(projects.getByRole("textbox", { name: "Open a folder" })).toBeFocused();
-  await projects.getByRole("textbox", { name: "Open a folder" }).fill(dir);
-  await projects.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(choose).toBeFocused();
+  await openByPath(page, dir);
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 }
 

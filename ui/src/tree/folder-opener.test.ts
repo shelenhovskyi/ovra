@@ -27,8 +27,9 @@ describe("FolderOpener", () => {
   it("adds and opens the picked folder through the core", async () => {
     const core = new DialogCore("/work/app");
     const { opener, opened } = setup(core);
-    expect(opener.canPick).toBe(true);
+    expect(opener.native).toBe(true);
     await opener.pick();
+    expect(opener.browsing).toBe(false);
     expect(core.calls).toEqual([
       { method: "projects.add", params: { root: "/work/app" } },
       { method: "projects.open", params: { id: "p1" } },
@@ -52,11 +53,14 @@ describe("FolderOpener", () => {
     expect(opener.error).toBe("no display");
   });
 
-  it("cannot pick without the system dialog", async () => {
+  it("shows Ovra's folder browser without the system dialog", async () => {
     const core = new FakeCore();
     const { opener } = setup(core);
-    expect(opener.canPick).toBe(false);
+    expect(opener.native).toBe(false);
+    opener.error = "an old error";
     await opener.pick();
+    expect(opener.browsing).toBe(true);
+    expect(opener.error).toBeNull();
     expect(core.calls).toEqual([]);
   });
 

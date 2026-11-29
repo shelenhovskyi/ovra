@@ -1,5 +1,5 @@
-// Words for the start screen's recent projects: a short path and when each
-// was last opened.
+// Words and paths for the start screen: a short path and when each recent
+// project was last opened, and folder paths for choosing a folder.
 
 /** `root` with the home folder as `~`, guessed from the usual places (the UI does not know the OS). */
 export function shortPath(root: string): string {
@@ -21,4 +21,10 @@ export function openedAgo(ms: number | null, now: number): string {
   if (ago < 2 * DAY) return "Yesterday";
   if (ago < 7 * DAY) return `${Math.floor(ago / DAY)} days ago`;
   return new Date(ms).toLocaleDateString("en", { month: "short", day: "numeric" });
+}
+
+/** The folder `name` inside `dir`, with the separator `dir` uses (a Windows path has `\`). */
+export function childPath(dir: string, name: string): string {
+  const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
+  return dir.endsWith(sep) ? `${dir}${name}` : `${dir}${sep}${name}`;
 }

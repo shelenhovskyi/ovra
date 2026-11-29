@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { openedAgo, shortPath } from "./start";
+import { childPath, openedAgo, shortPath } from "./start";
 
 it("shortens the home folder to ~ and leaves other paths alone", () => {
   expect(
@@ -15,4 +15,11 @@ it("says when a project was opened in a few words", () => {
     ),
   ).toEqual(["", "Just now", "5 min ago", "2h ago", "Yesterday", "3 days ago"]);
   expect(openedAgo(Date.UTC(2026, 10, 1, 12), now)).toBe("Nov 1");
+});
+
+it("joins a folder name with the separator the path uses", () => {
+  expect(childPath("/home/ada", "app")).toBe("/home/ada/app");
+  expect(childPath("/", "srv")).toBe("/srv");
+  expect(childPath("C:\\Users\\ada", "app")).toBe("C:\\Users\\ada\\app");
+  expect(childPath("C:\\", "work")).toBe("C:\\work");
 });

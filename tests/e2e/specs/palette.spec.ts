@@ -16,7 +16,7 @@ async function ready(page: Page): Promise<void> {
   await expect(page.getByTestId("status")).toHaveText(/^Connected/);
   await page.waitForFunction(() => {
     const list = document.querySelector("[data-testid=project-list]");
-    return list?.querySelector("ul") || list?.textContent?.includes("No projects yet");
+    return list?.getAttribute("aria-busy") === "false";
   });
 }
 
@@ -108,7 +108,8 @@ test("Alt+P goes to a file; the palette switches and closes projects", async ({ 
   await page.keyboard.press("Enter");
   const projects = page.getByTestId("project-list");
   await expect(projects).toBeVisible();
-  await expect(projects.getByRole("button").first()).toBeFocused();
+  // The first recent project, so Enter opens it again.
+  await expect(projects.getByRole("list").getByRole("button").first()).toBeFocused();
 
   await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.keyboard.type("switch project");

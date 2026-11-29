@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { listCommands } from "../keys/commands";
 import type { WindowDrop } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
-import { FakeCore } from "./fake-core";
+import { FAKE_HOME, FakeCore } from "./fake-core";
 import TreeHarness from "./TreeHarness.svelte";
 
 // jsdom has no ResizeObserver, which the file tree's `bind:clientHeight` uses.
@@ -11,6 +11,9 @@ globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
   disconnect() {}
+};
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
 };
 
 /** A fake core in the desktop window: a folder dialog and dropped paths. */
@@ -65,10 +68,21 @@ describe("Tree: opening a folder", () => {
     expect(workspace.project?.root).toBe("/work/picked");
   });
 
-  it("has no Open folder command without the system dialog", async () => {
-    mountTree(new FakeCore());
+  it("without the system dialog, Mod+O shows the folder browser, which opens the chosen folder", async () => {
+    const core = new FakeCore();
+    core.folders.set(FAKE_HOME, [{ name: "app", git: true }]);
+    const { workspace } = mountTree(core);
     await settle();
-    expect(openFolder()).toBeUndefined();
+    await openFolder()?.run();
+    await settle();
+    const browser = document.querySelector("[data-testid=folder-browser]");
+    expect(browser?.querySelector("[role=option]")?.textContent).toContain("app");
+    browser?.querySelector<HTMLElement>("[role=option]")?.click();
+    flushSync();
+    [...(browser?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Open")?.click();
+    await settle();
+    expect(workspace.project?.root).toBe("/home/ada/app");
+    expect(document.querySelector("[data-testid=folder-browser]")).toBeNull();
   });
 
   it("opens a folder dropped on the start screen and ignores drops over a project", async () => {
