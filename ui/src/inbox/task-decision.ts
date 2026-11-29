@@ -13,7 +13,7 @@ import { sameRepo } from "./repos";
 import { riskReason } from "./risk";
 
 /** More files than this is a review to read in Reviews, not in the task. */
-export const MAX_FILES = 8;
+const MAX_FILES = 8;
 
 export function decidesInTask(item: ReviewItem, items: readonly ReviewItem[]): boolean {
   return (
