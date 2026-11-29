@@ -97,12 +97,13 @@ pub(crate) fn allows(
         }
         ToolKind::Execute => {
             own_copy
+                && !policy.ask_commands
                 && call.command.as_deref().is_some_and(|c| {
                     command(work_dir, c)
                         && !held(&words(c).iter().map(|w| bare(w)).collect::<Vec<_>>())
                 })
         }
-        ToolKind::Fetch => call.url.as_deref().is_some_and(fetch),
+        ToolKind::Fetch => !policy.ask_commands && call.url.as_deref().is_some_and(fetch),
         ToolKind::Think | ToolKind::Subagent => true,
         ToolKind::Other => false,
     }

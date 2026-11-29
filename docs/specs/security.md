@@ -762,6 +762,10 @@ the sandbox contains it. It is decided in `can_use_tool` only, like an
 - The git check, like every Bash rule, is advisory: a script the agent
   wrote can run git. In a worktree `.git` is read-only in the sandbox, and
   pushes need the netproxy and a key, which asks.
+- `ask_commands` narrows quiet mode (the Safety page's middle level,
+  "Ask before commands", 2026-11-29): with it, `execute` and `fetch` calls
+  ask, and only `read`, `search`, worktree `edit`, `delete` and `move`,
+  `think` and `subagent` run quietly. Without `quiet` it does nothing.
 - "Always allow" is still offered on what quiet mode asks about.
 - A quiet command reaches every host the allowlist lets through, broad
   ones included, like any command the person allowed: data can leave to

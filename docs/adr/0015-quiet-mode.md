@@ -46,3 +46,12 @@ a mistake. The owner approved a mode that stops asking about such calls
   review and Discard does not undo a command.
 - A platform sandbox joins the trusted list in its own change, after it is
   verified.
+
+## Amendment (2026-11-29): Safety levels
+
+Settings shows this switch as three levels on one Safety page (owner's
+UI/UX direction, 2026-11-29): "Ask me first" is quiet mode off, "Work on
+its own" is quiet mode on, and "Ask before commands" is quiet mode with a
+second switch, `ask_commands`, under which commands and web requests ask
+again. The levels only choose among these switches; no level allows more
+than quiet mode did.

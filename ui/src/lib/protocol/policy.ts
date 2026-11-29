@@ -29,6 +29,8 @@ export type Policy = {
   rules: PolicyRule[];
   /** Quiet mode (ADR 0015): calls no rule decides run without asking when the sandbox contains them. */
   quiet?: true;
+  /** With quiet mode: commands and web requests still ask; only reads, searches and edits in a separate copy run quietly. */
+  ask_commands?: true;
 };
 
 export type PolicyRequest =

@@ -16,7 +16,11 @@ fn linux() -> SandboxReport {
 }
 
 fn quiet(rules: Vec<PolicyRule>) -> Policy {
-    Policy { rules, quiet: true }
+    Policy {
+        rules,
+        quiet: true,
+        ask_commands: false,
+    }
 }
 
 fn allows_under(policy: &Policy, tool: &str, input: Value, mode: SessionMode) -> bool {
@@ -328,4 +332,34 @@ fn other_tools_ask_and_helpers_do_not() {
     assert!(allows("Task", json!({"prompt": "x"})));
     assert!(!allows("mcp__github__create_issue", json!({})));
     assert!(!allows("SomethingNew", json!({})));
+}
+
+#[test]
+fn asking_before_commands_keeps_reads_and_edits_quiet_and_asks_the_rest() {
+    let policy = Policy {
+        ask_commands: true,
+        ..quiet(Vec::new())
+    };
+    let under =
+        |tool: &str, input: Value| allows_under(&policy, tool, input, SessionMode::Isolated);
+    assert!(under("Read", json!({"file_path": "src/a.rs"})));
+    assert!(under("Grep", json!({"pattern": "x"})));
+    assert!(under(
+        "Edit",
+        json!({"file_path": "src/a.rs", "old_string": "a", "new_string": "b"})
+    ));
+    assert!(!under("Bash", json!({"command": "cargo test"})));
+    assert!(!under("Bash", json!({"command": "git status"})));
+    assert!(!under("WebFetch", json!({"url": "https://docs.rs/serde"})));
+    // It only narrows quiet mode: without it nothing runs quietly.
+    let off = Policy {
+        quiet: false,
+        ..policy.clone()
+    };
+    assert!(!allows_under(
+        &off,
+        "Read",
+        json!({"file_path": "src/a.rs"}),
+        SessionMode::Isolated
+    ));
 }

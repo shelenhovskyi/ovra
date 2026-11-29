@@ -49,6 +49,11 @@ pub struct Policy {
     /// asking when the sandbox contains them. Off by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
+    /// With quiet mode: commands and web requests still ask, so only reads,
+    /// searches and edits in a separate copy run without asking (the
+    /// "Ask before commands" Safety level). Narrows quiet mode only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask_commands: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

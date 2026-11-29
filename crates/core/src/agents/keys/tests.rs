@@ -111,6 +111,7 @@ impl World {
                 &Policy {
                     rules: vec![rule],
                     quiet: false,
+                    ask_commands: false,
                 },
             )
             .unwrap_or_else(|e| panic!("{e}"));

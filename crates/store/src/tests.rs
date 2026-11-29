@@ -464,6 +464,7 @@ fn a_projects_policy_is_kept_across_opens() {
     assert_eq!(store.policy(&a.id), Ok(Policy::default()));
     let policy = Policy {
         quiet: false,
+        ask_commands: false,
         rules: vec![PolicyRule {
             tool: "Bash".into(),
             pattern: Some("npm test".into()),
