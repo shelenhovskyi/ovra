@@ -4,13 +4,14 @@
 
 use std::path::Path;
 
-use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, GENERIC_ALL, GENERIC_WRITE, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
     DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, SE_FILE_OBJECT,
     SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
-    ACL, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+    ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, EqualSid, GetAce,
+    INHERIT_ONLY_ACE, PSECURITY_DESCRIPTOR, PSID, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_APPEND_DATA, FILE_DELETE_CHILD,
@@ -114,4 +115,114 @@ fn add(path: &Path, sid: &Sid, mask: u32, mode: i32) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Every right that changes an entry, its ACL or its owner, generic ones
+/// too.
+const CHANGES: u32 = DENIED | GENERIC_WRITE | GENERIC_ALL;
+/// The world's SID: a restricting SID of every session's token.
+const EVERYONE: &str = "S-1-1-0";
+const ALLOWED: u8 = 0;
+const DENIED_TYPE: u8 = 1;
+const ALLOWED_CALLBACK: u8 = 9;
+const REPARSE_POINT: u32 = 0x400;
+
+/// The first entry in `root` (itself included) that a session holding
+/// `session` among its restricting SIDs could change despite the deny
+/// [`deny`] put on `root`: one whose ACL lets Everyone change it before
+/// any deny of `session` does (an explicit ACE on a file comes before an
+/// inherited deny), or that has no ACL at all (a FAT drive). Links and
+/// junctions are checked, not followed. A walk past `limit` entries
+/// counts as found, so a session never starts unchecked.
+pub(crate) fn changeable(
+    root: &Path,
+    session: &Sid,
+    limit: usize,
+) -> std::io::Result<Option<std::path::PathBuf>> {
+    use std::os::windows::fs::MetadataExt as _;
+    let everyone = Sid::parse(EVERYONE)?;
+    // Long paths need the `\\?\` form for the ACL calls.
+    let start = if root.as_os_str().to_string_lossy().starts_with(r"\\") {
+        root.to_path_buf()
+    } else {
+        std::path::PathBuf::from(format!(r"\\?\{}", root.display()))
+    };
+    let mut stack = vec![start];
+    let mut seen = 0usize;
+    while let Some(path) = stack.pop() {
+        seen += 1;
+        if seen > limit || open_to(&path, &everyone, session)? {
+            return Ok(Some(path));
+        }
+        let meta = std::fs::symlink_metadata(&path)?;
+        if meta.is_dir() && meta.file_attributes() & REPARSE_POINT == 0 {
+            for entry in std::fs::read_dir(&path)? {
+                stack.push(entry?.path());
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Whether `path`'s ACL lets `everyone` change it before a deny of
+/// `session` takes those rights away. ACEs apply in order: the first that
+/// grants or denies a right decides it.
+fn open_to(path: &Path, everyone: &Sid, session: &Sid) -> std::io::Result<bool> {
+    let name = wide(path.as_os_str());
+    // SAFETY: the descriptor is freed with LocalFree; every ACE pointer
+    // comes from GetAce on the ACL inside it and is read within its size.
+    unsafe {
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let code = GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut dacl,
+            std::ptr::null_mut(),
+            &mut descriptor,
+        );
+        if code != ERROR_SUCCESS {
+            return Err(std::io::Error::other(format!(
+                "reading the ACL of {}: {}",
+                path.display(),
+                std::io::Error::from_raw_os_error(code as i32)
+            )));
+        }
+        let open = if dacl.is_null() {
+            true
+        } else {
+            let mut denied = 0u32;
+            let mut open = false;
+            for index in 0..u32::from((*dacl).AceCount) {
+                let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+                if GetAce(dacl, index, &mut ace) == 0 {
+                    open = true;
+                    break;
+                }
+                let header = &*ace.cast::<ACE_HEADER>();
+                if u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0 {
+                    continue;
+                }
+                let ace = &*ace.cast::<ACCESS_ALLOWED_ACE>();
+                let sid: PSID = (&raw const ace.SidStart).cast_mut().cast();
+                match header.AceType {
+                    DENIED_TYPE if EqualSid(sid, session.as_ptr()) != 0 => denied |= ace.Mask,
+                    ALLOWED | ALLOWED_CALLBACK
+                        if EqualSid(sid, everyone.as_ptr()) != 0
+                            && ace.Mask & CHANGES & !denied != 0 =>
+                    {
+                        open = true;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            open
+        };
+        LocalFree(descriptor);
+        Ok(open)
+    }
 }

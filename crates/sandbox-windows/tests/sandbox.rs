@@ -34,6 +34,16 @@ impl Drop for Root {
 }
 
 fn run(work: &Path, plan: &[&str], probes: &[(&str, PathBuf)]) -> String {
+    let out = helper(work, plan, probes);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).replace(&root_text(work), "WORK")
+}
+
+fn helper(work: &Path, plan: &[&str], probes: &[(&str, PathBuf)]) -> std::process::Output {
     let mut command = Command::new(PROBE);
     command
         .arg("--ovra-sandbox-helper")
@@ -53,13 +63,7 @@ fn run(work: &Path, plan: &[&str], probes: &[(&str, PathBuf)]) -> String {
     command
         .env("OVRA_PROBE_KEPT", "1")
         .env("OVRA_PROBE_DROPPED", "1");
-    let out = command.output().unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).replace(&root_text(work), "WORK")
+    command.output().unwrap()
 }
 
 fn root_text(work: &Path) -> String {
@@ -148,4 +152,78 @@ fn grants_never_follow_a_junction_out_of_the_project() {
     write ROOT\outside\through.txt: no
     write WORK\door\through.txt: no
     ");
+}
+
+#[test]
+#[ignore = "a real Windows token and ACEs; the Windows CI job runs it"]
+fn a_read_only_session_writes_nothing_an_earlier_session_could() {
+    let root = Root::new("read-only");
+    let work = root.0.join("work");
+    let temp = root.0.join("temp");
+    fs::create_dir_all(work.join("src")).unwrap();
+    fs::create_dir_all(&temp).unwrap();
+    fs::write(work.join("src").join("a.txt"), "kept").unwrap();
+    let (work_text, temp_text) = (work.display().to_string(), temp.display().to_string());
+    // A writing session first: its grant stays on the folder.
+    let project = "S-1-5-21-1000000041-1000000042-1000000043-1000000044";
+    let out = run(
+        &work,
+        &["--sid", project, "--m", &work_text],
+        &[("write", work.join("b.txt"))],
+    );
+    assert_eq!(out.trim(), r"write WORK\b.txt: yes");
+    let read_only = "S-1-5-21-1000000051-1000000052-1000000053-1000000054";
+    let out = run(
+        &work,
+        &["--sid", read_only, "--m", &temp_text, "--ro", &work_text],
+        &[
+            ("write", work.join("src").join("a.txt")),
+            ("write", work.join("b.txt")),
+            ("write", work.join("c.txt")),
+            ("read", work.join("src").join("a.txt")),
+            ("write", temp.join("x.txt")),
+        ],
+    );
+    let out = out.replace(&root.0.display().to_string(), "ROOT");
+    insta::assert_snapshot!(out, @r"
+    write WORK\src\a.txt: no
+    write WORK\b.txt: no
+    write WORK\c.txt: no
+    read WORK\src\a.txt: yes
+    write ROOT\temp\x.txt: yes
+    ");
+    assert_eq!(
+        fs::read_to_string(work.join("src").join("a.txt")).unwrap(),
+        "kept"
+    );
+}
+
+#[test]
+#[ignore = "a real Windows token and ACEs; the Windows CI job runs it"]
+fn a_read_only_session_is_refused_when_a_file_lets_everyone_change_it() {
+    let root = Root::new("everyone");
+    let work = root.0.join("work");
+    fs::create_dir_all(&work).unwrap();
+    let shared = work.join("shared.txt");
+    fs::write(&shared, "shared").unwrap();
+    // An explicit ACE on the file comes before the deny it inherits.
+    let system = std::env::var_os("SystemRoot").unwrap();
+    let granted = Command::new(Path::new(&system).join("System32").join("icacls.exe"))
+        .arg(&shared)
+        .args(["/grant", "*S-1-1-0:(M)"])
+        .output()
+        .unwrap();
+    assert!(granted.status.success());
+    let work_text = work.display().to_string();
+    let sid = "S-1-5-21-1000000061-1000000062-1000000063-1000000064";
+    let out = helper(
+        &work,
+        &["--sid", sid, "--ro", &work_text],
+        &[("write", shared.clone())],
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(stderr.contains("lets everyone change it"), "{stderr}");
+    assert!(out.stdout.is_empty());
+    assert_eq!(fs::read_to_string(&shared).unwrap(), "shared");
 }

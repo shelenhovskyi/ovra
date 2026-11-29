@@ -1,0 +1,90 @@
+---
+source: crates/sandbox-windows/src/plan/tests.rs
+expression: root.show(&line)
+---
+--ovra-sandbox-helper
+--sid READ-ONLY-SID
+--data ROOT/data
+--m ROOT/data/sandbox-temp/READ-ONLY
+--r ROOT/home/.claude
+--m ROOT/home/.claude/backups
+--m ROOT/home/.claude/cache
+--m ROOT/home/.claude/debug
+--m ROOT/home/.claude/file-history
+--m ROOT/home/.claude/history.jsonl
+--m ROOT/home/.claude/ide
+--m ROOT/home/.claude/logs
+--m ROOT/home/.claude/paste-cache
+--m ROOT/home/.claude/plans
+--m ROOT/home/.claude/projects/-ROOT-projects-app
+--m ROOT/home/.claude/sessions
+--m ROOT/home/.claude/statsig
+--m ROOT/home/.claude/todos
+--r ROOT/projects/app
+--deny ROOT/home/.claude/projects/-ROOT-projects-app/memory
+--ro ROOT/projects/app
+--env USERNAME
+--env LANG
+--env LANGUAGE
+--env LC_ALL
+--env LC_CTYPE
+--env TZ
+--env TERM
+--env COLORTERM
+--env NO_COLOR
+--env ANTHROPIC_API_KEY
+--env ANTHROPIC_AUTH_TOKEN
+--env ANTHROPIC_BASE_URL
+--env ANTHROPIC_MODEL
+--env ANTHROPIC_SMALL_FAST_MODEL
+--env CLAUDE_CODE_USE_BEDROCK
+--env CLAUDE_CODE_USE_VERTEX
+--env CLAUDE_CODE_USE_FOUNDRY
+--env ANTHROPIC_BEDROCK_BASE_URL
+--env ANTHROPIC_VERTEX_BASE_URL
+--env ANTHROPIC_VERTEX_PROJECT_ID
+--env ANTHROPIC_FOUNDRY_RESOURCE
+--env ANTHROPIC_FOUNDRY_BASE_URL
+--env AWS_REGION
+--env CLOUD_ML_REGION
+--env GOOGLE_CLOUD_PROJECT
+--env CLAUDE_CODE_GIT_BASH_PATH
+--env SSL_CERT_FILE
+--env NODE_EXTRA_CA_CERTS
+--env RUSTUP_HOME
+--env NVM_HOME
+--env NVM_SYMLINK
+--env GOPATH
+--env SystemRoot
+--env SystemDrive
+--env windir
+--env ComSpec
+--env PATHEXT
+--env USERPROFILE
+--env HOMEDRIVE
+--env HOMEPATH
+--env APPDATA
+--env LOCALAPPDATA
+--env ProgramData
+--env ProgramFiles
+--env ProgramFiles(x86)
+--env ProgramW6432
+--env CommonProgramFiles
+--env CommonProgramFiles(x86)
+--env NUMBER_OF_PROCESSORS
+--env PROCESSOR_ARCHITECTURE
+--env OS
+--env OVRA_FAKE_CLAUDE_FIXTURE
+--env TEMP
+--env TMP
+--env PATH
+--
+ROOT/sys/bin/claude.exe
+-p
+environment:
+  CLAUDECODE = (removed)
+  TEMP = ROOT/data/sandbox-temp/READ-ONLY
+  TMP = ROOT/data/sandbox-temp/READ-ONLY
+  PATH = ROOT/sys/bin
+  GITHUB_TOKEN = (removed)
+  CLAUDE_CODE_OAUTH_TOKEN = (removed)
