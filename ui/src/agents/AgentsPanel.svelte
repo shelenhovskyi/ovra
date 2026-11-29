@@ -84,6 +84,9 @@ import { interruptedLine } from "./stuck";
 import Transcript from "./Transcript.svelte";
 import PlanBar from "./PlanBar.svelte";
 import QueuedMessages from "./QueuedMessages.svelte";
+import SideAnswers from "./SideAnswers.svelte";
+import { asides as sideQuestions } from "./asides.svelte";
+import { asideQuestion } from "./slash";
 import WorkerSetup from "./WorkerSetup.svelte";
 import { secretLooking } from "./worktrees";
 import { REPORT_DIR, reportFile, reportOf, reportPath, taskPrompt } from "./report";
@@ -111,6 +114,7 @@ const sessions = agentSessions(transport);
 const picks = browserPicks(transport);
 const accounts = claudeAccounts(transport);
 const names = providers(transport);
+const asides = sideQuestions(transport);
 const approvals = approvalQueue(transport);
 const drafts = contextDrafts(transport);
 const browsers = sessionBrowsers(transport);
@@ -1062,6 +1066,15 @@ function send(): Promise<void> {
   const id = current?.id;
   const body = reply.trim();
   if (!id || !body) return Promise.resolve();
+  if (sideQuestion) {
+    const question = asideQuestion(body) ?? "";
+    // One at a time; @-context does not go with it.
+    if (!question || asides.answering(id)) return Promise.resolve();
+    // Answered beside the turn, which goes on; the session never sees it.
+    reply = "";
+    void asides.ask(id, question);
+    return Promise.resolve();
+  }
   if (drafts.unconfirmed(id).length > 0) {
     error = "Choose Send anyway or remove the marked item first.";
     return Promise.resolve();
@@ -1253,6 +1266,14 @@ const busyAgent = $derived(
 const canReply = $derived(current !== null && current.status.state === "idle");
 /** A turn runs, or the agent waits to start: a reply waits in its queue. */
 const canQueue = $derived(current !== null && !isEnded(current.status) && current.status.state !== "idle");
+/** `/btw` is offered: the agent works and can answer from a branch of its conversation. */
+const canAside = $derived(
+  current !== null &&
+    (current.status.state === "working" || current.status.state === "waiting_for_approval") &&
+    names.info(current.agent)?.capabilities.fork === true,
+);
+/** The reply is a side question (`/btw …`), answered without stopping the agent. */
+const sideQuestion = $derived(canAside && asideQuestion(reply) !== null);
 const queueFull = $derived((current?.queue?.length ?? 0) >= MAX_QUEUED);
 
 /**
@@ -1634,6 +1655,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           onremove={(m) => void run(() => sessions.unqueue(current.id, m.id))}
           onsendnow={() => void interrupt(current.id)}
         />
+        <SideAnswers {asides} session={current.id} onlink={(href) => openLink(current.id, href)} />
         <form
           class="compose"
           onsubmit={(event) => {
@@ -1666,6 +1688,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             bind:value={reply}
             project={current.project}
             commands={current.agent === "claude"}
+            aside={canAside}
             id="agent-reply-slash"
           />
           <ContextInput
@@ -1697,11 +1720,18 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <button
               type="submit"
               class="btn primary lg"
-              title={canQueue ? `Sends when ${names.name(current.agent)} finishes this step` : undefined}
-              disabled={busy ||
-                !(canReply || (canQueue && !queueFull)) ||
-                !reply.trim() ||
-                drafts.unconfirmed(current.id).length > 0}>{canQueue ? "Send later" : "Send"}</button
+              title={sideQuestion
+                ? `${names.name(current.agent)} answers without stopping`
+                : canQueue
+                  ? `Sends when ${names.name(current.agent)} finishes this step`
+                  : undefined}
+              disabled={sideQuestion
+                ? !asideQuestion(reply) || asides.answering(current.id)
+                : busy ||
+                  !(canReply || (canQueue && !queueFull)) ||
+                  !reply.trim() ||
+                  drafts.unconfirmed(current.id).length > 0}
+              >{sideQuestion ? "Ask now" : canQueue ? "Send later" : "Send"}</button
             >
           </div>
         </form>

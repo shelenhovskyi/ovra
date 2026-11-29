@@ -17,7 +17,24 @@ export type SlashCommand = {
 
 export type SlashRow =
   | { key: string; kind: "template"; label: string; detail: string; template: Template }
-  | { key: string; kind: "command"; label: string; detail: string; command: SlashCommand };
+  | { key: string; kind: "command"; label: string; detail: string; command: SlashCommand }
+  | { key: string; kind: "aside"; label: string; detail: string };
+
+/** Starts a side question (`docs/specs/side-questions.md`), as in Claude Code. */
+const ASIDE = "btw";
+
+const ASIDE_ROW: SlashRow = {
+  key: "aside",
+  kind: "aside",
+  label: `/${ASIDE}`,
+  detail: "Ask without stopping the agent",
+};
+
+/** The question after a leading `/btw`, possibly empty; null when the text does not start with it. */
+export function asideQuestion(text: string): string | null {
+  const found = /^\s*\/btw(?:\s+([\s\S]*))?$/.exec(text);
+  return found ? (found[1] ?? "").trim() : null;
+}
 
 const MAX_ROWS = 8;
 
@@ -51,11 +68,15 @@ function firstLine(text: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
-/** The menu's rows for `query`: templates first, then commands, best matches first in each. */
+/**
+ * The menu's rows for `query`: templates first, then commands, best matches first in each;
+ * with `aside`, `/btw` first when it matches.
+ */
 export function slashRows(
   query: string,
   templates: readonly Template[],
   commands: readonly SlashCommand[],
+  aside = false,
 ): SlashRow[] {
   const ownRows: SlashRow[] = rank(templates, (t) => t.name, query, MAX_ROWS).map(({ item }) => ({
     key: `template ${item.id}`,
@@ -76,7 +97,8 @@ export function slashRows(
       .join(" · "),
     command: item,
   }));
-  return [...ownRows, ...commandRows].slice(0, MAX_ROWS);
+  const asideRows = aside && rank([ASIDE], (name) => name, query, 1).length > 0 ? [ASIDE_ROW] : [];
+  return [...asideRows, ...ownRows, ...commandRows].slice(0, MAX_ROWS);
 }
 
 /**
@@ -85,6 +107,11 @@ export function slashRows(
  */
 export function applyRow(row: SlashRow, value: string, query: string): { value: string; caret: number } {
   const rest = value.slice(1 + query.length).replace(/^[^\S\n]+/, "");
-  const head = row.kind === "template" ? (rest ? `${row.template.text} ` : row.template.text) : `/${row.command.name} `;
+  const head =
+    row.kind === "template"
+      ? rest
+        ? `${row.template.text} `
+        : row.template.text
+      : `/${row.kind === "aside" ? ASIDE : row.command.name} `;
   return { value: head + rest, caret: head.length };
 }

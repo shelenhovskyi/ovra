@@ -16,6 +16,7 @@ let {
   value = $bindable(),
   project,
   commands: withCommands,
+  aside = false,
   id,
 }: {
   field: HTMLTextAreaElement | undefined;
@@ -23,6 +24,8 @@ let {
   project: ProjectId;
   /** Whether the project's commands and skills are offered: the box's agent is Claude. */
   commands: boolean;
+  /** Whether `/btw` is offered: the agent works and can answer a side question. */
+  aside?: boolean;
   /** Prefix of the menu's element ids. */
   id: string;
 } = $props();
@@ -50,7 +53,7 @@ const SETTINGS_ROW: Row = {
 
 const rows = $derived.by((): Row[] => {
   if (query === null) return [];
-  const listed: Row[] = slashRows(query, agentPrefs.templates, withCommands ? (found ?? []) : []);
+  const listed: Row[] = slashRows(query, agentPrefs.templates, withCommands ? (found ?? []) : [], aside);
   // With no templates yet, the menu says where they come from.
   return agentPrefs.templates.length === 0 && query === "" ? [...listed, SETTINGS_ROW] : listed;
 });
@@ -205,7 +208,16 @@ function choose(row: Row): void {
         }}
         onpointermove={() => (active = i)}
       >
-        <Icon name={row.kind === "template" ? "file" : row.kind === "settings" ? "settings" : "terminal"} small />
+        <Icon
+          name={row.kind === "template"
+            ? "file"
+            : row.kind === "settings"
+              ? "settings"
+              : row.kind === "aside"
+                ? "text"
+                : "terminal"}
+          small
+        />
         <span class="name">{row.label}</span>
         <span class="detail">{row.detail}</span>
       </li>

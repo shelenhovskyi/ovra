@@ -82,6 +82,11 @@ test("plan first holds the agent's changes, and a reply queued meanwhile goes wh
   await session.getByRole("textbox", { name: "Reply" }).fill("Also look at the docs");
   await session.getByRole("button", { name: "Send later" }).click();
   await expect(session.getByTestId("queued-message")).toHaveText(/Also look at the docs/);
+  // A side question is answered beside the turn, which still waits on its request.
+  await session.getByRole("textbox", { name: "Reply" }).fill("/btw what comes next?");
+  await session.getByRole("button", { name: "Ask now" }).click();
+  await expect(session.getByTestId("side-answer")).toContainText("Aside: what comes next?");
+  await expect(run).toBeVisible();
 
   await arm(page);
   await run.getByRole("button", { name: "Allow" }).click();

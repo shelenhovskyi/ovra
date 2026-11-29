@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "../lib/protocol";
-import { applyRow, slashCommands, slashQuery, slashRows } from "./slash";
+import { applyRow, asideQuestion, slashCommands, slashQuery, slashRows } from "./slash";
 
 const item = (over: Partial<CatalogItem>): CatalogItem => ({
   kind: "command",
@@ -52,5 +52,18 @@ describe("slash menu", () => {
     expect(applyRow(template, "/rev", "rev")).toEqual({ value: "Review the diff for bugs.\nBe brief.", caret: 35 });
     expect(applyRow(command, "/rev  the login", "rev")).toEqual({ value: "/review the login", caret: 8 });
     expect(slashRows("zzz", templates, commands)).toEqual([]);
+  });
+
+  it("offers /btw first while the agent works, and reads the question after it", () => {
+    expect(slashRows("", [], [], true)[0]?.kind).toBe("aside");
+    expect(slashRows("bt", [], [], true).map((r) => r.label)).toEqual(["/btw"]);
+    expect(slashRows("ship", [], [], true)).toEqual([]);
+    expect(slashRows("", [], [])).toEqual([]);
+    const [row] = slashRows("b", [], [], true);
+    expect(row && applyRow(row, "/b why?", "b")).toEqual({ value: "/btw why?", caret: 5 });
+    expect(asideQuestion("/btw  what now?\nand?")).toBe("what now?\nand?");
+    expect(asideQuestion("/btw")).toBe("");
+    expect(asideQuestion("/btwx")).toBeNull();
+    expect(asideQuestion("ask /btw")).toBeNull();
   });
 });

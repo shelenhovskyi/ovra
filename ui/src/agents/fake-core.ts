@@ -69,6 +69,8 @@ export class FakeAgentCore implements Transport {
   setups: Partial<Record<AgentKind, AgentSetup>> = {};
   /** The last id `agents.queue` gave. */
   private queued = 0;
+  /** How `agents.aside` answers a side question. */
+  asideAnswer: (question: string) => Promise<string> = async (question) => `Aside: ${question}`;
   /** What `agents.providers` answers. */
   providers: ProviderInfo[] = [
     {
@@ -289,6 +291,8 @@ export class FakeAgentCore implements Transport {
         this.emit({ type: "agents.queue", data: { session: info.id, queue: [...info.queue] } });
         return { type: "ok" };
       }
+      case "agents.aside":
+        return this.asideAnswer(request.params.question).then((answer) => ({ type: "agents.aside", data: { answer } }));
       case "agents.approve_plan": {
         const info = this.sessions.find((s) => s.id === request.params.session);
         if (!info?.planning) throw new CoreError({ code: "conflict", message: "not planning" });
