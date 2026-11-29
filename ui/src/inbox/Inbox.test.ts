@@ -575,6 +575,9 @@ describe("Inbox", () => {
     await open();
     button(/^Keep changes$/)?.click();
     await settle();
+    // The title says Kept already; New task is the task's own.
+    expect($("[data-testid=after-keep-said]")?.textContent).toBe("The changes are in your folder.");
+    expect($("[data-testid=after-keep-new]")).toBeNull();
     $<HTMLButtonElement>("[data-testid=inbox-write-tests]")?.click();
     await settle();
     const [start] = core.sent("agents.start");

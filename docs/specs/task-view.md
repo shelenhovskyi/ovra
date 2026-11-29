@@ -29,10 +29,17 @@ the task, where its work is, not in separate panels.
   Checked / Left summary and the decision sit together at the top of the
   task, above the conversation, which stays in sight below it. The bar is
   Keep changes, Discard… (asks once, starting on Cancel) and Ask for
-  changes, plus "In Reviews" for commits, pull requests and a closer look
+  changes; "Open in Reviews", for commits, pull requests and a closer look,
+  is a quiet button on the line that says what changed
   (`ui/src/inbox/TaskDecision.svelte`). Keep waits until each file's diff
   has been opened, read from the version Keep lands (the item's
   fingerprint), as in Reviews.
+- **What next?** After Keep, the task says "Kept. The changes are in your
+  folder." with Undo keep beside it while the keep can still be taken back,
+  then one row: What next? New task, Write tests, Open pull request… (a
+  worker's kept changes) (`ui/src/inbox/AfterKeep.svelte`; Reviews shows the
+  same on a kept item, without "Kept." and New task). It stays until the
+  task works again or the keep is undone.
 - **Plain reviews only.** The task decides a review only when nothing in it
   needs Reviews' extra checks (`ui/src/inbox/task-decision.ts`): no protected
   files, no git hook or config changes, no files changed outside the agent

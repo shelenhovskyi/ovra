@@ -49,6 +49,8 @@ import { approvalPlace, ROOMY_PX } from "../approvals/place.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { decidesInTask } from "../inbox/task-decision";
 import TryIt from "../browser/TryIt.svelte";
+import AfterKeep from "../inbox/AfterKeep.svelte";
+import PrDialog from "../inbox/PrDialog.svelte";
 import TaskDecision from "../inbox/TaskDecision.svelte";
 import Icon from "../shell/Icon.svelte";
 import { menuTarget } from "../shell/menu";
@@ -582,6 +584,19 @@ const waitingHere = $derived.by(() => {
   return items.length === 1 ? (items[0] ?? null) : null;
 });
 const decision = $derived(waitingHere && decidesInTask(waitingHere, inbox.items) ? waitingHere : null);
+/**
+ * The open task's one review once it was kept and nothing of the task waits
+ * or works: the task says "Kept." and offers what comes next (AfterKeep).
+ */
+const kept = $derived.by(() => {
+  if (!current || decision || isBusy(current.status) || current.mode === "research") return null;
+  const own = new Set([current.id, ...sessions.workers(current.id)]);
+  const items = inbox.items.filter((i) => own.has(i.session));
+  const [only] = items;
+  return items.length === 1 && only?.state === "approved" && !only.can_undo_take ? only : null;
+});
+/** The kept review whose "Open pull request…" dialog is open. */
+let keptPr = $state<string | null>(null);
 /**
  * The open task's files, for Tasks' Changes column (docs/specs/tasks-window.md):
  * those waiting in Reviews for it or its workers, else what it changed here.
@@ -1424,7 +1439,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if error}
           <p class="error" role="alert">{error}</p>
         {/if}
-        {#if outcome || decision}
+        {#if outcome || decision || kept}
           <!-- The task's result and the decision on it, in one place (docs/specs/task-view.md). -->
           <section class="card outcome" aria-labelledby="agent-summary-heading">
             <h4 id="agent-summary-heading" class:visually-hidden={!outcome}>Summary</h4>
@@ -1438,10 +1453,23 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               {#key decision.id}
                 <TaskDecision {inbox} item={decision} onreviews={() => current && reviewOf(current.id)} />
               {/key}
+            {:else if kept}
+              {@const item = kept}
+              <AfterKeep
+                {inbox}
+                {item}
+                task={current.title || sessions.name(current.id)}
+                onundo={() => void inbox.undoKeep(item.id)}
+                onpr={() => (keptPr = item.id)}
+                onnew={() => void newTask()}
+              />
+              {#if keptPr === item.id}
+                <PrDialog {inbox} {item} onclose={() => (keptPr = null)} />
+              {/if}
             {/if}
           </section>
         {/if}
-        {#if decision}
+        {#if decision || kept}
           <!-- Decided above. -->
         {:else if changed.length > 0}
           <!-- One agent here changes the folder itself: what it changed, each

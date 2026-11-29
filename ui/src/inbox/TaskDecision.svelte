@@ -1,7 +1,7 @@
 <script lang="ts">
 // The one decision bar inside a task (docs/specs/task-view.md): what changed,
 // each file's diff one press away, and Keep changes, Discard… and Ask for
-// changes. Only for plain reviews (task-decision.ts); the others say
+// changes; Open in Reviews sits on the line that says what changed. Only for plain reviews (task-decision.ts); the others say
 // "Review" and open Reviews. As there, nothing is kept unseen: Keep waits
 // until each file's diff has been on screen, read from the same version of
 // the files that Keep would land (the item's fingerprint).
@@ -146,7 +146,12 @@ async function send(): Promise<void> {
       <button type="button" class="btn primary sm" onclick={onreviews}>Review</button>
     </div>
   {:else}
-  <p class="what">{changeLine(item)}</p>
+  <p class="what">
+    {changeLine(item)}
+    <button type="button" class="btn quiet sm" title="Commit, pull request and more" onclick={onreviews}
+      >Open in Reviews</button
+    >
+  </p>
   <ul class="files">
     {#each item.files as file (file.path)}
       {@const d = diffs[file.path]}
@@ -242,9 +247,6 @@ async function send(): Promise<void> {
         }}>Discard…</button
       >
       <button type="button" class="btn sm" onclick={() => void ask()}>Ask for changes</button>
-      <button type="button" class="btn quiet sm more" title="Commit, pull request and more" onclick={onreviews}
-        >In Reviews</button
-      >
     </div>
   {/if}
   {/if}
@@ -258,6 +260,10 @@ async function send(): Promise<void> {
     gap: 8px;
   }
   .what {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     margin: 0;
     color: var(--text-2);
     font-size: var(--fs-ui);
@@ -321,9 +327,6 @@ async function send(): Promise<void> {
   .ask .buttons {
     justify-content: flex-end;
     margin-top: 6px;
-  }
-  .more {
-    margin-left: auto;
   }
   .ask {
     display: flex;

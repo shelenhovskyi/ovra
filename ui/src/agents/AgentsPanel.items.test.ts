@@ -84,7 +84,7 @@ describe("AgentsPanel numbered answer to tasks", () => {
     await open(core);
     pick(1);
     expect(button()?.disabled).toBe(true);
-    expect(line()).toBe("Needs git: each item works on its own copy of the project.");
+    expect(line()).toBe("Needs git: each item works on a separate copy of the project.");
     core.status("s1", { state: "working" });
     await settle();
     expect(card()).toBeNull();

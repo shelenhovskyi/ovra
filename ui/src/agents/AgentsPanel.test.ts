@@ -148,6 +148,42 @@ describe("AgentsPanel", () => {
     expect(asked).toEqual([{ project: "p1", work_dir: "s1" }]);
   });
 
+  it("says what happened after Keep in the task and offers what comes next", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "idle" });
+    core.reviews = [
+      { ...review("s1", [file("README.md", "agent")]), mode: "isolated", state: "approved", can_undo_keep: true },
+    ];
+    await setup(core);
+    await reviewInbox(core).show("p1");
+    selectRow("Fix the typo");
+    await settle();
+    const nextRow = () => target.querySelector("[data-testid=after-keep]");
+    expect(target.querySelector("[data-testid=task-decision]")).toBeNull();
+    expect(target.querySelector("[data-testid=after-keep-said]")?.textContent).toBe(
+      "Kept. The changes are in your folder.",
+    );
+    expect([...(nextRow()?.querySelectorAll("button") ?? [])].map((b) => b.textContent?.trim())).toEqual([
+      "Undo keep",
+      "New task",
+      "Write tests",
+    ]);
+    button("Undo keep")?.click();
+    await settle();
+    expect(core.sent("review.undo_keep").map((c) => c.params)).toEqual([{ id: "rs1" }]);
+    // Working again: what comes next waits for the agent.
+    core.status("s1", { state: "working" });
+    await settle();
+    expect(nextRow()).toBeNull();
+    core.status("s1", { state: "idle" });
+    await settle();
+    // New task leaves the task for an empty task box.
+    button("New task")?.click();
+    await settle();
+    expect(target.querySelector("[data-testid=transcript]")).toBeNull();
+    expect(target.querySelector<HTMLTextAreaElement>("#agent-prompt")?.value).toBe("");
+  });
+
   it("gives the open task a place for its approval cards, and takes it back on the list", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });

@@ -146,7 +146,7 @@ describe("TaskDecision", () => {
       id: "r1",
       text: "Use the other name",
     });
-    buttonNamed("In Reviews")?.click();
+    buttonNamed("Open in Reviews")?.click();
     expect(opened).toEqual(["reviews"]);
   });
 });

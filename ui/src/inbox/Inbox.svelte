@@ -982,13 +982,15 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
               {/if}
 
               {#if (item.state === "approved" || item.state === "partly_approved") && !item.can_undo_take}
-                <AfterKeep
-                  {inbox}
-                  {item}
-                  task={taskOf(item, sessions.name(item.session)) ?? sessions.name(item.session)}
-                  onundo={() => void undoKeep(item)}
-                  onpr={() => (prFor = item.id)}
-                />
+                <div class="after-keep">
+                  <AfterKeep
+                    {inbox}
+                    {item}
+                    task={taskOf(item, sessions.name(item.session)) ?? sessions.name(item.session)}
+                    onundo={() => void undoKeep(item)}
+                    onpr={() => (prFor = item.id)}
+                  />
+                </div>
                 {#if prFor === item.id}
                   <PrDialog {inbox} {item} onclose={(said) => void closePr(said)} />
                 {/if}
@@ -1518,6 +1520,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .item-head,
   .actions,
+  .after-keep,
   .comment {
     padding: 12px 16px 0;
   }

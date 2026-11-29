@@ -1,8 +1,9 @@
 <script lang="ts">
-// What comes after Keep, on a kept item: take the keep back in one press
-// while that is still possible, open a pull request of a worker's kept
-// changes, and an agent that writes tests for what was kept. Each is a
-// person's press; nothing here starts on its own.
+// What comes after Keep, on a kept item: one line that says where the
+// changes are, with Undo keep while the keep can still be taken back, then
+// one "What next?" row with the follow-ups (a new task, an agent that writes
+// tests for what was kept, a pull request of a worker's kept changes). Each
+// is a person's press; nothing here starts on its own.
 
 import { reveal } from "../agents/reveal.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -19,7 +20,16 @@ let {
   task,
   onundo,
   onpr,
-}: { inbox: ReviewInbox; item: ReviewItem; task: string; onundo: () => void; onpr: () => void } = $props();
+  onnew,
+}: {
+  inbox: ReviewInbox;
+  item: ReviewItem;
+  task: string;
+  onundo: () => void;
+  onpr: () => void;
+  /** Inside a task: the "Kept." line and New task, which opens an empty task box. */
+  onnew?: () => void;
+} = $props();
 
 const { transport } = useOvra();
 const sessions = agentSessions(transport);
@@ -50,20 +60,36 @@ async function writeTests(): Promise<void> {
 }
 </script>
 
-<div class="actions" role="group" aria-label="After the keep">
-  {#if item.can_undo_keep}
-    <p class="hint">{undoHint}</p>
-  {/if}
-  <div class="buttons">
+<div class="after" role="group" aria-label="After the keep" data-testid="after-keep">
+  <div class="row">
+    <!-- Reviews says "Kept" beside the title already. -->
+    <p data-testid="after-keep-said">{onnew ? "Kept. " : ""}The changes are in your folder.</p>
     {#if item.can_undo_keep}
       <button
-        class="btn sm"
+        class="btn quiet sm"
         type="button"
         data-testid="inbox-undo-keep"
+        title={undoHint}
         aria-disabled={busy}
         onclick={() => {
           if (!busy) onundo();
         }}>Undo keep</button
+      >
+    {/if}
+  </div>
+  <div class="row">
+    <span class="next">What next?</span>
+    {#if onnew}
+      <button type="button" class="btn sm" data-testid="after-keep-new" onclick={onnew}>New task</button>
+    {/if}
+    {#if files.length > 0}
+      <button
+        type="button"
+        class="btn quiet sm"
+        data-testid="inbox-write-tests"
+        title="Starts an agent in the project that writes and runs tests for the kept files."
+        aria-disabled={starting}
+        onclick={() => void writeTests()}>Write tests</button
       >
     {/if}
     {#if canOpenKeptPr(item)}
@@ -78,41 +104,31 @@ async function writeTests(): Promise<void> {
         }}>Open pull request…</button
       >
     {/if}
-    {#if files.length > 0}
-      <button
-        type="button"
-        class="btn quiet sm"
-        data-testid="inbox-write-tests"
-        title="Starts an agent in the project that writes and runs tests for the kept files."
-        aria-disabled={starting}
-        onclick={() => void writeTests()}>Write tests</button
-      >
-    {/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 
 <style>
-  .actions {
+  .after {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 20px 0;
   }
   p {
     margin: 0;
-  }
-  .hint {
-    color: var(--text-2);
     font-size: var(--fs-ui);
   }
   .error {
     color: var(--danger);
-    font-size: var(--fs-ui);
   }
-  .buttons {
+  .row {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
+  }
+  .next {
+    color: var(--text-2);
+    font-size: var(--fs-ui);
   }
 </style>
