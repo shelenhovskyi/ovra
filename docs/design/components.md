@@ -84,7 +84,7 @@ link is only for leaving Ovra (a web page, a file in another app).
   icon-only button a circle of that height.
 - Disabled is the same flat `--s2` grey with `--text-3` for every style, never
   a faded primary, so it cannot read as the next step.
-- A key cap in a button (`Allow Y`) is `--t-caption` at 70 %.
+- A key cap in a button (`Allow Y`) is `--t-caption` in `--text-2` (the label's colour on a primary).
 
 ## Status
 

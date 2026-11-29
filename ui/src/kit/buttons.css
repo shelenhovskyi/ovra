@@ -102,11 +102,15 @@
 :is(.btn, #kit).icon.lg {
   width: var(--ctl-lg);
 }
-/* A key cap inside a button (Allow Y) is quieter than its label. */
+/* A key cap inside a button (Allow Y) is quieter than its label, in a colour
+   that keeps 4.5:1 (no opacity). */
 :is(.btn, #kit) kbd {
   font: var(--t-caption);
   font-family: inherit;
-  opacity: 0.7;
+  color: var(--text-2);
+}
+:is(.btn, #kit).primary kbd {
+  color: inherit;
 }
 @media (forced-colors: active) {
   :is(.btn, #kit) {
