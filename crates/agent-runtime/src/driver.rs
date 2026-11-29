@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ovra_core::protocol::agents::{AgentMessage, AgentStatus, Billing};
+use ovra_core::protocol::agents::{AgentMessage, AgentStatus, Billing, SessionPassport};
 use ovra_core::protocol::permissions::{Decision, PermissionReason};
 use ovra_core::services::{AgentHost, AgentImage, BeforeTool, ToolRole};
 use serde_json::Value;
@@ -70,6 +70,21 @@ struct Driver {
     /// The session's cost so far: `result.total_cost_usd` counts the whole
     /// session, `TurnEnd` one turn.
     cost_micro_usd: u64,
+    /// The rule files found when the process started, for the passport.
+    rules: Vec<String>,
+    /// The passport last recorded: `init` comes with every turn, the
+    /// transcript gets it only when it changes.
+    passport: Option<SessionPassport>,
+}
+
+/// Who the conversation is for: the session's folder, its host, its IDE
+/// tools role (`None` passes no `ovra` MCP server) and the rule files found
+/// at its start.
+pub(crate) struct Session {
+    pub(crate) cwd: PathBuf,
+    pub(crate) host: AgentHost,
+    pub(crate) ide: Option<ToolRole>,
+    pub(crate) rules: Vec<String>,
 }
 
 impl Driver {
@@ -113,12 +128,21 @@ impl Driver {
     /// Handles one stdout line; `Err` ends the session.
     async fn line(&mut self, line: &str) -> Result<(), String> {
         match wire::parse(line) {
-            Incoming::Started { billing, tools } => {
+            Incoming::Started {
+                billing,
+                tools,
+                mut passport,
+            } => {
                 if let Some(billing) = billing {
                     self.host.billing(with_provider(billing));
                 }
                 if !tools.is_empty() {
                     self.host.server_tools(&tools);
+                }
+                passport.rules.clone_from(&self.rules);
+                if self.passport.as_ref() != Some(&passport) {
+                    self.passport = Some(passport.clone());
+                    self.host.message(AgentMessage::Started { passport });
                 }
                 self.host.status(AgentStatus::Working);
             }
@@ -133,6 +157,13 @@ impl Driver {
                 }
             }
             Incoming::TextDelta(text) => self.host.text_delta(text),
+            Incoming::Compacted {
+                trigger,
+                tokens_before,
+            } => self.host.message(AgentMessage::Compacted {
+                trigger,
+                tokens_before,
+            }),
             Incoming::TurnEnd {
                 mut usage,
                 interrupted,
@@ -283,14 +314,18 @@ impl Driver {
 pub(crate) async fn run(
     stdout: impl AsyncBufRead + Unpin,
     stdin: impl AsyncWrite + Unpin + Send + 'static,
-    cwd: PathBuf,
-    host: AgentHost,
-    ide: Option<ToolRole>,
+    session: Session,
     prompt: (String, Vec<AgentImage>),
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) -> Ended {
     let (out, lines) = mpsc::unbounded_channel();
     tokio::spawn(write_lines(stdin, lines));
+    let Session {
+        cwd,
+        host,
+        ide,
+        rules,
+    } = session;
     let mut driver = Driver {
         cwd,
         host,
@@ -301,6 +336,8 @@ pub(crate) async fn run(
         interrupts: 0,
         stopping: false,
         cost_micro_usd: 0,
+        rules,
+        passport: None,
     };
     driver.write(wire::initialize());
     let mut stdout = stdout.lines();

@@ -11,6 +11,7 @@ mod env;
 mod launch;
 mod policy;
 mod project;
+mod rules;
 mod tools;
 mod wire;
 
@@ -248,12 +249,32 @@ async fn session(
         let _ = stderr.read_to_string(&mut text).await;
         tail(&text)
     });
+    let rules = {
+        let (cwd, config_dir) = (spec.cwd.clone(), spec.config_dir.clone());
+        let project_settings =
+            spec.trusted && spec.mode != ovra_core::protocol::agents::SessionMode::Research;
+        let home =
+            std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        tokio::task::spawn_blocking(move || {
+            rules::files(
+                &cwd,
+                config_dir.as_deref(),
+                home.as_deref(),
+                project_settings,
+            )
+        })
+        .await
+        .unwrap_or_default()
+    };
     let ended = driver::run(
         BufReader::new(stdout),
         stdin,
-        spec.cwd,
-        host,
-        spec.tools,
+        driver::Session {
+            cwd: spec.cwd,
+            host,
+            ide: spec.tools,
+            rules,
+        },
         (spec.prompt, spec.images),
         commands,
     )

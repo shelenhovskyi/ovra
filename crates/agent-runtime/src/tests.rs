@@ -129,9 +129,12 @@ impl AgentRuntime for Replay {
             let end = driver::run(
                 BufReader::new(ovra_stdout),
                 ovra_stdin,
-                spec.cwd,
-                host.clone(),
-                ide,
+                driver::Session {
+                    cwd: spec.cwd,
+                    host: host.clone(),
+                    ide,
+                    rules: vec!["CLAUDE.md".to_owned()],
+                },
                 (spec.prompt, spec.images),
                 rx,
             )

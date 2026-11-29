@@ -9,6 +9,16 @@ expression: transcript
     "from": "person"
   },
   {
+    "kind": "started",
+    "passport": {
+      "version": "2.1.331",
+      "model": "claude-haiku-5-5",
+      "rules": [
+        "CLAUDE.md"
+      ]
+    }
+  },
+  {
     "kind": "tool_use",
     "id": "toolu_01",
     "name": "Write",

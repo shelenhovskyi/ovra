@@ -2,7 +2,9 @@
 //! (`docs/specs/claude-cli-protocol.md`). Parsing is lenient: unknown types
 //! and fields are ignored, so newer CLI versions can add to the protocol.
 
-use ovra_core::protocol::agents::{AgentMessage, Billing, TurnUsage};
+use ovra_core::protocol::agents::{
+    AgentMessage, Billing, CompactTrigger, PassportServer, SessionPassport, TurnUsage,
+};
 use ovra_core::protocol::permissions::PermissionReason;
 use ovra_core::services::AgentImage;
 use serde_json::{Value, json};
@@ -24,6 +26,14 @@ pub(crate) enum Incoming {
     Started {
         billing: Option<Billing>,
         tools: Vec<String>,
+        /// The version, model and MCP servers it reported; the runtime adds
+        /// the rule files.
+        passport: SessionPassport,
+    },
+    /// `system/compact_boundary`: the CLI summarized the conversation.
+    Compacted {
+        trigger: CompactTrigger,
+        tokens_before: Option<u64>,
     },
     /// Transcript entries from an `assistant` or `user` message.
     Messages(Vec<AgentMessage>),
@@ -104,15 +114,57 @@ fn server_tools(init: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The most MCP servers a passport lists: the rest are not worth a line each.
+const MAX_PASSPORT_SERVERS: usize = 50;
+
+/// What `system/init` says the process runs with. The project's own MCP
+/// servers only: Ovra's are its own business.
+fn passport(init: &Value) -> SessionPassport {
+    let servers = init
+        .get("mcp_servers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|server| {
+            Some(PassportServer {
+                name: str_field(server, "name")?,
+                status: str_field(server, "status").unwrap_or_default(),
+            })
+        })
+        .filter(|server| server.name != IDE_SERVER)
+        .take(MAX_PASSPORT_SERVERS)
+        .collect();
+    SessionPassport {
+        version: str_field(init, "claude_code_version").filter(|v| !v.is_empty()),
+        model: str_field(init, "model").filter(|m| !m.is_empty()),
+        rules: Vec::new(),
+        servers,
+    }
+}
+
 pub(crate) fn parse(line: &str) -> Incoming {
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         return Incoming::Ignored;
     };
     let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
     match kind {
-        "system" if v.get("subtype").and_then(Value::as_str) == Some("init") => Incoming::Started {
-            billing: billing(&v),
-            tools: server_tools(&v),
+        "system" => match v.get("subtype").and_then(Value::as_str) {
+            Some("init") => Incoming::Started {
+                billing: billing(&v),
+                tools: server_tools(&v),
+                passport: passport(&v),
+            },
+            Some("compact_boundary") => {
+                let meta = v.get("compact_metadata").unwrap_or(&Value::Null);
+                Incoming::Compacted {
+                    trigger: match meta.get("trigger").and_then(Value::as_str) {
+                        Some("manual") => CompactTrigger::Manual,
+                        _ => CompactTrigger::Auto,
+                    },
+                    tokens_before: meta.get("pre_tokens").and_then(Value::as_u64),
+                }
+            }
+            _ => Incoming::Ignored,
         },
         "assistant" | "user" => Incoming::Messages(messages(&v)),
         "stream_event" => text_delta(&v),
@@ -366,6 +418,52 @@ mod tests {
         assert_eq!(
             user("go", &[]),
             json!({"type": "user", "message": {"role": "user", "content": "go"}})
+        );
+    }
+
+    #[test]
+    fn init_gives_the_passport_and_compact_boundary_its_trigger() {
+        let init = r#"{"type":"system","subtype":"init","model":"claude-opus-5-5",
+            "claude_code_version":"2.1.331","apiKeySource":"none","mcp_servers":[
+            {"name":"ovra","status":"connected"},{"name":"db","status":"failed"},{"status":"x"}]}"#;
+        let Incoming::Started { passport, .. } = parse(init) else {
+            panic!("not started");
+        };
+        insta::assert_debug_snapshot!(passport, @r#"
+        SessionPassport {
+            version: Some(
+                "2.1.331",
+            ),
+            model: Some(
+                "claude-opus-5-5",
+            ),
+            rules: [],
+            servers: [
+                PassportServer {
+                    name: "db",
+                    status: "failed",
+                },
+            ],
+        }
+        "#);
+        let boundary = |meta: &str| {
+            parse(&format!(
+                r#"{{"type":"system","subtype":"compact_boundary","compact_metadata":{meta}}}"#
+            ))
+        };
+        assert_eq!(
+            boundary(r#"{"trigger":"manual","pre_tokens":151000}"#),
+            Incoming::Compacted {
+                trigger: CompactTrigger::Manual,
+                tokens_before: Some(151_000)
+            }
+        );
+        assert_eq!(
+            boundary("null"),
+            Incoming::Compacted {
+                trigger: CompactTrigger::Auto,
+                tokens_before: None
+            }
         );
     }
 
