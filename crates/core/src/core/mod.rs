@@ -810,6 +810,20 @@ impl Core {
                     .await
                     .map(ProjectsResponse::Folders)
             }
+            ProjectsRequest::Create { parent, name } => {
+                let parent = PathBuf::from(parent);
+                if !parent.is_absolute() {
+                    return Err(ProtocolError::new(
+                        ErrorCode::BadRequest,
+                        "the folder for a new project must be an absolute path",
+                    ));
+                }
+                let name = new_folder_name(&name)?;
+                let root = self.inner.fs.create_folder(parent, name).await?;
+                let project = store.add(&root)?;
+                self.emit_projects_changed();
+                Ok(ProjectsResponse::Project(project))
+            }
         };
         response.map(Response::Projects)
     }
@@ -1028,3 +1042,39 @@ fn checked_patch(patch: ProjectStatePatch) -> Result<ProjectStatePatch, Protocol
 
 #[cfg(test)]
 mod tests;
+
+/// A new project's folder name, as typed: one plain name that means the same
+/// on every system. No separators, no hidden or reserved names, nothing a
+/// shell or Windows reads specially. Spaces around it are dropped.
+fn new_folder_name(name: &str) -> Result<String, ProtocolError> {
+    let name = name.trim();
+    let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why.to_owned()));
+    if name.is_empty() {
+        return bad("Give the project a name.");
+    }
+    if name.chars().count() > 100 {
+        return bad("Use a name of at most 100 characters.");
+    }
+    if name.starts_with('.') || name.ends_with('.') {
+        return bad("A name cannot start or end with a dot.");
+    }
+    if name.chars().any(|c| {
+        c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+    }) {
+        return bad("A name cannot hold / \\ : * ? \" < > | or control characters.");
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or(name)
+        .trim_end()
+        .to_ascii_uppercase();
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
+        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    if reserved {
+        return bad("Windows keeps that name for itself; choose another.");
+    }
+    Ok(name.to_owned())
+}

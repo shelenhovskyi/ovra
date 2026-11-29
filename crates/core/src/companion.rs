@@ -20,6 +20,7 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Projects(r) => match r {
             ProjectsRequest::List => true,
             ProjectsRequest::Add { .. }
+            | ProjectsRequest::Create { .. }
             | ProjectsRequest::Remove { .. }
             | ProjectsRequest::Open { .. }
             | ProjectsRequest::Trust { .. }

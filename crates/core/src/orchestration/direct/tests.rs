@@ -1098,6 +1098,13 @@ mod through_the_core {
     }
 
     impl crate::services::FsService for EditorFs {
+        fn create_folder(
+            &self,
+            _: PathBuf,
+            _: String,
+        ) -> crate::services::BoxFuture<'_, Result<PathBuf>> {
+            no()
+        }
         fn list_folders(
             &self,
             _: Option<PathBuf>,

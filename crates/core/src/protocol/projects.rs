@@ -147,6 +147,12 @@ pub enum ProjectsRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<String>,
     },
+    /// "Start a new project": makes the empty folder `name` inside the
+    /// absolute `parent` and adds it as a project. `bad_request` for a name
+    /// that is not one plain folder name, `conflict` when something by that
+    /// name is there already. Answers `projects.project`.
+    #[serde(rename = "projects.create")]
+    Create { parent: String, name: String },
 }
 
 /// The answer to `projects.folders`.

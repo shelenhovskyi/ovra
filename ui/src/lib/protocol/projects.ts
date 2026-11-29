@@ -55,7 +55,12 @@ export type ProjectsRequest =
    * The folders inside the absolute `path`, or the home folder when absent: for
    * choosing a project where there is no system folder dialog. No hidden folders.
    */
-  | { method: "projects.folders"; params: { path?: string } };
+  | { method: "projects.folders"; params: { path?: string } }
+  /**
+   * "Start a new project": makes the empty folder `name` inside the absolute `parent` and adds it.
+   * `bad_request` for a name that is not one plain folder name, `conflict` when it is taken.
+   */
+  | { method: "projects.create"; params: { parent: string; name: string } };
 
 export type ProjectsResponse =
   | { type: "projects.list"; data: Project[] }

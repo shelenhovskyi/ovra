@@ -44,6 +44,28 @@ pub(crate) fn list(path: Option<PathBuf>) -> Result<FolderListing> {
     })
 }
 
+/// Makes the empty folder `name` in the existing folder `parent` (never its
+/// parents: a mistyped location fails instead of growing folders), and
+/// answers its full, canonical path.
+pub(crate) fn create(parent: &Path, name: &str) -> Result<PathBuf> {
+    let parent = plain(fs::canonicalize(parent).map_err(|e| error(parent, &e))?);
+    if !parent.is_dir() {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            format!("{} is not a folder", parent.display()),
+        ));
+    }
+    let path = parent.join(name);
+    match fs::create_dir(&path) {
+        Ok(()) => Ok(path),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!("{} already exists", path.display()),
+        )),
+        Err(e) => Err(error(&path, &e)),
+    }
+}
+
 /// A folder the person may not read is theirs to fix, not an internal error.
 fn error(path: &Path, err: &io::Error) -> ProtocolError {
     if err.kind() == io::ErrorKind::PermissionDenied {
@@ -64,6 +86,18 @@ fn plain(path: PathBuf) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creates_one_new_folder_and_refuses_a_taken_name_or_a_missing_parent() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let made = create(tmp.path(), "Book club").expect("created");
+        assert!(made.is_dir());
+        assert_eq!(made.file_name().and_then(|n| n.to_str()), Some("Book club"));
+        let again = create(tmp.path(), "Book club").expect_err("taken");
+        assert_eq!(again.code, ErrorCode::Conflict);
+        assert!(create(&tmp.path().join("missing"), "a").is_err());
+        assert!(!tmp.path().join("missing").exists());
+    }
 
     #[test]
     fn lists_visible_folders_sorted_and_marks_repositories() {

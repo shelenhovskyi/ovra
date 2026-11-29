@@ -237,6 +237,10 @@ impl FsService for FsIndex {
     fn list_folders(&self, path: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {
         blocking(move || folders::list(path))
     }
+
+    fn create_folder(&self, parent: PathBuf, name: String) -> BoxFuture<'_, Result<PathBuf>> {
+        blocking(move || folders::create(&parent, &name))
+    }
 }
 
 #[cfg(test)]

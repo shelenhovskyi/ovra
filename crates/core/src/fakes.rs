@@ -342,6 +342,26 @@ impl MemoryFs {
 }
 
 impl FsService for MemoryFs {
+    /// The new folder counts as created under `parent` as its root, so
+    /// `list_folders(parent)` finds it.
+    fn create_folder(&self, parent: PathBuf, name: String) -> BoxFuture<'_, Result<PathBuf>> {
+        Box::pin(async move {
+            let path = parent.join(&name);
+            let taken = lock(&self.dirs).iter().any(|(r, p)| r.join(p) == path)
+                || lock(&self.files)
+                    .keys()
+                    .any(|(r, p)| r.join(p).starts_with(&path));
+            if taken {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    format!("{} exists", path.display()),
+                ));
+            }
+            lock(&self.dirs).insert((parent, name));
+            Ok(path)
+        })
+    }
+
     /// Folders are the directories that hold files or were created, under
     /// any root; the folder must hold something to be found.
     fn list_folders(&self, path: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {

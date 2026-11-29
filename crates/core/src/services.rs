@@ -167,6 +167,10 @@ pub trait FsService: Send + Sync + Debug {
     /// `projects.folders`: the folders in the absolute `path`, or in the
     /// home folder when it is `None`; no hidden ones.
     fn list_folders(&self, path: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>>;
+    /// `projects.create`: makes the empty folder `name` (one plain name,
+    /// checked by the core) inside the existing folder `parent`; answers
+    /// its full path. `conflict` when something by that name is there.
+    fn create_folder(&self, parent: PathBuf, name: String) -> BoxFuture<'_, Result<PathBuf>>;
 }
 
 /// Set by the core when a client cancels a search; the search stops soon
@@ -1873,6 +1877,9 @@ impl ProjectStore for Unavailable {
 
 impl FsService for Unavailable {
     fn list_folders(&self, _: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {
+        Box::pin(async move { self.err() })
+    }
+    fn create_folder(&self, _: PathBuf, _: String) -> BoxFuture<'_, Result<PathBuf>> {
         Box::pin(async move { self.err() })
     }
     fn list_dir(&self, _: PathBuf, _: RelPath) -> BoxFuture<'_, Result<DirListing>> {

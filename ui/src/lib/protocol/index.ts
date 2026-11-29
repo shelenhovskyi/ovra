@@ -162,7 +162,7 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
   ? Extract<Response, { type: "info" }>
   : R extends { method: "projects.list" | "projects.remove" }
     ? Extract<Response, { type: "projects.list" }>
-    : R extends { method: "projects.add" | "projects.open" | "projects.trust" }
+    : R extends { method: "projects.add" | "projects.open" | "projects.trust" | "projects.create" }
       ? Extract<Response, { type: "projects.project" }>
       : R extends { method: "projects.get_state" }
         ? Extract<Response, { type: "projects.state" }>

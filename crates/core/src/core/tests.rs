@@ -150,6 +150,38 @@ async fn folders_list_the_home_folder_by_default_and_need_absolute_paths() {
 }
 
 #[tokio::test]
+async fn a_new_project_is_one_new_folder_added_as_a_project() {
+    let f = fixture();
+    let home = MemoryFs::HOME;
+    let create = |parent: &str, name: &str| {
+        f.core.handle(Request::Projects(ProjectsRequest::Create {
+            parent: parent.into(),
+            name: name.into(),
+        }))
+    };
+    let r = create(home, " Book club ").await;
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = r else {
+        panic!("{r:?}");
+    };
+    assert_eq!(project.root, Path::new(home).join("Book club"));
+    assert_eq!(project.name, "Book club");
+    let r = create(home, "Book club").await;
+    assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::Conflict));
+    for name in [
+        "", "a/b", "..", ".hidden", "x\\y", "con", "LPT1.txt", "a:b", "trail.",
+    ] {
+        let r = create(home, name).await;
+        assert_eq!(
+            r.err().map(|e| e.code),
+            Some(ErrorCode::BadRequest),
+            "{name:?}"
+        );
+    }
+    let r = create("relative", "app").await;
+    assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+}
+
+#[tokio::test]
 async fn project_state_is_saved_normalized_and_kept_inside() {
     let f = fixture();
     let p = add(&f.core, crate::test_path!("/work/a")).await;
