@@ -21,7 +21,7 @@ export type AgentPart = {
   removed: number;
 };
 
-export type PartActions = { keep: (key: string) => void; undo: (key: string) => void };
+type PartActions = { keep: (key: string) => void; undo: (key: string) => void };
 
 /**
  * The parts of `hunks` not marked kept whose added lines are the lines of
