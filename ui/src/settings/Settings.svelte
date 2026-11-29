@@ -1,8 +1,9 @@
 <script lang="ts">
 // The Settings window over the app (Mod+, or the rail's gear), laid out like
-// macOS System Settings: a search field and a list of panes in two groups, the
-// open project's and Ovra's, each with an icon on a tinted tile; the chosen
-// pane beside them. Each pane has a noun for a title, one line on what it does
+// macOS System Settings: a search field and a list of panes in three groups,
+// General, This project and Advanced, each with an icon on a tinted tile; the
+// chosen pane beside them. A page under another (Rules under Safety) shows a
+// way back to it. Each pane has a noun for a title, one line on what it does
 // and one column of fields. Arrow keys move in the list; Escape or a click
 // outside closes the window.
 import { untrack } from "svelte";
@@ -34,6 +35,7 @@ import PlanFirstField from "./PlanFirstField.svelte";
 import ProviderCard from "./ProviderCard.svelte";
 import { findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
 import ResourcesField from "./ResourcesField.svelte";
+import SafetyPane from "./SafetyPane.svelte";
 import SetupPane from "./SetupPane.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TrustPane from "./TrustPane.svelte";
@@ -46,8 +48,9 @@ const EVERYWHERE = "Everywhere";
 
 // The project panes change one project: its name says which.
 const GROUPS = $derived([
+  { id: "general", name: "General" },
   { id: "project", name: `This project · ${workspace.project?.name ?? ""}` },
-  { id: "ovra", name: "Ovra" },
+  { id: "advanced", name: "Advanced" },
 ] as const);
 
 const scheduled = schedules(transport);
@@ -57,6 +60,11 @@ let query = $state("");
 const found = $derived(query.trim() ? findPanes(panes, query) : null);
 /** The remembered pane, or the first there is (a project's pane with no project open). */
 const pane = $derived(panes.find((p) => p.id === settings.pane) ?? panes[0]);
+/** The list's rows: pages under another are reached from it. */
+const listed = $derived(panes.filter((p) => !p.parent));
+/** The row that stands for the pane shown: its own, or its parent's. */
+const current = $derived(pane?.parent ?? pane?.id);
+const parent = $derived(pane?.parent ? panes.find((p) => p.id === pane.parent) : undefined);
 
 let info = $state<CoreInfo | null>(null);
 let screenReader = $state(loadScreenReader());
@@ -183,7 +191,7 @@ function choose(id: PaneId): void {
 
 function onListKeydown(event: KeyboardEvent): void {
   const moves: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
-  const shown = found ?? panes;
+  const shown = found ?? listed;
   const at = shown.findIndex((p) => p.id === (event.target as HTMLElement).dataset.pane);
   const next =
     event.code === "Home"
@@ -243,8 +251,8 @@ function onListKeydown(event: KeyboardEvent): void {
           <button
             type="button"
             data-pane={item.id}
-            aria-current={item.id === pane?.id ? "page" : undefined}
-            tabindex={item.id === (found?.[0]?.id ?? pane?.id) ? 0 : -1}
+            aria-current={item.id === current ? "page" : undefined}
+            tabindex={item.id === (found?.[0]?.id ?? current) ? 0 : -1}
             onclick={() => choose(item.id)}
             ><span class="tile" style:background={`var(--tint-${item.tint})`}><Icon name={item.icon} small /></span
             ><span class="name">{item.title}</span></button
@@ -261,7 +269,7 @@ function onListKeydown(event: KeyboardEvent): void {
         {/if}
       {:else}
         {#each GROUPS as group (group.id)}
-          {@const own = panes.filter((p) => p.group === group.id)}
+          {@const own = listed.filter((p) => p.group === group.id)}
           {#if own.length > 0}
             <h3 class="group" title={group.name}>{group.name}</h3>
             <ul>
@@ -274,9 +282,16 @@ function onListKeydown(event: KeyboardEvent): void {
   </aside>
     {#if pane}
       <section class="pane" aria-labelledby="settings-pane-title" data-testid={`settings-${pane.id}`}>
+        {#if parent}
+          <button type="button" class="back" onclick={() => choose(parent.id)} data-testid="settings-back"
+            ><Icon name="chevron-left" small />{parent.title}</button
+          >
+        {/if}
         <h2 id="settings-pane-title" class="title">{pane.title}</h2>
         <p class="line">{pane.line}</p>
-        {#if pane.id === "trust"}
+        {#if pane.id === "safety"}
+          <SafetyPane />
+        {:else if pane.id === "trust"}
           <TrustPane />
         {:else if pane.id === "editor"}
           <EditorPane />
@@ -599,6 +614,23 @@ function onListKeydown(event: KeyboardEvent): void {
     color: var(--text-2);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin: 0 0 var(--sp-2) calc(-1 * var(--sp-1));
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1);
+    font: var(--t-small);
+    color: var(--text-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: default;
+  }
+  .back:hover {
+    color: var(--text);
+    background: var(--s3);
   }
   .title {
     margin: 0;

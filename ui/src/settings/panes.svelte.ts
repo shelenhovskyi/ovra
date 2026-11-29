@@ -1,10 +1,13 @@
 import type { IconName } from "../shell/icons";
 
-// The panes of the Settings window (docs/design/components.md, "Settings"):
-// the open project's first, then Ovra's own. Settings reopens on the pane it
-// showed last; at first Agents, the one people need most (not the project's long Trust pane).
+// The panes of the Settings window (docs/design/components.md, "Settings")
+// in three groups: General, This project and Advanced (owner's UI/UX
+// direction, 2026-11-29). Trust, Rules, Network and Keys sit under the
+// project's one Safety page. Settings reopens on the pane it showed last; at
+// first Agents, the one people need most.
 
 export type PaneId =
+  | "safety"
   | "trust"
   | "rules"
   | "network"
@@ -29,7 +32,9 @@ export type Pane = {
   title: string;
   /** One line on what the pane does. */
   line: string;
-  group: "project" | "ovra";
+  group: "general" | "project" | "advanced";
+  /** A page under another: not in the list, reached from it and from search. */
+  parent?: PaneId;
   /** Its icon in the list, on a tile of `tint` (a `--tint-*` token in theme.css). */
   icon: IconName;
   tint: Tint;
@@ -41,12 +46,49 @@ export type Pane = {
 
 export const PANES: Pane[] = [
   {
+    id: "claude",
+    title: "Agents",
+    icon: "sparkles",
+    tint: "orange",
+    line: "Who does your tasks, and how many at once.",
+    group: "general",
+    keywords: ["account", "billing", "path", "sign in", "agents at once", "parallel", "limit", "templates", "model"],
+  },
+  {
+    id: "notifications",
+    title: "Notifications",
+    icon: "bell",
+    tint: "red",
+    line: "How Ovra tells you a task needs you.",
+    group: "general",
+    keywords: ["alerts", "toasts"],
+  },
+  {
+    id: "editor",
+    title: "Editor",
+    icon: "text",
+    tint: "grey",
+    line: "How text looks and when files save while you edit.",
+    group: "general",
+    keywords: ["font", "text size", "indent", "tab size", "wrap", "autosave", "auto save"],
+  },
+  {
+    id: "safety",
+    title: "Safety",
+    icon: "shield",
+    tint: "green",
+    line: "How freely Claude works here, and what it may reach.",
+    group: "project",
+    keywords: ["permissions", "approvals", "ask", "sandbox", "levels", "quiet mode"],
+  },
+  {
     id: "trust",
     title: "Trust",
     icon: "shield",
     tint: "blue",
     line: "Whether Claude loads this project's own settings: its hooks, rules, commands and skills.",
     group: "project",
+    parent: "safety",
     keywords: ["hooks", "project settings"],
   },
   {
@@ -56,6 +98,7 @@ export const PANES: Pane[] = [
     tint: "purple",
     line: "What Claude may do without asking. Anything else is asked.",
     group: "project",
+    parent: "safety",
     keywords: ["policies", "permissions"],
   },
   {
@@ -65,6 +108,7 @@ export const PANES: Pane[] = [
     tint: "teal",
     line: "Hosts sandboxed agents may reach; everything else is refused.",
     group: "project",
+    parent: "safety",
     keywords: ["proxy", "hosts", "allowlist"],
   },
   {
@@ -74,6 +118,7 @@ export const PANES: Pane[] = [
     tint: "amber",
     line: "Tokens agents use without seeing them. Ovra asks you before an agent uses one.",
     group: "project",
+    parent: "safety",
     keywords: ["secrets", "token", "api key", "github", "credentials"],
   },
   {
@@ -96,40 +141,22 @@ export const PANES: Pane[] = [
     optional: true,
   },
   {
-    id: "editor",
-    title: "Editor",
-    icon: "text",
-    tint: "grey",
-    line: "How text looks and when files save while you edit.",
-    group: "ovra",
-    keywords: ["font", "text size", "indent", "tab size", "wrap", "autosave", "auto save"],
-  },
-  {
-    id: "claude",
-    title: "Agents",
-    icon: "sparkles",
-    tint: "orange",
-    line: "Who does your tasks, and how many at once.",
-    group: "ovra",
-    keywords: ["account", "billing", "path", "sign in", "agents at once", "parallel", "limit", "templates", "model"],
-  },
-  {
     id: "setup",
     title: "Setup check",
     icon: "checked",
     tint: "green",
     line: "What Ovra needs on this computer, and how to fix it.",
-    group: "ovra",
+    group: "advanced",
     keywords: ["check setup", "doctor", "troubleshoot", "install", "git", "gh", "github", "sandbox", "bubblewrap"],
   },
   {
-    id: "notifications",
-    title: "Notifications",
-    icon: "bell",
-    tint: "red",
-    line: "How Ovra tells you a task needs you.",
-    group: "ovra",
-    keywords: ["alerts", "toasts"],
+    id: "keyboard",
+    title: "Keyboard",
+    icon: "keyboard",
+    tint: "grey",
+    line: "Every shortcut, by where it works.",
+    group: "advanced",
+    keywords: ["shortcuts", "keybindings", "hotkeys"],
   },
   {
     id: "phone",
@@ -137,7 +164,7 @@ export const PANES: Pane[] = [
     icon: "phone",
     tint: "blue",
     line: "Answer Claude from your phone on the same Wi-Fi.",
-    group: "ovra",
+    group: "advanced",
     keywords: ["mobile", "remote", "pair", "qr", "companion"],
   },
   {
@@ -146,17 +173,8 @@ export const PANES: Pane[] = [
     icon: "monitor",
     tint: "slate",
     line: "Run tasks on another Linux computer over SSH.",
-    group: "ovra",
+    group: "advanced",
     keywords: ["ssh", "server", "remote", "connect to remote machine", "host key", "fingerprint"],
-  },
-  {
-    id: "keyboard",
-    title: "Keyboard",
-    icon: "keyboard",
-    tint: "grey",
-    line: "Every shortcut, by where it works.",
-    group: "ovra",
-    keywords: ["shortcuts", "keybindings", "hotkeys"],
   },
   {
     id: "accessibility",
@@ -164,7 +182,7 @@ export const PANES: Pane[] = [
     icon: "person",
     tint: "blue",
     line: "Motion, contrast and colours follow your system's settings.",
-    group: "ovra",
+    group: "advanced",
     keywords: ["screen reader", "a11y"],
   },
   {
@@ -173,7 +191,7 @@ export const PANES: Pane[] = [
     icon: "info",
     tint: "grey",
     line: "Which Ovra this is.",
-    group: "ovra",
+    group: "advanced",
     keywords: ["version", "licenses"],
   },
 ];
@@ -183,7 +201,7 @@ export const settings = $state<{ pane: PaneId; extra: boolean }>({ pane: "claude
 
 /** The panes there are: the project's only with a project open, Schedules only while they are on. */
 export function panesFor(project: boolean, schedules = false): Pane[] {
-  return PANES.filter((pane) => (project || pane.group === "ovra") && (!pane.optional || schedules));
+  return PANES.filter((pane) => (project || pane.group !== "project") && (!pane.optional || schedules));
 }
 
 /** The panes whose title, line or keywords hold every word of `query`, titles that start with it first. */

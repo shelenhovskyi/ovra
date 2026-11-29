@@ -15,7 +15,10 @@ test("a project's rules are added in Settings, refused inline and kept", async (
   await page.getByRole("menuitem", { name: "Settings…" }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByRole("searchbox", { name: "Search settings" })).toBeFocused();
-  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Rules" }).click();
+  // Rules sit under Safety, whose level starts at asking first.
+  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Safety" }).click();
+  await expect(settings.getByRole("radio", { name: /^Ask me first/ })).toBeChecked();
+  await settings.getByTestId("safety-open-rules").click();
   const dialog = settings.getByRole("region", { name: "Rules" });
   await expect(dialog.getByTestId("policy-empty")).toHaveText(/No rules yet/);
 

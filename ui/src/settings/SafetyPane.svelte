@@ -1,0 +1,193 @@
+<script lang="ts">
+// Settings > Safety: one question on top, how freely Claude works in the open
+// project, then the pages under it (Rules, Network, Keys, Trust). The three
+// levels only choose the policy's existing switches (`policy/levels.ts`,
+// ADR 0015): rules, the sandbox and the network allowlist do not change.
+import { untrack } from "svelte";
+import { LEVELS, type Level } from "../policy/levels";
+import { ProjectPolicy, reason } from "../policy/policy.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import { openSettings } from "./commands";
+import type { PaneId } from "./panes.svelte";
+
+const { transport, workspace } = useOvra();
+const policy = new ProjectPolicy(transport);
+let busy = $state(false);
+let error = $state<string | null>(null);
+
+$effect(() => () => policy.dispose());
+$effect(() => {
+  const project = workspace.project?.id ?? null;
+  untrack(() => void policy.show(project));
+});
+
+const rules = $derived(policy.rules?.length ?? null);
+const pages: { id: PaneId; title: string; value: () => string }[] = [
+  { id: "rules", title: "Rules", value: () => (rules === null ? "" : rules === 0 ? "None" : String(rules)) },
+  { id: "network", title: "Network", value: () => "" },
+  { id: "keys", title: "Keys", value: () => "" },
+  { id: "trust", title: "Trust", value: () => (workspace.project?.trusted ? "Trusted" : "Not trusted") },
+];
+
+async function choose(level: Level, input: HTMLInputElement): Promise<void> {
+  if (!busy) {
+    busy = true;
+    try {
+      await policy.setLevel(level);
+      error = null;
+    } catch (err) {
+      error = reason(err);
+    } finally {
+      busy = false;
+    }
+  }
+  // What the core keeps, also after a refusal or while a change runs.
+  for (const radio of input.closest("fieldset")?.querySelectorAll("input") ?? []) {
+    radio.checked = radio.value === policy.level;
+  }
+}
+</script>
+
+<div class="safety" data-testid="safety">
+  <fieldset class="levels" disabled={policy.rules === null}>
+    <legend>How freely can Claude work here?</legend>
+    {#each LEVELS as level (level.id)}
+      <label class="level">
+        <input
+          type="radio"
+          name="safety-level"
+          value={level.id}
+          checked={policy.level === level.id}
+          onchange={(event) => void choose(level.id, event.currentTarget)}
+          data-testid={`safety-${level.id}`}
+        />
+        <span class="text"><strong>{level.title}</strong><span>{level.line}</span></span>
+      </label>
+    {/each}
+  </fieldset>
+  {#if policy.level !== "ask"}
+    <details class="note" data-testid="safety-still-asks">
+      <summary>Keys, pushes and protected files still ask. Linux only for now.</summary>
+      <p>
+        {policy.level === "own"
+          ? "Reads in the project folder, web requests to named sites, and edits and commands in a separate copy run without asking."
+          : "Reads in the project folder and edits in a separate copy run without asking. Commands and web requests ask."}
+        Protected files, git changes, files your rules hold, work in your own folder, keys and pushes still ask.
+      </p>
+    </details>
+  {/if}
+  {#if policy.level === "own"}
+    <p class="warning" data-testid="safety-risk">
+      A harmful instruction in a file could then run unseen and send data to any allowed site. Changes still wait for
+      your review.
+    </p>
+  {/if}
+  {#if error ?? policy.error}
+    <p class="error" role="alert" data-testid="safety-error">{error ?? policy.error}</p>
+  {/if}
+  <ul class="pages">
+    {#each pages as page (page.id)}
+      <li>
+        <button type="button" onclick={() => openSettings(page.id)} data-testid={`safety-open-${page.id}`}
+          ><span class="name">{page.title}</span><span class="value">{page.value()}</span><Icon
+            name="chevron-right"
+            small
+          /></button
+        >
+      </li>
+    {/each}
+  </ul>
+</div>
+
+<style>
+  .levels,
+  .pages {
+    margin: 0;
+    padding: var(--sp-1) 0;
+    background: var(--s1);
+    border: 0;
+    border-radius: var(--r-md);
+    box-shadow: 0 0 0 1px var(--separator);
+  }
+  legend {
+    float: left;
+    width: 100%;
+    padding: var(--sp-2) var(--sp-4) var(--sp-1);
+    font-weight: 600;
+  }
+  .level {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    clear: both;
+    padding: var(--sp-2) var(--sp-4);
+  }
+  .level input {
+    margin: 3px 0 0;
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+  }
+  .text strong {
+    font-weight: 500;
+  }
+  .text span {
+    font: var(--t-small);
+    color: var(--text-2);
+  }
+  .note {
+    margin: var(--sp-2) 0 0;
+    font: var(--t-small);
+    color: var(--text-2);
+  }
+  .note summary {
+    cursor: default;
+  }
+  .note p {
+    margin: var(--sp-1) 0 0;
+  }
+  .warning {
+    margin: var(--sp-2) 0 0;
+    font: var(--t-small);
+    color: var(--warn);
+  }
+  .error {
+    margin: var(--sp-2) 0 0;
+    color: var(--danger);
+  }
+  .pages {
+    margin-top: var(--sp-4);
+    list-style: none;
+  }
+  .pages li + li {
+    border-top: 1px solid var(--separator);
+  }
+  .pages button {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    height: var(--row);
+    padding: 0 var(--sp-3) 0 var(--sp-4);
+    font: var(--t-body);
+    text-align: left;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    cursor: default;
+  }
+  .pages button:hover {
+    background: var(--s3);
+  }
+  .name {
+    flex: 1;
+  }
+  .value {
+    color: var(--text-2);
+  }
+  .pages :global(.icon) {
+    color: var(--text-3);
+  }
+</style>

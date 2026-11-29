@@ -40,6 +40,8 @@ export const ICONS = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   /** chevron-right */
   "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  /** chevron-left */
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
   /** circle, filled: an unsaved file's mark */
   dot: '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
   /** x */

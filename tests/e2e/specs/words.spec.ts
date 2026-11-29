@@ -11,11 +11,13 @@ import { expect, loadProject, test } from "../test";
 // Only the regions a test owns are counted: approvals and toasts of other
 // tests' agents reach every page of the shared daemon.
 // Set 2026-11-29 a little above what each screen said after the copy cut
-// (12, 100, 59, 23 words; before it 26, 190, 126, 23).
+// (12, 100, 59, 23 words; before it 26, 190, 126, 23). Safety, new on
+// 2026-11-29, said 47; Rules lost its switch to it (44).
 const BUDGET = {
   "project start": 14,
   "settings agents": 110,
-  "settings rules": 65,
+  "settings safety": 50,
+  "settings rules": 50,
   "git panel": 25,
 };
 
@@ -85,11 +87,15 @@ test("a project with no file open stays within its words", async ({ page }) => {
   await expectWords("project start", [page.getByTestId("main"), page.getByTestId("sidebar")]);
 });
 
-test("Settings > Agents and Rules stay within their words", async ({ page }) => {
+test("Settings > Agents, Safety and Rules stay within their words", async ({ page }) => {
   await openProject(page);
   await expectWords("settings agents", [await openSettings(page, "Agents")]);
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Rules" }).click();
+  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Safety" }).click();
+  const safety = settings.getByRole("region", { name: "Safety" });
+  await expect(safety.getByTestId("safety-open-rules")).toContainText("None");
+  await expectWords("settings safety", [safety]);
+  await safety.getByTestId("safety-open-rules").click();
   const rules = settings.getByRole("region", { name: "Rules" });
   await expect(rules).toBeVisible();
   await expectWords("settings rules", [rules]);

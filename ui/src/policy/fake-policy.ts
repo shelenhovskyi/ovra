@@ -11,6 +11,8 @@ export class FakePolicyCore implements Transport {
   rules = new Map<string, PolicyRule[]>();
   /** Projects with quiet mode on. */
   quiet = new Set<string>();
+  /** Projects whose quiet mode still asks before commands. */
+  askCommands = new Set<string>();
   /** A `policy.set` with a rule whose tool is named here is refused with the message. */
   refuse = new Map<string, string>();
   /** A `policy.get` fails with this message. */
@@ -57,7 +59,7 @@ export class FakePolicyCore implements Transport {
       case "policy.get": {
         if (this.readFails) return fail({ code: "unavailable", message: this.readFails });
         const { project } = request.params;
-        const rules = this.reply(this.rules.get(project) ?? [], this.quiet.has(project));
+        const rules = this.reply(this.rules.get(project) ?? [], this.quiet.has(project), this.askCommands.has(project));
         return () => rules as ResponseFor<R>;
       }
       case "policy.set": {
@@ -68,22 +70,30 @@ export class FakePolicyCore implements Transport {
         }
         const stored = this.rules.get(project) ?? [];
         const changed = JSON.stringify(expected?.rules) !== JSON.stringify(stored);
-        if (expected && (changed || (expected.quiet === true) !== this.quiet.has(project))) {
+        const switches =
+          (expected?.quiet === true) !== this.quiet.has(project) ||
+          (expected?.ask_commands === true) !== this.askCommands.has(project);
+        if (expected && (changed || switches)) {
           return fail({ code: "conflict", message: "the policy changed since this change was built" });
         }
         this.rules.set(project, policy.rules);
         if (policy.quiet) this.quiet.add(project);
         else this.quiet.delete(project);
+        if (policy.ask_commands) this.askCommands.add(project);
+        else this.askCommands.delete(project);
         this.emit({ type: "policy.changed", data: { project } });
-        return () => this.reply(policy.rules, policy.quiet === true) as ResponseFor<R>;
+        return () => this.reply(policy.rules, policy.quiet === true, policy.ask_commands === true) as ResponseFor<R>;
       }
       default:
         return fail({ code: "internal", message: `unexpected ${request.method}` });
     }
   }
 
-  private reply(rules: PolicyRule[], quiet: boolean) {
-    return { type: "policy.policy", data: quiet ? { rules: [...rules], quiet: true } : { rules: [...rules] } };
+  private reply(rules: PolicyRule[], quiet: boolean, askCommands: boolean) {
+    return {
+      type: "policy.policy",
+      data: { rules: [...rules], ...(quiet ? { quiet: true } : {}), ...(askCommands ? { ask_commands: true } : {}) },
+    };
   }
 }
 

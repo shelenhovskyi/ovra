@@ -3,6 +3,7 @@
 
 import type { CoreEvent, Policy, PolicyRule, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import { type Level, levelOf, switchesFor } from "./levels";
 
 export class ProjectPolicy {
   project = $state<ProjectId | null>(null);
@@ -10,6 +11,10 @@ export class ProjectPolicy {
   rules = $state<PolicyRule[] | null>(null);
   /** Quiet mode (ADR 0015): what the sandbox contains runs without asking. */
   quiet = $state(false);
+  /** With quiet mode: commands and web requests still ask. */
+  askCommands = $state(false);
+  /** The Safety level these switches make (Settings > Safety). */
+  level = $derived<Level>(levelOf(this.quiet, this.askCommands));
   loading = $state(false);
   error = $state<string | null>(null);
   private latest = 0;
@@ -37,6 +42,7 @@ export class ProjectPolicy {
     if (project !== this.project) {
       this.rules = null;
       this.quiet = false;
+      this.askCommands = false;
     }
     this.project = project;
     await this.reload();
@@ -68,14 +74,16 @@ export class ProjectPolicy {
    * reading the fresh list when the policy changed since `expected`.
    */
   async save(rules: PolicyRule[], expected: PolicyRule[]): Promise<void> {
-    await this.replace(policy(rules, this.quiet), policy(expected, this.quiet));
+    const now = { quiet: this.quiet, askCommands: this.askCommands };
+    await this.replace(policy(rules, now), policy(expected, now));
   }
 
-  /** Turns quiet mode on or off, keeping the rules; throws as `save`. */
-  async setQuiet(on: boolean): Promise<void> {
+  /** Sets the Safety level, keeping the rules; throws as `save`. */
+  async setLevel(level: Level): Promise<void> {
     const rules = this.rules;
     if (!rules) throw new Error("The policy is not read yet.");
-    await this.replace(policy(rules, on), policy(rules, this.quiet));
+    const now = { quiet: this.quiet, askCommands: this.askCommands };
+    await this.replace(policy(rules, switchesFor(level)), policy(rules, now));
   }
 
   private async replace(next: Policy, expected: Policy): Promise<void> {
@@ -99,6 +107,7 @@ export class ProjectPolicy {
   private keep(data: Policy): void {
     this.rules = data.rules;
     this.quiet = data.quiet === true;
+    this.askCommands = data.ask_commands === true;
     this.error = null;
   }
 
@@ -111,9 +120,9 @@ export class ProjectPolicy {
   }
 }
 
-/** A policy as the core keeps it: `quiet` only when on. */
-function policy(rules: PolicyRule[], quiet: boolean): Policy {
-  return quiet ? { rules, quiet: true } : { rules };
+/** A policy as the core keeps it: each switch only when on. */
+function policy(rules: PolicyRule[], on: { quiet: boolean; askCommands: boolean }): Policy {
+  return { rules, ...(on.quiet ? { quiet: true } : {}), ...(on.askCommands ? { ask_commands: true } : {}) };
 }
 
 /** A change built from an older policy; the fresh one is read already. */

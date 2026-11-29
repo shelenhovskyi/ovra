@@ -63,7 +63,7 @@ it("opens on a pane from its command, moves with the arrow keys and reopens on t
   const current = () => target.querySelector<HTMLElement>("nav [aria-current=page]");
   current()?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
   flushSync();
-  expect(current()?.textContent).toBe("Accessibility");
+  expect(current()?.textContent).toBe("Phone");
   expect(document.activeElement).toBe(current());
   current()?.dispatchEvent(new KeyboardEvent("keydown", { code: "End", bubbles: true }));
   await settle();
@@ -192,7 +192,7 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   await settle();
   expect(pane()).toContain("Reading the project's settings");
   // The project panes name the project they change.
-  expect(target.querySelector("nav h3")?.textContent).toBe("This project · p2");
+  expect(target.querySelectorAll("nav h3")[1]?.textContent).toBe("This project · p2");
   expect(asked.map((a) => a.project)).toEqual(["p1", "p1", "p2"]);
   asked[2]?.answer(config([]));
   asked[1]?.answer(skills);

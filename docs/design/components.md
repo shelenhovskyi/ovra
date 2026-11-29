@@ -259,10 +259,17 @@ Works in this folder, without a sandbox. Asks before risky steps.
   closes it and focus goes back; Tab stays inside. Opening a file closes it.
 - Left column on `--s1`: close button, a search field (focused on open;
   matches titles, lines and keywords; Return opens the first match), then the
-  list in two groups. **This project**: Trust, Rules, Network, Keys,
-  Servers, Schedules. **Ovra**: Editor, Agents, Setup check, Notifications,
-  Phone, Remote machines, Keyboard, Accessibility, About. Each row has its
-  icon on a 20 px tile of a `--tint-*` token; the chosen row is `--accent`.
+  list in three groups (owner's UI/UX direction, 2026-11-29). **General**:
+  Agents, Notifications, Editor. **This project**: Safety, Servers,
+  Schedules (when on). **Advanced**: Setup check, Keyboard, Phone, Remote
+  machines, Accessibility, About. Each row has its icon on a 20 px tile of a
+  `--tint-*` token; the chosen row is `--accent`.
+- Safety asks one question on top, "How freely can Claude work here?",
+  with three levels: Ask me first, Ask before commands, Work on its own.
+  They only choose the policy's switches (ADR 0015, amended): rules, the
+  sandbox and the allowlist stay as they are. Under it, rows open Rules,
+  Network, Keys and Trust, pages that are not in the list (search finds
+  them) and show "‹ Safety" above their title; the list marks Safety.
 - Fields that belong together sit on one inset card (`--s1`, `--r-md`)
   under a small heading. Opt-in power features fold under "Extra features".
 - Pane: title (`--t-title2`, a noun), one line on what it does, one column

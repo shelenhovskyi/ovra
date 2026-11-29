@@ -295,29 +295,15 @@ describe("PolicyPanel", () => {
     expect(rules()).toEqual([expect.stringMatching(/^Write\(docs\/\*\*\)\s+Auto/)]);
   });
 
-  it("turns quiet mode on, says what it risks, and keeps it through rule changes", async () => {
+  it("keeps the Safety level's switches through rule changes", async () => {
     const core = await setup();
-    const box = $<HTMLInputElement>("[data-testid=policy-quiet]");
-    expect(box?.checked).toBe(false);
-    expect($("[data-testid=policy-quiet-risk]")).toBeNull();
-    box?.click();
+    core.quiet.add("p1");
+    core.askCommands.add("p1");
+    core.emit({ type: "policy.changed", data: { project: "p1" } });
     await settle();
-    expect(core.quiet.has("p1")).toBe(true);
-    expect(core.rules.get("p1")).toHaveLength(2);
-    expect($("[data-testid=policy-quiet-risk]")?.textContent).toContain("could then run unseen");
-
     type("[data-testid=policy-tool]", "Read");
     await submit();
     expect(core.rules.get("p1")).toHaveLength(3);
-    expect(core.quiet.has("p1")).toBe(true);
-
-    // Turned off elsewhere meanwhile: the box shows what the core keeps.
-    core.quiet.delete("p1");
-    box?.click();
-    // A refusal, then the fresh read.
-    await settle();
-    await settle();
-    expect($("[data-testid=policy-quiet-error]")?.textContent).toContain("changed elsewhere");
-    expect(box?.checked).toBe(false);
+    expect([core.quiet.has("p1"), core.askCommands.has("p1")]).toEqual([true, true]);
   });
 });
