@@ -204,28 +204,3 @@ export class Phone {
     }
   }
 }
-
-/** Sessions that wait for the person to answer an approval. */
-export function needsYou(phone: Phone): SessionInfo[] {
-  const asking = new Set(phone.approvals.pending.map((r) => r.session));
-  return phone.sessions.filter((s) => asking.has(s.id) || s.status.state === "waiting_for_approval");
-}
-
-/** Sessions in a turn or waiting to start. */
-export function working(phone: Phone): SessionInfo[] {
-  const busy = new Set(["queued", "preparing", "starting", "working"]);
-  const asking = new Set(phone.approvals.pending.map((r) => r.session));
-  return phone.sessions.filter((s) => busy.has(s.status.state) && !asking.has(s.id));
-}
-
-/** Sessions whose turn ended: done (they take a reply), stopped or failed. */
-export function finished(phone: Phone): SessionInfo[] {
-  const ended = new Set(["idle", "stopped", "failed"]);
-  const asking = new Set(phone.approvals.pending.map((r) => r.session));
-  return phone.sessions.filter((s) => ended.has(s.status.state) && !asking.has(s.id));
-}
-
-/** Work an agent asked the person to review (`request_review`) that is not decided yet. */
-export function forReview(phone: Phone): ReviewItem[] {
-  return phone.reviews.filter((r) => r.state === "open" && !!r.summary);
-}

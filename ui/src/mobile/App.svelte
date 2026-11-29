@@ -2,8 +2,6 @@
 // The phone app: pairs once, then connects with its key and shows the
 // screen the URL's hash names.
 import { onDestroy } from "svelte";
-import Agent from "./Agent.svelte";
-import Approval from "./Approval.svelte";
 import Computer from "./Computer.svelte";
 import Home from "./Home.svelte";
 import type { Identity, IdentityStore } from "./identity";
@@ -35,7 +33,7 @@ let pasteError = $state<string | null>(null);
 function pairFromLink(event: SubmitEvent): void {
   event.preventDefault();
   const next = pairLink(pasted, origin);
-  pasteError = next ? null : "This is not a pairing link for this computer. Copy the link from a new code.";
+  pasteError = next ? null : "Not a pairing link for this computer. Copy the link from a new code.";
   if (next) {
     secret = next;
     pasted = "";
@@ -107,26 +105,19 @@ const route = $derived(parseRoute(hash));
   {:else if identity === null || identity === "gone"}
     <section class="center" aria-labelledby="unpaired">
       <h1 id="unpaired">{identity === "gone" ? "This phone is no longer paired" : "Pair this phone first"}</h1>
-      <p>
-        On your computer, open Ovra, go to Settings, then Phone, and choose Add a phone. Scan the code with
-        this phone's camera.
-      </p>
+      <p>On your computer, open Settings, then Phone, and choose Add a phone. Scan the code with this phone's camera.</p>
       {#if homeScreen.standalone && homeScreen.appleMobile}
         <form class="paste" onsubmit={pairFromLink}>
           <label for="pair-link">Or paste the pairing link</label>
           <input id="pair-link" type="url" bind:value={pasted} autocomplete="off" placeholder="https://" />
-          <button type="submit" class="primary">Pair</button>
+          <button type="submit" class="btn primary">Pair</button>
           {#if pasteError}<p role="alert">{pasteError}</p>{/if}
         </form>
       {/if}
     </section>
   {:else if phone}
-    {#if route.screen === "approval"}
-      <Approval {phone} id={route.id} />
-    {:else if route.screen === "agent"}
-      <Agent {phone} session={route.session} />
-    {:else if route.screen === "task"}
-      <Task {phone} id={route.id} />
+    {#if route.screen === "task"}
+      <Task {phone} session={route.session} />
     {:else if route.screen === "computer"}
       <Computer {phone} name={identity.name} onForgotten={forgotten} />
     {:else}
@@ -144,6 +135,10 @@ const route = $derived(parseRoute(hash));
   .center {
     text-align: center;
     padding-top: 20vh;
+  }
+  .center p {
+    margin-inline: auto;
+    max-width: 32ch;
   }
   .paste {
     display: grid;

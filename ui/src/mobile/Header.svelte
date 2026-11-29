@@ -1,30 +1,32 @@
 <script lang="ts">
-// A screen's title, with Back to Home on every screen but Home, and the
-// connection state when it is not open.
+// A screen's title, with a round Back button on every screen but Home, an
+// optional control at the end, and the connection state when it is not open.
+import type { Snippet } from "svelte";
 import type { ConnectionStatus } from "../lib/transport";
+import Icon from "../shell/Icon.svelte";
 
 let {
   title,
   status,
   back = true,
-  link,
-}: { title: string; status: ConnectionStatus; back?: boolean; link?: { href: string; text: string } } = $props();
+  end,
+}: { title: string; status: ConnectionStatus; back?: boolean; end?: Snippet } = $props();
 
 const offline = $derived(
   status === "open"
     ? null
     : status === "connecting"
-      ? "Connecting to your computer…"
+      ? "Connecting…"
       : status === "refused"
-        ? "Your computer refuses the connection. Reload the page to try again."
+        ? "Your computer refused. Reload to try again."
         : "Not connected. Trying again…",
 );
 </script>
 
 <header>
-  {#if back}<a class="back" href="#/">Back</a>{/if}
-  <h1>{title}</h1>
-  {#if link}<a class="link" href={link.href}>{link.text}</a>{/if}
+  {#if back}<a class="btn icon back" href="#/" aria-label="Back"><Icon name="chevron" /></a>{/if}
+  <h1 class:sub={back}>{title}</h1>
+  {#if end}<div class="end">{@render end()}</div>{/if}
 </header>
 {#if offline}<p class="offline" role="status" data-testid="connection">{offline}</p>{/if}
 
@@ -32,32 +34,45 @@ const offline = $derived(
   header {
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
-    min-height: 44px;
+    gap: var(--sp-2);
+    min-height: 48px;
     margin-bottom: var(--sp-3);
   }
   h1 {
     font: var(--t-title1);
     margin: 0;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .link {
-    margin-left: auto;
+  /* A task's title can be long: smaller, on up to two lines. */
+  h1.sub {
+    font: var(--t-title2);
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
-  .back,
-  .link {
-    color: var(--accent);
-    text-decoration: none;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
+  .back {
+    margin-inline-start: calc(-1 * var(--sp-2));
+  }
+  .back :global(.icon) {
+    transform: rotate(90deg);
+  }
+  .end {
+    margin-inline-start: auto;
+    display: flex;
+    gap: var(--sp-2);
+    flex: none;
   }
   .offline {
     background: var(--warn-soft);
     color: var(--warn);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--r-md);
+    padding: var(--sp-2) var(--sp-4);
+    border-radius: var(--r-pill);
+    font: var(--t-small);
+    margin: 0 0 var(--sp-3);
   }
 </style>

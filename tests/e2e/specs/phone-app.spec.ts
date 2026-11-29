@@ -103,38 +103,32 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   await expect(page).toHaveURL(/#\/$/);
   await page.getByRole("textbox", { name: "Name of this phone" }).fill("Test phone");
   await page.getByRole("button", { name: "Pair" }).tap();
-  await expect(page.getByRole("heading", { name: "Ovra" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
   await expect.poll(() => listener.signed).toEqual(["c1"]);
 
-  const mine = page.getByTestId("needs-you").getByRole("link").filter({ hasText: title });
-  await mine.filter({ hasText: "Run ls -la" }).tap();
+  await page.getByTestId("needs-you").getByRole("link").filter({ hasText: title }).tap();
+  // Requests show inside the task, one card each; Always allow stays on the computer.
   const approval = page.getByTestId("approval");
   await expect(approval.getByRole("heading", { name: "Run ls -la" })).toBeVisible();
   await expect(approval.getByRole("button", { name: /Always/ })).toHaveCount(0);
   await page.clock.fastForward(600);
   await approval.getByRole("button", { name: "Allow" }).tap();
 
-  // Allow goes to this agent's next request when it has one, else Home.
-  await page.evaluate(() => {
-    location.hash = "#/";
-  });
-  await mine.filter({ hasText: "Edit README.md" }).tap();
-  // The buttons arm half a second after the screen appears, not after the tap.
-  const withReason = approval.getByRole("button", { name: "Deny with a reason…" });
-  await expect(withReason).toBeVisible();
+  // The agent's next request takes its place. Its buttons arm half a second
+  // after it appears, not after the tap that answered the last one.
+  await expect(approval.getByRole("heading", { name: "Edit README.md" })).toBeVisible();
   await page.clock.fastForward(600);
-  await withReason.tap();
+  await approval.getByRole("button", { name: "Deny with a reason…" }).tap();
   await approval.getByRole("textbox", { name: "Tell the agent why (optional)" }).fill("Not now");
   await approval.getByRole("button", { name: "Deny" }).tap();
-  await expect(page.getByRole("heading", { name: "Ovra" })).toBeVisible();
+  await expect(approval).toHaveCount(0);
 
-  await page.getByTestId("finished").getByRole("link").filter({ hasText: title }).tap();
   await expect(page.getByRole("list", { name: "Conversation" })).toContainText("Run ls -la");
   await page.getByRole("textbox", { name: "Reply" }).fill("Check the status");
   await page.getByRole("button", { name: "Send" }).tap();
-  await expect(page.getByRole("link", { name: "Needs you: Run git status" })).toBeVisible();
+  await expect(approval.getByRole("heading", { name: "Run git status" })).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).tap();
-  await expect(page.getByRole("link", { name: "Needs you: Run git status" })).toHaveCount(0);
+  await expect(approval).toHaveCount(0);
 
   await page.getByRole("link", { name: "Back" }).tap();
   await page.getByRole("link", { name: "Computer" }).tap();

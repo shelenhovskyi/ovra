@@ -1,14 +1,15 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
-import type { CoreEvent, PermissionRequest, Request, ReviewItem, SessionInfo } from "../lib/protocol";
+import type { CoreEvent, PermissionRequest, Request, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import App from "./App.svelte";
-import Approval from "./Approval.svelte";
+import ApprovalCard from "./ApprovalCard.svelte";
 import { memoryStore } from "./identity";
 import { pairLink } from "./pair";
-import { finished, forReview, needsYou, Phone, working } from "./phone.svelte";
+import { Phone } from "./phone.svelte";
 import { pushSupport } from "./push";
 import { parseRoute } from "./route";
+import { groupTasks, phoneTasks } from "./tasks";
 
 const session = (id: string, state: SessionInfo["status"]["state"]): SessionInfo =>
   ({
@@ -75,7 +76,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("loads every project and sorts sessions into needs you, working and finished", async () => {
+it("loads every project and sorts its tasks into needs you, working and done", async () => {
   const { transport, sent, emit } = fake(
     [session("a", "waiting_for_approval"), session("b", "working"), session("c", "idle")],
     [ask("r1", "a")],
@@ -83,14 +84,20 @@ it("loads every project and sorts sessions into needs you, working and finished"
   const phone = new Phone(transport);
   await vi.waitFor(() => expect(phone.loaded).toBe(true));
   await vi.waitFor(() => expect(phone.approvals.pending).toHaveLength(1));
-  expect(needsYou(phone).map((s) => s.id)).toEqual(["a"]);
-  expect(working(phone).map((s) => s.id)).toEqual(["b"]);
-  expect(finished(phone).map((s) => s.id)).toEqual(["c"]);
+  const leads = () => {
+    const groups = groupTasks(phoneTasks(phone));
+    return {
+      needs: groups.needs.map((t) => t.lead),
+      working: groups.working.map((t) => t.lead),
+      done: groups.done.map((t) => t.lead),
+    };
+  };
+  expect(leads()).toEqual({ needs: ["a"], working: ["b"], done: ["c"] });
   expect(phone.capacity.get("p1")?.limit).toBe(3);
   expect(sent.map((r) => r.method)).not.toContain("agents.start");
 
   emit({ type: "agents.status", data: { session: "b", project: "p1", status: { state: "idle" } } });
-  expect(finished(phone).map((s) => s.id)).toEqual(["b", "c"]);
+  expect(leads().done).toEqual(["b", "c"]);
   emit({ type: "power.changed", data: { mode: "always", awake: true } });
   expect(phone.power?.mode).toBe("always");
 
@@ -120,7 +127,9 @@ it("arms Allow only after 500 ms and never sends Always allow", async () => {
   await vi.waitFor(() => expect(phone.approvals.pending).toHaveLength(1));
   const target = document.createElement("div");
   document.body.append(target);
-  app = mount(Approval, { target, props: { phone, id: "r1" } });
+  const request = phone.approvals.pending[0];
+  if (!request) throw new Error("no request");
+  app = mount(ApprovalCard, { target, props: { phone, request } });
   flushSync();
   expect(target.querySelector("h2")?.textContent).toBe("Run ls -la");
   const allow = [...target.querySelectorAll("button")].find((b) => b.textContent === "Allow");
@@ -133,31 +142,18 @@ it("arms Allow only after 500 ms and never sends Always allow", async () => {
   await vi.waitFor(() =>
     expect(sent.at(-1)).toEqual({ method: "permissions.answer", params: { id: "r1", decision: "allow" } }),
   );
-  await vi.waitFor(() => expect(location.hash).toBe("#/"));
   target.remove();
 });
 
 it("reads routes and where push works", () => {
-  expect(parseRoute("#/agent/a%2Fb")).toEqual({ screen: "agent", session: "a/b" });
-  expect(parseRoute("#/approval/r1")).toEqual({ screen: "approval", id: "r1" });
+  expect(parseRoute("#/task/a%2Fb")).toEqual({ screen: "task", session: "a/b" });
+  expect(parseRoute("#/computer")).toEqual({ screen: "computer" });
+  expect(parseRoute("#/approval/r1")).toEqual({ screen: "home" });
   expect(parseRoute("#pair=x")).toEqual({ screen: "home" });
   const env = { serviceWorker: true, pushManager: true, notification: true, standalone: false, appleMobile: true };
   expect(pushSupport(env)).toBe("ready");
   expect(pushSupport({ ...env, pushManager: false })).toBe("add_to_home_screen");
   expect(pushSupport({ ...env, pushManager: false, appleMobile: false })).toBe("unsupported");
-});
-
-it("lists for review only open work an agent asked to have reviewed", async () => {
-  const phone = new Phone(fake([]).transport);
-  await vi.waitFor(() => expect(phone.loaded).toBe(true));
-  const item = (id: string, state: ReviewItem["state"], summary: string | null) =>
-    ({ id, session: "a", project: "p1", state, summary, files: [] }) as unknown as ReviewItem;
-  phone.reviews = [
-    item("r1", "open", "Fixed the tests"),
-    item("r2", "open", null),
-    item("r3", "approved", "Kept already"),
-  ];
-  expect(forReview(phone).map((r) => r.id)).toEqual(["r1"]);
 });
 
 it("the Home Screen app pairs from a pasted link; Safari on an iPhone says to do that first", async () => {
@@ -173,7 +169,7 @@ it("the Home Screen app pairs from a pasted link; Safari on an iPhone says to do
   input.dispatchEvent(new Event("input"));
   form.requestSubmit();
   flushSync();
-  expect(target.querySelector('[role="alert"]')?.textContent).toContain("not a pairing link");
+  expect(target.querySelector('[role="alert"]')?.textContent).toContain("Not a pairing link");
   input.value = `${origin}/#pair=AbCdEfGhIjKlMnOpQrStUv`;
   input.dispatchEvent(new Event("input"));
   form.requestSubmit();

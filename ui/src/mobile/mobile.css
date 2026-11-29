@@ -11,34 +11,90 @@ body {
   height: auto;
   min-height: 100%;
 }
-:where(button, summary, a.row) {
+
+/* Buttons: the four styles of the shared kit (secondary, primary, quiet,
+   danger), as capsules. Until the kit's buttons.css is on main these rules
+   stand in for it; the phone keeps only the 44 px targets after that. */
+:where(.btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
   min-height: 44px;
-}
-:where(button) {
-  font: 600 16px / 22px var(--font);
-  border-radius: var(--r-lg);
-  padding: 0 var(--sp-4);
+  padding: 0 var(--sp-5);
+  border-radius: var(--r-pill);
   border: 1px solid var(--separator);
   background: var(--s3);
   color: var(--text);
+  font: 600 16px / 22px var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
-:where(button.primary) {
+:where(.btn.primary) {
   background: var(--accent);
   border-color: transparent;
   color: var(--accent-ink);
 }
-:where(button.danger) {
+:where(.btn.quiet) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+:where(.btn.danger) {
+  background: transparent;
   color: var(--danger);
 }
-:where(button[aria-disabled="true"], button:disabled) {
+:where(.btn.sm) {
+  min-height: 36px;
+  padding: 0 var(--sp-4);
+  font-size: 15px;
+}
+:where(.btn.icon) {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+:where(.btn[aria-disabled="true"], .btn:disabled) {
   opacity: 0.5;
 }
-:where(input[type="text"], textarea) {
+:where(.btn:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:where(input[type="text"], input[type="url"], textarea) {
   font: 400 16px / 22px var(--font);
   width: 100%;
-  padding: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-lg);
   border: 1px solid var(--separator);
   background: var(--s2);
   color: var(--text);
+}
+:where(input[type="text"], input[type="url"]) {
+  border-radius: var(--r-pill);
+  min-height: 44px;
+}
+
+/* An island: a rounded group of rows, as in Settings on a phone. */
+:where(.island) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--s2);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+:where(.island > * + *) {
+  border-top: 1px solid var(--separator);
+}
+:where(.group-title) {
+  font: var(--t-caption);
+  color: var(--text-2);
+  margin: var(--sp-6) var(--sp-4) var(--sp-2);
+}
+:where(.fine) {
+  font: var(--t-small);
+  color: var(--text-2);
 }
