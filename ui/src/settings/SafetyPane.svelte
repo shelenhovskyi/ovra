@@ -23,11 +23,27 @@ $effect(() => {
 });
 
 const rules = $derived(policy.rules?.length ?? null);
+/** Whether the open project brings Claude settings of its own; null until known. */
+let ownSettings = $state<{ project: string; any: boolean } | null>(null);
+$effect(() => {
+  const project = workspace.project?.id;
+  if (!project) return;
+  void transport
+    .call({ method: "agents.project_config", params: { project } })
+    .then((answer) => (ownSettings = { project, any: answer.data.current.items.length > 0 }))
+    .catch(() => {});
+});
+/** "Not trusted" only when there is something to trust. */
+function trustValue(): string {
+  const project = workspace.project;
+  if (project?.trusted) return "Trusted";
+  return ownSettings?.project === project?.id && ownSettings?.any === false ? "None" : "Not trusted";
+}
 const pages: { id: PaneId; title: string; value: () => string }[] = [
   { id: "rules", title: "Rules", value: () => (rules === null ? "" : rules === 0 ? "None" : String(rules)) },
   { id: "network", title: "Network", value: () => "" },
   { id: "keys", title: "Keys", value: () => "" },
-  { id: "trust", title: "Trust", value: () => (workspace.project?.trusted ? "Trusted" : "Not trusted") },
+  { id: "trust", title: "Trust", value: trustValue },
 ];
 
 async function choose(level: Level, input: HTMLInputElement): Promise<void> {

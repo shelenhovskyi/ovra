@@ -25,22 +25,25 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show() {
+async function show(trusted = true, configItems = 1) {
   const core = new FakePolicyCore();
+  const config = { current: { fingerprint: "f", items: Array.from({ length: configItems }, () => ({})) } };
   core.rules.set("p1", [{ tool: "WebFetch", action: "deny" }]);
   // Settings' other reads find nothing here.
   const transport: Transport = {
     call: ((request: Request): Promise<unknown> =>
       request.method.startsWith("policy.")
         ? core.call(request)
-        : new Promise(() => {})) as unknown as Transport["call"],
+        : request.method === "agents.project_config"
+          ? Promise.resolve({ type: "agents.project_config", data: config })
+          : new Promise(() => {})) as unknown as Transport["call"],
     onEvent: (listener) => core.onEvent(listener),
     onStatus: (listener) => core.onStatus(listener),
   };
   const target = document.createElement("div");
   document.body.append(target);
   const workspace = new Workspace();
-  workspace.project = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: true };
+  workspace.project = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted };
   const app = mount(TestHost, { target, props: { transport, workspace } });
   cleanup.push(() => {
     unmount(app);
@@ -98,4 +101,12 @@ it("opens Rules, Network, Keys and Trust under Safety, with a way back", async (
   $("settings-back")?.click();
   await settle();
   expect(settings.pane).toBe("safety");
+});
+
+it("says None, not Not trusted, when the project brings no Claude settings", async () => {
+  expect((await show(false, 1)).$("safety-open-trust")?.textContent).toBe("TrustNot trusted");
+  settingsWindow.close(false);
+  for (const off of cleanup) off();
+  cleanup = [];
+  expect((await show(false, 0)).$("safety-open-trust")?.textContent).toBe("TrustNone");
 });
