@@ -76,7 +76,7 @@ export type SetupAdvice = {
   detail: string | null;
   /** A command to run in a terminal, if one fixes it. */
   command?: string;
-  /** Whether to show the install commands. */
+  /** Whether to show the install commands, as numbered steps. */
   install?: boolean;
   /** The saved path leads nowhere: offer to search for claude instead. */
   findAutomatically?: boolean;
@@ -85,6 +85,19 @@ export type SetupAdvice = {
 /** The usual mix-up: the command line program keeps its own sign-in. */
 const OWN_SIGN_IN =
   "Signing in to the Claude desktop app or claude.ai does not sign in the claude command line program that Ovra uses.";
+
+/** The install steps, one short line each; the commands go under the second. */
+export const INSTALL_STEPS = [
+  "Open a terminal (Terminal on a Mac).",
+  "Paste one command and press Return.",
+  "Run claude and sign in.",
+];
+
+/** States that a person fixes outside Ovra, so the card checks again by itself. */
+export const FIXED_OUTSIDE = ["not_found", "signed_out", "outdated"];
+
+/** How often the card checks again while it waits for a fix made in a terminal. */
+export const RECHECK_MS = 5000;
 
 /** What the setup card says; `name` is the provider's display name. */
 export function advice(setup: AgentSetup, name: string): SetupAdvice {
@@ -107,7 +120,7 @@ export function advice(setup: AgentSetup, name: string): SetupAdvice {
       }
       return {
         title: `${name} is not installed`,
-        detail: `Ovra uses the claude command line program. Install it, then run claude once in a terminal and sign in there. ${OWN_SIGN_IN}`,
+        detail: `Ovra uses the claude command line program. ${OWN_SIGN_IN}`,
         install: true,
       };
     case "outdated":

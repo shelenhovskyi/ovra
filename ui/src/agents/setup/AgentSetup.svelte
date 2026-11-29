@@ -12,7 +12,16 @@ import { providers } from "../providers.svelte";
 import Accounts from "./Accounts.svelte";
 import { setupAsks } from "./asks.svelte";
 import { claudeAccounts } from "./claude-accounts.svelte";
-import { advice, billingText, INSTALL_COMMANDS, paidShort, SETUP_DOCS } from "./claude-texts";
+import {
+  advice,
+  billingText,
+  FIXED_OUTSIDE,
+  INSTALL_COMMANDS,
+  INSTALL_STEPS,
+  paidShort,
+  RECHECK_MS,
+  SETUP_DOCS,
+} from "./claude-texts";
 
 let { open = false }: { open?: boolean } = $props();
 
@@ -46,6 +55,27 @@ const hidden = $derived(!open && !editing && (first || usable));
 $effect(() => {
   untrack(() => void check());
 });
+
+// Installing or signing in happens in a terminal: the card checks again by
+// itself while it is shown, so it turns ready without a click.
+const waiting = $derived(!hidden && !editing && FIXED_OUTSIDE.includes(setup?.state.state ?? ""));
+$effect(() => {
+  if (!waiting) return;
+  const timer = setInterval(() => {
+    if (document.visibilityState !== "hidden") void check();
+  }, RECHECK_MS);
+  return () => clearInterval(timer);
+});
+
+/** The command last copied, for its button's "Copied". */
+let copied = $state<string | null>(null);
+
+function copy(command: string): void {
+  navigator.clipboard
+    ?.writeText(command)
+    .then(() => (copied = command))
+    .catch(() => (copied = null));
+}
 
 // "Set path to claude…" from the palette: the path field, focused.
 $effect(() => {
@@ -139,7 +169,7 @@ function openDocs(): void {
     </div>
   {/if}
   {#if tip && !compact}
-    {#if tip.detail}
+    {#if tip.detail && !tip.install}
       <details class="how">
         <summary>How to fix</summary>
         <p class="detail">{tip.detail}</p>
@@ -149,12 +179,35 @@ function openDocs(): void {
       <p class="command"><code>{tip.command}</code></p>
     {/if}
     {#if tip.install}
-      <ul class="install" aria-label="Install commands">
-        {#each INSTALL_COMMANDS as option (option.label)}
-          <li><span>{option.label}</span><code>{option.command}</code></li>
+      <ol class="steps">
+        {#each INSTALL_STEPS as step, i (step)}
+          <li>
+            {step}
+            {#if i === 1}
+              <ul class="install" aria-label="Install commands">
+                {#each INSTALL_COMMANDS as option (option.label)}
+                  <li>
+                    <span>{option.label}</span>
+                    <span class="copyable"
+                      ><code>{option.command}</code><button
+                        type="button"
+                        class="btn quiet sm"
+                        aria-label={`Copy the ${option.label} command`}
+                        onclick={() => copy(option.command)}>{copied === option.command ? "Copied" : "Copy"}</button
+                      ></span
+                    >
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </li>
         {/each}
-      </ul>
+      </ol>
+      {#if tip.detail}<p class="detail">{tip.detail}</p>{/if}
       <button type="button" class="btn sm link" onclick={openDocs}>Installation guide</button>
+    {/if}
+    {#if waiting}
+      <p class="detail" data-testid="claude-rechecks">Ovra checks again by itself.</p>
     {/if}
     {#if setup?.executable && setup.state.state !== "not_found"}
       <p class="detail" data-testid="claude-executable">Using {setup.executable}</p>
@@ -282,6 +335,25 @@ function openDocs(): void {
   .install li {
     display: flex;
     flex-direction: column;
+  }
+  .steps {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .steps .install {
+    margin-top: 6px;
+  }
+  .copyable {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .copyable code {
+    flex: 1;
+    min-width: 0;
   }
   code {
     padding: 4px 8px;

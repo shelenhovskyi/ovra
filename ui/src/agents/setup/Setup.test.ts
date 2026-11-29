@@ -7,7 +7,7 @@ import { languageServers } from "../../lsp/servers.svelte";
 import { Workspace } from "../../shell/workspace.svelte";
 import { FakeAgentCore } from "../fake-core";
 import TestHost from "../TestHost.svelte";
-import { advice, billingText, paidShort, paidText } from "./claude-texts";
+import { advice, billingText, INSTALL_STEPS, paidShort, paidText, RECHECK_MS } from "./claude-texts";
 import { changeSummary, changes, countText, riskyEnv, summary, TRUST_ARM_MS, warnings } from "./texts";
 import { trustWaiting } from "./trust-state.svelte";
 
@@ -340,6 +340,36 @@ describe("AgentSetup", () => {
     button(card(), "Find automatically")?.click();
     await settle();
     expect(core.sent("agents.set_path").map((c) => c.params.path)).toEqual(["/opt/claude/claude.cmd", null]);
+  });
+
+  it("lists the install steps with copy buttons and checks again by itself until Claude is ready", async () => {
+    const core = new FakeAgentCore();
+    core.setup = setup({ state: "not_found" }, { executable: null, version: null });
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: (text: string) => (written.push(text), Promise.resolve()) },
+      configurable: true,
+    });
+    await show(core);
+    expect(
+      [...(card()?.querySelectorAll(".steps > li") ?? [])].map((li) => li.firstChild?.textContent?.trim()),
+    ).toEqual(INSTALL_STEPS);
+    button(card(), "Copy")?.click();
+    await settle();
+    expect(written).toEqual(["curl -fsSL https://claude.ai/install.sh | bash"]);
+    expect(card()?.querySelector("[aria-label='Copy the macOS, Linux, WSL command']")?.textContent).toBe("Copied");
+    expect(card()?.querySelector("[data-testid=claude-rechecks]")).not.toBeNull();
+    const checks = () => core.sent("agents.setup").length;
+    const before = checks();
+    await settle(RECHECK_MS);
+    expect(checks()).toBe(before + 1);
+    // Installed and signed in from the terminal: the card goes, and the checks stop.
+    core.setup = setup({ state: "ready" });
+    await settle(RECHECK_MS);
+    expect(card()).toBeNull();
+    const after = checks();
+    await settle(RECHECK_MS * 3);
+    expect(checks()).toBe(after);
   });
 
   it("offers to search when the saved path leads nowhere, and shows a refused path by the field", async () => {
