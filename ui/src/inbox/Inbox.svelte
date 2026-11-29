@@ -175,7 +175,7 @@ const keptBefore = $derived(
 const protectedText = $derived(item ? protectedHint(item) : null);
 const gitText = $derived(item ? gitWarning(item) : null);
 const busy = $derived(item ? inbox.busy.includes(item.id) : false);
-/** The agent's plain words on the selected file, once "Explain these changes" has them. */
+/** The agent's plain words on the selected file, once "Explain" has them. */
 const fileExplained = $derived.by(() => {
   const state = item ? explainer.state(item.id) : null;
   return state?.kind === "done" && file ? (state.explanation.files[file.path] ?? null) : null;
@@ -694,7 +694,7 @@ async function sendComment(review: ReviewItem): Promise<void> {
     comment = "";
     lineComments = [];
     asking = false;
-    announcement = "Comment sent. The agent continues, and this review updates when its changes do.";
+    announcement = "Comment sent. This review updates when the changes do.";
     const project = workspace.project?.id;
     if (remember && text && project) {
       remember = false;
@@ -725,11 +725,10 @@ function outcomeText(outcome: Outcome): string {
     return `Discarded that part of ${outcome.restored.join(", ")}. The rest waits for you to keep or discard it.`;
   if (outcome.action === "undone_part") return `Put back the discarded part of ${outcome.restored.join(", ")}.`;
   if (outcome.action === "taken") {
-    const put =
-      outcome.restored.length > 0 ? `Replaced with the worker's version: ${outcome.restored.join(", ")}.` : "";
+    const put = outcome.restored.length > 0 ? `Replaced with the copy's version: ${outcome.restored.join(", ")}.` : "";
     const kept =
       outcome.conflicts.length > 0
-        ? ` Not replaced, because the worker changed them after you kept its changes: ${outcome.conflicts.join(", ")}.`
+        ? ` Not replaced, because the agent changed them after you kept its changes: ${outcome.conflicts.join(", ")}.`
         : "";
     return `${put}${kept}`.trim() || "Nothing was replaced.";
   }
@@ -754,7 +753,7 @@ function outcomeText(outcome: Outcome): string {
         : "";
     const after =
       of?.state === "rejected"
-        ? " The worker's copy was already removed, so these changes now count as discarded."
+        ? " The separate copy was already removed, so these changes now count as discarded."
         : " The changes wait for you again.";
     return `Keep undone.${back}${stayed}${after}`;
   }
@@ -766,7 +765,7 @@ function outcomeText(outcome: Outcome): string {
   if (outcome.restored.length === 0) {
     return `Discarded, but nothing was restored: no file here was changed only by the agent's file tools, so all of them stay as they are.${left}`;
   }
-  if (worker) return `Discarded. Removed from the worker's copy: ${outcome.restored.join(", ")}.${left}`;
+  if (worker) return `Discarded. Removed from the separate copy: ${outcome.restored.join(", ")}.${left}`;
   return `Discarded. Restored: ${outcome.restored.join(", ")}.${left}`;
 }
 
@@ -793,7 +792,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
       {/if}
       {#if staleDiff}
         <p class="error" role="alert" data-testid="inbox-stale">
-          The worker's files changed since this diff loaded, so nothing was kept. Look at them again, then keep the changes.
+          The copy's files changed since this diff loaded, so nothing was kept. Look at them again, then keep the changes.
         </p>
       {/if}
       <p class="visually-hidden" role="status">{announcement}</p>
@@ -805,7 +804,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
       {/if}
 
       {#if !workspace.project}
-        <p class="empty">Open a project to review its agents' changes.</p>
+        <p class="empty">Open a project to review changes.</p>
       {:else if inbox.items.length === 0}
         {#if inbox.loading}
           <p class="empty">Loading reviews…</p>
@@ -813,7 +812,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
           <EmptyState
             centred
             headline="Nothing to review"
-            line="Changes from Split into parts wait here until you keep or discard them."
+            line="Changes from your tasks wait here."
           />
         {/if}
       {:else}
@@ -965,7 +964,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       aria-describedby={takeUnseen.length > 0 ? "inbox-take-why" : undefined}
                       onclick={() => {
                         if (!busy) void take(item);
-                      }}>Replace mine with the worker's version</button
+                      }}>Replace mine with the copy's version</button
                     >
                     <button
                       class="btn sm"
@@ -1014,7 +1013,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                         aria-disabled={busy}
                         onclick={() => {
                           if (!busy) void resolve(item);
-                        }}>Keep the worker's version</button
+                        }}>Keep the copy's version</button
                       >
                     {/if}
                   </div>
@@ -1091,7 +1090,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       void sendComment(item);
                     }}
                   >
-                    <label for="inbox-comment">Comment to the agent</label>
+                    <label for="inbox-comment">Comment</label>
                     {#if lineComments.length > 0}
                       <p class="hint" data-testid="inbox-line-comments">
                         {lineComments.length === 1 ? "1 comment on a line goes" : `${lineComments.length} comments on lines go`}

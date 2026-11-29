@@ -67,7 +67,7 @@ export function fileMarkers(
   if (file.protected) markers.push(PROTECTED_MARKER);
   if (notCopied) {
     const why = file.blocked
-      ? "it waited for the direct agent"
+      ? "it waited for the task in this folder"
       : file.protected
         ? "left out as protected, or your version changed"
         : keptFrom
@@ -79,7 +79,7 @@ export function fileMarkers(
   // file tools did not, not who did.
   if (file.by === "outside") markers.push("Not changed by the agent's file tools");
   if (file.by === "both") markers.push("Also changed outside the agent's file tools");
-  if (file.blocked && !notCopied) markers.push("Waits for the direct agent");
+  if (file.blocked && !notCopied) markers.push("Waits for the task in this folder");
   if (keptFirst) markers.push(`${keptFirst}'s version is already kept`);
   else if (shared) markers.push("Also changed in another open review");
   return markers;
@@ -102,7 +102,7 @@ export function sharedFiles(item: ReviewItem, items: readonly ReviewItem[]): Set
   const others = new Set<string>();
   for (const other of items) {
     if (other.id === item.id || other.state !== "open" || other.mode !== "isolated") continue;
-    // A worker's file that waits for the direct agent says so itself.
+    // A worker's file that waits for the task in this folder says so itself.
     for (const f of other.files) if (f.by !== "outside" && (direct || !f.blocked)) others.add(f.path);
   }
   for (const f of item.files)
@@ -226,7 +226,7 @@ export function itemSummary(item: ReviewItem): string {
   if (item.files.length > 0 && item.files.every((f) => f.by === "outside"))
     return [...parts, "none by the agent's file tools"].join(", ");
   if (outside > 0) parts.push(`${outside} changed outside the agent's file tools`);
-  if (blocked > 0) parts.push(`${blocked} waiting for the direct agent`);
+  if (blocked > 0) parts.push(`${blocked} waiting for the task in this folder`);
   if (item.not_copied.length > 0)
     parts.push(`${item.not_copied.length} not copied${item.state === "approved" ? ", marked done" : ""}`);
   return parts.join(", ");
@@ -274,7 +274,7 @@ export function itemTitle(item: ReviewItem, name: string): string {
   return `Direct agent: ${name}`;
 }
 
-/** A list title: the worker's own name (its task heads the group), or the direct agent's. */
+/** A list title: the worker's own name (its task heads the group), or the task in this folder's. */
 export function shortTitle(item: ReviewItem, name: string): string {
   return item.mode === "isolated" ? workerName(name) : name;
 }
@@ -289,15 +289,15 @@ export function taskOf(item: ReviewItem, name: string): string | null {
 export function approveHint(item: ReviewItem): string {
   if (item.mode === "direct") return "Keep changes leaves them in your project folder.";
   return item.files.some((f) => f.blocked)
-    ? "Keep changes copies the worker's changes into your project folder, except files that wait for the direct agent."
-    : "Keep changes copies the worker's changes into your project folder.";
+    ? "Keep changes copies the copy's changes into your project folder, except files that wait for the task in this folder."
+    : "Keep changes copies the copy's changes into your project folder.";
 }
 
 /** The rest of what approve does, for the item's Details; null for a direct agent's. */
 export function approveDetail(item: ReviewItem): string | null {
   return item.mode === "direct"
     ? null
-    : "A file you changed yourself since the worker started is not copied; you will see which.";
+    : "A file you changed yourself since the copy was made is not copied; you will see which.";
 }
 
 /** A file's path, with where a rename came from. */
@@ -334,7 +334,7 @@ export function protectedHint(item: ReviewItem): string | null {
     return parts.join(" ");
   }
   const waiting = files.filter((f) => f.blocked);
-  const wait = waiting.length > 0 ? ` Waiting for the direct agent either way: ${names(waiting)}.` : "";
+  const wait = waiting.length > 0 ? ` Waiting for the task in this folder either way: ${names(waiting)}.` : "";
   return `These can run code or change agent rules: ${described}. Keep changes leaves them out of your project folder unless you include them.${wait}`;
 }
 
@@ -358,17 +358,17 @@ export function notCopiedHint(item: ReviewItem, keptFrom: ReadonlyMap<string, st
   }
   const why = [
     ...[...byWorker].map(([who, files]) => `because you kept ${who}'s different version first: ${files.join(", ")}`),
-    changed.length > 0 ? `because your version changed since the worker started: ${changed.join(", ")}` : "",
-    waited.length > 0 ? `because the direct agent had changed them too: ${waited.join(", ")}` : "",
+    changed.length > 0 ? `because your version changed since the copy was made: ${changed.join(", ")}` : "",
+    waited.length > 0 ? `because the task in this folder had changed them too: ${waited.join(", ")}` : "",
     left.length > 0 ? `because they can run code or change agent rules: ${left.join(", ")}` : "",
   ].filter(Boolean);
-  return `Not copied into your project folder, ${why.join("; and ")}. The worker's version of each is in its diff below. Replace yours with the worker's version (you can undo it), copy parts by hand, or keep yours and mark this done.`;
+  return `Not copied into your project folder, ${why.join("; and ")}. The copy's version of each is in its diff below. Replace yours with the copy's version (you can undo it), copy parts by hand, or keep yours and mark this done.`;
 }
 
 /** What reject does: only what the agent's own file tools changed is restored. */
 export function rejectHint(item: ReviewItem): string {
   if (item.mode === "isolated")
-    return "Discard removes the worker's changes from its own copy of the project. Your project folder is not touched.";
+    return "Discard removes the copy's changes from its own copy of the project. Your project folder is not touched.";
   const restores =
     "Discard restores only the files the agent changed with its own file tools, as they were at the start of the session.";
   return item.files.some((f) => f.by !== "agent")

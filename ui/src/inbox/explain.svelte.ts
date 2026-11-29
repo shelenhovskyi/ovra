@@ -1,4 +1,4 @@
-// "Explain these changes" in Reviews: one read-only research session per
+// "Explain" in Reviews: one read-only research session per
 // press (ADR 0013), whose answer is shown beside the diff. The agent only
 // explains; nothing it says keeps or discards anything.
 

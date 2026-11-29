@@ -204,7 +204,7 @@ export class ReviewInbox {
   }
 
   /**
-   * Puts the worker's version over the person's for what a partly approved
+   * Puts the copy's version over the person's for what a partly approved
    * item left. Protected files are copied only with `includeProtected`.
    */
   take(id: ReviewId, includeProtected = false): Promise<boolean> {

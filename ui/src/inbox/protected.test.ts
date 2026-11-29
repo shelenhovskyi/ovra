@@ -52,7 +52,7 @@ it("ticks a worker's protected files in only after each one's diff was seen, and
     fingerprint: "f1",
     files: [change("NOTES.md"), envrc, mcp, waits],
   });
-  // One that waits for the direct agent is not the worker's to copy.
+  // One that waits for the task in this folder is not the worker's to copy.
   expect(names(looks.includable(item))).toEqual([".envrc", ".mcp.json"]);
   expect(looks.directWaits(item)).toBe(false);
   looks.saw(item, envrc, "f1");

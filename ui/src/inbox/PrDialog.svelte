@@ -111,7 +111,7 @@ async function askUpdate(): Promise<void> {
   sending = true;
   const asked = await inbox.askUpdate(item.id, prepared.remote, prepared.base);
   sending = false;
-  if (asked) onclose("Asked the worker to update. Review its changes again when it is done.");
+  if (asked) onclose("Asked the agent to update. Review its changes again when it is done.");
   else error = inbox.error;
 }
 
@@ -202,11 +202,11 @@ function onkeydown(event: KeyboardEvent): void {
           These files conflict with {prepared.remote}/{prepared.base}: {prepared.conflicts.join(", ")}. The worker
           must merge it first.
         </p>
-        <button class="btn sm" type="button" aria-disabled={sending} onclick={askUpdate}>Ask the worker to update</button>
+        <button class="btn sm" type="button" aria-disabled={sending} onclick={askUpdate}>Ask the agent to update</button>
       </div>
     {/if}
     {#if moved}
-      <p class="warn" role="note">The worker's files changed since you looked. Close this and review them again.</p>
+      <p class="warn" role="note">The copy's files changed since you looked. Close this and review them again.</p>
     {/if}
 
     {#if !problem}

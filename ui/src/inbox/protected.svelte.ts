@@ -44,7 +44,7 @@ export class ProtectedLooks {
     return item.mode === "direct" && this.unseen(item).length > 0;
   }
 
-  /** A worker's protected files that Keep could copy: those not waiting for the direct agent. */
+  /** A worker's protected files that Keep could copy: those not waiting for the task in this folder. */
   includable(item: ReviewItem): FileChange[] {
     return item.mode === "isolated" ? item.files.filter((f) => f.protected && !f.blocked) : [];
   }

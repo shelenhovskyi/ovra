@@ -428,9 +428,9 @@ test("a task's three workers wait in Reviews to be kept, discarded or sent back"
   // review once the person allows the write.
   await pick("lint");
   await item.getByRole("button", { name: "Ask for changes" }).click();
-  await item.getByRole("textbox", { name: "Comment to the agent" }).fill("Say what lint checks.");
+  await item.getByRole("textbox", { name: "Comment" }).fill("Say what lint checks.");
   await item.getByRole("button", { name: /^Send comment/ }).click();
-  await expect(item.getByRole("textbox", { name: "Comment to the agent" })).toBeHidden();
+  await expect(item.getByRole("textbox", { name: "Comment" })).toBeHidden();
   const rework = approvals.getByRole("group", { name: "Write NOTES.md" });
   await expect(rework).toBeVisible();
   await arm(page);
@@ -487,7 +487,7 @@ test("one agent works on its own copy and its change is kept from Reviews, all f
   await expect.poll(() => inbox.evaluate((box) => box.contains(document.activeElement))).toBe(true);
   const item = inbox.getByTestId("inbox-item");
   await expect(item.getByTestId("inbox-diff")).toContainText("Notes from a worker.");
-  // "Explain these changes": a read-only agent's plain words, above the file's diff.
+  // "Explain": a read-only agent's plain words, above the file's diff.
   await tabTo(page, item.getByTestId("inbox-explain"));
   await page.keyboard.press("Enter");
   await expect(item.getByTestId("inbox-file-explained")).toHaveText("Adds a line about the agent's work.");
@@ -538,7 +538,7 @@ test("a worker's changes open as a draft pull request whose checks show on the i
   await expect(item.locator(".state").first()).toHaveText("Pull request opened");
   const checks = item.getByRole("list", { name: "Checks" });
   await expect(checks.getByRole("listitem")).toHaveText([/Passed\s*build/, /Failed\s*test/, /Running\s*lint/]);
-  await expect(checks.getByRole("button", { name: "Send the log of test to the worker" })).toBeVisible();
+  await expect(checks.getByRole("button", { name: "Send the log of test to the agent" })).toBeVisible();
   // Keep and Discard stay for work that should land locally too.
   await expect(item.getByRole("button", { name: "Keep changes", exact: true })).toBeVisible();
 });

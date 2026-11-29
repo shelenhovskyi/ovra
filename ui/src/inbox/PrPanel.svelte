@@ -45,7 +45,7 @@ async function update(): Promise<void> {
 async function sendLog(run: number, name: string): Promise<void> {
   if (busy) return;
   if (await inbox.sendLog(item.id, run))
-    onsaid(`Sent the log of ${name} to the worker. This review updates when its changes do.`);
+    onsaid(`Sent the log of ${name} to the agent. This review updates when its changes do.`);
 }
 </script>
 
@@ -79,8 +79,8 @@ async function sendLog(run: number, name: string): Promise<void> {
               type="button"
               class="btn quiet sm"
               aria-disabled={busy}
-              aria-label={`Send the log of ${check.name} to the worker`}
-              onclick={() => sendLog(run, check.name)}>Send log to the worker</button
+              aria-label={`Send the log of ${check.name} to the agent`}
+              onclick={() => sendLog(run, check.name)}>Send log to the agent</button
             >
           {/if}
         </li>
@@ -88,7 +88,7 @@ async function sendLog(run: number, name: string): Promise<void> {
     </ul>
   {/if}
   {#if canUpdatePr(item)}
-    <p class="hint">The worker has new changes since the last push.</p>
+    <p class="hint">The agent has new changes since the last push.</p>
     {#if marked.length > 0}
       <p class="hint" data-testid="pr-update-protected">{protectedWarning(marked)}</p>
       <label class="check">

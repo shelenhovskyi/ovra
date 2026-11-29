@@ -28,12 +28,12 @@ import {
 import { change, review } from "./fake-review";
 
 describe("inbox wording", () => {
-  it("marks files not changed by the agent's file tools and files waiting for the direct agent", () => {
+  it("marks files not changed by the agent's file tools and files waiting for the task in this folder", () => {
     expect(fileMarkers(change("a"))).toEqual([]);
     expect(fileMarkers(change("a", { by: "outside" }))).toEqual(["Not changed by the agent's file tools"]);
     expect(fileMarkers(change("a", { by: "both", blocked: true }))).toEqual([
       "Also changed outside the agent's file tools",
-      "Waits for the direct agent",
+      "Waits for the task in this folder",
     ]);
     expect(fileSummary(change("b", { kind: "renamed", from: "a", additions: 0, deletions: 0 }))).toBe(
       "renamed from a, +0 −0",
@@ -79,11 +79,11 @@ describe("inbox wording", () => {
       "Can run code or change agent rules",
       "Not changed by the agent's file tools",
     ]);
-    expect(itemSummary(item)).toBe("4 files, 1 waiting for the direct agent");
+    expect(itemSummary(item)).toBe("4 files, 1 waiting for the task in this folder");
     expect(protectedTag(item)).toBe("3 files can run code or change agent rules");
     expect(protectedTag(review("r2"))).toBeNull();
     expect(protectedHint(item)).toBe(
-      "These can run code or change agent rules: .claude/settings.json (the agent's settings and permissions), docs/CLAUDE.md (from CLAUDE.md) (instructions every agent reads), .mcp.json (tools the agent can start). Keep changes leaves them out of your project folder unless you include them. Waiting for the direct agent either way: .mcp.json.",
+      "These can run code or change agent rules: .claude/settings.json (the agent's settings and permissions), docs/CLAUDE.md (from CLAUDE.md) (instructions every agent reads), .mcp.json (tools the agent can start). Keep changes leaves them out of your project folder unless you include them. Waiting for the task in this folder either way: .mcp.json.",
     );
     expect(protectedHint(review("r2"))).toBeNull();
     expect(itemSummary(review("r3", { files: [change(".envrc", { by: "outside", protected: true })] }))).toBe(
@@ -161,14 +161,14 @@ describe("inbox wording", () => {
       summary: "Fix the typo\n\nDetails",
     });
     expect(itemSummary(worker)).toBe(
-      "3 files, 1 changed outside the agent's file tools, 1 waiting for the direct agent",
+      "3 files, 1 changed outside the agent's file tools, 1 waiting for the task in this folder",
     );
-    expect(approveHint(worker)).toContain("except files that wait for the direct agent");
-    expect(approveDetail(worker)).toContain("A file you changed yourself since the worker started is not copied");
+    expect(approveHint(worker)).toContain("except files that wait for the task in this folder");
+    expect(approveDetail(worker)).toContain("A file you changed yourself since the copy was made is not copied");
     expect(approveHint(review("r4"))).toBe("Keep changes leaves them in your project folder.");
     expect(approveDetail(review("r4"))).toBeNull();
     expect(rejectHint(worker)).toBe(
-      "Discard removes the worker's changes from its own copy of the project. Your project folder is not touched.",
+      "Discard removes the copy's changes from its own copy of the project. Your project folder is not touched.",
     );
     // No git words in what the person reads before deciding.
     for (const text of [approveHint(worker), approveHint(review("r4")), rejectHint(worker)]) {
@@ -176,7 +176,7 @@ describe("inbox wording", () => {
     }
     const partial = review("r5", { mode: "isolated", state: "partly_approved", not_copied: ["NOTES.md"] });
     expect(itemSummary(partial)).toBe("1 file, 1 not copied");
-    expect(notCopiedHint(partial)).toContain("your version changed since the worker started: NOTES.md");
+    expect(notCopiedHint(partial)).toContain("your version changed since the copy was made: NOTES.md");
     const both = review("r6", {
       mode: "isolated",
       state: "partly_approved",
@@ -184,7 +184,7 @@ describe("inbox wording", () => {
       not_copied: [".envrc", "NOTES.md", "a.rs"],
     });
     expect(notCopiedHint(both)).toBe(
-      "Not copied into your project folder, because your version changed since the worker started: NOTES.md; and because the direct agent had changed them too: a.rs; and because they can run code or change agent rules: .envrc. The worker's version of each is in its diff below. Replace yours with the worker's version (you can undo it), copy parts by hand, or keep yours and mark this done.",
+      "Not copied into your project folder, because your version changed since the copy was made: NOTES.md; and because the task in this folder had changed them too: a.rs; and because they can run code or change agent rules: .envrc. The copy's version of each is in its diff below. Replace yours with the copy's version (you can undo it), copy parts by hand, or keep yours and mark this done.",
     );
     // A rename away from a protected path leaves both paths, for the same reason.
     const moved = review("r7", {
@@ -196,7 +196,7 @@ describe("inbox wording", () => {
     expect(notCopiedHint(moved)).toContain("because they can run code or change agent rules: CLAUDE.md, notes.md.");
     expect(notCopiedHint(moved)).not.toContain("your version changed");
     expect(fileMarkers(change("a.rs", { blocked: true }), false, "partly_approved")).toEqual([
-      "Not copied: it waited for the direct agent",
+      "Not copied: it waited for the task in this folder",
     ]);
     expect(fileMarkers(change(".envrc", { protected: true }), false, "partly_approved")).toEqual([
       "Can run code or change agent rules",
@@ -215,7 +215,7 @@ describe("inbox wording", () => {
     const b = review("b", { mode: isolated, files: [change("x", { by: "both" }), change("z")] });
     const done = review("c", { mode: isolated, state: "approved", files: [change("y")] });
     // A direct agent's files are in place already, so its item marks every file a worker changed too;
-    // the worker's file that waits for the direct agent says so itself.
+    // the worker's file that waits for the task in this folder says so itself.
     const direct = review("d", { files: [change("y"), change("w")] });
     const waits = review("e", { mode: isolated, files: [change("w", { blocked: true })] });
     const items = [a, b, done, direct, waits];

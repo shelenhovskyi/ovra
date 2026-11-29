@@ -71,7 +71,7 @@ async function writeTests(): Promise<void> {
         type="button"
         class="btn quiet sm"
         data-open-pr
-        title="Pushes the worker's kept changes to a new branch and opens a pull request with your gh."
+        title="Pushes the kept changes to a new branch and opens a pull request with your gh."
         aria-disabled={busy}
         onclick={() => {
           if (!busy) onpr();

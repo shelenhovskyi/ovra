@@ -1,6 +1,6 @@
 <script lang="ts">
 // The warning that the project moved on since a worker started, above Keep,
-// and the button that brings the project's changes into the worker's copy
+// and the button that brings the project's changes into the separate copy
 // (`docs/specs/main-moved.md`).
 import type { ReviewItem } from "../lib/protocol";
 import { behindText, resolveComment, updatedText } from "./behind";

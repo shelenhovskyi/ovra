@@ -193,13 +193,13 @@ describe("Pull requests in Reviews", () => {
       "These files conflict with origin/release: NOTES.md.",
     );
     expect(button(/^Create pull request$/, dialog)).toBeUndefined();
-    button(/^Ask the worker to update$/, dialog)?.click();
+    button(/^Ask the agent to update$/, dialog)?.click();
     await settle();
     expect(core.sent("pr.ask_update")).toEqual([
       { method: "pr.ask_update", params: { id: "r1", remote: "origin", base: "release" } },
     ]);
     expect($("[data-testid=pr-dialog]")).toBeNull();
-    expect(target.textContent).toContain("Asked the worker to update.");
+    expect(target.textContent).toContain("Asked the agent to update.");
   });
 
   it("without a signed-in gh says how to get one, offers a terminal and no Create", async () => {
@@ -226,7 +226,7 @@ describe("Pull requests in Reviews", () => {
     // The person reviewed f1; the worker's files moved on before the dialog opened.
     core.items[0] = worker({ fingerprint: "f2" });
     const dialog = await openDialog();
-    expect(dialog.textContent).toContain("The worker's files changed since you looked.");
+    expect(dialog.textContent).toContain("The copy's files changed since you looked.");
     const create = button(/^Create pull request$/, dialog);
     expect(create?.getAttribute("aria-disabled")).toBe("true");
     create?.click();
@@ -291,7 +291,7 @@ describe("Pull requests in Reviews", () => {
     expect(core.sent("open.url").map((c) => c.params.url)).toEqual([url, `${url}/checks/test`]);
     // Only the failed check offers its log.
     const send = [...(checks?.querySelectorAll("button") ?? [])];
-    expect(send.map((b) => b.getAttribute("aria-label"))).toEqual(["Send the log of test to the worker"]);
+    expect(send.map((b) => b.getAttribute("aria-label"))).toEqual(["Send the log of test to the agent"]);
     send[0]?.click();
     await settle();
     expect(core.sent("pr.send_log")).toEqual([{ method: "pr.send_log", params: { id: "r1", run: 2 } }]);

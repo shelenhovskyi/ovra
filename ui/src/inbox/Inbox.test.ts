@@ -99,7 +99,7 @@ describe("Inbox", () => {
     expect(document.activeElement?.getAttribute("data-item")).toBe("r2");
     // Short titles: the worker's own name; its task heads the group in the list.
     expect($("[data-testid=inbox-item] h3")?.textContent).toBe("Session s2");
-    expect($("[data-file='src/a.ts']")?.textContent).toContain("Waits for the direct agent");
+    expect($("[data-file='src/a.ts']")?.textContent).toContain("Waits for the task in this folder");
     // What Keep does is its tooltip, not another line of text.
     expect(button(/^Keep changes$/)?.title).toContain("into your project folder");
     expect($("[data-testid=inbox-item]")?.textContent).not.toContain("into your project folder");
@@ -314,7 +314,7 @@ describe("Inbox", () => {
     expect($("[data-testid=inbox-not-copied]")?.textContent).toContain(
       "because they can run code or change agent rules: .envrc, .mcp.json",
     );
-    // Replacing them with the worker's version waits for a look at each too.
+    // Replacing them with the copy's version waits for a look at each too.
     expect($("[data-testid=inbox-take]")?.getAttribute("aria-disabled")).toBe("true");
     expect($("[data-testid=inbox-take-why]")?.textContent).toContain(".mcp.json");
     $<HTMLButtonElement>("[data-testid=inbox-take]")?.click();
@@ -734,7 +734,7 @@ describe("Inbox", () => {
     expect($("[data-item=r1]")?.textContent).toContain("1 not copied");
     expect($("[data-file='NOTES.md']")?.textContent).toContain("Not copied: your version changed");
     expect($("[data-testid=inbox-not-copied]")?.textContent).toContain(
-      "The worker's version of each is in its diff below.",
+      "The copy's version of each is in its diff below.",
     );
     $<HTMLButtonElement>("[data-testid=inbox-resolve]")?.click();
     await settle();
@@ -759,7 +759,7 @@ describe("Inbox", () => {
     await settle();
     expect(core.sent("review.take").map((c) => c.params)).toEqual([{ id: "r1" }]);
     expect($("[data-testid=inbox-outcome]")?.textContent?.trim()).toBe(
-      "Replaced with the worker's version: NOTES.md. Not replaced, because the worker changed them after you kept its changes: a.rs.",
+      "Replaced with the copy's version: NOTES.md. Not replaced, because the agent changed them after you kept its changes: a.rs.",
     );
     core.restored = ["NOTES.md"];
     core.conflicts = [];
@@ -815,7 +815,7 @@ describe("Inbox", () => {
     button(/^Discard the changes$/)?.click();
     await settle();
     expect($("[data-testid=inbox-outcome]")?.textContent?.trim()).toBe(
-      "Discarded. Removed from the worker's copy: NOTES.md.",
+      "Discarded. Removed from the separate copy: NOTES.md.",
     );
   });
 

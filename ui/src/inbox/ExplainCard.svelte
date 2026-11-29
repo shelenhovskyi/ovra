@@ -1,5 +1,5 @@
 <script lang="ts">
-// "Explain these changes": on a press, a read-only agent says in plain
+// "Explain": on a press, a read-only agent says in plain
 // words what the review's changes do and why. A line with Stop while it
 // reads, then a short card; each file's line also shows above its diff.
 // The agent's words are plain text, and they decide nothing.
@@ -28,9 +28,9 @@ const explained = $derived(
     type="button"
     class="btn sm ask"
     data-testid="inbox-explain"
-    title="An agent reads the changes and explains them in plain words. It changes nothing."
+    title="An agent explains the changes in plain words. It changes nothing."
     aria-disabled={item.files.length === 0}
-    onclick={() => void explainer.explain(item, task)}><Icon name="sparkles" small />Explain these changes</button
+    onclick={() => void explainer.explain(item, task)}><Icon name="sparkles" small />Explain</button
   >
 {:else if current.kind === "starting" || current.kind === "running"}
   <div class="line" data-testid="inbox-explain-running">
@@ -47,7 +47,7 @@ const explained = $derived(
   </div>
 {:else}
   <section class="card" aria-labelledby="inbox-explain-title" data-testid="inbox-explanation">
-    <h4 id="inbox-explain-title">In plain words</h4>
+    <h4 id="inbox-explain-title" class="visually-hidden">In plain words</h4>
     {#each current.explanation.overall as line, i (i)}
       <p>{line}</p>
     {/each}
@@ -64,10 +64,10 @@ const explained = $derived(
     {#if stale}
       <p class="hint warn" data-testid="inbox-explain-stale">The changes moved on since this was written.</p>
     {/if}
-    <p class="hint">Written by an agent from the diff: check the diff before you decide.</p>
+    <p class="hint">An agent wrote this; check the diff.</p>
     <div class="buttons">
       <button type="button" class="btn sm" onclick={() => void explainer.explain(item, task)}
-        >{stale ? "Explain again" : "Ask again"}</button
+        >Explain again</button
       >
       <button type="button" class="btn quiet sm" onclick={() => explainer.dismiss(item.id)}>Hide</button>
     </div>
