@@ -406,7 +406,7 @@ describe("ProjectList", () => {
     });
     cleanup = () => unmount(app);
     await settle();
-    expect(target.textContent).toContain("Choose the folder with your code.");
+    expect(target.textContent).toContain("Choose the folder with your code, or start a new one.");
     [...target.querySelectorAll("button")].find((b) => b.textContent === "Type a path instead")?.click();
     flushSync();
     const input = target.querySelector("input") as HTMLInputElement;

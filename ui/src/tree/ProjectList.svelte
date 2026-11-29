@@ -1,7 +1,8 @@
 <script lang="ts">
 // Start screen: one button to choose a folder (the system's dialog, or Ovra's
-// folder browser where there is none), the known projects most recently
-// opened first, and, tucked away, a field to type a folder's path. In the
+// folder browser where there is none), one to start a new project (a new
+// folder with git, in the home folder unless changed), the known projects
+// most recently opened first, and, tucked away, a field to type a folder's path. In the
 // app a folder dropped onto the window opens too (Tree).
 import { tick } from "svelte";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
@@ -22,6 +23,11 @@ let typing = $state(false);
 let input = $state<HTMLInputElement>();
 let pickButton = $state<HTMLButtonElement>();
 let list = $state<HTMLUListElement>();
+/** The new-project form is shown, with the name typed and the folder it goes in. */
+let creating = $state(false);
+let newName = $state("");
+let parent = $state("");
+let nameField = $state<HTMLInputElement>();
 
 const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const error = $derived(opener.error ?? loadError);
@@ -71,6 +77,31 @@ async function showField(): Promise<void> {
   input?.focus();
 }
 
+async function startNew(): Promise<void> {
+  creating = true;
+  typing = false;
+  opener.error = null;
+  await tick();
+  nameField?.focus();
+  if (parent) return;
+  // The home folder, as the core sees it.
+  parent = await transport
+    .call({ method: "projects.folders", params: {} })
+    .then((r) => r.data.path)
+    .catch(() => "");
+}
+
+async function changeParent(): Promise<void> {
+  const picked = await transport.pickFolder?.().catch(() => null);
+  if (picked) parent = picked;
+}
+
+async function create(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  if (await opener.create(parent.trim(), newName)) newName = "";
+  else nameField?.focus();
+}
+
 async function add(e: SubmitEvent): Promise<void> {
   e.preventDefault();
   const path = root.trim();
@@ -98,16 +129,53 @@ function move(e: KeyboardEvent): void {
   <h2>Open a project</h2>
   <p class="lead">
     {projects?.length === 0
-      ? "Choose the folder with your code. Then describe a task for an agent and review what it changes."
+      ? "Choose the folder with your code, or start a new one."
       : "Choose a folder, or pick up where you left off."}
   </p>
   <div class="choose">
     <button type="button" class="btn primary lg pick" data-pick bind:this={pickButton} disabled={opener.busy} onclick={() => void opener.pick()}>
       <Icon name="folder" />Choose folder…<kbd aria-hidden="true">{pickKeys}</kbd>
     </button>
+    <button type="button" class="btn lg" disabled={opener.busy} onclick={() => void startNew()} data-testid="new-project"
+      ><Icon name="plus" />New project…</button
+    >
     {#if opener.native}<span class="muted">or drop one here</span>{/if}
   </div>
-  {#if error && !typing && !opener.browsing}<p class="error" role="alert">{error}</p>{/if}
+  {#if creating}
+    <form class="new" onsubmit={create} aria-label="New project">
+      <label for="new-project-name">Name</label>
+      <div class="row">
+        <input
+          id="new-project-name"
+          bind:this={nameField}
+          bind:value={newName}
+          oninput={edited}
+          placeholder="my-app"
+          spellcheck="false"
+          autocomplete="off"
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error ? "new-project-error" : "new-project-where"}
+        />
+        <button type="submit" class="btn primary" disabled={opener.busy || !parent}
+          >{opener.busy ? "Creating…" : "Create"}</button
+        >
+        <button type="button" class="btn quiet" onclick={() => (creating = false)}>Cancel</button>
+      </div>
+      {#if error}
+        <p id="new-project-error" class="error" role="alert">{error}</p>
+      {/if}
+      {#if opener.native}
+        <p id="new-project-where" class="muted hint">
+          In {shortPath(parent)}
+          <button type="button" class="btn quiet sm link" onclick={() => void changeParent()}>Change…</button>
+        </p>
+      {:else}
+        <label for="new-project-parent" class="muted hint" id="new-project-where">In folder</label>
+        <input id="new-project-parent" bind:value={parent} spellcheck="false" autocomplete="off" />
+      {/if}
+    </form>
+  {/if}
+  {#if error && !typing && !creating && !opener.browsing}<p class="error" role="alert">{error}</p>{/if}
   {#if projects?.length}
     <h3 id="recent">Recent</h3>
     <!-- Arrow keys bubble up from the project buttons. -->
@@ -157,7 +225,7 @@ function move(e: KeyboardEvent): void {
       {/if}
     </form>
   {:else}
-    <button type="button" class="btn quiet sm link" onclick={() => void showField()}>Type a path instead</button>
+    <button type="button" class="btn quiet sm link" onclick={() => { creating = false; void showField(); }}>Type a path instead</button>
   {/if}
 </section>
 
@@ -262,6 +330,16 @@ function move(e: KeyboardEvent): void {
   .row {
     display: flex;
     gap: 6px;
+  }
+  .new {
+    margin: 0 0 24px;
+  }
+  .new input#new-project-parent {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .new label.hint {
+    margin: 10px 0 6px;
   }
   input {
     flex: 1;

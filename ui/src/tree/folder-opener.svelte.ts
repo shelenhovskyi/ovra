@@ -62,6 +62,35 @@ export class FolderOpener {
     }
   }
 
+  /**
+   * Makes the new folder `name` in `parent`, sets up git in it so Claude's
+   * changes can be reviewed and undone, and opens it; returns whether it opened.
+   */
+  async create(parent: string, name: string): Promise<boolean> {
+    if (this.busy) return false;
+    this.error = null;
+    if (!name.trim()) {
+      this.error = "Give the project a name.";
+      return false;
+    }
+    this.busy = true;
+    try {
+      const project = (await this.transport.call({ method: "projects.create", params: { parent, name } })).data;
+      // Best effort: without git the project still opens, and the Git panel offers it again.
+      await this.transport.call({ method: "git.init", params: { project: project.id } }).catch(() => {});
+      this.onopen((await this.transport.call({ method: "projects.open", params: { id: project.id } })).data);
+      return true;
+    } catch (err) {
+      this.error =
+        err instanceof CoreError && err.code === "conflict"
+          ? "A folder with that name is already there."
+          : folderError(err);
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
   /** Opens a project from the list of known ones. */
   async openKnown(project: Project): Promise<void> {
     if (this.busy) return;

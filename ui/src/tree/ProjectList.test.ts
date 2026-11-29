@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ErrorCode, Project } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
-import { FakeCore } from "./fake-core";
+import { FAKE_HOME, FakeCore } from "./fake-core";
 import { FolderOpener } from "./folder-opener.svelte";
 import ProjectList from "./ProjectList.svelte";
 
@@ -72,6 +72,46 @@ function mountList(transport: Transport) {
 }
 
 describe("ProjectList start screen", () => {
+  it("starts a new project in the home folder: a new folder with git, opened at once", async () => {
+    const core = new FakeCore();
+    core.folders.set(FAKE_HOME, []);
+    const asked: string[] = [];
+    const call = core.call.bind(core);
+    core.call = ((request: { method: string }) => {
+      asked.push(request.method);
+      return call(request as never);
+    }) as typeof core.call;
+    const { target, opened } = mountList(core);
+    await settle();
+    target.querySelector<HTMLButtonElement>("[data-testid=new-project]")?.click();
+    await settle();
+    const name = target.querySelector<HTMLInputElement>("#new-project-name");
+    expect(document.activeElement).toBe(name);
+    expect(target.querySelector<HTMLInputElement>("#new-project-parent")?.value).toBe(FAKE_HOME);
+    if (name) name.value = "Book club";
+    name?.dispatchEvent(new Event("input", { bubbles: true }));
+    target.querySelector<HTMLFormElement>("form.new")?.requestSubmit();
+    await settle();
+    expect(asked.filter((m) => m !== "projects.list")).toEqual([
+      "projects.folders",
+      "projects.create",
+      "git.init",
+      "projects.open",
+    ]);
+    expect(opened).toHaveLength(1);
+
+    // The same name again: said plainly, and nothing opens.
+    target.querySelector<HTMLButtonElement>("[data-testid=new-project]")?.click();
+    await settle();
+    const again = target.querySelector<HTMLInputElement>("#new-project-name");
+    if (again) again.value = "Book club";
+    again?.dispatchEvent(new Event("input", { bubbles: true }));
+    target.querySelector<HTMLFormElement>("form.new")?.requestSubmit();
+    await settle();
+    expect(target.querySelector("#new-project-error")?.textContent).toBe("A folder with that name is already there.");
+    expect(opened).toHaveLength(1);
+  });
+
   it("asks for a full path before calling the core", async () => {
     const t = mountList(new FailingAdd({ code: "internal", message: "should not be called" }));
     await settle();

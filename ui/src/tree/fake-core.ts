@@ -187,6 +187,22 @@ export class FakeCore implements Transport {
         this.projects.push(project);
         return { type: "projects.project", data: project };
       }
+      case "projects.create": {
+        const { parent, name } = request.params;
+        const root = `${parent}/${name.trim()}`;
+        if (this.projects.some((p) => p.root === root))
+          throw new CoreError({ code: "conflict", message: `${root} already exists` });
+        if (name.includes("/")) throw new CoreError({ code: "bad_request", message: "A name cannot hold /." });
+        const project = {
+          id: `p${this.projects.length + 1}`,
+          name: name.trim(),
+          root,
+          last_opened_ms: null,
+          trusted: false,
+        };
+        this.projects.push(project);
+        return { type: "projects.project", data: project };
+      }
       case "projects.folders": {
         const path = request.params.path ?? FAKE_HOME;
         const folders = this.folders.get(path);
