@@ -8,7 +8,7 @@ import { Workspace } from "../../shell/workspace.svelte";
 import { FakeAgentCore } from "../fake-core";
 import TestHost from "../TestHost.svelte";
 import { advice, billingText, INSTALL_STEPS, paidShort, paidText, RECHECK_MS } from "./claude-texts";
-import { changeSummary, changes, countText, riskyEnv, summary, TRUST_ARM_MS, warnings } from "./texts";
+import { changeSummary, changes, countText, riskyEnv, runsCode, summary, TRUST_ARM_MS, warnings } from "./texts";
 import { trustWaiting } from "./trust-state.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -144,6 +144,8 @@ describe("trust summary", () => {
   it("counts by kind in plain words, riskiest first", () => {
     expect(summary(items)).toBe("4 broad permissions · 1 hook that runs code · 9 narrow permissions · 2 skills");
     expect(countText("plugins", 1)).toBe("1 plugin that can run code");
+    expect(countText("servers", 2)).toBe("2 MCP servers that run code");
+    expect(runsCode("servers")).toBe(true);
     expect(summary([{ path: "s.json", kind: "unreadable", entries: ["bad JSON"] }])).toBe("1 file Ovra could not read");
     expect(changeSummary([])).toBe("");
   });

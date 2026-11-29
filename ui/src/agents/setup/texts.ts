@@ -13,6 +13,7 @@ export const KIND_LABELS: Record<ConfigKind, string> = {
   hooks: "Hooks: commands that run on agent events",
   helpers: "Helper commands",
   plugins: "Plugins, which can bring their own hooks and servers",
+  servers: "MCP servers: commands the agent starts",
   env: "Environment variables",
   broad_allow_rules: "Broad rules: allowed without asking you",
   allow_rules: "Actions allowed without asking you",
@@ -25,7 +26,7 @@ export const KIND_LABELS: Record<ConfigKind, string> = {
 
 /** Whether loading this kind runs commands on the user's computer. */
 export function runsCode(kind: ConfigKind): boolean {
-  return kind === "hooks" || kind === "helpers" || kind === "plugins";
+  return kind === "hooks" || kind === "helpers" || kind === "plugins" || kind === "servers";
 }
 
 /** Display order: rules that skip approvals, then what runs code or could not be checked, then the rest. */
@@ -77,6 +78,8 @@ export function countText(kind: ConfigKind, n: number): string {
       return `${plural(n, "helper command", "helper commands")} that ${n === 1 ? "runs" : "run"} code`;
     case "plugins":
       return `${plural(n, "plugin", "plugins")} that can run code`;
+    case "servers":
+      return `${plural(n, "MCP server", "MCP servers")} that ${n === 1 ? "runs" : "run"} code`;
     case "env":
       return plural(n, "environment variable", "environment variables");
     case "settings":
@@ -98,6 +101,7 @@ const ORDER: ConfigKind[] = [
   "hooks",
   "helpers",
   "plugins",
+  "servers",
   "allow_rules",
   "env",
   "agents",

@@ -292,11 +292,13 @@ export type ConfigItem = {
   entries: string[];
 };
 
-/** `hooks`, `helpers` and `plugins` run code on the user's machine; `broad_allow_rules` skip Ovra's approvals. */
+/** `hooks`, `helpers`, `plugins` and `servers` run code on the user's machine; `broad_allow_rules` skip Ovra's approvals. */
 export type ConfigKind =
   | "hooks"
   | "helpers"
   | "plugins"
+  /** MCP servers the agent starts. */
+  | "servers"
   | "env"
   /** Whole tools or any shell command allowed without asking: Ovra's approvals no longer see them. */
   | "broad_allow_rules"

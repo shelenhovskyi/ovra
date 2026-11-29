@@ -728,6 +728,8 @@ pub enum ConfigKind {
     Helpers,
     /// Plugins and marketplaces, which can bring hooks and servers. Runs code.
     Plugins,
+    /// MCP servers the agent starts: each is a command. Runs code.
+    Servers,
     /// Environment variables set for the agent and its tools.
     Env,
     /// Whole tools, anything a shell or interpreter can do, network,
@@ -751,7 +753,10 @@ pub enum ConfigKind {
 impl ConfigKind {
     /// Whether loading this runs commands on the user's machine.
     pub fn runs_code(self) -> bool {
-        matches!(self, Self::Hooks | Self::Helpers | Self::Plugins)
+        matches!(
+            self,
+            Self::Hooks | Self::Helpers | Self::Plugins | Self::Servers
+        )
     }
 }
 
