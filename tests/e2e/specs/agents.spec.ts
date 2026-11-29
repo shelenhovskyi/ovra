@@ -322,8 +322,10 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   await expect(agents.getByTestId("agents-empty")).toBeVisible();
 
   // The audit log says what was decided and by whom, newest first.
-  await page.getByTestId("more").click();
-  await page.getByRole("menuitem", { name: "Audit log" }).click();
+  await page.keyboard.press("ControlOrMeta+K");
+  await page.getByRole("combobox", { name: "Search files, or type > for commands" }).fill(">audit log");
+  await expect(page.getByRole("option", { selected: true })).toContainText("Audit log");
+  await page.keyboard.press("Enter");
   const audit = page.getByRole("region", { name: "Audit log" });
   const entries = audit.getByTestId("audit-entry");
   await expect(entries).toHaveCount(4);

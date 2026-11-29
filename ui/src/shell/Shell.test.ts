@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listCommands } from "../keys/commands";
 import { listContextKeys } from "../keys/context-keys";
 import type { Request } from "../lib/protocol";
@@ -232,7 +232,7 @@ describe("Shell", () => {
     localStorage.clear();
   });
 
-  it("folds Agents while a request waits, and says so in the title bar until a new one comes", async () => {
+  it("folds Agents while a request waits, counts it in the title bar's one needs-you count, and unfolds for a new one", async () => {
     const request = { id: "r1", session: "s1", project: "p1", tool: "Bash", input: {}, title: null };
     const listeners: ((event: unknown) => void)[] = [];
     const transport = fakeTransport();
@@ -251,25 +251,24 @@ describe("Shell", () => {
     await new Promise((resolve) => setImmediate(resolve));
     flushSync();
     const agents = () => target.querySelector("[data-testid=agents] > .body");
-    const chip = () => target.querySelector<HTMLButtonElement>("[data-testid=approvals-waiting]");
+    const chip = () => target.querySelector<HTMLButtonElement>("[data-testid=needs-you]");
     expect(agents()?.hasAttribute("hidden")).toBe(false);
-    expect(chip()).toBeNull();
+    // One count of what waits, folded or not.
+    expect(chip()?.textContent).toBe("1 needs you");
 
     await listCommands()
       .find((c) => c.id === "layout.toggle_agents")
       ?.run();
     flushSync();
     expect(agents()?.hasAttribute("hidden")).toBe(true);
-    expect(chip()?.textContent).toBe("1 waiting");
-    expect(target.querySelector(".strip button")?.getAttribute("aria-label")).toBe(
-      "Show Agents, 1 waiting for approval",
-    );
+    expect(chip()?.textContent).toBe("1 needs you");
+    expect(target.querySelector(".strip button")?.getAttribute("aria-label")).toBe("Show Agents, 1 needs you");
 
     // A new request brings the column back.
     for (const listener of listeners) listener({ type: "permissions.requested", data: { ...request, id: "r2" } });
     flushSync();
     expect(agents()?.hasAttribute("hidden")).toBe(false);
-    expect(chip()).toBeNull();
+    expect(chip()?.textContent).toBe("2 needs you");
     unmount(app);
     localStorage.clear();
   });
@@ -317,12 +316,10 @@ describe("Shell", () => {
     unmount(app);
   });
 
-  describe("More menu", () => {
+  describe("start screen title bar", () => {
     const key = (el: Element | null, code: string) =>
       el?.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, cancelable: true }));
 
-    // One shell for the menu's tests, mounted once: each test starts with the
-    // menu closed, and afterEach closes it again.
     let target: HTMLElement;
     let app: Record<string, unknown>;
     beforeAll(() => {
@@ -330,122 +327,25 @@ describe("Shell", () => {
       app = mount(Shell, { target, props: { transport: fakeTransport() } });
       flushSync();
     });
-    afterEach(() => {
-      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      flushSync();
-    });
     afterAll(() => {
       unmount(app);
       target.remove();
     });
 
-    function shell() {
-      const more = target.querySelector<HTMLButtonElement>("[data-testid=more]");
-      const menu = () => target.querySelector("[role=menu]");
-      const items = () => [...target.querySelectorAll<HTMLElement>("[role^=menuitem]")];
-      return { target, more, menu, items };
-    }
-
-    it("keeps only More in the start screen's title bar and the other panels behind it, each explained", () => {
-      const { target, more, menu, items } = shell();
-      // No project: no rail, no search field, no panel toggles; Reviews stays mounted for its shortcut.
+    it("keeps only Settings, with Ovra's panes only while no project is open", () => {
+      // No project: no rail, no search field, no panel toggles, no More menu.
       expect(target.querySelector("nav[aria-label=Views] button")).toBeNull();
       const title = target.querySelector("header.title");
       const shown = [...(title?.querySelectorAll("button") ?? [])].filter((b) => !b.closest("[hidden]"));
-      expect(shown.map((b) => b.getAttribute("aria-label"))).toEqual(["More"]);
+      expect(shown.map((b) => b.getAttribute("aria-label"))).toEqual(["Settings"]);
+      const settings = shown[0];
       // A press hides the tooltip until the pointer leaves.
-      more?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      expect(more?.hasAttribute("data-hush")).toBe(true);
-      more?.dispatchEvent(new PointerEvent("pointerleave"));
-      expect(more?.hasAttribute("data-hush")).toBe(false);
+      settings?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      expect(settings?.hasAttribute("data-hush")).toBe(true);
+      settings?.dispatchEvent(new PointerEvent("pointerleave"));
+      expect(settings?.hasAttribute("data-hush")).toBe(false);
 
-      expect(target.querySelector("[data-testid=open-audit], [data-testid=open-browser]")).toBeNull();
-      expect(more?.getAttribute("aria-haspopup")).toBe("menu");
-      expect(more?.getAttribute("aria-expanded")).toBe("false");
-
-      more?.click();
-      flushSync();
-      expect(more?.getAttribute("aria-expanded")).toBe("true");
-      expect(menu()?.getAttribute("aria-labelledby")).toBe(more?.id);
-      // The palette's names, so searching for what the menu says finds it; the shortcut on the right.
-      const described = items().map((item) => [
-        item.getAttribute("aria-label"),
-        item.querySelector("kbd")?.textContent ?? null,
-        document.getElementById(item.getAttribute("aria-describedby") ?? "")?.textContent,
-      ]);
-      expect(described).toEqual([
-        ["Settings…", "Ctrl+,", "Rules, network, agents and more"],
-        ["Audit log", "Ctrl+Alt+L", "Everything agents did, and who approved it"],
-        ["Skills and instructions", null, "The skills, instructions and commands this project gives agents"],
-        ["Agent browser", "Ctrl+Shift+B", "The web browser an agent uses"],
-        ["Keyboard shortcuts", null, "Every command with a shortcut"],
-      ]);
-      expect(items()[0]?.getAttribute("aria-keyshortcuts")).toBe("Mod+,");
-      expect(items().map((item) => item.dataset.testid)).toEqual([
-        "open-settings",
-        "open-audit",
-        "open-catalog",
-        "open-browser",
-        "open-shortcuts",
-      ]);
-    });
-
-    it("moves with the arrow keys and closes on Escape, focus back on More", async () => {
-      const { more, menu, items } = shell();
-      key(more, "ArrowDown");
-      await new Promise((resolve) => setImmediate(resolve)); // the menu renders, then focus moves
-
-      expect(document.activeElement).toBe(items()[0]);
-      key(document.activeElement, "ArrowUp");
-      expect(document.activeElement).toBe(items()[4]);
-      key(document.activeElement, "ArrowDown");
-      expect(document.activeElement).toBe(items()[0]);
-      key(document.activeElement, "End");
-      expect(document.activeElement).toBe(items()[4]);
-      // First-letter typeahead: A is Audit log, A again goes on to Agent browser.
-      key(document.activeElement, "KeyA");
-      expect(document.activeElement).toBe(items()[1]);
-      key(document.activeElement, "KeyA");
-      expect(document.activeElement).toBe(items()[3]);
-      key(document.activeElement, "Escape");
-      flushSync();
-      expect(menu()).toBeNull();
-      expect(document.activeElement).toBe(more);
-    });
-
-    it("closes on a press outside", () => {
-      const { more, menu } = shell();
-      more?.click();
-      flushSync();
-      expect(menu()).not.toBeNull();
-      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      flushSync();
-      expect(menu()).toBeNull();
-    });
-
-    it("opens the audit log in the main area, which gives focus back to More when it closes", async () => {
-      const { target, more, items } = shell();
-      more?.click();
-      flushSync();
-      items()[1]?.click();
-      flushSync();
-      // The start screen makes way for the view, which takes the focus.
-      const view = target.querySelector("main [data-testid=audit]");
-      expect(target.querySelector("main")?.hidden).toBe(false);
-      expect(target.querySelector(".shell")?.classList.contains("viewing")).toBe(true);
-      expect(document.activeElement?.textContent).toBe("Audit log");
-      key(view, "Escape");
-      flushSync();
-      expect(target.querySelector("[data-testid=audit]")).toBeNull();
-      expect(target.querySelector("main")?.hidden).toBe(true);
-      expect(document.activeElement).toBe(more);
-    });
-
-    it("opens Settings from Settings…, with Ovra's panes only while no project is open", async () => {
-      const { target, more, items } = shell();
-      more?.click();
-      flushSync();
-      items()[0]?.click();
+      settings?.click();
       flushSync();
       const view = target.querySelector("[role=dialog][data-testid=settings]");
       const panes = [...(view?.querySelectorAll("nav button") ?? [])].map((b) => b.textContent);
@@ -465,19 +365,18 @@ describe("Shell", () => {
       expect(target.querySelector("[data-testid=settings]")).toBeNull();
     });
 
-    it("toggles the agent browser and shows that it is open", () => {
-      const { target, more, items } = shell();
-      more?.click();
+    it("opens the audit log from its command in the main area", async () => {
+      await listCommands()
+        .find((c) => c.id === "audit.toggle")
+        ?.run();
       flushSync();
-      items()[3]?.click();
+      const view = target.querySelector("main [data-testid=audit]");
+      expect(view).not.toBeNull();
+      expect(target.querySelector(".shell")?.classList.contains("viewing")).toBe(true);
+      key(view, "Escape");
       flushSync();
-      expect(target.querySelector("[data-testid=browser]")).not.toBeNull();
-      more?.click();
-      flushSync();
-      expect(items()[3]?.getAttribute("aria-checked")).toBe("true");
-      items()[3]?.click();
-      flushSync();
-      expect(target.querySelector("[data-testid=browser]")).toBeNull();
+      expect(target.querySelector("[data-testid=audit]")).toBeNull();
+      expect(target.querySelector("main")?.hidden).toBe(true);
     });
   });
 });

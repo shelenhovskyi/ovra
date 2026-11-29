@@ -584,13 +584,6 @@ function reviewOf(id: SessionId): void {
 let confirming = $state<SessionId | null>(null);
 /** Planning coordinators take no place, so the count says them apart. */
 const planning = $derived(project ? sessions.planning(project.id) : 0);
-/** Agents in a place that wait for the person's answer; coordinators take none. */
-const needYou = $derived(
-  list.filter((s) => s.status.state === "waiting_for_approval" && sessions.roles.get(s.id)?.kind !== "coordinator")
-    .length,
-);
-/** Every place is held by an agent that waits for the person: the count says so instead of "3 of 3". */
-const allWait = $derived(capacity !== undefined && capacity.working > 0 && needYou >= capacity.working);
 
 $effect(() => {
   const id = project?.id;
@@ -1210,13 +1203,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       <span
         class="capacity"
         data-testid="agents-capacity"
-        title={allWait
-          ? `All ${capacity.working} agents wait for your answer`
-          : "Agents working in this project, of how many may"}
+        title="Agents working in this project, of how many may"
       >
-        {allWait
-          ? `${needYou} ${needYou === 1 ? "needs" : "need"} you`
-          : `${capacity.working} of ${capacity.limit}`}{capacity.queued > 0 ? ` · ${capacity.queued} queued` : ""}{planning
+        {`${capacity.working} of ${capacity.limit}`}{capacity.queued > 0 ? ` · ${capacity.queued} queued` : ""}{planning
           ? ` · ${planning} planning`
           : ""}{capacity.research_working > 0 ? ` · ${capacity.research_working} researching` : ""}{pressure
             ? ` · ${pressureNote(pressure)}`

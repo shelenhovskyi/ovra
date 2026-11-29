@@ -1244,15 +1244,14 @@ describe("AgentsPanel", () => {
     off();
   });
 
-  it("says when every agent waits for the person, and that In this folder waits in line at the cap", async () => {
+  it("counts agents that wait for the person as working (the title bar counts what needs you), and that In this folder waits in line at the cap", async () => {
     const core = new FakeAgentCore();
     // Each in its own copy: none has the project's folder, so In this folder may queue.
     for (const n of [1, 2, 3]) core.addSession("p1", `Task ${n}`, { state: "waiting_for_approval" }).mode = "isolated";
     core.capacity = { working: 3, limit: 3, queued: 0, research_working: 0, research_limit: 2, waiting: [] };
     await setup(core);
     const count = () => target.querySelector("[data-testid=agents-capacity]");
-    expect(count()?.textContent?.trim()).toBe("3 need you");
-    expect(count()?.getAttribute("title")).toBe("All 3 agents wait for your answer");
+    expect(count()?.textContent?.trim()).toBe("3 of 3");
     type(target.querySelector("#agent-prompt"), "Fix the typo");
     flushSync();
     // Said before the press: it waits for a place instead of being refused.

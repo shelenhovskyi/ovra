@@ -251,7 +251,7 @@ const folded = $derived({
   side: !!workspace.project && layout.side.collapsed,
   agents: layout.agents.collapsed && approvals.pending.every((r) => seenWhenFolded.includes(r.id)),
 });
-/** Requests waiting while Agents is folded: the title bar and the strip say how many. */
+/** Requests waiting while Agents is folded: the strip says how many. */
 const waiting = $derived(folded.agents ? approvals.pending.length : 0);
 
 /** The start screen has no Agents column, unless a request of an earlier project waits there. */
@@ -417,7 +417,14 @@ async function showApprovals(): Promise<void> {
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <div class="title-area">
     {#if focusing}<FocusBar />{/if}
-    <TitleBar {layout} shown={{ side: !folded.side, agents: !folded.agents }} {waiting} {toggle} {showApprovals} inbox={reviews} />
+    <TitleBar
+      {layout}
+      shown={{ side: !folded.side, agents: !folded.agents }}
+      approvals={approvals.pending.length}
+      {toggle}
+      {showApprovals}
+      inbox={reviews}
+    />
   </div>
   <div class="rail-area"><Rail {layout} /></div>
   <!-- On the start screen the project list is the page's main content: the
@@ -565,7 +572,7 @@ async function showApprovals(): Promise<void> {
           aria-label={[
             "Show Agents",
             capacity?.working ? `${capacity.working} working` : "",
-            waiting ? `${waiting} waiting for approval` : "",
+            waiting ? `${waiting} needs you` : "",
           ]
             .filter(Boolean)
             .join(", ")}

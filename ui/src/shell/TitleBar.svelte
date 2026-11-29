@@ -1,11 +1,14 @@
 <script lang="ts">
 // The window's top row, in three groups (docs/design/components.md): the
 // sidebar toggle, project and branch; a search field that opens the palette;
-// Reviews, the Agents toggle and More. The start screen keeps only the Ovra
-// mark and More. In the desktop app on macOS it is the title bar itself
+// the one "N needs you" count, Focus, Reviews and the Agents toggle. The
+// start screen keeps only the Ovra mark and Settings. What the More menu
+// held is in the palette, the app menu and the rail. In the desktop app on macOS it is the title bar itself
 // (`data-chrome="overlay"` on the root, set by the app): the traffic lights
 // sit on its left and its empty space drags the window.
+
 import BrowserButton from "../browser/BrowserButton.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import { focusMode } from "../focus/mode.svelte";
 import InboxButton from "../inbox/InboxButton.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
@@ -15,14 +18,13 @@ import RemoteChip from "../machines/RemoteChip.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
 import type { Layout, Panel } from "./layout.svelte";
-import MoreMenu from "./MoreMenu.svelte";
 import ProjectSwitcher from "./ProjectSwitcher.svelte";
 import { hush, warmTips } from "./tips";
 
 let {
   layout,
   shown,
-  waiting,
+  approvals,
   toggle,
   showApprovals,
   inbox,
@@ -32,8 +34,8 @@ let {
   inbox: ReviewInbox;
   /** Whether each side panel is on screen. */
   shown: Record<Panel, boolean>;
-  /** Requests that wait for a person while Agents is hidden. */
-  waiting: number;
+  /** Permission requests that wait for a person. */
+  approvals: number;
   toggle: (panel: Panel) => void;
   showApprovals: () => void;
 } = $props();
@@ -48,6 +50,20 @@ const TOGGLES: Record<Panel, { name: string; command: string }> = {
 };
 
 const { transport, workspace } = useOvra();
+const browsers = sessionBrowsers(transport);
+
+/**
+ * The one count of what waits for the person (docs/glossary.md, "Needs
+ * you"): permission requests, reviews and the agent browser's asks. A press
+ * goes to the most urgent: a request first, since an agent waits on it.
+ */
+const needsYou = $derived(approvals + inbox.waiting.length + browsers.asks.length);
+
+function goToNeeds(): void {
+  if (approvals > 0) showApprovals();
+  else if (browsers.asks.length > 0 && !browsers.shown) run("browser.toggle");
+  else if (inbox.waiting.length > 0) run("inbox.toggle");
+}
 
 let branch = $state<string | null>(null);
 /** The live shortcut of each command, read once the panels registered theirs. */
@@ -152,14 +168,8 @@ function tip(panel: Panel): string {
     <span data-tauri-drag-region></span>
   {/if}
   <div class="trail" data-tauri-drag-region>
-    {#if waiting > 0}
-      <button
-        type="button"
-        class="waiting"
-        data-testid="approvals-waiting"
-        aria-label={`${waiting} waiting for approval, show Agents`}
-        onclick={showApprovals}>{waiting} waiting</button
-      >
+    {#if needsYou > 0}
+      <button type="button" class="needs-you" data-testid="needs-you" onclick={goToNeeds}>{needsYou} needs you</button>
     {/if}
     {#if workspace.project}
       <button
@@ -173,10 +183,21 @@ function tip(panel: Panel): string {
       >
       <InboxButton {inbox} />
     {/if}
-    {#if workspace.project}{@render panelToggle("agents")}{/if}
-    <MoreMenu />
+    {#if workspace.project}
+      {@render panelToggle("agents")}
+    {:else}
+      <!-- No rail on the start screen: Settings has its button here. -->
+      <button
+        type="button"
+        class="tool tip"
+        data-tip="Settings"
+        aria-label="Settings"
+        data-testid="open-settings"
+        onclick={() => run("settings.open")}><Icon name="settings" /></button
+      >
+    {/if}
   </div>
-  <!-- Opened from the "More" menu, the palette or their shortcuts. -->
+  <!-- Opened from the palette, its shortcut, or the "needs you" count when the browser asks. -->
   <BrowserButton trigger={false} />
 </header>
 
@@ -230,7 +251,7 @@ function tip(panel: Panel): string {
   .trail {
     justify-content: flex-end;
   }
-  /* Title-bar items, Reviews' and More's included (they carry the rail's class):
+  /* Title-bar items, Reviews' included (it carries the rail's class):
      borderless 28 px squares. */
   .tool,
   .trail :global(.rail-button) {
@@ -285,7 +306,7 @@ function tip(panel: Panel): string {
     color: var(--text);
     background: var(--s3);
   }
-  .waiting {
+  .needs-you {
     height: var(--ctl-sm);
     padding: 0 10px;
     font: 500 var(--fs-ui) var(--font);
@@ -295,7 +316,7 @@ function tip(panel: Panel): string {
     border-radius: var(--r-control);
     cursor: pointer;
   }
-  .waiting:hover {
+  .needs-you:hover {
     filter: brightness(1.1);
   }
   /* Tooltips below the button, after a short hover or on keyboard focus; a press hides it. */

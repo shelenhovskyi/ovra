@@ -72,8 +72,7 @@ async function openProject(page: Page, git = false): Promise<void> {
 }
 
 async function openSettings(page: Page, pane: string): Promise<Locator> {
-  await page.getByTestId("more").click();
-  await page.getByRole("menuitem", { name: "Settings…" }).click();
+  await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name: "Settings" }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: pane }).click();
   const region = settings.getByRole("region", { name: pane });

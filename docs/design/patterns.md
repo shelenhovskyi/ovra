@@ -50,7 +50,7 @@ Settings, a window over the app like macOS System Settings (owner,
 | Running dev servers and logs                   | A "Servers" tab in the bottom dock; a status-bar dot while one runs                                                        |
 | Audit log                                      | Main-area tab; "Show in audit log" in task menus                                                                           |
 | Agent browser                                  | Opens as a tab when an agent opens a page; waiting navigations are approvals                                               |
-| More menu                                      | Settings…, Audit log, Agent browser, Keyboard shortcuts (names only)                                                       |
+| What waits for the person                      | One "N needs you" count in the title bar: requests, reviews and browser asks; no More menu                                 |
 | Notifications, terminal screen-reader mode     | Settings panes + palette                                                                                                   |
 | Connection state                               | Status bar only when disconnected                                                                                          |
 | Toasts                                         | One per kind with a count                                                                                                  |

@@ -6,7 +6,7 @@ import { registerCommand } from "../keys/commands";
 import { useOvra } from "../shell/context";
 import { sessionBrowsers } from "./browser.svelte";
 
-/** Whether to show the header button; the shell opens this from its "More" menu instead. */
+/** Whether to show the header button; the shell opens this from the palette or its shortcut instead. */
 let { trigger = true }: { trigger?: boolean } = $props();
 const { transport } = useOvra();
 const browsers = sessionBrowsers(transport);

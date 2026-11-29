@@ -1,6 +1,6 @@
 <script lang="ts">
 // The header's project name, a menu button: the other recent projects,
-// "Open a folder…" and "Close project". Keys as in the More menu: arrows,
+// "Open a folder…" and "Close project". Keys as in the other menus: arrows,
 // Home, End and a first letter move; Escape closes and gives focus back.
 // "Open a folder…" runs Mod+O's command: the system's folder dialog, or Ovra's
 // folder browser; the current project stays open until the new folder opens.

@@ -153,7 +153,7 @@ function hide(): void {
   browsers.shown = false;
 }
 
-/** Escape hides the pane like the dialogs of the "More" menu, unless the page or a picker took it. */
+/** Escape hides the pane like the other views, unless the page or a picker took it. */
 function onPaneKeydown(event: KeyboardEvent): void {
   if (event.code !== "Escape" || event.defaultPrevented || event.isComposing) return;
   if (event.target instanceof Element && event.target.closest("[data-testid=browser-stage]")) return;
