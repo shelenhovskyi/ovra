@@ -1227,6 +1227,17 @@ fn mark(core: &Core, task: &TaskId, worker: &SessionId) -> bool {
     true
 }
 
+/// Marks `worker` as cleaned up, as an Ovra before keeps held worktrees
+/// did right after a keep, for tests of what such saved state does.
+#[cfg(test)]
+pub(super) fn mark_cleaned(core: &Core, worker: &SessionId) {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    if let Some(t) = guard.tasks.iter_mut().find(|t| t.has_session(worker)) {
+        t.cleaned.push(worker.clone());
+    }
+}
+
 /// Runs `restart` (a resume of `session`) unless `session` is a worker
 /// whose worktree is removed or being removed; checked and run under one
 /// lock, so the two never cross.

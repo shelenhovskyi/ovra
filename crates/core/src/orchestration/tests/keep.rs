@@ -1,6 +1,7 @@
 //! `review.undo_keep`: a keep without a commit can be taken back.
 
 use super::*;
+use crate::services::Worktrees;
 
 async fn undo_keep(core: &Core, id: &str) -> (ReviewItem, Vec<String>, Vec<String>) {
     let done = ok(
@@ -156,11 +157,12 @@ async fn the_workers_new_work_ends_the_undo_of_its_keep() {
 }
 
 #[tokio::test]
-async fn once_the_workers_folder_is_gone_an_undone_keep_counts_as_discarded() {
+async fn a_keep_that_can_be_undone_holds_the_workers_folder_until_it_ends() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();
     start_task(&f.core, 3).await;
     let tree = worker_with(&f, "w", "s2", &[("b.rs", "new\n")]).await;
+    let other = worker_with(&f, "v", "s3", &[("c.rs", "other\n")]).await;
     ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
     ok(
         &f.core,
@@ -168,12 +170,40 @@ async fn once_the_workers_folder_is_gone_an_undone_keep_counts_as_discarded() {
     )
     .await;
     until(&mut rx, "s1", AgentStatus::Stopped).await;
+    let list = json!({"method": "orchestration.list", "params": {"project": "p1"}});
+    ok(&f.core, list.clone()).await;
+    assert!(f.wt.has(&tree), "the keep can be undone: its folder stays");
+    // Undone, its review opens again, to be reworked or decided anew.
+    let (item, _, restored) = undo_keep(&f.core, "r1").await;
+    assert_eq!(
+        (item.state, restored),
+        (ReviewState::Open, vec!["b.rs".to_owned()])
+    );
+    ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
+    assert!(f.wt.has(&tree));
+    // A later decision ends that undo, and the folder goes.
     ok(
         &f.core,
-        json!({"method": "orchestration.list", "params": {"project": "p1"}}),
+        json!({"method": "review.reject", "params": {"id": "r2"}}),
     )
     .await;
-    assert!(!f.wt.has(&tree), "a keep does not hold the worktree");
+    assert!(!item_of(&reviews(&f.core).await, "r1").can_undo_keep);
+    assert!(!f.wt.has(&tree), "kept for good: removed");
+    assert!(!f.wt.has(&other), "discarded: removed");
+}
+
+#[tokio::test]
+async fn once_the_workers_folder_is_gone_an_undone_keep_counts_as_discarded() {
+    let f = fx(say()).await;
+    start_task(&f.core, 3).await;
+    let tree = worker_with(&f, "w", "s2", &[("b.rs", "new\n")]).await;
+    ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
+    // An older Ovra removed it right after the keep.
+    crate::orchestration::tasks::mark_cleaned(&f.core, &sid("s2"));
+    let removed =
+        f.wt.remove(PathBuf::from(ROOT), PathBuf::from(&tree), Vec::new())
+            .await;
+    assert!(removed.is_ok(), "{removed:?}");
     let (item, _, restored) = undo_keep(&f.core, "r1").await;
     assert_eq!(item.state, ReviewState::Rejected);
     assert_eq!(restored, ["b.rs"]);

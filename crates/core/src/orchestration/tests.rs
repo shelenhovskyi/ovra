@@ -1542,18 +1542,27 @@ async fn an_ended_tasks_settled_worktrees_are_removed_and_the_rest_kept() {
     .await;
     until(&mut rx, "s1", AgentStatus::Stopped).await;
     ok(&f.core, list.clone()).await;
+    assert!(f.wt.has(&done.worktree), "its keep can still be undone");
+    assert!(f.wt.has(&busy.worktree), "undecided changes stay");
+    // Once its changes are decided, the other one goes, and the decision
+    // ends the first one's undo: it goes too.
+    ok(
+        &f.core,
+        json!({"method": "review.reject", "params": {"id": "r2"}}),
+    )
+    .await;
+    assert!(!f.wt.has(&busy.worktree));
     assert!(!f.wt.has(&done.worktree), "approved and ended: removed");
     let deleted =
         f.wt.deleted_branches
             .lock()
             .map(|d| d.clone())
             .unwrap_or_default();
-    assert_eq!(
-        deleted.iter().map(|d| d.1.as_str()).collect::<Vec<_>>(),
-        [done.branch.as_str()],
-        "its branch goes with it"
-    );
-    assert!(f.wt.has(&busy.worktree), "undecided changes stay");
+    let mut branches: Vec<&str> = deleted.iter().map(|d| d.1.as_str()).collect();
+    branches.sort_unstable();
+    let mut want = [done.branch.as_str(), busy.branch.as_str()];
+    want.sort_unstable();
+    assert_eq!(branches, want, "their branches go with them");
     // A removed worker cannot be resumed into a folder that is gone.
     let resumed = call(
         &f.core,
@@ -1561,13 +1570,6 @@ async fn an_ended_tasks_settled_worktrees_are_removed_and_the_rest_kept() {
     )
     .await;
     assert_eq!(code(resumed), ErrorCode::Conflict);
-    // Once its changes are decided, the other one goes too.
-    ok(
-        &f.core,
-        json!({"method": "review.reject", "params": {"id": "r2"}}),
-    )
-    .await;
-    assert!(!f.wt.has(&busy.worktree));
 }
 
 #[tokio::test]
@@ -1921,16 +1923,17 @@ async fn an_undone_replace_keeps_what_the_person_wrote_since() {
         Some("edited after\n")
     );
     assert_eq!(
-        (item.state, item.can_undo_take),
-        (ReviewState::Approved, false)
+        (item.state, item.can_undo_take, item.can_undo_keep),
+        (ReviewState::Approved, false, true)
     );
-    // With nothing left to undo, the ended task's worktree goes.
+    // The keep can still be undone, so the ended task's worktree stays
+    // until that ends too (`keep::a_keep_that_can_be_undone_holds_...`).
     ok(
         &f.core,
         json!({"method": "orchestration.list", "params": {"project": "p1"}}),
     )
     .await;
-    assert!(!f.wt.has(&worker.worktree));
+    assert!(f.wt.has(&worker.worktree));
 }
 
 #[tokio::test]

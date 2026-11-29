@@ -150,8 +150,10 @@ How direct mode tells them apart (`crates/core/src/orchestration/direct.rs`):
   (`ReviewItem.can_undo_keep`). A worker's copy is undone like a replace:
   the files it wrote go back to the person's versions from a snapshot taken
   just before, except those changed since (conflicts), and the item is open
-  again with the same changes. If the worker's folder was already removed,
-  the copy is still undone and the item counts as discarded. A direct
+  again with the same changes. The worker's folder stays while its keep can
+  be undone, so the undone item can be reworked; if it was removed anyway
+  (an older Ovra did that), the copy is still undone and the item counts as
+  discarded. A direct
   session's files stay as they are: its attribution from before the keep
   comes back and the item is open again, so discard can revert them. Only
   a keep that is the project's latest decision (keep, discard or replace)
@@ -241,8 +243,9 @@ takes its workers with it, but its task too can be resumed.
 
 One place decides (`tasks::clean_up`, run when tasks or reviews are
 listed): once a task is stopped, a worker's worktree is removed when the
-worker has ended, no item of it is partly approved and its worktree has no
-change the person has not decided. Its branch `ovra/<task>/<name>` is then
+worker has ended, no item of it is partly approved or has a keep or
+replace that can still be undone, and its worktree has no change the person
+has not decided. Its branch `ovra/<task>/<name>` is then
 deleted too, unless it has commits that are neither in the worker's last
 decided snapshot nor in the main checkout's HEAD (the worker or the person
 committed there); such a branch stays for the person to merge or delete.

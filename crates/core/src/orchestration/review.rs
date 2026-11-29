@@ -543,8 +543,9 @@ fn main_item(core: &Core, entry: &Entry) -> bool {
 }
 
 /// The base of `session`'s last decision, if nothing of its work waits for
-/// the person any more: no item of it is partly approved, and its
-/// workspace has no change since. Unknown means no.
+/// the person any more: no item of it is partly approved or has a keep or
+/// replace that can be undone, and its workspace has no change since.
+/// Unknown means no.
 pub(super) async fn settled(
     core: &Core,
     session: &SessionId,
@@ -559,8 +560,13 @@ pub(super) async fn settled(
                 .iter()
                 .filter(|r| &r.session == session && &r.project == project)
         };
-        // A replace that can still be undone keeps the worker's folder too.
-        let partial = mine().any(|r| r.state == ReviewState::PartlyApproved || r.taken.is_some());
+        // A replace or a keep that can still be undone keeps the worker's
+        // folder too: an undone keep opens its review again, to rework.
+        let partial = mine().any(|r| {
+            r.state == ReviewState::PartlyApproved
+                || r.taken.is_some()
+                || (r.kept.is_some() && r.pull_request.is_none())
+        });
         (partial, mine().next_back().cloned())
     };
     let latest = latest.filter(|_| !partial)?;
