@@ -125,6 +125,24 @@ async fn a_changed_submodule_has_no_status() {
 }
 
 #[tokio::test]
+async fn placeholders_stay_unmarked_in_a_project_folder_git_does_not_track() {
+    let tmp = dir();
+    git(tmp.path(), &["init", "-q"]);
+    put(tmp.path(), "app/CLAUDE.md", "");
+    put(tmp.path(), "app/a.txt", "a\n");
+    let listing = list(&FsIndex::new(), &tmp.path().join("app"), "")
+        .await
+        .expect("list");
+    let git: Vec<_> = listing
+        .entries
+        .iter()
+        .map(|e| (e.name.as_str(), e.git))
+        .collect();
+    let untracked = Some(ovra_core::protocol::fs::GitStatus::Untracked);
+    assert_eq!(git, [("a.txt", untracked), ("CLAUDE.md", None)]);
+}
+
+#[tokio::test]
 async fn gitignore_applies_outside_git_and_project_may_be_a_repo_subfolder() {
     let tmp = dir();
     put(tmp.path(), "plain/.gitignore", "*.tmp\n");

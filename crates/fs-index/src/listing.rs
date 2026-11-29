@@ -11,7 +11,7 @@ use ovra_core::protocol::fs::{DirEntry, DirListing, EntryKind, GitStatus};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::Result;
 
-use crate::git::{Child, Statuses};
+use crate::git::{Child, Statuses, is_placeholder};
 use crate::resolve::{self, io_error};
 
 /// Names of the direct children of `dir` that `.gitignore`, `.ignore`,
@@ -101,7 +101,13 @@ fn on_disk(
         let child = statuses.get(&name);
         let git = match child {
             Some(child) => Some(child.status),
-            None if inside_untracked && !ignored => Some(GitStatus::Untracked),
+            // The sandbox's placeholders go with the session, as in `Statuses`.
+            None if inside_untracked
+                && !ignored
+                && !(path.is_root() && is_placeholder(dir, &name)) =>
+            {
+                Some(GitStatus::Untracked)
+            }
             None => None,
         };
         entries.push(DirEntry {

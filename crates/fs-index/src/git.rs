@@ -124,6 +124,13 @@ impl Repo {
     }
 }
 
+/// Whether `name` at the top of the project `root` is one of the sandbox's
+/// empty placeholders (`ovra_core::protected::PLACEHOLDERS`).
+pub(crate) fn is_placeholder(root: &Path, name: &str) -> bool {
+    ovra_core::protected::PLACEHOLDERS.contains(&name)
+        && std::fs::symlink_metadata(root.join(name)).is_ok_and(|m| m.is_file() && m.len() == 0)
+}
+
 /// Statuses keyed by project-relative path. Untracked directories (which git
 /// reports without listing their contents) end with `/`.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -204,10 +211,7 @@ impl Statuses {
     /// with the session and are no change of the person's.
     fn drop_placeholders(&mut self, root: &Path) {
         self.paths.retain(|path, (status, _)| {
-            !(*status == GitStatus::Untracked
-                && ovra_core::protected::PLACEHOLDERS.contains(&path.as_str())
-                && std::fs::symlink_metadata(root.join(path))
-                    .is_ok_and(|m| m.is_file() && m.len() == 0))
+            !(*status == GitStatus::Untracked && is_placeholder(root, path))
         });
     }
 
