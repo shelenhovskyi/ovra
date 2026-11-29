@@ -767,7 +767,8 @@ the sandbox contains it. It is decided in `can_use_tool` only, like an
   ask, and only `read`, `search`, worktree `edit`, `delete` and `move`,
   `think` and `subagent` run quietly. Edits to files that say what
   commands run (the list "Always allow" never covers) ask too, so a
-  command the person allows runs only what they saw. Without `quiet` it
+  command the person allows runs the scripts they saw; the code it runs
+  may still hold quiet edits, which wait for review. Without `quiet` it
   does nothing.
 - "Always allow" is still offered on what quiet mode asks about.
 - A quiet command reaches every host the allowlist lets through, broad
