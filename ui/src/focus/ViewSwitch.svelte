@@ -46,9 +46,17 @@ const keys = formatShortcut(VIEW_KEYS, isApple());
   button:hover {
     color: var(--text);
   }
+  /* The pill alone is about 1.1:1 on the track: the bolder label says
+     which view is on, and forced colours get a system outline. */
   button[aria-pressed="true"] {
     color: var(--text);
+    font-weight: 600;
     background: var(--s2);
     box-shadow: 0 0 0 1px var(--separator);
+  }
+  @media (forced-colors: active) {
+    button[aria-pressed="true"] {
+      outline: 1px solid Highlight;
+    }
   }
 </style>
