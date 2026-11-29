@@ -131,7 +131,13 @@ its changes on approve.
   - The system's binaries and libraries are read-only.
   - Toolchain folders on `PATH` are readable. A `PATH` entry that is the
     home folder, an ancestor of it, or `.` is dropped from the sandbox's
-    `PATH`.
+    `PATH`. An app started from a launcher also takes the login shell's
+    `PATH` (nvm, volta, bun add themselves in rc files); of its entries
+    in the home folder only a known toolchain's `bin` is kept (on Linux:
+    `~/.nvm`, `~/.volta`, `~/.bun` and the others the platform crate
+    lists), read-only. npm's global config in a bound Node folder
+    (`etc/npmrc`, where `npm config set --global` puts tokens) reads as
+    empty.
   - Package caches the agent's builds need are writable, by default
     `~/.cargo/registry`, `~/.npm`, `~/.cache/pip` and `~/.cache/pnpm`. The
     platform crate lists them.

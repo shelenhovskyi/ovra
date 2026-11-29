@@ -88,6 +88,12 @@ pub struct Setup {
     /// `PATH` as Ovra sees it; the sandbox gets it without entries that
     /// would expose the home folder.
     pub path: OsString,
+    /// The login shell's `PATH` (`ovra_core::child_path::login`), for an app
+    /// started from a launcher, whose own `PATH` lacks what the shell's rc
+    /// files add (nvm, volta, bun). Of its entries not in [`Self::path`],
+    /// the sandbox keeps only those outside the home folder and the `bin`
+    /// folders of known toolchains in it.
+    pub login_path: Option<OsString>,
     /// Toolchain homes that stay readable (`CARGO_HOME`, `RUSTUP_HOME`,
     /// `NVM_DIR`, or their defaults).
     pub toolchains: Vec<PathBuf>,
@@ -120,6 +126,7 @@ impl Setup {
             helper: std::env::current_exe().ok()?,
             caches: data_dir.join("sandbox-caches"),
             path: std::env::var_os("PATH").unwrap_or_default(),
+            login_path: ovra_core::child_path::login().map(std::ffi::OsStr::to_owned),
             toolchains: vec![
                 var("CARGO_HOME", ".cargo"),
                 var("RUSTUP_HOME", ".rustup"),
@@ -223,6 +230,7 @@ impl Bubblewrap {
         let setup = Setup {
             home,
             path: "/usr/bin:/bin".into(),
+            login_path: None,
             toolchains: Vec::new(),
             hidden: Vec::new(),
             // The probe's record goes with its folder.
@@ -398,6 +406,7 @@ mod tests {
             helper: "/nowhere/ovra".into(),
             home: "/nowhere/home".into(),
             path: "/usr/bin".into(),
+            login_path: None,
             toolchains: Vec::new(),
             hidden: Vec::new(),
             data_dir: "/nowhere/data".into(),

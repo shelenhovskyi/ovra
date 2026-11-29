@@ -123,6 +123,7 @@ impl World {
             helper: AGENT.into(),
             home: self.home.clone(),
             path: "/usr/local/bin:/usr/bin:/bin".into(),
+            login_path: None,
             toolchains: vec![self.home.join(".cargo")],
             hidden: vec![self.data.clone(), std::env::temp_dir()],
             data_dir: self.data.clone(),
