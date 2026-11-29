@@ -85,6 +85,8 @@ const opened = new SvelteSet<PermissionId>();
 let notice = $state("");
 /** Requests whose details have been in sight, so Allow may count. */
 const seen = new SvelteSet<PermissionId>();
+/** Cards whose Details (or sandbox gaps) are open. */
+const extraOpen = new SvelteSet<PermissionId>();
 /** Requests whose head (who asks, sandbox warnings) has been in sight. */
 const headSeen = new SvelteSet<PermissionId>();
 /** A note on one card: why a press did not answer. */
@@ -194,7 +196,7 @@ $effect(() => {
   untrack(() => {
     if (shown.some((id, i) => ids[i] !== id)) quiet();
     for (const id of opened) if (!ids.includes(id)) opened.delete(id);
-    for (const set of [seen, headSeen]) for (const id of set) if (!ids.includes(id)) set.delete(id);
+    for (const set of [seen, headSeen, extraOpen]) for (const id of set) if (!ids.includes(id)) set.delete(id);
     if (said && !ids.includes(said.id)) said = null;
   });
   shown = ids;
@@ -825,9 +827,13 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
       {@const project = projects.get(first.project)}
       {@const facts = shared(group.requests)}
       {@const headId = `approval-group-${first.id}`}
+      <!-- In its own task the header above says who, the sandbox and the plan: said once, for screen readers here. -->
+      {@const ownTask = inTask !== null && approvalPlace.task !== null && group.requests.every((r) => r.session === approvalPlace.task) && project !== undefined}
+      <!-- What its header says that a person must not miss: said again on the card, which is in sight when it is answered. -->
+      {@const risks = ownTask ? [...facts.warnings, ...facts.billed.filter((b) => b.key).map((b) => b.text)] : []}
       <li class="group">
         <!-- Who asks and what is shared, said once for the task: Allow needs it in sight too. -->
-        <div class="who" id={headId} {@attach watchAll(headSeen, group.requests.map((r) => r.id))}>
+        <div class="who" class:quiet={ownTask} id={headId} {@attach !ownTask && watchAll(headSeen, group.requests.map((r) => r.id))}>
           <!-- One line: the task's name gives way (all of it in the tooltip), the facts do not. -->
           <p class="session" title={who(first, project)}>
             <span class="dot" aria-hidden="true"></span><span class="name">{who(first, project)}</span>
@@ -865,7 +871,11 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
       {@const gaps = gapsOf(request.session)}
       {@const role = sessions.roles.get(request.session)}
       {@const agentNote = request.title && !repeats(request.title, request, summary.action) ? request.title : null}
-      <li>
+      <!-- The plan it is billed to: on the task's header under Details, so here under Details too. -->
+      {@const billedNote = ownTask ? facts.billed.filter((b) => !b.key).map((b) => b.text).join(", ") : ""}
+      {@const extra = gaps || role?.kind === "worker" || agentNote || request.call?.kind === "execute" || billedNote}
+      <!-- In its own task, who asks is the header above: the card in sight counts for it. -->
+      <li {@attach ownTask && risks.length === 0 && watch(headSeen, request.id)}>
         <!-- A focusable group is how the keys reach one request (Y, N, arrows). -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
         <div
@@ -896,11 +906,19 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
               >{/if}
           </p>
           <!-- A path inside the folder by its relative name; the scope line says which folder. -->
+          <div class="title">
           <h3 id="{domId}-action" {@attach parts.length === 0 && watch(seen, request.id)}>
             {what.verb}{#if what.object}{" "}<code class="object" title={named?.path}
                 >{named?.scope === "inside" ? named.relative : what.object}</code
               >{/if}
           </h3>
+          {#if risks.length > 0}
+            <!-- Screen readers hear these with who asks (aria-describedby). -->
+            <p class="chips" aria-hidden="true" data-testid="approval-risks" {@attach watch(headSeen, request.id)}>
+              {#each risks as risk (risk)}<span class="chip warn">{risk}</span>{/each}
+            </p>
+          {/if}
+          </div>
           {#each scopes as scope}
             <!-- The path the title names is not said again. -->
             {@const path = scope === named ? "" : `: ${scope.scope === "inside" ? scope.relative : scope.path}`}
@@ -941,18 +959,51 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
               >Show details</button
             >
           {/if}
-          {#if gaps || role?.kind === "worker" || agentNote || request.call?.kind === "execute"}
-            <!-- Context, not the request itself: one click away. -->
-            <details class="extra" data-testid={gaps ? "approval-sandbox-gaps" : "approval-extra"}>
-              <summary>{@render icon("m9 6 6 6-6 6")}{gaps ? "Sandbox has gaps" : "Details"}</summary>
+          {#if extra}
+            <!-- Context, not the request itself: one click away, its toggle on the answers' row. -->
+            <div class="extra" id="{domId}-extra" hidden={!extraOpen.has(request.id)} data-testid="approval-extra-text">
               {#if gaps}<p>{gaps}</p>{/if}
               {#if role?.kind === "worker"}<p data-testid="approval-worker-copy">{workerCopy(request.session)}</p>{/if}
               {#if request.call?.kind === "execute"}<p>Paths in commands are not checked.</p>{/if}
               {#if agentNote}<p>Agent's note: {agentNote}</p>{/if}
-            </details>
+              {#if billedNote}<p data-testid="approval-billed-note">Billed to {billedNote}</p>{/if}
+            </div>
           {/if}
           <!-- The answers stay in sight: a tall request scrolls under them, as under who asks. -->
           <div class="foot">
+          <div class="row">
+          <div class="after">
+            {#if extra}
+              <button
+                type="button"
+                class="btn quiet sm toggle-extra"
+                aria-expanded={extraOpen.has(request.id)}
+                aria-controls="{domId}-extra"
+                data-testid={gaps ? "approval-sandbox-gaps" : "approval-extra"}
+                onclick={() => (extraOpen.has(request.id) ? extraOpen.delete(request.id) : extraOpen.add(request.id))}
+                >{@render icon("m9 6 6 6-6 6")}{gaps ? "Sandbox has gaps" : "Details"}</button
+              >
+            {/if}
+            <button type="button" class="btn quiet sm" aria-keyshortcuts="Shift+N" onclick={() => openDeny(request)}
+              >Deny and explain…</button
+            >
+            {#if always}
+              <!-- Writes a rule (Settings > Rules): the same wait and checks as Allow, no key of its own. -->
+              <button
+                type="button"
+                class="btn quiet sm always"
+                aria-disabled={!allowable(request.id)}
+                aria-describedby={request.call?.kind === "execute" || request.tool === KEY_TOOL
+                  ? `approval-always-note-${request.id}`
+                  : undefined}
+                data-testid="approval-always"
+                onclick={(event) => answerByClick(event, request, "allow", true)}
+                >{#if request.tool === PUSH_TOOL && pushScope(always)}{@const scope = pushScope(always)}Always allow pushes to <code
+                    >{scope?.branches}</code
+                  > on {scope?.remote}{:else if request.tool === KEY_TOOL}Always allow{:else}Always allow <code>{always}</code> here{/if}</button
+              >
+            {/if}
+          </div>
           <div class="actions">
             <!-- Deny first, Allow trailing: the macOS order. Return never allows. -->
             <button
@@ -976,41 +1027,17 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
                   ></span>{/key}{/if}</button
             >
           </div>
-          <div class="after">
-            <button type="button" class="btn quiet sm" aria-keyshortcuts="Shift+N" onclick={() => openDeny(request)}
-              >Deny and explain…</button
-            >
-            {#if always}
-              <!-- Writes a rule (Settings > Rules): the same wait and checks as Allow, no key of its own. -->
-              <button
-                type="button"
-                class="btn quiet sm always"
-                aria-disabled={!allowable(request.id)}
-                aria-describedby={request.call?.kind === "execute" || request.tool === KEY_TOOL
-                  ? `approval-always-note-${request.id}`
-                  : undefined}
-                data-testid="approval-always"
-                onclick={(event) => answerByClick(event, request, "allow", true)}
-                >{#if request.tool === PUSH_TOOL && pushScope(always)}{@const scope = pushScope(always)}Always allow pushes to <code
-                    >{scope?.branches}</code
-                  > on {scope?.remote}{:else if request.tool === KEY_TOOL}Always allow{:else}Always allow <code>{always}</code> here{/if}</button
-              >
-              {#if request.tool === KEY_TOOL}
-                <span class="always-note" id={`approval-always-note-${request.id}`} data-testid="approval-always-note"
-                  >{ALWAYS_KEY_NOTE}</span
-                >
-              {:else if request.call?.kind === "execute"}
-                <!-- The command is exact, but what it runs is not: npm test runs package.json's scripts. -->
-                <span class="always-note" id={`approval-always-note-${request.id}`} data-testid="approval-always-note"
-                  >{ALWAYS_BASH_NOTE}</span
-                >
-              {/if}
-            {/if}
-            <!-- Why a press did not answer: the fill says "not yet" on screen, this says it to screen readers. -->
-            <span class="wait" class:sr-only={said?.text === EARLY} aria-live="polite" data-testid="approval-wait"
-              >{said?.id === request.id && (said.text !== EARLY || !ready) ? said.text : ""}</span
-            >
           </div>
+          {#if always && request.tool === KEY_TOOL}
+            <p class="always-note" id={`approval-always-note-${request.id}`} data-testid="approval-always-note">{ALWAYS_KEY_NOTE}</p>
+          {:else if always && request.call?.kind === "execute"}
+            <!-- The command is exact, but what it runs is not: npm test runs package.json's scripts. -->
+            <p class="always-note" id={`approval-always-note-${request.id}`} data-testid="approval-always-note">{ALWAYS_BASH_NOTE}</p>
+          {/if}
+          <!-- Why a press did not answer: the fill says "not yet" on screen, this says it to screen readers. -->
+          <p class="wait" class:sr-only={said?.text === EARLY} aria-live="polite" data-testid="approval-wait"
+            >{said?.id === request.id && (said.text !== EARLY || !ready) ? said.text : ""}</p
+          >
           </div>
           {#if denying === request.id}
             <form
@@ -1094,7 +1121,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     min-height: 0;
   }
   .approvals.in-task.has-cards {
-    min-height: min(100%, 180px);
+    min-height: min(100%, 140px);
   }
   .in-task .head:not(:focus-within) {
     position: absolute;
@@ -1190,14 +1217,16 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     min-height: 0;
     overflow: auto;
   }
+  /* Flat, with a hairline: a floating shadow would be cut square by the
+     list's scrolling edge. */
   .card {
-    padding: 14px 14px 12px;
+    padding: 12px 14px;
     border-radius: var(--r-lg);
     background: var(--s2);
     /* A warning bar on the leading edge marks what waits for a decision. */
     box-shadow:
       inset 3px 0 0 var(--warn),
-      var(--card-shadow);
+      0 0 0 1px var(--separator);
     /* Its top shows below the group head that sticks over the list. */
     scroll-margin-top: 56px;
   }
@@ -1208,7 +1237,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     box-shadow:
       inset 3px 0 0 var(--warn),
       inset 0 0 0 2px var(--accent),
-      var(--card-shadow);
+      0 0 0 1px var(--separator);
   }
   .card:focus-visible {
     outline: none;
@@ -1224,6 +1253,15 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     gap: 8px;
     padding-bottom: 2px;
     background: var(--s1);
+  }
+  /* In its own task the header says all of it: kept for screen readers only. */
+  .who.quiet {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .session {
     flex: 1 1 0;
@@ -1248,8 +1286,16 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     border-radius: 50%;
     background: var(--warn);
   }
+  /* The request, and beside it what its task's header warns of. */
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
   h3 {
-    margin: 6px 0 2px;
+    margin: 0 0 2px;
     font-size: 16px;
     font-weight: 600;
     line-height: 1.35;
@@ -1325,7 +1371,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     display: none;
   }
   .worker {
-    margin: 0;
+    margin: 0 0 4px;
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -1339,7 +1385,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin: 6px 0 0;
+    margin: 4px 0 0;
     /* Scrolled to whole: fractional heights would leave a sliver clipped. */
     scroll-margin: 4px;
   }
@@ -1412,40 +1458,35 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   /* Muted: every Linux card has gaps, and the warning colour on every card
      would teach people to skip the real warnings. */
   .extra {
-    margin: 8px 0 0;
+    margin: 4px 0 0;
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
-  .extra summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 6px;
-    margin-left: -6px;
-    border-radius: var(--radius-sm);
-    list-style: none;
-    cursor: pointer;
+  .extra p + p {
+    margin-top: 4px;
   }
-  .extra summary::-webkit-details-marker {
-    display: none;
+  .toggle-extra {
+    gap: 4px;
   }
-  .extra summary:hover {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .extra[open] summary .icon {
+  .toggle-extra[aria-expanded="true"] .icon {
     transform: rotate(90deg);
-  }
-  .extra p {
-    margin: 4px 0 0;
   }
   .foot {
     position: sticky;
     bottom: 0;
     z-index: 1;
     margin-inline: -4px;
-    padding: 0 4px 2px;
+    padding: 8px 4px 0;
     background: var(--s2);
+  }
+  /* One row: the quiet answers on the left, Deny and Allow trailing; a
+     narrow card puts the answers on a line of their own. */
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 8px;
   }
   .actions {
     display: flex;
@@ -1453,16 +1494,16 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 10px;
+    margin-left: auto;
   }
   .after {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin-top: 4px;
+    gap: 4px 8px;
+    min-width: 0;
   }
-  .after .quiet {
+  .after .quiet:first-child {
     margin-left: -6px;
   }
   .always code {
@@ -1472,11 +1513,12 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     display: none;
   }
   .always-note {
+    margin-top: 4px;
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
   .wait {
-    flex: 1 1 12em;
+    margin-top: 4px;
     color: var(--warn);
     font-size: var(--fs-ui);
     /* Scrolled to whole: fractional heights would leave a sliver clipped. */
@@ -1532,7 +1574,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     font: 500 12px / 1.3 var(--font);
   }
   form {
-    margin-top: 10px;
+    margin-top: 8px;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -1548,9 +1590,6 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     background: var(--s3);
     border: 0;
     border-radius: var(--radius);
-  }
-  form .actions {
-    margin-top: 0;
   }
   .icon {
     flex: none;

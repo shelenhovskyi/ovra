@@ -181,6 +181,58 @@ describe("Approvals", () => {
       expect(target.querySelector("[data-testid=approvals-elsewhere]")).toBeNull();
     });
 
+    it("leaves who asks to the task's header: hidden on screen, and the card in sight is enough", async () => {
+      hiddenPart = ".who";
+      await twoTasks();
+      // In the list, who asks must be seen itself.
+      expect(cards()[0]?.closest(".group")?.querySelector(".who")?.classList.contains("quiet")).toBe(false);
+      expect(allow()).toBe("true");
+      await openTask("s1");
+      await settle(ARM_MS);
+      const who = cards()[0]?.closest(".group")?.querySelector(".who");
+      expect(who?.classList.contains("quiet")).toBe(true);
+      // Still said to screen readers with the card.
+      expect(cards()[0]?.getAttribute("aria-describedby")).toContain(who?.id);
+      expect(allow()).toBe("false");
+    });
+
+    it("keeps what the task's header warns of on the card, and that must be seen", async () => {
+      hiddenPart = ".who, [data-testid=approval-risks]";
+      const core = await twoTasks();
+      core.sandboxed("s1", null);
+      await openTask("s1");
+      await settle(ARM_MS);
+      expect(cards()[0]?.querySelector("[data-testid=approval-risks]")?.textContent?.trim()).toBe("No sandbox");
+      expect(allow()).toBe("true");
+      comeIntoSight();
+      await settle();
+      expect(allow()).toBe("false");
+    });
+
+    it("keeps who asks when another session of the task is open", async () => {
+      const core = await setup((c) => {
+        c.tasks = [
+          {
+            id: "t1",
+            project: "p1",
+            coordinator: "s1",
+            workers: [{ session: "s2", name: "docs", branch: "ovra/t1/docs", worktree: "/wt/docs", kept: null }],
+            limits: { max_workers: 3, budget_micro_usd: null },
+            spent_micro_usd: 0,
+          },
+        ];
+      });
+      core.addSession("p1", "Worker", { state: "working" });
+      hiddenPart = ".who";
+      core.ask(bash("perm1"));
+      await settle();
+      await openTask("s2");
+      await settle(ARM_MS);
+      expect(cards().map((c) => c.dataset.request)).toEqual(["perm1"]);
+      expect(cards()[0]?.closest(".group")?.querySelector(".who")?.classList.contains("quiet")).toBe(false);
+      expect(allow()).toBe("true");
+    });
+
     it("re-arms a card that moved into the task, and one the task view moved", async () => {
       await twoTasks();
       expect(allow()).toBe("false");
@@ -324,7 +376,8 @@ describe("Approvals", () => {
     const core = await setup();
     core.ask(bash("perm1"));
     await settle();
-    const gaps = () => cards()[0]?.querySelector<HTMLDetailsElement>("[data-testid=approval-sandbox-gaps]");
+    const gaps = () => cards()[0]?.querySelector<HTMLButtonElement>("[data-testid=approval-sandbox-gaps]");
+    const text = () => cards()[0]?.querySelector<HTMLElement>("[data-testid=approval-extra-text]");
     core.sandboxed("s1", { name: "bubblewrap", network: "proxy", gaps: [] });
     await settle();
     expect(gaps()).toBeNull();
@@ -334,9 +387,14 @@ describe("Approvals", () => {
       gaps: ["DNS lookups", "loopback services"],
     });
     await settle();
-    expect(gaps()?.querySelector("summary")?.textContent).toBe("Sandbox has gaps");
-    expect(gaps()?.open).toBe(false);
-    expect(gaps()?.querySelector("p")?.textContent).toBe("Not covered: DNS lookups, loopback services.");
+    expect(gaps()?.textContent).toBe("Sandbox has gaps");
+    expect(gaps()?.getAttribute("aria-expanded")).toBe("false");
+    expect(text()?.hidden).toBe(true);
+    gaps()?.click();
+    await settle();
+    expect(gaps()?.getAttribute("aria-expanded")).toBe("true");
+    expect(text()?.hidden).toBe(false);
+    expect(text()?.querySelector("p")?.textContent).toBe("Not covered: DNS lookups, loopback services.");
     // Gaps alone are no reason for the stronger warning.
     expect(cards()[0]?.querySelector("[data-testid=approval-unsandboxed]")).toBeNull();
   });
