@@ -88,6 +88,18 @@ describe("FolderBrowser", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("goes to a path typed and sent before the home folder's listing arrives", async () => {
+    const t = mountBrowser();
+    flushSync();
+    const field = t.dialog().querySelector<HTMLInputElement>("#folder-browser-path");
+    if (field) field.value = "/home";
+    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    field?.form?.requestSubmit();
+    await settle();
+    expect(t.names()).toEqual(["ada"]);
+    expect(document.activeElement).toBe(t.list());
+  });
+
   it("moves with the keys: arrows select, right goes in, left goes up to the folder it came from", async () => {
     const t = mountBrowser();
     await settle();

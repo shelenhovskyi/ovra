@@ -50,7 +50,7 @@ async function go(path: string | undefined, select?: string): Promise<void> {
       .data;
     if (ask !== asked) return;
     // A path typed while the first listing loads stays, with the field's focus.
-    const typing = listing === null && typed !== "";
+    const typing = path === undefined && listing === null && typed !== "";
     listing = next;
     selected = select === undefined ? -1 : next.folders.findIndex((f) => f.name === select);
     if (typing) return;
