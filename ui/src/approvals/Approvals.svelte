@@ -6,7 +6,7 @@ registerContextKeys(
   [
     { keys: "Y", title: "Allow" },
     { keys: "N", title: "Deny" },
-    { keys: "Shift+N", title: "Deny and tell Claude why" },
+    { keys: "Shift+N", title: "Deny and explain" },
     { keys: "Up/Down", title: "Previous or next request" },
     { keys: "Escape", title: "Leave the request waiting" },
   ].map((key) => ({ ...key, where: "Approvals" })),

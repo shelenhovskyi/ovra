@@ -76,7 +76,7 @@ Taken as the reasonable default (reversible; see each page):
   changes"), never Approve or Reject (owner, 2026-11-25). The protocol keeps
   `review.approve` and `review.reject`.
 - "Always allow `npm test` here" (owner, 2026-11-25): a quiet action under
-  the answers, with the same wait and checks as Allow once and no key. It
+  the answers, with the same wait and checks as Allow and no key. It
   writes the narrowest `auto` rule the core offers (`docs/specs/security.md`,
   "Always allow"): for Bash, that exact command and nothing longer, with one
   line beside it: "Runs what this project's scripts say; the sandbox still

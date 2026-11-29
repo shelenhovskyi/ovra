@@ -1,6 +1,6 @@
 <script lang="ts">
 // Focus (docs/specs/focus-mode.md): the agents' work without the IDE, in
-// one column. The shell places the approval cards under "Waiting on you";
+// one column. The shell places the approval cards under "Needs you";
 // this adds the header, the questions and reviews that wait, what is in
 // progress, next and done, and the field for the next task. Its root is
 // `display: contents`, so its parts sit in the shell's Focus grid around

@@ -209,8 +209,8 @@ Run  npm install left-pad
 [No sandbox] [Network: registry.npmjs.org]
 "Installs the dependency the tests need."
 › Details
-                                     [Deny  N]  [Allow once  Y]
-Deny with a message…
+                                     [Deny  N]  [Allow  Y]
+Deny and explain…
 ```
 
 - `--s2`, `--r-lg`, padding 16/20, a 3 px `--warn` leading bar; the accent
@@ -221,7 +221,7 @@ Deny with a message…
   `--warn-soft` no sandbox, network host, secrets), the agent's reason when it
   adds something, Details (full input with sentence-case labels and the rule
   that caused the ask).
-- Buttons: Deny (bordered quiet), Allow once (primary, trailing). Keys Y and
+- Buttons: Deny (bordered quiet), Allow (primary, trailing). Keys Y and
   N; Shift+N for a message; Esc leaves it waiting. Return does not approve.
   Buttons stay disabled while arming, with a 2 px fill showing the wait.
 - After an answer the card collapses (180 ms) into a receipt line in the

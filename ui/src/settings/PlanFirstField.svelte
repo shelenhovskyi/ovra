@@ -16,7 +16,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
     Offer "Plan first"
   </label>
   <p class="hint" id="agent-plan-first-why">
-    Claude shows a plan and waits for your OK before it changes files.
+    Claude shows a plan and waits for your OK before it changes files; until then Ovra asks before each command.
   </p>
 </div>
 

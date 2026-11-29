@@ -296,7 +296,7 @@ function onListKeydown(event: KeyboardEvent): void {
           <details class="extra" bind:open={settings.extra} data-testid="extra-features">
             <summary
               ><Icon name="chevron-right" small /><span>Extra features</span><span class="what"
-                >Research, attempts, models, templates, schedules</span
+                >Research, attempts, models, templates, schedules, repositories</span
               ></summary
             >
             <div class="box">
@@ -375,7 +375,7 @@ function onListKeydown(event: KeyboardEvent): void {
             />
             Read terminal output to a screen reader
           </label>
-                  {:else if pane.id === "about"}
+        {:else if pane.id === "about"}
           <p class="field">
             <span>Version</span><strong data-testid="about-version">{info ? `${info.name} ${info.version}` : "…"}</strong>
           </p>

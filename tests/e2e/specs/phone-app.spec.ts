@@ -118,7 +118,7 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   // after it appears, not after the tap that answered the last one.
   await expect(approval.getByRole("heading", { name: "Edit README.md" })).toBeVisible();
   await page.clock.fastForward(600);
-  await approval.getByRole("button", { name: "Deny with a reason…" }).tap();
+  await approval.getByRole("button", { name: "Deny and explain…" }).tap();
   await approval.getByRole("textbox", { name: "Tell the agent why (optional)" }).fill("Not now");
   await approval.getByRole("button", { name: "Deny" }).tap();
   await expect(approval).toHaveCount(0);

@@ -1581,7 +1581,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <button
               type="submit"
               class="btn primary lg"
-              title={canQueue ? "Sends when Claude finishes this step" : undefined}
+              title={canQueue ? `Sends when ${names.name(current.agent)} finishes this step` : undefined}
               disabled={busy ||
                 !(canReply || (canQueue && !queueFull)) ||
                 !reply.trim() ||

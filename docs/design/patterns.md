@@ -83,7 +83,7 @@ kept the result. Everything else is just in time.
 | Claude check   | Ready: one line "Claude is ready · Uses your Claude plan". Problems: one card each (see below). Re-checks when the window regains focus                                                                                                        | Copy command (for problems)      |
 | Project open   | Editor empty state with the project name; the Agents column is the checklist: Claude ✓, Project settings (only if any), Give Claude a task                                                                                                     | Start ⌘↵                         |
 | Trust          | Only when the project brings `.claude/` settings: warning lines stay on a quiet card, "Review and trust…" opens the list, Trust is at its bottom                                                                                               | (quiet; Start stays the primary) |
-| First approval | One-time line: "Allow lets Claude do this one step. Deny stops it and Claude tries another way."                                                                                                                                               | Allow once                       |
+| First approval | One-time line: "Allow lets Claude do this one step. Deny stops it and Claude tries another way."                                                                                                                                               | Allow                            |
 | First result   | "Done · Changed README.md · Show changes"; split tasks get a Review pill                                                                                                                                                                       | Review changes                   |
 
 - Returning people never see the start screen: the last project reopens.
@@ -145,7 +145,7 @@ shows commands to copy.
 Writing rules: sentence case, verbs on buttons, labels of 1-3 words, no
 "please", "successfully", "oops" or exclamation marks, no "we". Name things
 as the person named them (task title, worker label); never show an id.
-Buttons say the result ("Allow once", "Keep changes"), never OK or Yes.
+Buttons say the result ("Allow", "Keep changes"), never OK or Yes.
 Errors say what happened, what to do and give one button; raw text goes
 behind Details.
 

@@ -245,7 +245,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
           override them, and Auto never allows a call they refuse.
         </p>
         <p>
-          Allowing safe actions in the sandbox lets reads in the project folder, web requests to named sites, and edits
+          Not asking about sandboxed actions lets reads in the project folder, web requests to named sites, and edits
           and commands in a separate copy run without asking. Protected files, git changes, files your rules hold, work
           in your own folder, keys and pushes still ask.
         </p>
@@ -260,7 +260,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
             onchange={(event) => void toggleQuiet(event)}
             data-testid="policy-quiet"
           />
-          <span id="policy-quiet-title">Allow safe actions in the sandbox without asking</span>
+          <span id="policy-quiet-title">Don't ask about sandboxed actions</span>
         </label>
         <p class="muted" id="policy-quiet-about">
           Keys, pushes and protected files still ask. Linux only for now.
@@ -283,7 +283,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
       {/if}
       {#if rows.length === 0 && !policy.error}
         <p class="muted" data-testid="policy-empty">
-          {policy.rules === null ? "Loading…" : "No rules yet. Claude asks before anything risky."}
+          {policy.rules === null ? "Loading…" : "No rules yet. What your Claude settings don't allow is asked about."}
         </p>
       {:else if rows.length > 0}
         <ol aria-label="Rules, in the order they are checked">

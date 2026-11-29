@@ -145,7 +145,7 @@ describe("Shell", () => {
         "Agents: Shift+Enter New line",
         "Approvals: Y Allow",
         "Approvals: N Deny",
-        "Approvals: Shift+N Deny and tell Claude why",
+        "Approvals: Shift+N Deny and explain",
         "Approvals: Up/Down Previous or next request",
         "Approvals: Escape Leave the request waiting",
         "Diffs: N Next change",
