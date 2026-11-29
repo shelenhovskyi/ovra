@@ -238,11 +238,16 @@ function onPaneKeydown(event: KeyboardEvent): void {
   {#if workspace.project}
     <div class="body">
       <details class="muted">
-        <summary>How rules combine</summary>
+        <summary>How rules work</summary>
         <p>
           Deny rules are checked first, then Ask, then Auto: the first that matches decides. Auto works only for an
           agent in the sandbox with limited network access. Your own Claude settings still apply: Deny and Ask here
           override them, and Auto never allows a call they refuse.
+        </p>
+        <p>
+          Allowing safe actions in the sandbox lets reads in the project folder, web requests to named sites, and edits
+          and commands in a separate copy run without asking. Protected files, git changes, files your rules hold, work
+          in your own folder, keys and pushes still ask.
         </p>
       </details>
       <section class="quiet" aria-labelledby="policy-quiet-title">
@@ -255,18 +260,15 @@ function onPaneKeydown(event: KeyboardEvent): void {
             onchange={(event) => void toggleQuiet(event)}
             data-testid="policy-quiet"
           />
-          <span id="policy-quiet-title">Don't ask about what the sandbox contains</span>
+          <span id="policy-quiet-title">Allow safe actions in the sandbox without asking</span>
         </label>
         <p class="muted" id="policy-quiet-about">
-          Reads in the project folder and web requests to named sites run without asking, and so do edits and commands
-          of agents working in their own copy. Protected files, git changes, files your rules hold, work in your own
-          folder, keys and pushes still ask. Works only where Ovra's sandbox is verified (Linux for now); elsewhere
-          agents ask as before.
+          Keys, pushes and protected files still ask. Linux only for now.
         </p>
         {#if policy.quiet}
           <p class="warning" data-testid="policy-quiet-risk">
-            A harmful instruction in a file could run without you seeing it, and could send data to any site your
-            network allowlist lets through. Its changes still wait for your review.
+            A harmful instruction in a file could then run unseen and send data to any allowed site. Changes still wait
+            for your review.
           </p>
         {/if}
         {#if quietError}
@@ -281,7 +283,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
       {/if}
       {#if rows.length === 0 && !policy.error}
         <p class="muted" data-testid="policy-empty">
-          {policy.rules === null ? "Loading…" : "No rules yet: what your Claude settings do not allow is asked about."}
+          {policy.rules === null ? "Loading…" : "No rules yet. Claude asks before anything risky."}
         </p>
       {:else if rows.length > 0}
         <ol aria-label="Rules, in the order they are checked">

@@ -304,7 +304,7 @@ describe("PolicyPanel", () => {
     await settle();
     expect(core.quiet.has("p1")).toBe(true);
     expect(core.rules.get("p1")).toHaveLength(2);
-    expect($("[data-testid=policy-quiet-risk]")?.textContent).toContain("could run without you seeing it");
+    expect($("[data-testid=policy-quiet-risk]")?.textContent).toContain("could then run unseen");
 
     type("[data-testid=policy-tool]", "Read");
     await submit();

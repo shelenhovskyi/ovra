@@ -54,7 +54,7 @@ export const PANES: Pane[] = [
     title: "Rules",
     icon: "rules",
     tint: "purple",
-    line: "What agents may do without you: Deny refuses, Ask asks you first, Auto allows. Anything else is asked.",
+    line: "What Claude may do without asking. Anything else is asked.",
     group: "project",
     keywords: ["policies", "permissions"],
   },

@@ -83,9 +83,7 @@ describe("policy rules", () => {
       /^One host.*Deny and Ask also cover its subdomains.*Auto covers that host only\. With a deny rule present, URLs Ovra cannot read, including private addresses.*, are denied too\.$/,
     );
     expect(matchHint("Grep")).toBe("Grep takes no match: the rule covers every call.");
-    expect(matchHint("")).toMatch(
-      /^Only Bash, WebFetch and the file tools \(Read, Edit, MultiEdit, Write, NotebookEdit\)/,
-    );
+    expect(matchHint("")).toBe("Pick a tool to see what it matches.");
   });
 
   it("refuses in the form what the core would refuse, naming the field to fix", () => {
