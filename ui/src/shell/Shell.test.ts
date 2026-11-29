@@ -138,6 +138,9 @@ describe("Shell", () => {
     expect(bar()?.textContent).toContain("demo-app");
     expect(bar()?.querySelector("[aria-label=Agents]")).toBeNull();
     expect(target.querySelectorAll("[data-testid=view-switch]")).toHaveLength(1);
+    // In Tasks the agents' column is the main landmark, named for the view.
+    const agents = target.querySelector("[data-testid=agents]");
+    expect([agents?.getAttribute("role"), agents?.getAttribute("aria-label")]).toEqual(["main", "Tasks"]);
     mainView.toggle("audit");
     flushSync();
     expect(focusMode.on).toBe(false);

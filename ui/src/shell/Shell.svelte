@@ -597,7 +597,7 @@ async function showApprovals(): Promise<void> {
     role={focusing ? "main" : "complementary"}
     data-testid="agents"
     data-hidden={noAgents ? "" : undefined}
-    aria-label="Agents and approvals">
+    aria-label={focusing ? "Tasks" : "Agents and approvals"}>
     <!-- One column, top to bottom: approvals (bounded, they scroll themselves),
          then Agents, whose list or transcript scrolls above a reply box that
          stays in sight. Agents draws its own header; folding and swapping

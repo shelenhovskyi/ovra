@@ -184,6 +184,23 @@ describe("Approvals", () => {
       expect(target.querySelector("[data-testid=approvals-elsewhere]")).toBeNull();
     });
 
+    it("sits a level under the task's heading, and is no region there while nothing waits", async () => {
+      const core = await setup();
+      const heading = () => target.querySelector("#approvals-heading");
+      const keys = () => target.querySelector("#approvals-keys");
+      expect(section()?.getAttribute("aria-labelledby")).toBe("approvals-heading");
+      await openTask("s1");
+      expect(heading()?.getAttribute("aria-level")).toBe("4");
+      expect(section()?.hasAttribute("aria-labelledby")).toBe(false);
+      expect(keys()).toBeNull();
+      core.ask(bash("perm1"));
+      await settle(ARM_MS);
+      expect(section()?.getAttribute("aria-labelledby")).toBe("approvals-heading");
+      expect(keys()?.textContent).toBe("Y allows, N denies, Shift+N denies with a message.");
+      await openTask(null);
+      expect(heading()?.hasAttribute("aria-level")).toBe(false);
+    });
+
     it("leaves who asks to the task's header: hidden on screen, and the card in sight is enough", async () => {
       hiddenPart = ".who";
       await twoTasks();

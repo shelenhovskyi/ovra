@@ -811,7 +811,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
 {/snippet}
 
 <!-- Nothing to say: the section takes no space and is out of sight (screen
-     readers still find it). Focus in it (the shortcut, the last answer) shows
+     readers still find it, though in a task not as a region). Focus in it (the shortcut, the last answer) shows
      it over the agents, so nothing below moves when focus leaves again.
      While a request has focus from the keyboard, a scrim dims the rest of
      the window; the pointer and key listeners only note which one it was. -->
@@ -827,7 +827,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   bind:this={section}
   onpointerdown={() => (pointed = true)}
   onkeydown={() => (pointed = false)}
-  aria-labelledby="approvals-heading"
+  aria-labelledby={idle && inTask ? undefined : "approvals-heading"}
   data-testid="approvals"
   data-task={inTask}
   data-elsewhere={elsewhere.length > 0 ? elsewhere.length : undefined}
@@ -836,8 +836,10 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   <div class="body">
   <div class="head">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <!-- In a task it sits under the task's own heading (h3), one level down. -->
   <h2
     id="approvals-heading"
+    aria-level={inTask ? 4 : undefined}
     tabindex="-1"
     bind:this={heading}
     onkeydown={(event) => {
@@ -874,7 +876,9 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     <p class="empty">Nothing waits for your approval.</p>
   {/if}
   <!-- The keys show on the buttons; screen readers hear them with each request. -->
-  <p class="sr-only" id="approvals-keys">Y allows, N denies, Shift+N denies with a message.</p>
+  {#if shownRequests.length > 0}
+    <p class="sr-only" id="approvals-keys">Y allows, N denies, Shift+N denies with a message.</p>
+  {/if}
   <ul bind:this={list} id="approvals-list" hidden={queue.hidden && !inTask}>
     {#if !queue.hidden || inTask}
     {#each onScreen as group (group.key)}
