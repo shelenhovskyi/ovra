@@ -9,9 +9,13 @@
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _};
+#[cfg(unix)]
+use std::os::fd::OwnedFd;
 use std::path::Path;
 
 use ovra_core::services::{Included, Result, SkippedInclude};
+#[cfg(unix)]
+use rustix::fs::Mode;
 use sha2::{Digest as _, Sha256};
 
 #[cfg(unix)]
@@ -20,6 +24,7 @@ use crate::git::{self, Git};
 const LIST: &str = ".worktreeinclude";
 
 /// The most bytes plain (not cloned) copies may take in all.
+#[cfg(unix)]
 const PLAIN_CAP: u64 = 256 << 20;
 
 #[cfg(unix)]
@@ -28,7 +33,10 @@ const SYMLINK: &str = "a symlink";
 const NO_CLONE: &str = "a folder, and this volume cannot clone";
 
 pub(crate) fn include(root: &Path, dir: &Path) -> Result<Included> {
-    copy_in(root, dir, PLAIN_CAP, clone)
+    #[cfg(unix)]
+    return copy_in(root, dir, PLAIN_CAP, clone);
+    #[cfg(not(unix))]
+    copy_in(root, dir)
 }
 
 /// Names `file`'s content: the hex SHA-256 of what it holds, read from the
@@ -50,16 +58,62 @@ pub(crate) fn hash(file: &mut File) -> io::Result<String> {
         .collect())
 }
 
-/// A copy-on-write clone of `from` into the empty `to`.
-type Clone = fn(&File, &File) -> io::Result<()>;
+/// A copy-on-write clone of `from` as the new file `name` in the folder
+/// `to`, with `mode`, opened at least for reading; nothing it made is left
+/// behind when it fails. `AlreadyExists` when `name` is taken.
+#[cfg(unix)]
+type Clone = fn(&File, &OwnedFd, &str, Mode) -> io::Result<File>;
 
 #[cfg(target_os = "linux")]
-fn clone(from: &File, to: &File) -> io::Result<()> {
-    rustix::fs::ioctl_ficlone(to, from).map_err(io::Error::from)
+fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> {
+    use rustix::fs::{AtFlags, openat, unlinkat};
+    let target = File::from(openat(to, name, unix::TARGET, mode)?);
+    match rustix::fs::ioctl_ficlone(&target, from) {
+        Ok(()) => Ok(target),
+        Err(e) => {
+            let _ = unlinkat(to, name, AtFlags::empty());
+            Err(e.into())
+        }
+    }
 }
 
-#[cfg(not(target_os = "linux"))]
-fn clone(_: &File, _: &File) -> io::Result<()> {
+/// `clonefile(2)` on APFS. It makes the file itself (it cannot clone into
+/// one that exists) with `from`'s mode, which is then set to `mode` (the
+/// source's permission bits: no umask, the worktree is private anyway).
+/// Opened read-only: a read-only source makes a read-only clone, and
+/// nothing writes to it.
+#[cfg(target_os = "macos")]
+fn clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> {
+    use rustix::fs::{AtFlags, CloneFlags, FileType, OFlags, chmodat, fclonefileat, fstat};
+    use rustix::fs::{openat, unlinkat};
+    // Owned by Ovra's user, as a plain copy would be.
+    fclonefileat(from, to, name, CloneFlags::NOOWNERCOPY)?;
+    let opened = chmodat(to, name, mode, AtFlags::SYMLINK_NOFOLLOW).and_then(|()| {
+        openat(
+            to,
+            name,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+    });
+    let fd = match opened {
+        Ok(fd) => fd,
+        Err(e) => {
+            let _ = unlinkat(to, name, AtFlags::empty());
+            return Err(e.into());
+        }
+    };
+    // Still the clone: nothing put another file at `name` meanwhile. Left
+    // alone otherwise, as it is not Ovra's.
+    let stat = fstat(&fd)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || stat.st_nlink != 1 {
+        return Err(io::Error::other("replaced while it was cloned"));
+    }
+    Ok(File::from(fd))
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+fn clone(_: &File, _: &OwnedFd, _: &str, _: Mode) -> io::Result<File> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
@@ -149,7 +203,7 @@ fn listed(root: &Path, list: &str) -> Result<Vec<String>> {
 }
 
 #[cfg(not(unix))]
-fn copy_in(root: &Path, _: &Path, _: u64, _: Clone) -> Result<Included> {
+fn copy_in(root: &Path, _: &Path) -> Result<Included> {
     let mut included = Included::default();
     if std::fs::symlink_metadata(root.join(LIST)).is_ok() {
         let reason = "copying it is not available on this system yet";
@@ -185,6 +239,7 @@ fn copy_in(root: &Path, dir: &Path, cap: u64, clone: Clone) -> Result<Included> 
         dir,
         cap,
         plain: 0,
+        cloned: 0,
         clone,
         can_clone: None,
         out: &mut included,
@@ -233,7 +288,7 @@ mod unix {
         .union(OFlags::NOFOLLOW)
         .union(OFlags::CLOEXEC)
         .union(OFlags::NONBLOCK);
-    const TARGET: OFlags = OFlags::RDWR
+    pub(super) const TARGET: OFlags = OFlags::RDWR
         .union(OFlags::CREATE)
         .union(OFlags::EXCL)
         .union(OFlags::NOFOLLOW)
@@ -248,6 +303,8 @@ mod unix {
         pub(super) cap: u64,
         /// Bytes copied plainly so far.
         pub(super) plain: u64,
+        /// Bytes cloned into the folder being cloned so far.
+        pub(super) cloned: u64,
         pub(super) clone: Clone,
         /// Learned from the first clone tried.
         pub(super) can_clone: Option<bool>,
@@ -311,10 +368,15 @@ mod unix {
                 Ok(fds) => fds,
                 Err(e) => return self.out.skipped.push(skip(&format!("{path}/"), &why(e))),
             };
-            let before = self.out.copied.len();
-            if self.walk(&from, &to, path).is_err() {
+            self.cloned = 0;
+            if self.walk(&from, &to, path).is_ok() {
+                self.out.copied.push(IncludedFile {
+                    path: format!("{path}/"),
+                    bytes: self.cloned,
+                    hash: String::new(),
+                });
+            } else {
                 // The first clone failed: nothing but empty folders was made.
-                self.out.copied.truncate(before);
                 let _ = std::fs::remove_dir_all(self.dir.join(path));
                 self.out
                     .skipped
@@ -393,45 +455,60 @@ mod unix {
                 return Ok(());
             }
             let mode = Mode::from_raw_mode(stat.st_mode & 0o777);
-            let mut target = File::from(openat(to, name, TARGET, mode)?);
             let source = File::from(source);
             let bytes = u64::try_from(stat.st_size).unwrap_or(0);
-            let cloned = self.can_clone != Some(false) && (self.clone)(&source, &target).is_ok();
-            if self.can_clone.is_none() {
-                self.can_clone = Some(cloned);
+            let mut cloned = None;
+            if self.can_clone != Some(false) {
+                match (self.clone)(&source, to, name, mode) {
+                    Ok(target) => cloned = Some(target),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(Errno::EXIST),
+                    Err(_) => {}
+                }
+                self.can_clone.get_or_insert(cloned.is_some());
             }
             let unwritten = |reason: &str, out: &mut Included| {
                 let _ = unlinkat(to, name, AtFlags::empty());
                 out.skipped.push(skip(path, reason));
             };
-            if !cloned {
-                if only_clone {
-                    let _ = unlinkat(to, name, AtFlags::empty());
+            let mut target = match cloned {
+                // Not read back: a folder's files are never checked later,
+                // and reading them would cost what cloning saved.
+                Some(_) if only_clone => {
+                    self.cloned += bytes;
+                    return Ok(());
+                }
+                Some(target) => target,
+                None if only_clone => {
                     if self.can_clone == Some(false) {
                         return Err(Errno::NOTSUP);
                     }
                     self.out.skipped.push(skip(path, "could not be cloned"));
                     return Ok(());
                 }
-                if self.plain + bytes > self.cap {
-                    unwritten("over the 256 MiB for plain copies", self.out);
+                None if self.plain + bytes > self.cap => {
+                    let over = "over the 256 MiB for plain copies";
+                    self.out.skipped.push(skip(path, over));
                     return Ok(());
                 }
-                // At most the size checked against the cap, and only a
-                // file that kept it: one being written may grow meanwhile.
-                match io::copy(&mut io::Read::take(&source, bytes), &mut &target) {
-                    Ok(n) if n == bytes => {}
-                    Ok(_) => {
-                        unwritten("changed while it was copied", self.out);
-                        return Ok(());
+                None => {
+                    let target = File::from(openat(to, name, TARGET, mode)?);
+                    // At most the size checked against the cap, and only a
+                    // file that kept it: one being written may grow meanwhile.
+                    match io::copy(&mut io::Read::take(&source, bytes), &mut &target) {
+                        Ok(n) if n == bytes => {}
+                        Ok(_) => {
+                            unwritten("changed while it was copied", self.out);
+                            return Ok(());
+                        }
+                        Err(e) => {
+                            unwritten(&format!("cannot be copied: {e}"), self.out);
+                            return Ok(());
+                        }
                     }
-                    Err(e) => {
-                        unwritten(&format!("cannot be copied: {e}"), self.out);
-                        return Ok(());
-                    }
+                    self.plain += bytes;
+                    target
                 }
-                self.plain += bytes;
-            }
+            };
             match hash(&mut target).and_then(|hash| Ok((hash, target.metadata()?.len()))) {
                 Ok((hash, bytes)) => self.out.copied.push(IncludedFile {
                     path: path.to_owned(),
@@ -449,21 +526,25 @@ mod unix {
 mod tests {
     use std::fs::{self, File};
     use std::io;
-    use std::os::unix::fs::symlink;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 
     use ovra_core::services::{Included, Worktrees as _};
+    use rustix::fs::Mode;
 
     use super::{NO_CLONE, SYMLINK, copy_in};
     use crate::GitWorktrees;
     use crate::tests::{Repo, read};
 
-    fn no_clone(_: &File, _: &File) -> io::Result<()> {
+    fn no_clone(_: &File, _: &OwnedFd, _: &str, _: Mode) -> io::Result<File> {
         Err(io::ErrorKind::Unsupported.into())
     }
 
     /// Stands in for a volume that clones.
-    fn fake_clone(from: &File, to: &File) -> io::Result<()> {
-        io::copy(&mut &*from, &mut &*to).map(|_| ())
+    fn fake_clone(from: &File, to: &OwnedFd, name: &str, mode: Mode) -> io::Result<File> {
+        let target = File::from(rustix::fs::openat(to, name, super::unix::TARGET, mode)?);
+        io::copy(&mut &*from, &mut &target)?;
+        Ok(target)
     }
 
     fn skipped(included: &Included) -> Vec<(&str, &str)> {
@@ -538,10 +619,9 @@ mod tests {
         // Clones do not count toward the cap for plain copies.
         let included = copy_in(&repo.root, &wt, 0, fake_clone);
         let included = included.unwrap_or_else(|e| panic!("{e:?}"));
-        assert_eq!(
-            copied(&included),
-            [(".env", 8), ("node_modules/pkg/index.js", 3)]
-        );
+        // A cloned folder is one entry, its files not read back.
+        assert_eq!(copied(&included), [(".env", 8), ("node_modules/", 3)]);
+        assert_eq!(included.copied[1].hash, "");
         assert_eq!(
             skipped(&included),
             [
@@ -554,6 +634,53 @@ mod tests {
             Some("js\n")
         );
         assert!(!wt.join("node_modules/pkg/.git").exists());
+    }
+
+    /// The volume's own clone: APFS (the macOS runners), btrfs and XFS
+    /// clone, other volumes do not. Run with `TMPDIR` on a btrfs mount to
+    /// check Linux.
+    #[tokio::test]
+    async fn the_volume_clones_where_it_can() {
+        let (repo, wt) = setup("node_modules/\n/.env\n").await;
+        let script = repo.root.join("node_modules/pkg/index.js");
+        let exec = fs::Permissions::from_mode(0o4755);
+        fs::set_permissions(&script, exec).unwrap_or_else(|e| panic!("{e}"));
+        // Read-only files, as package stores leave them, clone too; the
+        // first one tried must not turn cloning off.
+        let first = repo.root.join("node_modules/a-read-only.js");
+        fs::write(&first, "ro\n").unwrap_or_else(|e| panic!("{e}"));
+        let read_only = fs::Permissions::from_mode(0o444);
+        fs::set_permissions(&first, read_only.clone()).unwrap_or_else(|e| panic!("{e}"));
+        fs::set_permissions(repo.root.join(".env"), read_only).unwrap_or_else(|e| panic!("{e}"));
+        let included = copy_in(&repo.root, &wt, 1 << 20, super::clone);
+        let included = included.unwrap_or_else(|e| panic!("{e:?}"));
+        let cloned = !skipped(&included).contains(&("node_modules/", NO_CLONE));
+        if cfg!(target_os = "macos") {
+            assert!(cloned, "{:?}", included.skipped);
+        }
+        let cloned_file = wt.join("node_modules/pkg/index.js");
+        if cloned {
+            assert_eq!(copied(&included), [(".env", 8), ("node_modules/", 6)]);
+            let ro = fs::metadata(wt.join("node_modules/a-read-only.js"));
+            assert_eq!(ro.map(|m| m.permissions().mode() & 0o777).ok(), Some(0o444));
+            assert_eq!(
+                read(&wt, "node_modules/pkg/index.js").as_deref(),
+                Some("js\n")
+            );
+            // The mode a plain copy gets: no set-id bits, owned by Ovra.
+            let meta = fs::metadata(&cloned_file).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(meta.permissions().mode() & 0o7777, 0o755);
+            assert_eq!(meta.uid(), rustix::process::getuid().as_raw());
+            // A clone, not a link: changing it leaves the main checkout.
+            crate::tests::put(&wt, "node_modules/pkg/index.js", "changed\n");
+            assert_eq!(
+                read(&repo.root, "node_modules/pkg/index.js").as_deref(),
+                Some("js\n")
+            );
+        } else {
+            assert_eq!(copied(&included), [(".env", 8)]);
+            assert!(!wt.join("node_modules").exists());
+        }
     }
 
     #[tokio::test]
@@ -573,7 +700,7 @@ mod tests {
 
     /// Cannot clone, and changes the source's size between its check
     /// and its copy, as a file being written would.
-    fn resize(_: &File, _: &File) -> io::Result<()> {
+    fn resize(_: &File, _: &OwnedFd, _: &str, _: Mode) -> io::Result<File> {
         let to = RESIZE.lock().ok().and_then(|mut r| r.take());
         if let Some((file, len)) = to {
             fs::OpenOptions::new()
@@ -627,6 +754,30 @@ mod tests {
 
         crate::tests::put(&wt, "sub/.env", "SUB=1\n");
         let removed = remove().await;
+        assert!(removed.is_ok(), "{removed:?}");
+        assert!(!wt.exists());
+    }
+
+    #[tokio::test]
+    async fn files_in_a_cloned_folder_never_block_removal() {
+        // `build/*` makes git name each file, not the folder.
+        let files = [
+            (".gitignore", "build/*\n"),
+            (".worktreeinclude", "build/\n"),
+        ];
+        let repo = Repo::new(&files);
+        crate::tests::put(&repo.root, "build/out.bin", "x\n");
+        let w = GitWorktrees::new();
+        let (_, wt) = repo.worker(&w).await;
+        let included = copy_in(&repo.root, &wt, 0, fake_clone);
+        let included = included.unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(copied(&included), [("build/", 2)]);
+        // Changed, and a new file beside it: still build output.
+        crate::tests::put(&wt, "build/out.bin", "y\n");
+        crate::tests::put(&wt, "build/new.bin", "z\n");
+        let removed = w
+            .remove(repo.root.clone(), wt.clone(), included.copied)
+            .await;
         assert!(removed.is_ok(), "{removed:?}");
         assert!(!wt.exists());
     }

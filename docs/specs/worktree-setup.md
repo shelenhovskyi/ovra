@@ -42,15 +42,19 @@ The same file Claude Code and Codex read, so one file serves all three.
   skipped and named in the log), never copies anything under `.git`, and
   never writes outside the worktree.
 - A file is copied as a copy-on-write clone where the file system can
-  (`clonefile` on APFS, `FICLONE` on btrfs and XFS, block cloning on
-  ReFS), else as a plain copy. Plain copies stop at 256 MiB in total; the
-  rest is skipped and listed.
+  (`clonefile` on APFS, `FICLONE` on btrfs and XFS; block cloning on ReFS
+  waits for copying on Windows), else as a plain copy. Plain copies stop
+  at 256 MiB in total; the rest is skipped and listed.
 - A folder line (`node_modules/`, `target/`) is cloned only with
   copy-on-write, which costs no space until a side changes. Without it the
   folder is skipped with a note, because a plain copy of `node_modules` is
-  how other tools fill a disk in minutes. Worktrees live in Ovra's data
-  folder, so cloning works only when that is on the same volume as the
-  project; otherwise folders are skipped and the log says why.
+  how other tools fill a disk in minutes. A cloned folder is recorded as
+  one entry, its files neither read back nor listed (reading
+  `node_modules` or `target` would cost what cloning saved), and its
+  files never block removing the worktree, like an ignored folder's.
+  Worktrees live in Ovra's data folder, so cloning works only when that
+  is on the same volume as the project; otherwise folders are skipped
+  and the log says why.
 - `.worktreeinclude` joins the protected paths (`PROTECTED_IN_WORK_DIR`):
   an agent in the main checkout could otherwise add `.env` to it and
   read the result in its next worker. This only narrows access.

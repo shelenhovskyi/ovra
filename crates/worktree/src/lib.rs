@@ -200,8 +200,13 @@ fn ignored_files(dir: &Path) -> Result<Vec<String>> {
 }
 
 /// Whether the file at `path` in `dir` is still the one Ovra copied in: a
-/// regular file of the same size and content.
+/// regular file of the same size and content, or one in a folder Ovra
+/// cloned, which is build output like an ignored folder's.
 fn unchanged(dir: &Path, path: &str, included: &[IncludedFile]) -> bool {
+    let in_folder = |c: &IncludedFile| c.path.ends_with('/') && path.starts_with(&c.path);
+    if included.iter().any(in_folder) {
+        return true;
+    }
     let Some(copied) = included.iter().find(|c| c.path == path) else {
         return false;
     };
