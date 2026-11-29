@@ -307,7 +307,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
       </li>
     {/each}
   </ul>
-  <p id={`git-${kind}-keys`} class="keys" data-testid={`git-${kind}-keys`} hidden={!focused}>
+  <p id={`git-${kind}-keys`} class="keys visually-hidden" data-testid={`git-${kind}-keys`} hidden={!focused}>
     {simple ? SIMPLE_KEYS : KEYS[kind]}
   </p>
 </section>

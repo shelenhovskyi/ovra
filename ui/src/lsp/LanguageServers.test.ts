@@ -195,7 +195,7 @@ describe("LanguageServers", () => {
     expect(item()).toBeNull();
     languageServers(core).needServer("rust");
     flushSync();
-    expect(item()?.textContent?.trim()).toBe("Code intelligence: off");
+    expect(item()?.textContent?.trim()).toBe("Code hints off");
     await openPanel();
     expect($("[data-testid=lsp-untrusted]")?.textContent?.trim()).toBe(
       "Language servers run this project's code, so they start only in trusted projects.",

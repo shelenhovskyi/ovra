@@ -38,7 +38,7 @@ const attention = $derived.by(() => {
 });
 const visible = $derived(servers.length > 0 || lsp.hints.length > 0 || (untrusted && lsp.needed.size > 0));
 const label = $derived.by(() => {
-  if (untrusted) return "Code intelligence: off";
+  if (untrusted) return "Code hints off";
   if (shownHint) return `${shownHint.name} not installed`;
   if (shownServer) return servers.length > 1 ? `${shownServer.name} +${servers.length - 1}` : shownServer.name;
   if (servers.length === 1) return servers[0]?.name ?? "";

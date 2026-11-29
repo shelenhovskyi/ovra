@@ -114,11 +114,11 @@ function onkeydown(event: KeyboardEvent): void {
     </p>
   {/if}
   <label class="message">
-    <span>Commit message</span>
+    <span class="visually-hidden">Commit message</span>
     <textarea
       rows="3"
       spellcheck="true"
-      placeholder="What did you change? For example: Fix the login button"
+      placeholder="Describe your change"
       aria-keyshortcuts={isApple() ? "Meta+Enter" : "Control+Enter"}
       bind:value={model.message}
       bind:this={box}
@@ -229,5 +229,13 @@ function onkeydown(event: KeyboardEvent): void {
   details {
     font-size: var(--fs-ui);
     color: var(--text-2);
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>

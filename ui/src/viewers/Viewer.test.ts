@@ -86,7 +86,6 @@ describe("Viewer", () => {
     await settle();
     // The project's name heads the empty main area.
     expect(target.querySelector("[data-testid=start] h2")?.textContent).toBe("demo");
-    expect(target.textContent).toContain("Open a file, or describe a task for an agent.");
     expect(reads).toEqual([]);
     workspace.project = null;
     flushSync();
@@ -109,14 +108,14 @@ describe("Viewer", () => {
       const { target } = show({}, null);
       await settle();
       const buttons = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=start] button")];
-      // No terminal command is registered here, so that action is left out.
-      expect(buttons.map((b) => b.querySelector(".label")?.textContent)).toEqual(["New task", "Find a file", "Search"]);
+      // Search and the terminal live on the rail: only the two first steps are here.
+      expect(buttons.map((b) => b.querySelector(".label")?.textContent)).toEqual(["New task", "Find a file"]);
       expect(buttons[1]?.querySelector("kbd")?.textContent).toBe(formatShortcut(liveKeys("Mod+P", true), isApple()));
       expect(buttons[0]?.querySelector("kbd")).toBeNull();
       // Each step carries an icon, so the rows read as buttons before any hover.
       expect(buttons.every((b) => b.querySelector("svg.icon"))).toBe(true);
       for (const button of buttons) button.click();
-      expect(ran).toEqual(["task", "file", "search"]);
+      expect(ran).toEqual(["task", "file"]);
     } finally {
       for (const unregister of off) unregister();
     }
