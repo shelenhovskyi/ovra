@@ -118,3 +118,21 @@ it("warns when an API key pays instead of the Claude plan", () => {
   expect(claude?.level).toBe("warning");
   expect(claude?.fix).toContain("ANTHROPIC_API_KEY");
 });
+
+it("shows the one install command the core gives for its OS", () => {
+  const command = "curl -fsSL https://claude.ai/install.sh | bash";
+  const report: SetupReport = {
+    ...fine,
+    agents: [
+      {
+        id: "claude",
+        name: "Claude",
+        setup: setup(
+          { state: "not_found" },
+          { executable: null, version: null, install: { terminal: "terminal", command } },
+        ),
+      },
+    ],
+  };
+  expect(checkRows(report)[0]?.commands).toEqual([{ command }]);
+});

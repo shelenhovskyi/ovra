@@ -315,6 +315,18 @@ const fallback = $derived.by((): AccountState | undefined => {
   const ready = accounts.signedIn;
   return ready && ready.account.id !== (current?.account ?? DEFAULT_ACCOUNT) ? ready : undefined;
 });
+/**
+ * No Claude account can run a task yet (not installed, signed out, too old):
+ * the field is off and says the one thing to do; the setup card above shows how.
+ */
+const setupFirst = $derived.by((): string | null => {
+  if (agent !== "claude" || accounts.overview === null || accounts.signedIn) return null;
+  const state = accounts.state(account ?? accounts.projectAccount)?.setup.state.state;
+  const name = names.name();
+  if (state === "not_found") return `Install ${name} to give it tasks: the steps are above.`;
+  if (state === "signed_out") return `Sign in to ${name} to give it tasks: see above.`;
+  return `Set up ${name} to give it tasks: see above.`;
+});
 /** The account a new task would start with is known to be signed out. */
 const blocked = $derived(agent === "claude" && accounts.signedOut(account ?? accounts.projectAccount));
 /** Every place is taken: In this folder waits in line (Split into parts queues its workers). */
@@ -1869,7 +1881,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       <textarea
         id="agent-prompt"
         rows={foldStart ? 1 : 2}
-        placeholder={foldStart ? "New task…" : `What should ${names.name(agent)} do?`}
+        placeholder={setupFirst ?? (foldStart ? "New task…" : `What should ${names.name(agent)} do?`)}
+        disabled={setupFirst !== null}
+        data-testid={setupFirst ? "agent-setup-first" : undefined}
         bind:this={promptField}
         bind:value={prompt}
         aria-describedby="agent-mode-hint"
@@ -2020,7 +2034,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       {#if typeFirst}
         <p class="line warn" role="status" data-testid="agent-type-first">Type a task first.</p>
       {/if}
-      {#if blocked}
+      {#if blocked && !setupFirst}
         <p class="blocked" role="note" data-testid="agent-account-blocked">
           <span
             >{accounts.list.length > 1 ? accounts.name(account ?? accounts.projectAccount) : names.name()} is signed out.</span
@@ -2831,6 +2845,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   }
   textarea:focus-visible {
     outline: none;
+  }
+  /* Off until the agent is set up: flat, and the placeholder that says why stays readable. */
+  textarea:disabled {
+    background: var(--s2);
+    cursor: not-allowed;
+  }
+  textarea:disabled::placeholder {
+    color: var(--text-2);
   }
   /* While this task's request waits, the empty reply box is one line: the
      decision keeps the room. Not tied to focus: a box that shrank as focus

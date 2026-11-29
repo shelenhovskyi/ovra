@@ -1,8 +1,9 @@
 // What Settings > Setup check says about each thing Ovra needs on this
 // computer (`setup.check`): one row each, with one way to fix a problem.
-// The UI does not know the OS, so a fix that differs by OS names each.
+// The UI does not know the OS: an install command comes from the core, and
+// a fix that differs by OS otherwise names each.
 
-import { advice, billingText, INSTALL_COMMANDS } from "../agents/setup/claude-texts";
+import { advice, billingText, installPlan } from "../agents/setup/claude-texts";
 import type { AgentCheck, SetupReport } from "../lib/protocol";
 
 export type CheckLevel = "ok" | "warning" | "problem" | "skipped";
@@ -59,7 +60,7 @@ function agentRow(agent: AgentCheck): CheckRow {
     if (setup.state.state === "ready") {
       return { ...row, level: warning ? "warning" : "ok", title: tip.title, fix: warning };
     }
-    const commands = tip.install ? INSTALL_COMMANDS : tip.command ? [{ command: tip.command }] : [];
+    const commands = tip.install ? installPlan(setup.install).commands : tip.command ? [{ command: tip.command }] : [];
     return { ...row, level: "problem", title: tip.title, fix: tip.detail, commands };
   }
   const version = setup.version ? ` ${setup.version}` : "";

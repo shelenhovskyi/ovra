@@ -7,7 +7,7 @@ import { languageServers } from "../../lsp/servers.svelte";
 import { Workspace } from "../../shell/workspace.svelte";
 import { FakeAgentCore } from "../fake-core";
 import TestHost from "../TestHost.svelte";
-import { advice, billingText, INSTALL_STEPS, paidShort, paidText, RECHECK_MS } from "./claude-texts";
+import { advice, billingText, INSTALL_STEPS, installPlan, paidShort, paidText, RECHECK_MS } from "./claude-texts";
 import {
   changeSummary,
   changes,
@@ -100,6 +100,20 @@ describe("setup advice", () => {
       detail: expect.stringMatching(/^Run claude once in a terminal and sign in there.*desktop app or claude\.ai/),
     });
     expect(advice(setup({ state: "broken", message: "boom" }), "Claude").detail).toBe("boom");
+  });
+});
+
+describe("install plan", () => {
+  it("names the terminal and key for the core's OS, and every OS without a hint", () => {
+    const windows = installPlan({ terminal: "powershell", command: "irm https://claude.ai/install.ps1 | iex" });
+    expect(windows.steps.slice(0, 2)).toEqual([
+      "Open PowerShell from the Start menu.",
+      "Paste this command and press Enter.",
+    ]);
+    expect(windows.commands).toEqual([{ command: "irm https://claude.ai/install.ps1 | iex" }]);
+    const older = installPlan(undefined);
+    expect(older.steps).toEqual(INSTALL_STEPS);
+    expect(older.commands.length).toBe(3);
   });
 });
 
@@ -390,6 +404,30 @@ describe("AgentSetup", () => {
     const after = checks();
     await settle(RECHECK_MS * 3);
     expect(checks()).toBe(after);
+  });
+
+  it("shows one install command when the core says which terminal it runs in", async () => {
+    const core = new FakeAgentCore();
+    core.setup = setup(
+      { state: "not_found" },
+      {
+        executable: null,
+        version: null,
+        install: { terminal: "mac_terminal", command: "curl -fsSL https://claude.ai/install.sh | bash" },
+      },
+    );
+    await show(core);
+    expect(
+      [...(card()?.querySelectorAll(".steps > li") ?? [])].map((li) => li.firstChild?.textContent?.trim()),
+    ).toEqual([
+      "Open Terminal: press Command-Space, type Terminal, press Return.",
+      "Paste this command and press Return.",
+      "Run claude and sign in.",
+    ]);
+    expect([...(card()?.querySelectorAll(".install code") ?? [])].map((c) => c.textContent)).toEqual([
+      "curl -fsSL https://claude.ai/install.sh | bash",
+    ]);
+    expect(card()?.querySelector("[aria-label='Copy the install command']")).not.toBeNull();
   });
 
   it("offers to search when the saved path leads nowhere, and shows a refused path by the field", async () => {

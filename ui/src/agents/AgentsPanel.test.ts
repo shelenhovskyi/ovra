@@ -177,6 +177,19 @@ describe("AgentsPanel", () => {
     core.accounts = core.accounts.map((a) => ({ ...a, setup: missing }));
     await setup(core);
     expect(target.querySelector("[data-testid=agents-footer]")?.textContent).toBe("Claude · Not installed");
+    // The field is off and says the one thing to do; the setup card above shows how.
+    const field = () => target.querySelector<HTMLTextAreaElement>("#agent-prompt");
+    expect(field()?.disabled).toBe(true);
+    expect(field()?.placeholder).toBe("Install Claude to give it tasks: the steps are above.");
+    // Installed from a terminal: the card's check brings the accounts, and the field, along.
+    core.setup = { ...core.setup, state: { state: "ready" }, executable: "/usr/bin/claude", version: "2.1.331" };
+    core.accounts = core.accounts.map((a) => ({ ...a, setup: core.setup }));
+    [...target.querySelectorAll<HTMLButtonElement>("[data-testid=claude-setup] button")]
+      .find((b) => b.textContent === "Check again")
+      ?.click();
+    await settle();
+    expect(field()?.disabled).toBe(false);
+    expect(field()?.placeholder).toBe("What should Claude do?");
   });
 
   it("says Signed out in the footer, not Ready, for a signed-out account", async () => {
@@ -186,6 +199,11 @@ describe("AgentsPanel", () => {
     core.accounts = core.accounts.map((a) => ({ ...a, setup: out }));
     await setup(core);
     expect(target.querySelector("[data-testid=agents-footer]")?.textContent).toBe("Claude · Signed out");
+    const field = target.querySelector<HTMLTextAreaElement>("#agent-prompt");
+    expect(field?.disabled).toBe(true);
+    expect(field?.placeholder).toBe("Sign in to Claude to give it tasks: see above.");
+    // The field says it: no second line under the box.
+    expect(target.querySelector("[data-testid=agent-account-blocked]")).toBeNull();
   });
 
   it("offers one Start button and a mode menu that says what each way to work means", async () => {

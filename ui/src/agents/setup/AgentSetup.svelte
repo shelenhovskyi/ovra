@@ -11,17 +11,8 @@ import { useOvra } from "../../shell/context";
 import { providers } from "../providers.svelte";
 import Accounts from "./Accounts.svelte";
 import { setupAsks } from "./asks.svelte";
-import { claudeAccounts } from "./claude-accounts.svelte";
-import {
-  advice,
-  billingText,
-  FIXED_OUTSIDE,
-  INSTALL_COMMANDS,
-  INSTALL_STEPS,
-  paidShort,
-  RECHECK_MS,
-  SETUP_DOCS,
-} from "./claude-texts";
+import { claudeAccounts, DEFAULT_ACCOUNT } from "./claude-accounts.svelte";
+import { advice, billingText, FIXED_OUTSIDE, installPlan, paidShort, RECHECK_MS, SETUP_DOCS } from "./claude-texts";
 
 let { open = false }: { open?: boolean } = $props();
 
@@ -40,6 +31,7 @@ let editing = $state(false);
 let path = $state("");
 
 const tip = $derived(setup ? advice(setup, names.name()) : null);
+const plan = $derived(installPlan(setup?.install));
 const ready = $derived(setup?.state.state === "ready");
 const compact = $derived(ready && !editing);
 const billing = $derived(setup && ready ? billingText(setup) : null);
@@ -105,6 +97,9 @@ async function run(
   try {
     setup = await action();
     path = setup.path ?? "";
+    // Installed or signed in from a terminal: the accounts (and the task field they gate) catch up.
+    const known = accounts.state(DEFAULT_ACCOUNT)?.setup.state.state;
+    if (known !== undefined && known !== setup.state.state) void accounts.load().catch(() => undefined);
   } catch (err) {
     onError(text(err));
   } finally {
@@ -180,19 +175,19 @@ function openDocs(): void {
     {/if}
     {#if tip.install}
       <ol class="steps">
-        {#each INSTALL_STEPS as step, i (step)}
+        {#each plan.steps as step, i (step)}
           <li>
             {step}
             {#if i === 1}
-              <ul class="install" aria-label="Install commands">
-                {#each INSTALL_COMMANDS as option (option.label)}
+              <ul class="install" aria-label={plan.commands.length > 1 ? "Install commands" : "Install command"}>
+                {#each plan.commands as option (option.command)}
                   <li>
-                    <span>{option.label}</span>
+                    {#if option.label}<span>{option.label}</span>{/if}
                     <span class="copyable"
                       ><code>{option.command}</code><button
                         type="button"
                         class="btn quiet sm"
-                        aria-label={`Copy the ${option.label} command`}
+                        aria-label={option.label ? `Copy the ${option.label} command` : "Copy the install command"}
                         onclick={() => copy(option.command)}>{copied === option.command ? "Copied" : "Copy"}</button
                       ></span
                     >

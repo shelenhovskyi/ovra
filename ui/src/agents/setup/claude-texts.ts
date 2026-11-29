@@ -3,13 +3,13 @@
 // the ANTHROPIC_API_KEY warning ADR 0006 asks for. Generic places say
 // "agent"; the setup card's titles take the provider's display name.
 
-import type { AgentSetup, Billing } from "../../lib/protocol";
+import type { AgentSetup, Billing, InstallHint, InstallTerminal } from "../../lib/protocol";
 
 /** Where to read about installing; opened through `open.url`. */
 export const SETUP_DOCS = "https://code.claude.com/docs/en/setup";
 
-/** Install commands for every OS: the UI does not know which one it runs on. */
-export const INSTALL_COMMANDS: { label: string; command: string }[] = [
+/** Install commands for every OS, for a core that does not say which one it runs on. */
+const INSTALL_COMMANDS: { label: string; command: string }[] = [
   { label: "macOS, Linux, WSL", command: "curl -fsSL https://claude.ai/install.sh | bash" },
   { label: "Windows PowerShell", command: "irm https://claude.ai/install.ps1 | iex" },
   { label: "npm", command: "npm install -g @anthropic-ai/claude-code" },
@@ -87,11 +87,35 @@ const OWN_SIGN_IN =
   "Signing in to the Claude desktop app or claude.ai does not sign in the claude command line program that Ovra uses.";
 
 /** The install steps, one short line each; the commands go under the second. */
+const SIGN_IN_STEP = "Run claude and sign in.";
 export const INSTALL_STEPS = [
   "Open a terminal (Terminal on a Mac).",
   "Paste one command and press Return.",
-  "Run claude and sign in.",
+  SIGN_IN_STEP,
 ];
+
+/** How to open each terminal the core names, and the key that runs a command there. */
+const TERMINALS: Record<InstallTerminal, { open: string; key: string }> = {
+  mac_terminal: { open: "Open Terminal: press Command-Space, type Terminal, press Return.", key: "Return" },
+  terminal: { open: "Open a terminal.", key: "Enter" },
+  powershell: { open: "Open PowerShell from the Start menu.", key: "Enter" },
+};
+
+export type InstallPlan = {
+  steps: string[];
+  /** Under the second step; one, unless the core did not say which OS it runs on. */
+  commands: { label?: string; command: string }[];
+};
+
+/** The install steps for the core's OS when it names one (`AgentSetup.install`), else for every OS. */
+export function installPlan(hint: InstallHint | undefined): InstallPlan {
+  if (!hint) return { steps: INSTALL_STEPS, commands: INSTALL_COMMANDS };
+  const terminal = TERMINALS[hint.terminal] ?? TERMINALS.terminal;
+  return {
+    steps: [terminal.open, `Paste this command and press ${terminal.key}.`, SIGN_IN_STEP],
+    commands: [{ command: hint.command }],
+  };
+}
 
 /** States that a person fixes outside Ovra, so the card checks again by itself. */
 export const FIXED_OUTSIDE = ["not_found", "signed_out", "outdated"];
