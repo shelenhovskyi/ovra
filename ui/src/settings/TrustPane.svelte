@@ -95,8 +95,8 @@ async function reviewAndTrust(): Promise<void> {
     listCommands()
       .find((c) => c.id === id)
       ?.run();
-  // The trust card lives in the Agents column: a folded column shows it first.
-  if (document.querySelector("[data-testid=agents] .strip")) await run("layout.toggle_agents");
+  // The trust card lives in the Agents panel: from Code without its column, Tasks shows it.
+  if (document.querySelector("[data-testid=agents][data-hidden]")) await run("view.switch");
   await tick();
   await run("projects.review_trust");
 }

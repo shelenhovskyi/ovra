@@ -811,17 +811,17 @@ $effect(() => {
   });
 });
 
-/** Shows the panel, if folded, and focuses the field `field` returns. */
+/** Shows the panel (Tasks, when Code hides the Agents column) and focuses the field `field` returns. */
 async function showBox(field: () => HTMLTextAreaElement | undefined): Promise<void> {
-  if (document.querySelector("[data-testid=agents] .strip"))
+  if (document.querySelector("[data-testid=agents][data-hidden]"))
     await listCommands()
-      .find((c) => c.id === "layout.toggle_agents")
+      .find((c) => c.id === "view.switch")
       ?.run();
   await tick();
   field()?.focus();
 }
 
-/** From a folded Agents column, New task unfolds it first, through the shell's own command. */
+/** From Code without the Agents column, New task goes to Tasks first, through the shell's own command. */
 async function newTask(): Promise<void> {
   selected = null;
   await showBox(() => promptField);

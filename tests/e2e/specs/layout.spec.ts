@@ -43,9 +43,9 @@ test("side panels resize, fold and swap, and the layout survives a reload", asyn
   expect(Math.round((await sidebar.boundingBox())?.width ?? 0)).toBe(316);
 
   // Swap sides from the palette: the rail goes with Files. Then fold Files
-  // with the title bar's toggle: no strip, the rail unfolds it. Agents folds
-  // on Alt+Mod+0 and comes back the same way, or with New task (Alt+N in a
-  // browser tab, Mod+N in the app).
+  // with the title bar's toggle: no strip, the rail unfolds it. Agents hides
+  // on Alt+Mod+0 and comes back the same way; hidden, New task (Alt+N in a
+  // browser tab, Mod+N in the app) goes to Tasks.
   const agents = page.getByTestId("agents");
   const rail = page.getByRole("navigation", { name: "Views" });
   const files = rail.getByRole("button", { name: "Files", exact: true });
@@ -58,17 +58,21 @@ test("side panels resize, fold and swap, and the layout survives a reload", asyn
   await title.getByRole("button", { name: "Sidebar", pressed: true }).click();
   await expect(files).toHaveAttribute("aria-pressed", "false");
   expect(Math.round((await sidebar.boundingBox())?.width ?? 0)).toBe(0);
-  const agentsToggle = title.getByRole("button", { name: "Agents", exact: true });
+  // Code has no Agents button: the column is the command's.
+  await expect(title.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
   await page.keyboard.press("Alt+ControlOrMeta+0");
-  await expect(agentsToggle).toHaveAttribute("aria-pressed", "false");
-  await expect(agents.getByRole("button", { name: /^Show Agents/ })).toBeVisible();
+  await expect(agents).toBeHidden();
   await page.keyboard.press("Alt+ControlOrMeta+0");
-  await expect(agentsToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(agents).toBeVisible();
   await page.keyboard.press("Alt+ControlOrMeta+0");
-  await expect(agentsToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(agents).toBeHidden();
   await page.keyboard.press("Alt+N");
-  await expect(agentsToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(title).toHaveAttribute("data-view", "tasks");
   await expect(page.getByRole("textbox", { name: "Describe a task" })).toBeFocused();
+  await title.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(agents).toBeHidden();
+  await page.keyboard.press("Alt+ControlOrMeta+0");
+  await expect(agents).toBeVisible();
   // The rail's bottom: Terminal and Settings, which opens as a window over the app and closes on a second press.
   const gear = rail.getByRole("button", { name: "Settings" });
   await gear.click();

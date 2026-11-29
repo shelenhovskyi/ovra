@@ -752,14 +752,22 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await page.keyboard.press("y");
   const edit = approvals.getByRole("group", { name: "Edit README.md" });
   await expect(edit).toBeVisible();
-  await page.keyboard.press("Alt+Shift+A");
-  await arm(page);
-  await page.keyboard.press("n");
-  await expect(approvals.locator("[data-request]")).toHaveCount(0);
 
+  // Code without its Agents column: the request floats over the code's corner.
   await page.keyboard.press("ControlOrMeta+E");
   await expect(page.locator("header.title[data-view=code]")).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  await page.keyboard.press("Alt+ControlOrMeta+0");
+  await expect(page.getByTestId("agents")).toBeHidden();
+  const float = page.getByTestId("request-float");
+  await expect(float.getByRole("group", { name: "Edit README.md" })).toBeVisible();
+  await expectAccessible(page, "with a request over the code");
+  await page.keyboard.press("Alt+Shift+A");
+  await expect(edit).toBeFocused();
+  await arm(page);
+  await page.keyboard.press("n");
+  await expect(approvals.locator("[data-request]")).toHaveCount(0);
+  await expect(float).toBeHidden();
 }
 
 test("go back to a message: its file is gone, the message is back in the box, and undo brings it back", async ({

@@ -1,6 +1,7 @@
 // Where the approval cards show (docs/specs/task-view.md): inside the open
 // task's conversation, between what the agent said and the reply box, or at
-// the top of the Agents column when no task is open. The Agents panel says
+// the top of the Agents column when no task is open; in Code with the Agents
+// column hidden, over the corner of the code (`float`), before all else. The Agents panel says
 // which task is open and where its slot is; the one Approvals section moves
 // there (`placeIn`), so its checks (the wait, what was seen) stay as they are.
 
@@ -14,6 +15,8 @@ class ApprovalPlace {
   roomy = $state(true);
   /** The element in that session's view that takes the cards. */
   slot = $state<HTMLElement | null>(null);
+  /** The box over the code that takes the cards while Code hides the Agents column; set by the shell. */
+  float = $state<HTMLElement | null>(null);
   /** Opens a session in the Agents panel, or its list (null); set by the panel. */
   open: ((id: SessionId | null) => void) | null = null;
 }

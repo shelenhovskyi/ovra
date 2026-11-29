@@ -1,5 +1,5 @@
 // The window's layout: how wide the two side panels are (the rail's panel and
-// Agents), whether each is folded to a strip, and which side each sits on;
+// Agents), whether each is shown, and which side each sits on;
 // the share of the main area the left editor group takes when split; and the
 // height of the bottom dock (terminals, servers, problems).
 // Kept in the page's storage like the last project; a broken or blocked
@@ -13,10 +13,9 @@ export const MAX_SHARE = 0.6;
 /** ...and always leaves the main area this wide. */
 export const MIN_MAIN = 320;
 export const DEFAULT_WIDTH: Record<Panel, number> = { side: 260, agents: 320 };
-/** What sits beside the panels: the rail, the two handles, a folded Agents strip. */
+/** What sits beside the panels: the rail and the two handles. */
 const RAIL = 52;
 const HANDLES = 16;
-const STRIP = 48;
 
 const KEY = "ovra.layout";
 
@@ -29,7 +28,15 @@ export const MIN_ABOVE_DOCK = 160;
 const MIN_GROUPS = 0.1;
 const MAX_GROUPS = 0.9;
 
-type Saved = { side: PanelState; agents: PanelState; swapped: boolean; groups?: number; dock?: number };
+type Saved = {
+  side: PanelState;
+  agents: { width: number };
+  /** Agents is shown beside the code. Its own key, so that the column starts hidden for everyone once (2026-11-29). */
+  agentsInCode?: boolean;
+  swapped: boolean;
+  groups?: number;
+  dock?: number;
+};
 type PanelState = { width: number; collapsed: boolean };
 
 function storage(): Storage | null {
@@ -55,7 +62,8 @@ function readPanel(value: unknown, panel: Panel): PanelState {
 
 export class Layout {
   side = $state<PanelState>({ width: DEFAULT_WIDTH.side, collapsed: false });
-  agents = $state<PanelState>({ width: DEFAULT_WIDTH.agents, collapsed: false });
+  /** Code shows code (docs/specs/tasks-window.md): Agents is hidden there until the person shows it. */
+  agents = $state<PanelState>({ width: DEFAULT_WIDTH.agents, collapsed: true });
   /** Agents on the left, the rail's panel on the right. */
   swapped = $state(false);
   /** The left editor group's share of the main area while it is split. */
@@ -75,7 +83,7 @@ export class Layout {
       // Unreadable: start from the defaults.
     }
     this.side = readPanel(saved.side, "side");
-    this.agents = readPanel(saved.agents, "agents");
+    this.agents = { width: readPanel(saved.agents, "agents").width, collapsed: saved.agentsInCode !== true };
     this.swapped = saved.swapped === true;
     if (typeof saved.groups === "number" && Number.isFinite(saved.groups)) this.resizeGroups(saved.groups, false);
     if (typeof saved.dock === "number" && Number.isFinite(saved.dock))
@@ -90,7 +98,7 @@ export class Layout {
   /** The widest `panel` may be now: a share of the window that leaves the main area its room. */
   max(panel: Panel): number {
     const other = this[panel === "side" ? "agents" : "side"];
-    const beside = other.collapsed ? (panel === "side" ? STRIP : 0) : other.width;
+    const beside = other.collapsed ? 0 : other.width;
     const room = this.viewport - RAIL - HANDLES - MIN_MAIN - beside;
     return Math.max(MIN_WIDTH, Math.floor(Math.min(this.viewport * MAX_SHARE, room)));
   }
@@ -109,10 +117,10 @@ export class Layout {
     this.resize(panel, DEFAULT_WIDTH[panel]);
   }
 
-  /** Default widths, both panels shown, files on the left. */
+  /** Default widths, the rail's panel shown and Agents hidden, files on the left. */
   resetAll(): void {
     this.side = { width: DEFAULT_WIDTH.side, collapsed: false };
-    this.agents = { width: DEFAULT_WIDTH.agents, collapsed: false };
+    this.agents = { width: DEFAULT_WIDTH.agents, collapsed: true };
     this.swapped = false;
     this.groups = 0.5;
     this.dock = null;
@@ -160,7 +168,8 @@ export class Layout {
     try {
       const saved: Saved = {
         side: { ...this.side },
-        agents: { ...this.agents },
+        agents: { width: this.agents.width },
+        agentsInCode: !this.agents.collapsed,
         swapped: this.swapped,
         groups: this.groups,
         ...(this.dock === null ? {} : { dock: this.dock }),

@@ -1,14 +1,14 @@
 <script lang="ts">
 // The window's frame (docs/specs/quiet-style.md): the title bar, the icon
 // rail, the rail's panel and Agents on either side of the main area, and a
-// quiet status bar. The side panels resize, fold to a strip and swap sides
+// quiet status bar. The side panels resize, hide and swap sides
 // (layout.svelte.ts). The window itself never scrolls: every frame area
 // clips, and the panels inside scroll on their own.
 import { tick, untrack } from "svelte";
 import AgentsPanel from "../agents/AgentsPanel.svelte";
 import { reveal } from "../agents/reveal.svelte";
-import { agentSessions } from "../agents/sessions.svelte";
 import Approvals from "../approvals/Approvals.svelte";
+import { approvalPlace } from "../approvals/place.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import AuditLog from "../audit/AuditLog.svelte";
 import BrowserPane from "../browser/BrowserPane.svelte";
@@ -62,8 +62,6 @@ const workspace = new Workspace();
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 const layout = new Layout();
-// svelte-ignore state_referenced_locally
-const sessions = agentSessions(transport);
 // svelte-ignore state_referenced_locally
 const approvals = approvalQueue(transport);
 // svelte-ignore state_referenced_locally
@@ -247,16 +245,17 @@ const focusing = $derived(focusMode.on && !!workspace.project);
 $effect(() => {
   if (mainView.current || workspace.gitDiff) untrack(() => leaveFocus());
 });
-const capacity = $derived(workspace.project ? sessions.capacity.get(workspace.project.id) : undefined);
-/** The requests that waited when the person folded Agents; a new one unfolds it again. */
-let seenWhenFolded = $state<string[]>([]);
-/** Folded panels. Agents unfolds when a new request waits for a person, so approvals come into sight. */
+/** Hidden panels. Code shows code: Agents is hidden there until the person shows it. */
 const folded = $derived({
   side: !!workspace.project && layout.side.collapsed,
-  agents: layout.agents.collapsed && approvals.pending.every((r) => seenWhenFolded.includes(r.id)),
+  agents: layout.agents.collapsed,
 });
-/** Requests waiting while Agents is folded: the strip says how many. */
-const waiting = $derived(folded.agents ? approvals.pending.length : 0);
+/** Code without its Agents column: a request that waits floats over the code's corner instead. */
+const noAgents = $derived(folded.agents && !focusing);
+let floatBox = $state<HTMLElement | null>(null);
+$effect(() => {
+  approvalPlace.float = noAgents ? floatBox : null;
+});
 
 /** The start screen has no Agents column, unless a request of an earlier project waits there. */
 const solo = $derived(!workspace.project && approvals.pending.length === 0);
@@ -264,13 +263,13 @@ const solo = $derived(!workspace.project && approvals.pending.length === 0);
 /**
  * The grid's tracks and areas; narrow windows replace them in the stylesheet.
  * The rail sits on the edge of its panel's side, and a folded rail's panel
- * leaves no strip: the rail's buttons unfold it.
+ * leaves no strip: the rail's buttons show it again; a hidden Agents
+ * column leaves none either.
  */
 const grid = $derived.by(() => {
   const left = layout.left;
   const right: Panel = left === "side" ? "agents" : "side";
-  const track = (panel: Panel) =>
-    folded[panel] ? (panel === "side" ? "0" : "48px") : `minmax(0, ${layout.width(panel)}px)`;
+  const track = (panel: Panel) => (folded[panel] ? "0" : `minmax(0, ${layout.width(panel)}px)`);
   const handle = (panel: Panel) => (folded[panel] ? "0" : "8px");
   const main = "minmax(320px, 1fr)";
   let tracks = `${track(left)} ${handle(left)} ${main} ${handle(right)} ${track(right)}`;
@@ -352,8 +351,8 @@ function edge(panel: Panel): "left" | "right" {
 }
 
 /**
- * Folds or unfolds `panel`. Focus inside a panel that folds goes to what
- * unfolds it: the rail's button for the rail's panel, the Agents strip.
+ * Hides or shows `panel`. Focus inside a panel that hides goes to what
+ * shows it again (the rail's button for the rail's panel), or to the files.
  */
 /** History's row: its session in the Agents panel, in its own project, which opens first. */
 async function openFromHistory(entry: HistoryEntry): Promise<void> {
@@ -370,21 +369,21 @@ async function openFromHistory(entry: HistoryEntry): Promise<void> {
   }
   reveal.session = session.id;
   mainView.close(false);
-  layout.setCollapsed("agents", false);
+  // Code without its Agents column shows a task in Tasks.
+  if (folded.agents) focusMode.set(true);
 }
 
 async function toggle(panel: Panel): Promise<void> {
   const fold = !folded[panel];
   const area = document.querySelector(panel === "side" ? "[data-testid=sidebar]" : "[data-testid=agents]");
   const inside = !!area?.contains(document.activeElement);
-  if (panel === "agents") seenWhenFolded = fold ? approvals.pending.map((r) => r.id) : [];
   layout.setCollapsed(panel, fold);
   if (!fold || !inside) return;
   await tick();
   const back =
     panel === "side"
       ? document.querySelector<HTMLElement>(`nav[aria-label="Views"] [aria-label="${view.name}"]`)
-      : document.querySelector<HTMLElement>("[data-testid=agents] .strip button");
+      : document.getElementById("ovra-tabpanel");
   back?.focus();
 }
 
@@ -401,10 +400,18 @@ function recheckClaude(): void {
   if (!workspace.project) claudeCheck++;
 }
 
-/** Shows Agents and moves to the first waiting request. */
-async function showApprovals(): Promise<void> {
-  if (folded.agents) await toggle("agents");
+/** The oldest waiting request in its own task, in Tasks. */
+async function openInTasks(): Promise<void> {
+  const oldest = approvals.pending[0];
+  await listCommands()
+    .find((c) => c.id === "view.switch")
+    ?.run();
   await tick();
+  if (oldest) approvals.reveal(oldest.id);
+}
+
+/** Moves to the first waiting request: in the Agents column, or over the code while Code hides it. */
+async function showApprovals(): Promise<void> {
   void listCommands()
     .find((c) => c.id === "approvals.focus")
     ?.run();
@@ -417,12 +424,12 @@ async function showApprovals(): Promise<void> {
   class="shell"
   class:start={!workspace.project}
   class:viewing={!workspace.project && !!mainView.current}
-  class:solo class:rail-right={layout.swapped} class:focus={focusing} style={grid}>
+  class:solo class:rail-right={layout.swapped} class:focus={focusing} class:no-agents={noAgents} style={grid}>
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <div class="title-area">
     <TitleBar
       {layout}
-      shown={{ side: !folded.side, agents: !folded.agents }}
+      shown={{ side: !folded.side }}
       approvals={approvals.pending.length}
       {toggle}
       {showApprovals}
@@ -568,34 +575,27 @@ async function showApprovals(): Promise<void> {
     </div>
   </main>
   <!-- In Tasks the agents' work is all the page shows: its main landmark. -->
-  <div class="panel agents" role={focusing ? "main" : "complementary"} data-testid="agents" aria-label="Agents and approvals">
-    {#if folded.agents && !focusing}
-      <div class="strip">
-        <button
-          type="button"
-          title="Show Agents"
-          aria-label={[
-            "Show Agents",
-            capacity?.working ? `${capacity.working} working` : "",
-            waiting ? `${waiting} needs you` : "",
-          ]
-            .filter(Boolean)
-            .join(", ")}
-          onclick={() => void toggle("agents")}
-          ><Icon name="agent" />{#if waiting}<span class="badge warn" aria-hidden="true">{waiting}</span
-            >{:else if capacity?.working}<span class="badge" aria-hidden="true">{capacity.working}</span>{/if}</button
-        >
-      </div>
-    {/if}
+  <div
+    class="panel agents"
+    role={focusing ? "main" : "complementary"}
+    data-testid="agents"
+    data-hidden={noAgents ? "" : undefined}
+    aria-label="Agents and approvals">
     <!-- One column, top to bottom: approvals (bounded, they scroll themselves),
          then Agents, whose list or transcript scrolls above a reply box that
          stays in sight. Agents draws its own header; folding and swapping
          are the title bar's and the palette's. -->
-    <div class="body column" hidden={folded.agents && !focusing}>
+    <div class="body column" hidden={noAgents}>
       <Approvals />
       <div class="agents-panel"><AgentsPanel /></div>
     </div>
   </div>
+  {#if noAgents}
+    <!-- Code without its Agents column: the approvals come here, over the code's corner, while one waits. -->
+    <div class="request-float" data-testid="request-float" bind:this={floatBox} hidden={approvals.pending.length === 0}>
+      <button type="button" class="btn quiet sm open-task" onclick={openInTasks}>Open in Tasks</button>
+    </div>
+  {/if}
   <!-- Only what needs a person: the connection when it is lost (screen
        readers still hear it come and go), and on the right the open file's
        quiet facts and what runs for the open project. -->
@@ -781,9 +781,6 @@ async function showApprovals(): Promise<void> {
     white-space: normal;
     box-shadow: none;
   }
-  .strip button {
-    color: var(--text-2);
-  }
   .agents-panel {
     display: contents;
   }
@@ -808,44 +805,33 @@ async function showApprovals(): Promise<void> {
   .focus main {
     display: none;
   }
-  .strip button {
-    position: relative;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    background: none;
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  .strip button:hover {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .strip {
+  /* Over the code's corner, above the status bar; it scrolls itself when requests pile up. */
+  .request-float {
+    position: fixed;
+    right: 16px;
+    bottom: 40px;
+    z-index: 20;
     display: flex;
-    justify-content: center;
-    padding-top: 10px;
+    flex-direction: column;
+    gap: 4px;
+    width: min(400px, calc(100vw - 32px));
+    max-height: min(70vh, 560px);
+    padding: 4px;
+    overflow-y: auto;
+    background: var(--s2);
+    border-radius: var(--r-lg);
+    box-shadow: var(--card-shadow);
   }
-  .strip button {
-    width: 34px;
-    height: 34px;
+  .request-float[hidden] {
+    display: none;
   }
-  .badge {
-    position: absolute;
-    top: 0;
-    right: -2px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    font: 600 12px / 16px var(--font);
-    color: var(--accent-ink);
-    background: var(--accent);
-    border-radius: 8px;
+  .request-float .open-task {
+    order: 1;
+    align-self: flex-end;
   }
-  .badge.warn {
-    color: var(--s0);
-    background: var(--warn);
+  .no-agents .agents,
+  .no-agents .agents-handle {
+    display: none;
   }
   .sidebar-view {
     flex: 1;
@@ -1098,6 +1084,10 @@ async function showApprovals(): Promise<void> {
         "side side side"
         "footer footer footer";
     }
+    /* Code without its Agents column gives the code the row Agents had. */
+    .shell.no-agents:not(.start) {
+      grid-template-rows: var(--title-h) minmax(0, 1fr) 0 28px;
+    }
     .handle {
       display: none;
     }
@@ -1135,6 +1125,9 @@ async function showApprovals(): Promise<void> {
         "side"
         "agents"
         "footer";
+    }
+    .shell.no-agents:not(.start) {
+      grid-template-rows: var(--title-h) 44px minmax(320px, 70vh) minmax(200px, 40vh) 0 28px;
     }
     .shell.solo {
       grid-template-rows: 44px minmax(320px, auto) 28px;

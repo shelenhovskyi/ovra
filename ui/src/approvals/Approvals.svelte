@@ -37,7 +37,7 @@ import { hints } from "../agents/hints.svelte";
 import { sandboxGaps, sandboxState } from "../agents/sandbox";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
-import { listCommands, registerCommand } from "../keys/commands";
+import { registerCommand } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import type { Decision, PermissionId, PermissionRequest, Project, ProjectId, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -104,7 +104,7 @@ const requested = new Set<ProjectId>();
  */
 const inTask = $derived.by((): SessionId | null => {
   const task = approvalPlace.task;
-  return task && approvalPlace.slot && approvalPlace.roomy ? taskOf(task) : null;
+  return task && approvalPlace.slot && approvalPlace.roomy && !approvalPlace.float ? taskOf(task) : null;
 });
 const shownRequests = $derived(
   inTask
@@ -273,6 +273,7 @@ $effect(() =>
 $effect(() => {
   void inTask;
   void approvalPlace.slot;
+  void approvalPlace.float;
   // Tasks and Code lay the cards out anew (and Tasks shows a folded Agents column).
   void focusMode.on;
   untrack(() => {
@@ -370,20 +371,10 @@ function remember(): void {
   if (active instanceof HTMLElement && !list?.contains(active) && active !== heading) returnTo = active;
 }
 
-/** The person folded the Agents column: the shortcut unfolds it, through the shell's own command. */
-async function unfoldAgents(): Promise<void> {
-  if (!document.querySelector("[data-testid=agents] .strip")) return;
-  await listCommands()
-    .find((c) => c.id === "layout.toggle_agents")
-    ?.run();
-  await tick();
-}
-
 async function enter(): Promise<void> {
   remember();
   pointed = false;
   notice = "";
-  await unfoldAgents();
   const oldest = queue.pending[0];
   if (oldest && shownRequests.length === 0) await goTo(oldest);
   if (queue.hidden) await show();
@@ -777,7 +768,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   data-testid="approvals"
   data-task={inTask}
   data-elsewhere={elsewhere.length > 0 ? elsewhere.length : undefined}
-  {@attach placeIn(inTask ? approvalPlace.slot : null)}
+  {@attach placeIn(inTask ? approvalPlace.slot : approvalPlace.float)}
 >
   <div class="body">
   <div class="head">

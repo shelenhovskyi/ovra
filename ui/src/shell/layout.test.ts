@@ -22,6 +22,9 @@ describe("Layout", () => {
     layout.viewport = 1440;
     expect(layout.side.width).toBe(DEFAULT_WIDTH.side);
     expect(layout.left).toBe("side");
+    // Agents starts hidden in Code; shown, it is remembered.
+    expect(layout.agents.collapsed).toBe(true);
+    layout.setCollapsed("agents", false);
 
     // Up to 60% of the window, as long as the main area keeps 320 px beside Agents.
     layout.resize("side", 9999);
@@ -34,13 +37,12 @@ describe("Layout", () => {
     expect(layout.width("side")).toBe(1000 - 52 - 16 - 320 - 320);
     layout.resize("agents", 12);
     expect(layout.agents.width).toBe(MIN_WIDTH);
-    layout.setCollapsed("agents", true);
     layout.swap();
     expect(layout.left).toBe("agents");
 
     const again = new Layout(store);
     expect(again.side).toEqual({ width: 1200, collapsed: false });
-    expect(again.agents).toEqual({ width: MIN_WIDTH, collapsed: true });
+    expect(again.agents).toEqual({ width: MIN_WIDTH, collapsed: false });
     expect(again.swapped).toBe(true);
     // The split between the editor groups, kept within bounds.
     again.resizeGroups(0.3);
@@ -52,7 +54,7 @@ describe("Layout", () => {
     again.resetAll();
     expect(new Layout(store)).toMatchObject({
       side: { width: DEFAULT_WIDTH.side, collapsed: false },
-      agents: { width: DEFAULT_WIDTH.agents, collapsed: false },
+      agents: { width: DEFAULT_WIDTH.agents, collapsed: true },
       swapped: false,
       groups: 0.5,
     });
@@ -60,7 +62,10 @@ describe("Layout", () => {
 
   it("starts from the defaults when the saved layout is broken or storage fails", () => {
     const broken = new Layout(memory({ "ovra.layout": "{not json" }));
-    expect(broken.agents).toEqual({ width: DEFAULT_WIDTH.agents, collapsed: false });
+    expect(broken.agents).toEqual({ width: DEFAULT_WIDTH.agents, collapsed: true });
+    // A column shown before Code hid it by default is hidden once; its width stays.
+    const before = new Layout(memory({ "ovra.layout": '{"agents":{"width":400,"collapsed":false}}' }));
+    expect(before.agents).toEqual({ width: 400, collapsed: true });
     const odd = new Layout(memory({ "ovra.layout": '{"side":{"width":"wide"},"agents":{"width":5000}}' }));
     expect(odd.side.width).toBe(DEFAULT_WIDTH.side);
     odd.viewport = 1440;

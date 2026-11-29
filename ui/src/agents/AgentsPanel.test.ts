@@ -1371,21 +1371,23 @@ describe("AgentsPanel", () => {
     expect(core.stopped).toContain(second.id);
   });
 
-  it("unfolds a folded Agents column for New task, from its command and Mod+N", async () => {
+  it("goes to Tasks for New task from Code without Agents, from its command and Mod+N", async () => {
     await setup();
     const column = document.createElement("div");
     column.dataset.testid = "agents";
-    column.innerHTML = '<div class="strip"></div>';
+    column.dataset.hidden = "";
     document.body.append(column);
-    const unfold = vi.fn(() => column.querySelector(".strip")?.remove());
-    const off = registerCommand({ id: "layout.toggle_agents", title: "t", run: unfold });
+    const unfold = vi.fn(() => {
+      delete column.dataset.hidden;
+    });
+    const off = registerCommand({ id: "view.switch", title: "t", run: unfold });
     const task = listCommands().find((c) => c.id === "agents.new_session");
     expect(task?.keys).toBe("Mod+N");
     await task?.run();
     await settle();
     expect(unfold).toHaveBeenCalledOnce();
     expect(document.activeElement?.id).toBe("agent-prompt");
-    // Unfolded, it stays as it is.
+    // In Tasks, it stays there.
     await task?.run();
     await settle();
     expect(unfold).toHaveBeenCalledOnce();

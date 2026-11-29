@@ -10,10 +10,15 @@ task view (`docs/specs/task-view.md`) and replaces Focus mode
 
 - **Tasks** is the home: the project's tasks and the open task. No file
   tree, editor, terminal or rail. A project opens in Tasks the first time.
-- **Code** is the IDE as it is today: files, search, git, editor, terminal
-  and the Agents column.
+- **Code** is the IDE: files, search, git, editor and terminal. It shows
+  code: the Agents column is hidden there until the person shows it ("Show
+  or hide Agents", `Alt+Mod+0`, remembered). While it is hidden, a request
+  that waits floats over the code's bottom right corner, the same approval
+  cards with the same checks, with "Open in Tasks"; New task, a task opened
+  from History and the trust card go to Tasks. Decided 2026-11-29 (variant
+  A of the Code screen variants, `code-view-variants` in the project files).
 - One title bar for both views, with the project switcher, "N needs you",
-  Search and Reviews; Tasks leaves out only Code's panel toggles and branch.
+  Search and Reviews; Tasks leaves out only Code's sidebar toggle and branch.
 - A switch **Tasks | Code** in the title bar, in both views, and the command
   "Switch Tasks and Code" (category View) with `Mod+E`. The editor's View /
   Edit toggle moves from `Mod+E` to `Mod+Alt+E`. `Mod+Shift+.` (Focus) goes.

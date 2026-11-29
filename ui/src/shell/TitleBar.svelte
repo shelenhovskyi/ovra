@@ -1,8 +1,8 @@
 <script lang="ts">
 // The window's top row, in three groups (docs/design/components.md): the
 // sidebar toggle, project and branch; a search field that opens the palette;
-// the one "N needs you" count, Tasks | Code, Reviews and the Agents toggle.
-// Tasks has the same bar without what only Code has (the panel toggles and
+// the one "N needs you" count, Tasks | Code and Reviews.
+// Tasks has the same bar without what only Code has (the sidebar toggle and
 // the branch). The start screen keeps only the Ovra mark and Settings. What the More menu
 // held is in the palette, the app menu and the rail. In the desktop app on macOS it is the title bar itself
 // (`data-chrome="overlay"` on the root, set by the app): the traffic lights
@@ -34,8 +34,8 @@ let {
   layout: Layout;
   /** The shell's review inbox: the Reviews button counts what waits. */
   inbox: ReviewInbox;
-  /** Whether each side panel is on screen. */
-  shown: Record<Panel, boolean>;
+  /** Whether the rail's panel is on screen. */
+  shown: { side: boolean };
   /** Permission requests that wait for a person. */
   approvals: number;
   toggle: (panel: Panel) => void;
@@ -46,10 +46,8 @@ let {
 const SEARCH = "palette.search";
 // Tasks | Code (docs/specs/tasks-window.md): shown by name, so people find it.
 const VIEW = "view.switch";
-const TOGGLES: Record<Panel, { name: string; command: string }> = {
-  side: { name: "Sidebar", command: "layout.toggle_side" },
-  agents: { name: "Agents", command: "layout.toggle_agents" },
-};
+// Code shows code: Agents has no button here, only its command (docs/specs/tasks-window.md).
+const SIDE = { name: "Sidebar", command: "layout.toggle_side" };
 
 const { transport, workspace } = useOvra();
 /** Tasks shows: no files or Agents column to toggle there. */
@@ -120,23 +118,13 @@ function switchBranch(): void {
   run("git.switch_branch");
 }
 
-function tip(panel: Panel): string {
-  const { name, command } = TOGGLES[panel];
-  const shortcut = keys[command] ? ` ${formatShortcut(keys[command], isApple())}` : "";
-  return `${shown[panel] ? "Hide" : "Show"} ${name}${shortcut}`;
+function tip(): string {
+  const key = keys[SIDE.command];
+  const shortcut = key ? ` ${formatShortcut(key, isApple())}` : "";
+  return `${shown.side ? "Hide" : "Show"} ${SIDE.name}${shortcut}`;
 }
 </script>
 
-{#snippet panelToggle(panel: Panel)}
-  <button
-    type="button"
-    class="tool tip"
-    data-tip={tip(panel)}
-    aria-label={TOGGLES[panel].name}
-    aria-pressed={shown[panel]}
-    onclick={() => toggle(panel)}><Icon name={layout.left === panel ? "panel-left" : "panel-right"} /></button
-  >
-{/snippet}
 
 <!-- The press only hides a tooltip; the buttons inside do the work. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -151,7 +139,16 @@ function tip(panel: Panel): string {
     </h1>
     {#if transport.remote}<RemoteChip remote={transport.remote} />{/if}
     {#if workspace.project}
-      {#if !tasks}{@render panelToggle("side")}{/if}
+      {#if !tasks}
+        <button
+          type="button"
+          class="tool tip"
+          data-tip={tip()}
+          aria-label={SIDE.name}
+          aria-pressed={shown.side}
+          onclick={() => toggle("side")}><Icon name={layout.left === "side" ? "panel-left" : "panel-right"} /></button
+        >
+      {/if}
       <ProjectSwitcher project={workspace.project} />
       {#if branch && !tasks}
         <button type="button" class="branch tip" data-tip="Switch branch" onclick={switchBranch}
@@ -179,9 +176,7 @@ function tip(panel: Panel): string {
       <ViewSwitch run={() => run(VIEW)} />
       <InboxButton {inbox} />
     {/if}
-    {#if workspace.project}
-      {#if !tasks}{@render panelToggle("agents")}{/if}
-    {:else}
+    {#if !workspace.project}
       <!-- No rail on the start screen: Settings has its button here. -->
       <button
         type="button"

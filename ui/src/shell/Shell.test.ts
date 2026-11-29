@@ -139,7 +139,9 @@ describe("Shell", () => {
     flushSync();
     expect(focusMode.on).toBe(false);
     expect(bar()?.dataset.view).toBe("code");
-    expect(bar()?.querySelector("[aria-label=Agents]")).not.toBeNull();
+    // Code has the sidebar toggle; Agents has none (Code shows code), only its command.
+    expect(bar()?.querySelector("[aria-label=Sidebar]")).not.toBeNull();
+    expect(bar()?.querySelector("[aria-label=Agents]")).toBeNull();
     // Back to Tasks closes it, so its own key shows it again rather than closing it unseen.
     const viewSwitch = listCommands().find((c) => c.id === "view.switch");
     await viewSwitch?.run();
@@ -308,44 +310,65 @@ describe("Shell", () => {
     localStorage.clear();
   });
 
-  it("folds Agents while a request waits, counts it in the title bar's one needs-you count, and unfolds for a new one", async () => {
+  it("hides Agents in Code: a waiting request floats over the code, counted once, and opens in Tasks", async () => {
     const request = { id: "r1", session: "s1", project: "p1", tool: "Bash", input: {}, title: null };
     const listeners: ((event: unknown) => void)[] = [];
     const transport = fakeTransport();
     const base = transport.call;
+    const demo = { id: "p1", name: "demo-app", root: "/work/demo-app", last_opened_ms: null, trusted: false };
     transport.call = ((r: Request) =>
       r.method === "permissions.pending"
         ? Promise.resolve({ type: "permissions.pending", data: [request] })
-        : base(r)) as Transport["call"];
+        : r.method === "projects.open"
+          ? Promise.resolve({ type: "projects.project", data: demo })
+          : base(r)) as Transport["call"];
     transport.onEvent = (listener) => {
       listeners.push(listener as (event: unknown) => void);
       return () => {};
     };
+    localStorage.setItem("ovra.project", "p1");
+    localStorage.setItem("ovra.layout", '{"agentsInCode":true}');
     const target = document.createElement("div");
+    document.body.append(target);
     const app = mount(Shell, { target, props: { transport } });
     flushSync();
     await new Promise((resolve) => setImmediate(resolve));
     flushSync();
-    const agents = () => target.querySelector("[data-testid=agents] > .body");
+    const column = () => target.querySelector("[data-testid=agents]");
+    const float = () => target.querySelector<HTMLElement>("[data-testid=request-float]");
     const chip = () => target.querySelector<HTMLButtonElement>("[data-testid=needs-you]");
-    expect(agents()?.hasAttribute("hidden")).toBe(false);
-    // One count of what waits, folded or not.
+    // Shown (as the tests' setup asks): the cards are in the column.
+    expect(column()?.hasAttribute("data-hidden")).toBe(false);
+    expect(float()).toBeNull();
+    expect(column()?.querySelector("[data-testid=approvals]")).not.toBeNull();
     expect(chip()?.textContent).toBe("1 needs you");
 
     await listCommands()
       .find((c) => c.id === "layout.toggle_agents")
       ?.run();
     flushSync();
-    expect(agents()?.hasAttribute("hidden")).toBe(true);
+    // Hidden: the column takes no room, and the cards float over the code.
+    expect(column()?.hasAttribute("data-hidden")).toBe(true);
+    expect(float()?.hidden).toBe(false);
+    expect(float()?.querySelector("[data-testid=approvals]")).not.toBeNull();
     expect(chip()?.textContent).toBe("1 needs you");
-    expect(target.querySelector(".strip button")?.getAttribute("aria-label")).toBe("Show Agents, 1 needs you");
 
-    // A new request brings the column back.
+    // A new request does not bring the column back.
     for (const listener of listeners) listener({ type: "permissions.requested", data: { ...request, id: "r2" } });
     flushSync();
-    expect(agents()?.hasAttribute("hidden")).toBe(false);
+    expect(column()?.hasAttribute("data-hidden")).toBe(true);
     expect(chip()?.textContent).toBe("2 needs you");
+
+    // Open in Tasks: the cards go back to the Agents panel, which Tasks shows.
+    [...(float()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Open in Tasks")?.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    flushSync();
+    expect(focusMode.on).toBe(true);
+    expect(float()).toBeNull();
+    expect(column()?.querySelector("[data-testid=approvals]")).not.toBeNull();
     unmount(app);
+    target.remove();
+    focusMode.set(false);
     localStorage.clear();
   });
 

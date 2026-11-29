@@ -26,9 +26,11 @@ export const test = base.extend<object, { daemon: string }>({
   ],
   context: async ({ context }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
-    // A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are about Code.
+    // A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are about Code,
+    // with the Agents column beside it, which Code hides until the person shows it.
     await context.addInitScript(() => {
       if (!localStorage.getItem("ovra.view")) localStorage.setItem("ovra.view", "code");
+      if (!localStorage.getItem("ovra.layout")) localStorage.setItem("ovra.layout", '{"agentsInCode":true}');
     });
     await use(context);
   },
