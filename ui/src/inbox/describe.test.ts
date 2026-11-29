@@ -168,7 +168,7 @@ describe("inbox wording", () => {
     expect(approveHint(review("r4"))).toBe("Keep changes leaves them in your project folder.");
     expect(approveDetail(review("r4"))).toBeNull();
     expect(rejectHint(worker)).toBe(
-      "Discard removes the copy's changes from its own copy of the project. Your project folder is not touched.",
+      "Discard removes the changes from the separate copy. Your project folder is not touched.",
     );
     // No git words in what the person reads before deciding.
     for (const text of [approveHint(worker), approveHint(review("r4")), rejectHint(worker)]) {

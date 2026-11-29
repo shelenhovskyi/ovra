@@ -458,7 +458,7 @@ test("one agent works on its own copy and its change is kept from Reviews, all f
     await expect(own).toBeFocused({ timeout: 100 });
   }).toPass({ intervals: [0] });
   await page.keyboard.press("Enter");
-  await expect(page.locator("#agent-mode-hint")).toContainText("Works on its own copy");
+  await expect(page.locator("#agent-mode-hint")).toContainText("Works on a copy");
   // The choice gives focus back to the menu button; Start is further on.
   await expect(page.getByTestId("agent-mode")).toBeFocused();
   await tabTo(page, page.getByRole("button", { name: "Start", exact: true }));

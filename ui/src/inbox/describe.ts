@@ -289,8 +289,8 @@ export function taskOf(item: ReviewItem, name: string): string | null {
 export function approveHint(item: ReviewItem): string {
   if (item.mode === "direct") return "Keep changes leaves them in your project folder.";
   return item.files.some((f) => f.blocked)
-    ? "Keep changes copies the copy's changes into your project folder, except files that wait for the task in this folder."
-    : "Keep changes copies the copy's changes into your project folder.";
+    ? "Keep changes copies the changes from the separate copy into your project folder, except files that wait for the task in this folder."
+    : "Keep changes copies the changes from the separate copy into your project folder.";
 }
 
 /** The rest of what approve does, for the item's Details; null for a direct agent's. */
@@ -368,7 +368,7 @@ export function notCopiedHint(item: ReviewItem, keptFrom: ReadonlyMap<string, st
 /** What reject does: only what the agent's own file tools changed is restored. */
 export function rejectHint(item: ReviewItem): string {
   if (item.mode === "isolated")
-    return "Discard removes the copy's changes from its own copy of the project. Your project folder is not touched.";
+    return "Discard removes the changes from the separate copy. Your project folder is not touched.";
   const restores =
     "Discard restores only the files the agent changed with its own file tools, as they were at the start of the session.";
   return item.files.some((f) => f.by !== "agent")

@@ -97,7 +97,7 @@ export function explainPrompt(
   const summary = item.summary?.trim().slice(0, MAX_SUMMARY);
   return fitPrompt(
     [
-      `Explain in ${count(item.files.length, "file")}`,
+      `Explain these changes in ${count(item.files.length, "file")}`,
       "An agent made the changes below for the task named here. The person reviewing them may not be a " +
         "programmer. Explain in plain, everyday words what changed and why, as you would to a colleague " +
         "from another team: no jargon where a plain word works, no code, no judging whether it is good. " +

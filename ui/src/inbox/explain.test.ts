@@ -13,7 +13,7 @@ describe("explainPrompt", () => {
       { path: ".env", patch: "+PASSWORD=hunter2" },
       { path: "src/key.ts", patch: "+const k = 'ghp_abcdefghijklmnopqrstuvwxyz0123';" },
     ]);
-    expect(prompt.split("\n")[0]).toBe("Explain in 3 files");
+    expect(prompt.split("\n")[0]).toBe("Explain these changes in 3 files");
     expect(prompt).toContain("Task: Fix the greeting");
     expect(prompt).toContain("The agent's own summary:\nFixed the greeting.");
     expect(prompt).toContain("- README.md (modified, +1 -1)");
