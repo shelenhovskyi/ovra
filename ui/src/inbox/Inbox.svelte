@@ -800,7 +800,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
       {#if lastKept}
         <p class="kept-line" data-testid="inbox-kept-line">
           Kept {shortTitle(lastKept, sessions.name(lastKept.session))}.
-          <button type="button" class="quiet" onclick={() => lastKept && void undoKeep(lastKept)}>Undo keep</button>
+          <button type="button" class="btn quiet sm" onclick={() => lastKept && void undoKeep(lastKept)}>Undo keep</button>
         </p>
       {/if}
 
@@ -876,7 +876,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                     <span title={item.check.command}>{checkText(item.check)}</span>
                     <button
                       type="button"
-                      class="quiet"
+                      class="btn quiet sm"
                       aria-expanded={logOpen}
                       aria-controls="inbox-check-log"
                       onclick={() => {
@@ -885,7 +885,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       }}>{logOpen ? "Hide log" : "Show log"}</button
                     >
                     {#if canRunAgain(item.check) && (item.state === "open" || item.state === "published")}
-                      <button type="button" class="quiet" onclick={() => inbox.runCheck(item.id)}>Run again</button>
+                      <button type="button" class="btn quiet sm" onclick={() => inbox.runCheck(item.id)}>Run again</button>
                     {/if}
                   </p>
                   {#if logOpen}
@@ -903,7 +903,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                     {#if parts.length > 1}
                       <button
                         type="button"
-                        class="quiet"
+                        class="btn sm"
                         data-testid="inbox-keep-all"
                         aria-disabled={keepingAll || partsWait !== null}
                         aria-describedby={partsWait ? "inbox-keep-all-why" : undefined}
@@ -924,7 +924,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       {attempts.kept === item.session ? "You kept this attempt." : `You kept ${shortTitle(item, sessions.name(attempts.kept))}.`}
                       <button
                         type="button"
-                        class="quiet"
+                        class="btn danger sm"
                         disabled={discarding}
                         data-testid="inbox-discard-attempts"
                         onclick={() => attempts && void discardRest(attempts.rest)}
@@ -958,6 +958,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                   {/if}
                   <div class="buttons">
                     <button
+                      class="btn sm"
                       type="button"
                       data-testid="inbox-take"
                       aria-disabled={busy || takeUnseen.length > 0}
@@ -967,6 +968,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       }}>Replace mine with the worker's version</button
                     >
                     <button
+                      class="btn sm"
                       type="button"
                       data-testid="inbox-resolve"
                       aria-disabled={busy}
@@ -996,6 +998,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                   <p class="hint">Puts back your versions from just before you replaced them.</p>
                   <div class="buttons">
                     <button
+                      class="btn sm"
                       type="button"
                       data-testid="inbox-undo-take"
                       aria-disabled={busy}
@@ -1005,6 +1008,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                     >
                     {#if item.state === "approved"}
                       <button
+                        class="btn sm"
                         type="button"
                         data-testid="inbox-keep-take"
                         aria-disabled={busy}
@@ -1022,6 +1026,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                   <p class="hint">Puts back the files the discard restored. Files changed since stay as they are.</p>
                   <div class="buttons">
                     <button
+                      class="btn sm"
                       type="button"
                       data-testid="inbox-undo-reject"
                       aria-disabled={busy}
@@ -1091,7 +1096,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       <p class="hint" data-testid="inbox-line-comments">
                         {lineComments.length === 1 ? "1 comment on a line goes" : `${lineComments.length} comments on lines go`}
                         with it.
-                        <button type="button" onclick={() => (lineComments = [])}>Remove them</button>
+                        <button class="btn danger sm" type="button" onclick={() => (lineComments = [])}>Remove them</button>
                       </p>
                     {/if}
                     <textarea
@@ -1105,13 +1110,13 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       <input type="checkbox" bind:checked={remember} data-testid="inbox-remember" />
                       Remember this for later tasks
                     </label>
-                    <button type="submit" aria-disabled={busy || (!comment.trim() && lineComments.length === 0)}
+                    <button class="btn primary sm" type="submit" aria-disabled={busy || (!comment.trim() && lineComments.length === 0)}
                       >Send comment ({modEnter})</button
                     >
                   </form>
                 {:else if item.state !== "open" && item.state !== "published"}
                   <p class="comment">
-                    <button type="button" class="quiet" onclick={askForChanges}>Ask for changes</button>
+                    <button type="button" class="btn quiet sm" onclick={askForChanges}>Ask for changes</button>
                   </p>
                 {/if}
               {/if}
@@ -1175,7 +1180,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                         <!-- Another way to land the work, quieter than Keep and Discard. -->
                         <button
                           type="button"
-                          class="quiet"
+                          class="btn quiet sm"
                           data-open-pr
                           aria-disabled={busy}
                           onclick={() => {
@@ -1210,21 +1215,21 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       <div class="buttons">
                         <button
                           type="button"
-                          class="reject"
+                          class="btn danger reject"
                           data-confirm-reject
                           aria-disabled={busy}
                           onclick={() => {
                             if (!busy) void reject(item);
                           }}>Discard the changes</button
                         >
-                        <button type="button" data-cancel-reject onclick={cancelReject}>Cancel</button>
+                        <button class="btn quiet" type="button" data-cancel-reject onclick={cancelReject}>Cancel</button>
                       </div>
                     </div>
                   {:else}
                     <div class="buttons bar">
                       <button
                         type="button"
-                        class="approve"
+                        class="btn primary sm approve"
                         title={keepTip(item)}
                         aria-disabled={busy || (commit && !commitMessage.trim()) || !diffShown || directWaits}
                         aria-describedby={approveWhy}
@@ -1233,6 +1238,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                         }}>{commit ? "Keep and commit" : "Keep changes"}</button
                       >
                       <button
+                        class="btn danger sm"
                         type="button"
                         data-start-reject
                         aria-disabled={busy}
@@ -1245,11 +1251,11 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                       >
                       <span class="end">
                       {#if !asking && !comment.trim() && lineComments.length === 0}
-                        <button type="button" class="quiet" onclick={askForChanges}>Ask for changes</button>
+                        <button type="button" class="btn sm" onclick={askForChanges}>Ask for changes</button>
                       {/if}
                       <button
                         type="button"
-                        class="quiet icon"
+                        class="btn quiet icon sm icon"
                         aria-label="More choices"
                         title="More choices"
                         aria-expanded={moreOpen}
@@ -1274,6 +1280,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                   {#if item.can_undo_discard}
                     <p class="hint undo-part">
                       <button
+                        class="btn sm"
                         type="button"
                         data-testid="inbox-undo-part"
                         aria-disabled={busy}
@@ -1322,23 +1329,6 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
 {/if}
 
 <style>
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font: inherit;
-    font-weight: 500;
-    padding: 5px 12px;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button[aria-disabled="true"],
   input[aria-disabled="true"] {
     opacity: 0.55;
     cursor: default;
@@ -1567,9 +1557,6 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     align-items: center;
     gap: 2px;
   }
-  .bar button {
-    padding-inline: 8px;
-  }
   /* Ask for changes and More stay together at the end, on a row of their own when narrow. */
   .bar .end {
     display: flex;
@@ -1578,10 +1565,6 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .bar .quiet {
     align-self: center;
-    padding-inline: 6px;
-  }
-  .bar .icon {
-    padding-inline: 4px;
   }
   .actions p {
     margin: 0;
@@ -1590,14 +1573,6 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-  }
-  .approve,
-  .approve:hover {
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
-  .approve:hover {
-    filter: brightness(1.08);
   }
   .reject {
     color: var(--danger);
@@ -1756,7 +1731,6 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     #inbox-git {
       border: 1px solid CanvasText;
     }
-    button[aria-disabled="true"],
     input[aria-disabled="true"] {
       color: GrayText;
     }

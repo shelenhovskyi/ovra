@@ -144,13 +144,13 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
           {#if part.hunk.header}<span class="where">{part.hunk.header}</span>{/if}
           <span class="spacer"></span>
           {#if isKept}<span class="state" data-testid="hunk-kept">Looks good</span>{/if}
-          <button type="button" aria-pressed={isKept} data-testid="hunk-keep" onclick={() => onkeep(part.key)}
+          <button class="btn sm" type="button" aria-pressed={isKept} data-testid="hunk-keep" onclick={() => onkeep(part.key)}
             >{isKept ? "Show again" : "Keep"}</button
           >
           {#if discard === true}
             <button
               type="button"
-              class="danger"
+              class="btn danger sm"
               data-testid="hunk-discard"
               aria-disabled={busy}
               aria-label="Discard part {index + 1}, {place}"
@@ -160,6 +160,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
             >
           {/if}
           <button
+            class="btn sm"
             type="button"
             data-testid="hunk-comment"
             onclick={() => {
@@ -200,8 +201,8 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
                 {#if said && !(writing && writing.hunk === part.key && lineKey(writing) === lineKey(said))}
                   <div class="said" role="listitem" data-testid="line-comment">
                     <span>{said.text}</span>
-                    <button type="button" onclick={() => at && open(part.key, at)}>Edit</button>
-                    <button type="button" onclick={() => onuncomment(said)}>Remove</button>
+                    <button class="btn quiet sm" type="button" onclick={() => at && open(part.key, at)}>Edit</button>
+                    <button class="btn danger sm" type="button" onclick={() => onuncomment(said)}>Remove</button>
                   </div>
                 {/if}
                 {#if writing && at && writing.hunk === part.key && lineKey(writing) === lineKey(at)}
@@ -242,8 +243,8 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
                       onkeydown={onDraftKeydown}
                     ></textarea>
                     <div class="row-actions">
-                      <button type="submit" aria-disabled={!draft.trim()} data-testid="line-comment-add">Add comment</button>
-                      <button type="button" onclick={() => (writing = null)}>Cancel</button>
+                      <button class="btn primary sm" type="submit" aria-disabled={!draft.trim()} data-testid="line-comment-add">Add comment</button>
+                      <button class="btn quiet sm" type="button" onclick={() => (writing = null)}>Cancel</button>
                     </div>
                   </form>
                 {/if}
@@ -318,30 +319,6 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   }
   .state {
     color: var(--ok);
-  }
-  header button,
-  .said button,
-  .row-actions button {
-    min-height: var(--control-h-sm);
-    padding: 2px 10px;
-    font: inherit;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  header button:hover,
-  .said button:hover,
-  .row-actions button:hover {
-    background: var(--s4);
-  }
-  header button.danger {
-    color: var(--danger);
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: default;
   }
   .lines {
     font-family: var(--mono);

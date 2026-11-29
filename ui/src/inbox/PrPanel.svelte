@@ -56,7 +56,7 @@ async function sendLog(run: number, name: string): Promise<void> {
     {:else}
       <span class="chip" data-testid="pr-chip">{prChip(pr)}</span>
     {/if}
-    <button type="button" class="quiet" aria-disabled={busy} onclick={refresh}>Refresh</button>
+    <button type="button" class="btn quiet sm" aria-disabled={busy} onclick={refresh}>Refresh</button>
   </div>
   <p class="hint">
     <span class="mono">{pr.branch}</span> into <span class="mono">{pr.base}</span> on
@@ -77,7 +77,7 @@ async function sendLog(run: number, name: string): Promise<void> {
             {@const run = check.run}
             <button
               type="button"
-              class="quiet"
+              class="btn quiet sm"
               aria-disabled={busy}
               aria-label={`Send the log of ${check.name} to the worker`}
               onclick={() => sendLog(run, check.name)}>Send log to the worker</button
@@ -99,7 +99,7 @@ async function sendLog(run: number, name: string): Promise<void> {
       </label>
     {/if}
     <div class="buttons">
-      <button type="button" aria-disabled={busy || !canPush} onclick={update}>Update pull request</button>
+      <button class="btn sm" type="button" aria-disabled={busy || !canPush} onclick={update}>Update pull request</button>
     </div>
   {/if}
 </div>
@@ -191,31 +191,6 @@ async function sendLog(run: number, name: string): Promise<void> {
   .buttons {
     display: flex;
     gap: 8px;
-  }
-  button {
-    min-height: var(--control-h-sm);
-    padding: 5px 12px;
-    font: inherit;
-    font-weight: 500;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button.quiet {
-    color: var(--text-2);
-    background: transparent;
-  }
-  button.quiet:hover {
-    background: var(--s3);
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: default;
   }
   @media (forced-colors: active) {
     .chip {

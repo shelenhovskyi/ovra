@@ -45,21 +45,21 @@ async function update(conflicts: boolean): Promise<void> {
     {/if}
     <div class="buttons">
       {#if asking}
-        <button type="button" data-testid="inbox-update-conflicts" aria-disabled={busy} onclick={() => update(true)}
+        <button class="btn sm" type="button" data-testid="inbox-update-conflicts" aria-disabled={busy} onclick={() => update(true)}
           >Bring in and mark conflicts</button
         >
-        <button type="button" class="quiet" onclick={() => (inbox.updated = null)}>Cancel</button>
+        <button type="button" class="btn quiet sm" onclick={() => (inbox.updated = null)}>Cancel</button>
       {:else if item.behind}
         <button
           type="button"
-          class={item.behind.clashes.length > 0 ? "" : "quiet"}
+          class={item.behind.clashes.length > 0 ? "btn sm" : "btn quiet sm"}
           data-testid="inbox-update"
           aria-disabled={busy}
           onclick={() => update(false)}>Bring in project changes</button
         >
       {/if}
       {#if marked.length > 0}
-        <button type="button" data-testid="inbox-ask-resolve" onclick={() => onask(resolveComment(marked))}
+        <button class="btn sm" type="button" data-testid="inbox-ask-resolve" onclick={() => onask(resolveComment(marked))}
           >Ask the agent to resolve them</button
         >
       {/if}
@@ -91,34 +91,9 @@ async function update(conflicts: boolean): Promise<void> {
   .buttons:empty {
     display: none;
   }
-  button {
-    min-height: var(--control-h-sm);
-    padding: 5px 12px;
-    font: inherit;
-    font-weight: 500;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button.quiet {
-    color: var(--text-2);
-    background: transparent;
-  }
-  button.quiet:hover {
-    background: var(--s3);
-  }
   button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: default;
   }
   @media (forced-colors: active) {
     button[aria-disabled="true"] {

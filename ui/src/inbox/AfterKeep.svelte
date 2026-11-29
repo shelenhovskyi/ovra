@@ -57,6 +57,7 @@ async function writeTests(): Promise<void> {
   <div class="buttons">
     {#if item.can_undo_keep}
       <button
+        class="btn sm"
         type="button"
         data-testid="inbox-undo-keep"
         aria-disabled={busy}
@@ -68,7 +69,7 @@ async function writeTests(): Promise<void> {
     {#if canOpenKeptPr(item)}
       <button
         type="button"
-        class="quiet"
+        class="btn quiet sm"
         data-open-pr
         title="Pushes the worker's kept changes to a new branch and opens a pull request with your gh."
         aria-disabled={busy}
@@ -80,7 +81,7 @@ async function writeTests(): Promise<void> {
     {#if files.length > 0}
       <button
         type="button"
-        class="quiet"
+        class="btn quiet sm"
         data-testid="inbox-write-tests"
         title="Starts an agent in the project that writes and runs tests for the kept files."
         aria-disabled={starting}
@@ -113,31 +114,5 @@ async function writeTests(): Promise<void> {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-  }
-  /* A component of its own: the inbox's button styles do not reach it. */
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font: inherit;
-    font-weight: 500;
-    padding: 4px 11px;
-    color: var(--text);
-    background: var(--s3);
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-  }
-  button:not([aria-disabled="true"]):hover {
-    background: var(--s4);
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-  }
-  .quiet {
-    color: var(--text-2);
-    background: transparent;
-  }
-  .quiet:not([aria-disabled="true"]):hover {
-    background: var(--s3);
   }
 </style>

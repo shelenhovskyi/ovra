@@ -152,7 +152,7 @@ function onkeydown(event: KeyboardEvent): void {
     {#if problem}
       <div class="warn" role="note" data-testid="pr-no-gh">
         <p>{problem}</p>
-        <button type="button" data-first onclick={() => {
+        <button class="btn sm" type="button" data-first onclick={() => {
             openTerminalIn("");
             onclose();
           }}>Open terminal</button
@@ -202,7 +202,7 @@ function onkeydown(event: KeyboardEvent): void {
           These files conflict with {prepared.remote}/{prepared.base}: {prepared.conflicts.join(", ")}. The worker
           must merge it first.
         </p>
-        <button type="button" aria-disabled={sending} onclick={askUpdate}>Ask the worker to update</button>
+        <button class="btn sm" type="button" aria-disabled={sending} onclick={askUpdate}>Ask the worker to update</button>
       </div>
     {/if}
     {#if moved}
@@ -229,13 +229,13 @@ function onkeydown(event: KeyboardEvent): void {
     {#if prepared && !problem && prepared.conflicts.length === 0}
       <button
         type="button"
-        class="primary"
+        class="btn primary"
         aria-disabled={!canCreate || sending}
         aria-describedby={missing.length > 0 ? "pr-dialog-missing" : undefined}
         onclick={create}>{sending ? "Creating…" : "Create pull request"}</button
       >
     {/if}
-    <button type="button" onclick={() => onclose()}>Cancel</button>
+    <button class="btn quiet" type="button" onclick={() => onclose()}>Cancel</button>
   </div>
   {#if prepared && !problem && missing.length > 0}
     <p class="hint" id="pr-dialog-missing">Needs {missing.join(", ")}.</p>
@@ -351,34 +351,6 @@ function onkeydown(event: KeyboardEvent): void {
     display: flex;
     gap: 8px;
     justify-content: flex-end;
-  }
-  button {
-    min-height: var(--control-h-sm);
-    padding: 5px 12px;
-    font: inherit;
-    font-weight: 500;
-    color: var(--text-2);
-    background: transparent;
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--s3);
-  }
-  .warn button {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .primary,
-  .primary:hover {
-    min-height: var(--control-h);
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: default;
   }
   button:focus-visible,
   input:focus-visible,

@@ -26,7 +26,7 @@ const explained = $derived(
 {#if !current}
   <button
     type="button"
-    class="quiet ask"
+    class="btn sm ask"
     data-testid="inbox-explain"
     title="An agent reads the changes and explains them in plain words. It changes nothing."
     aria-disabled={item.files.length === 0}
@@ -35,14 +35,14 @@ const explained = $derived(
 {:else if current.kind === "starting" || current.kind === "running"}
   <div class="line" data-testid="inbox-explain-running">
     <p role="status">Reading the changes…</p>
-    <button type="button" class="quiet" onclick={() => explainer.stop(item.id)}>Stop</button>
+    <button type="button" class="btn sm" onclick={() => explainer.stop(item.id)}>Stop</button>
   </div>
 {:else if current.kind === "error"}
   <div class="line error" data-testid="inbox-explain-error">
     <p role="alert">{current.message}</p>
     <span class="buttons">
-      <button type="button" class="quiet" onclick={() => void explainer.explain(item, task)}>Try again</button>
-      <button type="button" class="quiet" onclick={() => explainer.dismiss(item.id)}>Dismiss</button>
+      <button type="button" class="btn sm" onclick={() => void explainer.explain(item, task)}>Try again</button>
+      <button type="button" class="btn quiet sm" onclick={() => explainer.dismiss(item.id)}>Dismiss</button>
     </span>
   </div>
 {:else}
@@ -66,10 +66,10 @@ const explained = $derived(
     {/if}
     <p class="hint">Written by an agent from the diff: check the diff before you decide.</p>
     <div class="buttons">
-      <button type="button" class="quiet" onclick={() => void explainer.explain(item, task)}
+      <button type="button" class="btn sm" onclick={() => void explainer.explain(item, task)}
         >{stale ? "Explain again" : "Ask again"}</button
       >
-      <button type="button" class="quiet" onclick={() => explainer.dismiss(item.id)}>Hide</button>
+      <button type="button" class="btn quiet sm" onclick={() => explainer.dismiss(item.id)}>Hide</button>
     </div>
   </section>
 {/if}
@@ -134,29 +134,9 @@ const explained = $derived(
     display: flex;
     gap: 6px;
   }
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font: inherit;
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
-  button[aria-disabled="true"] {
-    opacity: 0.55;
-  }
   button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-  }
-  button.quiet {
-    padding: 3px 10px;
-    color: var(--text-2);
-    background: transparent;
-  }
-  button.quiet:hover {
-    background: var(--s3);
   }
   button.link {
     display: inline;
