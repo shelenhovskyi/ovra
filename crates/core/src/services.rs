@@ -1361,12 +1361,20 @@ pub trait Worktrees: Send + Sync + Debug {
     fn restore(&self, dir: PathBuf, base: String, paths: Vec<RelPath>)
     -> BoxFuture<'_, Result<()>>;
     /// Takes one hunk back out of the working tree of `dir`: `hunk` is a
-    /// hunk of the diff of `path` from some base to the working tree (with
+    /// hunk of the diff of `path` from `base` to the working tree (with
     /// three lines of context), and the lines it covers go back to its old
     /// side. Refused (`Conflict`) when the file no longer holds the hunk's
-    /// new side, and when `path` is not a plain file (a folder, a symlink,
-    /// a file under a symlinked folder).
-    fn revert_hunk(&self, dir: PathBuf, path: RelPath, hunk: Hunk) -> BoxFuture<'_, Result<()>>;
+    /// new side at its lines, when `base` does not hold its old side there
+    /// (the hunk is stale), when `path` is not a plain file (a folder, a
+    /// symlink, a file under a symlinked folder) here or in `base`, and
+    /// for a file that is not UTF-8.
+    fn revert_hunk(
+        &self,
+        dir: PathBuf,
+        base: String,
+        path: RelPath,
+        hunk: Hunk,
+    ) -> BoxFuture<'_, Result<()>>;
     /// Writes `paths` as they are in `tree` (a snapshot or look of a
     /// worktree of the same repository: what the person reviewed, not what
     /// is on disk by now) into `into`. A file in `into` that no longer
@@ -2101,7 +2109,7 @@ impl Worktrees for Unavailable {
     fn restore(&self, _: PathBuf, _: String, _: Vec<RelPath>) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move { self.err() })
     }
-    fn revert_hunk(&self, _: PathBuf, _: RelPath, _: Hunk) -> BoxFuture<'_, Result<()>> {
+    fn revert_hunk(&self, _: PathBuf, _: String, _: RelPath, _: Hunk) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move { self.err() })
     }
     fn apply(

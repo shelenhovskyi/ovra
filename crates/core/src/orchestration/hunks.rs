@@ -26,6 +26,10 @@ pub(super) struct Discarded {
     before: String,
     after: String,
     path: String,
+    /// This discard put `path` in the item's `discards`: an undo before the
+    /// agent hears of it takes it out again.
+    #[serde(default)]
+    noted: bool,
 }
 
 impl Discarded {
@@ -96,7 +100,7 @@ pub(super) async fn discard(core: &Core, id: &ReviewId, path: &str, hunk: Hunk) 
             // Only what the person saw goes: the file must still hold the
             // hunk. An added file is then empty, and goes as in the base.
             worktrees
-                .revert_hunk(ws.dir.clone(), rel.clone(), hunk)
+                .revert_hunk(ws.dir.clone(), ws.base.clone(), rel.clone(), hunk)
                 .await?;
         }
         if kind != ChangeKind::Modified {
@@ -109,12 +113,13 @@ pub(super) async fn discard(core: &Core, id: &ReviewId, path: &str, hunk: Hunk) 
             before,
             after,
             path: rel.to_string(),
+            noted: false,
         })
     };
     let discarded = edit(core, &entry, path.as_str(), write).await?;
     let entry = review::update(core, id, |e| {
-        e.discards.insert(discarded.path.clone());
-        e.discarded = Some(discarded);
+        let noted = e.discards.insert(discarded.path.clone());
+        e.discarded = Some(Discarded { noted, ..discarded });
     })?;
     let item = review::item(core, &entry).await?;
     Ok((item, Vec::new(), vec![path.to_string()]))
@@ -148,8 +153,18 @@ pub(super) async fn undo(core: &Core, id: &ReviewId) -> Result<Done> {
             .restore(ws.dir.clone(), discarded.before.clone(), vec![rel])
             .await
     };
+    let noted = discarded.noted;
     edit(core, &entry, path.as_str(), write).await?;
-    let entry = review::update(core, id, |e| e.discarded = None)?;
+    let entry = review::update(core, id, |e| {
+        e.discarded = None;
+        // Not told yet: the agent's file is as it wrote it again. Told
+        // already: it changed once more, so the agent hears of it.
+        if !e.discards.contains(path.as_str()) {
+            e.discards.insert(path.to_string());
+        } else if noted {
+            e.discards.remove(path.as_str());
+        }
+    })?;
     let item = review::item(core, &entry).await?;
     Ok((item, Vec::new(), vec![path.to_string()]))
 }

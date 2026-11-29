@@ -293,7 +293,9 @@ pub enum ReviewRequest {
     /// for a direct session. An added or deleted file is one hunk: it goes
     /// back to the base as a whole. Refused while the agent works, for a
     /// rename, for a direct item's file changed only outside the agent, and
-    /// when the file no longer holds the hunk. Answers `review.done` with
+    /// when the file no longer holds the hunk or the base no longer holds
+    /// its old side (a stale diff), and for a file that is not UTF-8 text
+    /// or was not a plain file in the base. Answers `review.done` with
     /// the path in `restored`.
     #[serde(rename = "review.discard_hunk")]
     DiscardHunk {

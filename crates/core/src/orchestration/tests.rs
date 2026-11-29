@@ -3952,6 +3952,59 @@ fn hunk(old: (u32, u32), new: (u32, u32), lines: &[&str]) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn a_stale_hunk_is_refused_and_an_undone_discard_is_not_told() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&worker.worktree, "a.rs", "zero\none\nend\n");
+    let text = || f.wt.files(&worker.worktree).get("a.rs").cloned();
+    // The file holds the new side, but the base never held `x`: a hunk
+    // from an older diff, which must not write `x` back.
+    let stale = hunk((1, 2), (1, 2), &["-x", "+zero", " one"]);
+    let refused = call(&f.core, discard("r1", "a.rs", stale)).await;
+    assert_eq!(code(refused), ErrorCode::Conflict);
+    assert_eq!(text().as_deref(), Some("zero\none\nend\n"));
+
+    // Discarded and put back before any message: the agent's file is as
+    // it wrote it, so the next message has no note about it.
+    ok(
+        &f.core,
+        discard("r1", "a.rs", hunk((1, 1), (1, 2), &["+zero", " one"])),
+    )
+    .await;
+    ok(
+        &f.core,
+        json!({"method": "review.undo_discard", "params": {"id": "r1"}}),
+    )
+    .await;
+    assert_eq!(text().as_deref(), Some("zero\none\nend\n"));
+    ok(
+        &f.core,
+        json!({"method": "review.comment", "params": {"id": "r1", "text": "thanks"}}),
+    )
+    .await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let notes = transcript(&f.core, "s2")
+        .await
+        .into_iter()
+        .filter(|m| {
+            matches!(
+                m,
+                AgentMessage::UserText {
+                    from: MessageFrom::Ovra,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(notes, 0);
+}
+
+#[tokio::test]
 async fn the_person_discards_one_hunk_of_a_worker_and_keeps_the_rest() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();

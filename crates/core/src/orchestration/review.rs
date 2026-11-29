@@ -1640,7 +1640,9 @@ async fn comment(core: &Core, id: &ReviewId, text: String) -> Result<()> {
     continue_session(core, &entry.session, message).await?;
     if !entry.discards.is_empty() || !entry.updates.is_empty() {
         update(core, id, |e| {
-            e.discards.clear();
+            // Only what the note named: a discard made meanwhile is told
+            // with the next message.
+            e.discards.retain(|p| !entry.discards.contains(p));
             e.updates = super::behind::Updates::default();
         })?;
     }

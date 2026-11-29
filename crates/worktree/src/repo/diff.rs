@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use ovra_core::path::RelPath;
+use ovra_core::protocol::ProtocolError;
 use ovra_core::protocol::git::{FileDiff, Hunk, MAX_DIFF_LINES};
 use ovra_core::services::Result;
 
@@ -205,8 +206,9 @@ pub(super) fn patch(path: &str, hunk: &Hunk) -> String {
 }
 
 /// `Worktrees::revert_hunk`: `hunk` taken back out of the working tree of
-/// `dir`, the worktree or checkout an agent works in.
-pub(crate) fn revert_hunk(dir: &Path, path: &RelPath, hunk: &Hunk) -> Result<()> {
+/// `dir`, the worktree or checkout an agent works in, if it is still a hunk
+/// of the diff from `base`.
+pub(crate) fn revert_hunk(dir: &Path, base: &str, path: &RelPath, hunk: &Hunk) -> Result<()> {
     hunk.check()?;
     let dirs = git::dirs(dir)?;
     // Never through a symlink, whatever `git apply` would do with it.
@@ -221,10 +223,15 @@ pub(crate) fn revert_hunk(dir: &Path, path: &RelPath, hunk: &Hunk) -> Result<()>
     // since the person looked could lose a copy of the lines elsewhere.
     let text = std::fs::read(dir.join(path.as_str()))
         .map_err(|e| conflict(format!("{path} could not be read: {e}")))?;
-    if !at_its_place(&text, hunk) {
-        return Err(conflict(format!(
-            "{path} changed since its diff was shown; look at its diff again"
-        )));
+    if !at_its_place(&text, hunk, '+', hunk.new_start) {
+        return Err(changed(path, &text));
+    }
+    // Its old side must be what the base still holds there: a stale hunk,
+    // or one from before the base moved, would write lines back that are
+    // not the base's.
+    let old = in_base(dir, base, path, hunk)?;
+    if !at_its_place(&old, hunk, '-', hunk.old_start) {
+        return Err(changed(path, &old));
     }
     let out = Git::new(&dirs.top, "apply")
         .args(["--reverse", "--whitespace=nowarn"])
@@ -239,21 +246,54 @@ pub(crate) fn revert_hunk(dir: &Path, path: &RelPath, hunk: &Hunk) -> Result<()>
     Ok(())
 }
 
-/// Whether the new side of `hunk` is what `text` holds at the hunk's
-/// lines, so that taking it back changes the lines the person saw.
-fn at_its_place(text: &[u8], hunk: &Hunk) -> bool {
-    let new_side: Vec<&[u8]> = hunk
+/// Why a hunk is not at its place in `text`, one side of `path`. Diffs are
+/// shown as UTF-8, so a file that is not can never match its hunks.
+fn changed(path: &RelPath, text: &[u8]) -> ProtocolError {
+    if std::str::from_utf8(text).is_err() {
+        return conflict(format!(
+            "{path} is not UTF-8 text, so its parts are not discarded one by one: it is kept or discarded with the whole review"
+        ));
+    }
+    conflict(format!(
+        "{path} changed since its diff was shown, so nothing was discarded; look at its diff again"
+    ))
+}
+
+/// The file at `path` in `base`, which the hunk's old side comes from:
+/// empty when the base has none. Refused when it is not a plain file there
+/// (a symlink that became a file is kept or discarded as a whole).
+fn in_base(dir: &Path, base: &str, path: &RelPath, hunk: &Hunk) -> Result<Vec<u8>> {
+    let base = git::commit_id(dir, base)?;
+    let entries = files::entries(dir, &base, std::slice::from_ref(path))?;
+    match entries.get(path.as_str()) {
+        Some((mode, id)) if mode == "100644" || mode == "100755" => {
+            Git::new(dir, "cat-file").args(["blob", id]).run()
+        }
+        Some(_) => Err(conflict(format!(
+            "{path} is not a plain file in the base, so its parts are not discarded one by one: it is kept or discarded with the whole review"
+        ))),
+        // An added file has nothing on its old side.
+        None if hunk.old_lines == 0 => Ok(Vec::new()),
+        None => Err(changed(path, b"")),
+    }
+}
+
+/// Whether one side of `hunk` (`+` the new, `-` the old) is what `text`
+/// holds from line `start`, so that taking the hunk back changes the lines
+/// the person saw into the base's.
+fn at_its_place(text: &[u8], hunk: &Hunk, side: char, start: u32) -> bool {
+    let wanted: Vec<&[u8]> = hunk
         .lines
         .iter()
-        .filter(|l| l.starts_with(' ') || l.starts_with('+'))
+        .filter(|l| l.starts_with(' ') || l.starts_with(side))
         .map(|l| &l.as_bytes()[1..])
         .collect();
-    if new_side.is_empty() {
+    if wanted.is_empty() {
         return true;
     }
-    let start = (hunk.new_start as usize).saturating_sub(1);
+    let start = (start as usize).saturating_sub(1);
     let mut lines = text.split(|b| *b == b'\n').skip(start);
-    new_side.iter().all(|want| lines.next() == Some(*want))
+    wanted.iter().all(|want| lines.next() == Some(*want))
 }
 
 pub(super) fn stage_hunk(root: &Path, path: &RelPath, hunk: &Hunk, unstage: bool) -> Result<()> {
@@ -290,14 +330,18 @@ mod tests {
             header: String::new(),
             lines: [" a", "-b", "+B"].map(String::from).to_vec(),
         };
-        assert!(at_its_place(b"x\na\nB\ny\n", &hunk));
+        let new = |text: &[u8], hunk: &Hunk| at_its_place(text, hunk, '+', hunk.new_start);
+        assert!(new(b"x\na\nB\ny\n", &hunk));
         // The same lines moved down: git would apply them there.
-        assert!(!at_its_place(b"x\nz\na\nB\ny\n", &hunk));
-        assert!(!at_its_place(b"x\na\n", &hunk));
+        assert!(!new(b"x\nz\na\nB\ny\n", &hunk));
+        assert!(!new(b"x\na\n", &hunk));
+        // The old side is checked the same way, in the base.
+        assert!(at_its_place(b"x\na\nb\n", &hunk, '-', hunk.old_start));
+        assert!(!at_its_place(b"x\na\nc\n", &hunk, '-', hunk.old_start));
         let crlf = Hunk {
             lines: [" a\r", "-b\r", "+B\r"].map(String::from).to_vec(),
             ..hunk
         };
-        assert!(at_its_place(b"x\r\na\r\nB\r\n", &crlf));
+        assert!(new(b"x\r\na\r\nB\r\n", &crlf));
     }
 }

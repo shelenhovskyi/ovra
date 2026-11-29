@@ -606,10 +606,12 @@ async fn reverting_a_hunk_puts_back_only_its_lines() {
         header: String::new(),
         lines: ["-1", "+one", " 2", " 3", " 4"].map(String::from).to_vec(),
     };
+    let base = git(root, &["rev-parse", "HEAD"]);
     let path = rels(&["a.txt"]).remove(0);
-    let revert = |hunk: &Hunk| w.revert_hunk(root.clone(), path.clone(), hunk.clone());
+    let revert =
+        |hunk: &Hunk| w.revert_hunk(root.clone(), base.clone(), path.clone(), hunk.clone());
     let new = rels(&["new.txt"]).remove(0);
-    let revert_new = |hunk: Hunk| w.revert_hunk(root.clone(), new.clone(), hunk);
+    let revert_new = |hunk: Hunk| w.revert_hunk(root.clone(), base.clone(), new.clone(), hunk);
     assert!(revert(&first).await.is_ok());
     let want = lines.replace("10\n", "ten\n");
     assert_eq!(read(root, "a.txt").as_deref(), Some(want.as_str()));
@@ -653,6 +655,73 @@ async fn reverting_a_hunk_puts_back_only_its_lines() {
         let linked = revert(&first).await.map_err(|e| e.code);
         assert_eq!(linked, Err(ErrorCode::Conflict));
         assert_eq!(fs::read_to_string(&outside).ok(), Some(edited));
+    }
+}
+
+#[tokio::test]
+async fn a_hunk_whose_old_side_the_base_lacks_is_not_taken_back() {
+    let repo = Repo::new(&[("a.txt", "1\n2\n3\n"), ("bin.txt", "a\n")]);
+    let root = &repo.root;
+    let w = GitWorktrees::new();
+    let base = git(root, &["rev-parse", "HEAD"]);
+    let path = rels(&["a.txt"]).remove(0);
+    put(root, "a.txt", "1\ntwo\n3\n");
+    // A stale hunk: the file holds its new side, but the base never held
+    // `b` there, so taking it back would write lines that are no one's.
+    let stale = Hunk {
+        old_start: 1,
+        old_lines: 3,
+        new_start: 1,
+        new_lines: 3,
+        header: String::new(),
+        lines: [" 1", "-b", "+two", " 3"].map(String::from).to_vec(),
+    };
+    let refused = w.revert_hunk(root.clone(), base.clone(), path.clone(), stale);
+    let refused = refused
+        .await
+        .map_err(|e| (e.code, e.message.contains("changed since")));
+    assert_eq!(refused, Err((ErrorCode::Conflict, true)));
+    assert_eq!(read(root, "a.txt").as_deref(), Some("1\ntwo\n3\n"));
+
+    // A file that is not UTF-8 says so, instead of "changed".
+    fs::write(root.join("bin.txt"), b"\xff\n").unwrap_or_else(|e| panic!("{e}"));
+    let lossy = Hunk {
+        old_start: 1,
+        old_lines: 1,
+        new_start: 1,
+        new_lines: 1,
+        header: String::new(),
+        lines: ["-a", "+\u{fffd}"].map(String::from).to_vec(),
+    };
+    let bin = rels(&["bin.txt"]).remove(0);
+    let refused = w.revert_hunk(root.clone(), base.clone(), bin, lossy);
+    let refused = refused
+        .await
+        .map_err(|e| (e.code, e.message.contains("not UTF-8")));
+    assert_eq!(refused, Err((ErrorCode::Conflict, true)));
+
+    #[cfg(unix)]
+    {
+        // A symlink in the base that became a file: its parts are a
+        // deletion and a creation, never discarded one by one.
+        std::os::unix::fs::symlink("a.txt", root.join("link")).unwrap_or_else(|e| panic!("{e}"));
+        git(root, &["add", "link"]);
+        git(root, &["commit", "-qm", "link"]);
+        let linked = git(root, &["rev-parse", "HEAD"]);
+        fs::remove_file(root.join("link")).unwrap_or_else(|e| panic!("{e}"));
+        put(root, "link", "text\n");
+        let created = Hunk {
+            old_start: 0,
+            old_lines: 0,
+            new_start: 1,
+            new_lines: 1,
+            header: String::new(),
+            lines: vec!["+text".into()],
+        };
+        let link = rels(&["link"]).remove(0);
+        let refused = w.revert_hunk(root.clone(), linked, link, created).await;
+        assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
+        assert_eq!(read(root, "link").as_deref(), Some("text\n"));
     }
 }
 

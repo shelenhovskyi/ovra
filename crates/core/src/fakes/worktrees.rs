@@ -326,9 +326,16 @@ impl Worktrees for MemoryWorktrees {
         })
     }
 
-    fn revert_hunk(&self, dir: PathBuf, path: RelPath, hunk: Hunk) -> BoxFuture<'_, Result<()>> {
+    fn revert_hunk(
+        &self,
+        dir: PathBuf,
+        base: String,
+        path: RelPath,
+        hunk: Hunk,
+    ) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
             hunk.check()?;
+            let in_base = self.commit_files(&base)?.get(path.as_str()).cloned();
             let mut dirs = lock(&self.dirs);
             let files = dirs
                 .get_mut(&dir)
@@ -353,6 +360,12 @@ impl Worktrees for MemoryWorktrees {
             // Like git: a hunk with nothing on its old side is the whole file.
             let whole = hunk.old_lines == 0 && lines.len() != new.len();
             if whole || lines.get(at..at + new.len()) != Some(&new[..]) {
+                return Err(gone());
+            }
+            // Like the real one: the base must hold the old side there.
+            let base_lines: Vec<&str> = in_base.as_deref().unwrap_or("").lines().collect();
+            let from = usize::try_from(hunk.old_start.saturating_sub(1)).unwrap_or(usize::MAX);
+            if !old.is_empty() && base_lines.get(from..from + old.len()) != Some(&old[..]) {
                 return Err(gone());
             }
             lines.splice(at..at + new.len(), old);

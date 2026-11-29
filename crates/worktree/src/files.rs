@@ -50,7 +50,7 @@ pub(crate) fn on_disk(dir: &Path, path: &RelPath) -> Result<OnDisk> {
 /// keyed by path; folders are left out, submodules are kept (mode 160000).
 /// The whole tree is listed and filtered here: hundreds of paths do not fit
 /// a Windows command line.
-fn entries(
+pub(crate) fn entries(
     dir: &Path,
     tree: &str,
     paths: &[RelPath],

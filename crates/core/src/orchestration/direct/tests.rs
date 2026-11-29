@@ -102,8 +102,14 @@ impl Worktrees for Trees {
             .collect();
         self.mem.restore(dir, base, paths)
     }
-    fn revert_hunk(&self, dir: PathBuf, path: RelPath, hunk: Hunk) -> BoxFuture<'_, Result<()>> {
-        self.mem.revert_hunk(dir, path, hunk)
+    fn revert_hunk(
+        &self,
+        dir: PathBuf,
+        base: String,
+        path: RelPath,
+        hunk: Hunk,
+    ) -> BoxFuture<'_, Result<()>> {
+        self.mem.revert_hunk(dir, base, path, hunk)
     }
     fn apply(
         &self,

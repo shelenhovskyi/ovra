@@ -392,8 +392,14 @@ impl Worktrees for GitWorktrees {
         blocking(move || files::restore(&dir, &base, &paths))
     }
 
-    fn revert_hunk(&self, dir: PathBuf, path: RelPath, hunk: Hunk) -> BoxFuture<'_, Result<()>> {
-        blocking(move || repo::revert_hunk(&dir, &path, &hunk))
+    fn revert_hunk(
+        &self,
+        dir: PathBuf,
+        base: String,
+        path: RelPath,
+        hunk: Hunk,
+    ) -> BoxFuture<'_, Result<()>> {
+        blocking(move || repo::revert_hunk(&dir, &base, &path, &hunk))
     }
 
     fn apply(
