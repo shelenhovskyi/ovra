@@ -5,6 +5,11 @@ import { report } from "../metrics";
 
 let daemon: Daemon;
 
+// A first visit opens in Tasks (docs/specs/tasks-window.md); the gate times the file tree.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ovra.view", "code"));
+});
+
 test.beforeAll(async () => {
   daemon = await startDaemon();
   const client = await Client.connect(daemon.url);

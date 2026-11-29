@@ -9,6 +9,11 @@ import { report } from "../metrics";
 
 const RUNS = 3;
 
+// A first visit opens in Tasks (docs/specs/tasks-window.md); the gate times the file tree.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ovra.view", "code"));
+});
+
 test("cold start to the 100k-file tree", async ({ page }) => {
   // A data dir that already knows the project, as after a previous session.
   const dataDir = mkdtempSync(join(tmpdir(), "ovra-perf-start-"));
