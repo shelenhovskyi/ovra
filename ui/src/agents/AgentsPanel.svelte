@@ -340,6 +340,11 @@ const usable = $derived(accounts.signedIn);
 const billing = $derived.by(() => {
   if (agent !== "claude") return "its own sign-in";
   const state = accounts.state(account ?? accounts.preferred);
+  // Not installed or signed out: the setup card says what to do; the footer must not say Ready.
+  const setup = state?.setup.state.state;
+  if (setup === "not_found") return "Not installed";
+  if (setup === "signed_out") return "Signed out";
+  if (setup && setup !== "ready") return "Needs setup";
   const paid = state?.setup.billing;
   if (!paid) return "Ready";
   const many = accounts.list.length > 1 && state ? `${state.account.name} · ` : "";
@@ -625,6 +630,18 @@ function reviewOf(id: SessionId): void {
 let confirming = $state<SessionId | null>(null);
 /** Planning coordinators take no place, so the count says them apart. */
 const planning = $derived(project ? sessions.planning(project.id) : 0);
+/** The header's count: "2 of 3", then what else runs or waits. */
+const capacityParts = $derived(
+  capacity
+    ? [
+        `${capacity.working} of ${capacity.limit}`,
+        capacity.queued > 0 ? `${capacity.queued} queued` : "",
+        planning ? `${planning} planning` : "",
+        capacity.research_working > 0 ? `${capacity.research_working} researching` : "",
+        pressure ? pressureNote(pressure) : "",
+      ].filter(Boolean)
+    : [],
+);
 
 $effect(() => {
   const id = project?.id;
@@ -2052,15 +2069,13 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     <!-- Nothing ran yet: "0 of 3" would only be one more thing to read. -->
     {#if capacity && (list.length > 0 || capacity.working + capacity.queued + capacity.research_working > 0)}
       <span
-        class="capacity"
+        class="capacity count"
         data-testid="agents-capacity"
         title="Agents working in this project, of how many may"
       >
-        {`${capacity.working} of ${capacity.limit}`}{capacity.queued > 0 ? ` · ${capacity.queued} queued` : ""}{planning
-          ? ` · ${planning} planning`
-          : ""}{capacity.research_working > 0 ? ` · ${capacity.research_working} researching` : ""}{pressure
-            ? ` · ${pressureNote(pressure)}`
-            : ""}
+        <!-- Parts break onto a second line whole, never cut: the Agents column can be narrow. -->
+        {#each capacityParts as part, n (n)}<span class="part">{part}{n < capacityParts.length - 1 ? " ·" : ""}</span
+          >{" "}{/each}
       </span>
       <span class="slots" aria-hidden="true">
         {#each { length: capacity.limit } as _, n (n)}<i class:on={n < capacity.working}></i>{/each}
@@ -2172,6 +2187,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     text-overflow: ellipsis;
     font-size: var(--fs-ui);
     color: var(--text-2);
+    white-space: nowrap;
+  }
+  .capacity.count {
+    white-space: normal;
+  }
+  .count .part {
     white-space: nowrap;
   }
   .slots {
@@ -2355,11 +2376,15 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     flex-direction: column;
     gap: 2px;
   }
+  /* Up to two lines: a task's name is how the person finds it. */
   .title {
     font-weight: 500;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .state {
     font-size: var(--fs-ui);
@@ -2517,10 +2542,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
   }
   .panes.three {
-    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(220px, 280px);
+    grid-template-columns: minmax(240px, 340px) minmax(0, 1fr) minmax(220px, 280px);
   }
   .changes-pane {
     padding-top: 4px;

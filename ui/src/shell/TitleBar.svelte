@@ -1,14 +1,16 @@
 <script lang="ts">
 // The window's top row, in three groups (docs/design/components.md): the
 // sidebar toggle, project and branch; a search field that opens the palette;
-// the one "N needs you" count, Tasks | Code, Reviews and the Agents toggle. The
-// start screen keeps only the Ovra mark and Settings. What the More menu
+// the one "N needs you" count, Tasks | Code, Reviews and the Agents toggle.
+// Tasks has the same bar without what only Code has (the panel toggles and
+// the branch). The start screen keeps only the Ovra mark and Settings. What the More menu
 // held is in the palette, the app menu and the rail. In the desktop app on macOS it is the title bar itself
 // (`data-chrome="overlay"` on the root, set by the app): the traffic lights
 // sit on its left and its empty space drags the window.
 
 import BrowserButton from "../browser/BrowserButton.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
+import { focusMode } from "../focus/mode.svelte";
 import ViewSwitch from "../focus/ViewSwitch.svelte";
 import InboxButton from "../inbox/InboxButton.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
@@ -50,6 +52,8 @@ const TOGGLES: Record<Panel, { name: string; command: string }> = {
 };
 
 const { transport, workspace } = useOvra();
+/** Tasks shows: no files or Agents column to toggle there. */
+const tasks = $derived(focusMode.on && !!workspace.project);
 const browsers = sessionBrowsers(transport);
 
 /**
@@ -136,7 +140,7 @@ function tip(panel: Panel): string {
 
 <!-- The press only hides a tooltip; the buttons inside do the work. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<header class="title" data-tauri-drag-region onpointerdown={hush} {@attach warmTips}>
+<header class="title" data-tauri-drag-region data-view={tasks ? "tasks" : "code"} onpointerdown={hush} {@attach warmTips}>
   <div class="lead" data-tauri-drag-region>
     <h1 class="mark" class:visually-hidden={!!workspace.project}>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -147,9 +151,9 @@ function tip(panel: Panel): string {
     </h1>
     {#if transport.remote}<RemoteChip remote={transport.remote} />{/if}
     {#if workspace.project}
-      {@render panelToggle("side")}
+      {#if !tasks}{@render panelToggle("side")}{/if}
       <ProjectSwitcher project={workspace.project} />
-      {#if branch}
+      {#if branch && !tasks}
         <button type="button" class="branch tip" data-tip="Switch branch" onclick={switchBranch}
           ><Icon name="branch" small /><span class="name">{branch}</span><span class="visually-hidden">
             (switch branch)</span
@@ -176,7 +180,7 @@ function tip(panel: Panel): string {
       <InboxButton {inbox} />
     {/if}
     {#if workspace.project}
-      {@render panelToggle("agents")}
+      {#if !tasks}{@render panelToggle("agents")}{/if}
     {:else}
       <!-- No rail on the start screen: Settings has its button here. -->
       <button

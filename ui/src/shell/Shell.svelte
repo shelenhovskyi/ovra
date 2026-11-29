@@ -17,7 +17,6 @@ import FileStatus from "../editor/FileStatus.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
 import ProblemCounts from "../editor/ProblemCounts.svelte";
 import ProblemsDock from "../editor/ProblemsDock.svelte";
-import FocusBar from "../focus/FocusBar.svelte";
 import { VIEW_KEYS } from "../focus/keys";
 import { focusMode, leaveFocus } from "../focus/mode.svelte";
 import Git from "../git/Git.svelte";
@@ -421,7 +420,6 @@ async function showApprovals(): Promise<void> {
   class:solo class:rail-right={layout.swapped} class:focus={focusing} style={grid}>
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <div class="title-area">
-    {#if focusing}<FocusBar />{/if}
     <TitleBar
       {layout}
       shown={{ side: !folded.side, agents: !folded.agents }}
@@ -807,8 +805,7 @@ async function showApprovals(): Promise<void> {
   .focus .rail-area,
   .focus .side,
   .focus .handle,
-  .focus main,
-  .focus .title-area > :global(header.title) {
+  .focus main {
     display: none;
   }
   .strip button {

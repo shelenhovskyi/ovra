@@ -92,6 +92,37 @@ describe("Notifications", () => {
     expect(toasts()).toBe(0);
   });
 
+  it("leaves another task's request to the open task's line about it, while that line is in sight", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    // An open task without cards of its own, and its "1 other task needs you" line.
+    const section = document.createElement("section");
+    section.dataset.testid = "approvals";
+    section.dataset.elsewhere = "1";
+    const line = document.createElement("button");
+    line.dataset.testid = "approvals-elsewhere";
+    let box = DOMRect.fromRect({ x: 0, y: 40, width: 300, height: 24 });
+    line.getBoundingClientRect = () => box;
+    section.append(line);
+    target.append(section);
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    flushSync();
+    core.status("s1", { state: "working" });
+    core.ask(bash("perm1"));
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    const toasts = () => target.querySelectorAll("[data-testid=toast]").length;
+    expect(toasts()).toBe(0);
+    // Scrolled out of sight: the toast says it.
+    box = DOMRect.fromRect({ x: 0, y: -100, width: 300, height: 24 });
+    const queue = approvalQueue(core);
+    queue.hidden = true;
+    flushSync();
+    queue.hidden = false;
+    flushSync();
+    expect(toasts()).toBe(1);
+  });
+
   it("puts a banner over a modal while approvals wait, and Show closes the modal", async () => {
     const core = new FakeAgentCore();
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });

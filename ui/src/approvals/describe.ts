@@ -17,6 +17,13 @@ export type ToolSummary = {
 
 const MAX_LINE = 120;
 
+/** `Run` and `ls -la`: an object that is code or a path, apart from its verb, for mono; other calls keep their whole summary as the verb. */
+export function verbAndObject(summary: Pick<ToolSummary, "action" | "object">): { verb: string; object: string } {
+  const { action, object } = summary;
+  if (object === "" || !action.endsWith(` ${object}`)) return { verb: action, object: "" };
+  return { verb: action.slice(0, action.length - object.length - 1), object };
+}
+
 function str(input: unknown, key: string): string | undefined {
   if (typeof input !== "object" || input === null) return undefined;
   const value = (input as Record<string, unknown>)[key];

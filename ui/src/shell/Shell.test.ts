@@ -129,11 +129,17 @@ describe("Shell", () => {
     flushSync();
     await new Promise((resolve) => setImmediate(resolve));
     flushSync();
-    expect(target.querySelector("[data-testid=focus-bar] h1")?.textContent).toBe("demo-app");
+    // One title bar in both views, with the project switcher; only Code's panel toggles leave it.
+    const bar = () => target.querySelector<HTMLElement>("header.title");
+    expect(bar()?.dataset.view).toBe("tasks");
+    expect(bar()?.textContent).toContain("demo-app");
+    expect(bar()?.querySelector("[aria-label=Agents]")).toBeNull();
+    expect(target.querySelectorAll("[data-testid=view-switch]")).toHaveLength(1);
     mainView.toggle("audit");
     flushSync();
     expect(focusMode.on).toBe(false);
-    expect(target.querySelector("[data-testid=focus-bar]")).toBeNull();
+    expect(bar()?.dataset.view).toBe("code");
+    expect(bar()?.querySelector("[aria-label=Agents]")).not.toBeNull();
     // Back to Tasks closes it, so its own key shows it again rather than closing it unseen.
     const viewSwitch = listCommands().find((c) => c.id === "view.switch");
     await viewSwitch?.run();

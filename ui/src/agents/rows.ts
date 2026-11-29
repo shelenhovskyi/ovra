@@ -12,11 +12,15 @@ export type Chip = { text: string; tone: "warn" | "ok" };
 
 export type Section = { key: string; name: string; tasks: number; rows: SessionInfo[] };
 
-/** By rank: needs the person, working, queued, the rest. */
+/**
+ * By rank: needs the person, working, queued (under Working, as on the
+ * phone), changes to review, the rest. The phone's Tasks has the same four.
+ */
 const SECTIONS: [string, string][] = [
   ["needs-you", "Needs you"],
   ["working", "Working"],
-  ["next", "Next"],
+  ["working", "Working"],
+  ["ready", "Ready for review"],
   ["done", "Done"],
 ];
 
@@ -53,6 +57,8 @@ export class TaskRows {
     // A schedule's run by the schedule's name: its prompt is the same every run.
     if (s.schedule) return `Scheduled · ${s.schedule}`;
     const role = this.sessions.roles.get(s.id);
+    // One agent in its own copy is the task itself: its name ("agent") says nothing.
+    if (role?.kind === "worker" && role.coordinator === null) return this.sessions.name(s.id);
     if (role?.kind === "worker") return s.title ? `${role.name} · ${s.title}` : role.name;
     return s.title || this.sessions.name(s.id);
   }
@@ -73,7 +79,7 @@ export class TaskRows {
 
   /**
    * The same order in sections, for Tasks (docs/specs/tasks-window.md):
-   * Needs you, Working, Next and Done, each with how many tasks it holds
+   * Needs you, Working, Ready for review and Done, each with how many tasks it holds
    * (a task with its workers counts once); empty ones are left out.
    */
   sections(list: readonly SessionInfo[]): Section[] {
@@ -136,10 +142,12 @@ export class TaskRows {
     return s.status.state;
   }
 
-  /** Needs the person first, then working, then queued, then the rest. */
+  /** Needs the person first, then working, then queued, then changes to review, then the rest. */
   private rank(s: SessionInfo, list: readonly SessionInfo[]): number {
-    if (this.chip(s, list)) return 0;
+    const chip = this.chip(s, list);
+    if (chip?.tone === "warn") return 0;
     if (isBusy(s.status)) return 1;
-    return s.status.state === "queued" ? 2 : 3;
+    if (s.status.state === "queued") return 2;
+    return chip ? 3 : 4;
   }
 }

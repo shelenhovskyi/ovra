@@ -12,6 +12,8 @@ task view (`docs/specs/task-view.md`) and replaces Focus mode
   tree, editor, terminal or rail. A project opens in Tasks the first time.
 - **Code** is the IDE as it is today: files, search, git, editor, terminal
   and the Agents column.
+- One title bar for both views, with the project switcher, "N needs you",
+  Search and Reviews; Tasks leaves out only Code's panel toggles and branch.
 - A switch **Tasks | Code** in the title bar, in both views, and the command
   "Switch Tasks and Code" (category View) with `Mod+E`. The editor's View /
   Edit toggle moves from `Mod+E` to `Mod+Alt+E`. `Mod+Shift+.` (Focus) goes.
@@ -29,11 +31,11 @@ task view (`docs/specs/task-view.md`) and replaces Focus mode
 
 Two columns from 720 px, three from 1100 px while the open task has changes; one below 720 px, as in Code's Agents column.
 
-| Column | Content                                                                                                                                                                                                                                                                                                            |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Left   | The task list in sections, **Needs you**, **Working**, **Next** and **Done**, each with how many tasks it holds: one row per task with its status glyph and what it needs from you (Approve, Answer, Review), a task's workers under it. A row opens the task in the centre; **+** in the header starts a new one. |
-| Right  | From 1100 px, **Changes**: the open task's files, those waiting in Reviews for it or its workers, else what it changed in the folder, with their added and removed lines. A file opens in Code: a review in Reviews, a change as its diff. Shown only while the task has some.                                     |
-| Centre | The open task, as in the task view: steps one line each, its approval cards inline, the summary and the decision bar. With no task open: the field for a new task and nothing else (no example tasks).                                                                                                             |
+| Column | Content                                                                                                                                                                                                                                                                                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Left   | The task list in sections, **Needs you**, **Working** (queued tasks too), **Ready for review** and **Done**, as on the phone, each with how many tasks it holds: one row per task with its status glyph and what it needs from you (Approve, Answer, Review), a task's workers under it. A row opens the task in the centre; **+** in the header starts a new one. |
+| Right  | From 1100 px, **Changes**: the open task's files, those waiting in Reviews for it or its workers, else what it changed in the folder, with their added and removed lines. A file opens in Code: a review in Reviews, a change as its diff. Shown only while the task has some.                                                                                     |
+| Centre | The open task, as in the task view: steps one line each, its approval cards inline, the summary and the decision bar. With no task open: the field for a new task and nothing else (no example tasks).                                                                                                                                                             |
 
 The Agents column's own list and header are the centre's: the same
 component (`AgentsPanel`), moved, not a second copy. The approval rules are

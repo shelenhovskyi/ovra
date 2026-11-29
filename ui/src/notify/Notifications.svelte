@@ -66,19 +66,27 @@ let looked = $state(0);
 // Untracked: focus events fire inside other components' effects (a dialog focusing its field), which must not come to depend on this.
 const look = () => untrack(() => looked++);
 
-/** An approval card is in sight: no toast for approvals then, and no banner. */
+/** An approval card (or the line to other tasks' cards) is in sight: no toast for approvals then, and no banner. */
 function cardInSight(): boolean {
   void looked;
   // Hidden by the person: said at once, without waiting for the next focus change.
   // (In a task Hide does not apply: its cards show.)
   if (approvals.hidden && !document.querySelector("[data-testid=approvals][data-task]")) return false;
-  // A task's conversation shows its own cards only: other tasks' requests still get the toast.
-  if (document.querySelector("[data-testid=approvals][data-elsewhere]")) return false;
+  // A task's conversation shows its own cards only: other tasks' requests get the
+  // toast unless its "N other tasks need you" line, which goes to them, is in sight.
+  if (document.querySelector("[data-testid=approvals][data-elsewhere]")) {
+    const line = document.querySelector<HTMLElement>("[data-testid=approvals-elsewhere]");
+    return line !== null && inSight(line);
+  }
   for (const card of document.querySelectorAll<HTMLElement>("[data-testid=approvals] [data-request]")) {
-    const box = card.getBoundingClientRect();
-    if (box.bottom > 0 && box.top < window.innerHeight && box.height > 0 && !card.closest("[hidden]")) return true;
+    if (inSight(card)) return true;
   }
   return false;
+}
+
+function inSight(element: HTMLElement): boolean {
+  const box = element.getBoundingClientRect();
+  return box.bottom > 0 && box.top < window.innerHeight && box.height > 0 && !element.closest("[hidden]");
 }
 
 /** The open modal, if any: it covers the approvals. */

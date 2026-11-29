@@ -89,20 +89,28 @@ it("puts what needs the person first, then work in progress, then queued, keepin
   const { shown } = await rowsOf(core);
   expect(shown().map((r) => r.split(" | ")[0])).toEqual(["Asks", "Working", "Queued", "Ended"]);
   expect(shown()[0]).toBe("Asks | Needs you | waiting_for_approval | Approve");
+  // Changes to look at are Ready, not Needs you: after what works and waits, before the rest.
+  core.addSession("p1", "Changed", { state: "idle" });
+  core.reviews = [review("r5", { session: "s5", files: [change("NOTES.md")] })];
+  const again = await rowsOf(core);
+  expect(again.shown().map((r) => r.split(" | ")[0])).toEqual(["Asks", "Working", "Queued", "Changed", "Ended"]);
 });
 
-it("puts the same order in sections for Tasks, with how many tasks each holds", async () => {
+it("puts the same order in the phone's four sections for Tasks, with how many tasks each holds", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Queued", { state: "queued" });
   core.addSession("p1", "Ended", { state: "stopped" });
   core.addSession("p1", "Working", { state: "working" });
   core.addSession("p1", "Asks", { state: "waiting_for_approval" });
   core.addSession("p1", "Also asks", { state: "waiting_for_approval" });
+  core.addSession("p1", "Changed", { state: "idle" });
+  core.reviews = [review("r6", { session: "s6", files: [change("NOTES.md")] })];
   const { rows, list } = await rowsOf(core);
+  // Queued work is under Working, and changes to look at have their own section, as on the phone.
   expect(rows.sections(list).map((s) => [s.name, s.tasks, s.rows.map((r) => r.title).join(", ")].join(" | "))).toEqual([
     "Needs you | 2 | Asks, Also asks",
-    "Working | 1 | Working",
-    "Next | 1 | Queued",
+    "Working | 2 | Working, Queued",
+    "Ready for review | 1 | Changed",
     "Done | 1 | Ended",
   ]);
   expect(rows.sections([])).toEqual([]);
@@ -180,6 +188,14 @@ it("asks for an answer on a task whose board has an open question for the person
     "Write the notes | Workers are on it | idle | 0/1 | Answer",
     "docs · docs notes | Working | working",
   ]);
+});
+
+it("names one agent in its own copy by its task, not by its worker name", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Write the release notes for this week", { state: "working" });
+  core.tasks.push(task([["s1", "agent"]], { coordinator: null }));
+  const { shown } = await rowsOf(core);
+  expect(shown()).toEqual(["Write the release notes for this week | Working | working"]);
 });
 
 it("names a schedule's run by the schedule, with its prompt in the tooltip", async () => {

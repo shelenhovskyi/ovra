@@ -139,6 +139,30 @@ describe("AgentsPanel", () => {
     expect(approvalPlace.slot).toBeNull();
   });
 
+  it("never says Ready in the footer while Claude is not installed or signed out", async () => {
+    const core = new FakeAgentCore();
+    const missing = {
+      ...core.setup,
+      state: { state: "not_found" as const },
+      executable: null,
+      version: null,
+      billing: null,
+    };
+    core.setup = missing;
+    core.accounts = core.accounts.map((a) => ({ ...a, setup: missing }));
+    await setup(core);
+    expect(target.querySelector("[data-testid=agents-footer]")?.textContent).toBe("Claude · Not installed");
+  });
+
+  it("says Signed out in the footer, not Ready, for a signed-out account", async () => {
+    const core = new FakeAgentCore();
+    const out = { ...core.setup, state: { state: "signed_out" as const }, billing: null };
+    core.setup = out;
+    core.accounts = core.accounts.map((a) => ({ ...a, setup: out }));
+    await setup(core);
+    expect(target.querySelector("[data-testid=agents-footer]")?.textContent).toBe("Claude · Signed out");
+  });
+
   it("offers one Start button and a mode menu that says what each way to work means", async () => {
     await setup();
     const buttons = [...target.querySelectorAll("form.new button")].map(

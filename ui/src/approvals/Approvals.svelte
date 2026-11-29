@@ -43,7 +43,7 @@ import type { Decision, PermissionId, PermissionRequest, Project, ProjectId, Ses
 import { useOvra } from "../shell/context";
 import { typed } from "../shell/menu";
 import { cardBody } from "./body";
-import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope, type ToolSummary } from "./describe";
+import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope, verbAndObject } from "./describe";
 import { focusMode } from "../focus/mode.svelte";
 import { approvalPlace, placeIn } from "./place.svelte";
 import { ARM_MS, approvalQueue, HOLD_MS } from "./queue.svelte";
@@ -748,13 +748,6 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   const rule = request.always;
   if (!rule?.match || scopes.some((s) => s.scope !== "inside")) return null;
   return rule.match;
-}
-
-/** `Run` and `npm test`: an object that is code or a path shows in a mono pill after the verb; other calls keep their whole summary as the verb. */
-function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
-  const { action, object } = summary;
-  if (object === "" || !action.endsWith(` ${object}`)) return { verb: action, object: "" };
-  return { verb: action.slice(0, action.length - object.length - 1), object };
 }
 </script>
 

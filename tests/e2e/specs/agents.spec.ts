@@ -733,7 +733,7 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   // Found by name in the title bar.
   const views = page.getByTestId("view-switch");
   await views.getByRole("button", { name: "Tasks" }).click();
-  await expect(page.getByTestId("focus-bar")).toBeVisible();
+  await expect(page.locator("header.title[data-view=tasks]")).toBeVisible();
   const tasksButton = views.getByRole("button", { name: "Tasks" });
   await expect(tasksButton).toHaveAttribute("aria-pressed", "true");
   // The way back to Code: what had focus is hidden now.
@@ -758,7 +758,7 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await expect(approvals.locator("[data-request]")).toHaveCount(0);
 
   await page.keyboard.press("ControlOrMeta+E");
-  await expect(page.getByTestId("focus-bar")).toHaveCount(0);
+  await expect(page.locator("header.title[data-view=code]")).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 }
 
