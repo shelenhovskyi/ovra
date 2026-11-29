@@ -3,7 +3,7 @@
 // workers, or one agent in its own copy) or one agent of its own. Each row
 // has one status of five and one short line under its title.
 
-import { describeTool } from "../approvals/describe";
+import { describeTool, verbAndObject } from "../approvals/describe";
 import { isStill, type StatusKind, statusKind } from "../kit/status";
 import type {
   AgentStatus,
@@ -36,6 +36,8 @@ export type PhoneTask = {
   still: boolean;
   /** One short line under the title. */
   note: string;
+  /** The part of `note` that is a command or a path, shown in mono; else empty. */
+  code: string;
   /** Requests waiting for the person, the oldest first. */
   asking: PermissionRequest[];
   /** Changes that wait for review on the computer. */
@@ -47,6 +49,15 @@ export type TaskGroups = Record<"needs" | "working" | "ready" | "done", PhoneTas
 /** The worst first: what needs the person decides a task's status. */
 const ORDER: StatusKind[] = ["needs-you", "working", "ready", "failed", "done"];
 
+/**
+ * A session a panel started to read its answer (Reviews' "Explain these
+ * changes", the Git panel's summaries): research without web search, which
+ * nothing else starts. The desktop leaves them out of its list too.
+ */
+function isHelper(session: SessionInfo): boolean {
+  return session.mode === "research" && session.no_web === true;
+}
+
 export function phoneTasks(source: TaskSource): PhoneTask[] {
   const inTask = new Set<SessionId>();
   const out: PhoneTask[] = [];
@@ -57,7 +68,7 @@ export function phoneTasks(source: TaskSource): PhoneTask[] {
     if (lead) out.push(build(source, lead, ids, task));
   }
   for (const session of source.sessions)
-    if (!inTask.has(session.id)) out.push(build(source, session.id, [session.id], null));
+    if (!inTask.has(session.id) && !isHelper(session)) out.push(build(source, session.id, [session.id], null));
   return out;
 }
 
@@ -119,6 +130,7 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
   const kinds = sessions.map((s) => ({ s, kind: statusKind(s.status, waits.has(s.id)) }));
   const kind: StatusKind = asking.length ? "needs-you" : (ORDER.find((k) => kinds.some((x) => x.kind === k)) ?? "done");
   const leadInfo = byId.get(lead);
+  const [first] = asking;
   return {
     lead,
     task,
@@ -127,6 +139,7 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
     kind,
     still: kind === "working" && kinds.every((x) => x.kind !== "working" || isStill(x.s.status)),
     note: withProject(source, note(kind, asking, reviews, kinds, leadInfo), leadInfo?.project ?? task?.project),
+    code: kind === "needs-you" && first ? verbAndObject(describeTool(first.tool, first.input, first.call)).object : "",
     asking,
     reviews,
   };

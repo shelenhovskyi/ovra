@@ -54,7 +54,7 @@ it("shows a task with workers as one row, led by its coordinator, that needs you
     approvals: { pending: [ask("w2")] },
   });
   const rows = phoneTasks(src);
-  expect(rows.map((r) => [r.lead, r.kind, r.note])).toEqual([["c", "needs-you", "Run ls -la"]]);
+  expect(rows.map((r) => [r.lead, r.kind, r.note, r.code])).toEqual([["c", "needs-you", "Run ls -la", "ls -la"]]);
   expect(rows[0]?.sessions).toEqual(["c", "w1", "w2"]);
   // A worker opened from its task stands alone.
   expect(taskOf(src, "w1")).toMatchObject({ lead: "w1", sessions: ["w1"], kind: "working" });
@@ -88,4 +88,11 @@ it("marks open changes ready, with their size, and keeps kept or failed work apa
   ]);
   expect(groups.needs).toEqual([]);
   expect(groups.working).toEqual([]);
+});
+
+it("leaves out the sessions a panel starts to read its answer, as the desktop does", () => {
+  const helper = { ...session("explain", "stopped"), mode: "research", no_web: true } as SessionInfo;
+  const research = { ...session("look", "idle"), mode: "research" } as SessionInfo;
+  const rows = phoneTasks(source({ sessions: [helper, research, session("s", "working")] }));
+  expect(rows.map((r) => r.lead)).toEqual(["look", "s"]);
 });

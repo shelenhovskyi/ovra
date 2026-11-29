@@ -4,7 +4,7 @@
 // and stays on the computer (ADR 0014). Both buttons wait ARM_MS after the
 // request and the card appear, so the tap that opened the task cannot answer it.
 import { onDestroy } from "svelte";
-import { describeTool } from "../approvals/describe";
+import { describeTool, verbAndObject } from "../approvals/describe";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { PermissionRequest } from "../lib/protocol";
 import type { Phone } from "./phone.svelte";
@@ -12,6 +12,11 @@ import type { Phone } from "./phone.svelte";
 let { phone, request, who }: { phone: Phone; request: PermissionRequest; who?: string } = $props();
 
 const summary = $derived(describeTool(request.tool, request.input, request.call));
+const what = $derived(verbAndObject(summary));
+/** Details in words, not code: text, not mono (describe.ts names them). */
+const PROSE = new Set(["description", "what happens", "shared branch", "not its own branch", "runs in CI"]);
+/** The title says it already, whole: `ls -la` for a one-line command. */
+const details = $derived(summary.details.filter((d) => !(what.object && d.text === what.object)));
 
 let armed = $state(false);
 let denying = $state(false);
@@ -35,13 +40,18 @@ function answer(decision: "allow" | "deny"): void {
 
 <article class="card" aria-labelledby="ask-{request.id}" data-testid="approval">
   {#if who}<p class="fine">{who}</p>{/if}
-  <h2 id="ask-{request.id}">{summary.action}</h2>
+  <h2 id="ask-{request.id}">{what.verb}{#if what.object}{" "}<code>{what.object}</code>{/if}</h2>
   {#if request.reason}<p class="fine">{request.reason.text}</p>{/if}
-  {#each summary.details as detail (detail.label)}
-    <section class="detail" aria-labelledby="ask-{request.id}-{detail.label}">
-      <h3 id="ask-{request.id}-{detail.label}">{detail.label}</h3>
-      <pre>{detail.text}</pre>
-    </section>
+  {#each details as detail (detail.label)}
+    {#if detail.label === "description"}
+      <!-- The agent's own words on what it runs, under the title as on the computer. -->
+      <p class="prose">{detail.text}</p>
+    {:else}
+      <section class="detail" aria-labelledby="ask-{request.id}-{detail.label}">
+        <h3 id="ask-{request.id}-{detail.label}">{detail.label}</h3>
+        {#if PROSE.has(detail.label)}<p class="prose">{detail.text}</p>{:else}<pre>{detail.text}</pre>{/if}
+      </section>
+    {/if}
   {/each}
 
   {#if phone.approvals.error}<p class="error" role="alert">{phone.approvals.error}</p>{/if}
@@ -87,8 +97,16 @@ function answer(decision: "allow" | "deny"): void {
     margin: 0;
     overflow-wrap: anywhere;
   }
+  h2 code {
+    font-family: var(--mono);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
   p {
     margin: 0;
+  }
+  .prose {
+    overflow-wrap: anywhere;
   }
   h3 {
     font: var(--t-caption);

@@ -46,13 +46,20 @@ const sections = $derived(
   </section>
 {/each}
 
+<!-- A command or a path in mono, so `ls` never reads as "Is". -->
+{#snippet note(task: PhoneTask)}
+  <!-- After the verb's space: a file named "it" must not match inside "Edit". -->
+  {@const at = task.code ? task.note.indexOf(` ${task.code}`) + 1 : 0}
+  {#if at > 0}{task.note.slice(0, at)}<code>{task.code}</code>{task.note.slice(at + task.code.length)}{:else}{task.note}{/if}
+{/snippet}
+
 {#snippet row(task: PhoneTask)}
   <li>
     <a class="row" href={href({ screen: "task", session: task.lead })}>
       <StatusGlyph kind={task.kind} still={task.still} />
       <span class="text">
         <span class="title">{task.title}</span>
-        <span class="note">{task.note}</span>
+        <span class="note">{@render note(task)}</span>
       </span>
     </a>
   </li>
@@ -87,6 +94,9 @@ const sections = $derived(
   .note {
     font: var(--t-small);
     color: var(--text-2);
+  }
+  .note code {
+    font-family: var(--mono);
   }
   .empty {
     color: var(--text-2);

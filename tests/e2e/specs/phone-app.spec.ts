@@ -106,10 +106,14 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
   await expect.poll(() => listener.signed).toEqual(["c1"]);
 
-  await page.getByTestId("needs-you").getByRole("link").filter({ hasText: title }).tap();
+  const row = page.getByTestId("needs-you").getByRole("link").filter({ hasText: title });
+  // Commands are in mono, so `ls` never reads as "Is".
+  await expect(row.locator("code")).toHaveText("ls -la");
+  await row.tap();
   // Requests show inside the task, one card each; Always allow stays on the computer.
   const approval = page.getByTestId("approval");
   await expect(approval.getByRole("heading", { name: "Run ls -la" })).toBeVisible();
+  await expect(approval.getByRole("heading", { name: "Run ls -la" }).locator("code")).toHaveText("ls -la");
   await expect(approval.getByRole("button", { name: /Always/ })).toHaveCount(0);
   await page.clock.fastForward(600);
   await approval.getByRole("button", { name: "Allow" }).tap();
@@ -124,6 +128,7 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   await expect(approval).toHaveCount(0);
 
   await expect(page.getByRole("list", { name: "Conversation" })).toContainText("Run ls -la");
+  await expect(page.getByRole("list", { name: "Conversation" }).locator("code").first()).toHaveText("ls -la");
   await page.getByRole("textbox", { name: "Reply" }).fill("Check the status");
   await page.getByRole("button", { name: "Send" }).tap();
   await expect(approval.getByRole("heading", { name: "Run git status" })).toBeVisible();

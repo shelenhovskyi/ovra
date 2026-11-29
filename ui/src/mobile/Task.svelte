@@ -6,7 +6,7 @@
 import { isBusy, isEnded } from "../agents/status";
 import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
-import { describeTool } from "../approvals/describe";
+import { describeTool, verbAndObject } from "../approvals/describe";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { isStill, STATUS_WORD, statusKind } from "../kit/status";
 import type { AgentMessage } from "../lib/protocol";
@@ -44,23 +44,24 @@ $effect(() => {
   if (phone.status === "open" && !phone.transcripts.has(id)) void phone.loadTranscript(id);
 });
 
-type Line = { key: string; kind: "you" | "agent" | "steps" | "error"; text: string };
+type Step = { verb: string; object: string };
+type Line =
+  | { key: string; kind: "you" | "agent" | "error"; text: string }
+  | { key: string; kind: "steps"; steps: Step[]; more: number };
 
 /** What was said, with each run of steps on one line: "Run ls -la, Edit README.md, 3 more". */
 function lines(list: AgentMessage[]): Line[] {
   const out: Line[] = [];
-  let steps: string[] = [];
+  let steps: Step[] = [];
   const flush = (key: string) => {
     if (steps.length === 0) return;
-    const named = steps.slice(0, NAMED_STEPS).join(", ");
-    const rest = steps.length - NAMED_STEPS;
-    out.push({ key: `s${key}`, kind: "steps", text: rest > 0 ? `${named}, ${rest} more` : named });
+    out.push({ key: `s${key}`, kind: "steps", steps: steps.slice(0, NAMED_STEPS), more: steps.length - NAMED_STEPS });
     steps = [];
   };
   list.forEach((m, i) => {
     const key = String(messages.length - list.length + i);
-    if (m.kind === "tool_use" && !m.parent) steps.push(describeTool(m.name, m.input, m.call).action);
-    else if (m.kind === "interrupted") steps.push("Stopped by you");
+    if (m.kind === "tool_use" && !m.parent) steps.push(verbAndObject(describeTool(m.name, m.input, m.call)));
+    else if (m.kind === "interrupted") steps.push({ verb: "Stopped by you", object: "" });
     else if (m.kind === "user_text") {
       flush(key);
       out.push({ key, kind: "you", text: m.text });
@@ -165,7 +166,12 @@ function who(requestSession: string): string | undefined {
           <!-- renderPhoneChat keeps only safe tags and attributes, and no links. -->
           <div class="md">{@html renderPhoneChat(line.text)}</div>
         {:else if line.kind === "steps"}
-          <Icon name="check" small />{line.text}
+          <!-- Commands and paths in mono, so `ls` never reads as "Is". -->
+          <Icon name="check" small /><span
+            >{#each line.steps as step, n (n)}{n > 0 ? ", " : ""}{step.verb}{#if step.object}{" "}<code
+                  >{step.object}</code
+                >{/if}{/each}{line.more > 0 ? `, ${line.more} more` : ""}</span
+          >
         {:else}
           {line.text}
         {/if}
@@ -268,6 +274,9 @@ function who(requestSession: string): string | undefined {
     gap: var(--sp-2);
     color: var(--text-2);
     font: var(--t-small);
+  }
+  .steps code {
+    font-family: var(--mono);
   }
   .steps :global(.icon) {
     color: var(--text-3);
