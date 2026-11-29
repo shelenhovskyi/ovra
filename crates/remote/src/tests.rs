@@ -487,13 +487,33 @@ async fn a_phone_forgets_itself_and_its_session_closes() {
     assert_eq!(reply["error"]["code"], "bad_request", "no id, nothing done");
     assert_eq!(s.server.devices().expect("devices").len(), 1);
     let mut events = s.core.subscribe();
-    let reply = ask(
-        &mut ws,
-        json!({"id": 1, "method": "phone.forget", "params": {"device": "someone-else"}}),
-    )
-    .await;
+    let forget = json!({"id": 1, "method": "phone.forget", "params": {"device": "someone-else"}});
+    // A frame that arrives after the request, as a phone's Pong can: left
+    // unread when the socket drops, it resets the connection, and Windows
+    // then throws away the reply the phone had not read yet.
+    ws.feed(Message::Text(forget.to_string().into()))
+        .await
+        .expect("send");
+    ws.send(Message::Ping(Vec::new().into()))
+        .await
+        .expect("send");
+    let reply = next_json(&mut ws).await.expect("reply");
     assert_eq!(reply, json!({"id": 1, "result": null}));
-    assert!(next_json(&mut ws).await.is_none(), "the session closed");
+    // The closing handshake, then the end of the connection, never a
+    // reset. (The end comes without TLS close_notify: axum keeps the TLS
+    // stream to itself.)
+    loop {
+        match ws.next().await {
+            Some(Ok(Message::Close(_) | Message::Pong(_))) => {}
+            None => break,
+            Some(Err(tokio_tungstenite::tungstenite::Error::Io(e)))
+                if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            other => panic!("{other:?} instead of a clean close"),
+        }
+    }
     assert!(s.server.devices().expect("devices").is_empty());
     assert!(
         !s.server
