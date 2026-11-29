@@ -337,13 +337,14 @@ pub(crate) fn always_rule(
             let [path] = call.paths.as_slice() else {
                 return None;
             };
-            let path = inside(work_dir, Path::new(path))?;
-            let special = path.contains(['*', '?', '[', ':']);
+            // Checked as the file system compares names; offered as written.
+            let folded = inside(work_dir, Path::new(path))?;
+            let special = folded.contains(['*', '?', '[', ':']);
             let kept = special
-                || short_name(&path)
-                || crate::protected::changes(&path, None)
-                || runs_commands(&path);
-            (!kept).then_some(path)?
+                || short_name(&folded)
+                || crate::protected::changes(&folded, None)
+                || runs_commands(&folded);
+            (!kept).then(|| as_written(work_dir, Path::new(path)))??
         }
         ToolKind::Fetch => {
             let host = url_host(call.url.as_deref()?)?;
@@ -798,9 +799,16 @@ fn words(text: &str) -> Vec<&str> {
     text.split_whitespace().collect()
 }
 
-/// `path` relative to `work_dir`, with `/` separators, if it stays inside.
+/// `path` relative to `work_dir`, with `/` separators, if it stays inside;
+/// in lower case where file names are case-insensitive ([`fold`]).
 /// Lexical: the sandbox, not this, contains symbolic links.
 pub(crate) fn inside(work_dir: &Path, path: &Path) -> Option<String> {
+    as_written(work_dir, path).map(|rel| fold(&rel))
+}
+
+/// [`inside`], with the names as the path spells them: for rules shown to
+/// the person.
+fn as_written(work_dir: &Path, path: &Path) -> Option<String> {
     let full = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -827,7 +835,9 @@ pub(crate) fn inside(work_dir: &Path, path: &Path) -> Option<String> {
             return None;
         }
     }
-    let parts: Vec<String> = parts.map(name).collect();
+    let parts: Vec<String> = parts
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 

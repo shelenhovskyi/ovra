@@ -708,6 +708,15 @@ fn always_allow_offers_the_narrowest_rule_or_none() {
         .collect();
     insta::assert_snapshot!(lines.join("\n"));
 
+    // Where names fold, a name that folds to a kept file is kept too.
+    if cfg!(any(windows, target_os = "macos")) {
+        let kelvin = json!({"file_path": "@/Ma\u{212A}efile"});
+        assert_eq!(
+            always_rule("Edit", &abs(&kelvin), Path::new(WORK), Some(&proxy)),
+            None
+        );
+    }
+
     // Only where an auto rule would count.
     let test = json!({"command": "npm test"});
     let open = sandboxed(SandboxNetwork::Open);
