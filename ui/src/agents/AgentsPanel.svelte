@@ -78,6 +78,7 @@ import { REPORT_DIR, reportFile, reportOf, reportPath, taskPrompt } from "./repo
 import { itemPrompt, listItems } from "./items";
 import ItemTasks from "./ItemTasks.svelte";
 import { TaskRows } from "./rows";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { sessionSummary } from "./summary";
 import TaskSummary from "./TaskSummary.svelte";
 import {
@@ -1666,7 +1667,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                 oncontextmenu={(event) => rowMenu(event, session)}
                 onclick={() => open(session.id)}
               >
-                <span class="state-mark" aria-hidden="true"></span>
+                <span class="state-mark"><StatusGlyph {...rows.glyph(session, list)} /></span>
                 <span class="text">
                   <span class="title">{rows.title(session)}</span>
                   <span class="state">{#if now}<span class="visually-hidden">Working: </span>{now}{:else}{sessions.status(
@@ -1724,7 +1725,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               <!-- A worker that never started has no conversation: its row says why. -->
               <li class="worker" data-testid="agent-failed-start">
                 <span class="row-button" data-state="failed">
-                  <span class="state-mark" aria-hidden="true"></span>
+                  <span class="state-mark"><StatusGlyph kind="failed" /></span>
                   <span class="text">
                     <span class="title">{missed.name}</span>
                     <span class="state" title={missed.reason}>Did not start: {missed.reason}</span>
@@ -2202,50 +2203,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     text-align: left;
     border-radius: var(--r-md);
   }
+  /* The status glyph, centred on the title's line. */
   .state-mark {
-    width: 9px;
-    height: 9px;
-    margin: 6px 0 0 3px;
-    border-radius: 50%;
-    background: var(--s4);
-  }
-  [data-state="working"] .state-mark,
-  [data-state="starting"] .state-mark {
-    width: 14px;
-    height: 14px;
-    margin: 3px 0 0 1px;
-    background: none;
-    border: 2px solid var(--accent-soft);
-    border-top-color: var(--accent);
-    animation: spin 0.9s linear infinite;
-  }
-  [data-state="waiting_for_approval"] .state-mark {
-    background: var(--warn);
-  }
-  [data-state="idle"] .state-mark {
-    background: var(--ok);
-  }
-  [data-state="failed"] .state-mark {
-    background: var(--danger);
-  }
-  /* Every state has its own shape too: a ring while queued, a square once stopped. */
-  [data-state="queued"] .state-mark {
-    background: none;
-    box-shadow: inset 0 0 0 2px var(--text-3);
-  }
-  [data-state="stopped"] .state-mark {
-    border-radius: 2px;
-    background: var(--text-3);
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .state-mark {
-      animation: none !important;
-    }
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
   }
   .text {
     min-width: 0;

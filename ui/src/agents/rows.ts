@@ -3,6 +3,7 @@
 // Read from the sessions and task boards, so it is tested without the panel.
 
 import type { TaskBoards } from "../board/boards.svelte";
+import { isStill, type StatusKind, statusKind } from "../kit/status";
 import type { SessionId, SessionInfo } from "../lib/protocol";
 import type { AgentSessions } from "./sessions.svelte";
 import { isBusy } from "./status";
@@ -77,6 +78,20 @@ export class TaskRows {
     if (total === 0) return null;
     const done = workers.filter((w) => this.sessions.waitsForReview(w) || this.sessions.status(w) === "Done").length;
     return { done, total };
+  }
+
+  /**
+   * The row's status glyph, one of the five the person sees: what the chip
+   * asks for wins (an approval or a question is "needs you", changes to look
+   * at are "ready"); a hint that it may be stuck leaves it working.
+   */
+  glyph(s: SessionInfo, list: readonly SessionInfo[]): { kind: StatusKind; still: boolean } {
+    if (this.tone(s) === "failed") return { kind: "failed", still: false };
+    const chip = this.chip(s, list);
+    const stuckHint = s.stuck && s.status.state === "working";
+    if (chip?.tone === "warn" && !stuckHint) return { kind: "needs-you", still: false };
+    if (chip?.tone === "ok") return { kind: "ready", still: false };
+    return { kind: statusKind(s.status), still: isStill(s.status) };
   }
 
   /** The row's colour: its state, except that failed and done follow what the row says. */

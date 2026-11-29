@@ -175,3 +175,28 @@ it("names a schedule's run by the schedule, with its prompt in the tooltip", asy
   expect(rows.title(row)).toBe("Scheduled · Nightly bugs");
   expect(rows.tip(row)).toBe('Started by the schedule "Nightly bugs": Look for bugs in the parser');
 });
+
+it("gives each row one of the five status glyphs, from what it asks of the person first", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Queued", { state: "queued" });
+  core.addSession("p1", "Working", { state: "working" });
+  core.addSession("p1", "Stuck", { state: "working" });
+  core.addSession("p1", "Asks", { state: "waiting_for_approval" });
+  core.addSession("p1", "Changed", { state: "idle" });
+  core.addSession("p1", "Ended", { state: "stopped" });
+  core.addSession("p1", "Broke", { state: "failed", message: "boom" });
+  core.reviews = [review("r5", { session: "s5", files: [change("NOTES.md")] })];
+  const { rows, list } = await rowsOf(core);
+  const stuck = list.find((s) => s.id === "s3");
+  if (stuck) stuck.stuck = { kind: "failing", times: 3 };
+  const glyphs = Object.fromEntries(list.map((s) => [rows.title(s), rows.glyph(s, list)]));
+  expect(glyphs).toEqual({
+    Queued: { kind: "working", still: true },
+    Working: { kind: "working", still: false },
+    Stuck: { kind: "working", still: false },
+    Asks: { kind: "needs-you", still: false },
+    Changed: { kind: "ready", still: false },
+    Ended: { kind: "done", still: false },
+    Broke: { kind: "failed", still: false },
+  });
+});

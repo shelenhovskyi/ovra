@@ -8,6 +8,8 @@
 import { agentSessions, openReviews } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { type StatusKind, statusKind } from "../kit/status";
 import type { BoardEntry, SessionId, TaskId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import { Away, type Moment } from "./away.svelte";
@@ -71,6 +73,14 @@ function filesLine(id: SessionId): string {
   return n === 1 ? "1 file changed" : `${n} files changed`;
 }
 
+/** A row's status glyph: what comes next is a still ring, the rest says where its task is. */
+function glyph(part: string, row: FocusRow): { kind: StatusKind; still: boolean } {
+  if (part === "next" || row.step !== undefined) return { kind: "working", still: true };
+  const info = workspace.project ? sessions.shown(workspace.project.id).find((s) => s.id === row.id) : undefined;
+  if (!info) return { kind: part === "done" ? "done" : "working", still: false };
+  return { kind: statusKind(info.status, sessions.waitsForReview(row.id)), still: false };
+}
+
 function seeChanges(id: SessionId): void {
   focusMode.set(false);
   openReviews([id]);
@@ -82,7 +92,7 @@ function seeChanges(id: SessionId): void {
     <h2>{name}{#if list.length}<span class="n">{list.length}</span>{/if}</h2>
     <ul>
         {#each list as row (`${row.id}:${row.step ?? ""}`)}
-          <li><span class="mark {mark}" aria-hidden="true"></span><span class="name">{row.name}</span><span
+          <li><span class="mark"><StatusGlyph {...glyph(mark, row)} /></span><span class="name">{row.name}</span><span
               class="status">{row.status}</span
             ></li>
         {/each}
@@ -271,20 +281,10 @@ function seeChanges(id: SessionId): void {
     box-shadow: 0 -1px 0 var(--separator);
   }
   .mark {
-    width: 8px;
-    height: 8px;
-    margin-top: 6px;
-    border-radius: 50%;
-    justify-self: center;
-  }
-  .mark.progress {
-    background: var(--accent);
-  }
-  .mark.next {
-    box-shadow: inset 0 0 0 1.5px var(--text-3);
-  }
-  .mark.done {
-    background: var(--ok);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
   }
   .name {
     overflow-wrap: anywhere;
