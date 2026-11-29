@@ -587,7 +587,7 @@ async function showApprovals(): Promise<void> {
          stays in sight. Agents draws its own header; folding and swapping
          are the title bar's and the palette's. -->
     <div class="body column" hidden={folded.agents && !focusing}>
-      <Approvals offerAlways={!focusing} />
+      <Approvals offerAlways={!focusing} inline={!focusing} />
       {#if focusing}<FocusView />{/if}
       <!-- Hidden, not unmounted, in Focus: its commands, drafts and transcripts stay. -->
       <div class="agents-panel" hidden={focusing}><AgentsPanel /></div>

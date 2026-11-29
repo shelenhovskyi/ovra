@@ -44,14 +44,17 @@ import { useOvra } from "../shell/context";
 import { typed } from "../shell/menu";
 import { cardBody } from "./body";
 import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope, type ToolSummary } from "./describe";
+import { approvalPlace, placeIn } from "./place.svelte";
 import { ARM_MS, approvalQueue, HOLD_MS } from "./queue.svelte";
 import { type PathScope, pathScopes, sameFolder } from "./scope";
 
 /**
  * `offerAlways`: false hides "Always allow" (Focus, docs/specs/focus-mode.md):
  * a rule for good is written where its reach is in view.
+ * `inline`: the cards may move into the open task's conversation
+ * (place.svelte.ts); Focus, which hides the Agents panel, keeps them here.
  */
-let { offerAlways = true }: { offerAlways?: boolean } = $props();
+let { offerAlways = true, inline = true }: { offerAlways?: boolean; inline?: boolean } = $props();
 
 const { transport, workspace } = useOvra();
 const queue = approvalQueue(transport);
@@ -99,8 +102,24 @@ const projects = new SvelteMap<ProjectId, Project>();
 /** Projects already asked for, so a project the core does not know is asked once. */
 const requested = new Set<ProjectId>();
 
-/** Nothing waits and nothing to report: the section takes no space. */
-const idle = $derived(queue.pending.length === 0 && !queue.error && !notice);
+/**
+ * The task whose conversation shows the cards, or null: the column's top
+ * shows them all. Only this task's requests (and its parts') are on screen
+ * there; the others wait behind one line that opens them.
+ */
+const inTask = $derived.by((): SessionId | null => {
+  const task = approvalPlace.task;
+  return inline && task && approvalPlace.slot ? taskOf(task) : null;
+});
+const shownRequests = $derived(
+  inTask
+    ? queue.pending.filter((r) => r.project === workspace.project?.id && taskOf(r.session) === inTask)
+    : queue.pending,
+);
+/** Requests of other tasks while one task is open. */
+const elsewhere = $derived(queue.pending.filter((r) => !shownRequests.includes(r)));
+/** Nothing waits here and nothing to report: the section takes no space. */
+const idle = $derived(shownRequests.length === 0 && elsewhere.length === 0 && !queue.error && !notice);
 
 const armedAt = (id: string): number => Math.max(queue.arrived.get(id) ?? 0, quietFrom) + ARM_MS;
 /** The one test for both the look of the buttons and whether a press counts. */
@@ -231,7 +250,7 @@ function isTextField(target: EventTarget | null): target is HTMLElement {
 function holdThenLeave(): void {
   clearTimeout(holdTimer);
   holdTimer = setTimeout(() => {
-    if (document.activeElement === heading && queue.pending.length === 0) leave();
+    if (document.activeElement === heading && shownRequests.length === 0) leave();
   }, HOLD_MS);
 }
 
@@ -254,9 +273,31 @@ $effect(() =>
   registerCommand({ id: "approvals.focus", title: "Go to pending approvals", keys: "Mod+Shift+A", run: enter }),
 );
 
+// The cards moved (into a task, or back to the column): what is under the pointer now waits again.
+$effect(() => {
+  void inTask;
+  untrack(quiet);
+});
+
+/**
+ * Brings the request's own place on screen: its task when another task is
+ * open (or the list, for a request of another project). Resolves once the
+ * cards have moved there.
+ */
+async function goTo(request: PermissionRequest): Promise<void> {
+  if (shownRequests.includes(request)) return;
+  const open = approvalPlace.open;
+  if (!open) return;
+  open(request.project === workspace.project?.id ? taskOf(request.session) : null);
+  await tick();
+  await tick();
+}
+
 $effect(() => {
   queue.revealer = async (id) => {
     remember();
+    const request = queue.pending.find((r) => r.id === id);
+    if (request) await goTo(request);
     if (queue.hidden) await show();
     if (!card(id) && visible.some((r) => r.id === id)) await showMore();
     const target = card(id);
@@ -302,6 +343,8 @@ async function enter(): Promise<void> {
   pointed = false;
   notice = "";
   await unfoldAgents();
+  const oldest = queue.pending[0];
+  if (oldest && shownRequests.length === 0) await goTo(oldest);
   if (queue.hidden) await show();
   const first = cards()[0];
   if (first) await bringUp(first);
@@ -600,7 +643,7 @@ type Group = { key: string; requests: PermissionRequest[]; stacks: PermissionReq
 /** Requests by task, oldest first; identical ones stack behind the oldest, which alone is on screen. */
 const groups = $derived.by((): Group[] => {
   const out: Group[] = [];
-  for (const request of queue.pending) {
+  for (const request of shownRequests) {
     const key = `${request.project} ${taskOf(request.session)}`;
     let group = out.find((g) => g.key === key);
     if (!group) {
@@ -624,7 +667,9 @@ const onScreen = $derived.by((): Group[] => {
   return [{ key: lead.key, requests: stack, stacks: [stack] }];
 });
 /** Requests behind the "more" line. */
-const more = $derived(queue.pending.length - onScreen.reduce((n, g) => n + g.requests.length, 0));
+const more = $derived(shownRequests.length - onScreen.reduce((n, g) => n + g.requests.length, 0));
+/** The tasks behind "N other tasks need you", oldest request first. */
+const otherTasks = $derived([...new Set(elsewhere.map((r) => `${r.project} ${taskOf(r.session)}`))].length);
 
 /** Who asks for a group: the task, or the session itself. */
 function groupName(first: PermissionRequest): string {
@@ -687,6 +732,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
 <section
   class="approvals"
   class:idle
+  class:in-task={inTask !== null}
   class:collapsed={queue.hidden}
   class:keyed={!pointed}
   bind:this={section}
@@ -694,6 +740,8 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   onkeydown={() => (pointed = false)}
   aria-labelledby="approvals-heading"
   data-testid="approvals"
+  data-task={inTask}
+  {@attach placeIn(inTask ? approvalPlace.slot : null)}
 >
   <div class="body">
   <div class="head">
@@ -715,9 +763,9 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
       }
     }}
   >
-    Approvals{#if queue.pending.length > 0}{" "}<span class="count">({queue.pending.length} waiting)</span>{/if}
+    Approvals{#if shownRequests.length > 0}{" "}<span class="count">({shownRequests.length} waiting)</span>{/if}
   </h2>
-  {#if queue.pending.length > 0}
+  {#if shownRequests.length > 0 && !inTask}
     <button
       type="button"
       class="btn quiet sm toggle"
@@ -731,7 +779,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   {#if queue.error}
     <p class="error" role="alert">{queue.error}</p>
   {/if}
-  {#if queue.pending.length === 0}
+  {#if shownRequests.length === 0 && !inTask}
     <p class="empty">Nothing waits for your approval.</p>
   {/if}
   <!-- The keys show on the buttons; screen readers hear them with each request. -->
@@ -974,6 +1022,18 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
     {/if}
     {/if}
   </ul>
+  {#if inTask && otherTasks > 0}
+    <!-- Other tasks' requests wait in their own conversations: one line opens the oldest. -->
+    <button
+      type="button"
+      class="btn quiet sm elsewhere"
+      data-testid="approvals-elsewhere"
+      onclick={() => {
+        const oldest = elsewhere[0];
+        if (oldest) void goTo(oldest);
+      }}>{otherTasks === 1 ? "1 other task needs you" : `${otherTasks} other tasks need you`}</button
+    >
+  {/if}
   </div>
 </section>
 
@@ -991,6 +1051,27 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
      column (the stacked layout): a 26 px strip shows only who asks. */
   .approvals:not(.idle) {
     min-height: min(100%, 220px);
+  }
+  /* In the task's conversation, under what the agent said: the card is the
+     heading, and the conversation keeps most of the room. */
+  .approvals.in-task {
+    max-height: 70%;
+    padding: 4px 12px 8px;
+  }
+  .approvals.in-task:not(.idle) {
+    min-height: min(100%, 180px);
+  }
+  .in-task .head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .elsewhere {
+    align-self: flex-start;
+    margin-top: 8px;
   }
   /* Hidden by the person: only the heading line, the room goes back to the agents. */
   .approvals.collapsed {

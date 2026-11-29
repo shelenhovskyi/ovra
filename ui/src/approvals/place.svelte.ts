@@ -1,0 +1,37 @@
+// Where the approval cards show (docs/specs/task-view.md): inside the open
+// task's conversation, between what the agent said and the reply box, or at
+// the top of the Agents column when no task is open. The Agents panel says
+// which task is open and where its slot is; the one Approvals section moves
+// there (`placeIn`), so its checks (the wait, what was seen) stay as they are.
+
+import type { Attachment } from "svelte/attachments";
+import type { SessionId } from "../lib/protocol";
+
+class ApprovalPlace {
+  /** The session the Agents panel shows, or null for its list. */
+  task = $state<SessionId | null>(null);
+  /** The element in that session's view that takes the cards. */
+  slot = $state<HTMLElement | null>(null);
+  /** Opens a session in the Agents panel, or its list (null); set by the panel. */
+  open: ((id: SessionId | null) => void) | null = null;
+}
+
+export const approvalPlace = new ApprovalPlace();
+
+/**
+ * Moves the node into `slot` while there is one, and back to where it was
+ * rendered otherwise. A comment marks its own place. The node is the one
+ * root of its component, so Svelte removes it wherever it is.
+ */
+export function placeIn(slot: HTMLElement | null): Attachment<HTMLElement> {
+  return (node) => {
+    const home = document.createComment("approvals");
+    node.before(home);
+    if (slot) slot.append(node);
+    return () => {
+      // Back home first: the slot may be on its way out with its view.
+      if (home.isConnected) home.replaceWith(node);
+      else home.remove();
+    };
+  };
+}

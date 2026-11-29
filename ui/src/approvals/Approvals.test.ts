@@ -4,6 +4,7 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { registerCommand } from "../keys/commands";
 import type { PermissionRequest } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
+import { approvalPlace } from "./place.svelte";
 import { ARM_MS, HOLD_MS } from "./queue.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -129,6 +130,41 @@ const expand = (card: HTMLElement) => card.dispatchEvent(new FocusEvent("focusin
 const answers = (core: FakeAgentCore) => core.sent("permissions.answer").map((c) => c.params);
 
 describe("Approvals", () => {
+  it("shows the open task's requests in its conversation, and one line for other tasks' requests", async () => {
+    const core = await setup();
+    core.addSession("p1", "Other task", { state: "working" });
+    core.ask(bash("perm1"));
+    core.ask({ ...bash("perm2", "npm test"), session: "s2" });
+    await settle();
+    expect(cards()).toHaveLength(1);
+    const section = () => target.querySelector<HTMLElement>("[data-testid=approvals]");
+    const home = section()?.parentElement;
+    // The Agents panel opens task s1: its card moves into the task's slot, the other waits behind a line.
+    const slot = document.createElement("div");
+    target.append(slot);
+    const opened: (string | null)[] = [];
+    approvalPlace.open = (id) => opened.push(id);
+    approvalPlace.slot = slot;
+    approvalPlace.task = "s1";
+    await settle();
+    expect(section()?.parentElement).toBe(slot);
+    expect(cards().map((c) => c.dataset.request)).toEqual(["perm1"]);
+    const elsewhere = target.querySelector<HTMLButtonElement>("[data-testid=approvals-elsewhere]");
+    expect(elsewhere?.textContent).toBe("1 other task needs you");
+    elsewhere?.click();
+    expect(opened).toEqual(["s2"]);
+    // The moved card waits again before Allow counts, as after any move.
+    expect(cards()[0]?.querySelector(".allow")?.getAttribute("aria-disabled")).toBe("true");
+    // The task view closes: back to the column, every request in sight again.
+    approvalPlace.slot = null;
+    approvalPlace.task = null;
+    approvalPlace.open = null;
+    await settle();
+    expect(section()?.parentElement).toBe(home);
+    expect(target.querySelector("[data-testid=approvals-elsewhere]")).toBeNull();
+    slot.remove();
+  });
+
   it("says when a worker asks from its own copy of the project", async () => {
     const core = await setup((c) => {
       c.tasks = [

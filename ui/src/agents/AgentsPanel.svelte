@@ -43,6 +43,7 @@ import { projectSandbox } from "../settings/sandbox";
 import { useOvra } from "../shell/context";
 import LinkedRepos from "./LinkedRepos.svelte";
 import { reveal } from "./reveal.svelte";
+import { approvalPlace } from "../approvals/place.svelte";
 import Icon from "../shell/Icon.svelte";
 import { menuTarget } from "../shell/menu";
 import ContextInput from "./ContextInput.svelte";
@@ -598,6 +599,21 @@ $effect(() => {
     launched = null;
     sessions.show(id).catch((err: unknown) => (error = `Could not list sessions: ${text(err)}`));
   });
+});
+
+// The approval cards of the open task show in its conversation (approvals/place.svelte.ts).
+$effect(() => {
+  approvalPlace.task = current?.id ?? null;
+});
+$effect(() => {
+  approvalPlace.open = (id) => {
+    if (id) reveal.session = id;
+    else open(null);
+  };
+  return () => {
+    approvalPlace.open = null;
+    approvalPlace.task = null;
+  };
 });
 
 // History asked for a session: it opens once it is among this project's (after the reset above).
@@ -1495,6 +1511,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {/if}
         </div>
       {/if}
+      <!-- The approval cards of this task, under what the agent said (approvals/place.svelte.ts). -->
+      <div class="approval-slot" data-testid="approval-slot" bind:this={approvalPlace.slot}></div>
       {#if !isEnded(current.status) && !signedOut}
         {#if current.planning}
           <PlanBar working={!canReply} disabled={busy || !canReply} onapprove={() => void approvePlan(current.id)} />
@@ -2111,7 +2129,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     font-size: var(--fs-ui);
   }
   /* The conversation keeps the detail's own layout. */
-  .talk {
+  .talk,
+  .approval-slot {
     display: contents;
   }
   .tabs [aria-selected="true"] {
