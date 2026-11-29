@@ -2937,6 +2937,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     user-select: all;
     overflow-wrap: anywhere;
   }
+  /* The decision's file list and diffs take the card's width, not their text's. */
+  .outcome > :global([data-testid="task-decision"]) {
+    align-self: stretch;
+  }
   .outcome h4 {
     margin: 0;
     font-size: var(--fs-ui);
