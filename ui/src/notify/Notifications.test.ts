@@ -53,7 +53,7 @@ describe("Notifications", () => {
     await settle();
     const toasts = () =>
       [...target.querySelectorAll("[data-testid=toast]")].map((t) => t.querySelector("p")?.textContent);
-    expect(toasts()).toEqual([expect.stringContaining("needs approval: Run ls")]);
+    expect(toasts()).toEqual([expect.stringContaining("needs you: Run ls")]);
     const queue = approvalQueue(core);
     queue.focused = "perm1";
     flushSync();
@@ -95,7 +95,7 @@ describe("Notifications", () => {
   it("leaves another task's request to the open task's line about it, while that line is in sight", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
-    // An open task without cards of its own, and its "1 other task needs you" line.
+    // An open task without cards of its own, and its "Another task needs you" line.
     const section = document.createElement("section");
     section.dataset.testid = "approvals";
     section.dataset.elsewhere = "1";

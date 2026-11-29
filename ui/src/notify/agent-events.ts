@@ -133,10 +133,10 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
     }
     const text =
       pending.size === 1
-        ? `${name(first.session)} needs approval: ${describeTool(first.tool, first.input, first.call).action}`
-        : `${pending.size} requests need approval`;
+        ? `${name(first.session)} needs you: ${describeTool(first.tool, first.input, first.call).action}`
+        : `${pending.size} requests need you`;
     notifier.notify(
-      { key: APPROVALS_KEY, level: "attention", text, action: { label: "Review", run: () => review(first.id) } },
+      { key: APPROVALS_KEY, level: "attention", text, action: { label: "Show", run: () => review(first.id) } },
       "Approval needed",
       system,
     );

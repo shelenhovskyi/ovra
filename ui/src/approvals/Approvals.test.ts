@@ -171,7 +171,9 @@ describe("Approvals", () => {
       // The toast still tells of the other task's request.
       expect(section()?.dataset.elsewhere).toBe("1");
       const elsewhere = target.querySelector<HTMLButtonElement>("[data-testid=approvals-elsewhere]");
-      expect(elsewhere?.textContent).toBe("1 other task needs you");
+      expect(elsewhere?.textContent).toBe("Another task needs you");
+      // No count, and no "Nothing waits" beside it: the title bar has the one count.
+      expect(section()?.textContent).not.toContain("Nothing waits");
       elsewhere?.click();
       await settle();
       // The fake panel cannot open s2: the list, with every card, is the way there then.

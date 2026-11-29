@@ -60,7 +60,7 @@ word budget.
 | Allow / Deny                        | `Allow once`, Approve                                       |
 | Keep changes / Discard…             | Approve, Reject, Accept                                     |
 | Stop (this step), End task, Archive | `Close task`                                                |
-| Review (changes only)               | Review for trust or settings                                |
+| Review (changes only)               | `Review and trust`, Review for settings (say Check)         |
 | Safety                              | Trust, Rules and Network as three places to look            |
 | Create a file / Run a command       | `MultiEdit`, `NotebookEdit` and other tool names as text    |
 
@@ -72,3 +72,10 @@ Status is always a glyph and one of the five words, from
 `ui/src/kit/status.ts`: Working, Needs you, Ready, Done, Failed. Buttons
 are one of four styles from `ui/src/kit/buttons.css`
 (`docs/design/components.md`).
+
+Say each thing once on a screen. The title bar's "N needs you" is the one
+count of what waits for the person: section headings, the Agents header's
+warning and the line to other tasks' requests carry no number, and a row
+does not repeat its section's word. A request card in its own task says
+"No sandbox" beside its title, so the task header's sandbox line gives way
+while the card is there.

@@ -96,7 +96,7 @@ it("puts what needs the person first, then work in progress, then queued, keepin
   expect(again.shown().map((r) => r.split(" | ")[0])).toEqual(["Asks", "Working", "Queued", "Changed", "Ended"]);
 });
 
-it("puts the same order in the phone's four sections for Tasks, with how many tasks each holds", async () => {
+it("puts the same order in the phone's four sections for Tasks, without saying a state twice", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Queued", { state: "queued" });
   core.addSession("p1", "Ended", { state: "stopped" });
@@ -107,11 +107,14 @@ it("puts the same order in the phone's four sections for Tasks, with how many ta
   core.reviews = [review("r6", { session: "s6", files: [change("NOTES.md")] })];
   const { rows, list } = await rowsOf(core);
   // Queued work is under Working, and changes to look at have their own section, as on the phone.
-  expect(rows.sections(list).map((s) => [s.name, s.tasks, s.rows.map((r) => r.title).join(", ")].join(" | "))).toEqual([
-    "Needs you | 2 | Asks, Also asks",
-    "Working | 2 | Working, Queued",
-    "Ready for review | 1 | Changed",
-    "Done | 1 | Ended",
+  // Each row's state line, left out where the heading says it already (the title bar has the one count).
+  const line = (key: string, r: (typeof list)[number]) =>
+    `${r.title}${rows.state(r, key) ? ` (${rows.state(r, key)})` : ""}`;
+  expect(rows.sections(list).map((s) => [s.name, s.rows.map((r) => line(s.key, r)).join(", ")].join(" | "))).toEqual([
+    "Needs you | Asks, Also asks",
+    "Working | Working, Queued (Waiting its turn)",
+    "Ready for review | Changed",
+    "Done | Ended (Stopped)",
   ]);
   expect(rows.sections([])).toEqual([]);
 });

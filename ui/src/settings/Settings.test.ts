@@ -171,7 +171,7 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   await settle();
   expect(pane()).toContain("Not trusted");
 
-  // "Review and trust…" goes to Tasks from Code without Agents before it opens the trust card there.
+  // "Check and trust…" goes to Tasks from Code without Agents before it opens the trust card there.
   const ran: string[] = [];
   const column = document.createElement("div");
   column.dataset.testid = "agents";
@@ -182,7 +182,7 @@ it("shows only the open project's Claude settings, and re-reads them when they m
     registerCommand({ id: "view.switch", title: "Agents", run: () => void ran.push("unfold") }),
     registerCommand({ id: "projects.review_trust", title: "Trust", run: () => void ran.push("trust card") }),
   );
-  [...target.querySelectorAll("button")].find((b) => b.textContent === "Review and trust…")?.click();
+  [...target.querySelectorAll("button")].find((b) => b.textContent === "Check and trust…")?.click();
   await settle();
   expect(ran).toEqual(["unfold", "trust card"]);
 

@@ -90,7 +90,7 @@ describe("AgentsPanel things to check", () => {
     await settle();
     expect(items()).toEqual([
       "Setup check found 2 problems Check setup",
-      "Project settings are off 1 warning · Review and trust…",
+      "Project settings are off 1 warning · Check and trust…",
     ]);
     expect(document.activeElement?.getAttribute("data-testid")).toBe("attention-setup");
     target.querySelector<HTMLButtonElement>("[data-testid=attention-trust]")?.click();

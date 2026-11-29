@@ -5,7 +5,7 @@
 // of its own shows no card: the `projects.review_trust` command opens it
 // (the language servers' "Turn on" does). With settings, the card leads
 // with one plain sentence and the warning lines (short, counted, never
-// hidden); "Review and trust…" opens the full lists, and Trust sits at their
+// hidden); "Check and trust…" opens the full lists, and Trust sits at their
 // bottom, so nobody trusts what they did not see listed. Once trusted, the
 // card folds to one line with the warning count; its toggle stays in the
 // heading row, open or not. Settings that changed since (a git pull, say)
@@ -35,9 +35,9 @@ let {
   line = false,
   onreview,
 }: {
-  /** One line for an open task: the settings wait for a decision, with Review. */
+  /** One line for an open task: the settings wait for a decision, with Check. */
   line?: boolean;
-  /** Review on the line: the full card is in the task list. */
+  /** Check on the line: the full card is in the task list. */
   onreview?: () => void;
 } = $props();
 
@@ -164,7 +164,7 @@ $effect(() => {
   if (line) return;
   return registerCommand({
     id: "projects.review_trust",
-    title: "Review and trust this project",
+    title: "Check and trust this project",
     run: () => reveal(true),
   });
 });
@@ -310,7 +310,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
       <Icon name="shield-alert" small /><span
         >Project settings: {changed ? "changed, not trusted" : "not trusted"}, so Claude runs without them</span
       >
-      <button type="button" class="btn sm link" onclick={onreview}>Review</button>
+      <button type="button" class="btn sm link" onclick={onreview}>Check</button>
     </p>
   {/if}
   <!-- No settings of its own: nothing to trust here until someone asks (the command). -->
@@ -422,7 +422,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
               ><span class="chevron"><Icon name={lists ? "chevron" : "chevron-right"} small /></span>{project.trusted &&
               !changed
                 ? "What's included"
-                : "Review and trust…"}</button
+                : "Check and trust…"}</button
             >
             {#if project.trusted}
               <button class="btn danger sm link" type="button" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>

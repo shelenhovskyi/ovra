@@ -73,7 +73,7 @@ function cardInSight(): boolean {
   // (In a task Hide does not apply: its cards show.)
   if (approvals.hidden && !document.querySelector("[data-testid=approvals][data-task]")) return false;
   // A task's conversation shows its own cards only: other tasks' requests get the
-  // toast unless its "N other tasks need you" line, which goes to them, is in sight.
+  // toast unless its "Other tasks need you" line, which goes to them, is in sight.
   if (document.querySelector("[data-testid=approvals][data-elsewhere]")) {
     const line = document.querySelector<HTMLElement>("[data-testid=approvals-elsewhere]");
     return line !== null && inSight(line);

@@ -180,7 +180,7 @@ describe("LanguageServers", () => {
     await settle();
     expect(asked).toBe(1);
     await openPanel();
-    [...target.querySelectorAll("button")].find((b) => b.textContent === "Review and trust…")?.click();
+    [...target.querySelectorAll("button")].find((b) => b.textContent === "Check and trust…")?.click();
     await settle();
     expect(asked).toBe(2);
     expect($("[data-testid=lsp-panel]")).toBeNull();

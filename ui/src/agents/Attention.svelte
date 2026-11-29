@@ -1,9 +1,11 @@
 <script lang="ts">
-// The Agents header's "things to check": a small warning count, shown only
+// The Agents header's "things to check": a small warning icon, shown only
 // when something would get in the way of a task (the setup check found a
 // problem on this computer) or a decision waits (the project brings its own
 // Claude settings, not trusted yet). Its menu names each and leads to it:
 // Settings > Setup check, or the trust card with its warnings and lists.
+// No number on it: the title bar's "N needs you" is the one count; how many
+// is in its label and tooltip.
 import { tick, untrack } from "svelte";
 import { openSettings } from "../settings/commands";
 import { checkRows } from "../settings/setup-check";
@@ -78,7 +80,7 @@ function onkeydown(event: KeyboardEvent): void {
     data-testid="agents-attention"
     bind:this={toggle}
     onclick={() => (open ? close(false) : void show())}
-    ><Icon name="warning" small /><span aria-hidden="true">{count}</span></button
+    ><Icon name="warning" small /></button
   >
   {#if open}
     <div
@@ -117,7 +119,7 @@ function onkeydown(event: KeyboardEvent): void {
             <span class="what"
               >{trustWaiting.warnings > 0
                 ? `${trustWaiting.warnings} ${trustWaiting.warnings === 1 ? "warning" : "warnings"} · `
-                : ""}Review and trust…</span
+                : ""}Check and trust…</span
             >
           </span>
         </button>
