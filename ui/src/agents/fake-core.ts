@@ -16,6 +16,7 @@ import type {
   Checkpoint,
   ContextWarning,
   CoreEvent,
+  FileChange,
   Issue,
   Leftover,
   PermissionRequest,
@@ -52,6 +53,8 @@ export class FakeAgentCore implements Transport {
   boards = new Map<string, BoardEntry[]>();
   /** What `review.list` answers, newest first. */
   reviews: ReviewItem[] = [];
+  /** What `review.last_step` answers, by item. */
+  lastSteps = new Map<string, FileChange[]>();
   /** What `projects.list` answers. */
   projects: Project[] = [{ id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false }];
   /** What `agents.setup` answers; `agents.set_path` records the path in it. */
@@ -433,6 +436,8 @@ export class FakeAgentCore implements Transport {
         return { type: "review.list", data: this.reviews.filter((r) => r.project === request.params.project) };
       case "review.diff":
         return { type: "review.diff", data: { patch: `--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n` } };
+      case "review.last_step":
+        return { type: "review.last_step", data: { files: this.lastSteps.get(request.params.id) ?? [] } };
       case "review.warnings":
         return { type: "review.warnings", data: { warnings: [] } };
       case "permissions.pending":

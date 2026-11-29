@@ -4,6 +4,7 @@
 
 import type {
   CoreEvent,
+  FileChange,
   Hunk,
   LineComment,
   PrDraft,
@@ -64,6 +65,14 @@ export class ReviewInbox {
   changes = $state(0);
   /** An agent asked to show a review since Reviews was last open; the title bar's button says so. */
   asked = $state(false);
+  /**
+   * Changes shows only what each item's latest turn changed, where an earlier
+   * turn came before it (`ReviewItem.last_step`); Keep and Discard still act
+   * on all of them.
+   */
+  lastStepOnly = $state(false);
+  /** The last step's files of the items that have one, while `lastStepOnly` is on. */
+  private steps = $state(new Map<ReviewId, FileChange[]>());
   private latest = 0;
   private inFlight = false;
   private again = false;
@@ -126,6 +135,7 @@ export class ReviewInbox {
       const { data } = await this.transport.call({ method: "review.list", params: { project } });
       if (mine !== this.latest) return;
       this.items = data;
+      if (this.lastStepOnly) void this.loadSteps(data);
       // A refused action's reason stays: the reload only shows the item as it is now.
       if (this.error?.startsWith(LIST_FAILED)) this.error = null;
     } catch (err) {
@@ -136,10 +146,51 @@ export class ReviewInbox {
     }
   }
 
-  /** A file's diff, with the item fingerprint it was read with (workers only). */
-  async diff(id: ReviewId, path: string): Promise<{ patch: string; fingerprint: string | null }> {
-    const { data } = await this.transport.call({ method: "review.diff", params: { id, path } });
+  /**
+   * A file's diff, with the item fingerprint it was read with (workers only);
+   * with `lastStep`, only what the session's latest turn changed in it.
+   */
+  async diff(id: ReviewId, path: string, lastStep = false): Promise<{ patch: string; fingerprint: string | null }> {
+    const params = lastStep ? { id, path, last_step: true } : { id, path };
+    const { data } = await this.transport.call({ method: "review.diff", params });
     return { patch: data.patch, fingerprint: data.fingerprint ?? null };
+  }
+
+  /** Whether Changes shows only `item`'s last step. */
+  inLastStep(item: ReviewItem): boolean {
+    return this.lastStepOnly && item.last_step === true;
+  }
+
+  /**
+   * The files Changes lists for `item`: its last step's while that is shown
+   * (undefined until they load), else all of them.
+   */
+  filesOf(item: ReviewItem): FileChange[] | undefined {
+    return this.inLastStep(item) ? this.steps.get(item.id) : item.files;
+  }
+
+  /** Shows only each item's last step, or all its changes again. */
+  setLastStepOnly(on: boolean): void {
+    this.lastStepOnly = on;
+    if (on) void this.loadSteps(this.items);
+  }
+
+  private async loadSteps(items: ReviewItem[]): Promise<void> {
+    const mine = this.latest;
+    const loaded = await Promise.all(
+      items
+        .filter((i) => i.last_step)
+        .map(async (i) => {
+          try {
+            const { data } = await this.transport.call({ method: "review.last_step", params: { id: i.id } });
+            return [i.id, data.files] as const;
+          } catch {
+            // Without them, the item lists all its files.
+            return [i.id, i.files] as const;
+          }
+        }),
+    );
+    if (mine === this.latest) this.steps = new Map(loaded);
   }
 
   /** The last lines of the item's check before review. */

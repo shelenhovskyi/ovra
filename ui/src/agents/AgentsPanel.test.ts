@@ -1611,13 +1611,22 @@ describe("AgentsPanel", () => {
         limits: { max_workers: 3, budget_micro_usd: null },
         spent_micro_usd: 0,
       });
-      core.reviews = [review("s2", [file("README.md", "agent")]), review("s3", [file("README.md", "agent")])];
+      core.reviews = [
+        { ...review("s2", [file("README.md", "agent")]), last_step: true },
+        review("s3", [file("README.md", "agent")]),
+      ];
       await setup(core);
       await reviewInbox(core).show("p1");
       target.querySelector<HTMLButtonElement>('.list-pane [data-session="s1"]')?.click();
       await settle();
-      const files = target.querySelectorAll("[data-testid=task-changes] button.file");
-      expect(files.length).toBe(2);
+      const files = () => target.querySelectorAll("[data-testid=task-changes] button.file");
+      expect(files().length).toBe(2);
+      // The first worker's last step, after the person asked for changes, changed nothing.
+      [...target.querySelectorAll<HTMLButtonElement>("[data-testid=step-scope] button")]
+        .find((b) => b.textContent === "Last step")
+        ?.click();
+      await settle();
+      expect(files().length).toBe(1);
     } finally {
       focusMode.set(false);
       window.innerWidth = width;

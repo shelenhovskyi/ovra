@@ -52,6 +52,7 @@ import TryIt from "../browser/TryIt.svelte";
 import AfterKeep from "../inbox/AfterKeep.svelte";
 import AfterUndo from "../inbox/AfterUndo.svelte";
 import PrDialog from "../inbox/PrDialog.svelte";
+import StepScope from "../inbox/StepScope.svelte";
 import TaskDecision from "../inbox/TaskDecision.svelte";
 import Icon from "../shell/Icon.svelte";
 import { menuTarget } from "../shell/menu";
@@ -633,7 +634,7 @@ const taskFiles = $derived.by((): { key: string; path: string; meta: string; ope
   if (waiting.length > 0)
     return waiting.flatMap((item) =>
       // Two workers may change the same file: each review's own entry.
-      item.files.map((f) => ({
+      (inbox.filesOf(item) ?? []).map((f) => ({
         key: `${item.id}:${f.path}`,
         path: f.path,
         meta: `+${f.additions} −${f.deletions}`,
@@ -752,7 +753,13 @@ const TWO_PANE_PX = 720;
 const twoPane = $derived(focusMode.on && windowWidth >= TWO_PANE_PX);
 /** Tasks from THREE_PANE_PX shows the open task's changes in a column of their own. */
 const THREE_PANE_PX = 1100;
-const threePane = $derived(twoPane && windowWidth >= THREE_PANE_PX && taskFiles.length > 0);
+/** A review of the open task had an earlier turn: Changes can show only the last step. */
+const stepScoped = $derived.by(() => {
+  if (!current) return false;
+  const own = new Set([current.id, ...sessions.workers(current.id)]);
+  return inbox.waiting.some((i) => own.has(i.session) && i.last_step);
+});
+const threePane = $derived(twoPane && windowWidth >= THREE_PANE_PX && (taskFiles.length > 0 || stepScoped));
 
 /** How tall the window is: a short one (zoomed, small) leaves the cards at the column's top, where they come first. */
 let windowHeight = $state(0);
@@ -2280,6 +2287,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       {#if threePane}
         <aside class="scroll changes-pane" aria-labelledby="task-changes-heading" data-testid="task-changes">
           <h3 class="section-head" id="task-changes-heading">Changes<span class="n">{taskFiles.length}</span></h3>
+          {#if stepScoped}
+            <div class="step-scope"><StepScope {inbox} /></div>
+          {/if}
           <ul>
             {#each taskFiles as file (file.key)}
               <li>
@@ -2701,6 +2711,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .changes-pane {
     padding-top: 4px;
     border-left: 1px solid var(--separator);
+  }
+  .step-scope {
+    padding: 0 8px 6px;
   }
   .changes-pane ul {
     list-style: none;

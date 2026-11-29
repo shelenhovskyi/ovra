@@ -83,6 +83,10 @@ export class FakeReviewCore implements Transport {
   diffGone = new Map<string, string>();
   /** Diffs by path in place of the one-part default. */
   patches = new Map<string, string>();
+  /** What `review.last_step` answers, by item; `not_found` for others. */
+  lastSteps = new Map<string, FileChange[]>();
+  /** Diffs of the last step by path, for `review.diff` with `last_step`. */
+  stepPatches = new Map<string, string>();
   /** Makes the next call of this method fail with this error. */
   failNext = new Map<Request["method"], CoreError>();
   /** Holds the next call of this method until the promise settles. */
@@ -178,14 +182,20 @@ export class FakeReviewCore implements Transport {
         const gone = this.diffGone.get(request.params.path);
         if (gone) throw new CoreError({ code: "not_found", message: gone });
         const fingerprint = this.diffFingerprint ?? item.fingerprint;
+        const patches = request.params.last_step ? this.stepPatches : this.patches;
         return {
           type: "review.diff",
           data: {
             path: request.params.path,
-            patch: this.patches.get(request.params.path) ?? patchFor(request.params.path),
+            patch: patches.get(request.params.path) ?? patchFor(request.params.path),
             fingerprint,
           },
         };
+      }
+      case "review.last_step": {
+        const files = this.lastSteps.get(request.params.id);
+        if (!files) throw new CoreError({ code: "not_found", message: "no earlier step" });
+        return { type: "review.last_step", data: { files: structuredClone(files) } };
       }
       case "review.approve":
       case "review.reject":

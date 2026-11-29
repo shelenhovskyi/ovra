@@ -74,6 +74,7 @@ import { keepAllWaits, repoLine, repoTag, sameRepo, taskParts } from "./repos";
 import { message as errorText, type Outcome, type ReviewInbox } from "./reviews.svelte";
 import { byRisk, riskReason } from "./risk";
 import SecondOpinion from "./SecondOpinion.svelte";
+import StepScope from "./StepScope.svelte";
 import { type Opinion, opinionPrompt, readOpinion } from "./second-opinion";
 import { fileSteps, stepOf } from "./steps";
 
@@ -147,7 +148,11 @@ $effect(() => {
 const repoName = (id: string) => projectNames.get(id) ?? id;
 const file = $derived(item?.files.find((f) => f.path === selectedPath) ?? null);
 /** The item's files, those most worth a careful look first. */
-const ordered = $derived(item ? byRisk(item.files) : []);
+/** Changes shows only the item's last step: what its latest turn changed. */
+const stepView = $derived(item ? inbox.inLastStep(item) : false);
+/** The files listed: the last step's (undefined while they load), else all. */
+const listed = $derived(item ? inbox.filesOf(item) : []);
+const ordered = $derived(byRisk(listed ?? []));
 /** The agent's calls that edited the selected file: each part of its diff names the one that wrote it. */
 const steps = $derived(
   item && selectedPath ? fileSteps(sessions.transcripts.get(item.session) ?? [], selectedPath) : [],
@@ -268,7 +273,9 @@ $effect(() => {
     live = false;
   };
 });
-const diffKey = $derived(item && file ? `${item.id}\n${file.path}\n${inbox.changes}` : null);
+const diffKey = $derived(
+  item && file ? `${item.id}\n${file.path}\n${stepView ? "step" : "all"}\n${inbox.changes}` : null,
+);
 const keptHere = $derived(item && file ? inbox.keptIn(item.id, file.path) : new Set<string>());
 /** Whether the selected file's parts can be discarded, or why not. */
 const discardable = $derived.by((): true | string => {
@@ -380,6 +387,15 @@ $effect(() => {
   });
 });
 
+// The last step lists fewer files: keep one of them chosen.
+$effect(() => {
+  const files = stepView ? listed : undefined;
+  if (!files?.length) return;
+  untrack(() => {
+    if (!files.some((f) => f.path === selectedPath)) selectedPath = byRisk(files)[0]?.path ?? null;
+  });
+});
+
 // Load the chosen file's diff, again after each change; the old text stays up while it reloads.
 $effect(() => {
   const key = diffKey;
@@ -387,12 +403,13 @@ $effect(() => {
     diff = null;
     return;
   }
-  const [id = "", path = ""] = key.split("\n");
+  const [id = "", path = "", scope = ""] = key.split("\n");
   let live = true;
   untrack(() => {
-    if (!diff?.key.startsWith(`${id}\n${path}\n`)) diff = { key, patch: null, fingerprint: null, error: null };
+    if (!diff?.key.startsWith(`${id}\n${path}\n${scope}\n`))
+      diff = { key, patch: null, fingerprint: null, error: null };
   });
-  inbox.diff(id, path).then(
+  inbox.diff(id, path, scope === "step").then(
     (loaded) => {
       if (live) diff = { key, ...loaded, error: null };
     },
@@ -415,7 +432,8 @@ $effect(() => {
 // the files the list shows, is on screen: never while the view is closed,
 // where the chosen file's diff still loads.
 $effect(() => {
-  if (!opened || !item || !file?.protected || !diff || diff.key !== diffKey || diff.patch === null) return;
+  // Only the whole diff counts: the last step may leave out what an earlier one did.
+  if (!opened || !item || !file?.protected || stepView || !diff || diff.key !== diffKey || diff.patch === null) return;
   const [at, shown, fingerprint] = [item, file, diff.fingerprint];
   untrack(() => looks.saw(at, shown, fingerprint));
 });
@@ -1058,6 +1076,12 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                     void tick().then(() => document.getElementById("inbox-comment")?.focus());
                   }}
                 />
+                {#if item.last_step}
+                  <div class="scope-row"><StepScope {inbox} /></div>
+                {/if}
+                {#if stepView && listed?.length === 0}
+                  <p class="hint" data-testid="inbox-step-empty">The last step changed no files.</p>
+                {/if}
                 <ul class="files" aria-label="Changed files, those to look at most carefully first">
                   {#each ordered as changed (changed.path)}
                     {@const markers = fileMarkers(
@@ -1320,7 +1344,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                     <HunkDiff
                       patch={diff.patch}
                       path={file.path}
-                      discard={discardable}
+                      discard={stepView ? "Parts are discarded from All changes." : discardable}
                       {busy}
                       kept={keptHere}
                       comments={lineComments.filter((c) => c.path === file.path)}
@@ -1629,6 +1653,13 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .files {
     margin-top: 12px;
+  }
+  .scope-row {
+    margin-top: 12px;
+  }
+  .scope-row + .files,
+  .scope-row + .hint {
+    margin-top: 6px;
   }
   .diff {
     min-width: 0;
