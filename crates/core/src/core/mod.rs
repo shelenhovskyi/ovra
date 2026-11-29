@@ -217,6 +217,7 @@ impl CoreBuilder {
                 searches: Searches::default(),
                 secrets: self.secrets,
                 changing_secrets: tokio::sync::Mutex::new(()),
+                syncing: Mutex::new(BTreeMap::new()),
                 audit: self.audit,
                 lsp: self.lsp,
                 lsp_servers: crate::lsp::Servers::default(),
@@ -266,6 +267,10 @@ struct Inner {
     /// Held while secrets or the projects they belong to change, so a
     /// check and the change it guards see the same state.
     changing_secrets: tokio::sync::Mutex<()>,
+    /// One per project, held while a fetch, pull or push talks to the
+    /// remote and records where its branch is, so a slow fetch does not
+    /// record an older commit over a push that ended meanwhile.
+    syncing: Mutex<BTreeMap<ProjectId, Arc<tokio::sync::Mutex<()>>>>,
     audit: Arc<dyn AuditLog>,
     lsp: Arc<dyn LanguageServers>,
     lsp_servers: crate::lsp::Servers,
@@ -833,6 +838,18 @@ impl Core {
     fn emit_projects_changed(&self) {
         let open = lock(&self.inner.open).keys().cloned().collect();
         self.emit(ProjectsEvent::Changed { open });
+    }
+
+    /// Held while `project` syncs with its remote; see `Inner::syncing`.
+    pub(crate) async fn syncing_remote(
+        &self,
+        project: &ProjectId,
+    ) -> tokio::sync::OwnedMutexGuard<()> {
+        let one = lock(&self.inner.syncing)
+            .entry(project.clone())
+            .or_default()
+            .clone();
+        one.lock_owned().await
     }
 
     pub(crate) fn root(&self, project: &ProjectId) -> Result<PathBuf, ProtocolError> {

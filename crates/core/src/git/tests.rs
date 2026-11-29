@@ -457,6 +457,19 @@ async fn fetch_records_the_upstream_and_moves_nothing_else() {
         .filter_map(|e| serde_json::to_value(e).ok())
         .any(|e| e == json!({"type": "fs.git_changed", "data": {"project": "p1"}}));
     assert!(changed, "the panel is told to read the status again");
+    // Nothing new on the remote: nothing to read again.
+    call(&f.core, git("fetch", json!({})))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let events: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+    let changed = events
+        .iter()
+        .filter_map(|e| serde_json::to_value(e).ok())
+        .any(|e| e["type"] == "fs.git_changed");
+    assert!(
+        !changed,
+        "a fetch that found nothing new is quiet: {events:?}"
+    );
     // A branch without upstream has nothing to fetch.
     *f.git.status.lock().unwrap_or_else(|e| e.into_inner()) = Some(RepoStatus {
         branch: Some("topic".into()),

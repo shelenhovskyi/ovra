@@ -1689,13 +1689,13 @@ pub trait GitService: Send + Sync + Debug {
     /// Records that the upstream is at `commit` (already fetched), as
     /// `git fetch` would, and says where HEAD stands next to it. `Conflict`
     /// when the current branch's upstream is no longer `expect` (the person
-    /// switched branches meanwhile).
+    /// switched branches meanwhile) or its tracking ref moved while this ran.
     fn record_upstream(
         &self,
         root: PathBuf,
         expect: RemoteBranch,
         commit: String,
-    ) -> BoxFuture<'_, Result<Ancestry>>;
+    ) -> BoxFuture<'_, Result<Recorded>>;
     /// `git merge --ff-only commit` with the person's hooks; `Conflict` when
     /// the upstream is no longer `expect`, it is no fast-forward or changes
     /// would be overwritten.
@@ -1735,6 +1735,14 @@ pub enum Ancestry {
     Behind,
     /// Both have commits the other lacks.
     Diverged,
+}
+
+/// What [`GitService::record_upstream`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recorded {
+    pub ancestry: Ancestry,
+    /// Whether the tracking ref was somewhere else before.
+    pub moved: bool,
 }
 
 /// Placeholder for services a front end has not wired in.
@@ -1817,7 +1825,7 @@ impl GitService for Unavailable {
         _: PathBuf,
         _: RemoteBranch,
         _: String,
-    ) -> BoxFuture<'_, Result<Ancestry>> {
+    ) -> BoxFuture<'_, Result<Recorded>> {
         self.later()
     }
     fn fast_forward(&self, _: PathBuf, _: RemoteBranch, _: String) -> BoxFuture<'_, Result<()>> {

@@ -245,7 +245,8 @@ export class GitModel {
   /**
    * `git.fetch` of the branch's upstream, unless one ran less than `gap` ms ago or the branch has
    * none. Quiet: the network may be away, and nothing the person asked for failed. The core
-   * announces `fs.git_changed`, which reloads the status; reloading here too covers a lost event.
+   * announces `fs.git_changed` when the upstream moved, which reloads the status; a fetch that
+   * found nothing new reads nothing again.
    */
   async fetch(gap = 0): Promise<void> {
     const status = this.state.kind === "ready" ? this.state.status : null;
@@ -258,12 +259,12 @@ export class GitModel {
       try {
         await this.call({ method: "git.fetch", params: { project: this.project } });
         state.failed = false;
+        // The core's event came first: a sync waiting on this reads what it found.
+        await this.loading;
       } catch (err) {
         // Not after a branch switch meanwhile, say: the next fetch may well work.
         state.failed = remoteFailure(err);
-        return;
       }
-      if (!this.disposed) await this.refresh();
     };
     this.fetching = run();
     await this.fetching;

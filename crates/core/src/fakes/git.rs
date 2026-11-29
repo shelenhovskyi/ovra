@@ -11,7 +11,7 @@ use crate::protocol::git::{
     RepoStatus,
 };
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{Ancestry, BoxFuture, GitService, RemoteBranch, Result};
+use crate::services::{Ancestry, BoxFuture, GitService, Recorded, RemoteBranch, Result};
 
 /// Answers `status` with [`MemoryGit::status`] (`None`: not a repository)
 /// and the other reads with defaults; every call is recorded in
@@ -26,6 +26,8 @@ pub struct MemoryGit {
     pub calls: Mutex<Vec<String>>,
     /// What `record_upstream` answers; `Behind` at first.
     pub ancestry: Mutex<Ancestry>,
+    /// The commit `record_upstream` recorded last.
+    pub upstream_at: Mutex<Option<String>>,
     /// When set, every changing call fails with `conflict` and this message.
     pub refuse: Mutex<Option<String>>,
     /// What `version` answers; `None`: git is not installed.
@@ -238,9 +240,16 @@ impl GitService for MemoryGit {
         root: PathBuf,
         expect: RemoteBranch,
         commit: String,
-    ) -> BoxFuture<'_, Result<Ancestry>> {
+    ) -> BoxFuture<'_, Result<Recorded>> {
         let ancestry = *lock(&self.ancestry);
-        self.on_upstream("record_upstream", &root, expect, &commit, ancestry)
+        let known = self.remote_branch() == Some(expect.clone());
+        let before = lock(&self.upstream_at).clone();
+        if known {
+            *lock(&self.upstream_at) = Some(commit.clone());
+        }
+        let moved = before.as_deref() != Some(commit.as_str());
+        let recorded = Recorded { ancestry, moved };
+        self.on_upstream("record_upstream", &root, expect, &commit, recorded)
     }
     fn fast_forward(
         &self,

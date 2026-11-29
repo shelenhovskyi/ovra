@@ -718,7 +718,7 @@ async fn pulled_in_a_project_folder_lists_only_its_commits_and_paths() {
 
 #[tokio::test]
 async fn the_upstream_is_read_from_config_recorded_and_only_fast_forwarded() {
-    use ovra_core::services::{Ancestry, RemoteBranch};
+    use ovra_core::services::{Ancestry, Recorded, RemoteBranch};
     let repo = Repo::new(&[("a.txt", "a\n")]);
     let root = &repo.root;
     let g = GitRepo::new();
@@ -759,8 +759,15 @@ async fn the_upstream_is_read_from_config_recorded_and_only_fast_forwarded() {
     let there = id("HEAD");
     git(root, &["switch", "--quiet", "main"]);
 
-    let ancestry = ok(g.record_upstream(root.clone(), f(), there.clone()).await);
-    assert_eq!((ancestry, id("t/trunk")), (Ancestry::Behind, there.clone()));
+    let recorded = ok(g.record_upstream(root.clone(), f(), there.clone()).await);
+    let behind = Recorded {
+        ancestry: Ancestry::Behind,
+        moved: true,
+    };
+    assert_eq!((recorded, id("t/trunk")), (behind, there.clone()));
+    // The same commit again: nothing moved.
+    let again = ok(g.record_upstream(root.clone(), f(), there.clone()).await);
+    assert_eq!((again.ancestry, again.moved), (Ancestry::Behind, false));
     // Changes the fast-forward would overwrite: refused, nothing moves.
     put(root, "a.txt", "mine\n");
     let refused = g.fast_forward(root.clone(), f(), there.clone()).await;
@@ -777,7 +784,7 @@ async fn the_upstream_is_read_from_config_recorded_and_only_fast_forwarded() {
     );
     // After a push: the remote is where HEAD is.
     assert_eq!(
-        ok(g.record_upstream(root.clone(), f(), first.clone()).await),
+        ok(g.record_upstream(root.clone(), f(), first.clone()).await).ancestry,
         Ancestry::Has
     );
 
@@ -787,7 +794,7 @@ async fn the_upstream_is_read_from_config_recorded_and_only_fast_forwarded() {
     let other = id("HEAD");
     git(root, &["switch", "--quiet", "main"]);
     assert_eq!(
-        ok(g.record_upstream(root.clone(), f(), other.clone()).await),
+        ok(g.record_upstream(root.clone(), f(), other.clone()).await).ancestry,
         Ancestry::Diverged
     );
     assert_eq!(

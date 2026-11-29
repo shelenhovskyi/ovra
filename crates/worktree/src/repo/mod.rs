@@ -27,7 +27,7 @@ use ovra_core::protocol::git::{
     GitRev, Hunk, MAX_GIT_FILE, MAX_PULLED, MAX_PULLED_BODY, MAX_PULLED_FILES, Pulled, RepoStatus,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{Ancestry, BoxFuture, GitService, RemoteBranch, Result};
+use ovra_core::services::{Ancestry, BoxFuture, GitService, Recorded, RemoteBranch, Result};
 
 use crate::blocking;
 use crate::files::{self, OnDisk};
@@ -517,12 +517,38 @@ fn tracking_of(root: &Path, expect: &RemoteBranch) -> Result<String> {
     }
 }
 
-fn record_upstream(root: &Path, expect: &RemoteBranch, commit: &str) -> Result<Ancestry> {
+fn record_upstream(root: &Path, expect: &RemoteBranch, commit: &str) -> Result<Recorded> {
     check_commit_id(commit)?;
     let local = tracking_of(root, expect)?;
-    Git::without_hooks(root, "update-ref")
-        .args(["--end-of-options", &local, commit])
-        .run()?;
+    let old = Git::new(root, "rev-parse")
+        .args(["--verify", "--quiet", "--end-of-options", &local])
+        .try_text()?;
+    let moved = old.as_deref() != Some(commit);
+    if moved {
+        // Only from the value just read: a ref moved meanwhile (by the
+        // person's own fetch, say) is not overwritten.
+        let zero = "0".repeat(commit.len());
+        let out = Git::without_hooks(root, "update-ref")
+            .args([
+                "--end-of-options",
+                &local,
+                commit,
+                old.as_deref().unwrap_or(&zero),
+            ])
+            .output()?;
+        if !out.status.success() {
+            return Err(conflict(format!(
+                "{}/{} moved meanwhile; try again",
+                expect.remote, expect.branch
+            )));
+        }
+    }
+    let ancestry = ancestry_of(root, commit)?;
+    Ok(Recorded { ancestry, moved })
+}
+
+/// Where HEAD stands next to `commit`.
+fn ancestry_of(root: &Path, commit: &str) -> Result<Ancestry> {
     let Some(head) = git::head(root)? else {
         return Ok(Ancestry::Behind);
     };
@@ -899,7 +925,7 @@ impl GitService for GitRepo {
         root: PathBuf,
         expect: RemoteBranch,
         commit: String,
-    ) -> BoxFuture<'_, Result<Ancestry>> {
+    ) -> BoxFuture<'_, Result<Recorded>> {
         blocking(move || record_upstream(&root, &expect, &commit))
     }
     fn fast_forward(

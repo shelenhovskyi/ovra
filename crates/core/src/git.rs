@@ -137,6 +137,7 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
         GitRequest::Pull { project } => {
             refuse_under_direct_session(core, &project)?;
             let root = core.root(&project)?;
+            let _syncing = core.syncing_remote(&project).await;
             let (expect, _) = upstream(core, &root).await?;
             let RemoteBranch { remote, branch } = expect.clone();
             let commit = core
@@ -146,6 +147,7 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
             match git
                 .record_upstream(root.clone(), expect.clone(), commit.clone())
                 .await?
+                .ancestry
             {
                 Ancestry::Has => {}
                 Ancestry::Diverged => return Err(diverged(&remote, &branch)),
@@ -160,16 +162,20 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
         GitRequest::Fetch { project } => {
             // Only refs move, so a direct session may run meanwhile.
             let root = core.root(&project)?;
+            let _syncing = core.syncing_remote(&project).await;
             let (expect, _) = upstream(core, &root).await?;
             let RemoteBranch { remote, branch } = expect.clone();
             let commit = core.forge().fetch(root.clone(), remote, branch).await?;
-            git.record_upstream(root, expect, commit).await?;
-            // The watcher follows the index and HEAD, not remote refs.
-            core.emit(FsEvent::GitChanged { project });
+            // The watcher follows the index and HEAD, not remote refs; a
+            // fetch that found nothing new changes nothing to show.
+            if git.record_upstream(root, expect, commit).await?.moved {
+                core.emit(FsEvent::GitChanged { project });
+            }
             ok()
         }
         GitRequest::Push { project } => {
             let root = core.root(&project)?;
+            let _syncing = core.syncing_remote(&project).await;
             let (expect, head) = upstream(core, &root).await?;
             let RemoteBranch { remote, branch } = expect.clone();
             let forge = core.forge();
@@ -178,7 +184,7 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
                 .fetch(root.clone(), remote.clone(), branch.clone())
                 .await?;
             let ancestry = git.record_upstream(root.clone(), expect.clone(), there.clone());
-            if ancestry.await? != Ancestry::Has {
+            if ancestry.await?.ancestry != Ancestry::Has {
                 return Err(ProtocolError::new(
                     ErrorCode::Conflict,
                     format!(

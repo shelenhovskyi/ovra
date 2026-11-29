@@ -193,7 +193,11 @@ export class FakeGitCore implements Transport {
       case "git.pulled":
         return { type: "git.pulled", data: structuredClone(this.pulled) };
       case "git.fetch":
-        if (this.fetchFinds !== null) status.behind = this.fetchFinds;
+        // As the core: an event only when the upstream moved.
+        if (this.fetchFinds !== null) {
+          status.behind = this.fetchFinds;
+          this.emit({ type: "fs.git_changed", data: { project: request.params.project } } as CoreEvent);
+        }
         this.fetchFinds = null;
         return { type: "ok" };
       case "git.pull":
