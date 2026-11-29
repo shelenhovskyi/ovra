@@ -1,0 +1,107 @@
+/* The four button styles (docs/design/components.md, "Buttons"). Every
+   clickable word is one of these capsules; plain text is never a button.
+
+   class="btn"          secondary: grey capsule with a hairline
+   class="btn primary"  one per area: accent fill
+   class="btn quiet"    no fill until hover (Cancel, Close, toolbar words)
+   class="btn danger"   red words on a hairline (Discard…, Delete…)
+
+   Sizes: "sm" (28 px) in rows and dense bars, "lg" (38 px) in sheets and the
+   composer; "icon" makes an icon-only button a circle of the same height.
+   Panels keep their own layout (margins, flex, align-self) and never restyle
+   these: `:is(.btn, #kit)` gives every rule an id's weight (no element has
+   that id), so the kit wins over a panel's scoped `button { ... }` rules. */
+:is(.btn, #kit) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: var(--ctl);
+  min-height: 0;
+  padding: 0 16px;
+  font: inherit;
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--s3);
+  border: 1px solid var(--separator);
+  border-radius: var(--r-control);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+:is(.btn, #kit):hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--s4);
+}
+:is(.btn, #kit).primary {
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: transparent;
+}
+:is(.btn, #kit).primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+:is(.btn, #kit).quiet {
+  color: var(--text-2);
+  background: transparent;
+  border-color: transparent;
+}
+:is(.btn, #kit).quiet:hover:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text);
+  background: var(--s3);
+}
+:is(.btn, #kit).danger {
+  color: var(--danger);
+  background: transparent;
+}
+:is(.btn, #kit).danger:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--danger-soft);
+}
+/* Disabled never fades a primary into "a lighter primary": every style turns
+   into the same flat grey, so it cannot be mistaken for the next step. */
+:is(.btn, #kit):is(:disabled, [aria-disabled="true"]) {
+  color: var(--text-3);
+  background: var(--s2);
+  border-color: transparent;
+}
+:is(.btn, #kit).quiet:is(:disabled, [aria-disabled="true"]) {
+  background: transparent;
+}
+:is(.btn, #kit).sm {
+  height: var(--ctl-sm);
+  padding: 0 12px;
+  gap: 6px;
+  font-size: var(--fs-ui-sm);
+}
+:is(.btn, #kit).lg {
+  height: var(--ctl-lg);
+  padding: 0 18px;
+}
+:is(.btn, #kit).icon {
+  width: var(--ctl);
+  padding: 0;
+}
+:is(.btn, #kit).icon.sm {
+  width: var(--ctl-sm);
+}
+:is(.btn, #kit).icon.lg {
+  width: var(--ctl-lg);
+}
+/* A key cap inside a button (Allow Y) is quieter than its label. */
+:is(.btn, #kit) kbd {
+  font: var(--t-caption);
+  font-family: inherit;
+  opacity: 0.7;
+}
+@media (forced-colors: active) {
+  :is(.btn, #kit) {
+    border-color: ButtonText;
+  }
+  :is(.btn, #kit):is(:disabled, [aria-disabled="true"]) {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}

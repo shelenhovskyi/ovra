@@ -34,3 +34,41 @@
   projects run `claude` with `--setting-sources user` (ADR 0006).
 - **Language server** - a process that answers editor questions about one
   language (LSP); runs only for trusted projects, in the sandbox (ADR 0007).
+
+## Words in the UI
+
+One name per idea on screen (owner's UI/UX direction, 2026-11-29). The terms
+above are for code and docs; the person sees these. When a screen needs a
+word for one of these ideas, it uses the left column and never the right.
+`tests/e2e/specs/words.spec.ts` reads this table and fails when a retired
+word is visible on the screens it opens, and when a screen grows past its
+word budget.
+
+| Say                                 | Not (retired in the UI)                                     |
+| ----------------------------------- | ----------------------------------------------------------- |
+| Claude (the one doing the work)     | `worker`, `workers`, `subagent`                             |
+| task (the unit of work)             | `session`, `sessions`                                       |
+| Separate copy                       | `worktree`, `own copy`                                      |
+| In this folder                      | `One agent, here`, direct mode                              |
+| Split into parts                    | `Plan and split`                                            |
+| Research                            | `Research session`                                          |
+| Working                             | In progress                                                 |
+| Needs you                           | `Needs approval`, `Waiting on you`, `Approvals (1 waiting)` |
+| Ready (long form: Ready for review) | `Waiting for review`, `Asked for review`, `1 to review`     |
+| Done                                | Finished, Completed                                         |
+| Failed                              | Error, as a task state                                      |
+| Allow / Deny                        | `Allow once`, Approve                                       |
+| Keep changes / Discard…             | Approve, Reject, Accept                                     |
+| Stop (while working), Close (after) | `End task`, `Close task`                                    |
+| Review (changes only)               | Review for trust or settings                                |
+| Safety                              | Trust, Rules and Network as three places to look            |
+| Create a file / Run a command       | `MultiEdit`, `NotebookEdit` and other tool names as text    |
+
+Words in backticks are checked on screen (whole words, matching case);
+the others are a rule for writers, since the same letters are fine
+elsewhere ("Approve" is a protocol name, "Error" a message heading).
+
+Status is always a glyph and one of the five words, from
+`ui/src/kit/status.ts`: Working, Needs you, Ready, Done, Failed. Buttons
+are one of four styles from `ui/src/kit/buttons.css`
+(`docs/design/components.md`).

@@ -1,0 +1,82 @@
+<script lang="ts">
+// One of the five status glyphs (./status.ts). Decorative: the word beside
+// it says the state, so it is never told by colour or shape alone.
+import type { StatusKind } from "./status";
+
+let { kind, still = false }: { kind: StatusKind; still?: boolean } = $props();
+</script>
+
+<span class="glyph {kind}" class:still data-status={kind} aria-hidden="true"></span>
+
+<style>
+  .glyph {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-sizing: border-box;
+  }
+  .working {
+    border: 2px solid var(--accent-soft);
+    border-top-color: var(--accent);
+    animation: spin 1.1s linear infinite;
+  }
+  /* Queued: the same ring, dashed and still, so it reads "not yet". */
+  .working.still {
+    border: 2px dashed var(--text-3);
+    animation: none;
+  }
+  .needs-you {
+    background: var(--warn);
+    box-shadow: 0 0 0 3px var(--warn-soft);
+  }
+  .ready {
+    background: var(--accent);
+  }
+  .done {
+    border: 1.5px solid var(--text-3);
+  }
+  .ready::after,
+  .done::after {
+    content: "";
+    position: absolute;
+    left: 4.5px;
+    top: 2px;
+    width: 3px;
+    height: 6px;
+    border: solid var(--accent-ink);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  .done::after {
+    left: 3.5px;
+    top: 1.5px;
+    border-color: var(--text-3);
+  }
+  .failed {
+    background: var(--danger-soft);
+    border: 1.5px solid var(--danger);
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .working {
+      animation: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .glyph {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+    }
+    .needs-you,
+    .ready {
+      background: CanvasText;
+    }
+  }
+</style>

@@ -1,3 +1,5 @@
+@import "../kit/buttons.css";
+
 /* Ovra's look ("Quiet", chosen by the owner 2026-11-25). Every area takes its
    colours from these tokens, never from hex values of its own.
    Surfaces: --page < --s0 (rail, title bar) < --s1 (side panels) < --s2 (editor)

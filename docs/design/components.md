@@ -68,13 +68,36 @@ Sizes and colours refer to [tokens.md](tokens.md).
 
 ## Buttons
 
-| Kind                   | Look                                                                                           |
-| ---------------------- | ---------------------------------------------------------------------------------------------- |
-| Primary (one per area) | `--accent` fill, `--accent-ink`, `--ctl` (`--ctl-lg` in sheets and the composer), capsule, 500 |
-| Quiet                  | transparent, `--text-2`, `--s3` on hover                                                       |
-| Bordered quiet         | `--s3` fill; where a button must be found without hover (Deny)                                 |
-| Disabled               | `--s3` fill with `--text-2`; no opacity fade                                                   |
-| Danger                 | quiet with `--danger` text; filled only in a confirm sheet                                     |
+Four styles, from `ui/src/kit/buttons.css`; no area styles a button of its
+own. Every clickable word is one of them: plain text is never a button, and a
+link is only for leaving Ovra (a web page, a file in another app).
+
+| Class         | Look                                                   | Use                                                |
+| ------------- | ------------------------------------------------------ | -------------------------------------------------- |
+| `btn primary` | `--accent` fill, `--accent-ink`, 600                   | the one next step of an area (Keep changes, Allow) |
+| `btn`         | `--s3` capsule with a `--separator` hairline, `--text` | other actions that must be found without hover     |
+| `btn quiet`   | transparent, `--text-2`; `--s3` on hover               | Cancel, Close, toolbar words, actions in rows      |
+| `btn danger`  | transparent, `--danger` words on the hairline          | Discard…, Delete…; filled only in a confirm sheet  |
+
+- Height `--ctl` (34 px); `sm` is `--ctl-sm` (28 px) for rows and dense bars,
+  `lg` is `--ctl-lg` (38 px) for sheets and the composer. `icon` makes an
+  icon-only button a circle of that height.
+- Disabled is the same flat `--s2` grey with `--text-3` for every style, never
+  a faded primary, so it cannot read as the next step.
+- A key cap in a button (`Allow Y`) is `--t-caption` at 70 %.
+
+## Status
+
+Five states, each a 14 px glyph from `ui/src/kit/StatusGlyph.svelte` and one
+word beside it (`ui/src/kit/status.ts`); the glyph is decorative.
+
+| Kind        | Glyph                                                 | Word      |
+| ----------- | ----------------------------------------------------- | --------- |
+| `working`   | spinning `--accent` ring (dashed, still while queued) | Working   |
+| `needs-you` | `--warn` dot with a soft halo                         | Needs you |
+| `ready`     | `--accent` disc with a check                          | Ready     |
+| `done`      | `--text-3` ring with a check                          | Done      |
+| `failed`    | `--danger-soft` disc in a `--danger` ring             | Failed    |
 
 - `cursor: default` on buttons, rows, tabs and segmented controls; the hand
   only on real links.
@@ -145,9 +168,8 @@ FOOTER     20 px      Claude · Personal plan            (warn: API key)
 
 - Grid `22px 1fr auto`, two lines, min 56 px, `--r-md` 10 px padding, 2 px
   gap, no borders. Hover `--s2`; the open row `--s2` with a 500 title.
-- Every state has a mark and a word: queued ring, working spinner, waiting
-  `--warn` dot + Approve pill, review `--ok` check + Review pill, done check,
-  stopped square + Resume, failed `--danger` circle + Retry.
+- Every state has a glyph and a word from "Status" above: queued is the still
+  working ring, stopped is done; the row's next step is a pill beside it.
 - Order: needs you, working, queued, then the rest by recency.
 - Close (x) has its own 24 px column on hover; never over a pill. Closing a
   task with open reviews asks first.
