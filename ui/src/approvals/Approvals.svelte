@@ -48,14 +48,6 @@ import { approvalPlace, placeIn } from "./place.svelte";
 import { ARM_MS, approvalQueue, HOLD_MS } from "./queue.svelte";
 import { type PathScope, pathScopes, sameFolder } from "./scope";
 
-/**
- * `offerAlways`: false hides "Always allow" (Focus, docs/specs/focus-mode.md):
- * a rule for good is written where its reach is in view.
- * `inline`: the cards may move into the open task's conversation
- * (place.svelte.ts); Focus, which hides the Agents panel, keeps them here.
- */
-let { offerAlways = true, inline = true }: { offerAlways?: boolean; inline?: boolean } = $props();
-
 const { transport, workspace } = useOvra();
 const queue = approvalQueue(transport);
 const sessions = agentSessions(transport);
@@ -109,7 +101,7 @@ const requested = new Set<ProjectId>();
  */
 const inTask = $derived.by((): SessionId | null => {
   const task = approvalPlace.task;
-  return inline && task && approvalPlace.slot && approvalPlace.roomy ? taskOf(task) : null;
+  return task && approvalPlace.slot && approvalPlace.roomy ? taskOf(task) : null;
 });
 const shownRequests = $derived(
   inTask
@@ -992,7 +984,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
             <button type="button" class="btn quiet sm" aria-keyshortcuts="Shift+N" onclick={() => openDeny(request)}
               >Deny and explain…</button
             >
-            {#if always && offerAlways}
+            {#if always}
               <!-- Writes a rule (Settings > Rules): the same wait and checks as Allow, no key of its own. -->
               <button
                 type="button"
@@ -1017,8 +1009,6 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
                   >{ALWAYS_BASH_NOTE}</span
                 >
               {/if}
-            {:else if always}
-              <span class="always-note" data-testid="approval-always-elsewhere">Always allow is in the IDE.</span>
             {/if}
             <!-- Why a press did not answer: the fill says "not yet" on screen, this says it to screen readers. -->
             <span class="wait" class:sr-only={said?.text === EARLY} aria-live="polite" data-testid="approval-wait"

@@ -18,7 +18,6 @@ import { persistOpenFiles } from "../editor/open-files.svelte";
 import ProblemCounts from "../editor/ProblemCounts.svelte";
 import ProblemsDock from "../editor/ProblemsDock.svelte";
 import FocusBar from "../focus/FocusBar.svelte";
-import FocusView from "../focus/FocusView.svelte";
 import { VIEW_KEYS } from "../focus/keys";
 import { focusMode } from "../focus/mode.svelte";
 import Git from "../git/Git.svelte";
@@ -561,7 +560,7 @@ async function showApprovals(): Promise<void> {
       <ProblemsDock />
     </div>
   </main>
-  <!-- In Focus the agents' work is all the page shows: its main landmark. -->
+  <!-- In Tasks the agents' work is all the page shows: its main landmark. -->
   <div class="panel agents" role={focusing ? "main" : "complementary"} data-testid="agents" aria-label="Agents and approvals">
     {#if folded.agents && !focusing}
       <div class="strip">
@@ -586,10 +585,8 @@ async function showApprovals(): Promise<void> {
          stays in sight. Agents draws its own header; folding and swapping
          are the title bar's and the palette's. -->
     <div class="body column" hidden={folded.agents && !focusing}>
-      <Approvals offerAlways={!focusing} inline={!focusing} />
-      {#if focusing}<FocusView />{/if}
-      <!-- Hidden, not unmounted, in Focus: its commands, drafts and transcripts stay. -->
-      <div class="agents-panel" hidden={focusing}><AgentsPanel /></div>
+      <Approvals />
+      <div class="agents-panel"><AgentsPanel /></div>
     </div>
   </div>
   <!-- Only what needs a person: the connection when it is lost (screen
@@ -787,7 +784,7 @@ async function showApprovals(): Promise<void> {
     display: none;
   }
 
-  /* Focus: only the agents' work, in one centred column; the IDE stays mounted, hidden. */
+  /* Tasks (docs/specs/tasks-window.md): only the agents' work, across the window; the IDE stays mounted, hidden. */
   .shell.focus {
     height: 100%;
     overflow: clip;
@@ -804,39 +801,6 @@ async function showApprovals(): Promise<void> {
   .focus main,
   .focus .title-area > :global(header.title) {
     display: none;
-  }
-  .focus .agents,
-  .focus footer {
-    background: var(--s1);
-  }
-  .focus .agents {
-    overflow-y: auto;
-  }
-  .focus .column {
-    display: grid;
-    flex: none;
-    box-sizing: border-box;
-    width: min(100%, 680px);
-    min-height: 100%;
-    margin: 0 auto;
-    padding: 28px 20px 0;
-    overflow: visible;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "head"
-      "wait"
-      "approvals"
-      "reviews"
-      "status"
-      "compose";
-    grid-template-rows: auto auto auto auto 1fr auto;
-    gap: 12px;
-    align-content: start;
-  }
-  .focus .column > :global(section.approvals:not(.idle)) {
-    grid-area: approvals;
-    max-height: none;
-    padding: 0;
   }
   .strip button {
     position: relative;

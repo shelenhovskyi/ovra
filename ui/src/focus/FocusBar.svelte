@@ -15,7 +15,8 @@ function run(): void {
 </script>
 
 <header class="bar" data-tauri-drag-region data-testid="focus-bar">
-  <span class="project" data-tauri-drag-region>{workspace.project?.name ?? ""}</span>
+  <!-- Tasks is the whole page: the project is its top heading. -->
+  <h1 class="project" data-tauri-drag-region>{workspace.project?.name ?? ""}</h1>
   <span class="spacer" data-tauri-drag-region></span>
   <ViewSwitch {run} />
 </header>
@@ -36,6 +37,8 @@ function run(): void {
     padding-left: 88px;
   }
   .project {
+    margin: 0;
+    font: inherit;
     color: var(--text-2);
   }
   .spacer {

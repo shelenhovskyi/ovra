@@ -737,8 +737,8 @@ test("keep the computer awake while an agent works", async ({ page }) => {
   await expect(awake).toHaveAttribute("aria-pressed", "false");
 });
 
-test("Focus shows only the agents' work and answers approvals there", async ({ page }) => {
-  // Its own daemon: Focus shows the approvals of every project, and agents
+test("Tasks shows the task list beside the open task and answers approvals there", async ({ page }) => {
+  // Its own daemon: the approvals of every project count, and agents
   // of other files' tests ask on the shared one meanwhile.
   const own = await startDaemon(["--fake-agent"]);
   try {
@@ -767,14 +767,13 @@ async function focusFlow(page: Page, url: string): Promise<void> {
     "aria-pressed",
     "true",
   );
-  // No code, tree or terminal: only the agents' work.
+  // No code, tree or terminal: the task list beside the open task, its card in it.
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeHidden();
-  await expect(page.getByTestId("focus-progress")).toContainText("Fix the typo");
-  await expect(run).toBeVisible();
+  await expect(page.getByRole("list", { name: "Tasks" })).toContainText("Fix the typo");
+  await expect(page.getByTestId("approval-slot").getByRole("group", { name: "Run ls -la" })).toBeVisible();
   // The card is on screen: no toast repeats it.
   await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
-  await expect(approvals.getByTestId("approval-always")).toHaveCount(0);
-  await expectAccessible(page, "in Focus");
+  await expectAccessible(page, "in Tasks");
 
   await page.keyboard.press("Alt+Shift+A");
   await expect(run).toBeFocused();
@@ -785,7 +784,7 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await page.keyboard.press("Alt+Shift+A");
   await arm(page);
   await page.keyboard.press("n");
-  await expect(page.getByTestId("focus-nothing")).toHaveText("Nothing waits for you.");
+  await expect(approvals.locator("[data-request]")).toHaveCount(0);
 
   await page.keyboard.press("ControlOrMeta+E");
   await expect(page.getByTestId("focus-bar")).toHaveCount(0);

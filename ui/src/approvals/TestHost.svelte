@@ -6,12 +6,7 @@ import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
 import Approvals from "./Approvals.svelte";
 
-let {
-  transport,
-  workspace,
-  offerAlways = true,
-  inline = true,
-}: { transport: Transport; workspace: Workspace; offerAlways?: boolean; inline?: boolean } = $props();
+let { transport, workspace }: { transport: Transport; workspace: Workspace } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
@@ -19,4 +14,4 @@ provideOvra({ transport, workspace });
 
 <Keybindings />
 <button type="button" data-testid="elsewhere">Elsewhere</button>
-<Approvals {offerAlways} {inline} />
+<Approvals />

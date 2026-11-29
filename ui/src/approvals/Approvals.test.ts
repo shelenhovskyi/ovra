@@ -78,13 +78,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function setup(prepare: (core: FakeAgentCore) => void = () => {}, offerAlways = true, inline = true) {
+async function setup(prepare: (core: FakeAgentCore) => void = () => {}) {
   const core = new FakeAgentCore();
   prepare(core);
   core.addSession("p1", "Fix the typo", { state: "working" });
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
-  app = mount(TestHost, { target, props: { transport: core, workspace, offerAlways, inline } });
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
   core.status("s1", { state: "working" }); // the session becomes known, then its title
   await settle();
   return core;
@@ -151,8 +151,8 @@ describe("Approvals", () => {
       approvalPlace.open = null;
     });
 
-    async function twoTasks(inline = true) {
-      const core = await setup(() => {}, true, inline);
+    async function twoTasks() {
+      const core = await setup();
       core.addSession("p1", "Other task", { state: "working" });
       core.ask(bash("perm1"));
       core.ask({ ...bash("perm2", "npm test"), session: "s2" });
@@ -259,14 +259,6 @@ describe("Approvals", () => {
       expect(cards()).toHaveLength(0);
       await openTask("s1");
       expect(cards().map((c) => c.dataset.request)).toEqual(["perm1"]);
-    });
-
-    it("keeps every card in the column in Focus", async () => {
-      await twoTasks(false);
-      await openTask("s1");
-      expect(section()?.parentElement).not.toBe(slot);
-      expect(target.querySelector("[data-testid=approvals-more]")?.textContent).toBe("1 more request");
-      expect(target.querySelector("[data-testid=approvals-elsewhere]")).toBeNull();
     });
   });
 
@@ -1181,16 +1173,6 @@ describe("Always allow", () => {
     expect(note?.textContent).toContain("Every agent in this project will use this key without asking.");
     expect(always()?.getAttribute("aria-describedby")).toBe(note?.id);
     expect(card?.querySelector("[data-testid=approval-extra]")).toBeNull();
-  });
-
-  it("is not offered in Focus, which says where it is", async () => {
-    const core = await setup(() => {}, false);
-    core.ask({ ...bash("perm1", "npm test"), always: rule });
-    await settle();
-    expect(always()).toBeNull();
-    expect(cards()[0]?.querySelector("[data-testid=approval-always-elsewhere]")?.textContent).toBe(
-      "Always allow is in the IDE.",
-    );
   });
 
   it("is not offered when the core offers no rule or a path is not inside the folder", async () => {
