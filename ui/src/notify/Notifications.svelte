@@ -79,6 +79,8 @@ function cardInSight(): boolean {
   void looked;
   // Hidden by the person: said at once, without waiting for the next focus change.
   if (approvals.hidden) return false;
+  // A task's conversation shows its own cards only: other tasks' requests still get the toast.
+  if (document.querySelector("[data-testid=approvals][data-elsewhere]")) return false;
   for (const card of document.querySelectorAll<HTMLElement>("[data-testid=approvals] [data-request]")) {
     const box = card.getBoundingClientRect();
     if (box.bottom > 0 && box.top < window.innerHeight && box.height > 0 && !card.closest("[hidden]")) return true;

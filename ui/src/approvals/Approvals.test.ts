@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
-import { registerCommand } from "../keys/commands";
+import { listCommands, registerCommand } from "../keys/commands";
 import type { PermissionRequest } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
 import { approvalPlace } from "./place.svelte";
@@ -78,13 +78,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function setup(prepare: (core: FakeAgentCore) => void = () => {}, offerAlways = true) {
+async function setup(prepare: (core: FakeAgentCore) => void = () => {}, offerAlways = true, inline = true) {
   const core = new FakeAgentCore();
   prepare(core);
   core.addSession("p1", "Fix the typo", { state: "working" });
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
-  app = mount(TestHost, { target, props: { transport: core, workspace, offerAlways } });
+  app = mount(TestHost, { target, props: { transport: core, workspace, offerAlways, inline } });
   core.status("s1", { state: "working" }); // the session becomes known, then its title
   await settle();
   return core;
@@ -130,39 +130,102 @@ const expand = (card: HTMLElement) => card.dispatchEvent(new FocusEvent("focusin
 const answers = (core: FakeAgentCore) => core.sent("permissions.answer").map((c) => c.params);
 
 describe("Approvals", () => {
-  it("shows the open task's requests in its conversation, and one line for other tasks' requests", async () => {
-    const core = await setup();
-    core.addSession("p1", "Other task", { state: "working" });
-    core.ask(bash("perm1"));
-    core.ask({ ...bash("perm2", "npm test"), session: "s2" });
-    await settle();
-    expect(cards()).toHaveLength(1);
+  describe("in the open task", () => {
     const section = () => target.querySelector<HTMLElement>("[data-testid=approvals]");
-    const home = section()?.parentElement;
-    // The Agents panel opens task s1: its card moves into the task's slot, the other waits behind a line.
-    const slot = document.createElement("div");
-    target.append(slot);
-    const opened: (string | null)[] = [];
-    approvalPlace.open = (id) => opened.push(id);
-    approvalPlace.slot = slot;
-    approvalPlace.task = "s1";
-    await settle();
-    expect(section()?.parentElement).toBe(slot);
-    expect(cards().map((c) => c.dataset.request)).toEqual(["perm1"]);
-    const elsewhere = target.querySelector<HTMLButtonElement>("[data-testid=approvals-elsewhere]");
-    expect(elsewhere?.textContent).toBe("1 other task needs you");
-    elsewhere?.click();
-    expect(opened).toEqual(["s2"]);
-    // The moved card waits again before Allow counts, as after any move.
-    expect(cards()[0]?.querySelector(".allow")?.getAttribute("aria-disabled")).toBe("true");
-    // The task view closes: back to the column, every request in sight again.
-    approvalPlace.slot = null;
-    approvalPlace.task = null;
-    approvalPlace.open = null;
-    await settle();
-    expect(section()?.parentElement).toBe(home);
-    expect(target.querySelector("[data-testid=approvals-elsewhere]")).toBeNull();
-    slot.remove();
+    const allow = () => cards()[0]?.querySelector(".allow")?.getAttribute("aria-disabled");
+    let opened: (string | null)[] = [];
+    let slot: HTMLElement;
+    /** The Agents panel opens `task`: its view has a slot for the cards. */
+    async function openTask(task: string | null) {
+      opened = [];
+      slot = document.createElement("div");
+      target.append(slot);
+      approvalPlace.open = (id) => opened.push(id);
+      approvalPlace.slot = task ? slot : null;
+      approvalPlace.task = task;
+      await settle();
+    }
+    afterEach(() => {
+      approvalPlace.slot = null;
+      approvalPlace.task = null;
+      approvalPlace.open = null;
+    });
+
+    async function twoTasks(inline = true) {
+      const core = await setup(() => {}, true, inline);
+      core.addSession("p1", "Other task", { state: "working" });
+      core.ask(bash("perm1"));
+      core.ask({ ...bash("perm2", "npm test"), session: "s2" });
+      await settle(ARM_MS);
+      return core;
+    }
+
+    it("shows only that task's requests, one line opens the others, and closing brings every card back", async () => {
+      await twoTasks();
+      expect(cards()).toHaveLength(1);
+      const home = section()?.parentElement;
+      await openTask("s1");
+      expect(section()?.parentElement).toBe(slot);
+      expect(cards().map((c) => c.dataset.request)).toEqual(["perm1"]);
+      // The toast still tells of the other task's request.
+      expect(section()?.dataset.elsewhere).toBe("1");
+      const elsewhere = target.querySelector<HTMLButtonElement>("[data-testid=approvals-elsewhere]");
+      expect(elsewhere?.textContent).toBe("1 other task needs you");
+      elsewhere?.click();
+      await settle();
+      // The fake panel cannot open s2: the list, with every card, is the way there then.
+      expect(opened).toEqual(["s2", null]);
+      await openTask(null);
+      expect(section()?.parentElement).toBe(home);
+      expect(target.querySelector("[data-testid=approvals-elsewhere]")).toBeNull();
+    });
+
+    it("re-arms a card that moved into the task, and one the task view moved", async () => {
+      await twoTasks();
+      expect(allow()).toBe("false");
+      await openTask("s1");
+      expect(allow()).toBe("true");
+      await settle(ARM_MS);
+      expect(allow()).toBe("false");
+    });
+
+    it("goes to the task of the oldest request when the open task has none, and to the list for another project", async () => {
+      const core = await twoTasks();
+      await openTask("s2");
+      expect(cards().map((c) => c.dataset.request)).toEqual(["perm2"]);
+      core.ask({ ...bash("perm3"), project: "p9", session: "s7" });
+      await settle();
+      opened = [];
+      target.querySelector<HTMLButtonElement>("[data-testid=approvals-elsewhere]")?.click();
+      await settle();
+      // The oldest other request is perm1, in task s1.
+      expect(opened[0]).toBe("s1");
+      // The shortcut from a task with nothing waiting goes to the oldest request's task.
+      await openTask("s9");
+      expect(cards()).toHaveLength(0);
+      await listCommands()
+        .find((c) => c.id === "approvals.focus")
+        ?.run();
+      await settle();
+      expect(opened[0]).toBe("s1");
+    });
+
+    it("shows a task's card even after Hide", async () => {
+      await twoTasks();
+      [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Hide")?.click();
+      await settle();
+      expect(cards()).toHaveLength(0);
+      await openTask("s1");
+      expect(cards().map((c) => c.dataset.request)).toEqual(["perm1"]);
+    });
+
+    it("keeps every card in the column in Focus", async () => {
+      await twoTasks(false);
+      await openTask("s1");
+      expect(section()?.parentElement).not.toBe(slot);
+      expect(target.querySelector("[data-testid=approvals-more]")?.textContent).toBe("1 more request");
+      expect(target.querySelector("[data-testid=approvals-elsewhere]")).toBeNull();
+    });
   });
 
   it("says when a worker asks from its own copy of the project", async () => {

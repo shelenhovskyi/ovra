@@ -274,9 +274,28 @@ $effect(() =>
 );
 
 // The cards moved (into a task, or back to the column): what is under the pointer now waits again.
+// A card that had focus may have left without a focusout.
 $effect(() => {
   void inTask;
-  untrack(quiet);
+  untrack(() => {
+    quiet();
+    if (queue.focused && !section?.contains(document.activeElement)) queue.focused = null;
+  });
+});
+
+// In a task the cards sit between the conversation and the reply box, which
+// grow and shrink: when the cards move on screen, they wait again.
+$effect(() => {
+  if (!inTask || shownRequests.length === 0 || !section || typeof requestAnimationFrame === "undefined") return;
+  const node = section;
+  let top = node.getBoundingClientRect().top;
+  let frame = requestAnimationFrame(function check() {
+    const now = node.getBoundingClientRect().top;
+    if (Math.abs(now - top) >= 1) untrack(quiet);
+    top = now;
+    frame = requestAnimationFrame(check);
+  });
+  return () => cancelAnimationFrame(frame);
 });
 
 /**
@@ -291,6 +310,12 @@ async function goTo(request: PermissionRequest): Promise<void> {
   open(request.project === workspace.project?.id ? taskOf(request.session) : null);
   await tick();
   await tick();
+  // The task could not open (not listed yet): the list shows every request instead.
+  if (!shownRequests.includes(request)) {
+    open(null);
+    await tick();
+    await tick();
+  }
 }
 
 $effect(() => {
@@ -733,7 +758,8 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   class="approvals"
   class:idle
   class:in-task={inTask !== null}
-  class:collapsed={queue.hidden}
+  class:has-cards={shownRequests.length > 0}
+  class:collapsed={queue.hidden && !inTask}
   class:keyed={!pointed}
   bind:this={section}
   onpointerdown={() => (pointed = true)}
@@ -741,6 +767,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   aria-labelledby="approvals-heading"
   data-testid="approvals"
   data-task={inTask}
+  data-elsewhere={elsewhere.length > 0 ? elsewhere.length : undefined}
   {@attach placeIn(inTask ? approvalPlace.slot : null)}
 >
   <div class="body">
@@ -784,8 +811,8 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   {/if}
   <!-- The keys show on the buttons; screen readers hear them with each request. -->
   <p class="sr-only" id="approvals-keys">Y allows, N denies, Shift+N denies with a message.</p>
-  <ul bind:this={list} id="approvals-list" hidden={queue.hidden}>
-    {#if !queue.hidden}
+  <ul bind:this={list} id="approvals-list" hidden={queue.hidden && !inTask}>
+    {#if !queue.hidden || inTask}
     {#each onScreen as group (group.key)}
       {@const first = group.requests[0] as PermissionRequest}
       {@const project = projects.get(first.project)}
@@ -1059,9 +1086,12 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
     padding: 4px 12px 8px;
   }
   .approvals.in-task:not(.idle) {
+    min-height: 0;
+  }
+  .approvals.in-task.has-cards {
     min-height: min(100%, 180px);
   }
-  .in-task .head {
+  .in-task:not(:focus-within) .head {
     position: absolute;
     width: 1px;
     height: 1px;

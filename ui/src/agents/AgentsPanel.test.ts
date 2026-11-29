@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvalPlace } from "../approvals/place.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import { focusMode } from "../focus/mode.svelte";
 import { handleOpenFor } from "../inbox/open";
@@ -97,6 +98,22 @@ const button = (name: string) =>
   [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name);
 
 describe("AgentsPanel", () => {
+  it("gives the open task a place for its approval cards, and takes it back on the list", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });
+    await setup(core);
+    expect(approvalPlace.task).toBeNull();
+    selectRow("Fix the typo");
+    await settle();
+    expect(approvalPlace.task).toBe("s1");
+    expect(approvalPlace.slot?.dataset.testid).toBe("approval-slot");
+    // The shortcut opens another task through the panel, as History does.
+    approvalPlace.open?.(null);
+    await settle();
+    expect(approvalPlace.task).toBeNull();
+    expect(approvalPlace.slot).toBeNull();
+  });
+
   it("offers one Start button and a mode menu that says what each way to work means", async () => {
     await setup();
     const buttons = [...target.querySelectorAll("form.new button")].map(

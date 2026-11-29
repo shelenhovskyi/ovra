@@ -10,7 +10,8 @@ let {
   transport,
   workspace,
   offerAlways = true,
-}: { transport: Transport; workspace: Workspace; offerAlways?: boolean } = $props();
+  inline = true,
+}: { transport: Transport; workspace: Workspace; offerAlways?: boolean; inline?: boolean } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
@@ -18,4 +19,4 @@ provideOvra({ transport, workspace });
 
 <Keybindings />
 <button type="button" data-testid="elsewhere">Elsewhere</button>
-<Approvals {offerAlways} />
+<Approvals {offerAlways} {inline} />

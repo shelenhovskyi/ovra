@@ -1,0 +1,54 @@
+# Task view: the task as the centre
+
+Step 3 of the UI/UX direction the owner approved on 2026-11-29 (layout A,
+"Tasks home"; proposal and research in the project files,
+`research/ui-ux-2026-11-29/`). The decisions about a task are made inside
+the task, where its work is, not in separate panels.
+
+## What the task view shows
+
+- **Steps on one line each.** Each tool call is one line that opens for its
+  details. Reads and searches in a row fold into one line ("Read 4 files"),
+  and so do finished edits in a row ("Edited 3 files +40 −6"). Commands and
+  failures keep a line of their own (`ui/src/agents/steps.ts`).
+- **Approval cards in the conversation.** The open task's requests show
+  under what the agent said, above the reply box. There is still one
+  Approvals section (`ui/src/approvals/Approvals.svelte`); the Agents panel
+  gives the open task a slot and the section moves there
+  (`ui/src/approvals/place.svelte.ts`), so every safety rule of the cards is
+  the same code: the wait before Allow counts, what must have been in
+  sight, the keys. A card waits again whenever it moves on screen (into or
+  out of the task, or when the conversation or reply box around it changes
+  size). Other tasks' requests wait behind one line, "N other tasks need
+  you", which opens the oldest one's task; the shortcut and notifications
+  open a request's own task first, or the list when that task cannot open
+  (another project). The toast for requests stays while some are out of
+  sight. With no task open, and in Focus, the cards stay at the top of the
+  column as before.
+- **Summary and one decision bar.** When a task is ready, its Done /
+  Checked / Left summary and the decision sit together at the top of the
+  task, and the conversation folds behind "Show conversation". The bar is
+  Keep changes, Discard… (asks once, starting on Cancel) and Ask for
+  changes, plus "In Reviews" for commits, pull requests and a closer look
+  (`ui/src/inbox/TaskDecision.svelte`). Keep waits until each file's diff
+  has been opened, read from the version Keep lands (the item's
+  fingerprint), as in Reviews.
+- **Plain reviews only.** The task decides a review only when nothing in it
+  needs Reviews' extra checks (`ui/src/inbox/task-decision.ts`): no protected
+  files, no git hook or config changes, no files changed outside the agent
+  or shared with another agent, no clash with a project that moved, one
+  repository, no pull request, one review for the task, at most 8 files.
+  Anything else keeps the "Review" button that opens Reviews.
+
+## One count
+
+The title bar shows one "N needs you": permission requests, reviews and the
+agent browser's asks together. A press goes to the most urgent, a request
+first. The Reviews button has no badge, the Agents header says only how
+many agents work, and the More menu is gone: its items are in the palette,
+the app menu and the rail (Settings).
+
+## Not in this step
+
+The Tasks / Code window with the task list on the left and changes on the
+right (step 4), Settings (step 5) and the first run (step 6).
