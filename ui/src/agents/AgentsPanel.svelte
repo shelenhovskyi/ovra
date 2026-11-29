@@ -1397,8 +1397,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
 {#if current}
     <div class="detail" data-testid="agent-session">
       <div class="bar">
-        <button type="button" class="quiet back" aria-label="All tasks" onclick={() => void backToList(current.id)}
-          >{@render icon("M15 18l-6-6 6-6")}Tasks</button
+        <!-- "Close task", not "Tasks": the view switch is the one button named Tasks. -->
+        <button type="button" class="quiet back" onclick={() => void backToList(current.id)}
+          >{@render icon("M15 18l-6-6 6-6")}Close task</button
         >
         <span class="buttons">
           {#if busyAgent}
@@ -1816,6 +1817,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                 class="row-button"
                 data-state={rows.tone(session)}
                 data-session={session.id}
+                aria-current={session.id === selected ? "true" : undefined}
                 title={rows.tip(session)}
                 tabindex={session.id === tabStop ? 0 : -1}
                 aria-keyshortcuts={closable(session) ? "Delete Shift+F10" : "Shift+F10"}

@@ -306,7 +306,7 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   await expect(status).toBeHidden();
   await expect(session.getByRole("textbox", { name: "Reply" })).toBeHidden();
   // The list says so too; Close takes it off.
-  await session.getByRole("button", { name: "All tasks" }).click();
+  await session.getByRole("button", { name: "Close task" }).click();
   const agents = page.getByTestId("agents-panel");
   // Back on the list, focus is on the task that was open.
   await expect(agents.getByRole("button", { name: /Tidy up.*Stopped/ })).toBeFocused();
@@ -342,7 +342,7 @@ test("an answer's numbered items each start their own agent in one press", async
   await items.getByRole("checkbox", { name: /Typo in README\.md/ }).check();
   await items.getByRole("button", { name: "Do 1 and 2" }).click();
   await expect(items.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
-  await agents.getByRole("button", { name: "Tasks" }).click();
+  await agents.getByRole("button", { name: "Close task" }).click();
   await expect(agents.locator(".row-button", { hasText: "Item" })).toHaveCount(2);
 });
 
@@ -364,7 +364,7 @@ test("a task's three workers wait in Reviews to be kept, discarded or sent back"
   await expect(approvals.locator("[data-request]")).toHaveCount(1);
   // On the task list the cards sit at the column's top (in a task, in its
   // conversation): Hide gives the room back at once, and the toast says what waits.
-  await page.getByTestId("agent-session").getByRole("button", { name: "Tasks" }).click();
+  await page.getByTestId("agent-session").getByRole("button", { name: "Close task" }).click();
   await approvals.getByRole("button", { name: "Hide" }).click();
   await expect(page.getByTestId("toast")).toContainText("3 requests need you");
   expect((await approvals.boundingBox())?.height).toBeLessThan(48);
@@ -670,7 +670,7 @@ test("a research agent changes nothing, its report is saved as a doc, and a sche
     await expect(row.getByTestId("schedule-last")).toContainText("Last run started");
     await page.keyboard.press("ControlOrMeta+Comma");
     // The research report is still open: back to the list of tasks.
-    await page.getByTestId("agents").getByRole("button", { name: "Tasks" }).click();
+    await page.getByTestId("agents").getByRole("button", { name: "Close task" }).click();
     await expect(page.getByTestId("agents").getByText("Scheduled · Nightly check")).toBeVisible();
   } finally {
     // The daemon is shared: other tests see Settings as they expect.
@@ -883,7 +883,7 @@ test("a worker is prepared, its setup fails, and Start anyway starts it", async 
 
   // The task opens on its conversation; its workers are in the list.
   const agents = page.getByTestId("agents");
-  await agents.getByRole("button", { name: "Tasks" }).click();
+  await agents.getByRole("button", { name: "Close task" }).click();
   // The worker's row, not the task's, whose summary can name the docs too.
   const docs = agents.getByRole("button", { name: /^docs · / });
   await expect(docs.locator(".state")).toHaveText("Setup failed at 2 of 2: fail");
@@ -905,7 +905,7 @@ test("a worker is prepared, its setup fails, and Start anyway starts it", async 
   // Stopping the task stops the workers still waiting on their setup.
   await agents.locator(".row-button", { hasText: "Write the notes" }).first().click();
   await page.getByTestId("agent-session").getByRole("button", { name: "End task" }).click();
-  await agents.getByRole("button", { name: "Tasks" }).click();
+  await agents.getByRole("button", { name: "Close task" }).click();
   await expect(docs).toBeVisible();
   await expect(agents.getByTestId("worker-setup")).toHaveCount(0);
 });

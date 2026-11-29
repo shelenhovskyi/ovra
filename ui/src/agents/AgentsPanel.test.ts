@@ -92,7 +92,7 @@ function selectRow(title: string) {
 
 /** Back from a transcript to the list. */
 function back() {
-  button("Tasks")?.click();
+  button("Close task")?.click();
   flushSync();
 }
 
@@ -1577,6 +1577,28 @@ describe("AgentsPanel", () => {
     expect(unfold).toHaveBeenCalledOnce();
     off();
     column.remove();
+  });
+
+  it("gives scripts unique names: Tasks heads the panel in Tasks, the open row is current, Close task goes back", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "idle" });
+    await setup(core);
+    const heading = () => target.querySelector("#agents-heading")?.textContent;
+    const row = () => target.querySelector(".row-button[data-session=s1]");
+    expect(heading()).toBe("Agents");
+    focusMode.set(true);
+    try {
+      flushSync();
+      expect(heading()).toBe("Tasks");
+      expect(row()?.hasAttribute("aria-current")).toBe(false);
+      selectRow("Fix the typo");
+      expect(row()?.getAttribute("aria-current")).toBe("true");
+      expect(button("Tasks")).toBeUndefined();
+      back();
+      expect(target.querySelector("[data-testid=agent-session]")).toBeNull();
+    } finally {
+      focusMode.set(false);
+    }
   });
 
   it("says in Tasks what ended while the person was away, in one column too", async () => {
