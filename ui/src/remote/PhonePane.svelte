@@ -84,7 +84,7 @@ const qr = $derived(
     {/if}
 
     {#if phone.devices.length > 0}
-      <h4>Paired phones</h4>
+      <h3>Paired phones</h3>
       <ul class="devices" data-testid="phone-devices">
         {#each phone.devices as device (device.id)}
           <li>
@@ -161,7 +161,7 @@ const qr = $derived(
     background: #fff;
     border-radius: var(--r-md);
   }
-  h4 {
+  h3 {
     margin: var(--sp-3) 0 0;
     font: var(--t-small);
     font-weight: 600;

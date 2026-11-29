@@ -172,8 +172,10 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * Fails when axe finds accessibility problems on the page as it is now (WCAG
  * 2.2 A and AA plus axe's best practices), in the colour scheme and contrast
  * the page emulates. Each problem is listed with the elements it was found on.
+ * `within` (a CSS selector) checks only that part of the page, which is faster
+ * where the rest was checked already.
  */
-export async function expectAccessible(page: Page, where: string): Promise<void> {
+export async function expectAccessible(page: Page, where: string, within?: string): Promise<void> {
   if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(axeSource);
   const options: RunOptions = {
     runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
@@ -182,32 +184,37 @@ export async function expectAccessible(page: Page, where: string): Promise<void>
     rules: { region: { enabled: false } },
     resultTypes: ["violations"],
   };
-  const violations = await page.evaluate(async (given) => {
-    const { axe } = window as unknown as {
-      axe: { run: (context: Document, options: RunOptions) => Promise<AxeResults> };
-    };
-    // axe settles each rule on a zero-delay timer. Under the page clock of
-    // `page.clock.install()` those fire one after another, about 0.4 s per
-    // run on an agent screen; a message is a task of its own that the clock
-    // does not hold. Pages without the clock keep the browser's timers.
-    const timer = window.setTimeout;
-    const clocked = !/\[native code\]/.test(Function.prototype.toString.call(timer));
-    const channel = new MessageChannel();
-    const due: (() => void)[] = [];
-    channel.port1.onmessage = () => due.shift()?.();
-    if (clocked)
-      window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
-        if (delay || typeof handler !== "function") return timer(handler, delay, ...args);
-        due.push(() => handler(...args));
-        channel.port2.postMessage(null);
-        return 0;
-      }) as typeof window.setTimeout;
-    const { violations } = await axe.run(document, given).finally(() => {
-      window.setTimeout = timer;
-      channel.port1.close();
-    });
-    return violations.map(({ id, impact, help, nodes }) => ({ id, impact, help, nodes: nodes.map((n) => n.target) }));
-  }, options);
+  const violations = await page.evaluate(
+    async ({ given, within }) => {
+      const { axe } = window as unknown as {
+        axe: { run: (context: Document | Element, options: RunOptions) => Promise<AxeResults> };
+      };
+      // axe settles each rule on a zero-delay timer. Under the page clock of
+      // `page.clock.install()` those fire one after another, about 0.4 s per
+      // run on an agent screen; a message is a task of its own that the clock
+      // does not hold. Pages without the clock keep the browser's timers.
+      const timer = window.setTimeout;
+      const clocked = !/\[native code\]/.test(Function.prototype.toString.call(timer));
+      const channel = new MessageChannel();
+      const due: (() => void)[] = [];
+      channel.port1.onmessage = () => due.shift()?.();
+      if (clocked)
+        window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+          if (delay || typeof handler !== "function") return timer(handler, delay, ...args);
+          due.push(() => handler(...args));
+          channel.port2.postMessage(null);
+          return 0;
+        }) as typeof window.setTimeout;
+      const context = within ? document.querySelector(within) : document;
+      if (!context) throw new Error(`nothing matches ${within}`);
+      const { violations } = await axe.run(context, given).finally(() => {
+        window.setTimeout = timer;
+        channel.port1.close();
+      });
+      return violations.map(({ id, impact, help, nodes }) => ({ id, impact, help, nodes: nodes.map((n) => n.target) }));
+    },
+    { given: options, within },
+  );
   const found = violations.map(
     (v) => `${v.id} (${v.impact}): ${v.help}\n${v.nodes.map((target) => `    ${target.join(" ")}`).join("\n")}`,
   );

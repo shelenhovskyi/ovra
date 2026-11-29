@@ -372,7 +372,7 @@ function onListKeydown(event: KeyboardEvent): void {
             data-testid="keys-filter"
           />
           {#each keyGroups as group, i (group.where)}
-            <h4 class="keys-group" id={`settings-keys-${i}`}>{group.where}</h4>
+            <h3 class="keys-group" id={`settings-keys-${i}`}>{group.where}</h3>
             <table aria-labelledby={`settings-keys-${i}`}>
               <tbody>
                 {#each group.rows as shortcut (shortcut.id)}

@@ -99,7 +99,7 @@ it("lists what trusting the project would load and leaves trusting to the trust 
   };
   const pane = await show("trust", { "agents.project_config": { current: config, trusted: null } });
   expect(pane?.querySelector("[data-testid=trust-state]")?.textContent).toMatch(/^Not trusted/);
-  expect(pane?.querySelector("section h4")?.textContent).toBe("Hooks: commands that run on agent events");
+  expect(pane?.querySelector("section h3")?.textContent).toBe("Hooks: commands that run on agent events");
   expect(pane?.querySelector("li")?.textContent).toBe("npm run lint");
   [...(pane?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Check and trust…")?.click();
   await new Promise((resolve) => setImmediate(resolve));

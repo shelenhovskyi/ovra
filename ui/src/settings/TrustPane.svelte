@@ -116,7 +116,7 @@ async function reviewAndTrust(): Promise<void> {
       {/if}
       {#each listed as group (group.kind)}
         <section aria-label={KIND_LABELS[group.kind]}>
-          <h4 class:warn={runsCode(group.kind) || group.kind === "broad_allow_rules"}>{KIND_LABELS[group.kind]}</h4>
+          <h3 class:warn={runsCode(group.kind) || group.kind === "broad_allow_rules"}>{KIND_LABELS[group.kind]}</h3>
           {#each group.files as file (file.path)}
             <p class="file"><code>{file.path}</code></p>
             <ul>
@@ -151,7 +151,7 @@ async function reviewAndTrust(): Promise<void> {
   .error {
     color: var(--danger);
   }
-  h4 {
+  h3 {
     margin: var(--sp-3) 0 var(--sp-1);
     font: var(--t-headline);
   }

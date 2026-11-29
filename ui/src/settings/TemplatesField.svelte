@@ -59,7 +59,7 @@ function firstLine(value: string): string {
 {/snippet}
 
 <section class="templates" aria-labelledby="task-templates-title" data-testid="task-templates">
-  <h4 id="task-templates-title">Task templates</h4>
+  <h3 id="task-templates-title">Task templates</h3>
   <p class="hint">Type <kbd>/</kbd> in a task to use one.</p>
   {#if agentPrefs.templates.length > 0}
     <ul>
@@ -99,7 +99,7 @@ function firstLine(value: string): string {
     max-width: 480px;
     margin-top: var(--sp-3);
   }
-  h4 {
+  h3 {
     margin: 0;
     font: inherit;
     font-weight: 500;

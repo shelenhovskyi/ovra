@@ -218,7 +218,7 @@ async function remove(name: string): Promise<void> {
       </div>
     {:else}
       <form class="add" onsubmit={save} aria-label="Add a key">
-        <h4 tabindex="-1" data-testid="add-title">{adding.preset ? `${adding.preset.label} key` : "Key for another API"}</h4>
+        <h3 tabindex="-1" data-testid="add-title">{adding.preset ? `${adding.preset.label} key` : "Key for another API"}</h3>
         {#if adding.preset}
           <p class="muted">
             {adding.preset.hint}
@@ -371,7 +371,7 @@ async function remove(name: string): Promise<void> {
     border-radius: var(--radius);
     background: var(--s1);
   }
-  h4 {
+  h3 {
     margin: 0 0 4px;
     font-size: 13px;
     font-weight: 600;

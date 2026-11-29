@@ -43,7 +43,7 @@ async function again(): Promise<void> {
 </script>
 
 <section class="card" data-testid={`provider-${id}`} aria-labelledby={`provider-${id}-name`}>
-  <h4 id={`provider-${id}-name`}>{names.name(id)}</h4>
+  <h3 id={`provider-${id}-name`}>{names.name(id)}</h3>
   <p>{said.line}</p>
   {#if said.fix}<p class="fix"><code>{said.fix}</code></p>{/if}
   {#if rules}<p class="muted" data-testid={`provider-${id}-rules`}>{rules}</p>{/if}
@@ -90,8 +90,9 @@ async function again(): Promise<void> {
     margin-top: var(--sp-3);
     border-top: 1px solid var(--line);
   }
-  h4 {
+  h3 {
     margin: 0;
+    font-size: inherit;
     font-weight: 600;
   }
   p {
