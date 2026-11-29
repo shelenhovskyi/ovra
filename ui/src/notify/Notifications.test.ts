@@ -300,6 +300,26 @@ describe("Notifications", () => {
     expect(atTop()).toBe(false);
   });
 
+  it("moves the stack off the focused field's form, not only off the field", () => {
+    app = mount(TestHost, { target, props: { transport: new FakeAgentCore(), workspace: new Workspace() } });
+    flushSync();
+    const stack = target.querySelector<HTMLElement>("[data-testid=notifications]");
+    if (!stack) throw new Error("no stack");
+    stack.getBoundingClientRect = () => DOMRect.fromRect({ x: 500, y: 0, width: 380, height: 60 });
+    // A reply box above the stack's place, its Send button under it, at the window's bottom.
+    const form = document.createElement("form");
+    form.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 400, y: window.innerHeight - 160, width: 500, height: 140 });
+    const field = document.createElement("textarea");
+    field.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 400, y: window.innerHeight - 160, width: 500, height: 60 });
+    form.append(field);
+    target.append(form);
+    field.focus();
+    flushSync();
+    expect(stack.classList.contains("top")).toBe(true);
+  });
+
   it("counts waiting requests in the window title", async () => {
     const core = new FakeAgentCore();
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });

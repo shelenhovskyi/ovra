@@ -157,7 +157,10 @@ function place(): void {
   const bottom = window.innerHeight - BOTTOM;
   const low = { left: box.left, right: box.right, top: bottom - box.height, bottom };
   const high = { left: box.left, right: box.right, top: TOP, bottom: TOP + box.height };
-  const focused = focus instanceof HTMLElement && focus !== document.body ? focus.getBoundingClientRect() : null;
+  // The focused control with its own row (a task box's Send, a card's Allow): the stack covers none of it.
+  const around =
+    focus instanceof HTMLElement && focus !== document.body ? (focus.closest("form, [role=group]") ?? focus) : null;
+  const focused = around?.getBoundingClientRect() ?? null;
   atTop = reviewsOpen ? !(focused && overlaps(high, focused)) : !!focused && overlaps(low, focused);
 }
 
