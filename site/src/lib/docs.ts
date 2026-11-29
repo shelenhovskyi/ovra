@@ -13,14 +13,27 @@ export function docTitle(doc: Doc): string {
 }
 
 const GROUPS: { title: string; match: (id: string) => boolean }[] = [
-  { title: "Overview", match: (id) => !id.includes("/") && id !== "adr" && id !== "specs" && id !== "ux-reviews" },
+  { title: "User guide", match: (id) => id === "guide" || id.startsWith("guide/") },
+  {
+    title: "Overview",
+    match: (id) => !id.includes("/") && !["adr", "specs", "ux-reviews", "guide", "design"].includes(id),
+  },
   { title: "Decisions (ADRs)", match: (id) => id === "adr" || id.startsWith("adr/") },
   { title: "Specs", match: (id) => id === "specs" || id.startsWith("specs/") },
   { title: "Design", match: (id) => id === "design" || id.startsWith("design/") },
   { title: "UX reviews", match: (id) => id === "ux-reviews" || id.startsWith("ux-reviews/") },
 ];
 
-const ORDER = ["architecture", "glossary"];
+// The guide reads in this order; the rest of a group goes by name.
+const ORDER = [
+  "guide",
+  "guide/first-task",
+  "guide/task-modes",
+  "guide/safety",
+  "guide/keep-and-undo",
+  "architecture",
+  "glossary",
+];
 const rank = (id: string): number => {
   const i = ORDER.indexOf(id);
   return i === -1 ? ORDER.length : i;

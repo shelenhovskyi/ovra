@@ -1,0 +1,49 @@
+# Keep, Discard and Undo
+
+Nothing Claude changes is final until you say so. When a task is done it
+moves to **Ready for review**, and its changes wait for one of three
+answers: **Keep changes**, **Discard…** or **Ask for changes**. You give
+it in the task itself or in **Reviews** (the tray icon at the top right,
+Ctrl+Shift+R or Cmd+Shift+R), which lists everything that waits.
+
+**Keep changes** waits until you have opened the diff of each file, so
+nothing lands unseen.
+
+## What each answer does
+
+What happens to your files depends on how the task ran
+([Ways to run a task](task-modes.md)):
+
+|                     | In this folder                                                     | Separate copy                                               |
+| ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| While Claude works  | The changes are already in your files.                             | The changes are only in the copy.                           |
+| **Keep changes**    | They stay. Ovra stops tracking them.                               | Ovra copies them into your folder.                          |
+| **Discard…**        | The files Claude changed go back to how they were when it started. | The copy's changes are dropped. Your folder is not touched. |
+| **Ask for changes** | Claude works on the same task again, with your note.               | The same, in the same copy.                                 |
+
+Discard puts back files only. It cannot take back what a command did, such
+as a package it installed or a request it sent. That is why commands ask
+first.
+
+## Undo
+
+- **Undo keep**: right after a keep, Reviews says "The changes are in your
+  folder" and offers Undo keep. For a separate copy it puts your files back
+  as they were before the keep; for In this folder your files stay and the
+  review waits again, so you can still discard. It is offered until you
+  commit, keep something else in the project, or Claude works on in that
+  folder.
+- **Go back to here**: in a task, hover one of your earlier messages and
+  press Go back to here to undo Claude's changes since that message. Your
+  own edits are kept; ignored files such as `node_modules` are not
+  restored. **Undo go back** takes it back.
+- **Part of a file**: in Reviews, a file with several changed parts lets
+  you Keep, Discard or Comment on each part on its own, and Undo discard
+  brings a part back.
+
+## After a keep
+
+Ovra suggests what to do next: a **New task**, **Write tests** for the
+files you kept, or, for a separate copy in a project on GitHub, a pull
+request (**Open pull request…**) through your own `gh` login. The task
+then goes to **Done**; **Archive** takes it off the list.
