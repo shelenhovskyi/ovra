@@ -26,6 +26,15 @@ export function rememberProject(project: ProjectId | null, store = storage()): v
   }
 }
 
+/** The project to open again, if one is remembered. */
+export function rememberedProject(store = storage()): ProjectId | null {
+  try {
+    return store?.getItem(KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Opens the remembered project unless one was opened meanwhile. A project
  * the core no longer knows is forgotten; a lost connection keeps it for next time.
@@ -35,12 +44,7 @@ export async function restoreProject(
   workspace: Pick<Workspace, "project" | "openPath" | "mode">,
   store = storage(),
 ): Promise<void> {
-  let id: string | null = null;
-  try {
-    id = store?.getItem(KEY) ?? null;
-  } catch {
-    return;
-  }
+  const id = rememberedProject(store);
   if (!id) return;
   try {
     const project = (await transport.call({ method: "projects.open", params: { id } })).data;

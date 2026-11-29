@@ -146,6 +146,37 @@ describe("Shell", () => {
     localStorage.clear();
   });
 
+  it("shows no start screen while the last visit's project opens, and shows it if that fails", async () => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    localStorage.setItem("ovra.project", "p1");
+    let fail: (error: Error) => void = () => {};
+    const transport = fakeTransport();
+    const base = transport.call;
+    const opening = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    transport.call = ((request: Request) =>
+      request.method === "projects.open" ? opening : base(request)) as Transport["call"];
+    const target = document.createElement("div");
+    const app = mount(Shell, { target, props: { transport } });
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+    flushSync();
+    expect(target.querySelector("[data-testid=project-list]")).toBeNull();
+    // A lost connection: the start screen, and the project kept for next time.
+    fail(new Error("connection closed"));
+    await new Promise((resolve) => setImmediate(resolve));
+    flushSync();
+    expect(target.querySelector("[data-testid=project-list]")).not.toBeNull();
+    expect(localStorage.getItem("ovra.project")).toBe("p1");
+    unmount(app);
+    localStorage.clear();
+  });
+
   it("keeps the tab row under a view, shows the view as a tab, and lets the rail's panels close it", async () => {
     globalThis.ResizeObserver ??= class {
       observe() {}

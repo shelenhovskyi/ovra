@@ -49,7 +49,7 @@ import Tree from "../tree/Tree.svelte";
 import { provideOvra } from "./context";
 import EditorGroup from "./EditorGroup.svelte";
 import Icon from "./Icon.svelte";
-import { rememberProject, restoreProject } from "./last-project";
+import { rememberedProject, rememberProject, restoreProject } from "./last-project";
 import { Layout, MIN_DOCK, MIN_WIDTH, type Panel } from "./layout.svelte";
 import { mainView, VIEW_TITLES } from "./main-view.svelte";
 import Rail from "./Rail.svelte";
@@ -96,8 +96,10 @@ $effect(() => {
   });
 });
 
-// The window opens the project it had before a reload; until that is decided, nothing is forgotten.
-let restoring = true;
+// The window opens the project it had before a reload; until that is
+// decided, nothing is forgotten, and the start screen waits so that it does
+// not flash up before the project.
+let restoring = $state(rememberedProject() !== null);
 $effect(() =>
   untrack(() => {
     void restoreProject(transport, workspace).finally(() => {
@@ -444,10 +446,12 @@ async function showApprovals(): Promise<void> {
       {#if workspace.project && workspace.sidebar !== "files"}
         <div class="head"><span class="name">{view.name}</span></div>
       {/if}
-      <div class="sidebar-view" hidden={!!workspace.project && workspace.sidebar !== "files"}><Tree /></div>
+      <div class="sidebar-view" hidden={!!workspace.project && workspace.sidebar !== "files"}>
+        {#if workspace.project || !restoring}<Tree />{/if}
+      </div>
       <div class="sidebar-view" hidden={!workspace.project || workspace.sidebar !== "search"}><Search /></div>
       <div class="sidebar-view" hidden={!workspace.project || workspace.sidebar !== "git"}><Git /></div>
-      {#if !workspace.project}
+      {#if !workspace.project && !restoring}
         <!-- The start screen's second column: whether the agents are ready, before any project is open. -->
         <section class="claude-column" aria-labelledby="start-claude">
           <h2 id="start-claude">Agents</h2>
