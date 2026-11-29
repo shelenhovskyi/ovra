@@ -109,7 +109,7 @@ const requested = new Set<ProjectId>();
  */
 const inTask = $derived.by((): SessionId | null => {
   const task = approvalPlace.task;
-  return inline && task && approvalPlace.slot ? taskOf(task) : null;
+  return inline && task && approvalPlace.slot && approvalPlace.roomy ? taskOf(task) : null;
 });
 const shownRequests = $derived(
   inTask
@@ -284,18 +284,36 @@ $effect(() => {
 });
 
 // In a task the cards sit between the conversation and the reply box, which
-// grow and shrink: when the cards move on screen, they wait again.
+// grow and shrink: when the cards move on screen, they wait again. What
+// changes size around them is watched (the task view's parts and the cards
+// themselves), and the first card's top compared after each change.
+/** The boxes laid out in `parent`, looking through wrappers without a box of their own (display: contents). */
+function boxes(parent: Element): Element[] {
+  return [...parent.children].flatMap((child) =>
+    getComputedStyle(child).display === "contents" ? boxes(child) : [child],
+  );
+}
+/** The nearest ancestor with a box of its own. */
+function container(node: Element): Element | null {
+  let at = node.parentElement;
+  while (at && getComputedStyle(at).display === "contents") at = at.parentElement;
+  return at;
+}
+
 $effect(() => {
-  if (!inTask || shownRequests.length === 0 || !section || typeof requestAnimationFrame === "undefined") return;
-  const node = section;
-  let top = node.getBoundingClientRect().top;
-  let frame = requestAnimationFrame(function check() {
-    const now = node.getBoundingClientRect().top;
-    if (Math.abs(now - top) >= 1) untrack(quiet);
+  const around = section ? container(section) : null;
+  if (!inTask || shownRequests.length === 0 || !around || typeof ResizeObserver === "undefined") return;
+  const firstTop = () => cards()[0]?.getBoundingClientRect().top ?? 0;
+  let top = firstTop();
+  const observer = new ResizeObserver(() => {
+    const now = firstTop();
+    // A move the person makes inside a card (Deny and explain opens its
+    // box, which pushes the card up) does not count: they are acting on it.
+    if (Math.abs(now - top) >= 1 && !section?.contains(document.activeElement)) untrack(quiet);
     top = now;
-    frame = requestAnimationFrame(check);
   });
-  return () => cancelAnimationFrame(frame);
+  for (const part of [...boxes(around), ...(list ? [list] : [])]) observer.observe(part);
+  return () => observer.disconnect();
 });
 
 /**
@@ -806,7 +824,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   {#if queue.error}
     <p class="error" role="alert">{queue.error}</p>
   {/if}
-  {#if shownRequests.length === 0 && !inTask}
+  {#if shownRequests.length === 0}
     <p class="empty">Nothing waits for your approval.</p>
   {/if}
   <!-- The keys show on the buttons; screen readers hear them with each request. -->
@@ -1091,7 +1109,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
   .approvals.in-task.has-cards {
     min-height: min(100%, 180px);
   }
-  .in-task:not(:focus-within) .head {
+  .in-task .head:not(:focus-within) {
     position: absolute;
     width: 1px;
     height: 1px;

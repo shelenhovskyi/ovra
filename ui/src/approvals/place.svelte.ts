@@ -10,6 +10,8 @@ import type { SessionId } from "../lib/protocol";
 class ApprovalPlace {
   /** The session the Agents panel shows, or null for its list. */
   task = $state<SessionId | null>(null);
+  /** The window is tall enough for the cards in a task (ROOMY_PX); a short one keeps them at the top. */
+  roomy = $state(true);
   /** The element in that session's view that takes the cards. */
   slot = $state<HTMLElement | null>(null);
   /** Opens a session in the Agents panel, or its list (null); set by the panel. */
@@ -17,6 +19,9 @@ class ApprovalPlace {
 }
 
 export const approvalPlace = new ApprovalPlace();
+
+/** The window height, in px, from which a task's cards show in it. */
+export const ROOMY_PX = 560;
 
 /**
  * Moves the node into `slot` while there is one, and back to where it was

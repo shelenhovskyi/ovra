@@ -160,10 +160,8 @@ test("start an agent and answer its requests from the keyboard", async ({ page }
   const session = page.getByTestId("agent-session");
   await expect(session.getByRole("status")).toHaveText("Done");
   await expect(approvals).toContainText("Nothing waits for your approval.");
-  // The empty band sits above the Agents header, never over it.
-  const band = await approvals.boundingBox();
-  const header = await agents.getByRole("heading", { name: "Agents", exact: true }).boundingBox();
-  expect((band?.y ?? 0) + (band?.height ?? 0)).toBeLessThanOrEqual(header?.y ?? 0);
+  // The cards live in the open task's conversation (docs/specs/task-view.md).
+  await expect(session.getByTestId("approvals")).toHaveCount(1);
   const transcript = page.getByTestId("transcript");
   // Once the turn is over, a command and an edit each are one folded card: verb, mono object, result inside.
   await expect(transcript).toContainText(/Claude\s*Done\./);
@@ -379,7 +377,9 @@ test("a task's three workers wait in Reviews to be kept, discarded or sent back"
   const approvals = page.getByTestId("approvals");
   await expect(approvals.getByTestId("approvals-more")).toHaveText("2 more requests");
   await expect(approvals.locator("[data-request]")).toHaveCount(1);
-  // Hide gives the room back at once, and the toast says what waits.
+  // On the task list the cards sit at the column's top (in a task, in its
+  // conversation): Hide gives the room back at once, and the toast says what waits.
+  await page.getByTestId("agent-session").getByRole("button", { name: "Tasks" }).click();
   await approvals.getByRole("button", { name: "Hide" }).click();
   await expect(page.getByTestId("toast")).toContainText("3 requests need approval");
   expect((await approvals.boundingBox())?.height).toBeLessThan(48);

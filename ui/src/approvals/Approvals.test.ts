@@ -210,6 +210,36 @@ describe("Approvals", () => {
       expect(opened[0]).toBe("s1");
     });
 
+    it("re-arms the card when the task view around it moves it, not when it only resizes in place", async () => {
+      const resized: (() => void)[] = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: () => void) {
+            resized.push(callback);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      await twoTasks();
+      await openTask("s1");
+      await settle(ARM_MS);
+      expect(allow()).toBe("false");
+      let top = 0;
+      const card = cards()[0];
+      if (card) card.getBoundingClientRect = () => ({ top }) as DOMRect;
+      // Something resized, the card stayed: still answerable.
+      for (const callback of resized) callback();
+      await settle();
+      expect(allow()).toBe("false");
+      // The reply box grew: the card moved up under the pointer, it waits again.
+      top = -40;
+      for (const callback of resized) callback();
+      await settle();
+      expect(allow()).toBe("true");
+    });
+
     it("shows a task's card even after Hide", async () => {
       await twoTasks();
       [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Hide")?.click();

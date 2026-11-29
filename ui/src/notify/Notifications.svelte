@@ -78,7 +78,8 @@ const look = () => untrack(() => looked++);
 function cardInSight(): boolean {
   void looked;
   // Hidden by the person: said at once, without waiting for the next focus change.
-  if (approvals.hidden) return false;
+  // (In a task Hide does not apply: its cards show.)
+  if (approvals.hidden && !document.querySelector("[data-testid=approvals][data-task]")) return false;
   // A task's conversation shows its own cards only: other tasks' requests still get the toast.
   if (document.querySelector("[data-testid=approvals][data-elsewhere]")) return false;
   for (const card of document.querySelectorAll<HTMLElement>("[data-testid=approvals] [data-request]")) {
