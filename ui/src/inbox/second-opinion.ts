@@ -7,7 +7,7 @@ import type { AgentKind, ReviewItem } from "../lib/protocol";
 import { plainLog } from "./describe";
 import { diffsSection, listed, MAX_SUMMARY } from "./explain";
 
-export type Severity = "high" | "medium" | "low";
+type Severity = "high" | "medium" | "low";
 
 /** One problem the reviewer found, in a changed file. */
 export type Problem = { severity: Severity; path: string; line: number | null; text: string };
