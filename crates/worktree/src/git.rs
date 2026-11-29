@@ -39,8 +39,10 @@ pub(crate) fn internal(what: impl std::fmt::Display) -> ProtocolError {
 }
 
 /// The git to run. On Windows `git` on the PATH is usually a launcher that
-/// starts the real `git.exe` as a second process; with dozens of git calls
-/// per review, that doubles the cost, so the real one is used if it works.
+/// starts the real `git.exe` as a second process, and on macOS
+/// `/usr/bin/git` is a shim that asks `xcrun` for the developer tools' git
+/// first (26 ms a call instead of 11 ms on a CI Mac); with dozens of git
+/// calls per review that adds up, so the real one is used if it works.
 /// Elsewhere the one on the `PATH` git gets, by its path: a program the
 /// child's own `PATH` must find is started with a slower fork.
 pub(crate) fn program() -> &'static OsStr {
@@ -50,6 +52,8 @@ pub(crate) fn program() -> &'static OsStr {
             let launcher = PathBuf::from("git");
             if cfg!(windows) {
                 real_git().unwrap_or(launcher)
+            } else if let Some(real) = cfg!(target_os = "macos").then(real_git).flatten() {
+                real
             } else {
                 let path = ovra_core::child_path::absolute(std::env::var_os("PATH"));
                 let dirs = std::env::split_paths(&path);
@@ -94,7 +98,7 @@ fn version_of(text: &str) -> String {
     text.split_whitespace().next().unwrap_or(text).to_owned()
 }
 
-/// `<prefix>/bin/git.exe` next to its libraries, found from the exec path
+/// `<prefix>/bin/git` (`git.exe` on Windows) next to its libraries, found from the exec path
 /// `<prefix>/libexec/git-core`, if it runs.
 fn real_git() -> Option<PathBuf> {
     let ok = |program: &OsStr, arg: &str| {
@@ -106,9 +110,10 @@ fn real_git() -> Option<PathBuf> {
             .ok()
             .filter(|out| out.status.success())
     };
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
     let exec_path = ok(OsStr::new("git"), "--exec-path")?;
     let exec_path = PathBuf::from(String::from_utf8_lossy(&exec_path.stdout).trim());
-    let real = exec_path.parent()?.parent()?.join("bin").join("git.exe");
+    let real = exec_path.parent()?.parent()?.join("bin").join(name);
     ok(real.as_os_str(), "--version").map(|_| real)
 }
 
