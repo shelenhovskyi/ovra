@@ -813,7 +813,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
           <EmptyState
             centred
             headline="Nothing to review"
-            line="Changes from Plan and split wait here until you keep or discard them."
+            line="Changes from Split into parts wait here until you keep or discard them."
           />
         {/if}
       {:else}

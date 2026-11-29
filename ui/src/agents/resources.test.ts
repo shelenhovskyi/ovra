@@ -39,7 +39,7 @@ describe("resources", () => {
       "About 900 MB of memory and 30% CPU (100% is one core)",
       "Agent and its commands: 800 MB, 30% CPU, 6 processes",
       "Browser: 100 MB, 0% CPU, 1 process",
-      "Worktree: up to 2.0 GB on disk",
+      "Copy: up to 2.0 GB on disk",
     ]);
   });
 

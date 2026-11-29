@@ -242,7 +242,7 @@ async fn start(
     }
     // Workers need a snapshot of the checkout; find out now, not when the
     // coordinator's first spawn fails out of sight.
-    needs_git(core, &project, "Plan and split").await?;
+    needs_git(core, &project, "Split into parts").await?;
     let new = NewSession {
         no_web: false,
         model,
@@ -302,7 +302,7 @@ async fn needs_git(core: &Core, project: &ProjectId, what: &str) -> Result<Strin
             ErrorCode::BadRequest,
             format!(
                 "{what} needs a git repository, because the agent works on its own copy of \
-                 the project. Choose \"One agent, here\" to work in this folder. ({})",
+                 the project. Choose \"In this folder\" to work in this folder. ({})",
                 err.message
             ),
         )),
@@ -346,7 +346,7 @@ pub(crate) async fn start_solo(
     if plan_first {
         agents::can_plan_first(&core.agents_ctx(), agent)?;
     }
-    let base = needs_git(core, &project, "One agent, own copy").await?;
+    let base = needs_git(core, &project, "Separate copy").await?;
     let state = core.orchestration_state();
     let Some(worktrees_dir) = state.worktrees_dir.clone() else {
         return Err(ProtocolError::new(

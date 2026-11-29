@@ -12,14 +12,14 @@ should not flood the person with approvals for a job that changes nothing.
 
 ## What the person sees
 
-- The agents form has a third choice next to "One agent, here" and "Plan and
+- The agents form has a third choice next to "In this folder" and "Plan and
   split": **Research** - "Reads the project and searches the web. Changes
   nothing."
 - The session's transcript is the report. Under the last answer of an idle
   research session:
   - **Save as doc** writes the answer to `docs/research/<date>-<title>.md`
     (a new file; a number is added if the name is taken) and opens it.
-  - **Turn into task** switches the form to "Plan and split" with the
+  - **Turn into task** switches the form to "Split into parts" with the
     report quoted in the prompt; the person adds what to do and starts it.
 - The capacity line counts research separately: "1 of 2 researching".
 - Settings > Claude: "Research agents at once" (0 to 5, default 2), with

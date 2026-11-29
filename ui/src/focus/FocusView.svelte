@@ -16,7 +16,7 @@ import { Away, type Moment } from "./away.svelte";
 import FocusComposer from "./FocusComposer.svelte";
 import FocusQuestion from "./FocusQuestion.svelte";
 import { focusMode } from "./mode.svelte";
-import { countLine, type FocusRow, focusSections } from "./model";
+import { type FocusRow, focusSections } from "./model";
 
 const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
@@ -109,7 +109,6 @@ function seeChanges(id: SessionId): void {
       <!-- Focus is the whole page: the project is its top heading, the
            parts are its sections and each card is under them. -->
       <h1>{workspace.project?.name ?? "No project"}</h1>
-      {#if sections}<p>{countLine(sections)}</p>{/if}
     </div>
     <div role="status" class="away-slot">
       {#if away.line}<p class="away" data-testid="focus-away">
@@ -119,7 +118,7 @@ function seeChanges(id: SessionId): void {
     </div>
   </div>
 
-  <h2 class="focus-label">Waiting on you</h2>
+  <h2 class="focus-label">Needs you</h2>
 
   <section class="focus-waiting" aria-label="Questions and changes to review">
     {#if nothingWaits}
@@ -131,12 +130,11 @@ function seeChanges(id: SessionId): void {
     {#each sections?.reviews ?? [] as id (id)}
       {@const summary = sessions.reviews.get(id)?.summary}
       <article class="card" data-testid="focus-review">
-        <p class="who">Ready to review</p>
         <h3>{sessions.name(id)}</h3>
         {#if summary}<p class="summary">{summary}</p>{/if}
         <p class="facts">{filesLine(id)}</p>
         <div class="acts">
-          <button type="button" class="btn primary lg" onclick={() => seeChanges(id)}>See changes</button>
+          <button type="button" class="btn primary lg" onclick={() => seeChanges(id)}>Review changes</button>
         </div>
       </article>
     {/each}

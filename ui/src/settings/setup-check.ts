@@ -105,7 +105,7 @@ function agentRow(agent: AgentCheck): CheckRow {
 function gitRow({ git }: SetupReport): CheckRow {
   const row = { id: "git", name: "git", commands: [] };
   const install = {
-    fix: "Ovra uses git for reviews, worktrees and the Git panel. Install it, then check again.",
+    fix: "Ovra needs git for reviews, copies and the Git panel. Install it, then check again.",
     commands: [{ label: "macOS", command: "xcode-select --install" }],
     link: { label: "Download git", url: GIT_URL },
   };

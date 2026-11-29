@@ -508,7 +508,7 @@ export class AgentSessions {
 
   /**
    * Starts one agent of `agent` in its own worktree, without a coordinator
-   * ("One agent, own copy"). Resolves with its session.
+   * ("Separate copy"). Resolves with its session.
    */
   async startSolo(
     project: ProjectId,
@@ -522,7 +522,7 @@ export class AgentSessions {
 
   /**
    * Starts one attempt at `prompt` per agent in `agents`, each in its own
-   * worktree (`docs/specs/attempts.md`); one agent is "One agent, own copy".
+   * worktree (`docs/specs/attempts.md`); one agent is "Separate copy".
    * Resolves with the first attempt's session. When a later one cannot start,
    * the ones before keep working and the error says which attempt failed.
    */

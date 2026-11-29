@@ -66,7 +66,7 @@ describe("AgentsPanel things to check", () => {
   it("shows nothing while the check finds nothing and no decision waits", async () => {
     await setup();
     expect(badge()).toBeNull();
-    expect(target.querySelector("[data-testid=agents-empty]")?.textContent).toBe("Tasks you give Claude show up here.");
+    expect(target.querySelector("[data-testid=agents-empty]")?.textContent).toBe("Your tasks show up here.");
   });
 
   it("counts a setup problem and a waiting trust decision, and leads to each", async () => {

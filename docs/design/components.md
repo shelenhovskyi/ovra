@@ -175,7 +175,7 @@ FOOTER     20 px      Claude · Personal plan            (warn: API key)
   task with open reviews asks first.
 - "No sandbox" is one `--warn` line under the header, not a chip on every
   row.
-- Plan and split: the task row opens into a tree (coordinator "Plan ✓ 3
+- Split into parts: the task row opens into a tree (coordinator "Plan ✓ 3
   workers", then one 32 px row per worker) with a determinate "2 of 3 done"
   bar. Stop and Close act on the whole group.
 
@@ -236,7 +236,7 @@ Give Claude a task
 ┌──────────────────────────────────────────────────────────┐
 │ Describe a change, or ask about the code                 │
 │ [@ src/sync.ts ×]                                        │
-│ [+]  One agent, here ▾      Personal ▾        [Start ⌘↵] │
+│ [+]  In this folder ▾      Personal ▾        [Start ⌘↵] │
 └──────────────────────────────────────────────────────────┘
 Works in this folder, without a sandbox. Asks before risky steps.
 ```
@@ -247,7 +247,7 @@ Works in this folder, without a sandbox. Asks before risky steps.
   mode's hint stays visible under the box and carries the sandbox fact.
 - Account picker only with two or more accounts. A signed-out account
   disables Start with the reason ("Personal is signed out. Use Work").
-- "Plan and split" without git shows "Needs git · Set up git" before Start.
+- "Split into parts" without git shows "Needs git · Set up git" before Start.
 - Context chips 24 px, `--r-sm`, mono paths. "/" opens a command popover.
 - Mod+Enter sends; keys match on `KeyboardEvent.code`.
 

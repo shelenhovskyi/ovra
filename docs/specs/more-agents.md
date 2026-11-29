@@ -61,7 +61,7 @@ macOS sandbox (see "Open question").
    `ovra/<task>/agent`, with the person's prompt. It is reviewed, kept,
    discarded, cleaned up and capped like any worker. `Task.coordinator`
    becomes optional (`null` for a solo task). The task form gets a fourth
-   mode, "One agent, own copy", and an agent picker shown only when more
+   mode, "Separate copy", and an agent picker shown only when more
    than one provider is ready; for a provider that can only run isolated,
    the form offers only that mode and says why in one line. Claude can use
    the mode too.
@@ -146,7 +146,7 @@ itself unavailable, so Gemini and Codex still refuse there.
   error mapping, setup against fake programs.
 - Netproxy: each provider's base list (snapshots).
 - UI: the picker shows only with two ready providers; an isolated-only
-  provider offers only "One agent, own copy"; Settings > Agents cards.
+  provider offers only "Separate copy"; Settings > Agents cards.
 - e2e: a solo task with the fake ACP agent, from the form to Keep.
 
 ## Size

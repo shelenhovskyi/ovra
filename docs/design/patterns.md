@@ -92,7 +92,7 @@ kept the result. Everything else is just in time.
   comes back only as a problem card.
 - Hints are shown once, then live under Help > How Ovra works.
 - Start is disabled with a reason before a known failure (signed out, no git
-  for Plan and split), instead of failing after the press.
+  for Split into parts), instead of failing after the press.
 
 ### Claude check copy
 
@@ -123,7 +123,7 @@ shows commands to copy.
 | Terminal, none            | No terminals         | Opens a shell in this project's folder.                                          | New terminal                                            |
 | Agents, no tasks          | (the checklist)      |                                                                                  | Start                                                   |
 | Approvals, none           | (takes no space)     |                                                                                  |                                                         |
-| Reviews, none             | Nothing to review    | Changes from Plan and split wait here until you keep or discard them.            |                                                         |
+| Reviews, none             | Nothing to review    | Changes from Split into parts wait here until you keep or discard them.            |                                                         |
 | Servers, none             | No dev servers       | Add the command that starts your app, so agents can open it.                     | Add server                                              |
 | Network, none             | No extra hosts       | Sandboxed agents reach only listed hosts; other requests are refused and logged. | Add host                                                |
 | Rules, none               | No rules yet         | Anything your Claude settings don't allow is asked about.                        | Add rule                                                |

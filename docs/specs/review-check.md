@@ -104,7 +104,7 @@ plain text, cut at 160 characters, without hidden characters.
 
 ### Problem
 
-At the limit (Settings, 1 to 8, default 3), a person's "One agent, here"
+At the limit (Settings, 1 to 8, default 3), a person's "In this folder"
 start is refused, and they have to come back later and type it again.
 
 ### Behaviour

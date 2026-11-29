@@ -88,7 +88,7 @@ it("puts what needs the person first, then work in progress, then queued, keepin
   core.addSession("p1", "Asks", { state: "waiting_for_approval" });
   const { shown } = await rowsOf(core);
   expect(shown().map((r) => r.split(" | ")[0])).toEqual(["Asks", "Working", "Queued", "Ended"]);
-  expect(shown()[0]).toBe("Asks | Needs approval | waiting_for_approval | Approve");
+  expect(shown()[0]).toBe("Asks | Needs you | waiting_for_approval | Approve");
 });
 
 it("keeps a task Done when it is stopped after all its workers finished", async () => {

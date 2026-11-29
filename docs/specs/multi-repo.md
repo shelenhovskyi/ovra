@@ -23,7 +23,7 @@ and reviews and lands two unrelated results.
 
 1. **Off by default.** Settings > Agents gets "Tasks across several
    repositories" (`agentPrefs.multiRepo`, kept like "Offer several
-   attempts"). Only then, and only in "One agent, own copy", does the task
+   attempts"). Only then, and only in "Separate copy", does the task
    form show "Also change" with a picker of the person's other git projects
    (at most 3 linked, 4 repositories in all). Chips name each picked one;
    removing a chip removes it.
@@ -105,8 +105,8 @@ and reviews and lands two unrelated results.
 
 ## Not done (later, each its own step)
 
-- "Plan and split" across repositories (coordinator reading every
-  checkout, workers each with all copies), and "One agent, here" across
+- "Split into parts" across repositories (coordinator reading every
+  checkout, workers each with all copies), and "In this folder" across
   main checkouts (one direct-writer lock and baseline per repository).
 - Repositories nested in one project folder (a folder holding `frontend/`
   and `backend/` that is not a repository itself).

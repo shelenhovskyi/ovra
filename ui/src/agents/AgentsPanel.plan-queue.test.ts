@@ -53,8 +53,8 @@ it("queues a reply while the agent works, then edits, removes and sends it now",
   core.addSession("p1", "Fix it", { state: "working" });
   await open(core);
   type("agent-reply", "also the tests");
-  expect(button("Queue")?.disabled).toBe(false);
-  button("Queue")?.click();
+  expect(button("Send later")?.disabled).toBe(false);
+  button("Send later")?.click();
   await settle();
   expect(core.sent("agents.queue").map((c) => c.params)).toEqual([{ session: "s1", text: "also the tests" }]);
   expect(field("agent-reply")?.value).toBe("");
@@ -69,7 +69,7 @@ it("queues a reply while the agent works, then edits, removes and sends it now",
   expect(field("agent-reply")?.value).toBe("also the tests");
   expect(rows()).toEqual([]);
 
-  button("Queue")?.click();
+  button("Send later")?.click();
   await settle();
   button("Send now")?.click();
   await settle();

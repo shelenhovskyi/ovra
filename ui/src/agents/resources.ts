@@ -49,7 +49,7 @@ export function resourcesTip(r: SessionResources, worktree?: DiskUsage | null): 
     ...part("Agent and its commands", r.agent),
     ...part("Dev servers", r.servers),
     ...part("Browser", r.browser),
-    ...(worktree ? [`Worktree: ${diskLabel(worktree)}`] : []),
+    ...(worktree ? [`Copy: ${diskLabel(worktree)}`] : []),
   ].join("\n");
 }
 

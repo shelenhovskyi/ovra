@@ -300,7 +300,7 @@ describe("accounts in the agents panel", () => {
     );
   });
 
-  it("does not start a signed-out Plan-and-split worker again as a task of its own", async () => {
+  it("does not start a signed-out Split-into-parts worker again as a task of its own", async () => {
     const core = new FakeAgentCore();
     const [own] = core.accounts;
     if (own) own.setup = { ...own.setup, state: { state: "signed_out" } };

@@ -15,7 +15,7 @@ which is which.
 
 1. **Off by default.** Settings > Agents has "Offer several attempts"
    (`agentPrefs.attempts`, kept in the page's storage like "Show resource
-   usage"). Only then, and only in "One agent, own copy", does the task form
+   usage"). Only then, and only in "Separate copy", does the task form
    show one more picker: 1, 2 or 3 attempts. The mode hint names who tries
    it, such as "2 attempts (Claude, Codex), each on its own copy".
 2. **Who tries.** The picked agent first, then every other agent that can
@@ -44,4 +44,4 @@ which is which.
 - One snapshot for all attempts: each takes its own when it starts, a
   moment apart; a file saved in between is in the later ones only.
 - Comparing attempts side by side, or a summary of how they differ.
-- A coordinator ("Plan and split") with attempts.
+- A coordinator ("Split into parts") with attempts.

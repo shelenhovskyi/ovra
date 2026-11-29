@@ -39,17 +39,12 @@ export type FocusSections = {
   done: FocusRow[];
   /** Sessions whose changes wait for the person's review, oldest first. */
   reviews: SessionId[];
-  /**
-   * Done rows with nothing left for the person: not waiting for review, and
-   * not a task's coordinator, whose work is its workers'.
-   */
-  finished: number;
 };
 
 type Part = "progress" | "next" | "done";
 
 export function focusSections(sessions: FocusSource, project: ProjectId): FocusSections {
-  const out: FocusSections = { progress: [], next: [], done: [], reviews: [], finished: 0 };
+  const out: FocusSections = { progress: [], next: [], done: [], reviews: [] };
   const planned: FocusRow[] = [];
   for (const info of sessions.shown(project)) {
     const where = part(sessions, info.id, info.status);
@@ -59,7 +54,6 @@ export function focusSections(sessions: FocusSource, project: ProjectId): FocusS
     const status = where === "done" && waits ? "Waiting for review" : sessions.status(info.id);
     out[where].push({ id: info.id, name, status });
     if (waits) out.reviews.push(info.id);
-    if (where === "done" && !waits && sessions.roles.get(info.id)?.kind !== "coordinator") out.finished++;
     // What an agent at work plans to do next, from its own to-do list.
     if (where === "progress")
       for (const [step, text] of pendingSteps(sessions.transcripts.get(info.id) ?? []).entries())
@@ -92,17 +86,6 @@ export function pendingSteps(messages: AgentMessage[]): string[] {
       });
   }
   return [];
-}
-
-/** "2 working · 1 next · 3 to review · 1 done", leaving out what is empty. */
-export function countLine(sections: FocusSections): string {
-  const parts = [
-    sections.progress.length ? `${sections.progress.length} working` : "",
-    sections.next.length ? `${sections.next.length} next` : "",
-    sections.reviews.length ? `${sections.reviews.length} to review` : "",
-    sections.finished ? `${sections.finished} done` : "",
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "No agents yet";
 }
 
 function part(sessions: FocusSource, id: SessionId, status: AgentStatus): Part {

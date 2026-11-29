@@ -71,7 +71,7 @@ it("shows a preparing worker's step and, on request, the end of its output", asy
   const docs = core.tasks[0]?.workers[0]?.session ?? "";
   for (const s of core.sessions) if (s.id === docs) s.status = { state: "preparing" };
   await open(core);
-  expect(row("docs")?.querySelector(".state")?.textContent).toBe("Preparing worktree · 2 of 3: pnpm install");
+  expect(row("docs")?.querySelector(".state")?.textContent).toBe("Preparing a copy · 2 of 3: pnpm install");
   // The coordinator waits while its worker is prepared.
   expect(row("Write the notes")?.querySelector(".state")?.textContent).toBe("Workers are on it");
   const setup = target.querySelector("[data-testid=worker-setup]");
@@ -150,15 +150,16 @@ it("shows each worktree's disk use, the project's total, and why a worker waits"
   );
   await open(core);
   const disk = (title: string) => row(title)?.querySelector("[data-testid=agent-disk]")?.textContent;
+  // Disk numbers are resource numbers: shown only when the person turned those on.
+  expect([disk("docs"), disk("tests")]).toEqual([undefined, undefined]);
+  expect(target.querySelector("[data-testid=agents-disk]")).toBeNull();
+  agentPrefs.showResources = true;
+  flushSync();
   expect([disk("docs"), disk("tests"), disk("lint")]).toEqual([
     "up to 1.2 GB on disk",
     "more than 819 MB on disk",
     undefined,
   ]);
-  // The project's total is a resource number: shown only when the person turned those on.
-  expect(target.querySelector("[data-testid=agents-disk]")).toBeNull();
-  agentPrefs.showResources = true;
-  flushSync();
   expect(target.querySelector("[data-testid=agents-disk]")?.textContent).toBe("more than 2.0 GB on disk");
   agentPrefs.showResources = false;
   expect(row("lint")?.querySelector(".state")?.textContent).toBe("Waiting for disk space");

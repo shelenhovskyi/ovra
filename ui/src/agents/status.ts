@@ -6,15 +6,15 @@ import type { AgentStatus } from "../lib/protocol";
 export function statusLabel(status: AgentStatus): string {
   switch (status.state) {
     case "queued":
-      return "Waiting for a free agent";
+      return "Waiting its turn";
     case "preparing":
-      return "Preparing worktree";
+      return "Preparing a copy";
     case "starting":
       return "Starting";
     case "working":
       return "Working";
     case "waiting_for_approval":
-      return "Needs approval";
+      return "Needs you";
     case "idle":
       // The turn ended and nothing waits for an answer: done, until the person
       // asks for more. A turn that ended with an error says so instead

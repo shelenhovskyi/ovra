@@ -59,7 +59,7 @@ async function retry(skip: boolean): Promise<void> {
           type="button"
           class="btn sm"
           disabled={busy}
-          title="Start the agent without a ready worktree"
+          title="Start without a ready copy"
           onclick={() => void retry(true)}>Start anyway</button
         >
         <button type="button" class="btn primary sm" disabled={busy} onclick={() => void retry(false)}>Retry</button>

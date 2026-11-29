@@ -47,9 +47,9 @@ describe("FocusView", () => {
       core.addSession("p1", "Update docs", { state: "queued" });
       core.addSession("p1", "Add a test", { state: "idle" });
     });
-    expect(text("focus-head")).toBe("demo 1 working · 1 next · 1 done");
+    expect(text("focus-head")).toBe("demo");
     expect(text("focus-progress")).toBe("In progress1 Fix syncWorking");
-    expect(text("focus-next")).toBe("Next1 Update docsWaiting for a free agent");
+    expect(text("focus-next")).toBe("Next1 Update docsWaiting its turn");
     expect(text("focus-done")).toBe("Done1 Add a testDone");
     expect(text("focus-nothing")).toBe("Nothing waits for you.");
   });
@@ -202,7 +202,7 @@ describe("FocusView", () => {
     }
   });
 
-  it("shows a review that waits, and See changes leaves Focus for Reviews", async () => {
+  it("shows a review that waits, and Review changes leaves Focus for Reviews", async () => {
     const opened = vi.fn();
     const off = registerCommand({ id: "inbox.toggle", title: "Reviews", run: opened });
     await setup((core) => {
@@ -224,7 +224,7 @@ describe("FocusView", () => {
 
   it("leaves Focus for the IDE and hides parts with nothing in them", async () => {
     await setup(() => {});
-    expect(text("focus-head")).toBe("demo No agents yet");
+    expect(text("focus-head")).toBe("demo");
     expect(target.querySelector("[data-testid=focus-progress]")).toBeNull();
     expect(target.querySelector("[data-testid=focus-next]")).toBeNull();
     expect(target.querySelector("[data-testid=focus-done]")).toBeNull();
@@ -257,7 +257,7 @@ describe("FocusView", () => {
     const core = await setup(() => {});
     const select = target.querySelector<HTMLSelectElement>("[data-testid=focus-mode]");
     expect(select?.value).toBe("own");
-    expect(select?.selectedOptions[0]?.textContent).toBe("One agent, own copy");
+    expect(select?.selectedOptions[0]?.textContent).toBe("Separate copy");
     const box = target.querySelector<HTMLTextAreaElement>("#focus-task");
     if (!box) throw new Error("no task field");
     box.value = "Write the notes";

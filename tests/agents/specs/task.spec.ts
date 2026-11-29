@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
-// A task on the real `claude` CLI: "Plan and split" starts a coordinator, which
+// A task on the real `claude` CLI: "Split into parts" starts a coordinator, which
 // starts two workers through Ovra's MCP tools; each worker writes one file in
 // its own worktree and asks for review. Small on purpose: the suite's model
 // (haiku unless OVRA_LIVE_MODEL says otherwise) and a cost check keep it cheap.
@@ -76,7 +76,7 @@ test("a coordinator splits a small task between two workers whose work waits for
         'request_review". Then end your turn without waiting for them.',
     );
   await page.getByTestId("agent-mode").click();
-  await page.getByRole("menuitemradio", { name: /^Plan and split/ }).click();
+  await page.getByRole("menuitemradio", { name: /^Split into parts/ }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
 
   // Allow what the workers ask for (writing their file) until both asked

@@ -170,7 +170,7 @@ async fn one_agent_needs_a_repository_and_leaves_no_task_when_it_cannot_start() 
     let plain = json!({"method": "orchestration.start", "params": {
         "project": "p2", "prompt": "x", "solo": true}});
     let err = call(&f.core, plain).await.err();
-    assert!(err.is_some_and(|e| e.message.contains("One agent, own copy")));
+    assert!(err.is_some_and(|e| e.message.contains("Separate copy")));
     // An unknown provider is refused once its worktree was made: nothing stays.
     assert_eq!(
         code(call(&f.core, solo("codex", "x")).await),

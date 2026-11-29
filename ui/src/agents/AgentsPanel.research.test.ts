@@ -68,9 +68,7 @@ describe("AgentsPanel research", () => {
     choose("Research");
     await settle();
     expect(modeLabel()).toBe("Research");
-    expect(target.querySelector("#agent-mode-hint")?.textContent).toBe(
-      "Reads this folder and searches the web. Changes nothing.",
-    );
+    expect(target.querySelector("#agent-mode-hint")?.textContent).toBe("Reads only; changes nothing.");
     // Every worker place is taken, but research has its own.
     expect(target.querySelector("[data-testid=agents-capacity]")?.textContent?.trim()).toBe("3 of 3 · 1 researching");
     type(target.querySelector("#agent-prompt"), "How does review work?");
@@ -93,7 +91,7 @@ describe("AgentsPanel research", () => {
 
     button("Turn into task")?.click();
     await settle();
-    expect(modeLabel()).toBe("Plan and split");
+    expect(modeLabel()).toBe("Split into parts");
     const field = target.querySelector<HTMLTextAreaElement>("#agent-prompt");
     expect(field?.value).toBe('Research on "How does review work?" found:\n\n> ## Answer\n> The inbox.\n\nTask: ');
     expect(document.activeElement).toBe(field);

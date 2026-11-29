@@ -102,12 +102,12 @@ describe("AgentsPanel", () => {
     const buttons = [...target.querySelectorAll("form.new button")].map(
       (b) => b.textContent?.trim() || b.getAttribute("aria-label"),
     );
-    expect(buttons).toEqual(["One agent, here", "Add context", "Start"]);
+    expect(buttons).toEqual(["In this folder", "Add context", "Start"]);
     // Who pays, in the footer line (it opens Claude's setup).
     expect(target.querySelector("[data-testid=agents-footer]")?.textContent).toBe("Claude · Claude plan");
     expect(target.querySelector("label[for=agent-prompt]")?.textContent).toBe("Describe a task");
     const hint = () => target.querySelector("#agent-mode-hint")?.textContent;
-    expect(hint()).toBe("Works in this folder. Asks before risky steps.");
+    expect(hint()).toBe("Changes your files; asks first.");
     // Read out with the field; on screen only while a task is being written.
     const hintShown = () => !target.querySelector("#agent-mode-hint")?.classList.contains("visually-hidden");
     expect(hintShown()).toBe(false);
@@ -125,42 +125,40 @@ describe("AgentsPanel", () => {
       o.getAttribute("aria-checked"),
     ]);
     expect(options).toEqual([
-      ["One agent, hereWorks in this folder. Asks before risky steps.", "true"],
-      ["One agent, own copyWorks on its own copy of the project. You review before anything is merged.", "false"],
-      ["Plan and splitUp to 3 agents, each on its own copy. You review before anything is merged.", "false"],
-      ["ResearchReads the project and searches the web. Changes nothing.", "false"],
+      ["In this folderChanges your files; asks first.", "true"],
+      ["Separate copyWorks on a copy; you review.", "false"],
+      ["Split into partsUp to 3 copies; you review.", "false"],
+      ["ResearchReads only; changes nothing.", "false"],
     ]);
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
     // Arrow keys move in the menu; the pick closes it.
     document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
-    expect(document.activeElement?.textContent).toMatch(/^One agent, own copy/);
+    expect(document.activeElement?.textContent).toMatch(/^Separate copy/);
     document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
-    expect(document.activeElement?.textContent).toMatch(/^Plan and split/);
+    expect(document.activeElement?.textContent).toMatch(/^Split into parts/);
     (document.activeElement as HTMLElement).click();
     flushSync();
     expect(target.querySelector("[role=menu]")).toBeNull();
-    expect(modeLabel()).toBe("Plan and split");
-    expect(hint()).toBe("Up to 3 agents on their own copies. You review first.");
-    expect(panel()?.querySelector("[data-testid=agents-empty]")?.textContent).toBe(
-      "Tasks you give Claude show up here.",
-    );
+    expect(modeLabel()).toBe("Split into parts");
+    expect(hint()).toBe("Up to 3 copies; you review.");
+    expect(panel()?.querySelector("[data-testid=agents-empty]")?.textContent).toBe("Your tasks show up here.");
   });
 
   it("plans and splits a task when asked, from Mod+Enter too, and keeps the choice", async () => {
     const core = await setup();
-    choose("Plan and split");
+    choose("Split into parts");
     type(target.querySelector("#agent-prompt"), "Write the notes");
     modEnter();
     await settle();
     expect(core.sent("orchestration.start")).toHaveLength(1);
     expect(core.sent("agents.start")).toEqual([]);
     back();
-    expect(modeLabel()).toBe("Plan and split");
+    expect(modeLabel()).toBe("Split into parts");
     expect(panel()?.querySelector("[data-testid=agents-empty]")).toBeNull();
     // A reload offers the project's last mode again.
     if (app) unmount(app);
     await setup(core);
-    expect(modeLabel()).toBe("Plan and split");
+    expect(modeLabel()).toBe("Split into parts");
   });
 
   it("starts from the mode picker with Mod+Enter, and asks for a task when the field is empty", async () => {
@@ -214,7 +212,7 @@ describe("AgentsPanel", () => {
     expect(contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label))).toEqual([
       "Open",
       "separator",
-      "Close",
+      "Archive",
     ]);
     closeContextMenu(false);
     key("Delete");
@@ -224,15 +222,15 @@ describe("AgentsPanel", () => {
     expect(document.activeElement).toBe(rows()[1]);
   });
 
-  it("disables Start with a reason when Plan and split has no git repository", async () => {
+  it("disables Start with a reason when Split into parts has no git repository", async () => {
     const core = new FakeAgentCore();
     core.noRepo = true;
     await setup(core);
     type(target.querySelector("#agent-prompt"), "Write the notes");
-    choose("Plan and split");
+    choose("Split into parts");
     await settle();
     expect(target.querySelector("[data-testid=agent-needs-git]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "Needs git: Plan and split works on copies of a git repository. Set up git",
+      "Split into parts needs git. Set up git",
     );
     expect(startButton()?.disabled).toBe(true);
     // The Git area's command runs `git init`; the composer asks again.
@@ -248,7 +246,7 @@ describe("AgentsPanel", () => {
     off();
     expect(target.querySelector("[data-testid=agent-needs-git]")).toBeNull();
     expect(startButton()?.disabled).toBe(false);
-    expect(modeLabel()).toBe("Plan and split");
+    expect(modeLabel()).toBe("Split into parts");
   });
 
   it("starts on Enter, not on Shift+Enter or an Enter that ends an IME composition", async () => {
@@ -269,7 +267,7 @@ describe("AgentsPanel", () => {
 
   it("starts a task whose coordinator splits the work among workers", async () => {
     const core = await setup();
-    choose("Plan and split");
+    choose("Split into parts");
     type(target.querySelector("#agent-prompt"), "Write the notes");
     flushSync();
     startButton()?.click();
@@ -286,7 +284,7 @@ describe("AgentsPanel", () => {
 
   it("shows what each agent takes of the computer and why queued workers wait", async () => {
     const core = await setup();
-    choose("Plan and split");
+    choose("Split into parts");
     type(target.querySelector("#agent-prompt"), "Write the notes");
     flushSync();
     startButton()?.click();
@@ -342,7 +340,7 @@ describe("AgentsPanel", () => {
       "About 1.2 GB of memory and 35% CPU (100% is one core)",
       "Agent and its commands: 900 MB, 30% CPU, 5 processes",
       "Dev servers: 300 MB, 5% CPU, 2 processes",
-      "Worktree: up to 2.4 GB on disk",
+      "Copy: up to 2.4 GB on disk",
     ]);
     // A queued worker runs nothing yet, and says why it waits with a place free.
     expect(row("tests")?.querySelector("[data-testid=agent-resources]")).toBeNull();
@@ -361,7 +359,7 @@ describe("AgentsPanel", () => {
       },
     });
     await settle();
-    expect(row("tests")?.querySelector(".state")?.textContent).toBe("Waiting for a free agent");
+    expect(row("tests")?.querySelector(".state")?.textContent).toBe("Waiting its turn");
     expect(row("docs")?.querySelector("[data-testid=agent-resources]")).toBeNull();
     expect(count()).toBe("1 of 3 · 1 queued · 1 planning");
     agentPrefs.showResources = false;
@@ -369,7 +367,7 @@ describe("AgentsPanel", () => {
 
   it("names a task's workers and lists them under their coordinator", async () => {
     const core = await setup();
-    choose("Plan and split");
+    choose("Split into parts");
     type(target.querySelector("#agent-prompt"), "Write the notes");
     flushSync();
     startButton()?.click();
@@ -391,7 +389,7 @@ describe("AgentsPanel", () => {
     // The coordinator takes no place, but the count does not hide that it works.
     const count = () => target.querySelector("[data-testid=agents-capacity]")?.textContent?.trim();
     expect(count()).toBe("3 of 3 · 1 queued · 1 planning");
-    expect(target.querySelectorAll(".sessions .state")[1]?.textContent).toBe("Waiting for a free agent");
+    expect(target.querySelectorAll(".sessions .state")[1]?.textContent).toBe("Waiting its turn");
     core.status("s1", { state: "idle" });
     await settle();
     expect(count()).toBe("3 of 3 · 1 queued");
@@ -471,13 +469,13 @@ describe("AgentsPanel", () => {
       "docs · docs notes Done",
       "lint · lint notes Done",
     ]);
-    target.querySelector<HTMLButtonElement>("[aria-label='Close Task: Write the notes']")?.click();
+    target.querySelector<HTMLButtonElement>("[aria-label='Archive Task: Write the notes']")?.click();
     await settle();
     expect(core.sent("agents.stop")).toEqual([]);
     expect(target.querySelector("[data-testid=agents-close-confirm]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "Close this task and its 2 workers? Their changes stay in Reviews. Cancel Close task",
+      "Archive this task and its 2 parts? Their changes stay in Reviews. Cancel Archive",
     );
-    button("Close task")?.click();
+    button("Archive")?.click();
     await settle();
     expect(core.sent("agents.stop").map((c) => c.params)).toEqual([{ session: "s1" }]);
     expect(rows()).toEqual([]);
@@ -668,11 +666,11 @@ describe("AgentsPanel", () => {
     await settle();
     expect(transcript()).toEqual(["Claude beta Looking."]);
     const reply = () => target.querySelector<HTMLTextAreaElement>("#agent-reply");
-    expect(reply()?.placeholder).toBe("Claude beta is working… A reply waits for it");
+    expect(reply()?.placeholder).toBe("Add a message for later");
     expect(target.querySelector("label[for=agent-reply]")?.textContent).toBe("Reply");
     core.status("s1", { state: "idle" });
     await settle();
-    expect(reply()?.placeholder).toBe("Reply");
+    expect(reply()?.placeholder).toBe("Ask a follow-up");
   });
 
   it("starts a session in the open project and streams its transcript", async () => {
@@ -743,14 +741,14 @@ describe("AgentsPanel", () => {
     core.sandboxed("s2", null);
     await settle();
     expect(line()?.textContent?.trim()).toBe("No sandbox: the agent can change anything you can");
-    // A security fact, set apart from "Needs approval" yellow.
+    // A security fact, set apart from "Needs you" yellow.
     expect(line()?.classList.contains("security")).toBe(true);
     expect(line()?.classList.contains("warn")).toBe(false);
     expect(said()).toBe(1);
     back();
     // In the same words under the header, not on every row nor again in the mode hint.
     expect(once()?.trim()).toBe("No sandbox: the agent can change anything you can");
-    expect(hint()).toBe("Works in this folder. Asks before risky steps.");
+    expect(hint()).toBe("Changes your files; asks first.");
     expect(said()).toBe(1);
     selectRow("Fix the typo");
     core.sandboxed("s2", { name: "bubblewrap, Landlock, seccomp", network: "proxy", gaps: [] });
@@ -962,14 +960,14 @@ describe("AgentsPanel", () => {
     await settle();
     // While it works, a reply waits in its queue instead.
     expect(send()).toBeUndefined();
-    expect(button("Queue")?.disabled).toBe(false);
+    expect(button("Send later")?.disabled).toBe(false);
     core.status("s1", { state: "idle" });
     await settle();
     expect(send()?.disabled).toBe(false);
     expect(button("Stop")).toBeUndefined();
-    // Done: nothing to stop; Close task is there and names the task.
+    // Done: nothing to stop; Archive is there and names the task.
     expect(button("End task")).toBeUndefined();
-    expect(button("Close task")?.getAttribute("aria-label")).toBe("Close task Earlier task");
+    expect(button("Archive")?.getAttribute("aria-label")).toBe("Archive Earlier task");
     modEnter();
     await settle();
     expect(core.sent("agents.send").map((c) => c.params)).toEqual([{ session: "s1", text: "and the docs" }]);
@@ -983,7 +981,7 @@ describe("AgentsPanel", () => {
     expect(panel()?.querySelector("[role=status]")?.textContent).toBe("Failed: claude exited with code 1");
     expect(target.querySelector("#agent-reply")).toBeNull();
     // Closed: off the list, in this browser for good; the core keeps it.
-    button("Close task")?.click();
+    button("Archive")?.click();
     await settle();
     expect(panel()?.querySelector("[data-testid=agents-empty]")).not.toBeNull();
     expect(localStorage.getItem("ovra.agents.closed.p1")).toBe(JSON.stringify(["s1"]));
@@ -1246,9 +1244,9 @@ describe("AgentsPanel", () => {
     off();
   });
 
-  it("says when every agent waits for the person, and that One agent, here waits in line at the cap", async () => {
+  it("says when every agent waits for the person, and that In this folder waits in line at the cap", async () => {
     const core = new FakeAgentCore();
-    // Each in its own copy: none has the project's folder, so One agent, here may queue.
+    // Each in its own copy: none has the project's folder, so In this folder may queue.
     for (const n of [1, 2, 3]) core.addSession("p1", `Task ${n}`, { state: "waiting_for_approval" }).mode = "isolated";
     core.capacity = { working: 3, limit: 3, queued: 0, research_working: 0, research_limit: 2, waiting: [] };
     await setup(core);
@@ -1261,7 +1259,7 @@ describe("AgentsPanel", () => {
     expect(startButton()?.disabled).toBe(false);
     expect(startButton()?.title).toBe("Starts when an agent finishes");
     expect(target.querySelector("[data-testid=agent-at-cap]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "All 3 agents are busy. This starts when one finishes.",
+      "All 3 agents are busy; this starts next.",
     );
     core.status("s1", { state: "working" });
     await settle();
@@ -1274,12 +1272,12 @@ describe("AgentsPanel", () => {
     await setup(core);
     const note = () =>
       target.querySelector("[data-testid=agent-folder-held]")?.textContent?.replace(/\s+/g, " ").trim();
-    expect(note()).toBe('"Fix the typo" works in this folder. One task works here at a time. Use Plan and split');
+    expect(note()).toBe('"Fix the typo" already works in this folder. Split into parts');
     expect(startButton()?.title).toBe("Another task has this folder");
     core.status(first.id, { state: "idle" });
     await settle();
-    expect(note()).toBe('"Fix the typo" still has this folder. Close it to start a new task here. Close it');
-    button("Close it")?.click();
+    expect(note()).toBe('"Fix the typo" still has this folder. Archive it');
+    button("Archive it")?.click();
     await settle();
     expect(note()).toBeUndefined();
   });

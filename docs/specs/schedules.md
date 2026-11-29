@@ -16,7 +16,7 @@ every morning. Today the person must start each run themselves.
 - With the switch on, the project's Settings get a **Schedules** pane.
   Empty, it says what a schedule is and has **Add schedule**.
 - The form: Name; What to do (the prompt); Kind: **Research** ("Reads and
-  reports, changes nothing", the default) or **One agent, own copy**
+  reports, changes nothing", the default) or **Separate copy**
   ("Changes wait in Reviews"); Agent (only when more than one can start);
   Days (Mon to Sun, every day by default) and Time (24-hour `HH:MM`).
 - Each schedule's row: name, "Every day at 03:00" or "Mon, Wed at 09:30",
@@ -70,5 +70,5 @@ every morning. Today the person must start each run themselves.
 
 - Runs while Ovra is closed or the computer sleeps.
 - Other repeat rules (every N hours, monthly).
-- A coordinator ("Plan and split") or a direct session on a schedule.
+- A coordinator ("Split into parts") or a direct session on a schedule.
 - `@` context in a scheduled prompt.

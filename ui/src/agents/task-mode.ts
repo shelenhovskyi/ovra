@@ -1,5 +1,5 @@
-// How the person last started a task in each project ("One agent, here",
-// "One agent, own copy", "Plan and split" or "Research") and with which agent,
+// How the person last started a task in each project ("In this folder",
+// "Separate copy", "Split into parts" or "Research") and with which agent,
 // kept in the page's storage so a reload keeps the choice.
 
 import type { AgentKind, AgentModel, Capabilities, ProjectId } from "../lib/protocol";
@@ -15,7 +15,7 @@ function storage(): Storage | null {
   try {
     return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
-    // Storage can be switched off; the form then starts on "One agent, here".
+    // Storage can be switched off; the form then starts on "In this folder".
     return null;
   }
 }
@@ -60,7 +60,7 @@ export function rememberAgent(project: ProjectId, agent: AgentKind, store = stor
 
 /**
  * The modes an agent with `can` may run in (ADR 0011): in this folder only
- * with an enforced policy, Plan and split only as a coordinator with IDE
+ * with an enforced policy, Split into parts only as a coordinator with IDE
  * tools, research only Claude's for now. Its own copy always, and only
  * that while another agent's capabilities are not known yet.
  */

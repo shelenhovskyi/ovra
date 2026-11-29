@@ -13,9 +13,9 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 
 const MODES: { id: TaskMode; label: string }[] = [
-  { id: "here", label: "One agent, here" },
-  { id: "own", label: "One agent, own copy" },
-  { id: "split", label: "Plan and split" },
+  { id: "here", label: "In this folder" },
+  { id: "own", label: "Separate copy" },
+  { id: "split", label: "Split into parts" },
   { id: "research", label: "Research" },
 ];
 
@@ -86,7 +86,7 @@ function onkeydown(event: KeyboardEvent): void {
   <textarea
     id="focus-task"
     rows="2"
-    placeholder="Give the agents a task"
+    placeholder="What should Claude do?"
     bind:this={field}
     bind:value={text}
     oninput={() => context?.refresh()}

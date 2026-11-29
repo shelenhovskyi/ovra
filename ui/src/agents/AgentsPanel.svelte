@@ -106,18 +106,10 @@ const rows = new TaskRows(sessions, boards);
 
 /** `more`: what choosing it means, in the menu; the hint under the box adds the sandbox. */
 const MODES: { id: TaskMode; label: string; more: string }[] = [
-  { id: "here", label: "One agent, here", more: "Works in this folder. Asks before risky steps." },
-  {
-    id: "own",
-    label: "One agent, own copy",
-    more: "Works on its own copy of the project. You review before anything is merged.",
-  },
-  {
-    id: "split",
-    label: "Plan and split",
-    more: "Up to 3 agents, each on its own copy. You review before anything is merged.",
-  },
-  { id: "research", label: "Research", more: "Reads the project and searches the web. Changes nothing." },
+  { id: "here", label: "In this folder", more: "Changes your files; asks first." },
+  { id: "own", label: "Separate copy", more: "Works on a copy; you review." },
+  { id: "split", label: "Split into parts", more: "Up to 3 copies; you review." },
+  { id: "research", label: "Research", more: "Reads only; changes nothing." },
 ];
 
 /** The session whose transcript is open; null shows the list. */
@@ -255,18 +247,18 @@ const sandboxWord = $derived.by(() => {
 const modeSandbox = $derived(unsandboxed ? "" : sandboxWord);
 const modeHint = $derived(
   how === "here"
-    ? `Works in this folder${modeSandbox}. Asks before risky steps.`
+    ? `Changes your files${modeSandbox}; asks first.`
     : how === "research"
-      ? `Reads this folder and searches the web${modeSandbox}. Changes nothing.`
+      ? `Reads only${modeSandbox}; changes nothing.`
       : how === "own"
         ? repos.length > 0
-          ? `Works on its own copy of this and ${repos.length === 1 ? "one other repository" : `${repos.length} other repositories`}${modeSandbox}. You review each first.`
+          ? `Copies of this and ${repos.length === 1 ? "1 other repository" : `${repos.length} other repositories`}${modeSandbox}; you review each.`
           : attempting.length > 1
-          ? `${attempting.length} attempts (${attempting.map((a) => names.name(a)).join(", ")}), each on its own copy${modeSandbox}. Keep the best in Reviews.`
+          ? `${attempting.length} attempts (${attempting.map((a) => names.name(a)).join(", ")}), each on a copy${modeSandbox}; keep the best.`
           : offered.includes("here")
-          ? `Works on its own copy${modeSandbox}. You review before anything is merged.`
-          : `${names.name(agent)} works only on its own copy: Ovra cannot enforce its rules in this folder. You review first.`
-        : `Up to 3 agents on their own copies${modeSandbox}. You review first.`,
+          ? `Works on a copy${modeSandbox}; you review.`
+          : `${names.name(agent)} works only on a copy: Ovra cannot enforce its rules in this folder.`
+        : `Up to 3 copies${modeSandbox}; you review.`,
 );
 /** The mode menu is open. */
 let modeMenu = $state(false);
@@ -290,14 +282,14 @@ const foldStart = $derived(
     drafts.of(newBox).length === 0,
 );
 let modeList = $state<HTMLElement>();
-/** Projects known not to be git repositories: Plan and split cannot run there. */
+/** Projects known not to be git repositories: Split into parts cannot run there. */
 let noRepo = $state<string | null>(null);
 const noGit = $derived((how === "split" || how === "own") && project !== null && noRepo === project.id);
 /** The open session cannot go on: its account is signed out. */
 const signedOut = $derived(current ? signedOutError(current.status, messages) : null);
 /** A signed-in account to start over with, other than the one that failed. */
 const fallback = $derived.by((): AccountState | undefined => {
-  // A Plan-and-split worker is not started again on its own: that would make
+  // A Split-into-parts worker is not started again on its own: that would make
   // it a new solo task outside its coordinator's. Its task is retried from the coordinator.
   const role = current ? sessions.roles.get(current.id) : undefined;
   if (role?.kind === "worker" && role.coordinator !== null) return undefined;
@@ -306,7 +298,7 @@ const fallback = $derived.by((): AccountState | undefined => {
 });
 /** The account a new task would start with is known to be signed out. */
 const blocked = $derived(agent === "claude" && accounts.signedOut(account ?? accounts.projectAccount));
-/** Every place is taken: One agent, here waits in line (Plan and split queues its workers). */
+/** Every place is taken: In this folder waits in line (Split into parts queues its workers). */
 const atCap = $derived((how === "here" || how === "own") && capacity !== undefined && capacity.working >= capacity.limit);
 /** Research has places of its own (ADR 0013); all taken, or none in Settings. */
 const researchFull = $derived(
@@ -315,7 +307,7 @@ const researchFull = $derived(
 /** Why Start cannot work right now, said before the press instead of after it. */
 /**
  * The task that works in the project's own folder: one at a time there, so
- * "One agent, here" says so before Start, with the way on (NEW-1, ORCH-4).
+ * "In this folder" says so before Start, with the way on (NEW-1, ORCH-4).
  */
 const holder = $derived(
   list.find((s) => s.mode === "direct" && sessions.roles.get(s.id)?.kind !== "coordinator" && !isEnded(s.status)) ??
@@ -475,7 +467,7 @@ function saveReport(): Promise<void> {
   });
 }
 
-/** Turn into task: the form switches to Plan and split with the findings quoted; the person says what to do and starts it. */
+/** Turn into task: the form switches to Split into parts with the findings quoted; the person says what to do and starts it. */
 async function toTask(): Promise<void> {
   if (!report) return;
   prompt = taskPrompt(question, report);
@@ -1072,7 +1064,7 @@ function rowMenu(event: KeyboardEvent | MouseEvent, s: SessionInfo): void {
         run: () => stop(s.id),
       },
     closable(s) && {
-      label: coordinator ? "Close…" : "Close",
+      label: coordinator ? "Archive…" : "Archive",
       keys: "Delete",
       danger: true,
       run: () => (row ? closeRow(row, s.id) : close(s.id)),
@@ -1195,15 +1187,15 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   {@const workers = sessions.workers(id).length}
   {@const kept = sessions.waitingInTask(id)}
   {@const working = sessions.workers(id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null))}
-  <div class="confirm" role="group" aria-label="Close this task?" data-testid="agents-close-confirm">
+  <div class="confirm" role="group" aria-label="Archive this task?" data-testid="agents-close-confirm">
     <p>
-      Close this task{workers > 0 ? ` and its ${workers === 1 ? "worker" : `${workers} workers`}` : ""}?{kept > 0
+      Archive this task{workers > 0 ? ` and its ${workers === 1 ? "part" : `${workers} parts`}` : ""}?{kept > 0
         ? " Their changes stay in Reviews."
         : ""}{working ? " Working ones stop." : ""}
     </p>
     <span class="buttons">
       <button type="button" class="btn quiet sm" onclick={() => (confirming = null)}>Cancel</button>
-      <button type="button" class="btn sm" disabled={busy} onclick={() => close(id)}>Close task</button>
+      <button type="button" class="btn sm" disabled={busy} onclick={() => close(id)}>Archive</button>
     </span>
   </div>
 {/snippet}
@@ -1293,7 +1285,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               class="btn sm"
               disabled={busy}
               title={sessions.roles.get(current.id)?.kind === "coordinator"
-                ? "Ends the task and its workers"
+                ? "Ends the task and its parts"
                 : current.status.state === "queued"
                   ? "Takes it out of line; it never starts"
                   : "Ends the session"}
@@ -1305,9 +1297,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               type="button"
               class="btn sm"
               disabled={busy}
-              aria-label="Close task {sessions.name(current.id)}"
-              title="Hides it from the list and frees its folder for a new task; its record stays on this computer"
-              onclick={() => close(current.id)}>Close task</button
+              aria-label="Archive {sessions.name(current.id)}"
+              title="Hides it from the list and frees its folder; its record stays on this computer"
+              onclick={() => close(current.id)}>Archive</button
             >
           {/if}
         </span>
@@ -1537,7 +1529,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <textarea
             id="agent-reply"
             rows="2"
-            placeholder={canReply ? "Reply" : `${names.name(current.agent)} is working… A reply waits for it`}
+            placeholder={canReply ? "Ask a follow-up" : "Add a message for later"}
             bind:this={replyField}
             bind:value={reply}
             oninput={() => {
@@ -1585,15 +1577,15 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {/if}
           <div class="row">
             {@render addContext(() => replyContext?.start())}
-            <span class="line">{canReply ? "Shift+Enter: new line" : queueFull ? `${MAX_QUEUED} messages wait already` : "Sends when the agent finishes this step"}</span>
+            <span class="line">{!canReply && queueFull ? `${MAX_QUEUED} messages wait already` : ""}</span>
             <button
               type="submit"
               class="btn primary lg"
-              title={canQueue ? "Waits for the agent; nothing is interrupted" : undefined}
+              title={canQueue ? "Sends when Claude finishes this step" : undefined}
               disabled={busy ||
                 !(canReply || (canQueue && !queueFull)) ||
                 !reply.trim() ||
-                drafts.unconfirmed(current.id).length > 0}>{canQueue ? "Queue" : "Send"}</button
+                drafts.unconfirmed(current.id).length > 0}>{canQueue ? "Send later" : "Send"}</button
             >
           </div>
         </form>
@@ -1622,7 +1614,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             onkeydown={(event) => submitOnEnter(event, resume)}
           ></textarea>
           <div class="row">
-            <span class="line">Picks up where it stopped</span>
+            <span class="line"></span>
             <button type="submit" class="btn primary" disabled={busy || !reply.trim()}>Resume</button>
           </div>
         </form>
@@ -1634,7 +1626,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     <div class="scroll">
       {#if list.length === 0}
         <!-- One quiet line in the free room: the task box under it is the way in. -->
-        <p class="empty" data-testid="agents-empty">Tasks you give {names.name(agent)} show up here.</p>
+        <p class="empty" data-testid="agents-empty">Your tasks show up here.</p>
       {:else}
         {#if cutOff.length > 0}
           <div class="cut-off" data-testid="agents-cut-off">
@@ -1679,7 +1671,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                       >{resourcesLine(taken)}</span
                     >
                   {/if}
-                  {#if disk}
+                  {#if disk && agentPrefs.showResources}
                     <span class="taken" data-testid="agent-disk" title="Cloned files count in full: the real use may be less"
                       >{diskLabel(disk)}</span
                     >
@@ -1689,7 +1681,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                       <span
                         class="meter"
                         role="progressbar"
-                        aria-label="Workers done"
+                        aria-label="Parts done"
                         aria-valuemin={0}
                         aria-valuemax={parts.total}
                         aria-valuenow={parts.done}
@@ -1705,8 +1697,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                 <button
                   type="button"
                   class="quiet close"
-                  aria-label={`Close ${sessions.name(session.id)}`}
-                  title="Close"
+                  aria-label={`Archive ${sessions.name(session.id)}`}
+                  title="Archive"
                   tabindex={-1}
                   disabled={busy}
                   onclick={() => close(session.id)}>{@render icon("M6 6l12 12M18 6L6 18")}</button
@@ -1739,7 +1731,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       {/if}
       {#if project}<Leftovers project={project.id} />{/if}
       {#if reviewHint}
-        <p class="line hint" data-testid="agents-review-hint">Changes wait for you: Review keeps or discards them.</p>
+        <p class="line hint" data-testid="agents-review-hint">Changes wait in Reviews.</p>
       {/if}
       {#if error}
         <p class="error" role="alert">{error}</p>
@@ -1783,7 +1775,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       <textarea
         id="agent-prompt"
         rows={foldStart ? 1 : 2}
-        placeholder={foldStart ? "Describe a task…" : "Describe a change, or ask about the code"}
+        placeholder={foldStart ? "New task…" : `What should ${names.name(agent)} do?`}
         bind:this={promptField}
         bind:value={prompt}
         aria-describedby="agent-mode-hint"
@@ -1898,7 +1890,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <LinkedRepos project={project.id} bind:picked={linkedRepos} />
         {/if}
         {#if how === "own" && agentPrefs.attempts && repos.length === 0}
-          <label class="agent-picker" data-testid="attempts-picker" title="Each attempt is an agent in its own copy">
+          <label class="agent-picker" data-testid="attempts-picker" title="Each attempt works on its own copy">
             <span class="visually-hidden">Attempts</span>
             <select bind:value={tries}>
               <option value={1}>1 attempt</option>
@@ -1908,7 +1900,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           </label>
         {/if}
         {#if offersPlan}
-          <label class="plan-first" data-testid="plan-first" title="The agent shows a plan and changes no file until you approve it">
+          <label class="plan-first" data-testid="plan-first" title="Shows a plan and changes no file until you OK it">
             <input type="checkbox" bind:checked={planFirst} />
             Plan first
           </label>
@@ -1947,22 +1939,22 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         </p>
       {:else if noGit}
         <p class="blocked" role="note" data-testid="agent-needs-git">
-          <span>Needs git: {MODES.find((m) => m.id === how)?.label} works on copies of a git repository.</span>
+          <span>{MODES.find((m) => m.id === how)?.label} needs git.</span>
           <button type="button" class="btn sm" onclick={() => project && setUpGit(project.id)}>Set up git</button>
         </p>
       {:else if heldHere && holder}
         <p class="blocked calm" role="note" data-testid="agent-folder-held">
           {#if isBusy(holder.status) || holder.status.state === "queued"}
-            <span>"{sessions.name(holder.id)}" works in this folder. One task works here at a time.</span>
-            {#if noRepo !== project.id}<button type="button" class="btn sm" onclick={() => (mode = "split")}>Use Plan and split</button>{/if}
+            <span>"{sessions.name(holder.id)}" already works in this folder.</span>
+            {#if noRepo !== project.id}<button type="button" class="btn sm" onclick={() => (mode = "split")}>Split into parts</button>{/if}
           {:else}
-            <span>"{sessions.name(holder.id)}" still has this folder. Close it to start a new task here.</span>
-            <button type="button" class="btn sm" onclick={() => holder && close(holder.id)}>Close it</button>
+            <span>"{sessions.name(holder.id)}" still has this folder.</span>
+            <button type="button" class="btn sm" onclick={() => holder && close(holder.id)}>Archive it</button>
           {/if}
         </p>
       {:else if atCap}
         <p class="blocked calm" role="note" data-testid="agent-at-cap">
-          <span>All {capacity?.limit} agents are busy. This starts when one finishes.</span>
+          <span>All {capacity?.limit} agents are busy; this starts next.</span>
         </p>
       {/if}
       {/if}
@@ -2246,7 +2238,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     font-size: var(--fs-ui);
   }
   /* A security fact: full-strength text with a shield, apart from the
-     yellow of "Needs approval". */
+     yellow of "Needs you". */
   .security {
     display: flex;
     align-items: center;

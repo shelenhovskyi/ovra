@@ -80,7 +80,7 @@ test("plan first holds the agent's changes, and a reply queued meanwhile goes wh
     "Planning. The agent changes no files until you approve its plan.",
   );
   await session.getByRole("textbox", { name: "Reply" }).fill("Also look at the docs");
-  await session.getByRole("button", { name: "Queue" }).click();
+  await session.getByRole("button", { name: "Send later" }).click();
   await expect(session.getByTestId("queued-message")).toHaveText(/Also look at the docs/);
 
   await arm(page);
@@ -120,7 +120,7 @@ test("start an agent and answer its requests from the keyboard", async ({ page }
   // In a 1280x720 window the request, the header and the reply box all fit:
   // Queue (Send once it is done) is not cut off, and the header is one line.
   const agents = page.getByTestId("agents");
-  await expect(agents.getByRole("button", { name: "Queue" })).toBeInViewport({ ratio: 1 });
+  await expect(agents.getByRole("button", { name: "Send later" })).toBeInViewport({ ratio: 1 });
   expect((await page.getByTestId("agents-capacity").boundingBox())?.height).toBeLessThan(24);
   // "1 of 3" shows whole: the bars beside it give way first.
   expect(await page.getByTestId("agents-capacity").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -307,7 +307,7 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   await session.getByRole("button", { name: "Send" }).click();
   const status = approvals.getByRole("group", { name: "Run git status" });
   await expect(status).toBeVisible();
-  await expect(session.getByRole("status")).toHaveText("Needs approval");
+  await expect(session.getByRole("status")).toHaveText("Needs you");
 
   // Stopping denies what the agent still waits for.
   await session.getByRole("button", { name: "End task" }).click();
@@ -318,7 +318,7 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   await session.getByRole("button", { name: "Tasks" }).click();
   const agents = page.getByTestId("agents-panel");
   await expect(agents.getByRole("button", { name: /Tidy up.*Stopped/ })).toBeVisible();
-  await agents.getByRole("button", { name: "Close Tidy up" }).click();
+  await agents.getByRole("button", { name: "Archive Tidy up" }).click();
   await expect(agents.getByTestId("agents-empty")).toBeVisible();
 
   // The audit log says what was decided and by whom, newest first.
@@ -369,7 +369,7 @@ test("a task's three workers wait in Reviews to be kept, discarded or sent back"
 
   await page.getByRole("textbox", { name: "Describe a task" }).fill("Write the notes");
   await page.getByTestId("agent-mode").click();
-  await page.getByRole("menuitemradio", { name: /^Plan and split/ }).click();
+  await page.getByRole("menuitemradio", { name: /^Split into parts/ }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
 
   // Each worker asks to write its notes; the person allows all three. One
@@ -450,7 +450,7 @@ test("one agent works on its own copy and its change is kept from Reviews, all f
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("agent-mode")).toBeFocused();
   await page.keyboard.press("Enter");
-  const own = page.getByRole("menuitemradio", { name: /^One agent, own copy/ });
+  const own = page.getByRole("menuitemradio", { name: /^Separate copy/ });
   await expect(page.getByRole("menuitemradio", { checked: true })).toBeFocused();
   await expectAccessible(page, "with the mode menu open");
   await expect(async () => {
@@ -507,7 +507,7 @@ test("a worker's changes open as a draft pull request whose checks show on the i
   await openGitProject(page, "ovra-agents-pr-");
   await page.getByRole("textbox", { name: "Describe a task" }).fill("Write the notes");
   await page.getByTestId("agent-mode").click();
-  await page.getByRole("menuitemradio", { name: /^Plan and split/ }).click();
+  await page.getByRole("menuitemradio", { name: /^Split into parts/ }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
   const approvals = page.getByTestId("approvals");
   for (let allowed = 0; allowed < 3; allowed++) {
@@ -843,7 +843,7 @@ test("a worker is prepared, its setup fails, and Start anyway starts it", async 
   await openGitProject(page, "ovra-agents-setup-", { ".ovra/worktree.json": JSON.stringify(setup) });
   await page.getByRole("textbox", { name: "Describe a task" }).fill("Write the notes");
   await page.getByTestId("agent-mode").click();
-  await page.getByRole("menuitemradio", { name: /^Plan and split/ }).click();
+  await page.getByRole("menuitemradio", { name: /^Split into parts/ }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
 
   // The task opens on its conversation; its workers are in the list.

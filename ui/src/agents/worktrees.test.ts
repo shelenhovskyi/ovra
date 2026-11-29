@@ -36,8 +36,8 @@ describe("worktrees", () => {
 
   it("names the step from one, of how many", () => {
     expect(stepLine(setup())).toBe("2 of 3: pnpm install");
-    expect(preparingLabel(null)).toBe("Preparing worktree");
-    expect(preparingLabel(setup())).toBe("Preparing worktree · 2 of 3: pnpm install");
+    expect(preparingLabel(null)).toBe("Preparing a copy");
+    expect(preparingLabel(setup())).toBe("Preparing a copy · 2 of 3: pnpm install");
     expect(preparingLabel(setup({ failed: "exited with code 1" }))).toBe("Setup failed at 2 of 3: pnpm install");
   });
 

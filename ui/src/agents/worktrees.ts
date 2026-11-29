@@ -17,9 +17,9 @@ export function stepLine(setup: SetupProgress): string {
 
 /** A preparing worker's state line. */
 export function preparingLabel(setup: SetupProgress | null | undefined): string {
-  if (!setup) return "Preparing worktree";
+  if (!setup) return "Preparing a copy";
   if (setup.failed !== null) return `Setup failed at ${stepLine(setup)}`;
-  return `Preparing worktree · ${stepLine(setup)}`;
+  return `Preparing a copy · ${stepLine(setup)}`;
 }
 
 /** A queued worker's state line from the core's reason ("waits for disk space: ..."): its first part. */

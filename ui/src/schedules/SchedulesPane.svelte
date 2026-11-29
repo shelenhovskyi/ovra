@@ -180,7 +180,7 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
         </label>
         <label class="choice">
           <input type="radio" name="schedule-kind" value="own_copy" bind:group={form.kind} />
-          One agent, own copy <span class="muted">Changes wait in Reviews.</span>
+          Separate copy <span class="muted">Changes wait in Reviews.</span>
         </label>
       </fieldset>
       {#if agents.length > 1}

@@ -469,14 +469,14 @@ fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>) -> Result<()> {
     match (asked.mode, asked.tools) {
         (_, Some(ToolRole::Coordinator)) if !(can.ide_tools && can.read_only_role) => {
             return refused(format!(
-                "{name} cannot plan and split a task; choose One agent, own copy"
+                "{name} cannot plan and split a task; choose Separate copy"
             ));
         }
         (SessionMode::Direct, Some(ToolRole::Coordinator)) => {}
         (SessionMode::Direct, _) if !can.enforced_policy => {
             return refused(format!(
                 "{name} works only in its own copy of the project, because Ovra cannot enforce \
-                 its rules there; choose One agent, own copy"
+                 its rules there; choose Separate copy"
             ));
         }
         (SessionMode::Research, _) => {

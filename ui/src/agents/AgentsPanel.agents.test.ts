@@ -78,7 +78,7 @@ it("offers no agent picker while Claude is the only ready agent", async () => {
   expect(picker()).toBeNull();
   // Attempts wait until the person turns them on in Settings.
   expect(target.querySelector("[data-testid=attempts-picker]")).toBeNull();
-  expect(await modes()).toEqual(["One agent, here", "One agent, own copy", "Plan and split", "Research"]);
+  expect(await modes()).toEqual(["In this folder", "Separate copy", "Split into parts", "Research"]);
 });
 
 it("starts Gemini only on its own copy, as one agent without a coordinator", async () => {
@@ -92,8 +92,8 @@ it("starts Gemini only on its own copy, as one agent without a coordinator", asy
   select.value = "gemini";
   select.dispatchEvent(new Event("change", { bubbles: true }));
   await settle();
-  expect(await modes()).toEqual(["One agent, own copy"]);
-  expect(target.querySelector("#agent-mode-hint")?.textContent).toContain("Gemini works only on its own copy");
+  expect(await modes()).toEqual(["Separate copy"]);
+  expect(target.querySelector("#agent-mode-hint")?.textContent).toContain("Gemini works only on a copy");
   expect(target.querySelector("[data-testid=account-picker]")).toBeNull();
   expect(target.querySelector("[data-testid=agents-footer]")?.textContent).toBe("Gemini · its own sign-in");
 
@@ -128,7 +128,7 @@ it("starts Claude when the remembered agent cannot start now, and keeps the pick
   core.setups.gemini = { ...core.setup, state: { state: "not_found" }, executable: null, version: null };
   await open(core);
   expect(picker()).toBeNull();
-  expect(await modes()).toEqual(["One agent, here", "One agent, own copy", "Plan and split", "Research"]);
+  expect(await modes()).toEqual(["In this folder", "Separate copy", "Split into parts", "Research"]);
   expect(target.querySelector("[data-testid=agents-footer]")?.textContent).not.toContain("Gemini");
   await submit("Fix the typo");
   expect(core.sent("agents.start").map((c) => c.params.agent)).toEqual(["claude"]);
@@ -144,7 +144,7 @@ it("starts the picked agent in this folder when it can run there", async () => {
   core.setups.gemini = { ...core.setup, executable: "/usr/bin/gemini", version: "0.71.1", billing: null };
   await open(core);
   expect(picker()?.value).toBe("gemini");
-  expect(await modes()).toEqual(["One agent, here", "One agent, own copy"]);
+  expect(await modes()).toEqual(["In this folder", "Separate copy"]);
   await submit("Fix the typo");
   expect(core.sent("agents.start").map((c) => [c.params.agent, c.params.mode])).toEqual([["gemini", "direct"]]);
 });
@@ -157,7 +157,7 @@ it("starts several attempts at one task, each agent in its own copy, once Settin
   core.setups.gemini = { ...core.setup, executable: "/usr/bin/gemini", version: "0.71.1", billing: null };
   try {
     await open(core);
-    // Only "One agent, own copy" has attempts.
+    // Only "Separate copy" has attempts.
     expect(target.querySelector("[data-testid=attempts-picker]")).toBeNull();
     modeButton()?.click();
     await settle();
@@ -220,7 +220,7 @@ it("lets one agent in its own copy also change other repositories, once Settings
     expect(target.querySelector("[data-testid=linked-repos] .chip")?.textContent).toContain("api");
     // Other repositories go with one attempt only.
     expect(target.querySelector("[data-testid=attempts-picker]")).toBeNull();
-    expect(target.querySelector("#agent-mode-hint")?.textContent).toContain("this and one other repository");
+    expect(target.querySelector("#agent-mode-hint")?.textContent).toContain("this and 1 other repository");
 
     const field = target.querySelector<HTMLTextAreaElement>("#agent-prompt");
     if (!field) throw new Error("no field");
