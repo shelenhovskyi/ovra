@@ -55,7 +55,7 @@ impl OpenSsh {
     }
 
     /// Reads `config` instead of the person's `~/.ssh/config`.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn with_config(data_dir: &Path, config: PathBuf) -> Self {
         Self {
             config: Some(config),
@@ -570,5 +570,6 @@ fn option_path(path: &Path) -> Result<String, ProtocolError> {
     ))
 }
 
-#[cfg(test)]
+// Every test runs `ssh` or reads Unix paths.
+#[cfg(all(test, unix))]
 mod tests;

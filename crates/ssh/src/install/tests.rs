@@ -1,11 +1,14 @@
 //! The install commands, run under `sh` on a temporary `HOME`, and the
 //! install against a fake `ssh`.
 
+#[cfg(target_os = "linux")]
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+#[cfg(target_os = "linux")]
 use std::process::Stdio;
 use std::sync::Mutex;
 
+#[cfg(target_os = "linux")]
 use tokio::io::AsyncWriteExt as _;
 
 use super::{Arch, Build, INSTALLED, Sha256, UPLOAD_MAX, command};
@@ -65,6 +68,8 @@ fn only_a_hash_goes_into_the_command_and_the_build_must_match_it() {
 
 /// Runs the install command as a login shell would, on `home`, with
 /// `upload` on stdin; true when it succeeded.
+// The command runs on the machine, which is Linux: it needs `sha256sum`.
+#[cfg(target_os = "linux")]
 async fn upload(home: &Path, expected: &Sha256, upload: &[u8]) -> bool {
     let mut child = ok(tokio::process::Command::new("/bin/sh")
         .arg("-c")
@@ -82,10 +87,12 @@ async fn upload(home: &Path, expected: &Sha256, upload: &[u8]) -> bool {
     ok(child.wait().await).success()
 }
 
+#[cfg(target_os = "linux")]
 fn bin(home: &Path) -> std::path::PathBuf {
     home.join(".local/share/ovra/bin")
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_command_installs_only_a_whole_build_into_folders_of_its_own() {
     let home = ok(tempfile::tempdir());
@@ -115,6 +122,7 @@ async fn the_command_installs_only_a_whole_build_into_folders_of_its_own() {
     assert_eq!(ok(std::fs::read(&installed)), next);
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_command_refuses_a_bin_folder_that_is_a_link() {
     let home = ok(tempfile::tempdir());
@@ -182,6 +190,7 @@ async fn another_system_or_a_missing_build_uploads_nothing() {
     assert_eq!(ok(ssh.list())[0].daemon, "ovra-daemon");
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_command_refuses_a_linked_data_folder_or_a_folder_in_the_binarys_place() {
     let home = ok(tempfile::tempdir());
