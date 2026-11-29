@@ -6,8 +6,8 @@
 export type Level = "ask" | "commands" | "own";
 
 export const LEVELS: { id: Level; title: string; line: string }[] = [
-  { id: "ask", title: "Ask me first", line: "Every edit and command." },
-  { id: "commands", title: "Ask before commands", line: "Edits a separate copy freely." },
+  { id: "ask", title: "Ask me first", line: "Asks before edits and commands." },
+  { id: "commands", title: "Ask before commands", line: "Edits a separate copy without asking." },
   { id: "own", title: "Work on its own", line: "Inside the sandbox only." },
 ];
 

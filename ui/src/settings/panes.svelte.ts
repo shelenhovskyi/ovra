@@ -96,7 +96,7 @@ export const PANES: Pane[] = [
     title: "Rules",
     icon: "rules",
     tint: "purple",
-    line: "What Claude may do without asking. Anything else is asked.",
+    line: "Exceptions to the Safety level, checked before it.",
     group: "project",
     parent: "safety",
     keywords: ["policies", "permissions"],

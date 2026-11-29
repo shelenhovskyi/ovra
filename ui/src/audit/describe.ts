@@ -3,6 +3,7 @@
 
 import { authorName } from "../board/describe";
 import type { AuditEntry, AuditEvent, BoardEntryKind, DecidedBy, NavigationBy, ReviewAction } from "../lib/protocol";
+import { LEVELS, levelOf } from "../policy/levels";
 
 export type Described = {
   /** What happened, e.g. "Allowed Bash". */
@@ -163,10 +164,9 @@ export function describe(entry: AuditEntry): Described {
       const rules = event.policy.rules.map((r) => `${r.action} ${r.tool}${r.match ? ` ${r.match}` : ""}`);
       return {
         title: "Policy changed",
-        detail:
-          rules.length === 0
-            ? "No rules: every tool call asks."
-            : `${rules.length} ${rules.length === 1 ? "rule" : "rules"}.`,
+        detail: `Safety: ${LEVELS.find((l) => l.id === levelOf(event.policy.quiet === true, event.policy.ask_commands === true))?.title}. ${
+          rules.length === 0 ? "No rules." : `${rules.length} ${rules.length === 1 ? "rule" : "rules"}.`
+        }`,
         input: rules.length === 0 ? null : rules.join("\n"),
         raw: null,
         tone: "plain",

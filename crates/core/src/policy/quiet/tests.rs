@@ -348,6 +348,20 @@ fn asking_before_commands_keeps_reads_and_edits_quiet_and_asks_the_rest() {
         "Edit",
         json!({"file_path": "src/a.rs", "old_string": "a", "new_string": "b"})
     ));
+    // Edits to what commands run ask, so an allowed command runs what was seen.
+    for path in [
+        "package.json",
+        "sub/Makefile",
+        ".github/workflows/ci.yml",
+        "justfile",
+    ] {
+        let edit = json!({"file_path": path, "old_string": "a", "new_string": "b"});
+        assert!(!under("Edit", edit), "{path}");
+    }
+    assert!(under(
+        "Write",
+        json!({"file_path": "src/app.js", "content": ""})
+    ));
     assert!(!under("Bash", json!({"command": "cargo test"})));
     assert!(!under("Bash", json!({"command": "git status"})));
     assert!(!under("WebFetch", json!({"url": "https://docs.rs/serde"})));

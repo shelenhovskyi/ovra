@@ -60,7 +60,7 @@ it("sets a level by choosing only the policy's existing switches, and keeps the 
   $<HTMLInputElement>("safety-commands")?.click();
   await settle();
   expect([core.quiet.has("p1"), core.askCommands.has("p1")]).toEqual([true, true]);
-  expect($("safety-still-asks")?.textContent).toContain("Commands and web requests ask.");
+  expect($("safety-still-asks")?.textContent).toContain("unless your rules allow them");
   expect($("safety-risk")).toBeNull();
 
   $<HTMLInputElement>("safety-own")?.click();

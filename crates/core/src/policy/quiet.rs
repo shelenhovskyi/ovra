@@ -93,7 +93,10 @@ pub(crate) fn allows(
                 && !searches_held(policy, work_dir, &call.paths)
         }
         ToolKind::Edit | ToolKind::Delete | ToolKind::Move => {
-            own_copy && edits(work_dir, call) && !held(&call.paths)
+            own_copy
+                && edits(work_dir, call)
+                && !held(&call.paths)
+                && !(policy.ask_commands && changes_commands(work_dir, call))
         }
         ToolKind::Execute => {
             own_copy
@@ -210,6 +213,16 @@ fn edits(work_dir: &Path, call: &ToolCall) -> bool {
                 !crate::protected::changes(&p, None) && !super::short_name(&p) && !in_git(&p)
             })
         })
+}
+
+/// Whether an edit changes what commands run (`package.json`, a
+/// `Makefile`, CI workflows, as "Always allow" never covers): asking before
+/// commands then asks before these edits too, so an allowed command runs
+/// only what the person saw.
+fn changes_commands(work_dir: &Path, call: &ToolCall) -> bool {
+    call.paths.iter().any(|path| {
+        super::inside(work_dir, Path::new(path)).is_none_or(|p| super::runs_commands(&p))
+    })
 }
 
 /// Whether a part of `path` is git's own folder, as Windows also names it

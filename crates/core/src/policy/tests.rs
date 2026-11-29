@@ -502,6 +502,22 @@ async fn the_person_sets_a_projects_policy_and_bad_rules_are_refused() {
         Some(ErrorCode::Conflict)
     );
     assert!(rx.try_recv().is_err(), "a refused change was announced");
+    // Nor may a client that knows only quiet mode widen "ask before commands".
+    let narrowed = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": kept.rules, "quiet": true, "ask_commands": true}, "expected": kept}});
+    let Ok(Response::Policy(PolicyResponse::Policy(narrowed))) = call(narrowed).await else {
+        panic!("the level was refused");
+    };
+    let widen = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": kept.rules, "quiet": true}, "expected": {"rules": kept.rules, "quiet": true}}});
+    assert_eq!(
+        call(widen).await.err().map(|e| e.code),
+        Some(ErrorCode::Conflict)
+    );
+    let back = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": kept.rules}, "expected": narrowed}});
+    assert!(call(back).await.is_ok());
+    while rx.try_recv().is_ok() {}
     let current = json!({"method": "policy.set", "params": {"project": "p1",
         "policy": {"rules": [kept.rules[0].clone(), {"tool": "WebFetch", "action": "deny"}]},
         "expected": kept}});

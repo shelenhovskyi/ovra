@@ -450,13 +450,13 @@ describe("Shell", () => {
       const view = target.querySelector("[role=dialog][data-testid=settings]");
       const panes = [...(view?.querySelectorAll("nav button") ?? [])].map((b) => b.textContent);
       expect(panes).toEqual([
-        "Editor",
         "Agents",
-        "Setup check",
         "Notifications",
+        "Editor",
+        "Setup check",
+        "Keyboard",
         "Phone",
         "Remote machines",
-        "Keyboard",
         "Accessibility",
         "About",
       ]);

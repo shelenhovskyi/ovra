@@ -765,7 +765,10 @@ the sandbox contains it. It is decided in `can_use_tool` only, like an
 - `ask_commands` narrows quiet mode (the Safety page's middle level,
   "Ask before commands", 2026-11-29): with it, `execute` and `fetch` calls
   ask, and only `read`, `search`, worktree `edit`, `delete` and `move`,
-  `think` and `subagent` run quietly. Without `quiet` it does nothing.
+  `think` and `subagent` run quietly. Edits to files that say what
+  commands run (the list "Always allow" never covers) ask too, so a
+  command the person allows runs only what they saw. Without `quiet` it
+  does nothing.
 - "Always allow" is still offered on what quiet mode asks about.
 - A quiet command reaches every host the allowlist lets through, broad
   ones included, like any command the person allowed: data can leave to
