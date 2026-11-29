@@ -65,14 +65,14 @@ async function again(): Promise<void> {
       />
       {#if pathError}<p class="error" role="alert">{pathError}</p>{/if}
       <div class="row">
-        <button type="submit" disabled={busy}>Save path</button>
-        <button type="button" class="quiet" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
+        <button type="submit" class="btn primary" disabled={busy}>Save path</button>
+        <button type="button" class="btn quiet" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
       </div>
     </form>
   {:else}
     <div class="row">
-      <button type="button" class="quiet" disabled={busy} onclick={() => void again()}>Check again</button>
-      <button type="button" class="quiet" onclick={() => ((path = setup?.path ?? ""), (editing = true))}>Set path…</button>
+      <button type="button" class="btn" disabled={busy} onclick={() => void again()}>Check again</button>
+      <button type="button" class="btn" onclick={() => ((path = setup?.path ?? ""), (editing = true))}>Set path…</button>
     </div>
   {/if}
 </section>
@@ -115,7 +115,6 @@ async function again(): Promise<void> {
     display: flex;
     gap: var(--sp-2);
   }
-  button,
   input {
     height: var(--ctl);
     padding: 0 var(--sp-3);
@@ -125,20 +124,7 @@ async function again(): Promise<void> {
     border: 0;
     border-radius: var(--r-md);
   }
-  button {
-    cursor: default;
-  }
-  button.quiet {
-    color: var(--text-2);
-    background: transparent;
-  }
-  button.quiet:hover,
-  button:hover {
-    color: var(--text);
-    background: var(--s4);
-  }
   @media (forced-colors: active) {
-    button,
     input {
       border: 1px solid ButtonText;
     }

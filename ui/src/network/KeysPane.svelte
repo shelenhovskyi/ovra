@@ -187,7 +187,7 @@ async function remove(name: string): Promise<void> {
                 <option value="off">Off</option>
               </select>
             </label>
-            <button type="button" aria-label={`Remove key ${secret.name}`} onclick={() => void remove(secret.name)}
+            <button class="btn danger sm" type="button" aria-label={`Remove key ${secret.name}`} onclick={() => void remove(secret.name)}
               >Remove</button
             >
           </li>
@@ -200,17 +200,17 @@ async function remove(name: string): Promise<void> {
     {#if !adding}
       <div class="presets" role="group" aria-label="Add a key">
         {#each PRESETS as preset (preset.id)}
-          <button type="button" data-preset={preset.id} onclick={() => void start(preset)}>{preset.label}</button>
+          <button class="btn" type="button" data-preset={preset.id} onclick={() => void start(preset)}>{preset.label}</button>
         {/each}
-        <button type="button" data-preset="other" onclick={() => void start(null)}>Other API…</button>
+        <button class="btn" type="button" data-preset="other" onclick={() => void start(null)}>Other API…</button>
       </div>
     {:else if access.store?.state === "unavailable"}
       <div class="warn" role="note" data-testid="store-unavailable">
         <p>Keys can't be saved: the system keychain is not reachable. Ovra never keeps keys in a file.</p>
-        <button type="button" data-testid="store-retry" onclick={() => void access.reload()}>
+        <button class="btn" type="button" data-testid="store-retry" onclick={() => void access.reload()}>
           {access.loading ? "Checking…" : "Check again"}
         </button>
-        <button type="button" onclick={cancel}>Cancel</button>
+        <button class="btn quiet" type="button" onclick={cancel}>Cancel</button>
         <details>
           <summary>Details</summary>
           <code data-testid="store-reason">{access.store.reason}</code>
@@ -270,8 +270,8 @@ async function remove(name: string): Promise<void> {
             </p>
           </details>
           <div class="buttons">
-            <button type="submit" class="primary">Save key</button>
-            <button type="button" onclick={cancel}>Cancel</button>
+            <button type="submit" class="btn primary">Save key</button>
+            <button class="btn quiet" type="button" onclick={cancel}>Cancel</button>
           </div>
         </fieldset>
         <p class="muted" data-testid={storeReady ? "store-available" : undefined}>
@@ -296,7 +296,6 @@ async function remove(name: string): Promise<void> {
   .note {
     margin: 0 0 8px;
   }
-  button,
   input,
   select {
     font: inherit;
@@ -306,25 +305,12 @@ async function remove(name: string): Promise<void> {
     border: 0;
     border-radius: var(--radius);
   }
-  button {
-    font-weight: 500;
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button.primary {
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
-  button:disabled,
   input:disabled,
   select:disabled {
     cursor: not-allowed;
     opacity: 0.55;
   }
   @media (forced-colors: active) {
-    button,
     input,
     select {
       border: 1px solid ButtonText;
@@ -371,11 +357,6 @@ async function remove(name: string): Promise<void> {
   }
   .consent {
     margin-left: auto;
-  }
-  li > button:last-child {
-    padding: 2px 8px;
-    color: var(--text-2);
-    background: transparent;
   }
   .presets,
   .buttons {

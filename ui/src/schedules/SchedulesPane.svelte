@@ -139,12 +139,13 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
           {/if}
           {#if rowError[schedule.id]}<p class="error" role="alert">{rowError[schedule.id]}</p>{/if}
           <p class="actions-row">
-            <button type="button" onclick={() => void act(schedule, () => store.runNow(schedule.id))}>Run now</button>
-            <button type="button" onclick={() => void act(schedule, () => store.setPaused(schedule.id, !schedule.paused))}
+            <button class="btn sm" type="button" onclick={() => void act(schedule, () => store.runNow(schedule.id))}>Run now</button>
+            <button class="btn sm" type="button" onclick={() => void act(schedule, () => store.setPaused(schedule.id, !schedule.paused))}
               >{schedule.paused ? "Resume" : "Pause"}</button
             >
-            <button type="button" onclick={() => void show(schedule)}>Edit</button>
+            <button class="btn sm" type="button" onclick={() => void show(schedule)}>Edit</button>
             <button
+              class="btn danger sm"
               type="button"
               aria-label={`Remove ${schedule.name}`}
               onclick={() => void act(schedule, () => store.remove(schedule))}>Remove</button
@@ -155,7 +156,7 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
     </ul>
     {#if !open}
       <p class="actions-row">
-        <button type="button" data-testid="schedules-add" onclick={() => void show(null)}>Add schedule…</button>
+        <button class="btn" type="button" data-testid="schedules-add" onclick={() => void show(null)}>Add schedule…</button>
       </p>
     {/if}
   {/if}
@@ -207,8 +208,8 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
       </label>
       {#if error}<p class="error" role="alert" data-testid="schedule-error">{error}</p>{/if}
       <p class="actions-row">
-        <button type="submit" class="primary" aria-busy={saving}>{editing ? "Save" : "Add schedule"}</button>
-        <button type="button" onclick={() => ((open = false), (editing = null), (error = null))}>Cancel</button>
+        <button type="submit" class="btn primary" aria-busy={saving}>{editing ? "Save" : "Add schedule"}</button>
+        <button class="btn quiet" type="button" onclick={() => ((open = false), (editing = null), (error = null))}>Cancel</button>
       </p>
     </form>
   {/if}
@@ -287,7 +288,6 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
     flex-wrap: wrap;
     gap: 10px;
   }
-  button,
   input:not([type="checkbox"], [type="radio"]),
   select,
   textarea {
@@ -300,17 +300,6 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
   }
   textarea {
     resize: vertical;
-  }
-  button {
-    font-weight: 500;
-    cursor: default;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button.primary {
-    color: var(--accent-ink);
-    background: var(--accent);
   }
   .error {
     color: var(--danger);

@@ -275,7 +275,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
       </section>
       {#if policy.error}
         <p class="error" role="alert">Could not read the project's policy: {policy.error}</p>
-        <button type="button" data-testid="policy-retry" onclick={() => void policy.reload()}>
+        <button class="btn" type="button" data-testid="policy-retry" onclick={() => void policy.reload()}>
           {policy.loading ? "Loading…" : "Try again"}
         </button>
       {/if}
@@ -294,8 +294,8 @@ function onPaneKeydown(event: KeyboardEvent): void {
                 {#if rule.exact}<span class="origin" data-testid="policy-exact">exactly</span>{/if}
                 <span class="action">{ACTIONS[rule.action]}</span>
                 {#if rule.from_approval}<span class="origin" data-testid="policy-from-approval">From an approval</span>{/if}
-                <button type="button" aria-label={`Edit ${ruleLabel(rule)}`} aria-describedby={about} onclick={() => void edit(index, rule)}>Edit</button>
-                <button type="button" aria-label={`Remove ${ruleLabel(rule)}`} aria-describedby={about} onclick={() => void remove(index)}>Remove</button>
+                <button class="btn quiet sm" type="button" aria-label={`Edit ${ruleLabel(rule)}`} aria-describedby={about} onclick={() => void edit(index, rule)}>Edit</button>
+                <button class="btn danger sm" type="button" aria-label={`Remove ${ruleLabel(rule)}`} aria-describedby={about} onclick={() => void remove(index)}>Remove</button>
               </div>
               {#if notes.length > 0}
                 <ul class="notes" id={`policy-notes-${index}`} data-testid="policy-caveat">
@@ -375,9 +375,9 @@ function onPaneKeydown(event: KeyboardEvent): void {
               <option value="auto">Auto</option>
             </select>
           </label>
-          <button type="submit" class="primary">{editing ? "Save rule" : "Add rule"}</button>
+          <button type="submit" class="btn primary">{editing ? "Save rule" : "Add rule"}</button>
           {#if editing}
-            <button type="button" onclick={cancel}>Cancel</button>
+            <button class="btn quiet" type="button" onclick={cancel}>Cancel</button>
           {/if}
         </fieldset>
       </form>
@@ -400,7 +400,6 @@ function onPaneKeydown(event: KeyboardEvent): void {
     color: var(--text-2);
     font-size: 13px;
   }
-  button,
   input,
   select {
     font: inherit;
@@ -409,18 +408,6 @@ function onPaneKeydown(event: KeyboardEvent): void {
     background: var(--s3);
     border: 0;
     border-radius: var(--radius);
-  }
-  button {
-    font-weight: 500;
-    cursor: pointer;
-  }
-  button:hover {
-    color: var(--text);
-    background: var(--s4);
-  }
-  button.primary {
-    color: var(--accent-ink);
-    background: var(--accent);
   }
   input:disabled {
     cursor: not-allowed;
@@ -478,11 +465,6 @@ function onPaneKeydown(event: KeyboardEvent): void {
     color: var(--warn);
     background: var(--warn-soft);
   }
-  .line button {
-    padding: 2px 8px;
-    color: var(--text-2);
-    background: transparent;
-  }
   .line button:first-of-type {
     margin-left: auto;
   }
@@ -523,7 +505,6 @@ function onPaneKeydown(event: KeyboardEvent): void {
     margin: 4px 0 0;
   }
   @media (forced-colors: active) {
-    button,
     input,
     select {
       border: 1px solid ButtonText;

@@ -152,6 +152,7 @@ function removeHost(entry: AllowedHost): void {
                   </span>
                 {/if}
                 <button
+                  class="btn danger sm"
                   type="button"
                   aria-label={`Remove ${hostLabel(entry)}`}
                   onclick={() => removeHost(entry)}>Remove</button
@@ -173,7 +174,7 @@ function removeHost(entry: AllowedHost): void {
               data-testid="add-host"
             />
           </label>
-          <button type="submit" class="primary">Allow</button>
+          <button type="submit" class="btn primary">Allow</button>
           </fieldset>
         </form>
         {#if hostError}
@@ -204,7 +205,6 @@ function removeHost(entry: AllowedHost): void {
   .note {
     margin: 0 0 8px;
   }
-  button,
   input {
     font: inherit;
     padding: 5px 10px;
@@ -213,19 +213,6 @@ function removeHost(entry: AllowedHost): void {
     border: 0;
     border-radius: var(--radius);
   }
-  button {
-    font-weight: 500;
-    cursor: pointer;
-  }
-  button:hover {
-    color: var(--text);
-    background: var(--s4);
-  }
-  button.primary {
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
-  button:disabled,
   input:disabled {
     cursor: not-allowed;
     opacity: 0.55;
@@ -238,7 +225,6 @@ function removeHost(entry: AllowedHost): void {
     margin: 6px 0;
   }
   @media (forced-colors: active) {
-    button,
     input {
       border: 1px solid ButtonText;
     }
@@ -276,11 +262,8 @@ function removeHost(entry: AllowedHost): void {
     border-radius: var(--radius);
     background: var(--s1);
   }
-  li > button:last-child {
+  li > .btn:last-child {
     margin-left: auto;
-    padding: 2px 8px;
-    color: var(--text-2);
-    background: transparent;
   }
   form {
     display: flex;

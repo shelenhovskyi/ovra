@@ -331,7 +331,7 @@ function onListKeydown(event: KeyboardEvent): void {
             >
           </p>
           {#if permission === "default"}
-            <button type="button" class="primary" onclick={() => void run("notify.enable_system")}>Turn on</button>
+            <button type="button" class="btn primary" onclick={() => void run("notify.enable_system")}>Turn on</button>
           {:else if permission === "denied"}
             <p class="note">Allow them for Ovra in your system's settings.</p>
           {/if}
@@ -634,17 +634,6 @@ function onListKeydown(event: KeyboardEvent): void {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-  }
-  button.primary {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-    border: 0;
-    border-radius: var(--r-md);
-    cursor: default;
   }
   table {
     width: 100%;

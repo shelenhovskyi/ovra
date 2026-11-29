@@ -56,7 +56,7 @@ function open(url: string): void {
     <p class="summary" role="status">
       {#if report}{summary(rows)}{:else if !error}Checking…{/if}
     </p>
-    <button type="button" disabled={busy} onclick={() => void check()}>Check again</button>
+    <button type="button" class="btn" disabled={busy} onclick={() => void check()}>Check again</button>
   </div>
   {#if error}<p class="error" role="alert">Could not check: {error}</p>{/if}
   {#if report}
@@ -82,11 +82,11 @@ function open(url: string): void {
               <div class="actions">
                 {#if row.link}
                   {@const link = row.link}
-                  <button type="button" class="link" onclick={() => open(link.url)}>{link.label}</button>
+                  <button type="button" class="btn sm" onclick={() => open(link.url)}>{link.label}</button>
                 {/if}
                 {#if row.pane}
                   {@const pane = row.pane}
-                  <button type="button" class="link" onclick={() => openSettings(pane)}>Open Agents settings</button>
+                  <button type="button" class="btn sm" onclick={() => openSettings(pane)}>Open Agents settings</button>
                 {/if}
               </div>
             {/if}
@@ -185,33 +185,5 @@ function open(url: string): void {
   .actions {
     display: flex;
     gap: var(--sp-3);
-  }
-  button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-md);
-    cursor: default;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button.link {
-    height: auto;
-    padding: 0;
-    color: var(--accent);
-    background: transparent;
-  }
-  button.link:hover {
-    text-decoration: underline;
-    background: transparent;
-  }
-  @media (forced-colors: active) {
-    button {
-      border: 1px solid ButtonText;
-    }
   }
 </style>

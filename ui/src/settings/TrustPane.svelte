@@ -112,7 +112,7 @@ async function reviewAndTrust(): Promise<void> {
     {#if items.length > 0}
       <p class="muted">{summary(items)}</p>
       {#if !project?.trusted || changed}
-        <button type="button" onclick={() => void reviewAndTrust()}>Review and trust…</button>
+        <button type="button" class="btn" onclick={() => void reviewAndTrust()}>Review and trust…</button>
       {/if}
       {#each listed as group (group.kind)}
         <section aria-label={KIND_LABELS[group.kind]}>
@@ -167,18 +167,7 @@ async function reviewAndTrust(): Promise<void> {
     font: 13px / 18px var(--mono);
     overflow-wrap: anywhere;
   }
-  button {
+  .btn {
     align-self: flex-start;
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-md);
-    cursor: default;
-  }
-  button:hover {
-    background: var(--s4);
   }
 </style>

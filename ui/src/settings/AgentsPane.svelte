@@ -99,14 +99,14 @@ async function savePath(value: string | null): Promise<void> {
         />
         {#if pathError}<p class="error" id="claude-pane-path-error" role="alert">{pathError}</p>{/if}
         <div class="row">
-          <button type="submit" disabled={busy}>Save path</button>
-          <button type="button" class="quiet" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
+          <button type="submit" class="btn primary" disabled={busy}>Save path</button>
+          <button type="button" class="btn quiet" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
         </div>
       </form>
     {:else}
       <div class="row">
-        <button type="button" class="quiet" disabled={busy} onclick={() => void check()}>Check again</button>
-        <button type="button" class="quiet" onclick={() => (editing = true)}>Set path…</button>
+        <button type="button" class="btn" disabled={busy} onclick={() => void check()}>Check again</button>
+        <button type="button" class="btn" onclick={() => (editing = true)}>Set path…</button>
       </div>
     {/if}
     <Accounts quiet />
@@ -167,7 +167,6 @@ async function savePath(value: string | null): Promise<void> {
     gap: var(--sp-2);
     margin-top: var(--sp-1);
   }
-  button,
   input {
     height: var(--ctl);
     padding: 0 var(--sp-3);
@@ -177,20 +176,7 @@ async function savePath(value: string | null): Promise<void> {
     border: 0;
     border-radius: var(--r-md);
   }
-  button {
-    cursor: default;
-  }
-  button.quiet {
-    color: var(--text-2);
-    background: transparent;
-  }
-  button.quiet:hover,
-  button:hover {
-    color: var(--text);
-    background: var(--s4);
-  }
   @media (forced-colors: active) {
-    button,
     input {
       border: 1px solid ButtonText;
     }

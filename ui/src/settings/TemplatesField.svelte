@@ -52,8 +52,8 @@ function firstLine(value: string): string {
       ></textarea>
     </label>
     <div class="actions">
-      <button type="submit" disabled={!canSave}>Save template</button>
-      <button type="button" class="quiet" onclick={() => (editing = null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled={!canSave}>Save template</button>
+      <button type="button" class="btn quiet" onclick={() => (editing = null)}>Cancel</button>
     </div>
   </form>
 {/snippet}
@@ -70,12 +70,12 @@ function firstLine(value: string): string {
           {:else}
             <span class="name">{template.name}</span>
             <span class="line">{firstLine(template.text)}</span>
-            <button type="button" class="quiet" aria-label="Edit {template.name}" onclick={() => edit(template.id)}
+            <button type="button" class="btn quiet sm" aria-label="Edit {template.name}" onclick={() => edit(template.id)}
               >Edit</button
             >
             <button
               type="button"
-              class="quiet"
+              class="btn danger sm"
               aria-label="Delete {template.name}"
               onclick={() => agentPrefs.removeTemplate(template.id)}>Delete</button
             >
@@ -87,7 +87,7 @@ function firstLine(value: string): string {
   {#if editing === "new"}
     {@render form()}
   {:else if !full}
-    <button type="button" class="quiet add" onclick={() => edit("new")}>Add template…</button>
+    <button type="button" class="btn add" onclick={() => edit("new")}>Add template…</button>
   {/if}
 </section>
 
@@ -164,19 +164,5 @@ function firstLine(value: string): string {
   }
   .add {
     align-self: flex-start;
-  }
-  /* A component of its own: the Agents pane's button styles do not reach it. */
-  .quiet {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    color: var(--text-2);
-    background: transparent;
-    border: 0;
-    border-radius: var(--r-md);
-  }
-  .quiet:hover {
-    color: var(--text);
-    background: var(--s4);
   }
 </style>
