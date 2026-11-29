@@ -247,8 +247,8 @@ test("at 1024x700 the request's answers are in sight and not covered", async ({ 
   // The group head is one line, its 28 px chip included (once the project list is in: until then it warns it cannot check paths).
   await expect(approvals.getByTestId("approval-unknown-project")).toHaveCount(0);
   expect((await approvals.locator(".who").boundingBox())?.height).toBeLessThan(36);
-  for (const name of ["Deny", "Allow once", "Deny with a message…"]) {
-    const button = run.getByRole("button", { name, exact: name === "Deny" });
+  for (const name of ["Deny", "Allow", "Deny and explain…"]) {
+    const button = run.getByRole("button", { name, exact: true });
     await expect(button).toBeInViewport({ ratio: 1 });
     // Nothing is drawn over it: a click lands on the button.
     const box = await button.boundingBox();

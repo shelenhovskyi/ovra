@@ -87,7 +87,7 @@ test("a coordinator splits a small task between two workers whose work waits for
   const deadline = Date.now() + 200_000;
   while ((await reviewed()) < 2) {
     if (Date.now() > deadline) throw new Error("the workers did not ask for review in time");
-    const allow = approvals.getByRole("button", { name: "Allow once", exact: true }).first();
+    const allow = approvals.getByRole("button", { name: "Allow", exact: true }).first();
     if (await allow.isVisible()) {
       // Nothing is allowed unseen: one press on Allow opens the card's
       // details, which counts them seen; a second would close them again.

@@ -952,7 +952,7 @@ describe("Always allow", () => {
   const rule = { tool: "Bash", match: "npm test", action: "auto", exact: true, from_approval: true } as const;
   const always = () => cards()[0]?.querySelector<HTMLButtonElement>("[data-testid=approval-always]");
 
-  it("adds the offered rule after the same wait and checks as Allow once, with no key of its own", async () => {
+  it("adds the offered rule after the same wait and checks as Allow, with no key of its own", async () => {
     const core = await setup();
     outOfSight = true;
     core.ask({ ...bash("perm1", "npm test"), always: rule });

@@ -85,7 +85,7 @@ it("lists every key by where it works, keys of one place too, and filters them",
   cleanup.push(
     registerSettingsCommands(),
     registerContextKeys([
-      { keys: "Y", title: "Allow once", where: "Approvals" },
+      { keys: "Y", title: "Allow", where: "Approvals" },
       { keys: "S", title: "Stage", where: "Git" },
       { keys: "Shift+F10", title: "Open the menu", where: "Editor" },
     ]),
@@ -106,7 +106,7 @@ it("lists every key by where it works, keys of one place too, and filters them",
     ]);
   expect(groups()).toEqual([
     ["Everywhere", ["Open settingsCtrl+,"]],
-    ["Approvals", ["Allow onceY"]],
+    ["Approvals", ["AllowY"]],
     ["Editor", ["Rename symbolF2", "Open the menuShift+F10"]],
     ["Git", ["StageS"]],
   ]);

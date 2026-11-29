@@ -4,7 +4,7 @@ import { registerContextKeys } from "../keys/context-keys";
 // This panel's own keys, for Settings > Keyboard; the panel handles them itself.
 registerContextKeys(
   [
-    { keys: "Y", title: "Allow once" },
+    { keys: "Y", title: "Allow" },
     { keys: "N", title: "Deny" },
     { keys: "Shift+N", title: "Deny and tell Claude why" },
     { keys: "Up/Down", title: "Previous or next request" },
@@ -872,7 +872,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
           <!-- The answers stay in sight: a tall request scrolls under them, as under who asks. -->
           <div class="foot">
           <div class="actions">
-            <!-- Deny first, Allow once trailing: the macOS order. Return never allows. -->
+            <!-- Deny first, Allow trailing: the macOS order. Return never allows. -->
             <button
               type="button"
               class="btn deny"
@@ -886,7 +886,7 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
               aria-disabled={!allowable(request.id)}
               aria-keyshortcuts="Y"
               onclick={(event) => answerByClick(event, request, "allow")}
-              >{request.tool === KEY_TOOL ? "Allow for this task" : "Allow once"} <kbd aria-hidden="true" class:off={keysOn !== request.id}>Y</kbd>{#if !ready}{#key armedAt(request.id)}<span
+              >{request.tool === KEY_TOOL ? "Allow for this task" : "Allow"} <kbd aria-hidden="true" class:off={keysOn !== request.id}>Y</kbd>{#if !ready}{#key armedAt(request.id)}<span
                     class="fill"
                     aria-hidden="true"
                     data-testid="approval-arming"
@@ -896,10 +896,10 @@ function verbAndObject(summary: ToolSummary): { verb: string; object: string } {
           </div>
           <div class="after">
             <button type="button" class="btn quiet sm" aria-keyshortcuts="Shift+N" onclick={() => openDeny(request)}
-              >Deny with a message…</button
+              >Deny and explain…</button
             >
             {#if always && offerAlways}
-              <!-- Writes a rule (Settings > Rules): the same wait and checks as Allow once, no key of its own. -->
+              <!-- Writes a rule (Settings > Rules): the same wait and checks as Allow, no key of its own. -->
               <button
                 type="button"
                 class="btn quiet sm always"

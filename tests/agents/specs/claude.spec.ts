@@ -54,7 +54,7 @@ async function startSession(page: Page, prompt: string): Promise<Locator> {
  * Allow before then opens the card's details, which counts them seen.
  */
 async function reveal(card: Locator): Promise<void> {
-  const allow = card.getByRole("button", { name: "Allow once", exact: true });
+  const allow = card.getByRole("button", { name: "Allow", exact: true });
   try {
     await expect(allow).toHaveAttribute("aria-disabled", "false", { timeout: 2000 });
   } catch {
@@ -65,7 +65,7 @@ async function reveal(card: Locator): Promise<void> {
 }
 
 /** Answers the approval card named `name` once it can be answered. */
-async function answer(page: Page, name: RegExp, decision: "Allow once" | "Deny"): Promise<void> {
+async function answer(page: Page, name: RegExp, decision: "Allow" | "Deny"): Promise<void> {
   const card = page.getByTestId("approvals").getByRole("group", { name });
   await expect(card).toBeVisible();
   const button = card.getByRole("button", { name: decision, exact: true });
@@ -78,7 +78,7 @@ async function denyWithMessage(page: Page, name: RegExp, message: string): Promi
   const card = page.getByTestId("approvals").getByRole("group", { name });
   await expect(card).toBeVisible();
   await reveal(card);
-  await card.getByRole("button", { name: "Deny with a message…" }).click();
+  await card.getByRole("button", { name: "Deny and explain…" }).click();
   await card.getByRole("textbox", { name: "Message to the agent" }).fill(message);
   const send = card.getByRole("button", { name: "Send denial" });
   await expect(send).toHaveAttribute("aria-disabled", "false");
@@ -137,12 +137,12 @@ test("allow an edit, reply, allow a command and stop", async ({ page }) => {
     page,
     "Fix the typo in README.md with the Edit tool. Do not run commands and do not change anything else.",
   );
-  await answer(page, /Edit .*README\.md/, "Allow once");
+  await answer(page, /Edit .*README\.md/, "Allow");
   await waitingForYou(session);
   expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("# Demo\n\nThis is the demo.\n");
 
   await reply(session, "Now run `echo ok > done.txt` with the Bash tool once, then say done.");
-  await answer(page, /Run echo ok > done\.txt/, "Allow once");
+  await answer(page, /Run echo ok > done\.txt/, "Allow");
   await waitingForYou(session);
   expect(readFileSync(join(dir, "done.txt"), "utf8")).toBe("ok\n");
   await stop(session);
@@ -206,7 +206,7 @@ test("interrupt a running command, then go on in the same session", async ({ pag
     .locator(".step")
     .filter({ hasText: /ping -c 120/ });
   await expect(card.or(running).first()).toBeVisible();
-  if (await card.isVisible()) await answer(page, /Run ping -c 120/, "Allow once");
+  if (await card.isVisible()) await answer(page, /Run ping -c 120/, "Allow");
   await expect(session.getByRole("status")).toHaveText("Working");
   await session.getByRole("button", { name: "Interrupt" }).click();
   await waitingForYou(session);

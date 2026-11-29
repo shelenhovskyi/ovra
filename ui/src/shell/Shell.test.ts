@@ -143,7 +143,7 @@ describe("Shell", () => {
         "Agent browser: Alt+Shift+P Pick an element on the page",
         "Agents: Enter Start the task, or send the reply",
         "Agents: Shift+Enter New line",
-        "Approvals: Y Allow once",
+        "Approvals: Y Allow",
         "Approvals: N Deny",
         "Approvals: Shift+N Deny and tell Claude why",
         "Approvals: Up/Down Previous or next request",
