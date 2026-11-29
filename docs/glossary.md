@@ -59,7 +59,7 @@ word budget.
 | Failed                              | Error, as a task state                                      |
 | Allow / Deny                        | `Allow once`, Approve                                       |
 | Keep changes / Discard…             | Approve, Reject, Accept                                     |
-| Stop (while working), Close (after) | `End task`, `Close task`                                    |
+| Stop (this step), End task, Archive | `Close task`                                                |
 | Review (changes only)               | Review for trust or settings                                |
 | Safety                              | Trust, Rules and Network as three places to look            |
 | Create a file / Run a command       | `MultiEdit`, `NotebookEdit` and other tool names as text    |

@@ -10,19 +10,18 @@ import { expect, loadProject, test } from "../test";
 // screen may show; cutting copy lowers it here, adding copy needs a reason.
 // Only the regions a test owns are counted: approvals and toasts of other
 // tests' agents reach every page of the shared daemon.
-// Set 2026-11-29 a little above what each screen said then (26, 190, 126,
-// 23 words); the copy cut aims at
-// about half.
+// Set 2026-11-29 a little above what each screen said after the copy cut
+// (12, 100, 59, 23 words; before it 26, 190, 126, 23).
 const BUDGET = {
-  "project start": 28,
-  "settings agents": 200,
-  "settings rules": 132,
+  "project start": 14,
+  "settings agents": 110,
+  "settings rules": 65,
   "git panel": 25,
 };
 
-// Retired words still on these screens, until the copy cut reaches them.
-// Remove an entry once its screen says the glossary's word instead.
-const NOT_YET: string[] = ["workers", "sessions", "own copy", "MultiEdit", "NotebookEdit"];
+// Retired words still on these screens. Remove an entry once its screen
+// says the glossary's word instead.
+const NOT_YET: string[] = [];
 
 /** The glossary's retired words: the backticked ones in the table's second column. */
 function retired(): string[] {
