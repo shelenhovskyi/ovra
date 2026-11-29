@@ -73,12 +73,25 @@ export type BrowserRequest =
   | { method: "browser.pick"; params: { page: PageId; x: number; y: number; up?: number } }
   /** The picks of a message the person sends, with their notes. */
   | { method: "browser.attach"; params: { page: PageId; picks: Pick[] } }
-  | { method: "browser.answer_navigation"; params: { page: PageId; origin: string; allow: boolean } };
+  | { method: "browser.answer_navigation"; params: { page: PageId; origin: string; allow: boolean } }
+  /** The last few screenshots the session's agent took, oldest first, without images. */
+  | { method: "browser.shots"; params: { session: SessionId } }
+  | { method: "browser.shot"; params: { session: SessionId; id: number } };
+
+/** A screenshot an agent took of a page of its browser; `url` and `title` come from the page. */
+export interface ShotInfo {
+  id: number;
+  url: string;
+  title: string;
+}
 
 export type BrowserResponse =
   | { type: "browser.page"; data: PageInfo }
   | { type: "browser.picked"; data: Pick }
-  | { type: "browser.status"; data: BrowserAvailability };
+  | { type: "browser.status"; data: BrowserAvailability }
+  | { type: "browser.shots"; data: ShotInfo[] }
+  /** `png` is base64. */
+  | { type: "browser.shot"; data: { png: string } };
 
 export type BrowserEvent =
   /** `jpeg` is base64. */
@@ -93,4 +106,8 @@ export type BrowserResponseFor<M extends BrowserRequest["method"]> = M extends "
     ? Extract<BrowserResponse, { type: "browser.picked" }>
     : M extends "browser.status"
       ? Extract<BrowserResponse, { type: "browser.status" }>
-      : { type: "ok" };
+      : M extends "browser.shots"
+        ? Extract<BrowserResponse, { type: "browser.shots" }>
+        : M extends "browser.shot"
+          ? Extract<BrowserResponse, { type: "browser.shot" }>
+          : { type: "ok" };

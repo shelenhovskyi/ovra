@@ -221,6 +221,24 @@ pub enum BrowserRequest {
         origin: String,
         allow: bool,
     },
+    /// The screenshots the session's agent took with `browser_screenshot`,
+    /// the last few, oldest first, without their images: what the person
+    /// looks at in Reviews. They outlive the session's browser. Answers
+    /// `browser.shots`.
+    #[serde(rename = "browser.shots")]
+    Shots { session: SessionId },
+    /// One of them, as a PNG. Answers `browser.shot`.
+    #[serde(rename = "browser.shot")]
+    Shot { session: SessionId, id: u64 },
+}
+
+/// A screenshot an agent took of a page of its browser.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShotInfo {
+    pub id: u64,
+    /// The page when the agent took it; both come from the page.
+    pub url: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,6 +250,11 @@ pub enum BrowserResponse {
     Picked(Box<Pick>),
     #[serde(rename = "browser.status")]
     Status(BrowserAvailability),
+    #[serde(rename = "browser.shots")]
+    Shots(Vec<ShotInfo>),
+    /// `png` is base64.
+    #[serde(rename = "browser.shot")]
+    Shot { png: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -321,6 +344,12 @@ mod tests {
                     code: BrowserRefusal::NoChromium,
                     reason: "install Chromium or Google Chrome".into(),
                 })),
+                Response::Browser(BrowserResponse::Shots(vec![ShotInfo {
+                    id: 1,
+                    url: "http://localhost:5173/".into(),
+                    title: "Demo".into(),
+                }])),
+                Response::Browser(BrowserResponse::Shot { png: "iVBORw==".into() }),
             ],
             "events": [
                 Event::from(BrowserEvent::Frame {
@@ -356,6 +385,8 @@ mod tests {
             serde_json::json!({"method": "browser.input", "params": {"page": "pg1", "event": {"kind": "key_up", "key": "Enter", "code": "Enter", "modifiers": 0}}}),
             serde_json::json!({"method": "browser.pick", "params": {"page": "pg1", "x": 3, "y": 4, "up": 1}}),
             serde_json::json!({"method": "browser.answer_navigation", "params": {"page": "pg1", "origin": "https://example.com", "allow": false}}),
+            serde_json::json!({"method": "browser.shots", "params": {"session": "s1"}}),
+            serde_json::json!({"method": "browser.shot", "params": {"session": "s1", "id": 2}}),
         ];
         for json in requests {
             let parsed: Request = serde_json::from_value(json.clone()).expect("request");

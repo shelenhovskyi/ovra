@@ -13,6 +13,8 @@ import type {
   ReviewId,
   ReviewItem,
   ReviewWarning,
+  SessionId,
+  ShotInfo,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 
@@ -150,6 +152,18 @@ export class ReviewInbox {
   async warnings(id: ReviewId): Promise<ReviewWarning[]> {
     const { data } = await this.transport.call({ method: "review.warnings", params: { id } });
     return data.warnings;
+  }
+
+  /** The last few screenshots the item's agent took in its browser, without images. */
+  async shots(session: SessionId): Promise<ShotInfo[]> {
+    const { data } = await this.transport.call({ method: "browser.shots", params: { session } });
+    return data;
+  }
+
+  /** One of them, as a `data:` URL for an `<img>`. */
+  async shot(session: SessionId, id: number): Promise<string> {
+    const { data } = await this.transport.call({ method: "browser.shot", params: { session, id } });
+    return `data:image/png;base64,${data.png}`;
   }
 
   /** Runs the project's check again for the item; its line follows the core's change. */
