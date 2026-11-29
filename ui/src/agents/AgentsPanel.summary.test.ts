@@ -82,14 +82,15 @@ describe("AgentsPanel things to check", () => {
       items: [{ path: ".claude/settings.json", kind: "broad_allow_rules", entries: ["Bash(*)"] }],
     };
     await setup(core);
-    expect(core.sent("setup.check").map((c) => c.params)).toEqual([{ project: "p1" }]);
+    // Found twice: once more before the badge rises.
+    expect(core.sent("setup.check").map((c) => c.params)).toEqual([{ project: "p1" }, { project: "p1" }]);
     // No card in the list: the decision waits behind the count.
     expect(target.querySelector("[data-testid=project-trust]")).toBeNull();
     expect(badge()?.getAttribute("aria-label")).toBe("2 things to check");
     badge()?.click();
     await settle();
     expect(items()).toEqual([
-      "Setup check found 2 problems Check setup",
+      "git is not installed 1 more · Check setup",
       "Project settings are off 1 warning · Check and trust…",
     ]);
     expect(document.activeElement?.getAttribute("data-testid")).toBe("attention-setup");
@@ -108,5 +109,31 @@ describe("AgentsPanel things to check", () => {
     expect(settings.pane).toBe("setup");
     expect(settingsWindow.open).toBe(true);
     settingsWindow.close(false);
+  });
+
+  it("raises nothing for a problem the check does not find again", async () => {
+    const core = new FakeAgentCore();
+    const clean = {
+      agents: [{ id: "claude", name: "Claude", setup: { ...core.setup } }],
+      git: { state: "checked", found: { installed: true, version: "2.45" } },
+      gh: { state: "skipped" },
+      sandbox: { state: "available", name: "bubblewrap", gaps: [] },
+    } satisfies typeof core.setupReport;
+    // The first check timed out on a busy computer; the second finds all well.
+    core.setupReport = {
+      ...clean,
+      agents: [
+        { id: "claude", name: "Claude", setup: { ...core.setup, state: { state: "broken", message: "timed out" } } },
+      ],
+    };
+    const call = core.call.bind(core);
+    core.call = ((request) => {
+      const answer = call(request);
+      if (request.method === "setup.check") core.setupReport = clean;
+      return answer;
+    }) as typeof core.call;
+    await setup(core);
+    expect(core.sent("setup.check")).toHaveLength(2);
+    expect(badge()).toBeNull();
   });
 });
