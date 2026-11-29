@@ -4,6 +4,7 @@ import { approvalPlace } from "../approvals/place.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import { focusMode } from "../focus/mode.svelte";
 import { handleOpenFor } from "../inbox/open";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
 import type { BoardEntry, FileChange, Pick, ReviewItem } from "../lib/protocol";
 import { CoreError, type WindowDrop } from "../lib/transport";
@@ -98,6 +99,29 @@ const button = (name: string) =>
   [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name);
 
 describe("AgentsPanel", () => {
+  it("decides a plain review inside the task, above its conversation, and sends two to Reviews", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "idle" });
+    core.reviews = [review("s1", [file("README.md", "agent")])];
+    await setup(core);
+    await reviewInbox(core).show("p1");
+    selectRow("Fix the typo");
+    await settle();
+    const decision = () => target.querySelector("[data-testid=task-decision]");
+    expect(decision()).not.toBeNull();
+    expect(target.querySelector("[data-testid=transcript]")).not.toBeNull();
+    // Working again: no decision while the agent changes the files.
+    core.status("s1", { state: "working" });
+    await settle();
+    expect(decision()).toBeNull();
+    core.status("s1", { state: "idle" });
+    // Two reviews for the task: Reviews has the way to decide them.
+    core.reviews = [review("s1", [file("README.md", "agent")]), { ...review("s1", [file("b.md", "agent")]), id: "r2" }];
+    await reviewInbox(core).reload();
+    await settle();
+    expect(decision()).toBeNull();
+  });
+
   it("gives the open task a place for its approval cards, and takes it back on the list", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });

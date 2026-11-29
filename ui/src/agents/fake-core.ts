@@ -427,6 +427,10 @@ export class FakeAgentCore implements Transport {
       }
       case "review.list":
         return { type: "review.list", data: this.reviews.filter((r) => r.project === request.params.project) };
+      case "review.diff":
+        return { type: "review.diff", data: { patch: `--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n` } };
+      case "review.warnings":
+        return { type: "review.warnings", data: { warnings: [] } };
       case "permissions.pending":
         return { type: "permissions.pending", data: [...this.pending] };
       case "permissions.answer": {

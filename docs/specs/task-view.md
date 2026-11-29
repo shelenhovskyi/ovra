@@ -23,11 +23,11 @@ the task, where its work is, not in separate panels.
   you", which opens the oldest one's task; the shortcut and notifications
   open a request's own task first, or the list when that task cannot open
   (another project). The toast for requests stays while some are out of
-  sight. With no task open, and in Focus, the cards stay at the top of the
-  column as before.
+  sight. With no task open, in a short window (under 560 px tall, zoomed or small) and in Focus, the cards stay at the top of the column as before,
+  where they come first.
 - **Summary and one decision bar.** When a task is ready, its Done /
   Checked / Left summary and the decision sit together at the top of the
-  task, and the conversation folds behind "Show conversation". The bar is
+  task, above the conversation, which stays in sight below it. The bar is
   Keep changes, Discard… (asks once, starting on Cancel) and Ask for
   changes, plus "In Reviews" for commits, pull requests and a closer look
   (`ui/src/inbox/TaskDecision.svelte`). Keep waits until each file's diff
@@ -36,9 +36,13 @@ the task, where its work is, not in separate panels.
 - **Plain reviews only.** The task decides a review only when nothing in it
   needs Reviews' extra checks (`ui/src/inbox/task-decision.ts`): no protected
   files, no git hook or config changes, no files changed outside the agent
-  or shared with another agent, no clash with a project that moved, one
-  repository, no pull request, one review for the task, at most 8 files.
-  Anything else keeps the "Review" button that opens Reviews.
+  or shared with another agent, no project that moved under the copy, one
+  repository, no pull request, a check that passed (or none), no deleted,
+  renamed or risky file (dependencies, CI, access), one review for the task,
+  at most 8 files. The task also asks the core for Reviews' "look closer"
+  warnings (a test deleted, a check silenced); Keep waits for the answer,
+  and any warning sends the decision to Reviews. Anything else keeps the
+  "Review" button that opens Reviews.
 
 ## One count
 

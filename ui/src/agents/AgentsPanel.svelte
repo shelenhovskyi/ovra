@@ -43,7 +43,10 @@ import { projectSandbox } from "../settings/sandbox";
 import { useOvra } from "../shell/context";
 import LinkedRepos from "./LinkedRepos.svelte";
 import { reveal } from "./reveal.svelte";
-import { approvalPlace } from "../approvals/place.svelte";
+import { approvalPlace, ROOMY_PX } from "../approvals/place.svelte";
+import { reviewInbox } from "../inbox/reviews.svelte";
+import { decidesInTask } from "../inbox/task-decision";
+import TaskDecision from "../inbox/TaskDecision.svelte";
 import Icon from "../shell/Icon.svelte";
 import { menuTarget } from "../shell/menu";
 import ContextInput from "./ContextInput.svelte";
@@ -535,6 +538,19 @@ const waiting = $derived.by(() => {
   if (kind === "coordinator") return sessions.waitingInTask(current.id);
   return sessions.waitsForReview(current.id) ? 1 : 0;
 });
+const inbox = reviewInbox(transport);
+/**
+ * The open task's one review, when it is plain enough to decide in the task
+ * (inbox/task-decision.ts): Keep changes, Discard… and Ask for changes sit
+ * in the task then, under its summary. Others say "Review".
+ */
+const decision = $derived.by(() => {
+  if (!current || isBusy(current.status) || current.mode === "research") return null;
+  const own = new Set([current.id, ...sessions.workers(current.id)]);
+  const items = inbox.waiting.filter((i) => own.has(i.session));
+  const [only] = items;
+  return items.length === 1 && only && decidesInTask(only, inbox.items) ? only : null;
+});
 /** The session whose first "Done · Changed …" line shows; said once, then never again. */
 let doneLine = $state<SessionId | null>(null);
 $effect(() => {
@@ -601,9 +617,14 @@ $effect(() => {
   });
 });
 
+/** How tall the window is: a short one (zoomed, small) leaves the cards at the column's top, where they come first. */
+let windowHeight = $state(0);
 // The approval cards of the open task show in its conversation (approvals/place.svelte.ts).
 $effect(() => {
   approvalPlace.task = current?.id ?? null;
+});
+$effect(() => {
+  approvalPlace.roomy = windowHeight === 0 || windowHeight >= ROOMY_PX;
 });
 $effect(() => {
   approvalPlace.open = (id) => {
@@ -1209,6 +1230,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   </div>
 {/snippet}
 
+<svelte:window bind:innerHeight={windowHeight} />
+
 <!-- Not a landmark of its own: the column around it is "Agents and
      approvals", and Settings > Agents is a region named Agents too. -->
 <section class="agents" data-testid="agents-panel">
@@ -1311,7 +1334,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       </div>
       {#if confirming === current.id}{@render confirmClose(current.id)}{/if}
       <!-- What the session is, and what waits: it gives way (and scrolls) before the transcript does. -->
-      <div class="info">
+      <div class="info" class:deciding={decision !== null}>
         <div class="facts">
           <!-- Name and status share one line; the account and plan wait under Details. -->
           <div class="title-row">
@@ -1374,13 +1397,21 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if error}
           <p class="error" role="alert">{error}</p>
         {/if}
-        {#if outcome}
+        {#if outcome || decision}
+          <!-- The task's result and the decision on it, in one place (docs/specs/task-view.md). -->
           <section class="card outcome" aria-labelledby="agent-summary-heading">
-            <h4 id="agent-summary-heading">Summary</h4>
-            <TaskSummary summary={outcome} />
+            <h4 id="agent-summary-heading" class:visually-hidden={!outcome}>Summary</h4>
+            {#if outcome}<TaskSummary summary={outcome} />{/if}
+            {#if decision}
+              {#key decision.id}
+                <TaskDecision {inbox} item={decision} onreviews={() => current && reviewOf(current.id)} />
+              {/key}
+            {/if}
           </section>
         {/if}
-        {#if changed.length > 0}
+        {#if decision}
+          <!-- Decided above. -->
+        {:else if changed.length > 0}
           <!-- One agent here changes the folder itself: what it changed, each
                file's diff one press away, and where to keep or undo it. -->
           <section class="card outcome" aria-labelledby="agent-changes-heading" data-testid="agent-changes">
@@ -2362,6 +2393,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     max-height: 45%;
     min-height: 0;
     overflow-y: auto;
+  }
+  /* A decision waits: it gets most of the room, the conversation stays below it. */
+  .info.deciding {
+    max-height: 65%;
   }
   .bar {
     display: flex;
