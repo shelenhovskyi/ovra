@@ -52,6 +52,8 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
   await expect(query).toBeFocused();
   await query.fill("old");
   await page.clock.fastForward(250);
+  // Results show while the search runs; Replace all waits for it to finish.
+  await expect(page.getByTestId("search-summary")).toHaveText("2 matching lines in 2 files.");
   await search.getByRole("button", { name: /open\.txt line 1/ }).click();
   await expect(page.getByRole("tab", { name: "open.txt" })).toHaveAttribute("aria-selected", "true");
 

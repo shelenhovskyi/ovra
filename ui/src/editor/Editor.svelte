@@ -33,6 +33,7 @@ import { AutoSaver, autoSaver } from "./autosave";
 import Breadcrumbs from "./Breadcrumbs.svelte";
 import { editorMenu } from "./context-menu";
 import { answerClose, tabs } from "./open-files.svelte";
+import { focusMoved } from "./focus-moved";
 import { editorPrefs } from "./prefs.svelte";
 import { noteCursor } from "./navigation.svelte";
 import { hideView, showView } from "./search";
@@ -84,11 +85,12 @@ $effect(() => {
   const next = buffers.open(path);
   buffer = next;
   let live = true;
+  const before = document.activeElement;
   void next.loaded.then(() => {
     const target = view;
     if (!live || !target) return;
     next.attach(target);
-    if (workspace.focused) {
+    if (workspace.focused && !focusMoved(before, document.activeElement, host)) {
       if (entering) target.focus();
       else focusUnlessInTabs();
     }
@@ -170,18 +172,23 @@ $effect(() => {
   view?.requestMeasure();
 });
 
+/** The spot last asked for, and what had focus then; its file may still be loading. */
+let asked: { spot: TextSpot; before: Element | null } | null = null;
+
 // A search result (or anything else) asked for a spot in the shown file.
 $effect(() => {
   const spot = workspace.reveal;
+  if (spot && asked?.spot !== spot) asked = { spot, before: document.activeElement };
   if (!spot || !view || shown?.path !== spot.path || shown.status !== "ready") return;
   untrack(() => {
-    if (view) select(view, spot);
+    const focus = !focusMoved(asked?.before ?? null, document.activeElement, host);
+    if (view) select(view, spot, focus);
     workspace.reveal = null;
   });
 });
 
-/** Selects `spot`, clamped to the text, and scrolls it to the middle. */
-function select(target: EditorView, spot: TextSpot): void {
+/** Selects `spot`, clamped to the text, scrolls it to the middle and, with `focus`, focuses the text. */
+function select(target: EditorView, spot: TextSpot, focus: boolean): void {
   const doc = target.state.doc;
   const line = doc.line(Math.min(Math.max(spot.line, 1), doc.lines));
   const at = (offset: number) => Math.min(line.from + Math.max(offset, 0), line.to);
@@ -189,7 +196,7 @@ function select(target: EditorView, spot: TextSpot): void {
     selection: { anchor: at(spot.from), head: at(spot.to) },
     effects: EditorView.scrollIntoView(at(spot.from), { y: "center" }),
   });
-  target.focus();
+  if (focus) target.focus();
 }
 
 /** Focus goes to the text, except while the user moves through the tabs. */
