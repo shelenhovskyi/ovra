@@ -194,6 +194,16 @@ impl AgentRuntime for AcpAgents {
                 format!("{} over ACP cannot {what} yet", agent.info.name),
             ));
         }
+        if let Some(folder) = untrusted_refused(&agent, &spec) {
+            return Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                format!(
+                    "This project has its own {} settings ({folder}/), which {} would load. \
+                     Trust the project to run {} here.",
+                    agent.info.name, agent.info.name, agent.info.name
+                ),
+            ));
+        }
         if tokio::runtime::Handle::try_current().is_err() {
             return Err(ProtocolError::new(
                 ErrorCode::Internal,
@@ -240,6 +250,19 @@ fn untrusted_env(agent: &AcpAgent, spec: &AgentSpec) -> Vec<(OsString, Option<Os
         .filter(|_| !spec.trusted)
         .map(|(name, value)| (OsString::from(name), Some(OsString::from(value))))
         .collect()
+}
+
+/// The first of the agent's project settings folders in the work dir of a
+/// session in a project the person does not trust.
+fn untrusted_refused(agent: &AcpAgent, spec: &AgentSpec) -> Option<&'static str> {
+    if spec.trusted {
+        return None;
+    }
+    let folders = agent.known.map_or(&[][..], |k| k.untrusted_refused);
+    folders
+        .iter()
+        .copied()
+        .find(|f| std::fs::symlink_metadata(spec.cwd.join(f)).is_ok())
 }
 
 /// Ovra's own `PATH`, for `find` when the login shell's is unknown.

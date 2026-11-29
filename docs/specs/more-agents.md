@@ -123,8 +123,10 @@ After the first real runs (2026-11-26): Gemini reads the project's
 `.gemini/settings.json` (MCP servers, hooks) unless it counts the folder
 as untrusted, so an untrusted session gets `GEMINI_CLI_TRUST_WORKSPACE=false`,
 which wins over Gemini's own folder trust. Codex loads `.codex/config.toml`
-only for folders the person trusted in Codex itself; a follow-up hides
-`.codex` from an untrusted session's sandbox.
+for folders the person trusted in Codex itself, a worktree of such a
+repository too, and no flag or variable turns that off: in a project Ovra
+does not trust, Codex refuses to start while the work dir has `.codex/`
+and says to trust the project.
 
 ## macOS
 

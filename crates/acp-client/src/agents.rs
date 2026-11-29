@@ -39,6 +39,11 @@ pub struct Known {
     /// Variables that keep the project's own settings of the agent from
     /// loading while the person does not trust the project.
     pub untrusted_env: &'static [(&'static str, &'static str)],
+    /// Folders of a project whose settings it loads wherever the person
+    /// trusted the folder in the agent itself, which no variable turns
+    /// off: a session in a project Ovra does not trust refuses to start
+    /// while its work dir has one.
+    pub untrusted_refused: &'static [&'static str],
 }
 
 /// What `gemini` keeps in `~/.gemini`. Its settings stay read-only; its
@@ -137,6 +142,7 @@ pub(crate) const GEMINI: Known = Known {
     // `.gemini/settings.json` can start MCP servers and hooks; this treats
     // the folder as untrusted whatever Gemini's own folder trust says.
     untrusted_env: &[("GEMINI_CLI_TRUST_WORKSPACE", "false")],
+    untrusted_refused: &[],
 };
 
 pub(crate) const CODEX: Known = Known {
@@ -144,10 +150,11 @@ pub(crate) const CODEX: Known = Known {
     check: &["--help"],
     signed_out: &["Authentication required"],
     sign_in: "Run codex login in a terminal, or set OPENAI_API_KEY.",
-    // It loads `.codex/config.toml` only for folders the person trusted in
-    // Codex itself; hiding `.codex` from an untrusted session is still to
-    // come.
     untrusted_env: &[],
+    // It loads `.codex/config.toml` for folders the person trusted in Codex
+    // itself, a worktree of such a repository too, and `-c` cannot say
+    // otherwise (checked with codex-acp 0.16).
+    untrusted_refused: &[".codex"],
 };
 
 /// Gemini CLI, which speaks ACP itself.

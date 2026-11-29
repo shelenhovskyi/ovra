@@ -1,6 +1,5 @@
 ---
 source: crates/acp-client/src/agents.rs
-assertion_line: 198
 expression: described
 ---
 [
@@ -83,6 +82,7 @@ expression: described
                         "false",
                     ),
                 ],
+                untrusted_refused: [],
             },
         ),
     ),
@@ -158,6 +158,9 @@ expression: described
                 ],
                 sign_in: "Run codex login in a terminal, or set OPENAI_API_KEY.",
                 untrusted_env: [],
+                untrusted_refused: [
+                    ".codex",
+                ],
             },
         ),
     ),

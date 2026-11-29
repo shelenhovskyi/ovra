@@ -990,3 +990,25 @@ fn geminis_project_settings_stay_off_until_the_project_is_trusted() {
     assert_eq!(untrusted_env(&gemini, &spec()), Vec::new());
     assert_eq!(untrusted_env(&crate::codex(), &untrusted), Vec::new());
 }
+
+#[test]
+fn codex_refuses_an_untrusted_project_with_its_own_codex_settings() {
+    let dir = std::env::temp_dir().join(format!("ovra-acp-codex-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let codex = crate::codex();
+    let untrusted = AgentSpec {
+        trusted: false,
+        cwd: dir.clone(),
+        ..spec()
+    };
+    assert_eq!(untrusted_refused(&codex, &untrusted), None);
+    std::fs::create_dir_all(dir.join(".codex")).expect("a folder");
+    assert_eq!(untrusted_refused(&codex, &untrusted), Some(".codex"));
+    let trusted = AgentSpec {
+        trusted: true,
+        ..untrusted.clone()
+    };
+    assert_eq!(untrusted_refused(&codex, &trusted), None);
+    assert_eq!(untrusted_refused(&crate::gemini(), &untrusted), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
