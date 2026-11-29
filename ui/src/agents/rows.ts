@@ -10,6 +10,16 @@ import { isBusy } from "./status";
 
 export type Chip = { text: string; tone: "warn" | "ok" };
 
+export type Section = { key: string; name: string; tasks: number; rows: SessionInfo[] };
+
+/** By rank: needs the person, working, queued, the rest. */
+const SECTIONS: [string, string][] = [
+  ["needs-you", "Needs you"],
+  ["working", "Working"],
+  ["next", "Next"],
+  ["done", "Done"],
+];
+
 export class TaskRows {
   constructor(
     private readonly sessions: AgentSessions,
@@ -58,6 +68,30 @@ export class TaskRows {
 
   /** Tasks in the order "needs you" first; a task's workers stay under it, in their order. */
   ordered(list: readonly SessionInfo[]): SessionInfo[] {
+    return this.ranked(list).flatMap((g) => g.group);
+  }
+
+  /**
+   * The same order in sections, for Tasks (docs/specs/tasks-window.md):
+   * Needs you, Working, Next and Done, each with how many tasks it holds
+   * (a task with its workers counts once); empty ones are left out.
+   */
+  sections(list: readonly SessionInfo[]): Section[] {
+    const out: Section[] = [];
+    for (const { group, rank } of this.ranked(list)) {
+      const [key, name] = SECTIONS[rank] ?? ["done", "Done"];
+      let section = out.at(-1);
+      if (section?.key !== key) {
+        section = { key, name, tasks: 0, rows: [] };
+        out.push(section);
+      }
+      section.tasks++;
+      section.rows.push(...group);
+    }
+    return out;
+  }
+
+  private ranked(list: readonly SessionInfo[]): { group: SessionInfo[]; rank: number }[] {
     const groups: SessionInfo[][] = [];
     for (const s of list) {
       const role = this.sessions.roles.get(s.id);
@@ -67,8 +101,7 @@ export class TaskRows {
     }
     return groups
       .map((group, at) => ({ group, at, rank: Math.min(...group.map((s) => this.rank(s, list))) }))
-      .sort((a, b) => a.rank - b.rank || a.at - b.at)
-      .flatMap((g) => g.group);
+      .sort((a, b) => a.rank - b.rank || a.at - b.at);
   }
 
   /** How many of a task's workers are done (or wait for review), of how many; null without workers. */

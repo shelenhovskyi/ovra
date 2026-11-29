@@ -91,6 +91,23 @@ it("puts what needs the person first, then work in progress, then queued, keepin
   expect(shown()[0]).toBe("Asks | Needs you | waiting_for_approval | Approve");
 });
 
+it("puts the same order in sections for Tasks, with how many tasks each holds", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Queued", { state: "queued" });
+  core.addSession("p1", "Ended", { state: "stopped" });
+  core.addSession("p1", "Working", { state: "working" });
+  core.addSession("p1", "Asks", { state: "waiting_for_approval" });
+  core.addSession("p1", "Also asks", { state: "waiting_for_approval" });
+  const { rows, list } = await rowsOf(core);
+  expect(rows.sections(list).map((s) => [s.name, s.tasks, s.rows.map((r) => r.title).join(", ")].join(" | "))).toEqual([
+    "Needs you | 2 | Asks, Also asks",
+    "Working | 1 | Working",
+    "Next | 1 | Queued",
+    "Done | 1 | Ended",
+  ]);
+  expect(rows.sections([])).toEqual([]);
+});
+
 it("keeps a task Done when it is stopped after all its workers finished", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Write the notes", { state: "stopped" });
