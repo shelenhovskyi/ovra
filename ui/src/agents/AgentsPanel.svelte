@@ -2217,7 +2217,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
      approvals", and Settings > Agents is a region named Agents too. -->
 <section class="agents" data-testid="agents-panel">
   <header class="head">
-    <h2 id="agents-heading">Agents</h2>
+    <h2 id="agents-heading">{focusMode.on ? "Tasks" : "Agents"}</h2>
     <!-- Nothing ran yet: "0 of 3" would only be one more thing to read. -->
     {#if capacity && (list.length > 0 || capacity.working + capacity.queued + capacity.research_working > 0)}
       <span

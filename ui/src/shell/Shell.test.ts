@@ -155,6 +155,52 @@ describe("Shell", () => {
     localStorage.clear();
   });
 
+  it("opening a project from the start screen focuses the task box in Tasks and says so", async () => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    const demo = { id: "p1", name: "demo-app", root: "/work/demo-app", last_opened_ms: null, trusted: false };
+    const transport = fakeTransport();
+    const base = transport.call;
+    transport.call = ((request: Request) => {
+      if (request.method === "projects.list") return Promise.resolve({ type: "projects.list", data: [demo] });
+      if (request.method === "projects.open") return Promise.resolve({ type: "projects.project", data: demo });
+      return base(request);
+    }) as Transport["call"];
+    const target = document.body.appendChild(document.createElement("div"));
+    focusMode.set(true);
+    const app = mount(Shell, { target, props: { transport } });
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+        flushSync();
+      }
+    };
+    try {
+      await settle();
+      const announced = () => target.querySelector("[data-testid=project-opened]")?.textContent;
+      expect(announced()).toBe("");
+      const row = target.querySelector<HTMLButtonElement>("[data-testid=project-list] li button");
+      row?.focus();
+      row?.click();
+      await settle();
+      expect(document.activeElement?.id).toBe("agent-prompt");
+      expect(announced()).toBe("Opened demo-app");
+      // Settings has the same place in Tasks as on the start screen.
+      const gear = target.querySelector<HTMLButtonElement>("header.title [data-testid=open-settings]");
+      expect([gear?.getAttribute("aria-label"), gear?.dataset.tip]).toEqual(["Settings", "Settings"]);
+      // The list's heading says what the view switch says.
+      expect(target.querySelector("#agents-heading")?.textContent).toBe("Tasks");
+    } finally {
+      focusMode.set(false);
+      unmount(app);
+      target.remove();
+    }
+    localStorage.clear();
+  });
+
   it("shows no start screen while the last visit's project opens, and shows it if that fails", async () => {
     globalThis.ResizeObserver ??= class {
       observe() {}

@@ -3,8 +3,9 @@
 // sidebar toggle, project and branch; a search field that opens the palette;
 // the one "N needs you" count, Tasks | Code and Reviews.
 // Tasks has the same bar without what only Code has (the sidebar toggle and
-// the branch). The start screen keeps only the Ovra mark and Settings. What the More menu
-// held is in the palette, the app menu and the rail. In the desktop app on macOS it is the title bar itself
+// the branch). The start screen keeps only the Ovra mark and Settings, which every
+// screen has in the same place. What the More menu held is in the palette, the app
+// menu and the rail. In the desktop app on macOS it is the title bar itself
 // (`data-chrome="overlay"` on the root, set by the app): the traffic lights
 // sit on its left and its empty space drags the window.
 
@@ -176,17 +177,15 @@ function tip(): string {
       <ViewSwitch run={() => run(VIEW)} />
       <InboxButton {inbox} />
     {/if}
-    {#if !workspace.project}
-      <!-- No rail on the start screen: Settings has its button here. -->
-      <button
-        type="button"
-        class="tool tip"
-        data-tip="Settings"
-        aria-label="Settings"
-        data-testid="open-settings"
-        onclick={() => run("settings.open")}><Icon name="settings" /></button
-      >
-    {/if}
+    <!-- Settings in the same place on every screen: Tasks and the start screen have no rail. -->
+    <button
+      type="button"
+      class="tool tip"
+      data-tip="Settings"
+      aria-label="Settings"
+      data-testid="open-settings"
+      onclick={() => run("settings.open")}><Icon name="settings" /></button
+    >
   </div>
   <!-- Opened from the palette, its shortcut, or the "needs you" count when the browser asks. -->
   <BrowserButton trigger={false} />

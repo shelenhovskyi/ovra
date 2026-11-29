@@ -111,6 +111,24 @@ $effect(() => {
   });
 });
 
+/** Said politely once a project opens: "Opened demo-app". */
+let opened = $state("");
+/** The project the window last showed, so only a change is said. */
+let lastShown: string | null = null;
+// A project that opens takes the place of what had focus (a start screen
+// row, a dialog) and the hidden files under Tasks cannot hold it: in Tasks,
+// focus goes to the task box, the one thing to do there.
+$effect(() => {
+  const project = workspace.project;
+  if ((project?.id ?? null) === lastShown) return;
+  lastShown = project?.id ?? null;
+  opened = project ? `Opened ${project.name}` : "";
+  if (!project) return;
+  void tick().then(() => {
+    if (focusMode.on && workspace.project?.id === project.id) document.getElementById("agent-prompt")?.focus();
+  });
+});
+
 /** Asks the core who it is; only the latest request may update the status. */
 function requestInfo() {
   const mine = ++request;
@@ -607,6 +625,7 @@ async function showApprovals(): Promise<void> {
       class:quiet={status.ok}
       title={info ? `${info.name} ${info.version} (${info.mode})` : undefined}>{status.text}</span
     >
+    <span class="visually-hidden" aria-live="polite" data-testid="project-opened">{opened}</span>
     <span class="footer-end">
       <!-- Focus shows no code: no problems, file facts or language servers. -->
       {#if !focusing}<ProblemCounts />{/if}
@@ -998,6 +1017,14 @@ async function showApprovals(): Promise<void> {
     height: 7px;
     border-radius: 50%;
     background: var(--ok);
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .status {
     display: inline-flex;
