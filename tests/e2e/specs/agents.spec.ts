@@ -505,15 +505,15 @@ test("one agent works on its own copy and its change is kept from Reviews, all f
 test("a worker's changes open as a draft pull request whose checks show on the item", async ({ page }) => {
   await openGitProject(page, "ovra-agents-pr-");
   await page.getByRole("textbox", { name: "Describe a task" }).fill("Write the notes");
+  // One worker on its own copy is enough: a task's several workers are in the test above.
   await page.getByTestId("agent-mode").click();
-  await page.getByRole("menuitemradio", { name: /^Split into parts/ }).click();
+  await page.getByRole("menuitemradio", { name: /^Separate copy/ }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
   const approvals = page.getByTestId("approvals");
-  for (let allowed = 0; allowed < 3; allowed++) {
-    const card = approvals.getByRole("group", { name: "Write NOTES.md" }).first();
-    await expect(card).toBeVisible();
-    await clickWhenArmed(page, card.getByRole("button", { name: "Allow" }));
-  }
+  await clickWhenArmed(
+    page,
+    approvals.getByRole("group", { name: "Write NOTES.md" }).getByRole("button", { name: "Allow" }),
+  );
   await expect(approvals).toContainText("Nothing waits for your approval.");
 
   await page.keyboard.press("Alt+Shift+R");
