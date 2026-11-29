@@ -5,7 +5,9 @@ import { clickWhenArmed, expect, loadProject, test } from "../test";
 
 // The fake agent is always set up; project configuration is read from disk
 // like the real runtime does.
-test("review what a project would load, trust it and stop trusting it", async ({ page }) => {
+test("review what a project would load, trust it and stop trusting it; check setup lists what Ovra needs", async ({
+  page,
+}) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-trust-"));
@@ -75,14 +77,9 @@ test("review what a project would load, trust it and stop trusting it", async ({
   await expect(trust).toHaveCount(0);
   await page.getByTestId("agents-attention").click();
   await expect(page.getByTestId("attention-trust")).toContainText("Project settings are off");
-});
+  await page.keyboard.press("Escape");
 
-test("check setup lists each thing Ovra needs, with what was found", async ({ page }) => {
-  const dir = mkdtempSync(join(tmpdir(), "ovra-setup-"));
-  writeFileSync(join(dir, "README.md"), "readme\n");
-  await loadProject(page, dir);
-  await expect(page.getByTestId("agents-footer")).toHaveText("Claude · Ready");
-
+  // Check setup lists each thing Ovra needs, with what was found.
   await page.keyboard.press("ControlOrMeta+K");
   await page.getByRole("combobox", { name: "Search files, or type > for commands" }).fill(">check setup");
   await expect(page.getByRole("option", { selected: true })).toContainText(/Settings\s*Setup check\b/);

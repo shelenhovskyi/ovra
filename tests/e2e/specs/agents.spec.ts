@@ -198,40 +198,11 @@ test("a working agent's text streams in under a live row until the turn ends", a
   await expect(transcript.getByTestId("streaming-text")).toHaveCount(0);
 });
 
-test("in a short window, the shortcut shows the whole request and the title counts what waits", async ({ page }) => {
-  // About 200% zoom on a laptop: approvals sit under the main area.
-  await page.setViewportSize({ width: 640, height: 400 });
-  await openProject(page, "ovra-agents-short-");
-  await page.getByRole("textbox", { name: "Describe a task" }).fill("Fix the typo");
-  await page.keyboard.press("ControlOrMeta+Enter");
-
-  const approvals = page.getByTestId("approvals");
-  const run = approvals.getByRole("group", { name: "Run ls -la" });
-  await expect(run).toBeVisible();
-  await expect(page).toHaveTitle("(1) Ovra");
-  // The card is in sight: no toast repeats it.
-  await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
-  await page.keyboard.press("Alt+Shift+A");
-  await expect(run).toBeFocused();
-  await expect(run.locator("[data-details]")).toBeInViewport({ ratio: 1 });
-  // Who asks and the sandbox warning stay in sight above it (SEC-2).
-  await expect(approvals.locator(".session")).toBeInViewport({ ratio: 1 });
-  await expect(approvals.getByTestId("approval-unsandboxed")).toBeInViewport({ ratio: 1 });
-  await arm(page);
-  await expect(run.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-disabled", "false");
-  await page.keyboard.press("y");
-
-  const edit = approvals.getByRole("group", { name: "Edit README.md" });
-  await expect(edit).toBeVisible();
-  await page.keyboard.press("Alt+Shift+A");
-  await expect(edit).toBeFocused();
-  await arm(page);
-  await page.keyboard.press("n");
-  await expect(approvals).toContainText("Nothing waits for your approval.");
-  await expect(page).toHaveTitle("Ovra");
-});
-
-test("at 1024x700 the request's answers are in sight and not covered", async ({ page }) => {
+// One agent for both window sizes: its first request is checked at
+// 1024x700, then the window shrinks to about 200% zoom on a laptop.
+test("at 1024x700 the request's answers are in sight and not covered; in a short window the shortcut shows the whole request and the title counts what waits", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1024, height: 700 });
   await openProject(page, "ovra-agents-small-");
   await page.getByRole("textbox", { name: "Describe a task" }).fill("Fix the typo");
@@ -264,13 +235,29 @@ test("at 1024x700 the request's answers are in sight and not covered", async ({ 
   expect((await banner.boundingBox())?.y).toBeGreaterThanOrEqual((search?.y ?? 0) + (search?.height ?? 0));
   await page.keyboard.press("Escape");
   await expect(banner).toBeHidden();
+  await expect(page).toHaveTitle("(1) Ovra");
+  // The card is in sight: no toast repeats it.
+  await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
+
+  // About 200% zoom on a laptop: approvals sit under the main area.
+  await page.setViewportSize({ width: 640, height: 400 });
+  await page.keyboard.press("Alt+Shift+A");
+  await expect(run).toBeFocused();
+  await expect(run.locator("[data-details]")).toBeInViewport({ ratio: 1 });
+  // Who asks and the sandbox warning stay in sight above it (SEC-2).
+  await expect(approvals.locator(".session")).toBeInViewport({ ratio: 1 });
+  await expect(approvals.getByTestId("approval-unsandboxed")).toBeInViewport({ ratio: 1 });
   await arm(page);
   await run.getByRole("button", { name: "Deny", exact: true }).click();
+
   const edit = approvals.getByRole("group", { name: "Edit README.md" });
   await expect(edit).toBeVisible();
+  await page.keyboard.press("Alt+Shift+A");
+  await expect(edit).toBeFocused();
   await arm(page);
-  await edit.getByRole("button", { name: "Deny", exact: true }).click();
+  await page.keyboard.press("n");
   await expect(approvals).toContainText("Nothing waits for your approval.");
+  await expect(page).toHaveTitle("Ovra");
 });
 
 test("reply to an agent, allow with the mouse and stop it while it waits", async ({ page }) => {
@@ -336,15 +323,6 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   await expect(entries.nth(3)).toContainText("no sandbox");
   await page.keyboard.press("Escape");
   await expect(audit).toBeHidden();
-});
-
-test("an agent's answer ends with a three-line summary", async ({ page }) => {
-  await openProject(page, "ovra-agents-summary-");
-  const agents = page.getByTestId("agents-panel");
-  await page.getByRole("textbox", { name: "Describe a task" }).fill("Write a README.md for this project");
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  const summary = agents.getByRole("definition");
-  await expect(summary).toHaveText(["wrote README.md", "every command in it ran", "Nothing"]);
 });
 
 test("an answer's numbered items each start their own agent in one press", async ({ page }) => {
@@ -683,8 +661,17 @@ test("a research agent changes nothing, its report is saved as a doc, and a sche
   }
 });
 
-test("add a file with @ and send it with the task", async ({ page }) => {
+test("add a file with @ and send it with the task, and keep the computer awake while the agent works", async ({
+  page,
+}) => {
   await openProject(page, "ovra-agents-context-");
+  const awake = page.getByTestId("keep-awake");
+  const held = /(^|\s)awake(\s|$)/;
+  await expect(awake).toHaveAttribute("aria-pressed", "false");
+  await awake.click();
+  await expect(awake).toHaveAttribute("aria-pressed", "true");
+  await expect(awake).not.toHaveClass(held);
+
   const field = page.getByRole("textbox", { name: "Describe a task" });
   await field.fill("Fix the typo in ");
   await field.press("End");
@@ -700,6 +687,11 @@ test("add a file with @ and send it with the task", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("context-chip")).toHaveText([/README\.md/, /#12/]);
   await page.keyboard.press("Enter");
+  // The fake daemon holds a fake: nothing keeps the test machine awake.
+  await expect(page.getByTestId("approvals").getByRole("group", { name: "Run ls -la" })).toBeVisible();
+  await expect(awake).toHaveClass(held);
+  await expect(page.getByTestId("keep-awake-tip")).toContainText("Keep awake: on");
+  await expect(page.getByTestId("keep-awake-tip")).toContainText("Keeping the computer awake");
 
   // The agent gets the file's name after the task; the transcript folds it.
   const session = page.getByTestId("agent-session");
@@ -708,27 +700,6 @@ test("add a file with @ and send it with the task", async ({ page }) => {
   await sent.locator("summary").click();
   await expect(sent).toContainText("File: `README.md`");
   await expect(sent).toContainText("GitHub issue #12");
-  await session.getByRole("button", { name: "End task" }).click();
-  await expect(session.getByRole("status")).toHaveText("Stopped");
-});
-
-test("keep the computer awake while an agent works", async ({ page }) => {
-  await openProject(page, "ovra-agents-awake-");
-  const awake = page.getByTestId("keep-awake");
-  const held = /(^|\s)awake(\s|$)/;
-  await expect(awake).toHaveAttribute("aria-pressed", "false");
-  await awake.click();
-  await expect(awake).toHaveAttribute("aria-pressed", "true");
-  await expect(awake).not.toHaveClass(held);
-  // The fake daemon holds a fake: nothing keeps the test machine awake.
-  await page.getByRole("textbox", { name: "Describe a task" }).fill("Fix the typo");
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(page.getByTestId("approvals").getByRole("group", { name: "Run ls -la" })).toBeVisible();
-  await expect(awake).toHaveClass(held);
-  await expect(page.getByTestId("keep-awake-tip")).toContainText("Keep awake: on");
-  await expect(page.getByTestId("keep-awake-tip")).toContainText("Keeping the computer awake");
-
-  const session = page.getByTestId("agent-session");
   await session.getByRole("button", { name: "End task" }).click();
   await expect(session.getByRole("status")).toHaveText("Stopped");
   await expect(awake).not.toHaveClass(held);
@@ -853,7 +824,8 @@ test("a worker is prepared, its setup fails, and Start anyway starts it", async 
   // The task opens on its conversation; its workers are in the list.
   const agents = page.getByTestId("agents");
   await agents.getByRole("button", { name: "Tasks" }).click();
-  const docs = agents.locator(".row-button", { hasText: "docs" });
+  // The worker's row, not the task's, whose summary can name the docs too.
+  const docs = agents.getByRole("button", { name: /^docs · / });
   await expect(docs.locator(".state")).toHaveText("Setup failed at 2 of 2: fail");
   const prepared = agents.getByTestId("worker-setup").first();
   await expect(prepared.getByTestId("worker-setup-failed")).toHaveText("Step 2 of 2: fail exited with code 1");
@@ -878,7 +850,9 @@ test("a worker is prepared, its setup fails, and Start anyway starts it", async 
   await expect(agents.getByTestId("worker-setup")).toHaveCount(0);
 });
 
-test("History finds a past task of another project and opens it to continue", async ({ page }) => {
+test("an agent's answer ends with a three-line summary, and History finds the task from another project to continue it", async ({
+  page,
+}) => {
   await openProject(page, "ovra-agents-history-a-");
   const word = `zebra${Date.now()}`;
   const agents = page.getByTestId("agents-panel");

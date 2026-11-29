@@ -149,7 +149,9 @@ test("a single click previews in one tab, a double click keeps it, pinned tabs o
   await expect(tabs.getByRole("tab", { name: "c.txt, pinned" })).toBeVisible();
 });
 
-test("the keyboard keeps a preview tab, and a focused tab shows its actions", async ({ page }) => {
+test("the keyboard keeps a preview tab, a focused tab shows its actions, and at 200% zoom the main area keeps a usable width", async ({
+  page,
+}) => {
   const dir = project({ "a.txt": "a\n", "b.txt": "b\n" });
   await open(page, dir);
   const tabs = page.getByRole("tablist", { name: "Open files" });
@@ -180,31 +182,18 @@ test("the keyboard keeps a preview tab, and a focused tab shows its actions", as
   await expect(tabs.getByRole("button", { name: "Pin a.txt", includeHidden: true })).toHaveCSS("opacity", "1");
   await expect(tabs.getByRole("button", { name: "Close a.txt", includeHidden: true })).toHaveCSS("opacity", "1");
   await expect(tabs.getByRole("button", { name: "Pin b.txt", includeHidden: true })).toHaveCSS("opacity", "0");
-});
 
-test("Edit sits in the file's bar and switches modes, and focus follows into the viewer", async ({ page }) => {
-  const dir = project({ "sub/notes.txt": "hello\n" });
-  await open(page, dir);
-  await page.getByRole("treeitem", { name: /sub/ }).click();
-  await page.getByRole("treeitem", { name: /notes\.txt/ }).click();
-  const tabs = page.getByRole("tablist", { name: "Open files" });
-  const main = page.getByTestId("main");
-  // Typing into the read-only view says how to edit.
-  await page.locator("#ovra-tabpanel .content").focus();
-  await page.keyboard.type("x");
-  await expect(main.getByText(/^This is a read-only view\. Press Edit/)).toBeVisible();
-  await main.getByRole("button", { name: /^Edit/ }).click();
-  const content = main.locator(".cm-content");
-  await expect(content).toBeFocused();
-  await expect(content).toHaveAccessibleName("Edit sub/notes.txt");
-  await page.keyboard.type("x");
-  await page.keyboard.press("ControlOrMeta+Alt+E");
-  await expect(main.getByRole("button", { name: /^Edit/ })).toBeVisible();
-  await expect(page.locator("#ovra-tabpanel .content")).toBeFocused();
-
-  // The close question names the file by its path.
-  await tabs.getByRole("button", { name: /Close notes\.txt/, includeHidden: true }).click();
-  await expect(page.getByRole("dialog", { name: "Save changes to sub/notes.txt before closing?" })).toBeVisible();
+  // At 200% zoom (640 and 512 px wide) the main area keeps a usable width.
+  for (const width of [640, 512]) {
+    await page.setViewportSize({ width, height: 400 });
+    await page.getByRole("treeitem", { name: /a\.txt/ }).click();
+    const main = await page.getByTestId("main").boundingBox();
+    expect(main?.width, `${width} px`).toBeGreaterThanOrEqual(300);
+    const scroll = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(scroll, `${width} px`).toBeLessThanOrEqual(0);
+  }
 });
 
 test("unsaved text survives a reload and an outside change becomes a conflict", async ({ page }) => {
@@ -233,8 +222,11 @@ test("unsaved text survives a reload and an outside change becomes a conflict", 
   expect(readFileSync(join(dir, "notes.txt"), "utf8")).toBe("draft first\n");
 });
 
-test("the viewer shows unsaved text, and binary files explain why they cannot be edited", async ({ page }) => {
-  const dir = project({ "readme.md": "# Saved title\n" });
+// One project for the viewer's text, a binary file and Edit in the file's bar.
+test("the viewer shows unsaved text, binary files explain why they cannot be edited, and Edit in the file's bar switches modes", async ({
+  page,
+}) => {
+  const dir = project({ "readme.md": "# Saved title\n", "sub/notes.txt": "hello\n" });
   writeFileSync(join(dir, "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
   await open(page, dir);
   await page.getByRole("treeitem", { name: /readme\.md/ }).click();
@@ -259,21 +251,24 @@ test("the viewer shows unsaved text, and binary files explain why they cannot be
     "logo.png is a binary file and cannot be edited here.",
   );
   await expect(content).toBeHidden();
-});
 
-test("at 200% zoom (640 and 512 px wide) the main area keeps a usable width", async ({ page }) => {
-  const dir = project({ "a.txt": "alpha\n" });
-  // Open first: in a window this small, approvals other tests' agents wait
-  // on (they share the daemon) can cover the start page's form.
-  await open(page, dir);
-  for (const width of [640, 512]) {
-    await page.setViewportSize({ width, height: 400 });
-    await page.getByRole("treeitem", { name: /a\.txt/ }).click();
-    const main = await page.getByTestId("main").boundingBox();
-    expect(main?.width, `${width} px`).toBeGreaterThanOrEqual(300);
-    const scroll = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(scroll, `${width} px`).toBeLessThanOrEqual(0);
-  }
+  // Edit sits in the file's bar and switches modes, and focus follows into the viewer.
+  await page.getByRole("treeitem", { name: /sub/ }).click();
+  await page.getByRole("treeitem", { name: /notes\.txt/ }).click();
+  const tabs = page.getByRole("tablist", { name: "Open files" });
+  // Typing into the read-only view says how to edit.
+  await page.locator("#ovra-tabpanel .content").focus();
+  await page.keyboard.type("x");
+  await expect(main.getByText(/^This is a read-only view\. Press Edit/)).toBeVisible();
+  await main.getByRole("button", { name: /^Edit/ }).click();
+  await expect(content).toBeFocused();
+  await expect(content).toHaveAccessibleName("Edit sub/notes.txt");
+  await page.keyboard.type("x");
+  await page.keyboard.press("ControlOrMeta+Alt+E");
+  await expect(main.getByRole("button", { name: /^Edit/ })).toBeVisible();
+  await expect(page.locator("#ovra-tabpanel .content")).toBeFocused();
+
+  // The close question names the file by its path.
+  await tabs.getByRole("button", { name: /Close notes\.txt/, includeHidden: true }).click();
+  await expect(page.getByRole("dialog", { name: "Save changes to sub/notes.txt before closing?" })).toBeVisible();
 });

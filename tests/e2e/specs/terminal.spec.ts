@@ -48,9 +48,12 @@ test("terminals open from the keyboard, run commands in tabs and hide without en
   await expect(tabs.getByRole("tab", { name: "Terminal 2" })).toBeFocused();
 });
 
-test("a terminal redraws output it missed from the core's scrollback", async ({ page }) => {
+// One shell for both: a redraw of lost output, then a reload that finds it again.
+test("a terminal redraws output it missed from the core's scrollback, comes back on its shell after a reload, and the panel resizes", async ({
+  page,
+}) => {
   const url = process.env.OVRA_URL;
-  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
+  if (!url) throw new Error("OVRA_URL is not set; the daemon fixture did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-terminal-"));
 
   // Pass frames through, but lose terminal output while `dropping` (a client that fell behind).
@@ -87,20 +90,10 @@ test("a terminal redraws output it missed from the core's scrollback", async ({ 
   await expect(rows).toContainText("back-4");
   await expect(rows).toContainText("lost-2");
   await expect(rows.getByText("lost-2", { exact: false })).toHaveCount(1);
-});
 
-test("terminal tabs come back on their shells after a reload, and the panel resizes", async ({ page }) => {
-  const url = process.env.OVRA_URL;
-  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
-  const dir = mkdtempSync(join(tmpdir(), "ovra-terminal-"));
-
-  await loadProject(page, dir, url);
-  await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
   const panel = page.getByRole("region", { name: "Terminal panel" });
-  await page.keyboard.press("Control+Backquote");
   await page.keyboard.type("export KEPT=still-$((3+4))\n");
   await page.keyboard.type("echo $KEPT\n");
-  const rows = panel.getByRole("tabpanel", { name: "Terminal 1" }).locator(".xterm-rows");
   await expect(rows).toContainText("still-7");
 
   // The handle above the panel resizes it from the keyboard.

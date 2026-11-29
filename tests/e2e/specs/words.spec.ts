@@ -56,19 +56,19 @@ async function expectWords(name: keyof typeof BUDGET, regions: Locator[]): Promi
   expect(count, `words on ${name}`).toBeLessThanOrEqual(BUDGET[name]);
 }
 
-async function openProject(page: Page, git = false): Promise<void> {
+/** Opens a new git repository with README.md committed; returns its folder. */
+async function openProject(page: Page): Promise<string> {
   const url = process.env.OVRA_URL;
-  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
+  if (!url) throw new Error("OVRA_URL is not set; the daemon fixture did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-words-"));
   writeFileSync(join(dir, "README.md"), "readme\n");
-  if (git) {
-    const run = (...args: string[]) => execFileSync("git", args, { cwd: dir });
-    run("init", "-q", "-b", "main");
-    run("-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", "commit", "-q", "--allow-empty", "-m", "start");
-    writeFileSync(join(dir, "notes.md"), "notes\n");
-  }
+  const run = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  run("init", "-q", "-b", "main");
+  run("add", "README.md");
+  run("-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", "commit", "-q", "-m", "start");
   await loadProject(page, dir, url);
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  return dir;
 }
 
 async function openSettings(page: Page, pane: string): Promise<Locator> {
@@ -80,14 +80,22 @@ async function openSettings(page: Page, pane: string): Promise<Locator> {
   return region;
 }
 
-test("a project with no file open stays within its words", async ({ page }) => {
-  await openProject(page);
+// One test, so the page starts once: the project's start, then its git
+// panel, then Settings over both.
+test("the project start, the git panel and Settings > Agents, Safety and Rules stay within their words", async ({
+  page,
+}) => {
+  const dir = await openProject(page);
   await expect(page.getByTestId("start")).toBeVisible();
   await expectWords("project start", [page.getByTestId("main"), page.getByTestId("sidebar")]);
-});
 
-test("Settings > Agents, Safety and Rules stay within their words", async ({ page }) => {
-  await openProject(page);
+  // The git panel with one new file (README.md is committed).
+  writeFileSync(join(dir, "notes.md"), "notes\n");
+  await page.getByRole("button", { name: "Git", exact: true }).click();
+  const git = page.getByTestId("sidebar").getByTestId("git");
+  await expect(git.getByRole("button", { name: "notes.md , new file" })).toBeVisible();
+  await expectWords("git panel", [git]);
+
   await expectWords("settings agents", [await openSettings(page, "Agents")]);
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Safety" }).click();
@@ -98,13 +106,4 @@ test("Settings > Agents, Safety and Rules stay within their words", async ({ pag
   const rules = settings.getByRole("region", { name: "Rules" });
   await expect(rules).toBeVisible();
   await expectWords("settings rules", [rules]);
-});
-
-test("the git panel with one new file stays within its words", async ({ page }) => {
-  await openProject(page, true);
-  await page.getByRole("button", { name: "Git", exact: true }).click();
-  const panel = page.getByTestId("sidebar");
-  const git = panel.getByTestId("git");
-  await expect(git.getByRole("button", { name: "notes.md , new file" })).toBeVisible();
-  await expectWords("git panel", [git]);
 });

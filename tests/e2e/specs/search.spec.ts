@@ -9,7 +9,10 @@ function daemonUrl(): string {
   return raw;
 }
 
-test("Mod+Shift+F searches the project's files and opens a result at its match", async ({ page }) => {
+// One project and one page for both: the search, then a replace.
+test("Mod+Shift+F searches the project's files and opens a result at its match; Mod+Shift+H replaces in files", async ({
+  page,
+}) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-search-"));
   mkdirSync(join(dir, "src"));
   mkdirSync(join(dir, "ignored"));
@@ -17,6 +20,8 @@ test("Mod+Shift+F searches the project's files and opens a result at its match",
   writeFileSync(join(dir, "src/main.rs"), "fn main() {\n    let needle = 1;\n}\n");
   writeFileSync(join(dir, "README.md"), "Nothing to see.\n");
   writeFileSync(join(dir, "ignored/skip.txt"), "needle\n");
+  writeFileSync(join(dir, "open.txt"), "old\n");
+  writeFileSync(join(dir, "closed.txt"), "an old (old)\n");
 
   await page.clock.install();
   await loadProject(page, dir, daemonUrl());
@@ -24,7 +29,8 @@ test("Mod+Shift+F searches the project's files and opens a result at its match",
 
   await page.keyboard.press("ControlOrMeta+Shift+F");
   const search = page.getByTestId("search");
-  await expect(search.getByRole("searchbox", { name: "Search text" })).toBeFocused();
+  const query = search.getByRole("searchbox", { name: "Search text" });
+  await expect(query).toBeFocused();
   await page.keyboard.type("NEEDLE");
   // The search starts once typing pauses for a quarter of a second.
   await page.clock.fastForward(250);
@@ -40,21 +46,12 @@ test("Mod+Shift+F searches the project's files and opens a result at its match",
   await page.getByRole("button", { name: "Files", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
   await expect(search).toBeHidden();
-});
 
-test("Mod+Shift+H replaces in files: open files stay unsaved, others are written", async ({ page }) => {
-  const dir = mkdtempSync(join(tmpdir(), "ovra-replace-"));
-  writeFileSync(join(dir, "open.txt"), "old\n");
-  writeFileSync(join(dir, "closed.txt"), "an old (old)\n");
-
-  await page.clock.install();
-  await loadProject(page, dir, daemonUrl());
-  await expect(page.getByRole("treeitem", { name: /open\.txt/ })).toBeVisible();
-
+  // Replace: open files stay unsaved, others are written.
   await page.keyboard.press("ControlOrMeta+Shift+F");
-  await page.keyboard.type("old");
+  await expect(query).toBeFocused();
+  await query.fill("old");
   await page.clock.fastForward(250);
-  const search = page.getByTestId("search");
   await search.getByRole("button", { name: /open\.txt line 1/ }).click();
   await expect(page.getByRole("tab", { name: "open.txt" })).toHaveAttribute("aria-selected", "true");
 
@@ -70,7 +67,7 @@ test("Mod+Shift+H replaces in files: open files stay unsaved, others are written
 
   await expect.poll(() => readFileSync(join(dir, "closed.txt"), "utf8")).toBe("an new (new)\n");
   expect(readFileSync(join(dir, "open.txt"), "utf8")).toBe("old\n");
-  await expect(page.getByTestId("main").locator(".cm-content")).toHaveText("new");
+  await expect(text).toHaveText("new");
   await expect(page.getByRole("tab", { name: "open.txt, unsaved changes" })).toBeVisible();
   // The search again finds nothing; the note above says why, so no "No results" state.
   await expect(page.getByTestId("search-summary")).toHaveText("");
