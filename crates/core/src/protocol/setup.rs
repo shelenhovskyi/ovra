@@ -97,6 +97,7 @@ mod tests {
                     state: SetupState::SignedOut,
                     billing: None,
                     api_key_in_env: false,
+                    install: None,
                 },
             }],
             git: Probe::Checked {

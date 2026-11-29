@@ -1176,6 +1176,7 @@ pub trait AgentRuntime: Send + Sync + Debug {
                 state: SetupState::Ready,
                 billing: None,
                 api_key_in_env: false,
+                install: None,
             }
         })
     }
@@ -2092,6 +2093,7 @@ impl AgentRuntime for Unavailable {
                 },
                 billing: None,
                 api_key_in_env: false,
+                install: None,
             }
         })
     }

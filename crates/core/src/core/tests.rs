@@ -5,8 +5,8 @@ use super::*;
 use crate::fakes::{MemoryFs, MemoryProjects, RecordingOpener};
 use crate::protocol::agents::{
     AgentMessage, AgentSetup, AgentStatus, AgentsEvent, AgentsResponse, Billing, ConfigItem,
-    ConfigKind, ProjectAgentConfig, ProjectConfigReview, SandboxNetwork, SandboxReport, SessionId,
-    SetupState, ToolCall, ToolKind,
+    ConfigKind, InstallHint, InstallTerminal, ProjectAgentConfig, ProjectConfigReview,
+    SandboxNetwork, SandboxReport, SessionId, SetupState, ToolCall, ToolKind,
 };
 use crate::protocol::fs::{FileBody, FsEvent};
 use crate::protocol::info::InfoEvent;
@@ -527,6 +527,19 @@ fn wire_format_is_stable() {
                 state: SetupState::Outdated { minimum: "2.1.331".into() },
                 billing: Some(Billing::Cloud { provider: "bedrock".into() }),
                 api_key_in_env: true,
+                install: None,
+            })),
+            Response::Agents(AgentsResponse::Setup(AgentSetup {
+                path: None,
+                executable: None,
+                version: None,
+                state: SetupState::NotFound,
+                billing: None,
+                api_key_in_env: false,
+                install: Some(InstallHint {
+                    terminal: InstallTerminal::Powershell,
+                    command: "irm https://claude.ai/install.ps1 | iex".into(),
+                }),
             })),
             Response::Agents(AgentsResponse::ProjectConfig(ProjectConfigReview {
                 current: ProjectAgentConfig {

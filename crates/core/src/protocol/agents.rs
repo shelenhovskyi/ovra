@@ -505,6 +505,29 @@ pub struct AgentSetup {
     /// that key instead of a subscription.
     #[serde(default)]
     pub api_key_in_env: bool,
+    /// How to install the program on the machine the core runs on, when it
+    /// is not found and the runtime knows one way: one command for this OS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<InstallHint>,
+}
+
+/// One install command and the terminal to paste it in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallHint {
+    pub terminal: InstallTerminal,
+    pub command: String,
+}
+
+/// Where the install command runs. Closed set: the UI says how to open each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallTerminal {
+    /// Terminal on a Mac.
+    MacTerminal,
+    /// Any terminal (Linux and other Unix systems).
+    Terminal,
+    /// Windows PowerShell.
+    Powershell,
 }
 
 /// How the runtime actually ran a session (`AgentHost::sandboxed`).

@@ -67,6 +67,7 @@ async fn check(services: Services, root: Option<PathBuf>) -> SetupReport {
             },
             billing: None,
             api_key_in_env: false,
+            install: None,
         });
         checked.push(AgentCheck {
             id: provider.id,

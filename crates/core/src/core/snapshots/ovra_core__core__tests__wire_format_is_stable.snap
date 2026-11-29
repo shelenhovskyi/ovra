@@ -227,6 +227,23 @@ expression: samples
     },
     {
       "data": {
+        "api_key_in_env": false,
+        "billing": null,
+        "executable": null,
+        "install": {
+          "command": "irm https://claude.ai/install.ps1 | iex",
+          "terminal": "powershell"
+        },
+        "path": null,
+        "state": {
+          "state": "not_found"
+        },
+        "version": null
+      },
+      "type": "agents.setup"
+    },
+    {
+      "data": {
         "current": {
           "fingerprint": "9f2c",
           "items": [

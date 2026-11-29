@@ -74,6 +74,7 @@ impl AgentRuntime for AgentRuntimes {
                     },
                     billing: None,
                     api_key_in_env: false,
+                    install: None,
                 }
             }),
         }

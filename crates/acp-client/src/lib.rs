@@ -366,6 +366,7 @@ fn setup_of(
         state,
         billing: None,
         api_key_in_env: false,
+        install: None,
     }
 }
 

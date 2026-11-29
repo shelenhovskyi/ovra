@@ -252,7 +252,15 @@ export type AgentSetup = {
   billing: Billing | null;
   /** `ANTHROPIC_API_KEY` is set for agents: Claude Code bills that key instead of a subscription. */
   api_key_in_env: boolean;
+  /** How to install the program where the core runs, when it is not found: one command for that OS. */
+  install?: InstallHint;
 };
+
+/** One install command and the terminal to paste it in. */
+export type InstallHint = { terminal: InstallTerminal; command: string };
+
+/** Where the install command runs. Closed set: the UI says how to open each. */
+export type InstallTerminal = "mac_terminal" | "terminal" | "powershell";
 
 /** Who pays for an agent's usage. Closed set: the UI explains each one. */
 export type Billing = { kind: "subscription" } | { kind: "api_key" } | { kind: "cloud"; provider: string };
