@@ -1006,6 +1006,13 @@ impl AgentRuntime for FakeAgent {
         self.script.start(spec, host)
     }
 
+    fn aside(
+        &self,
+        spec: ovra_core::services::AgentSpec,
+    ) -> ovra_core::services::BoxFuture<'_, ovra_core::services::Result<String>> {
+        self.script.aside(spec)
+    }
+
     fn project_config(
         &self,
         root: PathBuf,

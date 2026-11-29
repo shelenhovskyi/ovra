@@ -174,3 +174,34 @@ async fn a_chosen_path_is_kept_per_provider() {
         Some(crate::test_path!("/opt/gemini"))
     );
 }
+
+#[tokio::test]
+async fn a_side_question_goes_to_its_providers_runtime() {
+    use crate::services::AgentRuntime;
+    let f = fx().await;
+    call(
+        &f.core,
+        json!({"method": "agents.start", "params": {
+            "project": "p1", "agent": "claude", "mode": "direct", "prompt": "go"}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let started = f
+        .claude
+        .started
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let Some(mut spec) = started.into_iter().next() else {
+        panic!("claude did not start");
+    };
+    spec.prompt = "why?".into();
+    let runtimes = AgentRuntimes::new(vec![f.gemini.clone(), f.claude.clone()]);
+    assert_eq!(
+        runtimes.aside(spec.clone()).await.ok().as_deref(),
+        Some("Aside: why?")
+    );
+    spec.agent = AgentKind::Codex;
+    let refused = runtimes.aside(spec).await.err().map(|e| e.code);
+    assert_eq!(refused, Some(ErrorCode::Unavailable));
+}
