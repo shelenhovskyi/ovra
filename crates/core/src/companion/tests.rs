@@ -62,6 +62,7 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "agents.approve_plan", "params": s}),
         json!({"method": "agents.set_limit", "params": {"limit": 8}}),
         json!({"method": "projects.add", "params": {"root": "/"}}),
+        json!({"method": "projects.create", "params": {"parent": "/", "name": "x"}}),
         json!({"method": "projects.trust", "params": {"id": "p1", "trusted": true}}),
         json!({"method": "fs.read_file", "params": {"project": "p1", "path": "a"}}),
         json!({"method": "terminals.open", "params": {"project": "p1", "size": {"cols": 80, "rows": 24}}}),

@@ -164,10 +164,13 @@ function move(e: KeyboardEvent): void {
       {#if error}
         <p id="new-project-error" class="error" role="alert">{error}</p>
       {/if}
+      <p class="muted hint">Ovra sets up git in it, so changes can be reviewed and undone.</p>
       {#if opener.native}
         <p id="new-project-where" class="muted hint">
-          In {shortPath(parent)}
-          <button type="button" class="btn quiet sm link" onclick={() => void changeParent()}>Change…</button>
+          {parent ? `In ${shortPath(parent)}` : "Choose where it goes."}
+          <button type="button" class="btn quiet sm link" onclick={() => void changeParent()}
+            >{parent ? "Change…" : "Choose…"}</button
+          >
         </p>
       {:else}
         <label for="new-project-parent" class="muted hint" id="new-project-where">In folder</label>

@@ -168,7 +168,16 @@ async fn a_new_project_is_one_new_folder_added_as_a_project() {
     let r = create(home, "Book club").await;
     assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::Conflict));
     for name in [
-        "", "a/b", "..", ".hidden", "x\\y", "con", "LPT1.txt", "a:b", "trail.",
+        "",
+        "a/b",
+        "..",
+        ".hidden",
+        "x\\y",
+        "con",
+        "LPT1.txt",
+        "a:b",
+        "trail.",
+        "a\u{202E}b",
     ] {
         let r = create(home, name).await;
         assert_eq!(

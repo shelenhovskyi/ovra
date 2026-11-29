@@ -222,6 +222,10 @@ mod tests {
             "requests": [
                 ProjectsRequest::Folders { path: None },
                 ProjectsRequest::Folders { path: Some("/srv".into()) },
+                ProjectsRequest::Create {
+                    parent: "/home/ada".into(),
+                    name: "app".into(),
+                },
             ],
             "response": ProjectsResponse::Folders(listing),
         }));

@@ -819,6 +819,8 @@ impl Core {
                     ));
                 }
                 let name = new_folder_name(&name)?;
+                // Should adding fail, the empty folder stays and the same
+                // name then answers `conflict`; Choose folder opens it.
                 let root = self.inner.fs.create_folder(parent, name).await?;
                 let project = store.add(&root)?;
                 self.emit_projects_changed();
@@ -1052,16 +1054,20 @@ fn new_folder_name(name: &str) -> Result<String, ProtocolError> {
     if name.is_empty() {
         return bad("Give the project a name.");
     }
-    if name.chars().count() > 100 {
-        return bad("Use a name of at most 100 characters.");
+    // Systems cap a name at 255 bytes; 100 characters may be more.
+    if name.chars().count() > 100 || name.len() > 255 {
+        return bad("Use a shorter name.");
     }
     if name.starts_with('.') || name.ends_with('.') {
         return bad("A name cannot start or end with a dot.");
     }
     if name.chars().any(|c| {
-        c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        c.is_control()
+            // Invisible marks and text-direction overrides: a name must read as it is.
+            || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+            || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
     }) {
-        return bad("A name cannot hold / \\ : * ? \" < > | or control characters.");
+        return bad("A name cannot hold / \\ : * ? \" < > |, control or invisible characters.");
     }
     let stem = name
         .split('.')

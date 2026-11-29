@@ -347,7 +347,12 @@ describe("AgentSetup", () => {
     core.setup = setup({ state: "not_found" }, { executable: null, version: null });
     const written: string[] = [];
     Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: (text: string) => (written.push(text), Promise.resolve()) },
+      value: {
+        writeText: (text: string) => {
+          written.push(text);
+          return Promise.resolve();
+        },
+      },
       configurable: true,
     });
     await show(core);

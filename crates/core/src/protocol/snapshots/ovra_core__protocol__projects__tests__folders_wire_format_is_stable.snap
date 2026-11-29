@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/projects.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [ProjectsRequest::Folders { path: None }, ProjectsRequest::Folders\n    { path: Some(\"/srv\".into()) },], \"response\":\n    ProjectsResponse::Folders(listing),\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [ProjectsRequest::Folders { path: None }, ProjectsRequest::Folders\n    { path: Some(\"/srv\".into()) }, ProjectsRequest::Create\n    { parent: \"/home/ada\".into(), name: \"app\".into(), },], \"response\":\n    ProjectsResponse::Folders(listing),\n})"
 ---
 {
   "requests": [
@@ -12,6 +12,13 @@ expression: "serde_json::json!({\n    \"requests\":\n    [ProjectsRequest::Folde
       "method": "projects.folders",
       "params": {
         "path": "/srv"
+      }
+    },
+    {
+      "method": "projects.create",
+      "params": {
+        "name": "app",
+        "parent": "/home/ada"
       }
     }
   ],
