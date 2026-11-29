@@ -349,7 +349,7 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             }
             // Read with the item's fingerprint, from the same tree: the
             // inbox can tell a diff of newer files than it listed.
-            let (_, fingerprint, tree) = listed(core, &entry, None).await?;
+            let (_, fingerprint, tree) = shown(core, &entry).await?;
             let tree = tree.ok_or_else(|| conflict("the worker's files cannot be read"))?;
             let patch = worktrees
                 .patches(ws.dir, ws.base, tree, vec![path.clone()])
@@ -696,7 +696,7 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
         // Removed only once nothing in it changed (`clean_up`).
         (Vec::new(), None, None)
     } else {
-        listed(core, entry, None).await?
+        shown(core, entry).await?
     };
     let git = match &entry.decided_git {
         Some(git) if !live(entry.state) => git.clone(),
@@ -901,9 +901,25 @@ pub(super) type Listed = (Vec<FileChange>, Option<String>, Option<String>);
 /// The entry's changed files as they are in `at` (a snapshot of its
 /// workspace), or else as they are now.
 pub(super) async fn listed(core: &Core, entry: &Entry, at: Option<&String>) -> Result<Listed> {
+    read(core, entry, at, false).await
+}
+
+/// [`listed`] as it is now, for showing only: it may come from a look
+/// kept since nothing changed ([`super::looks`]). Nothing that decides
+/// reads this.
+async fn shown(core: &Core, entry: &Entry) -> Result<Listed> {
+    read(core, entry, None, true).await
+}
+
+async fn read(core: &Core, entry: &Entry, at: Option<&String>, show: bool) -> Result<Listed> {
     let ws = &entry.workspace;
+    let looks = core.orchestration_state().looks();
     if entry.mode == SessionMode::Direct
-        && let Ok((files, tree)) = core.sessions().direct.files_at(&entry.session).await
+        && let Ok((files, tree)) = core
+            .sessions()
+            .direct
+            .files_at(&entry.session, show.then_some(&**looks))
+            .await
     {
         return Ok((files, None, tree));
     }
@@ -912,6 +928,7 @@ pub(super) async fn listed(core: &Core, entry: &Entry, at: Option<&String>) -> R
     // whatever is copied or shown from `tree` are the same version.
     let tree = match at {
         Some(at) => at.clone(),
+        None if show => looks.shown(worktrees, &ws.dir).await?,
         None => worktrees.look(ws.dir.clone()).await?,
     };
     let mut deltas = worktrees

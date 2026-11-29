@@ -113,6 +113,7 @@ impl Writer {
                     t.last = Some(before.clone());
                 }
                 t.epoch += 1;
+                t.caught = None;
                 let mut turns = lock(&self.turns);
                 turns.list.push_back(Turn {
                     turn,
@@ -390,6 +391,7 @@ impl Tracker {
             None => self.taint_all(),
         }
         self.last = post.clone();
+        self.caught = None;
         let left = match post {
             Some(post) => worktrees.diff(d, from.to_owned(), post).await?,
             None => worktrees.changes(d, from.to_owned()).await?,

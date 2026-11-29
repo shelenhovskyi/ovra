@@ -57,10 +57,13 @@ pub(super) fn start(core: &Core, session: &SessionId) {
         return;
     }
     let (tx, rx) = broadcast::channel(16);
+    let looks = state.looks();
+    looks.watching(entry.workspace.dir.clone(), id(session), tx.subscribe());
     let watched = core
         .fs_service()
         .watch(id(session), entry.workspace.dir, EventSink(tx));
     if watched.is_err() {
+        looks.unwatched(&id(session));
         state.lock().watches.remove(session);
         return;
     }
@@ -68,6 +71,7 @@ pub(super) fn start(core: &Core, session: &SessionId) {
     // to unwatch yet, so let go here.
     if !state.lock().watches.contains(session) {
         core.fs_service().unwatch(&id(session));
+        looks.unwatched(&id(session));
         return;
     }
     runtime.spawn(forward(core.downgrade(), session.clone(), rx));
@@ -75,8 +79,10 @@ pub(super) fn start(core: &Core, session: &SessionId) {
 
 /// Stops watching `session`'s worktree; it ended.
 pub(super) fn stop(core: &Core, session: &SessionId) {
-    if core.orchestration_state().lock().watches.remove(session) {
+    let state = core.orchestration_state();
+    if state.lock().watches.remove(session) {
         core.fs_service().unwatch(&id(session));
+        state.looks().unwatched(&id(session));
     }
 }
 

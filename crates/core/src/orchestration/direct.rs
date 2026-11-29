@@ -472,21 +472,33 @@ impl Direct {
     /// The session's changes since its baseline, each marked with who made
     /// it.
     pub(crate) async fn files(&self, session: &SessionId) -> Result<Vec<FileChange>> {
-        Ok(self.files_at(session).await?.0)
+        Ok(self.files_at(session, None).await?.0)
     }
 
     /// [`Self::files`], and the look of the folder they were read from, if
-    /// it could be taken.
+    /// it could be taken. With `looks`, for showing only: a kept look is
+    /// used when the tracker already caught up with it, so it changes
+    /// nothing in the tracker; else a new one is taken and kept.
     pub(crate) async fn files_at(
         &self,
         session: &SessionId,
+        looks: Option<&super::looks::Looks>,
     ) -> Result<(Vec<FileChange>, Option<String>)> {
         let worktrees = &*self.worktrees;
         let (_, writer) = self.held(session)?;
         let mut tracker = writer.lock(worktrees).await;
         let t = tracker.as_mut().ok_or_else(not_direct)?;
-        let now = worktrees.look(writer.dir.clone()).await.ok();
-        let files = t.files(worktrees, &writer.dir, now.as_ref()).await?;
+        let dir = &writer.dir;
+        let now = match looks {
+            Some(looks) => match looks.kept(dir) {
+                Some(kept) if t.open.is_some() || t.caught.as_ref() == Some(&kept) => Some(kept),
+                _ => looks.take(worktrees, dir).await.ok(),
+            },
+            None => worktrees.look(dir.clone()).await.ok(),
+        };
+        let files = t
+            .files(worktrees, dir, now.as_ref(), looks.is_some())
+            .await?;
         Ok((files, now))
     }
 
@@ -507,7 +519,7 @@ impl Direct {
         let t = tracker.as_mut().ok_or_else(not_direct)?;
         t.idle()?;
         let now = worktrees.look(writer.dir.clone()).await.ok();
-        let mut files = t.files(worktrees, &writer.dir, now.as_ref()).await?;
+        let mut files = t.files(worktrees, &writer.dir, now.as_ref(), false).await?;
         guard
             .admit(worktrees, &writer.dir, &mut files, now.as_ref())
             .await?;
@@ -593,6 +605,7 @@ impl Direct {
             None => t.taint_all(),
         }
         t.last = post;
+        t.caught = None;
         done
     }
 
@@ -606,7 +619,9 @@ impl Direct {
         let t = tracker.as_mut().ok_or_else(not_direct)?;
         t.idle()?;
         let snapshot = worktrees.snapshot(writer.dir.clone()).await?;
-        let files = t.files(worktrees, &writer.dir, Some(&snapshot)).await?;
+        let files = t
+            .files(worktrees, &writer.dir, Some(&snapshot), false)
+            .await?;
         let mine = paths(&files, ChangedBy::Agent)?;
         let mut conflicts = names(&files, ChangedBy::Both);
         // The reverted files' parts of one diff; their order does not matter.
@@ -928,6 +943,10 @@ struct Tracker {
     /// `None` if taking it failed: then the next comparison is impossible
     /// and every agent file counts as tainted.
     last: Option<String>,
+    /// The look `last` was last compared with by `files`, so that
+    /// [`Direct::files_at`] can show it again without comparing.
+    #[serde(skip)]
+    caught: Option<String>,
     /// Tools started and not finished, by tool call id.
     #[serde(skip)]
     tools: BTreeMap<String, Tool>,
@@ -974,6 +993,7 @@ impl Tracker {
         Self {
             last: Some(baseline.clone()),
             baseline,
+            caught: None,
             tools: BTreeMap::new(),
             open: None,
             agent: BTreeMap::new(),
@@ -1094,6 +1114,7 @@ impl Tracker {
             // Nothing is known about the interval: it was all outside.
             self.taint_all();
             self.last = post;
+            self.caught = None;
             return;
         };
         for delta in &changed {
@@ -1117,18 +1138,22 @@ impl Tracker {
             }
         }
         self.last = post;
+        self.caught = None;
     }
 
     /// The files changed since the baseline: up to `now`, a snapshot or a
-    /// look just taken, or else up to the working tree.
+    /// look just taken, or else up to the working tree. With `reuse`, a
+    /// `now` already caught up with (`caught`) is not compared again.
     async fn files(
         &mut self,
         worktrees: &dyn Worktrees,
         dir: &Path,
         now: Option<&String>,
+        reuse: bool,
     ) -> Result<Vec<FileChange>> {
-        if self.open.is_none() {
+        if self.open.is_none() && !(reuse && now.is_some() && self.caught.as_ref() == now) {
             self.catch_up(worktrees, dir, now).await;
+            self.caught = now.cloned();
         }
         let (dir, baseline) = (dir.to_path_buf(), self.baseline.clone());
         let changed = match now {

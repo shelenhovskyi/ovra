@@ -14,6 +14,7 @@ mod check;
 pub(crate) mod direct;
 mod hunks;
 mod ide;
+pub(crate) mod looks;
 mod overlap;
 mod policy;
 mod prepare;
@@ -79,6 +80,8 @@ pub(crate) struct Orchestration {
     worktrees_dir: Option<PathBuf>,
     /// Keeps tasks and review items across restarts.
     store: Arc<dyn SessionStore>,
+    /// Looks of watched folders for Reviews to show ([`looks`]).
+    looks: Arc<looks::Looks>,
 }
 
 #[derive(Debug, Default)]
@@ -126,7 +129,12 @@ impl Orchestration {
             state: Mutex::new(saved::load(store.as_ref())),
             worktrees_dir,
             store,
+            looks: Arc::default(),
         }
+    }
+
+    pub(crate) fn looks(&self) -> &Arc<looks::Looks> {
+        &self.looks
     }
 
     /// Saves `state`; call it with the lock held, so saves keep their order.

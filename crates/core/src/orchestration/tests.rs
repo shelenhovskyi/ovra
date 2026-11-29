@@ -4198,3 +4198,57 @@ mod interrupted;
 mod repos;
 mod second_opinion;
 mod solo;
+
+/// Reviews reuse a running worker's look until its watch reports a change
+/// ([`super::looks`]); Keep reads anew, so the reused one decides nothing.
+#[tokio::test(start_paused = true)]
+async fn a_kept_look_is_shown_but_never_kept() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let item = reviews_of(&f.core, "s2");
+    let fingerprint = |items: Vec<ReviewItem>| {
+        let item = items.into_iter().find(|i| i.id.0 == item);
+        item.and_then(|i| i.fingerprint)
+    };
+    f.wt.put(&worker.worktree, "new.rs", "one\n");
+    let id = ProjectId("worktree:s2".into());
+    let watched = f.fs.watched.lock().map(|w| w.clone()).unwrap_or_default();
+    let sink = watched.into_iter().find(|(p, _)| p == &id).map(|(_, s)| s);
+    let sink = sink.unwrap_or_else(|| panic!("the worktree is not watched"));
+    sink.emit(FsEvent::FilesChanged {
+        project: id,
+        added: Vec::new(),
+        removed: Vec::new(),
+        version: 1,
+    });
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    let shown = fingerprint(reviews(&f.core).await);
+    assert!(shown.is_some());
+
+    // A change the watch has not reported yet: the kept look is shown...
+    f.wt.put(&worker.worktree, "new.rs", "two\n");
+    assert_eq!(fingerprint(reviews(&f.core).await), shown);
+    // ...but Keep compares with the worktree as it is.
+    let keep = json!({"method": "review.approve", "params": {"id": item, "commit": null, "fingerprint": shown}});
+    assert_eq!(code(call(&f.core, keep).await), ErrorCode::Conflict);
+
+    // Once reported, the next reading is new.
+    let mut rx = f.core.subscribe();
+    touch_worktree(&f.fs, "s2");
+    assert!(review_changed(&mut rx, &item).await.is_some());
+    let now = fingerprint(reviews(&f.core).await);
+    assert_ne!(now, shown);
+
+    // The worker's end ends its watch: nothing is kept any more.
+    assert!(f.core.stop_agent(&boss, &worker.session).is_ok());
+    until(&mut rx, "s2", AgentStatus::Stopped).await;
+    f.wt.put(&worker.worktree, "new.rs", "three\n");
+    assert_ne!(fingerprint(reviews(&f.core).await), now);
+}

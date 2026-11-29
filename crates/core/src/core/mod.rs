@@ -425,6 +425,15 @@ impl Core {
 
     /// Pushes an event to every subscriber.
     pub fn emit(&self, event: impl Into<Event>) {
+        let event = event.into();
+        // Before clients hear of it and read again: their reading must not
+        // reuse a look from before the change (`orchestration::looks`).
+        if matches!(
+            event,
+            Event::Review(crate::protocol::review::ReviewEvent::Changed { .. })
+        ) {
+            self.orchestration_state().looks().forget_all();
+        }
         self.sink().emit(event);
     }
 
@@ -700,7 +709,12 @@ impl Core {
     pub(crate) fn acquire(&self, id: &ProjectId, root: PathBuf) -> Result<(), ProtocolError> {
         let mut open = lock(&self.inner.open);
         if !open.contains_key(id) {
-            self.inner.fs.watch(id.clone(), root, self.sink())?;
+            let looks = self.orchestration_state().looks();
+            looks.watching(root.clone(), id.clone(), self.subscribe());
+            if let Err(e) = self.inner.fs.watch(id.clone(), root, self.sink()) {
+                looks.unwatched(id);
+                return Err(e);
+            }
         }
         *open.entry(id.clone()).or_insert(0) += 1;
         Ok(())
@@ -719,6 +733,7 @@ impl Core {
             if *count == 0 {
                 open.remove(id);
                 self.inner.fs.unwatch(id);
+                self.orchestration_state().looks().unwatched(id);
             }
         }
     }
@@ -760,6 +775,7 @@ impl Core {
                 // Clients still holding it let go of nothing when they close.
                 if lock(&self.inner.open).remove(&id).is_some() {
                     self.inner.fs.unwatch(&id);
+                    self.orchestration_state().looks().unwatched(&id);
                 }
                 self.emit_projects_changed();
                 Ok(ProjectsResponse::List(store.list()?))

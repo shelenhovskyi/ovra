@@ -1563,3 +1563,51 @@ mod through_the_core {
 fn no_store() -> Arc<dyn crate::services::SessionStore> {
     Arc::new(crate::fakes::MemorySessions::default())
 }
+
+async fn shown(
+    h: &Harness,
+    looks: &crate::orchestration::looks::Looks,
+) -> Vec<(String, ChangedBy)> {
+    let (files, _) = h
+        .direct
+        .files_at(&h.session, Some(looks))
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    files.into_iter().map(|f| (f.path, f.by)).collect()
+}
+
+/// What Reviews show from a kept look ([`crate::orchestration::looks`]):
+/// one older than what the tracker last saw is never compared with it, so
+/// the agent's own files never count as changed outside.
+#[tokio::test]
+async fn a_kept_look_older_than_the_tracker_is_not_shown() {
+    use crate::orchestration::looks::Looks;
+    use crate::protocol::fs::FsEvent;
+    let h = Harness::start(&[("a.rs", "a\n")]).await;
+    let looks = Arc::new(Looks::default());
+    let (_tx, rx) = tokio::sync::broadcast::channel(4);
+    looks.watching(DIR.into(), h.project.clone(), rx);
+    looks.heard(
+        std::path::Path::new(DIR),
+        Some(&FsEvent::FilesChanged {
+            project: h.project.clone(),
+            added: Vec::new(),
+            removed: Vec::new(),
+            version: 1,
+        }),
+    );
+    assert_eq!(shown(&h, &looks).await, by(&[]));
+    let kept = looks.kept(std::path::Path::new(DIR)).expect("kept");
+
+    // The agent writes; the watch has not told of it yet.
+    h.agent_writes("t1", "a.rs", "agent\n").await;
+    assert_eq!(looks.kept(std::path::Path::new(DIR)), Some(kept));
+    assert_eq!(shown(&h, &looks).await, by(&[("a.rs", Agent)]));
+    assert_eq!(h.by().await, by(&[("a.rs", Agent)]));
+
+    // Shown again from the look just kept; the person's unreported edit
+    // shows once read anew.
+    h.put("a.rs", "agent + mine\n");
+    assert_eq!(shown(&h, &looks).await, by(&[("a.rs", Agent)]));
+    assert_eq!(h.by().await, by(&[("a.rs", Both)]));
+}

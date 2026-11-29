@@ -111,7 +111,8 @@ pub(super) async fn fill_all(core: &Core, entries: &[Entry], items: &mut [Review
     let Ok(root) = core.root(&first.project) else {
         return;
     };
-    let Ok(main) = core.worktrees().look(root.clone()).await else {
+    let looks = core.orchestration_state().looks();
+    let Ok(main) = looks.shown(core.worktrees(), &root).await else {
         return;
     };
     for (entry, item) in entries.iter().zip(items.iter_mut()) {
