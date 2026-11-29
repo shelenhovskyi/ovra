@@ -186,16 +186,19 @@ local servers keep working. The spike's filters stay on the spike branch.
 write grants there from the project's earlier sessions. So a read-only
 session's token has a SID of its own instead of the project's: made the
 same way from the folder with `read-only` and a NUL in front, so no
-grant ever names it. Its writes need that SID, Everyone or the logon
+grant in the work dir names it (its temp folder and the agent's state
+are granted to it). Its writes need that SID, Everyone or the logon
 session, and the helper:
 
 1. grants the sandbox user read on the work dir and denies the session's
    SID every change there (the same rights as a protected path, for that
    SID only, so the project's writing sessions are not affected);
-2. walks the work dir, without following links, and refuses the session
-   if an entry lets Everyone change it before that deny applies (an
-   explicit ACE on a file comes before an inherited deny) or has no ACL
-   at all (FAT drives), or if it holds more than 500,000 entries;
+2. walks the work dir, reading each entry's own ACL without following
+   links, and refuses the session if an entry lets Everyone or the
+   session's SID change it before that deny applies (an explicit ACE on
+   a file comes before an inherited deny) or has no ACL at all (FAT
+   drives), if the parent lets Everyone delete the work dir, or if it
+   holds more than 500,000 entries;
 3. under the token, tries to create a file in the work dir and starts the
    agent only if that is refused.
 
@@ -206,7 +209,12 @@ is that of any session. The setup test on CI checks that such a session
 can read the files of a project whose grants the sandbox user holds and
 cannot write, create, delete or re-ACL any of them. Places outside the
 work dir that Windows lets Everyone change stay writable to every
-session, read-only or not.
+session, read-only or not. A network folder is refused: the file server
+checks the sandbox user alone. Each start applies the two ACEs to the
+whole tree and reads every entry's ACL, which takes a while in a very
+large project; skipping ACEs already there is a follow-up. The sandbox
+user's read grant stays, so other projects' sessions can read the folder
+(the gap below).
 
 **What is not isolated.** The token's restricting SIDs are checked only
 for what Windows counts as writing, which leaves out reading. So a session

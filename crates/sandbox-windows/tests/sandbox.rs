@@ -200,30 +200,49 @@ fn a_read_only_session_writes_nothing_an_earlier_session_could() {
 
 #[test]
 #[ignore = "a real Windows token and ACEs; the Windows CI job runs it"]
-fn a_read_only_session_is_refused_when_a_file_lets_everyone_change_it() {
-    let root = Root::new("everyone");
-    let work = root.0.join("work");
-    fs::create_dir_all(&work).unwrap();
-    let shared = work.join("shared.txt");
-    fs::write(&shared, "shared").unwrap();
-    // An explicit ACE on the file comes before the deny it inherits.
-    let system = std::env::var_os("SystemRoot").unwrap();
-    let granted = Command::new(Path::new(&system).join("System32").join("icacls.exe"))
-        .arg(&shared)
-        .args(["/grant", "*S-1-1-0:(M)"])
-        .output()
-        .unwrap();
-    assert!(granted.status.success());
-    let work_text = work.display().to_string();
+fn a_read_only_session_is_refused_when_an_acl_could_let_it_change_something() {
     let sid = "S-1-5-21-1000000061-1000000062-1000000063-1000000064";
-    let out = helper(
-        &work,
-        &["--sid", sid, "--ro", &work_text],
-        &[("write", shared.clone())],
-    );
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success(), "{stderr}");
-    assert!(stderr.contains("lets everyone change it"), "{stderr}");
-    assert!(out.stdout.is_empty());
-    assert_eq!(fs::read_to_string(&shared).unwrap(), "shared");
+    // An explicit ACE on a file comes before the deny it inherits; one for
+    // the session's own SID could be left by a writing session; a parent
+    // that lets everyone delete children could remove the folder itself.
+    let everyone = "*S-1-1-0:(M)".to_owned();
+    let own = format!("*{sid}:(M)");
+    let parent_delete = "*S-1-1-0:(DC)".to_owned();
+    for (case, grant) in [
+        ("file", &everyone),
+        ("own", &own),
+        ("parent", &parent_delete),
+    ] {
+        let root = Root::new(&format!("refused-{case}"));
+        let work = root.0.join("work");
+        fs::create_dir_all(&work).unwrap();
+        let shared = work.join("shared.txt");
+        fs::write(&shared, "shared").unwrap();
+        let target = if case == "parent" {
+            root.0.clone()
+        } else {
+            shared.clone()
+        };
+        let system = std::env::var_os("SystemRoot").unwrap();
+        let granted = Command::new(Path::new(&system).join("System32").join("icacls.exe"))
+            .arg(&target)
+            .args(["/grant", grant])
+            .output()
+            .unwrap();
+        assert!(granted.status.success(), "{case}");
+        let work_text = work.display().to_string();
+        let out = helper(
+            &work,
+            &["--sid", sid, "--ro", &work_text],
+            &[("write", shared.clone())],
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{case}: {stderr}");
+        assert!(
+            stderr.contains("lets everyone change it"),
+            "{case}: {stderr}"
+        );
+        assert!(out.stdout.is_empty(), "{case}");
+        assert_eq!(fs::read_to_string(&shared).unwrap(), "shared", "{case}");
+    }
 }
