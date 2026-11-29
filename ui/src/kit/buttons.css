@@ -8,14 +8,20 @@
 
    Sizes: "sm" (28 px) in rows and dense bars, "lg" (38 px) in sheets and the
    composer; "icon" makes an icon-only button a circle of the same height.
-   Panels keep their own layout (margins, flex, align-self) and never restyle
-   these: `:is(.btn, #kit)` gives every rule an id's weight (no element has
-   that id), so the kit wins over a panel's scoped `button { ... }` rules. */
-:is(.btn, #kit) {
+   Panels keep their own layout (display, margins, flex, position) and never
+   restyle the look: `:is(.btn, #kit)` gives those rules an id's weight (no
+   element has that id), so the kit wins over a panel's scoped `button` rules. */
+/* Layout at no weight: a panel may still hide, place or stretch a button. */
+:where(.btn) {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
+}
+:where(.btn)[hidden] {
+  display: none;
+}
+:is(.btn, #kit) {
   gap: var(--sp-2);
   height: var(--ctl);
   min-height: 0;
@@ -59,6 +65,12 @@
 }
 :is(.btn, #kit).danger:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--danger-soft);
+}
+/* A toggle that is on (aria-pressed): the accent, softly. */
+:is(.btn, #kit)[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
 }
 /* Disabled never fades a primary into "a lighter primary": every style turns
    into the same flat grey, so it cannot be mistaken for the next step. */
