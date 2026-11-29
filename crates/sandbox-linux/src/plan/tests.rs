@@ -1055,3 +1055,55 @@ fn the_login_shells_path_brings_only_toolchains_from_the_home_folder() {
     assert!(!binds(&home.join(".docker")));
     assert!(!binds(&scripts));
 }
+
+#[test]
+fn npms_global_config_reads_empty_in_every_bound_node_version() {
+    let root = Root::new("npmrc");
+    let project = root.dir("project");
+    let home = root.0.join("home");
+    let v20 = root.file("home/.nvm/versions/node/v20.0.0/etc/npmrc");
+    let v22 = root.file("home/.nvm/versions/node/v22.1.0/etc/npmrc");
+    let volta = root.file("home/.volta/tools/image/node/22.1.0/etc/npmrc");
+    root.dir("home/.nvm/versions/node/v22.1.0/bin");
+    root.dir("home/.volta/bin");
+    let pyenv = root.dir("home/.pyenv/shims");
+    let mut setup = root.setup("/usr/bin");
+    setup.toolchains.push(home.join(".nvm"));
+    let shell = [
+        home.join(".nvm/versions/node/v22.1.0/bin"),
+        home.join(".volta/bin"),
+        pyenv.clone(),
+    ];
+    setup.login_path = Some(std::env::join_paths(&shell).unwrap());
+    let plan = Plan::new(&setup, &profile(&project)).unwrap();
+    for npmrc in [v20, v22, volta] {
+        assert!(
+            plan.mounts.contains(&Mount::Null(npmrc.clone())),
+            "{npmrc:?}"
+        );
+    }
+    assert!(plan.mounts.contains(&Mount::Ro(home.join(".pyenv"))));
+    let want = shell.iter().cloned().chain([PathBuf::from("/usr/bin")]);
+    assert_eq!(plan.path, std::env::join_paths(want).unwrap());
+}
+
+#[test]
+fn a_toolchain_name_that_links_elsewhere_in_the_home_folder_brings_nothing() {
+    let root = Root::new("toolchain-link");
+    let project = root.dir("project");
+    let home = root.0.join("home");
+    root.dir("home/.config/v/bin");
+    root.file("home/.config/v/token");
+    std::os::unix::fs::symlink(home.join(".config/v"), home.join(".volta")).unwrap();
+    let mut setup = root.setup("/usr/bin");
+    setup.login_path = Some(home.join(".volta/bin").into_os_string());
+    let plan = Plan::new(&setup, &profile(&project)).unwrap();
+    assert_eq!(plan.path, OsString::from("/usr/bin"));
+    let config = home.join(".config");
+    assert!(
+        !plan
+            .mounts
+            .iter()
+            .any(|m| matches!(m, Mount::Ro(b) | Mount::Rw(b) if b.starts_with(&config)))
+    );
+}

@@ -135,9 +135,10 @@ its changes on approve.
     `PATH` (nvm, volta, bun add themselves in rc files); of its entries
     in the home folder only a known toolchain's `bin` is kept (on Linux:
     `~/.nvm`, `~/.volta`, `~/.bun` and the others the platform crate
-    lists), read-only. npm's global config in a bound Node folder
-    (`etc/npmrc`, where `npm config set --global` puts tokens) reads as
-    empty.
+    lists), read-only; so are pyenv's and rbenv's `shims`. npm's global
+    config (`etc/npmrc`, where `npm config set --global` puts tokens)
+    reads as empty in a bound Node folder and in every nvm and volta
+    Node version.
   - Package caches the agent's builds need are writable, by default
     `~/.cargo/registry`, `~/.npm`, `~/.cache/pip` and `~/.cache/pnpm`. The
     platform crate lists them.
