@@ -65,7 +65,7 @@ impl Agent {
     async fn start(&mut self, prompt: &str) {
         self.expect(v1::initialize(0)).await;
         self.answer(0, json!({"protocolVersion": 1})).await;
-        self.expect(v1::new_session(1, std::path::Path::new(ROOT)))
+        self.expect(v1::new_session(1, std::path::Path::new(ROOT), &[]))
             .await;
         self.answer(1, json!({"sessionId": "acp-1"})).await;
         self.expect(v1::prompt(2, "acp-1", prompt)).await;
@@ -95,6 +95,7 @@ impl AgentRuntime for Piped {
                 BufReader::new(ovra_stdout),
                 ovra_stdin,
                 spec.cwd,
+                Vec::new(),
                 host.clone(),
                 spec.prompt,
                 rx,
@@ -731,7 +732,8 @@ fn what_acp_sessions_cannot_do_is_refused() {
         refused,
         [
             Some("run research sessions"),
-            Some("use Ovra's IDE tools"),
+            // Through the MCP bridge, on Linux only.
+            (!cfg!(target_os = "linux")).then_some("use Ovra's IDE tools here"),
             Some("resume a session"),
             Some("run with another account"),
             Some("work in several repositories"),
@@ -789,7 +791,7 @@ async fn a_long_line_within_the_limit_is_read_in_pieces() {
         .write(r#"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}"#)
         .await;
     s.agent
-        .expect(v1::new_session(1, std::path::Path::new(ROOT)))
+        .expect(v1::new_session(1, std::path::Path::new(ROOT), &[]))
         .await;
     s.stop().await;
 }
@@ -843,7 +845,7 @@ async fn an_interrupt_before_the_session_drops_its_first_prompt() {
     s.wait_status("idle").await;
     s.agent.answer(0, json!({"protocolVersion": 1})).await;
     s.agent
-        .expect(v1::new_session(1, std::path::Path::new(ROOT)))
+        .expect(v1::new_session(1, std::path::Path::new(ROOT), &[]))
         .await;
     s.agent.answer(1, json!({"sessionId": "acp-1"})).await;
     s.request("agents.send", json!({"session": "s1", "text": "again"}))

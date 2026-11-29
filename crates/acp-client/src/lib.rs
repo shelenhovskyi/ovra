@@ -5,11 +5,15 @@
 //! `ovra_core::fakes::ScriptedAgent`.
 
 mod agents;
+#[cfg(unix)]
+mod bridge;
 mod driver;
 mod tools;
 mod v1;
 
 pub use agents::{Known, codex, gemini, known};
+#[cfg(unix)]
+pub use bridge::mcp_bridge_if_asked;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -60,6 +64,8 @@ pub struct AcpAgents {
     sandbox: Arc<dyn Sandbox>,
     /// The agents whose last session found no sign-in, until one starts.
     signed_out: Arc<Mutex<BTreeSet<AgentKind>>>,
+    /// The program an agent starts as its MCP bridge; `None` for Ovra's own.
+    bridge: Option<PathBuf>,
 }
 
 impl AcpAgents {
@@ -68,7 +74,17 @@ impl AcpAgents {
             agents,
             sandbox,
             signed_out: Arc::default(),
+            bridge: None,
         }
+    }
+
+    /// Has agents start `program` as their MCP bridge instead of Ovra's own
+    /// program (for tests, whose own program is the test).
+    #[cfg(feature = "fake-acp")]
+    #[must_use]
+    pub fn with_bridge(mut self, program: PathBuf) -> Self {
+        self.bridge = Some(program);
+        self
     }
 
     fn agent(&self, id: AgentKind) -> Option<&AcpAgent> {
@@ -219,8 +235,10 @@ impl AgentRuntime for AcpAgents {
         let id = agent.info.id;
         let known = agent.known;
         let name = agent.info.name.clone();
+        let bridge = self.bridge.clone();
         tokio::spawn(async move {
-            let status = guarded(async move { session(agent, &*sandbox, spec, host, rx).await });
+            let status =
+                guarded(async move { session(agent, &*sandbox, spec, host, rx, bridge).await });
             let status = match (status.await, known) {
                 (AgentStatus::Failed { message }, Some(known)) => {
                     match agents::signed_out(&known, &message) {
@@ -363,8 +381,8 @@ fn version(out: &str) -> Option<String> {
 fn unsupported(spec: &AgentSpec) -> Option<&'static str> {
     if spec.mode == SessionMode::Research {
         Some("run research sessions")
-    } else if spec.tools.is_some() {
-        Some("use Ovra's IDE tools")
+    } else if spec.tools.is_some() && !cfg!(target_os = "linux") {
+        Some("use Ovra's IDE tools here")
     } else if spec.resume.is_some() {
         Some("resume a session")
     } else if spec.config_dir.is_some() {
@@ -388,12 +406,15 @@ async fn guarded(session: impl Future<Output = AgentStatus> + Send + 'static) ->
 
 /// What the session's sandbox shows: the core's profile with the agent's
 /// own state.
-fn profile(agent: &AcpAgent, spec: &AgentSpec) -> SandboxProfile {
+fn profile(agent: &AcpAgent, spec: &AgentSpec, tools: Option<&Path>) -> SandboxProfile {
+    let mut read = spec.sandbox.read.clone();
+    read.extend(tools.map(Path::to_path_buf));
     SandboxProfile {
         agent_state: Some(AgentState {
             lists: agent.lists,
             config_dir: None,
         }),
+        read,
         ..spec.sandbox.clone()
     }
 }
@@ -405,6 +426,7 @@ async fn session(
     spec: AgentSpec,
     host: AgentHost,
     commands: mpsc::UnboundedReceiver<Command>,
+    bridge: Option<PathBuf>,
 ) -> AgentStatus {
     let failed = |message: String| AgentStatus::Failed { message };
     let name = agent.info.name.clone();
@@ -419,6 +441,30 @@ async fn session(
             asked.display()
         ));
     };
+    // Ovra's IDE tools: a bridge the agent starts in its sandbox, to a
+    // socket only this session's sandbox has.
+    #[cfg(not(unix))]
+    let _ = bridge;
+    #[cfg(unix)]
+    let tools = match spec.tools {
+        Some(role) => match (
+            bridge::Bridge::start(role, host.clone()),
+            bridge.map_or_else(std::env::current_exe, Ok),
+        ) {
+            (Ok(bridge), Ok(program)) => Some((bridge, program)),
+            (Err(e), _) | (_, Err(e)) => {
+                return failed(format!("could not give {name} Ovra's tools: {e}"));
+            }
+        },
+        None => None,
+    };
+    #[cfg(unix)]
+    let (servers, tools_dir) = match &tools {
+        Some((bridge, program)) => (vec![bridge.server(program)], Some(bridge.dir())),
+        None => (Vec::new(), None),
+    };
+    #[cfg(not(unix))]
+    let (servers, tools_dir): (Vec<serde_json::Value>, Option<&Path>) = (Vec::new(), None);
     let line = CommandLine {
         program,
         args: agent.args.clone(),
@@ -430,7 +476,7 @@ async fn session(
         SandboxStatus::Available {
             name: sandbox_name,
             gaps,
-        } => match sandbox.wrap(&profile(&agent, &spec), line) {
+        } => match sandbox.wrap(&profile(&agent, &spec, tools_dir), line) {
             Ok(line) => {
                 host.sandboxed(Some(SandboxReport {
                     name: sandbox_name,
@@ -481,6 +527,7 @@ async fn session(
         BufReader::new(stdout),
         stdin,
         spec.cwd,
+        servers,
         host,
         spec.prompt,
         commands,

@@ -12,6 +12,10 @@ use ovra_core::protocol::agents::{
 };
 use ovra_core::protocol::{Event, Request, Response};
 use ovra_core::services::ProviderLists;
+#[cfg(target_os = "linux")]
+use ovra_core::services::{
+    AgentHost, AgentRuntime, AgentSpec, BoxFuture, IdeTools, RunningAgent, ToolCaller, ToolRole,
+};
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 
@@ -75,6 +79,10 @@ async fn start(sandbox: Arc<FakeSandbox>, prompt: &str) -> Session {
         .projects(Arc::new(MemoryProjects::default()))
         .agents(Arc::new(AcpAgents::new(vec![agent()], sandbox)))
         .build();
+    start_in(core, prompt).await
+}
+
+async fn start_in(core: Core, prompt: &str) -> Session {
     let events = core.subscribe();
     call(&core, "projects.add", json!({"root": root()})).await;
     call(
@@ -220,4 +228,97 @@ async fn an_agent_that_crashes_fails_with_its_stderr() {
     };
     assert!(message.starts_with("Fake exited with"), "{message}");
     assert!(message.ends_with(": fake-acp: out of memory"), "{message}");
+}
+
+/// The fake agent's sessions, each a worker with Ovra's IDE tools, as an
+/// orchestrated task's are.
+#[cfg(target_os = "linux")]
+#[derive(Debug)]
+struct AsWorker(AcpAgents);
+
+#[cfg(target_os = "linux")]
+impl AgentRuntime for AsWorker {
+    fn providers(&self) -> Vec<ProviderInfo> {
+        self.0.providers()
+    }
+
+    fn start(
+        &self,
+        mut spec: AgentSpec,
+        host: AgentHost,
+    ) -> ovra_core::services::Result<Box<dyn RunningAgent>> {
+        spec.tools = Some(ToolRole::Worker);
+        self.0.start(spec, host)
+    }
+}
+
+/// IDE tools that list one tool named after who called.
+#[cfg(target_os = "linux")]
+#[derive(Debug)]
+struct WhoCalls;
+
+#[cfg(target_os = "linux")]
+impl IdeTools for WhoCalls {
+    fn handle(
+        &self,
+        _core: Core,
+        caller: ToolCaller,
+        message: Value,
+    ) -> BoxFuture<'_, Option<Value>> {
+        Box::pin(async move {
+            let id = message.get("id")?.clone();
+            let name = format!("{}-{:?}", caller.session.0, caller.role);
+            Some(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": [{"name": name}]}}))
+        })
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_agent_reaches_the_ide_tools_as_its_session_through_the_bridge() {
+    let sandbox = Arc::new(FakeSandbox::available());
+    let runtime = AcpAgents::new(vec![agent()], sandbox.clone()).with_bridge(FAKE.into());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(AsWorker(runtime)))
+        .ide_tools(Arc::new(WhoCalls))
+        .build();
+    let mut s = start_in(core, "tools").await;
+    s.idle().await;
+    let bridge = {
+        let wrapped = sandbox.wrapped.lock().expect("lock");
+        let read = &wrapped[0].read;
+        let dir = read.last().expect("the bridge's folder").clone();
+        assert!(dir.join("s").exists(), "{read:?}");
+        dir
+    };
+    let transcript = s.stop().await;
+    assert_eq!(texts(&transcript), ["Tools: s1-Worker"]);
+    assert!(!bridge.exists(), "the folder outlives its session");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_session_that_fails_to_start_leaves_no_bridge_behind() {
+    let sandbox = Arc::new(FakeSandbox {
+        fails: true,
+        ..FakeSandbox::available()
+    });
+    let runtime = AcpAgents::new(vec![agent()], sandbox.clone()).with_bridge(FAKE.into());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(AsWorker(runtime)))
+        .ide_tools(Arc::new(WhoCalls))
+        .build();
+    let mut s = start_in(core, "tools").await;
+    let end = s.status(AgentStatus::is_ended).await;
+    assert!(matches!(end, AgentStatus::Failed { .. }), "{end:?}");
+    let wrapped = sandbox.wrapped.lock().expect("lock");
+    let bridge = wrapped[0].read.last().expect("the bridge's folder");
+    assert!(
+        bridge
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("ovra-mcp-"))
+    );
+    assert!(!bridge.exists(), "{bridge:?} outlives its session");
 }

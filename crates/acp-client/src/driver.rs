@@ -112,6 +112,8 @@ struct Asking {
 
 struct Driver {
     cwd: PathBuf,
+    /// The MCP servers `session/new` gives the agent.
+    servers: Vec<Value>,
     host: AgentHost,
     out: Option<mpsc::UnboundedSender<Value>>,
     /// The agent's id for the session, once `session/new` answered.
@@ -304,7 +306,7 @@ impl Driver {
                         v1::PROTOCOL_VERSION
                     ));
                 }
-                self.write(v1::new_session(NEW_SESSION, &self.cwd));
+                self.write(v1::new_session(NEW_SESSION, &self.cwd, &self.servers));
             }
             Incoming::Response {
                 id: NEW_SESSION,
@@ -399,6 +401,7 @@ pub(crate) async fn run(
     stdout: impl AsyncBufRead + Unpin,
     stdin: impl AsyncWrite + Unpin + Send + 'static,
     cwd: PathBuf,
+    servers: Vec<Value>,
     host: AgentHost,
     prompt: String,
     mut commands: mpsc::UnboundedReceiver<Command>,
@@ -407,6 +410,7 @@ pub(crate) async fn run(
     tokio::spawn(write_lines(stdin, lines));
     let mut driver = Driver {
         cwd,
+        servers,
         host,
         out: Some(out),
         session: None,

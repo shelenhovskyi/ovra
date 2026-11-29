@@ -346,6 +346,10 @@ fn main() {
     ovra_sandbox::helper_if_asked();
     // As a server pod, this process is the pod's init.
     ovra_servers::pod_init_if_asked();
+    // Started by an ACP agent inside its sandbox, this process is the
+    // bridge to Ovra's IDE tools.
+    #[cfg(unix)]
+    ovra_acp_client::mcp_bridge_if_asked();
     // Started from the Finder or a launcher, the app lacks the user's PATH.
     ovra_sandbox::use_login_path();
     let builder = tauri::Builder::default();

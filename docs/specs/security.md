@@ -147,6 +147,12 @@ its changes on approve.
   `/tmp`, `/var/tmp`, `/run`, Ovra's temporary folder (the netproxy's
   sockets) and other routes to the same disks (`/mnt`, `/media`,
   `/sysroot`, `/.snapshots`) are hidden.
+- **IDE tools for ACP agents.** An ACP worker reaches Ovra's IDE tools
+  through a Unix socket in a 0700 folder of its session's own in the
+  temporary folder, bound read-only into that session's sandbox only. The
+  bridge must present the session's random token first; every message is
+  then answered as that session with its role, never another's
+  (`docs/specs/more-agents.md`, step 7).
 - **Deny by default.** Everything else in the home folder is hidden,
   including:
   - secret stores: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`,

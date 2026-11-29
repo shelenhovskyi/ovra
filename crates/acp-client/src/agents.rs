@@ -13,7 +13,9 @@ use crate::AcpAgent;
 const ACP: Capabilities = Capabilities {
     approvals: true,
     enforced_policy: false,
-    ide_tools: false,
+    // Through the MCP bridge; on Linux only, since the macOS sandbox does
+    // not let an agent connect to its socket yet.
+    ide_tools: cfg!(target_os = "linux"),
     read_only_role: false,
     resume: false,
     fork: false,
@@ -211,7 +213,12 @@ mod tests {
     fn the_known_agents_are_described() {
         let described: Vec<_> = known()
             .into_iter()
-            .map(|a| (a.info, a.program, a.args, a.lists, a.known))
+            .map(|mut a| {
+                // The same snapshot on every OS: the tools are Linux's only.
+                assert_eq!(a.info.capabilities.ide_tools, cfg!(target_os = "linux"));
+                a.info.capabilities.ide_tools = true;
+                (a.info, a.program, a.args, a.lists, a.known)
+            })
             .collect();
         insta::assert_debug_snapshot!(described);
     }

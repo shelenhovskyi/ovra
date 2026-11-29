@@ -10,7 +10,7 @@ expression: described
             capabilities: Capabilities {
                 approvals: true,
                 enforced_policy: false,
-                ide_tools: false,
+                ide_tools: true,
                 read_only_role: false,
                 resume: false,
                 fork: false,
@@ -93,7 +93,7 @@ expression: described
             capabilities: Capabilities {
                 approvals: true,
                 enforced_policy: false,
-                ide_tools: false,
+                ide_tools: true,
                 read_only_role: false,
                 resume: false,
                 fork: false,

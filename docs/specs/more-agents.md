@@ -110,14 +110,24 @@ macOS sandbox (see "Open question").
    a reader joins the trust fingerprint once a trusted project may load
    them.
 7. **IDE tools for ACP agents (MCP bridge).** A worker's tools reach an
-   ACP agent as a stdio MCP server in `session/new`: Ovra's own binary in
-   bridge mode (`ovra-daemon --mcp-bridge`, the app likewise), which the
-   agent starts inside its sandbox. The bridge connects to a Unix socket
-   in the session's private folder, bound into the sandbox, and presents a
-   per-session random token; the core answers only that session, with its
-   role, exactly as `orchestration/policy.rs` does for Claude. It gets the
-   independent reviewer's verdict before it lands. Until it lands, ACP
-   workers run without IDE tools and their turn's end asks for review.
+   ACP agent as a stdio MCP server named `ovra` in `session/new`: Ovra's
+   own program (the daemon or the app, the one already bound into the
+   sandbox as its helper) started as `--ovra-mcp-bridge <socket>`, which
+   the agent starts inside its sandbox. Each session gets a folder of its
+   own, `ovra-mcp-<random>` with mode 0700 in the temporary folder, bound
+   read-only into that session's sandbox only, and a Unix socket `s` in it.
+   The bridge sends the session's random 256-bit token (`OVRA_MCP_TOKEN`,
+   in the server's `env`) as its first line, then relays its stdio. The
+   server compares the token in constant time and answers nothing on a
+   connection without it; a line over 4 MiB ends the connection. Every
+   message goes to the core as that session, with its role
+   (`AgentHost::call_ide`), exactly as Claude's do. The folder is removed
+   and the server stopped when the session ends. Only on Linux for now (`ide_tools`
+   is off elsewhere: the macOS sandbox does not yet let an agent connect
+   to the socket, a `platform:macos` change), so such a worker runs without the tools and its
+   turn's end asks for review). Implemented in `crates/acp-client/src/bridge.rs`;
+   `tests/security` checks that a sandbox reaches its own bridge and
+   cannot see another session's.
 
 After the first real runs (2026-11-26): Gemini reads the project's
 `.gemini/settings.json` (MCP servers, hooks) unless it counts the folder

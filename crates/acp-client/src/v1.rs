@@ -33,12 +33,12 @@ pub(crate) fn initialize(id: u64) -> Value {
     )
 }
 
-/// `session/new` in `cwd`, without MCP servers.
-pub(crate) fn new_session(id: u64, cwd: &Path) -> Value {
+/// `session/new` in `cwd`, with the stdio MCP servers `servers`.
+pub(crate) fn new_session(id: u64, cwd: &Path, servers: &[Value]) -> Value {
     request(
         id,
         "session/new",
-        json!({"cwd": cwd.to_string_lossy(), "mcpServers": []}),
+        json!({"cwd": cwd.to_string_lossy(), "mcpServers": servers}),
     )
 }
 
@@ -343,7 +343,7 @@ mod tests {
         };
         let lines = [
             initialize(0),
-            new_session(1, Path::new("/w")),
+            new_session(1, Path::new("/w"), &[]),
             prompt(2, "sess-1", "Fix the bug"),
             cancel("sess-1"),
             permission(&id, &Outcome::Selected("allow".into())),

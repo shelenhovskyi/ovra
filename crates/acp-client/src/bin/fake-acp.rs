@@ -11,6 +11,11 @@
 //! - `whoami`: writes its arguments, its folder and whether a sandbox
 //!   marked its environment (`OVRA_FAKE_SANDBOX`).
 //! - `crash`: writes to stderr and exits with 3.
+//! - `tools`: starts the first MCP server `session/new` gave it, asks it
+//!   `tools/list` and writes `Tools: ` and the names it answered.
+//!
+//! Started as `--ovra-mcp-bridge`, it is Ovra's MCP bridge instead, as
+//! Ovra's own program is.
 //!
 //! Exits when stdin closes; exits 2, saying why on stderr, when Ovra writes
 //! what ACP v1 or the script does not allow (an `allow_always` answer).
@@ -25,6 +30,8 @@ const SESSION: &str = "fake-session";
 const ASK: u64 = 100;
 
 fn main() -> ExitCode {
+    #[cfg(unix)]
+    ovra_acp_client::mcp_bridge_if_asked();
     match play() {
         Ok(()) => ExitCode::SUCCESS,
         Err(Exit::Crash) => {
@@ -92,9 +99,52 @@ fn tool(out: &mut impl Write, status: &str, text: &str) -> Result<(), Exit> {
     )
 }
 
+/// The names of the tools `server` lists.
+fn list_tools(server: &Value) -> Result<String, Exit> {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let mut child = std::process::Command::new(text(&server["command"]))
+        .args(server["args"].as_array().into_iter().flatten().map(text))
+        .envs(
+            server["env"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|e| (text(&e["name"]), text(&e["value"]))),
+        )
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()?;
+    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        return Err(Exit::Wrong("the server has no stdio".into()));
+    };
+    writeln!(stdin, r#"{{"jsonrpc":"2.0","id":1,"method":"tools/list"}}"#)?;
+    let mut line = String::new();
+    std::io::BufReader::new(stdout).read_line(&mut line)?;
+    drop(stdin);
+    child.wait()?;
+    let reply: Value = serde_json::from_str(&line).map_err(|e| Exit::Wrong(e.to_string()))?;
+    let names: Vec<String> = reply["result"]["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| text(&t["name"]))
+        .collect();
+    Ok(names.join(", "))
+}
+
 /// Starts the script of `text`; returns what the turn then waits for.
-fn prompt(out: &mut impl Write, id: Value, text: &str) -> Result<Option<Waiting>, Exit> {
+fn prompt(
+    out: &mut impl Write,
+    id: Value,
+    text: &str,
+    servers: &Value,
+) -> Result<Option<Waiting>, Exit> {
     match text {
+        "tools" => {
+            let names = list_tools(&servers[0])?;
+            say(out, &format!("Tools: {names}"))?;
+            end(out, &id, "end_turn")?;
+        }
         "hello" => {
             say(out, "Hello, ")?;
             say(out, "world.")?;
@@ -161,6 +211,7 @@ fn play() -> Result<(), Exit> {
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
     let mut waiting = None;
+    let mut servers = json!([]);
     for line in stdin.lock().lines() {
         let message: Value =
             serde_json::from_str(&line?).map_err(|e| Exit::Wrong(e.to_string()))?;
@@ -174,12 +225,13 @@ fn play() -> Result<(), Exit> {
                     json!({"protocolVersion": 1, "agentCapabilities": {}}),
                 )?;
             }
-            (Some("session/new"), None) if params["mcpServers"] == json!([]) => {
+            (Some("session/new"), None) if params["mcpServers"].is_array() => {
+                servers = params["mcpServers"].clone();
                 respond(&mut out, &id, json!({"sessionId": SESSION}))?;
             }
             (Some("session/prompt"), None) => {
                 let text = params["prompt"][0]["text"].as_str().unwrap_or_default();
-                waiting = prompt(&mut out, id, text)?;
+                waiting = prompt(&mut out, id, text, &servers)?;
             }
             (Some("session/cancel"), Some(Waiting::Cancel { prompt })) => {
                 end(&mut out, &prompt, "cancelled")?;

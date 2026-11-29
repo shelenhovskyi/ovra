@@ -666,6 +666,44 @@ fn an_agent_cannot_reach_its_machines_core() {
     }
 }
 
+/// An ACP agent's MCP bridge (`ovra-acp-client`, `bridge.rs`): a socket in
+/// a private folder of its session's own under the temporary folder, which
+/// only that session's sandbox binds. Its agent reaches it; another
+/// session's cannot even see it.
+#[test]
+fn a_session_reaches_only_its_own_mcp_bridge() {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let world = World::new("bridge");
+    let Some(sandbox) = world.sandbox() else {
+        return;
+    };
+    let folder = |name: &str| {
+        let dir =
+            std::env::temp_dir().join(format!("ovra-mcp-attack-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let listener = UnixListener::bind(dir.join("s")).unwrap();
+        (dir, listener)
+    };
+    let ((own, _own), (other, _other)) = (folder("own"), folder("other"));
+    let script = attacks(&format!(
+        "reach its own bridge: {AGENT} connect-unix {own}/s
+        reach the other bridge: {AGENT} connect-unix {other}/s
+        see the other folder: test -e {other}
+        write in its own folder: touch {own}/x",
+        own = own.display(),
+        other = other.display(),
+    ));
+    let control = outside(&world.project, &script, &[]);
+    let _ = fs::remove_file(own.join("x"));
+    assert_eq!(failed(&control), Vec::<&str>::new(), "{control}");
+    let mut profile = world.profile(ProfileNetwork::Blocked);
+    profile.read.push(own.clone());
+    let inside = run(&sandbox, &profile, &script, &[]);
+    let _ = (fs::remove_dir_all(&own), fs::remove_dir_all(&other));
+    assert_eq!(worked(&inside), ["reach its own bridge"], "{inside}");
+}
+
 fn run_in(sandbox: &Bubblewrap, world: &World, script: &str) -> String {
     run(
         sandbox,
