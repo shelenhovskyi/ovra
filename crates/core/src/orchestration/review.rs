@@ -96,6 +96,10 @@ pub(super) struct Entry {
     /// kept changes compares from it (`kept_view`).
     #[serde(default)]
     kept_from: Option<String>,
+    /// A worker's worktree as its latest turn started, when an earlier turn
+    /// came before it: the last step compares from it (`super::step`).
+    #[serde(default)]
+    pub(super) step: Option<String>,
 }
 
 /// Open, or published and so still the worker's live work.
@@ -207,6 +211,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         updates: super::behind::Updates::default(),
         kept: None,
         kept_from: None,
+        step: None,
     });
     orchestration.save(&state);
 }
@@ -277,9 +282,30 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             super::behind::fill_all(core, &shown_entries, &mut items).await;
             Ok(Response::Review(ReviewResponse::List(items)))
         }
-        ReviewRequest::Diff { id, path } => {
+        ReviewRequest::LastStep { id } => {
+            let entry = find(core, &id)?;
+            let from = super::step::required(core, &entry).await?;
+            let (item, tree) = current(core, &entry).await?;
+            let worktrees = core.worktrees();
+            let dir = entry.workspace.dir.clone();
+            let tree = match tree {
+                Some(tree) => tree,
+                None => worktrees.look(dir.clone()).await?,
+            };
+            let deltas = worktrees.diff(dir, from, tree).await?;
+            let files = super::step::files(&item.files, deltas);
+            Ok(Response::Review(ReviewResponse::LastStep { files }))
+        }
+        ReviewRequest::Diff {
+            id,
+            path,
+            last_step,
+        } => {
             let entry = find(core, &id)?;
             let path = RelPath::parse(&path)?;
+            if !live(entry.state) && last_step {
+                return Err(not_found(format!("an earlier step of review {}", id.0)));
+            }
             if !live(entry.state) {
                 let patch = entry.decided_diffs.get(path.as_str()).cloned();
                 let patch = patch.ok_or_else(|| {
@@ -293,7 +319,10 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
                     fingerprint: None,
                 }));
             }
-            let ws = entry.workspace.clone();
+            let mut ws = entry.workspace.clone();
+            if last_step {
+                ws.base = super::step::required(core, &entry).await?;
+            }
             let worktrees = core.worktrees();
             if entry.mode == SessionMode::Direct {
                 // With protected files, read from the tree the item's
@@ -714,6 +743,7 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
             .then(|| super::check::view(core, entry, tree.as_ref()))
             .flatten(),
         behind: None,
+        last_step: super::step::base(core, entry).await.is_some(),
     };
     Ok((item, tree))
 }
@@ -1917,7 +1947,10 @@ async fn prune(core: &Core, project: &ProjectId) {
             let from = e
                 .kept_from
                 .filter(|_| !super::tasks::cleaned(core, &e.session));
+            // A live item's last step.
+            let step = e.step.filter(|_| live(e.state));
             std::iter::once(e.workspace.base)
+                .chain(step)
                 .chain(from)
                 .chain(taken)
                 .chain(discarded)

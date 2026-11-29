@@ -236,6 +236,8 @@ pub(super) async fn update(core: &Core, id: &ReviewId, conflicts_ok: bool) -> Re
                 return;
             }
             e.workspace.base = main.clone();
+            // What came in is not the agent's last step.
+            e.step = None;
             e.updates.files.extend(came);
             e.updates.conflicts.extend(merged.conflicts.iter().cloned());
         })?

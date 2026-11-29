@@ -3717,6 +3717,7 @@ async fn a_workers_worktree_is_watched_once_and_let_go_when_it_ends() {
 mod behind;
 mod check;
 mod keep;
+mod last_step;
 
 /// A file change by `session` in its worktree, as the runtime maps one.
 fn edit_in(worker: &str, path: &str) -> crate::protocol::agents::ToolCall {

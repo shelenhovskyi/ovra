@@ -398,7 +398,7 @@ fn delivered(
 }
 
 /// `parts`, now in the transcript, start a turn: direct mode takes its
-/// before snapshot.
+/// before snapshot, and a worker's review its last step's.
 fn turn_started(ctx: &Ctx<'_>, session: &SessionId, parts: &Parts) {
     let Ok(turn) = ctx.sessions.find(session, |s| s.turn_started()) else {
         return;
@@ -411,6 +411,8 @@ fn turn_started(ctx: &Ctx<'_>, session: &SessionId, parts: &Parts) {
         .unwrap_or_default();
     if ctx.sessions.direct.turn_started(session, turn, message) {
         ctx.sessions.record_turns(session);
+    } else if let Some(core) = ctx.sessions.core() {
+        crate::orchestration::turn_started(&core, session, turn);
     }
 }
 

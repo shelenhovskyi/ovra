@@ -24,6 +24,7 @@ mod review;
 mod saved;
 mod setup;
 mod slots;
+mod step;
 mod tasks;
 mod warnings;
 mod watch;
@@ -53,6 +54,7 @@ pub(crate) use slots::{
     Reservation, capacity, research_view as research_limit, reserve, reserve_research, set_limit,
     set_research_limit, start_next_queued, start_queued, view as limit,
 };
+pub(crate) use step::turn_started;
 pub(crate) use tasks::unless_cleaned;
 pub(crate) use tasks::{Solo, start_solo};
 

@@ -243,7 +243,7 @@ impl Worktrees for MemoryWorktrees {
                 tokio::task::yield_now().await;
             }
             let files = self.tree(&dir)?;
-            let seen = lock(&self.commits).iter().rposition(|c| *c == files);
+            let seen = lock(&self.commits).iter().position(|c| *c == files);
             Ok(match seen {
                 Some(i) => format!("c{}", i + 1),
                 None => self.record(files),

@@ -101,6 +101,26 @@ which ADR 0006 rules out. So v1 sets back **files only**:
   can also rewind the conversation; that is a change behind
   `AgentRuntime`, not to this spec's file behaviour.
 
+## The last step
+
+After the person asks for changes, they want to see the answer, not the
+whole task again (Codex has the same switch). Changes, in Reviews and in
+the Tasks column, gets **All changes | Last step** for an open item whose
+session's latest turn followed an earlier one; it stays out of sight for a
+task of one turn.
+
+- A direct session's last step compares from its latest turn's before
+  snapshot. A worker's latest turn takes a snapshot of its worktree when it
+  starts, from the second turn on (kept with the item and by
+  `prune_snapshots`; dropped when Bring in project changes moves the base).
+- It lists the item's files that the turn changed, with that turn's
+  counts; a file the turn set back to how the base had it is not listed.
+- It only narrows what is shown. Keep and Discard act on every change;
+  parts are discarded from All changes, and a protected file counts as seen
+  only from its whole diff.
+- `review.last_step { id }` returns `{ files }`; `review.diff` takes
+  `last_step`; `ReviewItem` gains `last_step`.
+
 ## Protocol
 
 In `protocol/agents.rs` (and `ui/src/lib/protocol/agents.ts`):

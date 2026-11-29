@@ -210,6 +210,17 @@ impl Direct {
         })
     }
 
+    /// The before snapshot of `session`'s latest turn, when it is not the
+    /// first: the review's last step compares from it.
+    pub(crate) async fn last_step(&self, session: &SessionId) -> Option<String> {
+        let (_, writer) = self.find(session)?;
+        // Takes the snapshots of the edges reported so far.
+        writer.lock(&*self.worktrees).await.as_ref()?;
+        let turns = lock(&writer.turns);
+        let last = turns.list.back()?;
+        (last.turn >= 2 && last.turn == turns.current).then(|| last.before.clone())
+    }
+
     /// Whether the last go-back of `session` can still be undone.
     pub(crate) fn can_undo_go_back(&self, session: &SessionId) -> bool {
         self.find(session)

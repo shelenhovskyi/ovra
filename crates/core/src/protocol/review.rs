@@ -140,6 +140,12 @@ pub struct ReviewItem {
     /// and decided items. Only `review.list` and `review.updated` fill it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub behind: Option<Behind>,
+    /// An open item whose session's latest turn followed an earlier one:
+    /// `review.last_step` lists only what that turn changed, and
+    /// `review.diff` with `last_step` shows it (`docs/specs/checkpoints.md`,
+    /// "The last step").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last_step: bool,
 }
 
 /// How far the project moved on since a worker's base.
@@ -230,7 +236,19 @@ pub enum ReviewRequest {
     List { project: ProjectId },
     /// The unified diff of one file of an item.
     #[serde(rename = "review.diff")]
-    Diff { id: ReviewId, path: String },
+    Diff {
+        id: ReviewId,
+        path: String,
+        /// Only what the session's latest turn changed in it
+        /// (`ReviewItem::last_step`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        last_step: bool,
+    },
+    /// The item's files as its session's latest turn changed them, with the
+    /// counts of that turn only; files the turn did not touch are left out.
+    /// `not_found` without an earlier turn (`ReviewItem::last_step`).
+    #[serde(rename = "review.last_step")]
+    LastStep { id: ReviewId },
     /// Keeps the changes; with `commit`, commits the agent's files with
     /// that message.
     #[serde(rename = "review.approve")]
@@ -375,6 +393,8 @@ pub enum ReviewResponse {
         fingerprint: Option<String>,
     },
     /// After approve, reject or undo: the item, and files left for the person.
+    #[serde(rename = "review.last_step")]
+    LastStep { files: Vec<FileChange> },
     #[serde(rename = "review.done")]
     Done {
         item: Box<ReviewItem>,

@@ -61,6 +61,7 @@ word budget.
 | Keep changes / Discard…             | Approve, Reject, Accept                                                   |
 | Undo these changes (In this folder) | Discard, for changes already in the person's folder                       |
 | Stop (this step), End task, Archive | `Close task`                                                              |
+| Last step / All changes (Changes)   | `Last turn`, `This turn`                                                  |
 | Review (changes only)               | `Review and trust`, Review for settings (say Check)                       |
 | Safety                              | Trust, Rules and Network as three places to look                          |
 | Create a file / Run a command       | `MultiEdit`, `NotebookEdit` and other tool names as text                  |

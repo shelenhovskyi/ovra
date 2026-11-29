@@ -81,6 +81,12 @@ export type ReviewItem = {
    * Only `review.list` and `review.updated` fill it.
    */
   behind?: Behind;
+  /**
+   * An open item whose session's latest turn followed an earlier one:
+   * `review.last_step` lists only what that turn changed, `review.diff` with
+   * `last_step` shows it.
+   */
+  last_step?: boolean;
 };
 
 /** How far the project moved on since a worker's base. */
@@ -131,7 +137,10 @@ export type LineComment = { path: string; line: number; old?: boolean; text: str
 
 export type ReviewRequest =
   | { method: "review.list"; params: { project: ProjectId } }
-  | { method: "review.diff"; params: { id: ReviewId; path: string } }
+  /** With `last_step`, only what the session's latest turn changed in the file. */
+  | { method: "review.diff"; params: { id: ReviewId; path: string; last_step?: boolean } }
+  /** The item's files as the session's latest turn changed them; `not_found` without an earlier turn. */
+  | { method: "review.last_step"; params: { id: ReviewId } }
   /**
    * With `commit`, commits the agent's files with that message. A worker's
    * item, and a direct item's `include_protected`, need the `fingerprint`
@@ -193,6 +202,7 @@ export type ReviewResponse =
   | { type: "review.list"; data: ReviewItem[] }
   /** For a worker's item, and a direct one with protected files, the item's fingerprint the diff was read with. */
   | { type: "review.diff"; data: { path: string; patch: string; fingerprint?: string | null } }
+  | { type: "review.last_step"; data: { files: FileChange[] } }
   /** After approve, reject or undo; `conflicts` are files left for the person, `restored` what a reject restored or an undo put back. */
   | { type: "review.done"; data: { item: ReviewItem; conflicts: string[]; restored: string[] } }
   /** Stdout and stderr merged, oldest first. */
