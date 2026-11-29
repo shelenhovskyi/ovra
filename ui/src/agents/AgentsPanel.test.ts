@@ -92,7 +92,7 @@ function selectRow(title: string) {
 
 /** Back from a transcript to the list. */
 function back() {
-  button("Close task")?.click();
+  button("All tasks")?.click();
   flushSync();
 }
 
@@ -1579,7 +1579,7 @@ describe("AgentsPanel", () => {
     column.remove();
   });
 
-  it("gives scripts unique names: Tasks heads the panel in Tasks, the open row is current, Close task goes back", async () => {
+  it("gives scripts unique names: Tasks heads the panel in Tasks, the open row is current, All tasks goes back", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "idle" });
     await setup(core);

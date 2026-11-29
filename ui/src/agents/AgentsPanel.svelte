@@ -1397,9 +1397,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
 {#if current}
     <div class="detail" data-testid="agent-session">
       <div class="bar">
-        <!-- "Close task", not "Tasks": the view switch is the one button named Tasks. -->
+        <!-- "All tasks", not "Tasks": the view switch is the one button named Tasks. -->
         <button type="button" class="quiet back" onclick={() => void backToList(current.id)}
-          >{@render icon("M15 18l-6-6 6-6")}Close task</button
+          >{@render icon("M15 18l-6-6 6-6")}All tasks</button
         >
         <span class="buttons">
           {#if busyAgent}
