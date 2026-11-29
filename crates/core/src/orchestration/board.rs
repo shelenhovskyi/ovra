@@ -785,7 +785,11 @@ fn checked_paths(paths: &[String]) -> Result<Vec<String>> {
             if p.split(|c| c != '*').filter(|run| !run.is_empty()).count() > MAX_STARS {
                 return Err(bad(format!("a path has more than {MAX_STARS} wildcards")));
             }
-            let parsed = RelPath::parse(p)?.as_str().to_owned();
+            // Checked as a path with each `*` read as a letter: Windows
+            // refuses `*` in a name, and the claim's wildcards stay as written.
+            RelPath::parse(&p.replace('*', "a"))?;
+            let parts = p.split('/').filter(|part| !part.is_empty() && *part != ".");
+            let parsed = parts.collect::<Vec<_>>().join("/");
             // `.` holds nothing, and a claim of everything would hold every
             // file from the other workers: neither is one.
             if parsed.split('/').all(|part| part.chars().all(|c| c == '*')) {
