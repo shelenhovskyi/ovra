@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { approvalQueue } from "../approvals/queue.svelte";
 import type { PermissionRequest } from "../lib/protocol";
@@ -27,11 +27,23 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   if (mainView.current) mainView.close(false);
   if (app) unmount(app);
   app = null;
   target.remove();
 });
+
+/** An approval card in sight, as the approvals draw it. */
+function cardOnScreen(id: string): HTMLElement {
+  const section = document.createElement("section");
+  section.dataset.testid = "approvals";
+  const card = document.createElement("div");
+  card.dataset.request = id;
+  card.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 40, width: 300, height: 200 });
+  section.append(card);
+  return section;
+}
 
 async function settle() {
   for (let i = 0; i < 3; i++) {
@@ -46,7 +58,8 @@ describe("Notifications", () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
-    flushSync();
+    // The approvals load what waits first; what is asked next comes after.
+    await settle();
     core.status("s1", { state: "working" });
     core.ask(bash("perm1"));
     await new Promise((resolve) => setTimeout(resolve));
@@ -75,7 +88,8 @@ describe("Notifications", () => {
     section.append(card);
     target.append(section);
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
-    flushSync();
+    // The approvals load what waits first; what is asked next comes after.
+    await settle();
     core.status("s1", { state: "working" });
     core.ask(bash("perm1"));
     await new Promise((resolve) => setTimeout(resolve));
@@ -92,6 +106,62 @@ describe("Notifications", () => {
     expect(toasts()).toBe(0);
   });
 
+  it("says what a new request asks, once and politely, while an approval card is in sight", async () => {
+    vi.useFakeTimers();
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    target.append(cardOnScreen("perm1"));
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    // The approvals load what waits first; what is asked next comes after.
+    await settle();
+    core.status("s1", { state: "working" });
+    core.ask(bash("perm1"));
+    await vi.runAllTimersAsync();
+    await settle();
+    const said = () => [...target.querySelectorAll("[data-testid=approvals-said] p")].map((p) => p.textContent);
+    // The card is in sight: no toast, but a screen reader hears what is asked, in the toast's words.
+    expect(target.querySelectorAll("[data-testid=toast]")).toHaveLength(0);
+    expect(said()).toEqual(["Fix the typo needs you: Run ls"]);
+    expect(target.querySelector("[data-testid=approvals-said]")?.getAttribute("aria-live")).toBe("polite");
+    // A second request: said by itself, not as a count.
+    core.ask({ ...bash("perm2"), input: { command: "npm test" } });
+    await vi.runAllTimersAsync();
+    await settle();
+    expect(said()).toEqual(["Fix the typo needs you: Run npm test"]);
+    // Focus moving on does not say it again; answered, it is gone.
+    document.dispatchEvent(new FocusEvent("focusin"));
+    await settle();
+    expect(said()).toEqual(["Fix the typo needs you: Run npm test"]);
+    core.emit({ type: "permissions.resolved", data: { id: "perm2", decision: "allow" } });
+    await settle();
+    expect(said()).toEqual([]);
+  });
+
+  it("never brings back the toast of a request just answered while its card goes", async () => {
+    vi.useFakeTimers();
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    const section = cardOnScreen("perm1");
+    target.append(section);
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    // The approvals load what waits first; what is asked next comes after.
+    await settle();
+    core.status("s1", { state: "working" });
+    core.ask(bash("perm1"));
+    await vi.runAllTimersAsync();
+    await settle();
+    const urgent = () => target.querySelector("[aria-live=assertive]")?.textContent?.trim();
+    expect(urgent()).toBe("");
+    // Answered: the queue drops it and its card goes before the core's "resolved" arrives.
+    const queue = approvalQueue(core);
+    queue.pending = [];
+    section.remove();
+    document.dispatchEvent(new FocusEvent("focusin"));
+    await settle();
+    expect(urgent()).toBe("");
+    expect(target.querySelectorAll("[data-testid=approvals-said] p")).toHaveLength(0);
+  });
+
   it("leaves another task's request to the open task's line about it, while that line is in sight", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
@@ -106,7 +176,8 @@ describe("Notifications", () => {
     section.append(line);
     target.append(section);
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
-    flushSync();
+    // The approvals load what waits first; what is asked next comes after.
+    await settle();
     core.status("s1", { state: "working" });
     core.ask(bash("perm1"));
     await new Promise((resolve) => setTimeout(resolve));
@@ -182,7 +253,8 @@ describe("Notifications", () => {
       },
     ];
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
-    flushSync();
+    // The approvals load what waits first; what is asked next comes after.
+    await settle();
     core.status("s1", { state: "working" });
     core.status("s1", { state: "idle" });
     await new Promise((resolve) => setTimeout(resolve));

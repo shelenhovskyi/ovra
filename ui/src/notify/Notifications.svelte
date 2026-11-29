@@ -2,7 +2,8 @@
 // Toasts for agent events, announced through live regions without taking
 // focus. Requests for approval and errors are announced at once, the rest
 // politely. The approvals toast steps aside while an approval card is on
-// screen; while a modal covers the window, a banner over it says that
+// screen (a new request is then said politely, by itself, for screen
+// readers); while a modal covers the window, a banner over it says that
 // approvals wait, so a request is never hidden.
 import { tick, untrack } from "svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -96,9 +97,31 @@ function modal(): HTMLElement | null {
 }
 
 const covered = $derived(approvals.pending.length > 0 && modal() !== null);
+/** Requests still to answer: one just answered gets no toast while its card goes, before the core says it is resolved. */
+const unanswered = $derived(approvals.pending.some((r) => !approvals.answering.has(r.id)));
 const shown = $derived(
-  notifier.toasts.filter((t) => t.key !== APPROVALS_KEY || (approvals.focused === null && !covered && !cardInSight())),
+  notifier.toasts.filter(
+    (t) => t.key !== APPROVALS_KEY || (unanswered && approvals.focused === null && !covered && !cardInSight()),
+  ),
 );
+
+/**
+ * A new request while its toast steps aside (a card in sight, focus on one, a
+ * modal's banner): said politely by itself, once, so a screen reader hears what
+ * is asked and not only the task's "Needs you". Where the toast shows, it says it.
+ */
+let said = $state<{ id: string; text: string } | null>(null);
+$effect(() => {
+  const asked = notifier.asked;
+  untrack(() => {
+    said = asked && !shown.some((t) => t.key === APPROVALS_KEY) ? asked : null;
+  });
+});
+// Answered (or answering): no longer said.
+$effect(() => {
+  const id = said?.id;
+  if (id !== undefined && !approvals.pending.some((r) => r.id === id && !approvals.answering.has(r.id))) said = null;
+});
 
 /** Closes the modal (as Escape would) and shows the oldest request. */
 function showApprovals(): void {
@@ -205,6 +228,10 @@ $effect(() => {
   <div aria-live="polite">
     {#each polite as item (item.id)}{@render toast(item)}{/each}
   </div>
+  <div class="visually-hidden" aria-live="polite" data-testid="approvals-said">
+    <!-- A new node per request: the same words for the next one are said again. -->
+    {#if said}{#key said.id}<p>{said.text}</p>{/key}{/if}
+  </div>
 </div>
 
 <style>
@@ -303,6 +330,14 @@ $effect(() => {
   button.act {
     color: var(--accent);
     font-weight: 500;
+  }
+  .notifications > .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   @media (max-width: 900px) {
     .notifications {

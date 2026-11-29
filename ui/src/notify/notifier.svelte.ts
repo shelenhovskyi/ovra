@@ -35,6 +35,11 @@ const MAX_TOASTS = 4;
 
 export class Notifier {
   toasts = $state<Toast[]>([]);
+  /**
+   * The newest request for approval and what it asks, in the toast's words: said by
+   * itself where the approvals toast steps aside, since a card in sight is not heard.
+   */
+  asked = $state<{ id: string; text: string } | null>(null);
   private nextId = 1;
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
   /** Reviews is on screen: toasts that point there would only cover it. */

@@ -127,6 +127,10 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
   /** Requests still waiting, oldest first: one answered while its name loads gets no toast. */
   const pending = new Map<PermissionId, PermissionRequest>();
 
+  /** Who asks and what, as the toast and its stand-in say it. */
+  const asks = (request: PermissionRequest) =>
+    `${name(request.session)} needs you: ${describeTool(request.tool, request.input, request.call).action}`;
+
   /** The one approvals toast: the request itself while it is alone, else how many wait. */
   function approvalsToast(system: boolean): void {
     const [first] = pending.values();
@@ -134,10 +138,7 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
       notifier.dismissKey(APPROVALS_KEY);
       return;
     }
-    const text =
-      pending.size === 1
-        ? `${name(first.session)} needs you: ${describeTool(first.tool, first.input, first.call).action}`
-        : `${pending.size} requests need you`;
+    const text = pending.size === 1 ? asks(first) : `${pending.size} requests need you`;
     notifier.notify(
       { key: APPROVALS_KEY, level: "attention", text, action: { label: "Show", run: () => review(first.id) } },
       "Approval needed",
@@ -171,6 +172,7 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
     await sessions.named(request.project, request.session);
     if (!pending.has(request.id)) return;
     approvalsToast(true);
+    notifier.asked = { id: request.id, text: asks(request) };
   }
 
   return transport.onEvent((event) => {
