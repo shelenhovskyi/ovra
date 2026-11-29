@@ -36,7 +36,6 @@
   background: var(--s3);
   border: 1px solid var(--separator);
   border-radius: var(--r-control);
-  transition: background-color var(--dur-1) var(--ease-out);
 }
 :is(.btn, #kit):hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--s4);
