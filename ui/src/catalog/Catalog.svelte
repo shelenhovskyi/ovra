@@ -149,7 +149,7 @@ function onListKeydown(event: KeyboardEvent): void {
 <ViewFrame name="catalog" testid="catalog">
   {#snippet tools()}
     {#if items && items.length > 0 && !teaching}
-      <button type="button" class="teach-button" onclick={() => (teaching = true)} data-testid="catalog-teach-open"
+      <button type="button" class="btn" onclick={() => (teaching = true)} data-testid="catalog-teach-open"
         >Teach the project</button
       >
     {/if}
@@ -221,7 +221,7 @@ function onListKeydown(event: KeyboardEvent): void {
           {#if loads}
             <p class="muted" data-testid="catalog-loads">
               {loads.text}
-              {#if loads.trust}<button type="button" class="link" onclick={() => openSettings("trust")}>Trust…</button>{/if}
+              {#if loads.trust}<button type="button" class="btn sm" onclick={() => openSettings("trust")}>Trust…</button>{/if}
             </p>
           {/if}
           {#if item.fields.length > 0}
@@ -247,7 +247,7 @@ function onListKeydown(event: KeyboardEvent): void {
           {/if}
           <p class="where">
             <code>{item.path}</code>
-            <button type="button" onclick={() => open(item.path)} data-testid="catalog-open">Open file</button>
+            <button class="btn sm" type="button" onclick={() => open(item.path)} data-testid="catalog-open">Open file</button>
           </p>
           {#if showsText(item) && text?.path === item.path}
             {#if text.error}
@@ -423,28 +423,12 @@ function onListKeydown(event: KeyboardEvent): void {
     border: 0;
     border-radius: var(--r-control);
   }
-  .teach-button,
-  .where button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
-  .teach-button:hover,
-  .where button:hover {
-    background: var(--s4);
-  }
   /* The viewer's page margins are the detail's here. */
   .text :global(.markdown) {
     padding: 0;
   }
   @media (forced-colors: active) {
-    input[type="search"],
-    .teach-button,
-    .where button {
+    input[type="search"] {
       border: 1px solid ButtonText;
     }
   }

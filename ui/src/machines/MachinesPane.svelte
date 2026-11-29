@@ -112,15 +112,15 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
             {#if renaming === host.id}
               <form class="row" onsubmit={(e) => void saveName(host, e)}>
                 <input aria-label={`New name for ${host.name}`} bind:value={newName} maxlength="40" />
-                <button type="submit" class="primary">Save</button>
-                <button type="button" onclick={() => (renaming = null)}>Cancel</button>
+                <button type="submit" class="btn primary">Save</button>
+                <button class="btn quiet" type="button" onclick={() => (renaming = null)}>Cancel</button>
               </form>
             {:else}
               <div class="row">
                 <span class="name">{host.name}</span>
                 <span class="mono dest">{host.destination}</span>
                 {#if transport.openRemote}
-                  <button type="button" class="primary" onclick={() => void machines.open(host)} data-testid="machine-open"
+                  <button type="button" class="btn primary" onclick={() => void machines.open(host)} data-testid="machine-open"
                     >Open</button
                   >
                 {/if}
@@ -139,10 +139,10 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
                 {#if confirming?.id === host.id && confirming.step === "restart"}
                   <p>Restart Ovra on {host.name}? Agents running there stop. Their sessions can be resumed later.</p>
                   <div class="row">
-                    <button type="button" class="danger" onclick={() => void restart(host)} data-testid="machine-restart-confirm"
+                    <button type="button" class="btn danger" onclick={() => void restart(host)} data-testid="machine-restart-confirm"
                       >Restart</button
                     >
-                    <button type="button" onclick={() => (confirming = null)}>Cancel</button>
+                    <button class="btn quiet" type="button" onclick={() => (confirming = null)}>Cancel</button>
                   </div>
                 {:else if confirming?.id === host.id}
                   <p>
@@ -150,10 +150,10 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
                     Ovra starts it from there from then on.
                   </p>
                   <div class="row">
-                    <button type="button" class="primary" onclick={() => void install(host)} data-testid="machine-install-confirm"
+                    <button type="button" class="btn primary" onclick={() => void install(host)} data-testid="machine-install-confirm"
                       >Install</button
                     >
-                    <button type="button" onclick={() => (confirming = null)}>Cancel</button>
+                    <button class="btn quiet" type="button" onclick={() => (confirming = null)}>Cancel</button>
                   </div>
                 {:else}
                   <p>
@@ -163,12 +163,12 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
                   </p>
                   <div class="row">
                     {#if transport.installRemote}
-                      <button type="button" onclick={() => (confirming = { id: host.id, step: "install" })} data-testid="machine-install"
+                      <button class="btn" type="button" onclick={() => (confirming = { id: host.id, step: "install" })} data-testid="machine-install"
                         >Install Ovra on {host.name}</button
                       >
                     {/if}
                     {#if trouble(host.id) === "other_version" && transport.restartRemote}
-                      <button type="button" onclick={() => (confirming = { id: host.id, step: "restart" })} data-testid="machine-restart"
+                      <button class="btn" type="button" onclick={() => (confirming = { id: host.id, step: "restart" })} data-testid="machine-restart"
                         >Restart Ovra on {host.name}</button
                       >
                     {/if}
@@ -186,13 +186,14 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
               </dl>
               <div class="row">
                 <button
+                  class="btn sm"
                   type="button"
                   onclick={() => {
                     renaming = host.id;
                     newName = host.name;
                   }}>Rename</button
                 >
-                <button type="button" onclick={() => void machines.remove(host.id)} aria-label={`Remove ${host.name}`}
+                <button class="btn danger sm" type="button" onclick={() => void machines.remove(host.id)} aria-label={`Remove ${host.name}`}
                   >Remove</button
                 >
               </div>
@@ -203,7 +204,7 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
     {/if}
 
     {#if !adding}
-      <button type="button" class="primary" onclick={() => (adding = true)} data-testid="machine-add"
+      <button type="button" class="btn primary" onclick={() => (adding = true)} data-testid="machine-add"
         >Add a machine</button
       >
     {:else if !prepared}
@@ -222,8 +223,8 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
           <input bind:value={daemon} class="mono" placeholder="ovra-daemon" spellcheck="false" />
         </label>
         <div class="row">
-          <button type="submit" class="primary">Next</button>
-          <button type="button" onclick={reset}>Cancel</button>
+          <button type="submit" class="btn primary">Next</button>
+          <button class="btn quiet" type="button" onclick={reset}>Cancel</button>
         </div>
       </form>
     {:else}
@@ -237,7 +238,7 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
             Ovra found no key for this machine in your SSH known hosts. Connect once in a terminal with
             <span class="mono">ssh {prepared.destination}</span>, check the fingerprint it shows, then try again.
           </p>
-          <div class="row"><button type="button" onclick={() => (prepared = null)}>Back</button></div>
+          <div class="row"><button class="btn quiet" type="button" onclick={() => (prepared = null)}>Back</button></div>
         {:else}
           <p>Ovra will trust only these host keys, from your SSH known hosts. If one changes, Ovra refuses to connect.</p>
           <ul class="fingerprints">
@@ -246,10 +247,10 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
             {/each}
           </ul>
           <div class="row">
-            <button type="button" class="primary" onclick={() => void trust()} data-testid="machine-trust"
+            <button type="button" class="btn primary" onclick={() => void trust()} data-testid="machine-trust"
               >Trust and add</button
             >
-            <button type="button" onclick={() => (prepared = null)}>Back</button>
+            <button class="btn quiet" type="button" onclick={() => (prepared = null)}>Back</button>
           </div>
         {/if}
       </section>
@@ -344,27 +345,8 @@ async function saveName(host: RemoteHost, event: SubmitEvent): Promise<void> {
     background: var(--s2);
     border-radius: var(--r-md);
   }
-  button.danger {
-    color: var(--danger);
-    background: var(--danger-soft);
-  }
   .kind {
     color: var(--text-2);
-  }
-  button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
-  button.primary {
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
   }
   .machines > button {
     align-self: flex-start;

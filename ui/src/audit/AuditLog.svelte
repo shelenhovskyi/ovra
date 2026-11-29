@@ -111,7 +111,7 @@ function who(session: string | null): string {
     {#if workspace.project && trail.older}
       <p class="more">
         <span class="muted">Older entries are not loaded yet.</span>
-        <button type="button" data-testid="audit-older" aria-busy={trail.loadingOlder} onclick={() => void loadOlder()}>
+        <button class="btn sm" type="button" data-testid="audit-older" aria-busy={trail.loadingOlder} onclick={() => void loadOlder()}>
           {trail.loadingOlder ? "Loading…" : "Load older"}
         </button>
       </p>
@@ -140,7 +140,6 @@ function who(session: string | null): string {
   .note {
     margin: 4px 20px 8px;
   }
-  button,
   input,
   select {
     font: inherit;
@@ -149,13 +148,6 @@ function who(session: string | null): string {
     background: var(--s3);
     border: 0;
     border-radius: var(--r-control);
-  }
-  button {
-    font-weight: 500;
-    cursor: default;
-  }
-  button:hover {
-    background: var(--s4);
   }
   button[aria-busy="true"] {
     cursor: progress;
@@ -240,7 +232,6 @@ function who(session: string | null): string {
     border-radius: var(--r-sm);
   }
   @media (forced-colors: active) {
-    button,
     input,
     select {
       border: 1px solid ButtonText;

@@ -191,7 +191,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
           </select>
         </label>
       {/if}
-      <button type="button" class="close" aria-keyshortcuts="Escape" onclick={hide}>Hide</button>
+      <button type="button" class="btn quiet sm close" aria-keyshortcuts="Escape" onclick={hide}>Hide</button>
     </header>
 
     {#each asks as ask (`${ask.page} ${ask.origin}`)}
@@ -200,8 +200,8 @@ function onPaneKeydown(event: KeyboardEvent): void {
           <span class="muted">{sessions.name(ask.session)}:</span>
           Let the agent open <strong>{ask.origin}</strong>?
         </span>
-        <button type="button" onclick={() => void answer(ask, true)}>Allow</button>
-        <button type="button" onclick={() => void answer(ask, false)}>Deny</button>
+        <button class="btn primary sm" type="button" onclick={() => void answer(ask, true)}>Allow</button>
+        <button class="btn sm" type="button" onclick={() => void answer(ask, false)}>Deny</button>
       </div>
     {/each}
 
@@ -216,7 +216,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
           <p class="muted">{refusal.detail}</p>
         {/if}
         {#if refusal.retry}
-          <button type="button" onclick={() => void browsers.check(session.id)}>Try again</button>
+          <button class="btn sm" type="button" onclick={() => void browsers.check(session.id)}>Try again</button>
         {/if}
       </div>
     {:else if !project}
@@ -233,7 +233,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
       >
         <label for="browser-address">Address</label>
         <input id="browser-address" type="text" spellcheck="false" autocomplete="off" bind:value={address} />
-        <button type="submit" disabled={!address.trim() || isEnded(session.status)}>Open in new tab</button>
+        <button class="btn" type="submit" disabled={!address.trim() || isEnded(session.status)}>Open in new tab</button>
       </form>
       {#if pages.length > 0}
         <div class="tabs" role="tablist" aria-label="Pages">
@@ -295,8 +295,6 @@ function onPaneKeydown(event: KeyboardEvent): void {
   }
   .close {
     margin-left: auto;
-    color: var(--text-2);
-    background: transparent;
   }
   label,
   .muted {
@@ -380,10 +378,6 @@ function onPaneKeydown(event: KeyboardEvent): void {
   }
   button:hover {
     background: var(--s4);
-  }
-  .ask button:first-of-type {
-    color: var(--accent-ink);
-    background: var(--accent);
   }
   @media (forced-colors: active) {
     button,

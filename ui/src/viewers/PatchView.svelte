@@ -139,11 +139,11 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
             {/each}
           </select>
         </label>
-        <button type="button" onclick={() => (collapsed = new Set(files.map((_, f) => f)))}>Collapse all</button>
-        <button type="button" onclick={() => (collapsed = new Set())}>Expand all</button>
+        <button class="btn sm" type="button" onclick={() => (collapsed = new Set(files.map((_, f) => f)))}>Collapse all</button>
+        <button class="btn sm" type="button" onclick={() => (collapsed = new Set())}>Expand all</button>
       {/if}
-      <button type="button" aria-keyshortcuts="P" onclick={() => move(-1)}>Previous change</button>
-      <button type="button" aria-keyshortcuts="N" onclick={() => move(1)}>Next change</button>
+      <button class="btn sm" type="button" aria-keyshortcuts="P" onclick={() => move(-1)}>Previous change</button>
+      <button class="btn sm" type="button" aria-keyshortcuts="N" onclick={() => move(1)}>Next change</button>
     </div>
     <Lines bind:this={list} items={rows} label="Changes" testid="patch-view" {onkeydown}>
       {#snippet row(item, index)}
@@ -201,7 +201,6 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
     padding: 6px 16px;
     font-size: var(--fs-ui);
   }
-  .summary button,
   .summary select {
     min-height: var(--control-h-sm);
     padding: 2px 10px;
@@ -215,10 +214,6 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
   .summary select {
     background: var(--s3);
     color: var(--text);
-  }
-  .summary button:hover {
-    color: var(--text);
-    background: var(--s3);
   }
   label {
     color: var(--text-2);

@@ -43,8 +43,8 @@ function stop(): void {
     <span class="confirm" role="dialog" aria-label={`Stop Ovra on ${remote.machine.name}`}>
       <span>Stop Ovra on {remote.machine.name}? Agents running there stop. Their sessions can be resumed later.</span>
       <span class="actions">
-        <button type="button" class="danger" onclick={stop} data-testid="remote-stop-confirm">Stop Ovra</button>
-        <button type="button" onclick={() => (stopping = false)}>Cancel</button>
+        <button type="button" class="btn danger sm" onclick={stop} data-testid="remote-stop-confirm">Stop Ovra</button>
+        <button class="btn quiet sm" type="button" onclick={() => (stopping = false)}>Cancel</button>
       </span>
     </span>
   {/if}
@@ -119,14 +119,6 @@ function stop(): void {
   .actions {
     display: flex;
     gap: var(--sp-2);
-  }
-  .confirm button {
-    height: var(--ctl-sm);
-    background: var(--s3);
-  }
-  .confirm button.danger {
-    color: var(--danger);
-    background: var(--danger-soft);
   }
   .visually-hidden {
     position: absolute;

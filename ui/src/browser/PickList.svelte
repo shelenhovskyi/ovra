@@ -37,6 +37,7 @@ async function remove(pickId: string): Promise<void> {
           oninput={(event) => picks.note(page.session, p.pick.pick_id, event.currentTarget.value)}
         />
         <button
+          class="btn danger sm"
           type="button"
           aria-label={`Remove ${pickLabel(p.pick)}`}
           bind:this={removeButtons[p.pick.pick_id]}
@@ -80,14 +81,5 @@ async function remove(pickId: string): Promise<void> {
     background: var(--s3);
     border: 0;
     border-radius: var(--r-control);
-  }
-  button {
-    font: inherit;
-    padding: 4px 10px;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
   }
 </style>

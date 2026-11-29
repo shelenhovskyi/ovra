@@ -58,7 +58,7 @@ function onScroll(): void {
     {/each}
   </div>
   {#if !follow}
-    <button type="button" class="follow" onclick={() => box && (box.scrollTop = box.scrollHeight)}>
+    <button type="button" class="btn sm follow" onclick={() => box && (box.scrollTop = box.scrollHeight)}>
       Jump to the newest line
     </button>
   {/if}
@@ -84,15 +84,6 @@ function onScroll(): void {
     position: absolute;
     right: 12px;
     bottom: 8px;
-    font: inherit;
-    font-size: 13px;
-    padding: 2px 10px;
-    color: var(--text);
-    background: var(--s4);
-    border: 0;
-    border-radius: var(--radius-sm);
-    box-shadow: var(--card-shadow);
-    cursor: pointer;
   }
   .muted {
     color: var(--text-2);
@@ -105,8 +96,7 @@ function onScroll(): void {
     font-weight: bold;
   }
   @media (forced-colors: active) {
-    .lines,
-    .follow {
+    .lines {
       border: 1px solid CanvasText;
     }
   }

@@ -355,10 +355,11 @@ $effect(() => {
 
 <div class="page-view">
   <div class="tools">
-    <button type="button" aria-pressed={control} data-testid="browser-take-over" onclick={toggleControl}>
+    <button class="btn sm" type="button" aria-pressed={control} data-testid="browser-take-over" onclick={toggleControl}>
       {control ? "Give back" : "Take over"}
     </button>
     <button
+      class="btn sm"
       type="button"
       aria-pressed={picker.active}
       aria-keyshortcuts={PICK_KEYS}
@@ -453,18 +454,5 @@ $effect(() => {
     align-items: center;
     justify-content: center;
     margin: 0;
-  }
-  button {
-    font: inherit;
-    padding: 4px 10px;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button[aria-pressed="true"] {
-    color: var(--accent);
-    background: var(--accent-soft);
   }
 </style>

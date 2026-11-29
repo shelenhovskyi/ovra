@@ -23,7 +23,7 @@ const down = $derived(link.state === "closed" || link.state === "failed" || link
         <pre>{link.details}</pre>
       </details>
     {/if}
-    <button type="button" onclick={() => remote.reconnect()} data-testid="remote-reconnect">Reconnect</button>
+    <button class="btn primary" type="button" onclick={() => remote.reconnect()} data-testid="remote-reconnect">Reconnect</button>
   </div>
 {/if}
 
@@ -63,16 +63,5 @@ const down = $derived(link.state === "closed" || link.state === "failed" || link
     font-family: var(--mono);
     white-space: pre-wrap;
     word-break: break-all;
-  }
-  button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
   }
 </style>

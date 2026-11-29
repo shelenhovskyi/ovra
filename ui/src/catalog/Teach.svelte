@@ -130,10 +130,10 @@ async function save(): Promise<void> {
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="buttons">
-    <button type="button" onclick={cancel}>Cancel</button>
+    <button class="btn quiet" type="button" onclick={cancel}>Cancel</button>
     <button
       type="submit"
-      class="primary"
+      class="btn primary"
       aria-disabled={blocked}
       data-testid="teach-save">Save to {RULES_FILE}</button
     >
@@ -212,26 +212,8 @@ async function save(): Promise<void> {
     justify-content: flex-end;
     margin-top: var(--sp-3);
   }
-  .buttons button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
-  .buttons .primary {
-    color: var(--accent-ink);
-    font-weight: 500;
-    background: var(--accent);
-  }
-  .buttons [aria-disabled="true"] {
-    opacity: 0.5;
-  }
   @media (forced-colors: active) {
-    textarea,
-    .buttons button {
+    textarea {
       border: 1px solid ButtonText;
     }
   }

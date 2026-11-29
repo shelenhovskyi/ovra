@@ -374,16 +374,16 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
         bind:value={replacement}
         onkeydown={onReplaceKeydown}
       />
-      <button type="button" class="quiet" disabled={!canReplace} onclick={() => (confirming = true)}>Replace all</button>
+      <button type="button" class="btn sm" disabled={!canReplace} onclick={() => (confirming = true)}>Replace all</button>
     </div>
     {#if confirming}
       <div class="confirm" role="alertdialog" aria-label="Replace all" tabindex="-1" onkeydown={onConfirmKeydown}>
         <p>Replace {plural(matchCount, "match", "matches")} in {plural(files.length, "file", "files")}?</p>
         <div class="buttons">
-          <button type="button" class="danger" bind:this={confirmButton} onclick={() => void replace(files)}
+          <button type="button" class="btn danger sm" bind:this={confirmButton} onclick={() => void replace(files)}
             >Replace</button
           >
-          <button type="button" class="quiet" onclick={cancelConfirm}>Cancel</button>
+          <button type="button" class="btn quiet sm" onclick={cancelConfirm}>Cancel</button>
         </div>
       </div>
     {/if}
@@ -426,7 +426,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
           {#if showReplace}
             <button
               type="button"
-              class="row-action"
+              class="btn sm row-action"
               tabindex="-1"
               title="Replace in file"
               aria-label={`Replace in ${file.path}`}
@@ -462,7 +462,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
               {#if showReplace}
                 <button
                   type="button"
-                  class="row-action"
+                  class="btn sm row-action"
                   tabindex="-1"
                   title="Replace"
                   aria-label={`Replace on ${file.path} line ${match.line}`}
@@ -477,7 +477,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     {/each}
   </ul>
   {#if lineCount > shownLines}
-    <button type="button" class="more" onclick={() => (shownLines += PAGE)}>
+    <button type="button" class="btn quiet sm more" onclick={() => (shownLines += PAGE)}>
       Show {plural(lineCount - shownLines, "more line", "more lines")}
     </button>
   {/if}
@@ -541,29 +541,6 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     flex: 1;
     min-width: 0;
   }
-  .quiet,
-  .row-action {
-    flex: none;
-    min-height: var(--row);
-    padding: 0 8px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-sm);
-    cursor: default;
-  }
-  .quiet:hover:not(:disabled),
-  .row-action:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .quiet:disabled,
-  .row-action:disabled {
-    color: var(--text-2);
-    background: var(--s3);
-  }
   .confirm {
     padding: 10px 12px;
     border-radius: var(--radius-sm);
@@ -576,16 +553,6 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   .buttons {
     display: flex;
     gap: 6px;
-  }
-  .danger {
-    min-height: var(--ctl-sm);
-    padding: 0 10px;
-    font: inherit;
-    font-weight: 500;
-    color: var(--danger);
-    background: var(--danger-soft);
-    border: 0;
-    border-radius: var(--r-control);
   }
   .confirm button:focus-visible,
   .row-action:focus-visible {
@@ -600,14 +567,12 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   /* Per-file and per-line replace: shown on hover or focus of the row. */
   .row-action {
     display: none;
-    min-height: var(--row);
-    background: var(--s3);
   }
   .file-name:hover .row-action,
   .file-name:focus-within .row-action,
   .results li:hover > .row-action,
   .results li:focus-within > .row-action {
-    display: block;
+    display: inline-flex;
   }
   .results li {
     position: relative;
@@ -728,19 +693,6 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     color: var(--text);
     background: var(--warn-soft);
     border-radius: var(--radius-xs);
-  }
-  .more {
-    padding: 4px 8px;
-    font: inherit;
-    color: var(--text-2);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-  .more:hover {
-    color: var(--text);
-    background: var(--s3);
   }
   @media (forced-colors: active) {
     input {

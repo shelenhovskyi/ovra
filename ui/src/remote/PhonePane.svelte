@@ -74,10 +74,10 @@ const qr = $derived(
             <li>Allow the phone here when it shows the same four digits.</li>
           </ol>
           <p class="hint" data-testid="phone-pairing-left">The code works for {timeLeft(left)}, for one phone.</p>
-          <button type="button" onclick={() => (phone.pairing = null)}>Done</button>
+          <button class="btn" type="button" onclick={() => (phone.pairing = null)}>Done</button>
         </section>
       {:else}
-        <button type="button" class="primary" onclick={() => void phone.startPairing()} data-testid="phone-pair"
+        <button type="button" class="btn primary" onclick={() => void phone.startPairing()} data-testid="phone-pair"
           >Pair a phone</button
         >
       {/if}
@@ -90,7 +90,7 @@ const qr = $derived(
           <li>
             <span class="name">{device.name}</span>
             <span class="seen">{seen(device)}</span>
-            <button type="button" onclick={() => void phone.forget(device.id)} aria-label={`Forget ${device.name}`}
+            <button class="btn danger sm" type="button" onclick={() => void phone.forget(device.id)} aria-label={`Forget ${device.name}`}
               >Forget</button
             >
           </li>
@@ -188,20 +188,7 @@ const qr = $derived(
     font: var(--t-small);
     color: var(--text-2);
   }
-  button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
-  button.primary {
+  .primary {
     align-self: flex-start;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
   }
 </style>

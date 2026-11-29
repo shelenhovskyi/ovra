@@ -130,7 +130,7 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
           {#each body.options ?? [] as option, i (i)}
             <button
               type="button"
-              class={body.recommended === i ? "primary" : "soft"}
+              class={body.recommended === i ? "btn primary" : "btn"}
               disabled={busy}
               data-testid="board-option"
               onclick={() => void pick(question.id, option)}
@@ -151,7 +151,7 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
       <!-- With options to tap, typing an answer is the second way, not the main one. -->
       <button
         type="submit"
-        class={question.body.kind === "question" && question.body.options?.length ? "soft" : "primary"}
+        class={question.body.kind === "question" && question.body.options?.length ? "btn" : "btn primary"}
         disabled={busy || !answers[question.id]?.trim()}>Answer</button
       >
     </form>
@@ -184,7 +184,7 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
       bind:value={note}
       onkeydown={(event) => onEnter(event, () => void post())}
     ></textarea>
-    <button type="submit" class="quiet" disabled={busy || !note.trim()}>Post</button>
+    <button type="submit" class="btn quiet sm" disabled={busy || !note.trim()}>Post</button>
   </form>
 </section>
 
@@ -229,12 +229,6 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-  .soft {
-    height: var(--ctl-lg);
-    padding: 0 12px;
-    color: var(--text);
-    background: var(--s3);
   }
   .why {
     font-size: var(--fs-ui);
@@ -292,41 +286,6 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
     border-radius: var(--radius-sm);
     padding: 6px 8px;
     resize: vertical;
-  }
-  button {
-    font: inherit;
-    border: none;
-    border-radius: var(--r-control);
-    cursor: pointer;
-    flex: none;
-  }
-  button:disabled {
-    cursor: default;
-  }
-  .primary {
-    height: var(--ctl-lg);
-    padding: 0 14px;
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
-  }
-  .primary:disabled {
-    color: var(--text-2);
-    background: var(--s3);
-  }
-  .quiet {
-    height: var(--ctl);
-    padding: 0 8px;
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-    background: none;
-  }
-  .quiet:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .quiet:disabled {
-    opacity: 0.5;
   }
   .error {
     font-size: var(--fs-ui);

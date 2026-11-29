@@ -160,7 +160,7 @@ async function start(name: string): Promise<void> {
         />
       </label>
     {/each}
-    <button type="submit" class="primary" aria-busy={adding}>{adding ? "Adding…" : "Add server"}</button>
+    <button type="submit" class="btn primary" aria-busy={adding}>{adding ? "Adding…" : "Add server"}</button>
   </form>
   <p class="muted" id="servers-add-note">Saved to <code>{CONFIG}</code>, which sandboxed agents can't change.</p>
   {#if formError}
@@ -174,9 +174,9 @@ async function start(name: string): Promise<void> {
     <p>Runs as typed, without a shell; it should listen on <code>PORT</code>. Or write the file by hand:</p>
     <pre>{example}</pre>
     <p class="actions-row">
-      <button type="button" onclick={() => void copyExample()}>{copied ? "Copied" : "Copy example"}</button>
+      <button class="btn sm" type="button" onclick={() => void copyExample()}>{copied ? "Copied" : "Copy example"}</button>
       {#if workDir === null}
-        <button type="button" onclick={() => void openConfig()}>Open in the editor</button>
+        <button class="btn sm" type="button" onclick={() => void openConfig()}>Open in the editor</button>
       {/if}
     </p>
   </details>
@@ -212,7 +212,7 @@ async function start(name: string): Promise<void> {
         Could not read <code>.ovra/servers.json</code>: {list.error}
       </p>
       {#if workDir === null}
-        <button type="button" onclick={() => void openConfig()}>Open it in the editor</button>
+        <button class="btn sm" type="button" onclick={() => void openConfig()}>Open it in the editor</button>
       {/if}
     {/if}
     {#if !list}
@@ -239,12 +239,12 @@ async function start(name: string): Promise<void> {
             <!-- A start that failed says so here; the dock shows its output, and why. -->
             {#if latest && servers.failed(latest)}
               <span class="warn" data-testid="server-failed">{servers.statusOf(latest)}</span>
-              <button type="button" aria-label={`Output of ${def.name}`} onclick={showRunning}>Output</button>
+              <button class="btn sm" type="button" aria-label={`Output of ${def.name}`} onclick={showRunning}>Output</button>
             {/if}
             <!-- One button: while the server runs, it shows it in the dock instead of starting another. -->
             <button
               type="button"
-              class="end"
+              class="btn sm end"
               aria-label={`${runs ? "Show" : "Start"} ${def.name}`}
               onclick={() => (runs ? showRunning() : void start(def.name))}>{runs ? "Show" : "Start"}</button
             >
@@ -256,8 +256,8 @@ async function start(name: string): Promise<void> {
           {@render addForm()}
         {:else}
           <p class="actions-row">
-            <button type="button" data-testid="servers-add-another" onclick={openAdd}>Add server…</button>
-            <button type="button" class="link" onclick={() => void openConfig()}>Edit {CONFIG}</button>
+            <button class="btn" type="button" data-testid="servers-add-another" onclick={openAdd}>Add server…</button>
+            <button type="button" class="btn" onclick={() => void openConfig()}>Edit {CONFIG}</button>
           </p>
         {/if}
       {/if}
@@ -277,7 +277,6 @@ async function start(name: string): Promise<void> {
     gap: 8px;
     margin-bottom: 12px;
   }
-  button,
   input,
   select {
     font: inherit;
@@ -286,17 +285,6 @@ async function start(name: string): Promise<void> {
     background: var(--s3);
     border: 0;
     border-radius: var(--r-md);
-  }
-  button {
-    font-weight: 500;
-    cursor: default;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button.primary {
-    color: var(--accent-ink);
-    background: var(--accent);
   }
   .error {
     color: var(--danger);
@@ -377,14 +365,7 @@ async function start(name: string): Promise<void> {
     gap: 8px;
     margin: 0;
   }
-  .link {
-    padding: 2px 0;
-    color: var(--accent);
-    background: none;
-    text-decoration: underline;
-  }
   @media (forced-colors: active) {
-    button,
     input,
     select {
       border: 1px solid ButtonText;

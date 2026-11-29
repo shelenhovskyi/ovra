@@ -89,8 +89,8 @@ function setTool(tool: string, on: boolean): Promise<void> {
           Every tool call still asks you first, and a change to <code>.mcp.json</code> turns it off again.
         </p>
         <div class="buttons">
-          <button type="button" onclick={() => (asking = false)}>Cancel</button>
-          <button type="button" class="primary" disabled={busy} onclick={() => void setServer(true)}
+          <button class="btn quiet" type="button" onclick={() => (asking = false)}>Cancel</button>
+          <button type="button" class="btn primary" disabled={busy} onclick={() => void setServer(true)}
             data-testid="server-turn-on">Turn on</button
           >
         </div>
@@ -165,20 +165,6 @@ function setTool(tool: string, on: boolean): Promise<void> {
     gap: var(--sp-2);
     justify-content: flex-end;
   }
-  .buttons button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
-  .buttons .primary:not(:disabled) {
-    color: var(--accent-ink);
-    font-weight: 500;
-    background: var(--accent);
-  }
   .tools {
     margin: var(--sp-2) 0 0;
     padding: 0;
@@ -186,10 +172,5 @@ function setTool(tool: string, on: boolean): Promise<void> {
   }
   .tools li {
     margin: 0 0 2px;
-  }
-  @media (forced-colors: active) {
-    .buttons button {
-      border: 1px solid ButtonText;
-    }
   }
 </style>

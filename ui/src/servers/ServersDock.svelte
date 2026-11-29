@@ -234,10 +234,11 @@ function onkeydown(event: KeyboardEvent): void {
               <span class="muted">started by {who(server.started_by)}</span>
               <span class="muted">run {server.generation}</span>
               <span class="actions">
-                <button type="button" aria-expanded={logsOf.has(server.id)} onclick={() => toggleLogs(server.id)}
+                <button class="btn quiet sm" type="button" aria-expanded={logsOf.has(server.id)} onclick={() => toggleLogs(server.id)}
                   >Output</button
                 >
                 <button
+                  class="btn quiet sm"
                   type="button"
                   aria-label={`Restart ${server.name}`}
                   disabled={server.status.state === "stopping"}
@@ -245,6 +246,7 @@ function onkeydown(event: KeyboardEvent): void {
                   >Restart</button
                 >
                 <button
+                  class="btn quiet sm"
                   type="button"
                   aria-label={`Stop ${server.name}`}
                   disabled={!running(server.status) || server.status.state === "stopping"}
@@ -344,14 +346,6 @@ function onkeydown(event: KeyboardEvent): void {
     display: flex;
     gap: 4px;
     margin-left: auto;
-  }
-  .actions button {
-    color: var(--text-2);
-    background: transparent;
-  }
-  .actions button:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--s3);
   }
   .badge {
     padding: 1px 8px;

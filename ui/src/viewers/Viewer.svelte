@@ -183,14 +183,14 @@ async function openExternal() {
       {#if editable}
         <button
           type="button"
-          class="quiet edit"
+          class="btn sm edit"
           aria-keyshortcuts={isApple() ? "Meta+E" : "Control+E"}
           title="Edit this file ({editKeys})"
           onclick={() => toggle(workspace)}>Edit <kbd>{editKeys}</kbd></button
         >
       {/if}
       {#if loaded && "view" in loaded && loaded.view.kind !== "binary" && loaded.view.kind !== "too_large"}
-        <button type="button" class="quiet" onclick={openExternal}>Open in default app</button>
+        <button type="button" class="btn sm" onclick={openExternal}>Open in default app</button>
       {/if}
     </div>
     <p class="notice" role="status">{notice}</p>
@@ -235,12 +235,12 @@ async function openExternal() {
       {:else if shown.view.kind === "binary"}
         <p class="note">
           Binary file ({shown.view.mime}, {formatSize(shown.size)}): not shown.
-          <button type="button" onclick={openExternal}>Open in default app</button>
+          <button class="btn sm" type="button" onclick={openExternal}>Open in default app</button>
         </p>
       {:else}
         <p class="note">
           Too large to show ({formatSize(shown.size)}).
-          <button type="button" onclick={openExternal}>Open in default app</button>
+          <button class="btn sm" type="button" onclick={openExternal}>Open in default app</button>
         </p>
       {/if}
     </div>
@@ -279,28 +279,6 @@ async function openExternal() {
   .notice:empty {
     display: none;
   }
-  button {
-    min-height: var(--control-h-sm);
-    padding: 2px 10px;
-    font: inherit;
-    color: var(--text-2);
-    background: none;
-    border: 1px solid transparent;
-    border-radius: var(--r-control);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  button:hover {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .edit {
-    color: var(--text);
-    background: var(--s3);
-  }
-  .edit:hover {
-    background: var(--s4);
-  }
   kbd {
     font: 12px var(--mono);
     color: var(--text-2);
@@ -326,10 +304,6 @@ async function openExternal() {
     padding: 12px 16px;
     margin: 0;
     color: var(--text-2);
-  }
-  .note button {
-    color: var(--text);
-    background: var(--s3);
   }
   .error {
     color: var(--danger);

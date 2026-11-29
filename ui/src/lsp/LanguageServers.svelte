@@ -176,7 +176,7 @@ function onKeydown(event: KeyboardEvent): void {
             Language servers run this project's code, so they start only in trusted projects.
           </p>
           {#if trustCommand()}
-            <button type="button" onclick={reviewTrust}>Review and trust…</button>
+            <button class="btn sm" type="button" onclick={reviewTrust}>Review and trust…</button>
           {/if}
         {/if}
         {#if lsp.error}
@@ -197,7 +197,7 @@ function onKeydown(event: KeyboardEvent): void {
                   <span class="muted">{server.language}</span>
                   <span class="muted">{stateText(server)}</span>
                   {#if server.state === "starting" || server.state === "running"}
-                    <button type="button" aria-label={`Stop ${server.name}`} onclick={() => void stop(server)}>Stop</button>
+                    <button class="btn sm" type="button" aria-label={`Stop ${server.name}`} onclick={() => void stop(server)}>Stop</button>
                   {/if}
                 </div>
                 {#if server.sandbox === null}

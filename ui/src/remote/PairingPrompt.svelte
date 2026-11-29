@@ -34,8 +34,8 @@ const connected = $derived(phone.status?.connected ?? 0);
     <p id="pair-warn" class="warn">Allow only if your phone shows this code now.</p>
     <p class="hint">It will see your agents, answer their requests, send them messages and stop them.</p>
     <div class="actions">
-      <button type="button" bind:this={deny} onclick={() => void phone.answer(false)}>Deny</button>
-      <button type="button" class="primary" onclick={() => void phone.answer(true)}>Allow</button>
+      <button class="btn" type="button" bind:this={deny} onclick={() => void phone.answer(false)}>Deny</button>
+      <button type="button" class="btn primary" onclick={() => void phone.answer(true)}>Allow</button>
     </div>
   </div>
 {/if}
@@ -90,21 +90,6 @@ const connected = $derived(phone.status?.connected ?? 0);
     display: flex;
     justify-content: flex-end;
     gap: var(--sp-2);
-  }
-  .actions button {
-    height: var(--ctl);
-    padding: 0 var(--sp-3);
-    font: inherit;
-    color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
-    cursor: default;
-  }
-  .actions .primary {
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
   }
   @media (forced-colors: active) {
     .prompt {
