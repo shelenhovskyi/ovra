@@ -22,17 +22,17 @@ the person turns it on. The main `-p` path does not change.
 
 Checked against `claude --help` of Claude Code 2.1.332 (2026-11-29):
 
-| Today's `-p` feature                          | Interactive `claude`                                                                 |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `--setting-sources`, `--strict-mcp-config`, `--mcp-config`, `--tools`, `--disallowedTools`, `--append-system-prompt`, `--model`, `--session-id`, `--resume`, `--fork-session`, `--add-dir`, `--settings`, `--permission-mode` | Same flags, not `-p`-only |
-| Approvals as `can_use_tool` control requests  | None: no control channel. Claude asks in its own terminal prompt                     |
-| `PreToolUse` policy hook as an SDK callback   | Only as a `command` hook in `--settings`: a program Claude runs per call             |
-| IDE tools as the in-process `sdk` MCP server  | None: `type: sdk` needs the control channel. A stdio MCP server process would work   |
-| Text deltas, `assistant`/`result` events      | None: only the screen, plus what hooks report (`PostToolUse`, `Stop`, ...)            |
-| Cost, usage, `--max-budget-usd`               | None (`--max-budget-usd` is `--print`-only)                                          |
-| Billing source from `system/init`             | Not reported; `claude auth status` per account still works                           |
-| No workspace trust dialog                     | Claude Code's own trust dialog shows for each new folder (every worktree)            |
-| Interrupt as a control request                | Esc typed into the terminal (to verify)                                              |
+| Today's `-p` feature                                                                                                                                                                                                          | Interactive `claude`                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `--setting-sources`, `--strict-mcp-config`, `--mcp-config`, `--tools`, `--disallowedTools`, `--append-system-prompt`, `--model`, `--session-id`, `--resume`, `--fork-session`, `--add-dir`, `--settings`, `--permission-mode` | Same flags, not `-p`-only                                                          |
+| Approvals as `can_use_tool` control requests                                                                                                                                                                                  | None: no control channel. Claude asks in its own terminal prompt                   |
+| `PreToolUse` policy hook as an SDK callback                                                                                                                                                                                   | Only as a `command` hook in `--settings`: a program Claude runs per call           |
+| IDE tools as the in-process `sdk` MCP server                                                                                                                                                                                  | None: `type: sdk` needs the control channel. A stdio MCP server process would work |
+| Text deltas, `assistant`/`result` events                                                                                                                                                                                      | None: only the screen, plus what hooks report (`PostToolUse`, `Stop`, ...)         |
+| Cost, usage, `--max-budget-usd`                                                                                                                                                                                               | None (`--max-budget-usd` is `--print`-only)                                        |
+| Billing source from `system/init`                                                                                                                                                                                             | Not reported; `claude auth status` per account still works                         |
+| No workspace trust dialog                                                                                                                                                                                                     | Claude Code's own trust dialog shows for each new folder (every worktree)          |
+| Interrupt as a control request                                                                                                                                                                                                | Esc typed into the terminal (to verify)                                            |
 
 Sandbox, environment allowlist, netproxy, secrets, accounts
 (`CLAUDE_CONFIG_DIR`) and protected paths wrap the process, not the
