@@ -83,18 +83,16 @@ describe("watchAgents", () => {
     core.ask({ id: "perm1", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
     await vi.advanceTimersByTimeAsync(0);
     // Named as the Tasks list names it once its title is known, never "Session s1".
-    expect(notifier.toasts.map((t) => [t.level, t.text])).toEqual([
-      ["attention", "Fix the typo needs approval: Run ls"],
-    ]);
+    expect(notifier.toasts.map((t) => [t.level, t.text])).toEqual([["attention", "Fix the typo needs you: Run ls"]]);
     back.shown[0]?.click();
     expect(review).toHaveBeenCalledExactlyOnceWith("perm1");
     // A second request: still one toast, with the count; one answered: the count goes down quietly.
     core.ask({ id: "perm2", session: "s1", project: "p1", tool: "Bash", input: { command: "pwd" }, title: null });
     await vi.advanceTimersByTimeAsync(0);
-    expect(notifier.toasts.map((t) => t.text)).toEqual(["2 requests need approval"]);
+    expect(notifier.toasts.map((t) => t.text)).toEqual(["2 requests need you"]);
     const systemShown = back.shown.length;
     core.emit({ type: "permissions.resolved", data: { id: "perm2", decision: "allow" } });
-    expect(notifier.toasts.map((t) => t.text)).toEqual(["Fix the typo needs approval: Run ls"]);
+    expect(notifier.toasts.map((t) => t.text)).toEqual(["Fix the typo needs you: Run ls"]);
     expect(back.shown).toHaveLength(systemShown);
     core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "allow" } });
     expect(notifier.toasts).toEqual([]);

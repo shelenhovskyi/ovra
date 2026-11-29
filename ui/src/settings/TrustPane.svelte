@@ -112,7 +112,7 @@ async function reviewAndTrust(): Promise<void> {
     {#if items.length > 0}
       <p class="muted">{summary(items)}</p>
       {#if !project?.trusted || changed}
-        <button type="button" class="btn" onclick={() => void reviewAndTrust()}>Review and trust…</button>
+        <button type="button" class="btn" onclick={() => void reviewAndTrust()}>Check and trust…</button>
       {/if}
       {#each listed as group (group.kind)}
         <section aria-label={KIND_LABELS[group.kind]}>

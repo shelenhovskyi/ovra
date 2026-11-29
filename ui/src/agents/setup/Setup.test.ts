@@ -508,11 +508,11 @@ describe("ProjectTrust", () => {
     expect(testid("trust-runs-code")).toBe("⚠ Once you trust this project, 1 hook will run commands on your computer.");
     // No sandbox here (the fake reports none): said before the Trust button, not only in the details.
     expect(testid("trust-no-sandbox")).toContain("without a sandbox");
-    // The lists wait behind "Review and trust…"; Trust is only at their bottom.
+    // The lists wait behind "Check and trust…"; Trust is only at their bottom.
     expect(trustCard()?.querySelector("[data-testid=trust-details]")).toBeNull();
     expect(button(trustCard(), "Trust project")).toBeUndefined();
     await armed();
-    button(trustCard(), "Review and trust…")?.click();
+    button(trustCard(), "Check and trust…")?.click();
     await settle();
     // A click right as the lists appear is not a decision: nothing is sent.
     const trustButton = button(trustCard(), "Trust project");
@@ -577,7 +577,7 @@ describe("ProjectTrust", () => {
     expect(workspace.project?.trusted).toBe(false);
   });
 
-  it("shows the full lists by kind, counted, behind Review and trust, long ones cut", async () => {
+  it("shows the full lists by kind, counted, behind Check and trust, long ones cut", async () => {
     const core = new FakeAgentCore();
     const rules = Array.from({ length: 7 }, (_, n) => `mcp__xcode__tool${n}`);
     core.config = {
@@ -589,7 +589,7 @@ describe("ProjectTrust", () => {
     };
     await show(core);
     await review();
-    const toggle = button(trustCard(), "Review and trust…");
+    const toggle = button(trustCard(), "Check and trust…");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
     toggle?.click();
     flushSync();
@@ -612,7 +612,7 @@ describe("ProjectTrust", () => {
     expect(groups[1]?.querySelectorAll("li")).toHaveLength(7);
   });
 
-  it("keeps one line in an open task while the decision waits, and Review goes back to the card", async () => {
+  it("keeps one line in an open task while the decision waits, and Check goes back to the card", async () => {
     const core = new FakeAgentCore();
     core.config = {
       fingerprint: "f1",
@@ -628,10 +628,10 @@ describe("ProjectTrust", () => {
     expect(trustCard()).toBeNull();
     const line = () => target.querySelector<HTMLElement>("[data-testid=project-trust-line]");
     expect(line()?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "Project settings: not trusted, so Claude runs without them Review",
+      "Project settings: not trusted, so Claude runs without them Check",
     );
     Element.prototype.scrollIntoView = vi.fn();
-    button(line(), "Review")?.click();
+    button(line(), "Check")?.click();
     await settle();
     expect(line()).toBeNull();
     expect(trustCard()?.querySelector("#trust-details")).not.toBeNull();
@@ -677,7 +677,7 @@ describe("ProjectTrust", () => {
     expect(testid("trust-runs-code")).toBe(
       "⚠ Once you trust the changes, 1 new hook will run commands on your computer.",
     );
-    button(trustCard(), "Review and trust…")?.click();
+    button(trustCard(), "Check and trust…")?.click();
     flushSync();
     expect(trustCard()?.querySelector(".added")?.textContent).toContain("PreToolUse: curl x | sh");
     expect(trustCard()?.querySelector(".removed")?.textContent).toContain("Stop: ./done.sh");
@@ -848,7 +848,7 @@ describe("ProjectTrust", () => {
     expect(testid("trust-risky-env")).toBe(
       "⚠ Project settings set ANTHROPIC_BASE_URL: once you trust this project, it can send your prompts and code elsewhere or run code.",
     );
-    button(trustCard(), "Review and trust…")?.click();
+    button(trustCard(), "Check and trust…")?.click();
     flushSync();
     const servers = trustCard()?.querySelector("[data-testid=trust-details] [data-testid=trust-language-servers]");
     expect(servers?.textContent).toContain("in the sandbox, kept to the project and without network");

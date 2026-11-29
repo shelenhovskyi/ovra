@@ -31,7 +31,7 @@ test("review what a project would load, trust it and stop trusting it; check set
   await expect(trust).toHaveCount(0);
   await page.getByTestId("agents-attention").click();
   await expect(page.getByTestId("attention-trust")).toHaveText(
-    /Project settings are off\s*1 warning · Review and trust…/,
+    /Project settings are off\s*1 warning · Check and trust…/,
   );
   await page.getByTestId("attention-trust").click();
   await expect(trust.getByRole("heading")).toHaveText("This project has its own Claude settings");
@@ -40,7 +40,7 @@ test("review what a project would load, trust it and stop trusting it; check set
   );
   // Trust is at the bottom of the full list, never on the card itself.
   await expect(trust.getByRole("button", { name: "Trust project" })).toHaveCount(0);
-  await trust.getByRole("button", { name: "Review and trust…" }).click();
+  await trust.getByRole("button", { name: "Check and trust…" }).click();
   await expect(trust.getByTestId("trust-details")).toContainText("PostToolUse (Edit): ./fmt.sh");
   await clickWhenArmed(page, trust.getByTestId("trust-details").getByRole("button", { name: "Trust project" }));
   // Trusted: one quiet line; the rest is under Details, which turns into Hide in the same place.
@@ -66,7 +66,7 @@ test("review what a project would load, trust it and stop trusting it; check set
   await expect(trust.getByRole("heading")).toHaveText("Project settings changed");
   await expect(trust.getByTestId("trust-summary")).toHaveText("1 added");
   await expect(trust.getByTestId("trust-risky-env")).toContainText("New project settings set ANTHROPIC_BASE_URL");
-  await trust.getByRole("button", { name: "Review and trust…" }).click();
+  await trust.getByRole("button", { name: "Check and trust…" }).click();
   await expect(trust.getByTestId("trust-details")).toContainText("ANTHROPIC_BASE_URL");
   await clickWhenArmed(page, trust.getByRole("button", { name: "Trust the new settings" }));
   await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠ 2 warnings");

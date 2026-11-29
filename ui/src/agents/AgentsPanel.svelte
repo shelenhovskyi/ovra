@@ -246,6 +246,13 @@ const pageSuggestions = $derived(
 );
 const sandbox = $derived(current ? sandboxLine(sandboxState(current), isEnded(current.status)) : null);
 const gaps = $derived(current ? sandboxGaps(sandboxState(current), isEnded(current.status)) : null);
+/**
+ * The open task's own request is on its card in the task, with "No sandbox"
+ * beside its title: the header's line gives way while it is, so it is said once.
+ */
+const cardWarns = $derived(
+  current !== null && approvalPlace.slot !== null && approvalPlace.roomy && approvals.pending.some((r) => r.session === current.id),
+);
 /** How the project's newest session that said so runs: the next one most likely runs the same way. */
 const sandboxWord = $derived.by(() => {
   const known = projectSandbox(list);
@@ -1351,8 +1358,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {/if}
           <ProjectTrust line onreview={reviewTrust} />
           <div class="meta-row">
-            {#if sandbox}
-              <!-- One line, never hidden; what the sandbox covers, and what not, is under Details. -->
+            {#if sandbox && !(sandbox.warning && cardWarns)}
+              <!-- One line; what the sandbox covers, and what not, is under Details. A warning gives way
+                   only to the request card in this task, which says it beside its title. -->
               <p class="line" class:security={sandbox.warning} data-testid="agent-sandbox">
                 {#if sandbox.warning}<Icon name="shield-alert" small />{/if}{sandbox.text}
               </p>
@@ -1670,7 +1678,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
 {/if}
 {/snippet}
 
-{#snippet sessionItems(session: SessionInfo)}
+{#snippet sessionItems(session: SessionInfo, section?: string)}
             {@const role = sessions.roles.get(session.id)}
             {@const action = chip(session)}
             {@const parts = role?.kind === "coordinator" ? rows.progress(session.id) : null}
@@ -1695,9 +1703,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                 <span class="state-mark"><StatusGlyph {...rows.glyph(session, list)} /></span>
                 <span class="text">
                   <span class="title">{rows.title(session)}</span>
-                  <span class="state">{#if now}<span class="visually-hidden">Working: </span>{now}{:else}{sessions.status(
-                        session.id,
-                      )}{/if}</span>
+                  {#if now}
+                    <span class="state"><span class="visually-hidden">Working: </span>{now}</span>
+                  {:else if !section || rows.state(session, section)}
+                    <!-- In a section, not what its heading says already. -->
+                    <span class="state">{section ? rows.state(session, section) : sessions.status(session.id)}</span>
+                  {/if}
                   {#if taken && resourcesLine(taken)}
                     <!-- Only when asked for (Settings): what it takes of the computer; the split on hover. -->
                     <span class="taken" data-testid="agent-resources" title={resourcesTip(taken, disk)}
@@ -1786,11 +1797,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if focusMode.on}
           <!-- Tasks (docs/specs/tasks-window.md): the list in sections, in the order it has anyway. -->
           {#each rows.sections(list) as section (section.name)}
-            <h3 class="section-head" id={`tasks-${section.key}`}>
-              {section.name}<span class="n">{section.tasks}</span>
-            </h3>
+            <!-- No count: the title bar's "N needs you" is the one. -->
+            <h3 class="section-head" id={`tasks-${section.key}`}>{section.name}</h3>
             <ul class="sessions" aria-labelledby={`tasks-${section.key}`} data-testid={`tasks-${section.key}`}>
-              {#each section.rows as session (session.id)}{@render sessionItems(session)}{/each}
+              {#each section.rows as session (session.id)}{@render sessionItems(session, section.key)}{/each}
             </ul>
           {/each}
         {:else}

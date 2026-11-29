@@ -836,6 +836,13 @@ describe("AgentsPanel", () => {
     expect(line()?.classList.contains("security")).toBe(true);
     expect(line()?.classList.contains("warn")).toBe(false);
     expect(said()).toBe(1);
+    // Its request's card in the task says "No sandbox" beside its title: the line gives way meanwhile.
+    core.ask({ id: "perm1", session: "s2", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+    await settle();
+    expect(line()).toBeNull();
+    core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "deny" } });
+    await settle();
+    expect(line()?.textContent?.trim()).toBe("No sandbox: the agent can change anything you can");
     back();
     // In the same words under the header, not on every row nor again in the mode hint.
     expect(once()?.trim()).toBe("No sandbox: the agent can change anything you can");
@@ -1463,7 +1470,9 @@ describe("AgentsPanel", () => {
       await setup(core);
       const panes = () => target.querySelector(".panes");
       expect(panes()?.querySelector(".list-pane [data-session]")).not.toBeNull();
-      expect(panes()?.querySelector("#tasks-working")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Working1");
+      expect(panes()?.querySelector("#tasks-working")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Working");
+      // Its row does not say "Working" again under the heading.
+      expect(panes()?.querySelector("[data-testid=tasks-working] .state")).toBeNull();
       // No task open: the box for a new one stands beside the list.
       expect(panes()?.querySelector(".task-pane #agent-prompt")).not.toBeNull();
       panes()?.querySelector<HTMLButtonElement>(".list-pane [data-session]")?.click();

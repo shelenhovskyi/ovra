@@ -176,7 +176,7 @@ function onKeydown(event: KeyboardEvent): void {
             Language servers run this project's code, so they start only in trusted projects.
           </p>
           {#if trustCommand()}
-            <button class="btn sm" type="button" onclick={reviewTrust}>Review and trust…</button>
+            <button class="btn sm" type="button" onclick={reviewTrust}>Check and trust…</button>
           {/if}
         {/if}
         {#if lsp.error}

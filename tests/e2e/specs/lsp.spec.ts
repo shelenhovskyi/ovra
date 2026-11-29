@@ -20,7 +20,7 @@ async function trustedProject(page: Page, files: Record<string, string>): Promis
   // The editor asks for a server, so the status bar offers to turn them on.
   await page.keyboard.press("ControlOrMeta+Alt+E");
   await page.getByTestId("lsp-status").click();
-  await page.getByTestId("lsp-panel").getByRole("button", { name: "Review and trust…" }).click();
+  await page.getByTestId("lsp-panel").getByRole("button", { name: "Check and trust…" }).click();
   await expect(trust.getByTestId("trust-language-servers")).toContainText("language servers");
   await clickWhenArmed(page, trust.getByRole("button", { name: "Trust project" }));
   await expect(trust).toHaveCount(0);

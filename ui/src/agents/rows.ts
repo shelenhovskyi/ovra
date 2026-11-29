@@ -10,7 +10,7 @@ import { isBusy } from "./status";
 
 export type Chip = { text: string; tone: "warn" | "ok" };
 
-export type Section = { key: string; name: string; tasks: number; rows: SessionInfo[] };
+export type Section = { key: string; name: string; rows: SessionInfo[] };
 
 /**
  * By rank: needs the person, working, queued (under Working, as on the
@@ -23,6 +23,9 @@ const SECTIONS: [string, string][] = [
   ["ready", "Ready for review"],
   ["done", "Done"],
 ];
+
+/** The state word each section's heading already says for its rows. */
+const SAID: Record<string, string> = { "needs-you": "Needs you", working: "Working", ready: "Done", done: "Done" };
 
 export class TaskRows {
   constructor(
@@ -79,8 +82,8 @@ export class TaskRows {
 
   /**
    * The same order in sections, for Tasks (docs/specs/tasks-window.md):
-   * Needs you, Working, Ready for review and Done, each with how many tasks it holds
-   * (a task with its workers counts once); empty ones are left out.
+   * Needs you, Working, Ready for review and Done; empty ones are left out.
+   * No counts: the title bar's "N needs you" is the one count (docs/glossary.md).
    */
   sections(list: readonly SessionInfo[]): Section[] {
     const out: Section[] = [];
@@ -88,13 +91,21 @@ export class TaskRows {
       const [key, name] = SECTIONS[rank] ?? ["done", "Done"];
       let section = out.at(-1);
       if (section?.key !== key) {
-        section = { key, name, tasks: 0, rows: [] };
+        section = { key, name, rows: [] };
         out.push(section);
       }
-      section.tasks++;
       section.rows.push(...group);
     }
     return out;
+  }
+
+  /**
+   * The row's state line, or null where its section's heading or its pill
+   * says it already ("Needs you" under Needs you, with Approve beside it).
+   */
+  state(s: SessionInfo, section: string): string | null {
+    const label = this.sessions.status(s.id);
+    return label === SAID[section] ? null : label;
   }
 
   private ranked(list: readonly SessionInfo[]): { group: SessionInfo[]; rank: number }[] {

@@ -806,7 +806,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   {#if queue.error}
     <p class="error" role="alert">{queue.error}</p>
   {/if}
-  {#if shownRequests.length === 0}
+  {#if shownRequests.length === 0 && !(inTask && otherTasks > 0)}
+    <!-- In a task, the line to other tasks' requests says enough. -->
     <p class="empty">Nothing waits for your approval.</p>
   {/if}
   <!-- The keys show on the buttons; screen readers hear them with each request. -->
@@ -1078,7 +1079,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     {/if}
   </ul>
   {#if inTask && otherTasks > 0}
-    <!-- Other tasks' requests wait in their own conversations: one line opens the oldest. -->
+    <!-- Other tasks' requests wait in their own conversations: one line opens the oldest.
+         No number: the title bar's "N needs you" is the one count. -->
     <button
       type="button"
       class="btn quiet sm elsewhere"
@@ -1086,7 +1088,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
       onclick={() => {
         const oldest = elsewhere[0];
         if (oldest) void goTo(oldest);
-      }}>{otherTasks === 1 ? "1 other task needs you" : `${otherTasks} other tasks need you`}</button
+      }}>{otherTasks === 1 ? "Another task needs you" : "Other tasks need you"}</button
     >
   {/if}
   </div>
