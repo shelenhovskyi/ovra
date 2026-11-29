@@ -67,7 +67,7 @@ $effect(() => {
   {#if opener.error && !opener.browsing}
     <p class="error" role="alert">
       {opener.error}
-      <button type="button" onclick={() => (opener.error = null)}>Dismiss</button>
+      <button class="btn quiet sm" type="button" onclick={() => (opener.error = null)}>Dismiss</button>
     </p>
   {/if}
   {#key workspace.project.id}
@@ -103,10 +103,5 @@ $effect(() => {
   }
   .error button {
     margin-left: 6px;
-    border: 0;
-    border-radius: var(--r-control);
-    background: var(--s3);
-    color: var(--text);
-    font: inherit;
   }
 </style>

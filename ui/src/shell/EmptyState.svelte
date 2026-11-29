@@ -35,7 +35,7 @@ const id = $props.id();
     <ul>
       {#each actions as action (action.label)}
         <li>
-          <button type="button" onclick={() => action.run()}>
+          <button type="button" class="btn lg" onclick={() => action.run()}>
             {#if action.icon}<Icon name={action.icon} small />{/if}
             <span class="label">{action.label}</span>
             {#if action.keys}<kbd>{action.keys}</kbd>{/if}
@@ -74,29 +74,12 @@ const id = $props.id();
     padding: 0;
     list-style: none;
   }
-  /* Quiet buttons: a soft fill and hairline at rest, the area's one primary is elsewhere. */
+  /* Secondary kit buttons (the area's one primary is elsewhere), full width
+     and left-aligned in the centre. */
   button {
     display: flex;
-    align-items: center;
-    gap: var(--sp-2);
     width: 100%;
-    height: var(--ctl-lg);
-    padding: 0 10px;
-    font: inherit;
-    font-size: var(--fs-ui);
-    color: var(--text);
     text-align: left;
-    background: var(--s3);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--s4);
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
   button :global(.icon) {
     color: var(--text-2);
@@ -114,10 +97,5 @@ const id = $props.id();
   kbd {
     font: 12px var(--font);
     color: var(--text-2);
-  }
-  @media (forced-colors: active) {
-    button {
-      border: 1px solid ButtonText;
-    }
   }
 </style>

@@ -55,12 +55,12 @@ function onfocusout(e: FocusEvent): void {
   <p>{question}</p>
   <div class="buttons">
     {#if kind === "clash"}
-      <button type="button" class="danger" onclick={() => onanswer("replace")}>Replace</button>
-      <button type="button" class="plain" bind:this={safe} onclick={() => onanswer("keep_both")}>Keep both</button>
-      <button type="button" class="quiet" onclick={() => onanswer(null)}>Cancel</button>
+      <button type="button" class="btn danger sm" onclick={() => onanswer("replace")}>Replace</button>
+      <button type="button" class="btn sm" bind:this={safe} onclick={() => onanswer("keep_both")}>Keep both</button>
+      <button type="button" class="btn quiet sm" onclick={() => onanswer(null)}>Cancel</button>
     {:else}
-      <button type="button" class="danger" onclick={() => onanswer("copy")}>Copy anyway</button>
-      <button type="button" class="plain" bind:this={safe} onclick={() => onanswer(null)}>Cancel</button>
+      <button type="button" class="btn danger sm" onclick={() => onanswer("copy")}>Copy anyway</button>
+      <button type="button" class="btn sm" bind:this={safe} onclick={() => onanswer(null)}>Cancel</button>
     {/if}
   </div>
 </div>
@@ -85,33 +85,5 @@ function onfocusout(e: FocusEvent): void {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-  }
-  button {
-    min-height: var(--ctl-sm);
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--r-control);
-    font: inherit;
-  }
-  .danger {
-    background: var(--danger-soft);
-    color: var(--danger);
-    font-weight: 500;
-  }
-  .plain {
-    background: var(--s3);
-    color: var(--text);
-  }
-  .quiet {
-    background: transparent;
-    color: var(--text-2);
-  }
-  .quiet:hover {
-    background: var(--s3);
-    color: var(--text);
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
 </style>

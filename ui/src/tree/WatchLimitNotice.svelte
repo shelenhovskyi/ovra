@@ -18,7 +18,7 @@ let dismissed = $state<number | null>(null);
         <code>/etc/sysctl.d/99-inotify.conf</code>.
       </p>
     </details>
-    <button type="button" onclick={() => (dismissed = unwatched)}>Dismiss</button>
+    <button class="btn quiet sm" type="button" onclick={() => (dismissed = unwatched)}>Dismiss</button>
   </div>
 {/if}
 
@@ -49,15 +49,5 @@ let dismissed = $state<number | null>(null);
   }
   button {
     margin-top: 4px;
-    padding: 2px 8px;
-    border: 0;
-    border-radius: var(--r-control);
-    background: transparent;
-    color: var(--text-2);
-    font: inherit;
-  }
-  button:hover {
-    background: var(--s3);
-    color: var(--text);
   }
 </style>

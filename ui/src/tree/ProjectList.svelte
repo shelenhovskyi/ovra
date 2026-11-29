@@ -102,7 +102,7 @@ function move(e: KeyboardEvent): void {
       : "Choose a folder, or pick up where you left off."}
   </p>
   <div class="choose">
-    <button type="button" class="pick" data-pick bind:this={pickButton} disabled={opener.busy} onclick={() => void opener.pick()}>
+    <button type="button" class="btn primary lg pick" data-pick bind:this={pickButton} disabled={opener.busy} onclick={() => void opener.pick()}>
       <Icon name="folder" />Choose folder…<kbd aria-hidden="true">{pickKeys}</kbd>
     </button>
     {#if opener.native}<span class="muted">or drop one here</span>{/if}
@@ -147,7 +147,7 @@ function move(e: KeyboardEvent): void {
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? "project-root-error" : "project-root-hint"}
         />
-        <button type="submit" disabled={opener.busy}>{opener.busy ? "Opening…" : "Open"}</button>
+        <button type="submit" class="btn primary" disabled={opener.busy}>{opener.busy ? "Opening…" : "Open"}</button>
       </div>
       <!-- The error replaces the hint rather than repeating it. -->
       {#if error}
@@ -157,7 +157,7 @@ function move(e: KeyboardEvent): void {
       {/if}
     </form>
   {:else}
-    <button type="button" class="link" onclick={() => void showField()}>Type a path instead</button>
+    <button type="button" class="btn quiet sm link" onclick={() => void showField()}>Type a path instead</button>
   {/if}
 </section>
 
@@ -242,23 +242,7 @@ function move(e: KeyboardEvent): void {
     gap: 12px;
     margin-bottom: 32px;
   }
-  /* The one primary action: a filled capsule, a size up from other controls. */
-  .pick {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: var(--ctl-lg);
-    padding: 0 18px 0 14px;
-    border: 0;
-    border-radius: var(--r-control);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font: inherit;
-    font-weight: 500;
-  }
-  .pick:hover {
-    background: color-mix(in srgb, var(--accent) 88%, var(--text));
-  }
+  /* The one primary action: the kit's primary, a size up (lg). */
   /* An outline, not a tint: the key keeps the button's own contrast. */
   kbd {
     padding: 1px 6px;
@@ -268,18 +252,6 @@ function move(e: KeyboardEvent): void {
   }
   .link {
     margin-left: -10px;
-    height: var(--ctl-sm);
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--r-control);
-    background: none;
-    color: var(--text-2);
-    font: inherit;
-    font-size: var(--fs-ui);
-  }
-  .link:hover {
-    background: var(--s3);
-    color: var(--text);
   }
   label {
     display: block;
@@ -304,18 +276,6 @@ function move(e: KeyboardEvent): void {
   input[aria-invalid="true"] {
     border-color: var(--danger);
   }
-  form button {
-    padding: 6px 14px;
-    border: 0;
-    border-radius: var(--r-control);
-    background: var(--s3);
-    color: var(--text);
-    font: inherit;
-    font-weight: 500;
-  }
-  form button:hover {
-    background: var(--s4);
-  }
   form button:disabled,
   .pick:disabled {
     cursor: progress;
@@ -337,10 +297,7 @@ function move(e: KeyboardEvent): void {
   }
 
   @media (forced-colors: active) {
-    input,
-    form button,
-    .pick,
-    .link {
+    input {
       border: 1px solid ButtonText;
     }
   }

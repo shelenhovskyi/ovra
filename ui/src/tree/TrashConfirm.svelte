@@ -67,8 +67,8 @@ function onfocusout(e: FocusEvent): void {
   <p>{question}</p>
   {#if warning}<p id="trash-warning" class="warning">{warning}</p>{/if}
   <div class="buttons">
-    <button type="button" class="danger" bind:this={confirm} onclick={onconfirm}>Move to Trash</button>
-    <button type="button" class="quiet" bind:this={cancel} onclick={() => oncancel(true)}>Cancel</button>
+    <button type="button" class="btn danger sm" bind:this={confirm} onclick={onconfirm}>Move to Trash</button>
+    <button type="button" class="btn quiet sm" bind:this={cancel} onclick={() => oncancel(true)}>Cancel</button>
   </div>
 </div>
 
@@ -93,29 +93,5 @@ function onfocusout(e: FocusEvent): void {
   .buttons {
     display: flex;
     gap: 6px;
-  }
-  button {
-    min-height: var(--ctl-sm);
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--r-control);
-    font: inherit;
-  }
-  .danger {
-    background: var(--danger-soft);
-    color: var(--danger);
-    font-weight: 500;
-  }
-  .quiet {
-    background: transparent;
-    color: var(--text-2);
-  }
-  .quiet:hover {
-    background: var(--s3);
-    color: var(--text);
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
 </style>
