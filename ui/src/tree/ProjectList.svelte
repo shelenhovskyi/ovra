@@ -334,6 +334,9 @@ function move(e: KeyboardEvent): void {
   .new {
     margin: 0 0 24px;
   }
+  .new #new-project-name {
+    font: var(--t-body);
+  }
   .new input#new-project-parent {
     width: 100%;
     box-sizing: border-box;
