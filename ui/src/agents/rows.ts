@@ -136,13 +136,24 @@ export class TaskRows {
   /**
    * The row's status glyph, one of the five the person sees: what the chip
    * asks for wins (an approval or a question is "needs you", changes to look
-   * at are "ready"); a hint that it may be stuck leaves it working.
+   * at are "ready"); a hint that it may be stuck leaves it working. A task
+   * shows what its workers do while one waits for the person or works, even
+   * when it is idle itself; "ready" only once none of them does.
    */
   glyph(s: SessionInfo, list: readonly SessionInfo[]): { kind: StatusKind; still: boolean } {
     if (this.tone(s) === "failed") return { kind: "failed", still: false };
     const chip = this.chip(s, list);
     const stuckHint = s.stuck && s.status.state === "working";
     if (chip?.tone === "warn" && !stuckHint) return { kind: "needs-you", still: false };
+    if (this.sessions.roles.get(s.id)?.kind === "coordinator") {
+      const ids = this.sessions.workers(s.id);
+      const theirs = list.filter((w) => ids.includes(w.id)).map((w) => this.glyph(w, list));
+      const busy =
+        theirs.find((g) => g.kind === "needs-you") ??
+        theirs.find((g) => g.kind === "working" && !g.still) ??
+        theirs.find((g) => g.kind === "working");
+      if (busy) return busy;
+    }
     if (chip?.tone === "ok") return { kind: "ready", still: false };
     return { kind: statusKind(s.status), still: isStill(s.status) };
   }

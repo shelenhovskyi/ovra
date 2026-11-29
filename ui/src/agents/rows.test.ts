@@ -263,3 +263,25 @@ it("gives each row one of the five status glyphs, from what it asks of the perso
     Broke: { kind: "failed", still: false },
   });
 });
+
+it("gives a split task its workers' glyph while one waits for the person or works", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Write the notes", { state: "idle" });
+  core.addSession("p1", "docs notes", { state: "queued" });
+  core.addSession("p1", "lint notes", { state: "working" });
+  core.tasks.push(
+    task([
+      ["s2", "docs"],
+      ["s3", "lint"],
+    ]),
+  );
+  const { rows, list } = await rowsOf(core);
+  const [coordinator, , lint] = list;
+  if (!coordinator || !lint) throw new Error("no rows");
+  // Idle itself ("Workers are on it"), but not done: a worker works.
+  expect(rows.glyph(coordinator, list)).toEqual({ kind: "working", still: false });
+  lint.status = { state: "waiting_for_approval" };
+  expect(rows.glyph(coordinator, list)).toEqual({ kind: "needs-you", still: false });
+  lint.status = { state: "stopped" };
+  expect(rows.glyph(coordinator, list)).toEqual({ kind: "working", still: true });
+});
