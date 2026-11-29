@@ -4,7 +4,7 @@
 //! per-launch token. Tests and scripts read that line.
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[cfg(target_os = "linux")]
@@ -122,9 +122,26 @@ impl Args {
             (None, false) => PathBuf::from(".ovra-data"),
             (None, true) => remote_data_dir().context("finding the data directory")?,
         };
-        self.data_dir = std::path::absolute(dir).context("resolving --data-dir")?;
+        let dir = std::path::absolute(dir).context("resolving --data-dir")?;
+        self.data_dir = real_path(&dir);
         Ok(self)
     }
+}
+
+/// `dir` with the symlinks in its existing part resolved, so the paths the
+/// core compares under it (worktrees, claims) match what agents see. The
+/// rest may not exist yet. On Windows, as given: `canonicalize` there
+/// answers `\\?\` paths that other programs do not take.
+fn real_path(dir: &Path) -> PathBuf {
+    if cfg!(windows) {
+        return dir.to_owned();
+    }
+    for found in dir.ancestors() {
+        if let (Ok(real), Ok(rest)) = (std::fs::canonicalize(found), dir.strip_prefix(found)) {
+            return real.join(rest);
+        }
+    }
+    dir.to_owned()
 }
 
 impl Args {
@@ -1238,6 +1255,20 @@ mod tests {
             let mode = std::fs::metadata(dir.path()).map(|m| m.permissions().mode() & 0o777);
             assert_eq!(mode.ok(), Some(0o700));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_data_folder_through_a_symlink_is_its_real_path() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap_or_else(|e| panic!("{e}"));
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap_or_else(|e| panic!("{e}"));
+        let real = std::fs::canonicalize(&real).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(super::real_path(&link), real);
+        // A folder not made yet keeps its name under the real parent.
+        assert_eq!(super::real_path(&link.join("data")), real.join("data"));
     }
 
     #[test]
