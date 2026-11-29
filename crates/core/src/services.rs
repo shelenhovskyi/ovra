@@ -1509,20 +1509,25 @@ pub struct GitFiles {
     pub files: BTreeMap<String, String>,
 }
 
-/// One file [`Worktrees::include`] copied, as it was copied.
+/// One file [`Worktrees::include`] copied, as it was copied, or one folder
+/// it cloned whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IncludedFile {
-    /// Relative to the worktree, `/`-separated.
+    /// Relative to the worktree, `/`-separated; a folder's ends in `/`.
     pub path: String,
+    /// A folder's: of the files cloned into it.
     pub bytes: u64,
-    /// Names the content (a hash): equal hashes mean equal content.
+    /// Names the content (a hash): equal hashes mean equal content. Empty
+    /// for a folder: its files are build output nobody wrote by hand, so
+    /// nothing reads them back.
     pub hash: String,
 }
 
 /// What [`Worktrees::include`] did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Included {
-    /// Files copied or cloned, inside copied folders too.
+    /// Files copied or cloned, and folders cloned (one entry each, not
+    /// one per file in them).
     pub copied: Vec<IncludedFile>,
     /// Lines and paths left out, each with why, for the setup log.
     pub skipped: Vec<SkippedInclude>,
