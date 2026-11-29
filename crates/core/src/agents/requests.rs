@@ -218,6 +218,10 @@ pub(crate) async fn agents(
             super::queue::queue(ctx, &session, parts, images)?;
             Ok(OK)
         }
+        AgentsRequest::Aside { session, question } => {
+            let answer = super::aside::ask(ctx, &session, question).await?;
+            Ok(Response::Agents(AgentsResponse::Aside { answer }))
+        }
         AgentsRequest::Unqueue { session, id } => {
             super::queue::unqueue(ctx, &session, id)?;
             Ok(OK)
@@ -1139,6 +1143,13 @@ async fn run(
         images,
         servers,
     };
+    // A side question branches from what this run started with.
+    let base = AgentSpec {
+        prompt: String::new(),
+        images: Vec::new(),
+        ..spec.clone()
+    };
+    sessions.find(id, |s| s.set_spec(base))?;
     match ctx.runtime.start(spec, host.clone()) {
         Ok(process) => {
             delivered(ctx, id, board);

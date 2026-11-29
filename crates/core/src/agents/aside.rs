@@ -1,0 +1,94 @@
+//! Side questions (`docs/specs/side-questions.md`): the person asks about a
+//! running task and the agent answers from its conversation so far, in a
+//! branch without tools that the session never sees, while its turn goes on.
+//! Nothing of it is kept.
+
+use std::sync::Arc;
+
+use super::requests::Ctx;
+use super::{Sessions, check_text};
+use crate::protocol::agents::SessionId;
+use crate::protocol::{ErrorCode, ProtocolError};
+
+type Result<T> = std::result::Result<T, ProtocolError>;
+
+/// Answers `question` about `session`'s task.
+pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) -> Result<String> {
+    check_text(&question)?;
+    let (agent, alive, spec, conversation) = ctx.sessions.find(session, |s| {
+        (
+            s.info().agent,
+            s.process().is_some() && !s.stopping() && !s.status().is_ended(),
+            s.spec(),
+            s.agent_session(),
+        )
+    })?;
+    let branches = ctx
+        .runtime
+        .providers()
+        .iter()
+        .any(|p| p.id == agent && p.capabilities.fork);
+    if !branches {
+        return Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this agent cannot answer side questions",
+        ));
+    }
+    let (true, Some(mut spec), Some(conversation)) = (alive, spec, conversation) else {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            "the task is not running; send a message instead",
+        ));
+    };
+    let answering = Answering::begin(ctx.sessions, session)?;
+    spec.prompt = question;
+    spec.resume = Some(conversation);
+    // Only the conversation: no tools, no servers, nothing to write.
+    spec.tools = None;
+    spec.servers.clear();
+    spec.images.clear();
+    spec.add_dirs.clear();
+    spec.sandbox.work_dir_read_only = true;
+    spec.sandbox.write.clear();
+    spec.sandbox.more_work_dirs.clear();
+    spec.sandbox.forward.clear();
+    spec.sandbox.expose.clear();
+    // Dropping the runtime's future ends its process.
+    tokio::select! {
+        answer = ctx.runtime.aside(spec) => answer,
+        () = answering.stop.notified() => Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            "the task was stopped before the agent answered",
+        )),
+    }
+}
+
+/// One side question at a time per session, until dropped.
+struct Answering {
+    sessions: Arc<Sessions>,
+    session: SessionId,
+    /// Woken when the session stops.
+    stop: Arc<tokio::sync::Notify>,
+}
+
+impl Answering {
+    fn begin(sessions: &Arc<Sessions>, session: &SessionId) -> Result<Self> {
+        let Some(stop) = sessions.find(session, |s| s.begin_aside())? else {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                "the agent is already answering a side question in this task",
+            ));
+        };
+        Ok(Self {
+            sessions: sessions.clone(),
+            session: session.clone(),
+            stop,
+        })
+    }
+}
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        let _ = self.sessions.find(&self.session, |s| s.end_aside());
+    }
+}

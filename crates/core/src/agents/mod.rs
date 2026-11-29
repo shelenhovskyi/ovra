@@ -3,6 +3,7 @@
 //! [`AgentRuntime`](crate::services::AgentRuntime).
 
 mod accounts;
+mod aside;
 mod history;
 mod keys;
 mod net;
@@ -32,8 +33,8 @@ use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretInfo;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    AgentImage, AgentRuntime, EventSink, IdeTools, NetProxy, ProfileNetwork, RunningAgent,
-    SessionStore, StoredSession, ToolCaller, ToolRole, Worktrees,
+    AgentImage, AgentRuntime, AgentSpec, EventSink, IdeTools, NetProxy, ProfileNetwork,
+    RunningAgent, SessionStore, StoredSession, ToolCaller, ToolRole, Worktrees,
 };
 
 pub(crate) use permissions::Permissions;
@@ -111,6 +112,12 @@ struct Session {
     later: queue::Later,
     /// Whether its current turn looks stuck.
     watch: stuck::Watch,
+    /// What this run's agent was started with, without its first message:
+    /// a side question branches from it (`docs/specs/side-questions.md`).
+    spec: Option<AgentSpec>,
+    /// Set while a side question is answered; a stop wakes it, which ends
+    /// the question and its process.
+    aside: Option<Arc<tokio::sync::Notify>>,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -210,6 +217,8 @@ impl Sessions {
                 keys: Default::default(),
                 later: queue::Later::default(),
                 watch: stuck::Watch::default(),
+                spec: None,
+                aside: None,
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -286,6 +295,8 @@ impl Sessions {
             keys: Default::default(),
             later: queue::Later::default(),
             watch: stuck::Watch::default(),
+            spec: None,
+            aside: None,
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -608,6 +619,26 @@ impl SessionView<'_> {
     fn set_trusted(&mut self, trusted: bool) {
         self.session.trusted = trusted;
     }
+    /// What this run's agent was started with ([`Session::spec`]).
+    pub(crate) fn spec(&self) -> Option<AgentSpec> {
+        self.session.spec.clone()
+    }
+    pub(crate) fn set_spec(&mut self, spec: AgentSpec) {
+        self.session.spec = Some(spec);
+    }
+    /// Marks a side question as being answered and returns what a stop
+    /// wakes; `None` if one already is.
+    pub(crate) fn begin_aside(&mut self) -> Option<Arc<tokio::sync::Notify>> {
+        if self.session.aside.is_some() {
+            return None;
+        }
+        let stop = Arc::new(tokio::sync::Notify::new());
+        self.session.aside = Some(stop.clone());
+        Some(stop)
+    }
+    pub(crate) fn end_aside(&mut self) {
+        self.session.aside = None;
+    }
     pub(crate) fn take_images(&mut self) -> Vec<AgentImage> {
         std::mem::take(&mut self.session.images)
     }
@@ -709,6 +740,10 @@ impl SessionView<'_> {
     /// Marks the session as stopping and denies what its agent waits for.
     pub(crate) fn begin_stop(&mut self) -> Vec<PermissionId> {
         self.session.stopping = true;
+        // A side question ends with its task.
+        if let Some(aside) = &self.session.aside {
+            aside.notify_one();
+        }
         self.permissions.deny_session(
             &self.session.info.id,
             &PermissionAnswer::deny("the session was stopped"),

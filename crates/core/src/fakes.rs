@@ -1131,6 +1131,11 @@ pub struct ScriptedAgent {
     hooks: bool,
     /// Every spec it was started with.
     pub started: Mutex<Vec<AgentSpec>>,
+    /// Every side question's spec, in order; each is answered
+    /// `Aside: <question>`...
+    pub asides: Mutex<Vec<AgentSpec>>,
+    /// ...once this is notified, if set.
+    pub aside_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// The images sent with messages after a start, in order.
     pub images: Arc<Mutex<Vec<AgentImage>>>,
     /// What `project_config` reports for every project...
@@ -1324,6 +1329,18 @@ impl AgentRuntime for ScriptedAgent {
 
     fn config_dirs(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async move { lock(&self.config_dirs).clone() })
+    }
+
+    fn aside(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        let answer = format!("Aside: {}", spec.prompt);
+        lock(&self.asides).push(spec);
+        let gate = lock(&self.aside_gate).clone();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
+            Ok(answer)
+        })
     }
 }
 

@@ -877,6 +877,45 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
     }
 
     #[tokio::test]
+    async fn a_side_question_branches_the_running_conversation_in_its_sandbox() {
+        use ovra_core::fakes::FakeSandbox;
+        let dir = Dir::new("aside");
+        let aside = r#"case "$*" in *--fork-session*)
+  echo "$@" > "$0.aside"; cat > "$0.question"
+  echo '{"type":"result","is_error":false,"result":"On step one."}'; exit 0;;
+esac"#;
+        let claude = dir.claude("2.1.331", &format!("{aside}\n{ONE_TURN}\ncat > /dev/null"));
+        let sandbox = Arc::new(FakeSandbox::available());
+        let core = core_with(Arc::new(ClaudeCli::new(Some(claude), sandbox.clone())));
+        let mut rx = core.subscribe();
+        start(&core, &dir.0.to_string_lossy(), "hi").await;
+        wait_idle(&mut rx).await;
+        let answer = call(
+            &core,
+            json!({"method": "agents.aside", "params": {"session": "s1", "question": "where?"}}),
+        )
+        .await;
+        assert_eq!(
+            answer,
+            Response::Agents(AgentsResponse::Aside {
+                answer: "On step one.".into()
+            })
+        );
+        assert_eq!(dir.read("claude.question"), "where?");
+        let args = dir.read("claude.aside");
+        assert!(args.contains("--resume "), "{args}");
+        assert!(
+            args.contains("--fork-session --no-session-persistence"),
+            "{args}"
+        );
+        let profiles = lock(&sandbox.wrapped).clone();
+        assert_eq!(profiles.len(), 2);
+        assert!(!profiles[0].work_dir_read_only);
+        assert!(profiles[1].work_dir_read_only);
+        assert_eq!(profiles[1].work_dir, dir.0);
+    }
+
+    #[tokio::test]
     async fn a_sandbox_that_cannot_wrap_fails_the_session_instead_of_running_it_bare() {
         use ovra_core::fakes::FakeSandbox;
         let dir = Dir::new("unwrappable");

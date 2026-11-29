@@ -4,6 +4,7 @@
 //! Contract: `ovra_core::services::AgentRuntime`; fake:
 //! `ovra_core::fakes::ScriptedAgent`.
 
+mod aside;
 mod claude_lists;
 mod detect;
 mod driver;
@@ -25,7 +26,7 @@ use ovra_core::protocol::agents::{
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    AgentHost, AgentImage, AgentRuntime, AgentSpec, BoxFuture, ProfileNetwork, Result,
+    AgentHost, AgentImage, AgentRuntime, AgentSpec, BoxFuture, CommandLine, ProfileNetwork, Result,
     RunningAgent, Sandbox, SandboxStatus,
 };
 use tokio::io::{AsyncReadExt, BufReader};
@@ -154,6 +155,11 @@ impl AgentRuntime for ClaudeCli {
         })
     }
 
+    fn aside(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        let executable = spec.executable.clone().or_else(|| self.executable.clone());
+        Box::pin(aside::answer(executable, self.sandbox.clone(), spec))
+    }
+
     fn project_config(&self, root: PathBuf) -> BoxFuture<'_, Result<ProjectAgentConfig>> {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || project::inspect(&root))
@@ -199,31 +205,14 @@ async fn session(
         &spec.cwd,
         spec.config_dir.as_deref(),
     );
-    // An available sandbox that cannot wrap the session fails it: it never
-    // runs unsandboxed instead.
-    let line = match sandbox.status() {
-        SandboxStatus::Available { name, gaps } => {
-            match sandbox.wrap(&launch::profile(&spec), line) {
-                Ok(line) => {
-                    host.sandboxed(Some(SandboxReport {
-                        name,
-                        network: network(&spec.sandbox.network),
-                        gaps,
-                    }));
-                    line
-                }
-                // Not reported: the session never ran, and a resume already
-                // dropped the last run's report.
-                Err(e) => {
-                    return failed(format!("the sandbox could not wrap claude: {}", e.message));
-                }
-            }
+    let line = match contained(sandbox, &spec, line) {
+        Ok((line, report)) => {
+            host.sandboxed(report);
+            line
         }
-        SandboxStatus::Unavailable { .. } => {
-            host.sandboxed(None);
-            let outer = std::env::vars_os().map(|(name, _)| name);
-            env::unsandboxed(line, outer, cfg!(windows))
-        }
+        // Not reported: the session never ran, and a resume already
+        // dropped the last run's report.
+        Err(message) => return failed(message),
     };
     let child = launch::spawnable(&line)
         .stdin(Stdio::piped())
@@ -294,6 +283,33 @@ async fn session(
         }
         (Ended::Closed { stopped: false }, Err(e)) => {
             failed(format!("claude did not exit cleanly: {e}"))
+        }
+    }
+}
+
+/// `line` wrapped by the session's sandbox, with the report the session
+/// shows; without a sandbox, only the environment allowlist. An available
+/// sandbox that cannot wrap it fails: it never runs unsandboxed instead.
+fn contained(
+    sandbox: &dyn Sandbox,
+    spec: &AgentSpec,
+    line: CommandLine,
+) -> std::result::Result<(CommandLine, Option<SandboxReport>), String> {
+    match sandbox.status() {
+        SandboxStatus::Available { name, gaps } => sandbox
+            .wrap(&launch::profile(spec), line)
+            .map(|line| {
+                let report = SandboxReport {
+                    name,
+                    network: network(&spec.sandbox.network),
+                    gaps,
+                };
+                (line, Some(report))
+            })
+            .map_err(|e| format!("the sandbox could not wrap claude: {}", e.message)),
+        SandboxStatus::Unavailable { .. } => {
+            let outer = std::env::vars_os().map(|(name, _)| name);
+            Ok((env::unsandboxed(line, outer, cfg!(windows)), None))
         }
     }
 }

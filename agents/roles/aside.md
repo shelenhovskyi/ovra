@@ -1,0 +1,1 @@
+The person asks you a side question about the task in this conversation while the task goes on in another process, which never sees this question or your answer. You have no tools here and must not continue the task: answer briefly from what the conversation already shows, and say so when it does not tell you.
