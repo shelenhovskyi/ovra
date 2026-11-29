@@ -18,6 +18,7 @@ import type { ReviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import RemoteChip from "../machines/RemoteChip.svelte";
+import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
 import type { Layout, Panel } from "./layout.svelte";
@@ -177,14 +178,15 @@ function tip(): string {
       <ViewSwitch run={() => run(VIEW)} />
       <InboxButton {inbox} />
     {/if}
-    <!-- Settings in the same place on every screen: Tasks and the start screen have no rail. -->
+    <!-- Settings in the same place on every screen; the rail has no gear of its own. -->
     <button
       type="button"
       class="tool tip"
       data-tip="Settings"
       aria-label="Settings"
       data-testid="open-settings"
-      onclick={() => run("settings.open")}><Icon name="settings" /></button
+      aria-pressed={settingsWindow.open}
+      onclick={() => settingsWindow.toggle()}><Icon name="settings" /></button
     >
   </div>
   <!-- Opened from the palette, its shortcut, or the "needs you" count when the browser asks. -->

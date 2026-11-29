@@ -11,7 +11,7 @@ test("a project's rules are added in Settings, refused inline and kept", async (
   await loadProject(page, dir, url);
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name: "Settings" }).click();
+  await page.getByTestId("open-settings").click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByRole("searchbox", { name: "Search settings" })).toBeFocused();
   // Rules sit under Safety, whose level starts at asking first.

@@ -317,16 +317,17 @@ describe("Shell", () => {
     `);
 
     // Settings opens as a window over the app: the files and their tabs stay as they were.
-    rail("Settings")?.click();
+    const gear = () => target.querySelector<HTMLButtonElement>("header.title [data-testid=open-settings]");
+    gear()?.click();
     flushSync();
     expect(target.querySelector("[role=dialog][aria-label=Settings]")).not.toBeNull();
     expect(viewTab()).toBeNull();
     expect(target.querySelector("[data-testid=main] .files")?.hasAttribute("hidden")).toBe(false);
-    expect(rail("Settings")?.getAttribute("aria-pressed")).toBe("true");
+    expect(gear()?.getAttribute("aria-pressed")).toBe("true");
     target.querySelector<HTMLButtonElement>("button[aria-label='Close settings']")?.click();
     flushSync();
     expect(target.querySelector("[data-testid=settings]")).toBeNull();
-    expect(rail("Settings")?.getAttribute("aria-pressed")).toBe("false");
+    expect(gear()?.getAttribute("aria-pressed")).toBe("false");
 
     // A view (here the Audit log) shows as one more tab; one chosen icon at a time.
     const audit = () =>

@@ -7,7 +7,6 @@
 // to the right edge when the panel goes there, and hides it on the start
 // screen. Reviews and More are in the title bar.
 import { listCommands } from "../keys/commands";
-import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
 import type { IconName } from "./icons";
@@ -68,14 +67,6 @@ function run(id: string): void {
     <span class="grow"></span>
     <button type="button" class="rail-button tip" data-tip="Terminal" aria-label="Terminal" onclick={() => run("terminal.toggle")}
       ><Icon name="terminal" /></button
-    >
-    <button
-      type="button"
-      class="rail-button tip"
-      data-tip="Settings"
-      aria-label="Settings"
-      aria-pressed={settingsWindow.open}
-      onclick={() => settingsWindow.toggle()}><Icon name="settings" /></button
     >
   {/if}
 </nav>

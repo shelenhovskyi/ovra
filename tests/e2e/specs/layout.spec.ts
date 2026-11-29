@@ -73,8 +73,8 @@ test("side panels resize, fold and swap, and the layout survives a reload", asyn
   await expect(agents).toBeHidden();
   await page.keyboard.press("Alt+ControlOrMeta+0");
   await expect(agents).toBeVisible();
-  // The rail's bottom: Terminal and Settings, which opens as a window over the app and closes on a second press.
-  const gear = rail.getByRole("button", { name: "Settings" });
+  // Settings, in the title bar on every screen, opens as a window over the app and closes on a second press.
+  const gear = title.getByRole("button", { name: "Settings" });
   await gear.click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByRole("searchbox", { name: "Search settings" })).toBeFocused();
