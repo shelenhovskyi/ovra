@@ -27,12 +27,13 @@ task view (`docs/specs/task-view.md`) and replaces Focus mode
 
 ## The Tasks view
 
-Two columns from 720 px; one below, as in Code's Agents column.
+Two columns from 720 px, three from 1100 px while the open task has changes; one below 720 px, as in Code's Agents column.
 
-| Column | Content                                                                                                                                                                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Left   | The task list, as in Code's Agents column: one row per task with its status glyph and what it needs from you (Approve, Review), the tasks that need you first. A row opens the task in the centre; **+** in the header starts a new one. |
-| Centre | The open task, as in the task view: steps one line each, its approval cards inline, the summary and the decision bar. With no task open: the field for a new task and nothing else (no example tasks).                                   |
+| Column | Content                                                                                                                                                                                                                                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Left   | The task list in sections, **Needs you**, **Working**, **Next** and **Done**, each with how many tasks it holds: one row per task with its status glyph and what it needs from you (Approve, Answer, Review), a task's workers under it. A row opens the task in the centre; **+** in the header starts a new one. |
+| Right  | From 1100 px, **Changes**: the open task's files, those waiting in Reviews for it or its workers, else what it changed in the folder, with their added and removed lines. A file opens in Code: a review in Reviews, a change as its diff. Shown only while the task has some.                                     |
+| Centre | The open task, as in the task view: steps one line each, its approval cards inline, the summary and the decision bar. With no task open: the field for a new task and nothing else (no example tasks).                                                                                                             |
 
 The Agents column's own list and header are the centre's: the same
 component (`AgentsPanel`), moved, not a second copy. The approval rules are
@@ -45,10 +46,6 @@ goes with Focus. The "While you were away" line stays, at the top of the
 task list.
 
 ## Not in this step
-
-Sections in the task list (Needs you, Working, Next, Done) and a Changes column on the right: for now the rows say what each task needs, and the open
-task's Changed files card and decision bar list its files, each opening its
-diff in Code. They come later if the owner asks.
 
 Settings (step 5) and the first run (step 6). The rail reduced to five
 places and History as its own place come later, when the owner asks.

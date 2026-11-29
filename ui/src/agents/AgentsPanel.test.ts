@@ -1401,25 +1401,34 @@ describe("AgentsPanel", () => {
     expect(focusMode.on).toBe(false);
   });
 
-  it("shows the list beside the open task in Tasks, when the window is wide", async () => {
+  it("shows the list in sections beside the open task in Tasks, and its changes when the window is wide", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 1280;
     try {
       focusMode.set(true);
       const core = new FakeAgentCore();
       core.addSession("p1", "Fix the typo", { state: "working" });
+      core.reviews = [review("s1", [file("README.md", "agent")])];
       await setup(core);
       const panes = () => target.querySelector(".panes");
       expect(panes()?.querySelector(".list-pane [data-session]")).not.toBeNull();
+      expect(panes()?.querySelector("#tasks-working")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Working1");
       // No task open: the box for a new one stands beside the list.
       expect(panes()?.querySelector(".task-pane #agent-prompt")).not.toBeNull();
       panes()?.querySelector<HTMLButtonElement>(".list-pane [data-session]")?.click();
       await settle();
       expect(panes()?.querySelector(".task-pane [data-testid=agent-session]")).not.toBeNull();
       expect(panes()?.querySelector(".list-pane [data-session]")).not.toBeNull();
-      focusMode.set(false);
+      // A file opens its diff, in Code.
+      const changes = panes()?.querySelector("[data-testid=task-changes]");
+      expect(changes?.querySelector("button.file")?.textContent).toBe("README.md+1 −1");
+      changes?.querySelector<HTMLButtonElement>("button.file")?.click();
       await settle();
+      expect([focusMode.on, workspace.gitDiff?.path]).toEqual([false, "README.md"]);
       expect(panes()).toBeNull();
     } finally {
       focusMode.set(false);
+      window.innerWidth = width;
     }
   });
 });

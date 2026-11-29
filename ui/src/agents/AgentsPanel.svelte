@@ -554,6 +554,27 @@ const decision = $derived.by(() => {
   const [only] = items;
   return items.length === 1 && only && decidesInTask(only, inbox.items) ? only : null;
 });
+/**
+ * The open task's files, for Tasks' Changes column (docs/specs/tasks-window.md):
+ * those waiting in Reviews for it or its workers, else what it changed here.
+ * Each opens in Code: a review in Reviews, a file here as its diff.
+ */
+const taskFiles = $derived.by((): { path: string; meta: string; open: () => void }[] => {
+  if (!current) return [];
+  const id = current.id;
+  const own = new Set([id, ...sessions.workers(id)]);
+  const waiting = inbox.waiting.filter((i) => own.has(i.session));
+  if (waiting.length > 0)
+    return waiting.flatMap((item) =>
+      item.files.map((f) => ({ path: f.path, meta: `+${f.additions} −${f.deletions}`, open: () => reviewOf(id) })),
+    );
+  return sessions.changes(id).map((f) => ({
+    path: f.path,
+    meta: f.kind === "modified" ? `+${f.additions} −${f.deletions}` : changeText(f),
+    open: () => showChange(f),
+  }));
+});
+
 /** The session whose first "Done · Changed …" line shows; said once, then never again. */
 let doneLine = $state<SessionId | null>(null);
 $effect(() => {
@@ -635,6 +656,9 @@ const left = () => focusMode.on && away.left(Date.now(), moment());
 let windowWidth = $state(0);
 const TWO_PANE_PX = 720;
 const twoPane = $derived(focusMode.on && windowWidth >= TWO_PANE_PX);
+/** Tasks from THREE_PANE_PX shows the open task's changes in a column of their own. */
+const THREE_PANE_PX = 1100;
+const threePane = $derived(twoPane && windowWidth >= THREE_PANE_PX && taskFiles.length > 0);
 
 /** How tall the window is: a short one (zoomed, small) leaves the cards at the column's top, where they come first. */
 let windowHeight = $state(0);
@@ -1092,7 +1116,7 @@ function rowButtons(list: Element | null): HTMLElement[] {
 
 /** Closes a row's task and keeps focus in the list, on the row that takes its place. */
 async function closeRow(row: HTMLElement, id: SessionId): Promise<void> {
-  const list = row.closest(".sessions");
+  const list = row.closest(".session-list");
   const at = rowButtons(list).indexOf(row);
   await close(id);
   await tick();
@@ -1135,7 +1159,7 @@ function onRowKey(event: KeyboardEvent, s: SessionInfo): void {
     if (closable(s) && !busy) void closeRow(row, s.id);
   } else if (ROW_MOVES.has(event.code)) {
     event.preventDefault();
-    const rows = rowButtons(row.closest(".sessions"));
+    const rows = rowButtons(row.closest(".session-list"));
     const at = rows.indexOf(row);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[event.code] ?? at;
     rows[Math.max(0, Math.min(to, rows.length - 1))]?.focus();
@@ -1622,29 +1646,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
 {/if}
 {/snippet}
 
-{#snippet sessionList()}
-{#if focusMode.on}
-  <div role="status">
-    {#if away.line}<p class="away" data-testid="focus-away">
-        <span>{away.line}</span>
-        <button type="button" class="btn sm" onclick={() => away.dismiss()}>Got it</button>
-      </p>{/if}
-  </div>
-{/if}
-      {#if list.length === 0}
-        <!-- One quiet line in the free room: the task box under it is the way in. -->
-        <p class="empty" data-testid="agents-empty">Your tasks show up here.</p>
-      {:else}
-        {#if cutOff.length > 0}
-          <div class="cut-off" data-testid="agents-cut-off">
-            <p>{interruptedLine(cutOff.length)}</p>
-            <button type="button" class="btn sm" disabled={busy || blocked} onclick={() => void resumeCutOff()}
-              >Continue all</button
-            >
-          </div>
-        {/if}
-        <ul class="sessions" aria-label="Tasks">
-          {#each ordered as session (session.id)}
+{#snippet sessionItems(session: SessionInfo)}
             {@const role = sessions.roles.get(session.id)}
             {@const action = chip(session)}
             {@const parts = role?.kind === "coordinator" ? rows.progress(session.id) : null}
@@ -1733,8 +1735,46 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                 <span class="close-space" aria-hidden="true"></span>
               </li>
             {/each}
+{/snippet}
+
+{#snippet sessionList()}
+{#if focusMode.on}
+  <div role="status">
+    {#if away.line}<p class="away" data-testid="focus-away">
+        <span>{away.line}</span>
+        <button type="button" class="btn sm" onclick={() => away.dismiss()}>Got it</button>
+      </p>{/if}
+  </div>
+{/if}
+      {#if list.length === 0}
+        <!-- One quiet line in the free room: the task box under it is the way in. -->
+        <p class="empty" data-testid="agents-empty">Your tasks show up here.</p>
+      {:else}
+        {#if cutOff.length > 0}
+          <div class="cut-off" data-testid="agents-cut-off">
+            <p>{interruptedLine(cutOff.length)}</p>
+            <button type="button" class="btn sm" disabled={busy || blocked} onclick={() => void resumeCutOff()}
+              >Continue all</button
+            >
+          </div>
+        {/if}
+        <div class="session-list">
+        {#if focusMode.on}
+          <!-- Tasks (docs/specs/tasks-window.md): the list in sections, in the order it has anyway. -->
+          {#each rows.sections(list) as section (section.name)}
+            <h3 class="section-head" id={`tasks-${section.key}`}>
+              {section.name}<span class="n">{section.tasks}</span>
+            </h3>
+            <ul class="sessions" aria-labelledby={`tasks-${section.key}`} data-testid={`tasks-${section.key}`}>
+              {#each section.rows as session (session.id)}{@render sessionItems(session)}{/each}
+            </ul>
           {/each}
-        </ul>
+        {:else}
+          <ul class="sessions" aria-label="Tasks">
+            {#each ordered as session (session.id)}{@render sessionItems(session)}{/each}
+          </ul>
+        {/if}
+        </div>
       {/if}
 {/snippet}
 
@@ -2067,7 +2107,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     <p class="intro">Open a project to start an agent.</p>
   {:else if twoPane}
     <!-- Tasks (docs/specs/tasks-window.md): the list beside the open task, or beside the box for a new one. -->
-    <div class="panes">
+    <div class="panes" class:three={threePane}>
       <div class="scroll list-pane">{@render sessionList()}</div>
       <div class="task-pane" class:start={!current}>
         {#if current}
@@ -2077,6 +2117,20 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {@render startForm()}
         {/if}
       </div>
+      {#if threePane}
+        <aside class="scroll changes-pane" aria-labelledby="task-changes-heading" data-testid="task-changes">
+          <h3 class="section-head" id="task-changes-heading">Changes<span class="n">{taskFiles.length}</span></h3>
+          <ul>
+            {#each taskFiles as file (file.path)}
+              <li>
+                <button type="button" class="file" title={file.path} onclick={file.open}
+                  ><span class="name">{file.path.split("/").at(-1)}</span><span class="meta">{file.meta}</span></button
+                >
+              </li>
+            {/each}
+          </ul>
+        </aside>
+      {/if}
     </div>
   {:else if current}
     {@render detailPart()}
@@ -2464,6 +2518,62 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  }
+  .panes.three {
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(220px, 280px);
+  }
+  .changes-pane {
+    padding-top: 4px;
+    border-left: 1px solid var(--separator);
+  }
+  .changes-pane ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .changes-pane .file {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    min-height: var(--ctl-sm);
+    padding: 0 8px;
+    font: inherit;
+    color: var(--text);
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: var(--r-control);
+    cursor: default;
+  }
+  .changes-pane .file:hover {
+    background: var(--s3);
+  }
+  .changes-pane .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--mono);
+  }
+  .changes-pane .meta {
+    flex: none;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .section-head {
+    display: flex;
+    gap: 8px;
+    margin: 10px 8px 2px;
+    font-size: var(--fs-ui-sm);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .section-head:first-child {
+    margin-top: 2px;
+  }
+  .section-head .n {
+    font-weight: 400;
   }
   .list-pane {
     padding-top: 4px;

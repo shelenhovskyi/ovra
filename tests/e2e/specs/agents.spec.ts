@@ -769,7 +769,7 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await expect(tasksButton).toBeFocused();
   // No code, tree or terminal: the task list beside the open task, its card in it.
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeHidden();
-  await expect(page.getByRole("list", { name: "Tasks" })).toContainText("Fix the typo");
+  await expect(page.getByRole("list", { name: "Needs you" })).toContainText("Fix the typo");
   await expect(page.getByTestId("approval-slot").getByRole("group", { name: "Run ls -la" })).toBeVisible();
   // The card is on screen: no toast repeats it.
   await expect(page.getByTestId("toast").filter({ hasText: "approval" })).toHaveCount(0);
