@@ -181,6 +181,33 @@ Decided (question 3, 2026-11-25, the recommended option after 30 minutes
 without an answer): loopback stays open as a listed gap, so agents' own
 local servers keep working. The spike's filters stay on the spike branch.
 
+**Read-only sessions.** Research, side questions and second opinions
+(ADR 0013) only read their work dir, but the sandbox user may still hold
+write grants there from the project's earlier sessions. So a read-only
+session's token has a SID of its own instead of the project's: made the
+same way from the folder with `read-only` and a NUL in front, so no
+grant ever names it. Its writes need that SID, Everyone or the logon
+session, and the helper:
+
+1. grants the sandbox user read on the work dir and denies the session's
+   SID every change there (the same rights as a protected path, for that
+   SID only, so the project's writing sessions are not affected);
+2. walks the work dir, without following links, and refuses the session
+   if an entry lets Everyone change it before that deny applies (an
+   explicit ACE on a file comes before an inherited deny) or has no ACL
+   at all (FAT drives), or if it holds more than 500,000 entries;
+3. under the token, tries to create a file in the work dir and starts the
+   agent only if that is refused.
+
+A read-only session gets its own temporary folder and no package caches,
+and nothing is made in its work dir (no protected folders, as on Linux).
+The rest of the plan, the agent's own state in the home folder included,
+is that of any session. The setup test on CI checks that such a session
+can read the files of a project whose grants the sandbox user holds and
+cannot write, create, delete or re-ACL any of them. Places outside the
+work dir that Windows lets Everyone change stay writable to every
+session, read-only or not.
+
 **What is not isolated.** The token's restricting SIDs are checked only
 for what Windows counts as writing, which leaves out reading. So a session
 reads every project, cache and temp folder ever granted to the sandbox

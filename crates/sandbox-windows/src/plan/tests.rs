@@ -61,11 +61,14 @@ impl Root {
         let root = self.0.display().to_string();
         let key = project_key(&self.0);
         let app = real(&self.0.join("projects").join("app")).unwrap();
-        let (dir, sid) = (project_dir(&app), project_sid(&app));
+        let (dir, sid) = (project_dir(&app, false), project_sid(&app, false));
+        let (ro_dir, ro_sid) = (project_dir(&app, true), project_sid(&app, true));
         let clean = |s: &OsStr| {
             s.to_string_lossy()
                 .replace(&sid, "SID")
                 .replace(&dir, "PROJECT")
+                .replace(&ro_sid, "READ-ONLY-SID")
+                .replace(&ro_dir, "READ-ONLY")
                 .replace(&key, "-ROOT")
                 .replace(&root, "ROOT")
                 .replace(':', ";")
@@ -216,9 +219,10 @@ fn a_worker_reads_its_git_folder() {
 }
 
 #[test]
-fn a_read_only_folder_is_refused_until_it_can_be_kept_read_only() {
+fn a_read_only_session_has_its_own_sid_and_writes_nothing_in_its_folder() {
     let root = Root::new("research");
     let work = root.dir("projects/app");
+    root.dir("projects/app/.git");
     let claude = root.file("sys/bin/claude.exe");
     let setup = root.setup(&["sys/bin"]);
     let profile = SandboxProfile {
@@ -235,9 +239,15 @@ fn a_read_only_folder_is_refused_until_it_can_be_kept_read_only() {
         work_env: None,
         network: ProfileNetwork::Blocked,
     };
-    let refused = Plan::new(&setup, &profile, &claude).err().unwrap();
-    assert!(refused.message.contains("read-only"), "{}", refused.message);
+    let plan = Plan::new(&setup, &profile, &claude).unwrap();
+    // Not the SID an earlier writing session granted the folder to.
+    assert_ne!(plan.sid, project_sid(&work, false));
+    assert_eq!(plan.read_only, vec![work.clone()]);
+    let line = plan.line(&setup, line(claude, &work), &outer_env());
+    insta::assert_snapshot!(root.show(&line));
+    // Nothing is made in the folder, and no package cache is granted.
     assert!(!work.join(".claude").exists());
+    assert!(!root.0.join("data/sandbox-caches").exists());
 }
 
 #[test]
@@ -330,17 +340,26 @@ fn variable_names_match_without_case() {
 
 #[test]
 fn each_folder_has_its_own_sid_and_keeps_it() {
-    let a = project_sid(Path::new("C:/work/a"));
-    assert_eq!(a, project_sid(Path::new("C:/work/a")));
-    assert_ne!(a, project_sid(Path::new("C:/work/b")));
-    assert_eq!(a, project_sid(Path::new("C:/WORK/A")));
+    let sid = |p: &str| project_sid(Path::new(p), false);
+    let a = sid("C:/work/a");
+    assert_eq!(a, sid("C:/work/a"));
+    assert_ne!(a, sid("C:/work/b"));
+    assert_eq!(a, sid("C:/WORK/A"));
+    // Read-only sessions of a folder share a SID, apart from its others.
+    let read_only = project_sid(Path::new("C:/work/a"), true);
+    assert_eq!(read_only, project_sid(Path::new("C:/WORK/A"), true));
+    assert_ne!(read_only, a);
+    assert_ne!(
+        project_dir(Path::new("C:/work/a"), true),
+        project_dir(Path::new("C:/work/a"), false)
+    );
     // One key, three folders: each its own SID and folders.
     let names = ["C:/w/a-b", "C:/w/a b", "C:/w/a/b"].map(Path::new);
     assert_eq!(project_key(names[0]), project_key(names[1]));
     for (i, x) in names.iter().enumerate() {
         for y in &names[i + 1..] {
-            assert_ne!(project_sid(x), project_sid(y));
-            assert_ne!(project_dir(x), project_dir(y));
+            assert_ne!(project_sid(x, false), project_sid(y, false));
+            assert_ne!(project_dir(x, false), project_dir(y, false));
         }
     }
     assert!(

@@ -45,8 +45,8 @@ The question goes on stdin, the answer is the `result` of
 a stop of the task ends it (`conflict`). The running session never sees the
 branch, and nothing is written to Claude's session folder.
 
-On Windows the sandbox refuses a read-only work dir, so side questions fail
-there for now instead of running with more reach.
+On Windows the sandbox keeps the work dir read-only with a SID of the
+session's own (`docs/specs/sandbox-windows.md`, "Read-only sessions").
 
 The phone cannot ask side questions (`companion.rs`).
 

@@ -51,9 +51,10 @@ reader uses no disk and runs no builds. ADR 0005 knows only two modes,
 - Every place that switches on `SessionMode` handles `research`; most only
   check for `direct` or `isolated` and leave it out naturally.
 - The Linux sandbox binds the work dir read-only and makes nothing in it.
-  The Windows sandbox refuses a read-only work dir for now: grants stay on
-  a folder after its sessions, so an earlier direct session's write access
-  would still apply; it needs a SID of its own first. Without a sandbox
+  The Windows sandbox gives a read-only session a SID of its own, which no
+  grant names, and denies that SID every change to the work dir, so an
+  earlier direct session's grants do not reach it (amended 2026-11-30;
+  `docs/specs/sandbox-windows.md`, "Read-only sessions"). Without a sandbox
   (macOS today) the tool list and the core's refusal are what keep it
   read-only.
 - Research still spends the user's subscription limits; the cap and

@@ -48,7 +48,7 @@ The reviewer is a research session (ADR 0013), with two changes.
    What holds it, since an ACP agent runs some tools without asking:
    - the sandbox shows the work dir read-only and the network is the usual
      netproxy allowlist; a platform without a read-only sandbox refuses it
-     (macOS until Seatbelt is verified, Windows for now);
+     (macOS until Seatbelt is verified);
    - its own read-only mode: Gemini starts with `--approval-mode plan`
      (it falls back to its default, which asks, where plan is off or the
      folder is untrusted) and `--allowed-mcp-server-names` set to a name

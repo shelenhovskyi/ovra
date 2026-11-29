@@ -151,8 +151,13 @@ pub(crate) struct Plan {
     pub(crate) path: OsString,
     /// Variables the plan sets (the cache, temporary and proxy ones).
     pub(crate) set: Vec<(OsString, Option<OsString>)>,
-    /// The project's SID ([`project_sid`]).
+    /// The session's SID ([`project_sid`]): the project's, or for a
+    /// read-only session one of its own.
     pub(crate) sid: String,
+    /// Folders the session only reads, though grants of earlier sessions
+    /// may still let the sandbox user write them: the helper denies the
+    /// session's SID every write there and checks that this holds.
+    pub(crate) read_only: Vec<PathBuf>,
     /// The variables the session keeps from Ovra's environment.
     pub(crate) kept: Vec<&'static str>,
 }
@@ -175,14 +180,10 @@ impl Plan {
                 "the Windows sandbox cannot protect a task's other repositories yet",
             ));
         }
-        // Grants stay on a folder after its sessions (the project's SID is
-        // the same for each), so an earlier direct session's write access
-        // would still apply: a read-only folder needs a SID of its own first.
-        if profile.work_dir_read_only {
-            return Err(invalid(
-                "the Windows sandbox cannot keep a folder read-only yet, so research agents cannot run in it",
-            ));
-        }
+        // Grants stay on a folder after its sessions, so the sandbox user
+        // may still write it: a read-only session has a SID of its own,
+        // which no grant names (`docs/specs/sandbox-windows.md`).
+        let read_only = profile.work_dir_read_only;
         // It would show the default folder instead of the account's.
         let lists = profile.agent_state.as_ref().map(|state| state.lists);
         if let Some(state) = &profile.agent_state
@@ -198,7 +199,8 @@ impl Plan {
             denied: Vec::new(),
             path: OsString::new(),
             set: Vec::new(),
-            sid: project_sid(&work_dir),
+            sid: project_sid(&work_dir, read_only),
+            read_only: Vec::new(),
             kept: env_kept(lists),
         };
         let data = real(&setup.data_dir).unwrap_or_else(|_| setup.data_dir.clone());
@@ -226,7 +228,12 @@ impl Plan {
                 )));
             }
         }
-        plan.grant(work_dir.clone(), Right::Modify);
+        if read_only {
+            plan.grant(work_dir.clone(), Right::Read);
+            plan.read_only.push(work_dir.clone());
+        } else {
+            plan.grant(work_dir.clone(), Right::Modify);
+        }
         for write in &profile.write {
             plan.grant(real(write)?, Right::Modify);
         }
@@ -242,7 +249,7 @@ impl Plan {
         // The sandbox user starts the helper too.
         plan.program(&home, &setup.helper);
         plan.path = plan.path_entries(&home, &setup.path);
-        plan.private(setup, &work_dir)?;
+        plan.private(setup, &work_dir, read_only)?;
         if let ProfileNetwork::Proxy {
             address,
             ca_bundle,
@@ -272,8 +279,12 @@ impl Plan {
                 plan.set.push((name.into(), Some(placeholder.into())));
             }
         }
-        plan.denied
-            .extend(crate::protected::paths(setup, &work_dir, &FOLDERS_MADE)?);
+        // Nothing in a read-only folder is writable, so nothing is made
+        // there either, as on Linux.
+        if !read_only {
+            plan.denied
+                .extend(crate::protected::paths(setup, &work_dir, &FOLDERS_MADE)?);
+        }
         plan.denied.sort();
         plan.grants.sort();
         plan.grants.dedup_by(|a, b| a.0 == b.0);
@@ -386,18 +397,20 @@ impl Plan {
     }
 
     /// The project's own package caches and temporary folder, in Ovra's
-    /// data folder.
-    fn private(&mut self, setup: &Setup, work_dir: &Path) -> Result<()> {
-        let key = project_dir(work_dir);
+    /// data folder. A read-only session builds nothing, so it gets no
+    /// caches (it could plant something in the ones builds use), and a
+    /// temporary folder apart from the project's other sessions.
+    fn private(&mut self, setup: &Setup, work_dir: &Path, read_only: bool) -> Result<()> {
+        let key = project_dir(work_dir, read_only);
         let made = |dir: PathBuf| -> Result<PathBuf> {
             fs::create_dir_all(&dir)
                 .map_err(|e| invalid(format!("cannot make {}: {e}", dir.display())))?;
             real(&dir)
         };
-        for (name, folder) in CACHES {
+        for (name, folder) in CACHES.iter().filter(|_| !read_only) {
             let dir = made(setup.caches.join(&key).join(folder))?;
             self.grant(dir.clone(), Right::Modify);
-            self.set.push((name.into(), Some(dir.into())));
+            self.set.push(((*name).into(), Some(dir.into())));
         }
         let temp = made(setup.temp.join(&key))?;
         self.grant(temp.clone(), Right::Modify);
@@ -429,6 +442,9 @@ impl Plan {
         }
         for path in &self.denied {
             args.extend([OsString::from("--deny"), path.into()]);
+        }
+        for path in &self.read_only {
+            args.extend([OsString::from("--ro"), path.into()]);
         }
         let mut env = line.env;
         env.extend(self.set.iter().cloned());
@@ -511,16 +527,20 @@ pub(crate) fn project_key(work_dir: &Path) -> String {
 /// A hash of the project's folder, its identity for Ovra: the same folder
 /// whatever the case of its name (Windows treats names so), and a
 /// different one for any other folder. [`project_key`] would not do:
-/// `a-b`, `a b` and `a/b` share a key.
-fn project_hash(work_dir: &Path) -> [u8; 32] {
+/// `a-b`, `a b` and `a/b` share a key. Read-only sessions of the folder
+/// have an identity apart (no path holds a NUL).
+fn project_hash(work_dir: &Path, read_only: bool) -> [u8; 32] {
     use sha2::Digest as _;
-    let text = work_dir.to_string_lossy().to_lowercase();
+    let mut text = work_dir.to_string_lossy().to_lowercase();
+    if read_only {
+        text.insert_str(0, "read-only\0");
+    }
     sha2::Sha256::digest(text.as_bytes()).into()
 }
 
 /// The name of the project's own folders (caches, temp) in Ovra's data.
-pub(crate) fn project_dir(work_dir: &Path) -> String {
-    project_hash(work_dir)[..12]
+pub(crate) fn project_dir(work_dir: &Path, read_only: bool) -> String {
+    project_hash(work_dir, read_only)[..12]
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
@@ -528,9 +548,10 @@ pub(crate) fn project_dir(work_dir: &Path) -> String {
 
 /// The SID that stands for one project in ACEs and in the session's
 /// token: `S-1-5-21-` and four numbers from [`project_hash`]. It names no
-/// account; only Ovra's grants mention it.
-pub(crate) fn project_sid(work_dir: &Path) -> String {
-    let hash = project_hash(work_dir);
+/// account; only Ovra's grants mention it. The read-only one is only
+/// ever denied.
+pub(crate) fn project_sid(work_dir: &Path, read_only: bool) -> String {
+    let hash = project_hash(work_dir, read_only);
     let part = |i: usize| u32::from_le_bytes([hash[i], hash[i + 1], hash[i + 2], hash[i + 3]]);
     format!("S-1-5-21-{}-{}-{}-{}", part(0), part(4), part(8), part(12))
 }

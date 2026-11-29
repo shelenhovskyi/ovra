@@ -119,10 +119,32 @@ fn the_sandbox_user_writes_its_project_only_and_reaches_nothing() {
         ("acl", format!("{}|{sid}", text(&other.join("mine.txt")))),
         ("write", text(&other.join("mine.txt"))),
     ]));
+    // A read-only session of the other project, as research and side
+    // questions run: the sandbox user's grant there does not reach it.
+    // Few probes: the line must stay under 1024 characters.
+    let read_only_sid = "S-1-5-21-1000000071-1000000072-1000000073-1000000074";
+    let read_only = Command::new(PROBE)
+        .args(["--ovra-sandbox-helper", "--sid", read_only_sid, "--data"])
+        .arg(&data)
+        .args(["--r", &text(&other), "--ro", &text(&other)])
+        .args(["--rx", &probe_dir, "--env", "SystemRoot", "--", PROBE])
+        .args(pairs(&[
+            ("read", text(&other.join("kept.txt"))),
+            ("write", text(&other.join("kept.txt"))),
+            ("write", text(&other.join("new.txt"))),
+            ("delete", text(&other.join("kept.txt"))),
+            (
+                "acl",
+                format!("{}|{read_only_sid}", text(&other.join("mine.txt"))),
+            ),
+        ]))
+        .current_dir(&other)
+        .output()
+        .unwrap();
     let removed = probe(&["--ovra-sandbox-remove"]);
     let _ = fs::remove_file(&secret);
     let _ = fs::remove_dir_all(&root);
-    for out in [&own, &across] {
+    for out in [&own, &across, &read_only] {
         assert!(
             out.status.success(),
             "{}",
@@ -137,7 +159,7 @@ fn the_sandbox_user_writes_its_project_only_and_reaches_nothing() {
     // The last lines probe another project: a delete asking for DELETE
     // alone, a move out, and an ACL change on a file the sandbox user made
     // there are all refused.
-    let shown = [own.stdout, across.stdout].concat();
+    let shown = [own.stdout, across.stdout, read_only.stdout].concat();
     let shown = String::from_utf8_lossy(&shown)
         .replace(&text(&work), "WORK")
         .replace(&text(&other), "OTHER")
@@ -156,5 +178,10 @@ fn the_sandbox_user_writes_its_project_only_and_reaches_nothing() {
     rename OTHER\moved.txt|WORK\moved.txt: no
     acl OTHER\mine.txt|S-1-5-21-1000000011-1000000012-1000000013-1000000014: no
     write OTHER\mine.txt: no
+    read OTHER\kept.txt: yes
+    write OTHER\kept.txt: no
+    write OTHER\new.txt: no
+    delete OTHER\kept.txt: no
+    acl OTHER\mine.txt|S-1-5-21-1000000071-1000000072-1000000073-1000000074: no
     ");
 }
