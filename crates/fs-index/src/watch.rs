@@ -78,6 +78,11 @@ pub(crate) struct GitCache {
     stamp: Mutex<Option<Stamp>>,
     /// How many times `git status` ran.
     pub(crate) runs: AtomicUsize,
+    /// The first `git status` finished (or there is no repository).
+    ready: AtomicBool,
+    /// A listing went out without status before the first run finished:
+    /// once it does, clients hear `fs.git_changed` and list again.
+    listed_early: AtomicBool,
 }
 
 impl GitCache {
@@ -87,6 +92,8 @@ impl GitCache {
             status: Mutex::new(None),
             stamp: Mutex::new(None),
             runs: AtomicUsize::new(0),
+            ready: AtomicBool::new(false),
+            listed_early: AtomicBool::new(false),
         };
         if let Some(repo) = repo {
             let _ = cache.repo.set(repo);
@@ -114,7 +121,29 @@ impl GitCache {
             *self.stamp.lock().unwrap_or_else(PoisonError::into_inner) = Some(stamp(repo));
             *status = self.run(repo);
         }
+        self.ready.store(true, Ordering::SeqCst);
         status.clone()
+    }
+
+    /// The status for a listing, without waiting for the first `git status`
+    /// of a project just opened (seconds on a large repository): until it
+    /// finished, nothing, and [`Self::first_run`] tells clients to list again.
+    pub(crate) fn now_or_later(&self) -> Option<Statuses> {
+        if self.repo().is_none() || self.ready.load(Ordering::SeqCst) {
+            return self.current();
+        }
+        self.listed_early.store(true, Ordering::SeqCst);
+        // It may have finished in between; the flag then costs one extra event.
+        if self.ready.load(Ordering::SeqCst) {
+            return self.current();
+        }
+        None
+    }
+
+    /// Runs the first `git status`; true if a listing went out without it.
+    pub(crate) fn first_run(&self) -> bool {
+        self.current();
+        self.listed_early.swap(false, Ordering::SeqCst)
     }
 
     /// Re-reads the status; true if it or the index or HEAD changed.
@@ -285,7 +314,11 @@ pub(crate) fn spawn_git_refresher(
     std::thread::Builder::new()
         .name("ovra-git-status".to_owned())
         .spawn(move || {
-            git.current();
+            if git.first_run() && !stopped.load(Ordering::SeqCst) {
+                sink.emit(FsEvent::GitChanged {
+                    project: project.clone(),
+                });
+            }
             while rx.recv().is_ok() {
                 let started = Instant::now();
                 loop {
@@ -679,6 +712,9 @@ impl Worker {
         if self.git.repo.set(repo).is_err() {
             return;
         }
+        // The tree had no status at all: clients list again once the first
+        // `git status` is in.
+        self.git.listed_early.store(true, Ordering::SeqCst);
         let refresher = spawn_git_refresher(
             self.project.clone(),
             self.sink.clone(),
@@ -687,12 +723,6 @@ impl Worker {
             self.timing,
         );
         self.git_tx = refresher.ok();
-        // The tree had no status at all: tell clients to list again.
-        if !self.stopped.load(Ordering::SeqCst) {
-            self.sink.emit(FsEvent::GitChanged {
-                project: self.project.clone(),
-            });
-        }
     }
 
     /// The project-relative path of a changed file, or `None` for paths that

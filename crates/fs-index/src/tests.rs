@@ -482,8 +482,8 @@ async fn watcher_reports_git_changes_and_stops_on_unwatch() {
     fs.watch(p1.clone(), root.to_path_buf(), core.sink())
         .expect("watch");
     ready(&mut rx, "p1").await;
-    // Prime the watcher's cache so the change below is a change.
-    list(&fs, root, "").await.expect("list");
+    // Wait for the first status so the change below is a change.
+    first_status(&fs, root);
 
     put(root, "a.txt", "two");
     while next_fs(&mut rx).await
@@ -525,6 +525,63 @@ async fn watcher_reports_git_changes_and_stops_on_unwatch() {
             }
         }
     }
+}
+
+/// Waits for the watcher's first `git status` of `root`.
+fn first_status(fs: &FsIndex, root: &Path) {
+    let git = fs.watched(&root.to_path_buf(), |w| Arc::clone(&w.git));
+    git.expect("watched").current();
+}
+
+/// A project just opened lists at once; its git status follows with
+/// `fs.git_changed`, after which listings carry it.
+#[test]
+fn a_listing_does_not_wait_for_the_first_git_status() {
+    let tmp = dir();
+    let root = tmp.path();
+    git(root, &["init", "-q"]);
+    put(root, "a.txt", "one");
+    let cache = watch::GitCache::new(git::Repo::discover(&resolve::root(root).expect("root")));
+    assert_eq!(cache.now_or_later(), None);
+    assert_eq!(cache.runs.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert!(cache.first_run(), "a listing went out without status");
+    let status = cache.now_or_later().expect("status after the first run");
+    let listed = listing::list(root, &RelPath::root(), Some(&status)).expect("list");
+    let a = listed.entries.iter().find(|e| e.name == "a.txt");
+    assert_eq!(
+        a.and_then(|e| e.git),
+        Some(ovra_core::protocol::fs::GitStatus::Untracked)
+    );
+
+    // Nobody listed early: no event for the first run.
+    let quiet = watch::GitCache::new(git::Repo::discover(&resolve::root(root).expect("root")));
+    assert!(!quiet.first_run());
+}
+
+/// The refresher tells clients that listed without status to list again.
+#[tokio::test]
+async fn the_first_git_status_is_announced_to_early_listings() {
+    let tmp = dir();
+    let root = tmp.path();
+    git(root, &["init", "-q"]);
+    let cache = Arc::new(watch::GitCache::new(git::Repo::discover(
+        &resolve::root(root).expect("root"),
+    )));
+    assert_eq!(cache.now_or_later(), None);
+    let core = Core::new("test");
+    let mut rx = core.subscribe();
+    let project = ProjectId("p".into());
+    let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let _refresh = watch::spawn_git_refresher(
+        project.clone(),
+        core.sink(),
+        Arc::clone(&cache),
+        stopped,
+        watch::Timing::default(),
+    )
+    .expect("spawn");
+    assert_eq!(next_fs(&mut rx).await, FsEvent::GitChanged { project });
+    assert!(cache.now_or_later().is_some());
 }
 
 /// "Set up git" in a watched folder: the tree gets status without a restart,

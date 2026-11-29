@@ -124,7 +124,7 @@ impl FsService for FsIndex {
                     {
                         dirs.add(&dir);
                     }
-                    cache.current()
+                    cache.now_or_later()
                 }
                 None => git::Repo::discover(&resolve::root(&root)?).and_then(|r| r.status()),
             };
