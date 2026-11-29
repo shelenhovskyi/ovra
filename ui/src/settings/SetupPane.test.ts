@@ -84,3 +84,44 @@ it("lists each check with its fix, checks again and opens the pane that fixes it
   flushSync();
   expect(settings.pane).toBe("claude");
 });
+
+it("checks again for a project opened during a check, and drops the earlier answer", async () => {
+  const pending: { project: string | null | undefined; answer: (r: SetupReport) => void }[] = [];
+  const transport: Transport = {
+    call: ((request: Request) => {
+      if (request.method === "setup.check")
+        return new Promise<unknown>((resolve) =>
+          pending.push({
+            project: request.params.project,
+            answer: (data) => resolve({ type: "setup.report", data }),
+          }),
+        );
+      return Promise.reject(new Error(`unexpected ${request.method}`));
+    }) as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const workspace = new Workspace();
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport, workspace } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  openSettings("setup");
+  await settle();
+  workspace.project = { id: "p2", name: "b", root: "/b", last_opened_ms: null, trusted: false };
+  await settle();
+  expect(pending.map((p) => p.project)).toEqual([null, "p2"]);
+  const withGh = (version: string): SetupReport => ({
+    ...report,
+    gh: { state: "checked", found: { installed: true, version, host: "github.com", login: null, signed_in: true } },
+  });
+  pending[1]?.answer(withGh("2.60.0"));
+  await settle();
+  pending[0]?.answer(withGh("1.0.0"));
+  await settle();
+  const gh = target.querySelector("[data-testid=setup-gh]");
+  expect(gh?.textContent).toContain("2.60.0");
+  expect(gh?.textContent).not.toContain("1.0.0");
+});

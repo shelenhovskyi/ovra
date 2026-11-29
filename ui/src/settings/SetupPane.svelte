@@ -33,16 +33,21 @@ function text(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** The latest check asked for: an answer to an earlier one (another project's) is dropped. */
+let asked = 0;
+
 async function check(): Promise<void> {
-  if (busy) return;
+  const mine = ++asked;
   busy = true;
   try {
-    report = (await transport.call({ method: "setup.check", params: { project } })).data;
+    const answer = (await transport.call({ method: "setup.check", params: { project } })).data;
+    if (mine !== asked) return;
+    report = answer;
     error = null;
   } catch (err) {
-    error = text(err);
+    if (mine === asked) error = text(err);
   } finally {
-    busy = false;
+    if (mine === asked) busy = false;
   }
 }
 
