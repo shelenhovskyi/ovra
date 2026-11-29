@@ -4,14 +4,23 @@ import { defineConfig } from "@playwright/test";
 // Build first: `just build-headless` (done by `just e2e`).
 export default defineConfig({
   testDir: "./specs",
-  globalSetup: "./daemon.ts",
-  // The tests share one daemon; each page is its own client, and the core
-  // watches every project a client holds, so parallel tests do not steal
-  // each other's fs.changed events.
+  // Each worker starts its own daemon (the `daemon` fixture in test.ts); each
+  // page is its own client, and the core watches every project a client
+  // holds, so parallel tests do not steal each other's fs.changed events.
   fullyParallel: true,
   // Hard limits; budgets are in scripts/test-budgets.json.
   timeout: 10_000,
   globalTimeout: 120_000,
   reporter: [process.env.CI ? ["github"] : ["list"], ["json", { outputFile: "test-results/report.json" }]],
-  use: { trace: "off" },
+  use: {
+    trace: "off",
+    // Every action waits for the element to hold still over two animation
+    // frames. Headless Chromium draws at most 60 frames a second, so that
+    // wait alone was 20-30 ms of each click; without the cap a frame comes
+    // as soon as it is drawn. Reduced motion stops the endless spinners,
+    // which would otherwise redraw as fast as they can. About a tenth of the
+    // suite's time on one worker.
+    reducedMotion: "reduce",
+    launchOptions: { args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"] },
+  },
 });

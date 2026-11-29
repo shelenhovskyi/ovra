@@ -3,13 +3,27 @@ import { createRequire } from "node:module";
 import { basename } from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import type { AxeResults, RunOptions } from "axe-core";
+import { startSharedDaemon } from "./daemon";
 
 // The desktop window runs with Tauri's `freezePrototype` (app/tauri.conf.json),
 // so every page here does too: code that assigns a property Object.prototype
 // already has (`obj.toString = f`) throws there and blanks the window, while a
 // plain browser lets it pass. Uncaught page errors fail the test for the same
 // reason: in the window nothing else would show them.
-export const test = base.extend({
+export const test = base.extend<object, { daemon: string }>({
+  // One daemon per worker, started before the worker's first test: a page
+  // gets the events of every project its daemon holds, so a worker's pages
+  // do not also handle the other workers' agents, approvals and toasts.
+  daemon: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads which fixtures a fixture needs from this pattern.
+    async ({}, use) => {
+      const { url, stop } = await startSharedDaemon();
+      process.env.OVRA_URL = url;
+      await use(url);
+      stop();
+    },
+    { scope: "worker", auto: true },
+  ],
   context: async ({ context }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
     // A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are about Code.

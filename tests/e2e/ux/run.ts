@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Browser, type BrowserContext, chromium, type Page, webkit } from "@playwright/test";
-import startSharedDaemon, { binary, root, startDaemon } from "../daemon.ts";
+import { binary, root, startDaemon, startSharedDaemon } from "../daemon.ts";
 import { type FixtureName, makeFixtures } from "./fixtures.ts";
 
 export type Session = {
@@ -105,8 +105,7 @@ async function main(): Promise<void> {
       OVRA_FAKE_CLAUDE_FIXTURE: fixture,
     }));
   } else {
-    stop = await startSharedDaemon();
-    url = process.env.OVRA_URL ?? "";
+    ({ url, stop } = await startSharedDaemon());
   }
   const roots = makeFixtures(args.fixtures);
   note(`fixtures ${JSON.stringify(roots)}`);

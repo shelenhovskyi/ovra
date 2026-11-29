@@ -103,10 +103,13 @@ test("several rows cut with Mod+X paste into a folder with Mod+V, and Mod+Z move
   await tree.press("ControlOrMeta+KeyX");
   await tree.getByRole("treeitem", { name: "docs" }).click();
   await tree.press("ControlOrMeta+KeyV");
+  // For a moment the moved row can show at both places: wait for the old one to go.
+  await expect(tree.locator('[data-path="b.md"]')).toHaveCount(0);
   await expect(tree.getByRole("treeitem", { name: "b.md" })).toHaveAttribute("aria-level", "2");
   expect(existsSync(join(dir, "docs", "a.md"))).toBe(true);
 
   await tree.press("ControlOrMeta+KeyZ");
+  await expect(tree.locator('[data-path="docs/b.md"]')).toHaveCount(0);
   await expect(tree.getByRole("treeitem", { name: "b.md" })).toHaveAttribute("aria-level", "1");
   expect(existsSync(join(dir, "a.md"))).toBe(true);
   expect(existsSync(join(dir, "docs", "a.md"))).toBe(false);

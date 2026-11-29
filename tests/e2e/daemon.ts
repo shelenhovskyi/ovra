@@ -40,15 +40,7 @@ export async function startDaemon(
   return { url, stop: () => daemon.kill() };
 }
 
-/** Starts the shared daemon with the scripted fake agent; exposes OVRA_URL. */
-export default async function globalSetup(): Promise<() => void> {
-  const { url, stop } = await startDaemon([
-    "--fake-agent",
-    "--fake-servers",
-    "--fake-browser",
-    "--fake-forge",
-    "--fake-ssh",
-  ]);
-  process.env.OVRA_URL = url;
-  return stop;
+/** Starts a daemon with the scripted fake agent and the other fakes the tests use. */
+export function startSharedDaemon(): Promise<{ url: string; stop: () => void }> {
+  return startDaemon(["--fake-agent", "--fake-servers", "--fake-browser", "--fake-forge", "--fake-ssh"]);
 }
