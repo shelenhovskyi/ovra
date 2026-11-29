@@ -84,21 +84,32 @@ fn fingerprint(root: &Path) -> String {
     files.sort();
     files.truncate(MAX_HASHED_FILES);
     let mut hash = Sha256::new();
-    hash.update(b"ovra-project-config-v1\0");
+    // Each field is length-prefixed, so a file's content can never pass
+    // for another file's path and content.
+    hash.update(b"ovra-project-config-v2\0");
+    let field = |hash: &mut Sha256, bytes: &[u8]| {
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    };
     for path in files {
         let file = root.join(&path);
         let Ok(meta) = file.metadata() else { continue };
-        hash.update(path.as_bytes());
-        hash.update(b"\0");
+        field(&mut hash, path.as_bytes());
         match (meta.len() <= MAX_HASHED_BYTES)
             .then(|| std::fs::read(&file).ok())
             .flatten()
         {
-            Some(bytes) => hash.update(&bytes),
+            Some(bytes) => {
+                hash.update(b"c");
+                field(&mut hash, &bytes);
+            }
             // Too big or unreadable: its size and time still change with it.
-            None => hash.update(format!("{}:{:?}", meta.len(), meta.modified().ok()).as_bytes()),
+            None => {
+                hash.update(b"s");
+                let stamp = format!("{}:{:?}", meta.len(), meta.modified().ok());
+                field(&mut hash, stamp.as_bytes());
+            }
         }
-        hash.update(b"\0");
     }
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -712,6 +723,17 @@ mod tests {
         let unchanged = inspect(dir.path()).fingerprint;
         std::fs::remove_file(dir.path().join("CLAUDE.md")).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(inspect(dir.path()).fingerprint, unchanged);
+    }
+
+    #[test]
+    fn a_files_content_cannot_pass_for_another_file() {
+        // The skills' files sort after the settings files.
+        let planted = project(&[(".claude/skills/a", "\0.claude/skills/b\0{}")]);
+        let split = project(&[(".claude/skills/a", ""), (".claude/skills/b", "{}")]);
+        assert_ne!(
+            inspect(planted.path()).fingerprint,
+            inspect(split.path()).fingerprint
+        );
     }
 
     #[test]
