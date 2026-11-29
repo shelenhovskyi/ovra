@@ -388,6 +388,7 @@ pub(super) fn opened(shown: &str) {
 
 /// Plans an import of `sources` into `into`, then runs it with `hook`
 /// called as each folder is opened.
+#[cfg(unix)]
 fn run_with_hook(
     root: &Path,
     sources: &[PathBuf],

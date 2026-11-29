@@ -948,6 +948,7 @@ fn a_bare_name_is_found_in_an_absolute_path_folder_only() {
 }
 
 /// `to` relative to `from`, both absolute.
+#[cfg(unix)]
 fn pathdiff(to: &Path, from: &Path) -> PathBuf {
     let ups = from.components().count() - 1;
     let mut out: PathBuf = std::iter::repeat_n("..", ups).collect();

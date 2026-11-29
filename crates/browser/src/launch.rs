@@ -211,6 +211,7 @@ mod tests {
     use super::*;
     use ovra_core::fakes::FakeSandbox;
 
+    #[cfg_attr(not(unix), allow(unused_variables))]
     fn program(dir: &Path, name: &str, mode: u32) -> PathBuf {
         let path = dir.join(name);
         std::fs::write(&path, "#!/bin/sh\n").expect("write");
