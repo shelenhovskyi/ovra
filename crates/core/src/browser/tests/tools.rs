@@ -94,3 +94,51 @@ async fn a_sent_pick_is_inspected_live_or_as_the_person_sent_it() {
         .await;
     assert_eq!(other.err().map(|e| e.code), Some(ErrorCode::NotFound));
 }
+
+#[tokio::test]
+async fn the_agents_screenshots_stay_for_the_person_after_its_browser_ends() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let shot = f.core.browser_screenshot(&me, &page, None, true).await;
+    assert_eq!(shot.ok().as_deref(), Some(FAKE_PNG));
+    ok(
+        &f.core,
+        json!({"method": "browser.close", "params": {"page": page}}),
+    )
+    .await;
+
+    let listed = ok(
+        &f.core,
+        json!({"method": "browser.shots", "params": {"session": "s1"}}),
+    )
+    .await;
+    let listed = serde_json::to_value(listed).unwrap_or_default();
+    assert_eq!(listed["data"][0]["url"], "http://localhost:5173/");
+    let id = listed["data"][0]["id"].clone();
+    let png = ok(
+        &f.core,
+        json!({"method": "browser.shot", "params": {"session": "s1", "id": id}}),
+    )
+    .await;
+    let png = serde_json::to_value(png).unwrap_or_default();
+    assert_eq!(png["data"]["png"], "ZmFrZSBwbmc=");
+
+    let none = ok(
+        &f.core,
+        json!({"method": "browser.shots", "params": {"session": "s9"}}),
+    )
+    .await;
+    assert_eq!(
+        serde_json::to_value(none).unwrap_or_default()["data"],
+        json!([])
+    );
+    let theirs = super::call(
+        &f.core,
+        json!({"method": "browser.shot", "params": {"session": "s9", "id": id}}),
+    )
+    .await;
+    assert_eq!(theirs.err().map(|e| e.code), Some(ErrorCode::NotFound));
+}

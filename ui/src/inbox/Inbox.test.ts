@@ -180,6 +180,41 @@ describe("Inbox", () => {
     expect(core.calls.some((c) => c.method === "review.diff" && c.params.path === "src/a.test.ts")).toBe(true);
   });
 
+  it("tucks the agent's browser screenshots behind one line and loads them when opened", async () => {
+    const session = review("r1").session;
+    const core = await setup([review("r1")], async (c) => {
+      c.shots.set(session, [
+        { id: 3, url: "http://localhost:5173/", title: "Demo", png: "AAA=" },
+        { id: 4, url: "http://localhost:5173/cart", title: "", png: "BBB=" },
+      ]);
+    });
+    await open();
+    const shots = $("[data-testid=inbox-shots]");
+    const toggle = shots?.querySelector<HTMLButtonElement>("button");
+    expect(toggle?.textContent).toBe("2 screenshots from the agent's browser");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(core.calls.some((c) => c.method === "browser.shot")).toBe(false);
+
+    toggle?.click();
+    await settle();
+    const captions = [...(shots?.querySelectorAll(".caption") ?? [])].map((c) => c.textContent);
+    expect(captions).toEqual(["Demo", "localhost:5173/cart"]);
+    const thumbs = [...(shots?.querySelectorAll<HTMLImageElement>("li img") ?? [])].map((i) => i.getAttribute("src"));
+    expect(thumbs).toEqual(["data:image/png;base64,AAA=", "data:image/png;base64,BBB="]);
+
+    shots?.querySelector<HTMLButtonElement>("li button")?.click();
+    await settle();
+    expect($("[data-testid=inbox-shot-large] figcaption")?.textContent).toBe("http://localhost:5173/");
+  });
+
+  it("says nothing about screenshots when the agent took none or the core has no browser", async () => {
+    await setup([review("r1")], async (c) => {
+      c.failNext.set("browser.shots", new CoreError({ code: "unavailable", message: "no browser" }));
+    });
+    await open();
+    expect($("[data-testid=inbox-shots]")).toBeNull();
+  });
+
   it("shows nothing to look closer at when the diff leaves tests and checks alone", async () => {
     await setup([review("r1")]);
     await open();

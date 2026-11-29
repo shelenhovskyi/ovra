@@ -13,6 +13,7 @@ import type {
   ReviewItem,
   ReviewWarning,
   SessionInfo,
+  ShotInfo,
   Task,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
@@ -70,6 +71,8 @@ export class FakeReviewCore implements Transport {
   diffFingerprint: string | null = null;
   /** What `review.check_log` answers, by item. */
   checkLogs = new Map<string, string[]>();
+  /** Screenshots the agent took, with their base64 PNGs, by session; none by default. */
+  shots = new Map<string, (ShotInfo & { png: string })[]>();
   /** What `review.warnings` answers, by item; none by default. */
   warnings = new Map<string, ReviewWarning[]>();
   /** What `pr.prepare` says of the person's `gh`. */
@@ -259,6 +262,17 @@ export class FakeReviewCore implements Transport {
       case "review.warnings":
         this.find(request.params.id);
         return { type: "review.warnings", data: { warnings: this.warnings.get(request.params.id) ?? [] } };
+      case "browser.shots":
+        return {
+          type: "browser.shots",
+          data: (this.shots.get(request.params.session) ?? []).map(({ id, url, title }) => ({ id, url, title })),
+        };
+      case "browser.shot": {
+        const { session, id } = request.params;
+        const shot = this.shots.get(session)?.find((s) => s.id === id);
+        if (!shot) throw new CoreError({ code: "not_found", message: "that screenshot is no longer kept" });
+        return { type: "browser.shot", data: { png: shot.png } };
+      }
       case "review.run_check":
         this.find(request.params.id);
         return { type: "ok" };

@@ -77,7 +77,8 @@ impl Core {
         self.browser_state().browser.network(page, since, limit)
     }
 
-    /// `browser_screenshot`: a PNG of the viewport, the page or a ref.
+    /// `browser_screenshot`: a PNG of the viewport, the page or a ref. The
+    /// session keeps its last few for the person to see in Reviews.
     pub async fn browser_screenshot(
         &self,
         caller: &ToolCaller,
@@ -85,9 +86,13 @@ impl Core {
         target: Option<String>,
         full_page: bool,
     ) -> Result<Vec<u8>> {
-        self.browser_page(caller, page)?;
-        let browser = &self.browser_state().browser;
-        browser.screenshot(page, target, full_page).await
+        let info = self.browser_page(caller, page)?;
+        let state = self.browser_state();
+        let png = state.browser.screenshot(page, target, full_page).await?;
+        // The page as it is now: an action may have moved it meanwhile.
+        let info = self.browser_page(caller, page).unwrap_or(info);
+        state.lock().shots.keep(&caller.session, info, &png);
+        Ok(png)
     }
 
     /// `browser_inspect`: a ref of `page`, or a pick the caller's messages

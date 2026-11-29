@@ -9,6 +9,7 @@
 
 mod navigation;
 mod picks;
+mod shots;
 mod tools;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,6 +51,8 @@ pub(crate) struct BrowserState {
 #[derive(Debug, Default)]
 struct State {
     sessions: BTreeMap<SessionId, Pages>,
+    /// Agents' screenshots, kept past their sessions' browsers.
+    shots: shots::Shots,
 }
 
 /// One session's browser, for this run of the session.
@@ -95,8 +98,12 @@ impl BrowserState {
 
 pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Response> {
     let browser = core.browser_state().browser.clone();
-    // `status` says why, even when no browser runs here.
-    if !matches!(request, BrowserRequest::Status { .. }) {
+    // `status` says why, even when no browser runs here; screenshots
+    // taken before stay readable.
+    if !matches!(
+        request,
+        BrowserRequest::Status { .. } | BrowserRequest::Shots { .. } | BrowserRequest::Shot { .. }
+    ) {
         available(browser.as_ref())?;
     }
     let answer = match request {
@@ -145,6 +152,13 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
         } => {
             navigation::answer(core, &page, origin, allow)?;
             return Ok(Response::Ok(OkResponse::Ok));
+        }
+        BrowserRequest::Shots { session } => {
+            BrowserResponse::Shots(core.browser_state().lock().shots.of(&session))
+        }
+        BrowserRequest::Shot { session, id } => {
+            let png = core.browser_state().lock().shots.png(&session, id)?;
+            BrowserResponse::Shot { png }
         }
     };
     Ok(Response::Browser(answer))

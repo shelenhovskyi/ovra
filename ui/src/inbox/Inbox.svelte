@@ -25,6 +25,7 @@ import { mainView } from "../shell/main-view.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import PatchView from "../viewers/PatchView.svelte";
 import AfterKeep from "./AfterKeep.svelte";
+import AgentShots from "./AgentShots.svelte";
 import BehindNotice from "./BehindNotice.svelte";
 import {
   approveDetail,
@@ -893,6 +894,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                   {/if}
                 {/if}
                 <LookCloser {inbox} {item} onopen={(path) => (selectedPath = path)} />
+                <AgentShots {inbox} {item} />
                 {#if gitText}
                   <p class="protected" id="inbox-git" role="note" data-testid="inbox-git">{gitText}</p>
                 {/if}
