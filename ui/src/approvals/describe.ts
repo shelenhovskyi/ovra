@@ -207,7 +207,8 @@ function describeIdeTool(name: string, input: unknown): string | null {
       return `Stop ${worker}`;
     case "request_review": {
       const summary = str(input, "summary");
-      return `Ask for review${agent ? ` of ${worker}` : ""}${summary ? `: ${oneLine(summary)}` : ""}`;
+      // "Ready" as in the task list (docs/glossary.md): "review" is what the person does.
+      return `Mark ${agent ? `${worker}'s changes` : "changes"} ready${summary ? `: ${oneLine(summary)}` : ""}`;
     }
     case "open_in_ui": {
       const target = str(input, "path") ?? (agent ? worker : str(input, "review_id") ? "a review" : "something");

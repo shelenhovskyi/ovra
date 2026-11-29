@@ -23,6 +23,8 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
   const name = (id: SessionId) => sessions.name(id);
   const state = (id: SessionId) => last.get(id) ?? sessions.byId.get(id)?.status.state;
   const busy = (id: SessionId) => ["starting", "working", "waiting_for_approval"].includes(state(id) ?? "");
+  /** The coordinator behind each task's "to review" toast, to see when nothing waits any more. */
+  const taskToasts = new Map<string, SessionId>();
   /** A task is done: the chime, when the person turned it on. */
   const chime = () => {
     if (agentPrefs.doneSound) doneSound.play();
@@ -107,6 +109,7 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
       return;
     }
     const waiting = sessions.waitingInTask(task.coordinator);
+    if (waiting > 0) taskToasts.set(`task:${task.id}`, task.coordinator);
     notifier.notify({
       key: `task:${task.id}`,
       level: "info",
@@ -142,6 +145,26 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
     );
   }
 
+  /**
+   * A review was decided (Keep, Discard, sent back), here or on another
+   * screen: a "done, Review" toast whose changes no longer wait goes.
+   */
+  async function decided(project: ProjectId): Promise<void> {
+    await sessions.loadReviews(project);
+    for (const toast of notifier.toasts) {
+      if (!toast.review) continue;
+      const session = toast.key?.startsWith("session:") ? toast.key.slice("session:".length) : null;
+      const coordinator = toast.key ? taskToasts.get(toast.key) : undefined;
+      const stale =
+        (session !== null && !sessions.waitsForReview(session)) ||
+        (coordinator !== undefined && sessions.waitingInTask(coordinator) === 0);
+      if (stale && toast.key) {
+        notifier.dismissKey(toast.key);
+        taskToasts.delete(toast.key);
+      }
+    }
+  }
+
   async function requested(request: PermissionRequest): Promise<void> {
     pending.set(request.id, request);
     // A session that just started may not have its title or task yet.
@@ -154,6 +177,9 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
     switch (event.type) {
       case "permissions.requested":
         void requested(event.data);
+        break;
+      case "review.changed":
+        void decided(event.data.project);
         break;
       case "permissions.resolved":
         if (pending.delete(event.data.id)) approvalsToast(false);

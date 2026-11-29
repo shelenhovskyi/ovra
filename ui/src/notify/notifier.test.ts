@@ -214,6 +214,12 @@ describe("watchAgents", () => {
     expect(notifier.toasts.map((t) => [t.text, t.action?.label, t.review])).toEqual([
       ["Fix the typo is done: 1 file changed.", "Review", true],
     ]);
+    // Kept (here or in the task): nothing waits, so its Review goes too.
+    const [item] = core.reviews;
+    if (item) item.state = "approved";
+    core.emit({ type: "review.changed", data: { project: "p1", id: "r1" } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notifier.toasts).toEqual([]);
   });
 
   it("says a task finished only when none of its agents works", async () => {

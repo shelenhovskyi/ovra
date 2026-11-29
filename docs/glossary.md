@@ -44,25 +44,25 @@ word for one of these ideas, it uses the left column and never the right.
 word is visible on the screens it opens, and when a screen grows past its
 word budget.
 
-| Say                                 | Not (retired in the UI)                                     |
-| ----------------------------------- | ----------------------------------------------------------- |
-| Claude (the one doing the work)     | `worker`, `workers`, `subagent`                             |
-| task (the unit of work)             | `session`, `sessions`                                       |
-| Separate copy                       | `worktree`, `own copy`                                      |
-| In this folder                      | `One agent, here`, direct mode                              |
-| Split into parts                    | `Plan and split`                                            |
-| Research                            | `Research session`                                          |
-| Working                             | In progress                                                 |
-| Needs you                           | `Needs approval`, `Waiting on you`, `Approvals (1 waiting)` |
-| Ready (long form: Ready for review) | `Waiting for review`, `Asked for review`, `1 to review`     |
-| Done                                | Finished, Completed                                         |
-| Failed                              | Error, as a task state                                      |
-| Allow / Deny                        | `Allow once`, Approve                                       |
-| Keep changes / Discard…             | Approve, Reject, Accept                                     |
-| Stop (this step), End task, Archive | `Close task`                                                |
-| Review (changes only)               | `Review and trust`, Review for settings (say Check)         |
-| Safety                              | Trust, Rules and Network as three places to look            |
-| Create a file / Run a command       | `MultiEdit`, `NotebookEdit` and other tool names as text    |
+| Say                                 | Not (retired in the UI)                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| Claude (the one doing the work)     | `worker`, `workers`, `subagent`                                           |
+| task (the unit of work)             | `session`, `sessions`                                                     |
+| Separate copy                       | `worktree`, `own copy`                                                    |
+| In this folder                      | `One agent, here`, direct mode                                            |
+| Split into parts                    | `Plan and split`                                                          |
+| Research                            | `Research session`                                                        |
+| Working                             | In progress                                                               |
+| Needs you                           | `Needs approval`, `Waiting on you`, `Approvals (1 waiting)`               |
+| Ready (long form: Ready for review) | `Waiting for review`, `Asked for review`, `Ask for review`, `1 to review` |
+| Done                                | Finished, Completed                                                       |
+| Failed                              | Error, as a task state                                                    |
+| Allow / Deny                        | `Allow once`, Approve                                                     |
+| Keep changes / Discard…             | Approve, Reject, Accept                                                   |
+| Stop (this step), End task, Archive | `Close task`                                                              |
+| Review (changes only)               | `Review and trust`, Review for settings (say Check)                       |
+| Safety                              | Trust, Rules and Network as three places to look                          |
+| Create a file / Run a command       | `MultiEdit`, `NotebookEdit` and other tool names as text                  |
 
 Words in backticks are checked on screen (whole words, matching case);
 the others are a rule for writers, since the same letters are fine

@@ -34,7 +34,7 @@ export function ideResult(tool: string, output: string): string | null {
       return Array.isArray(json?.messages) ? `Read ${count(json.messages.length, "message", "messages")}` : null;
     case "request_review":
       return Array.isArray(json?.files)
-        ? `Review asked for, ${count(json.files.length, "changed file", "changed files")}`
+        ? `Ready for review, ${count(json.files.length, "changed file", "changed files")}`
         : null;
     case "send_message":
       return "Message sent";

@@ -253,6 +253,7 @@ const PAST: Record<string, string> = {
   Stop: "Stopped",
   List: "Listed",
   Ask: "Asked",
+  Mark: "Marked",
   Show: "Showed",
   Use: "Used",
 };
@@ -271,6 +272,7 @@ const NOW: Record<string, string> = {
   Stop: "Stopping",
   List: "Listing",
   Ask: "Asking",
+  Mark: "Marking",
   Show: "Showing",
   Use: "Using",
 };

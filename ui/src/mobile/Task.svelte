@@ -47,21 +47,35 @@ $effect(() => {
 type Step = { verb: string; object: string };
 type Line =
   | { key: string; kind: "you" | "agent" | "error"; text: string }
-  | { key: string; kind: "steps"; steps: Step[]; more: number };
+  /** `open`: one of its steps has no result yet (it waits for Allow, or runs). */
+  | { key: string; kind: "steps"; steps: Step[]; more: number; open: boolean };
 
 /** What was said, with each run of steps on one line: "Run ls -la, Edit README.md, 3 more". */
 function lines(list: AgentMessage[]): Line[] {
   const out: Line[] = [];
   let steps: Step[] = [];
+  let open = false;
+  const answered = new Set(list.flatMap((m) => (m.kind === "tool_result" ? [m.tool_use_id] : [])));
+  // An ended session runs nothing: a call it never answered is not "still running".
+  const live = session !== undefined && !isEnded(session.status);
   const flush = (key: string) => {
     if (steps.length === 0) return;
-    out.push({ key: `s${key}`, kind: "steps", steps: steps.slice(0, NAMED_STEPS), more: steps.length - NAMED_STEPS });
+    out.push({
+      key: `s${key}`,
+      kind: "steps",
+      steps: steps.slice(0, NAMED_STEPS),
+      more: steps.length - NAMED_STEPS,
+      open,
+    });
     steps = [];
+    open = false;
   };
   list.forEach((m, i) => {
     const key = String(messages.length - list.length + i);
-    if (m.kind === "tool_use" && !m.parent) steps.push(verbAndObject(describeTool(m.name, m.input, m.call)));
-    else if (m.kind === "interrupted") steps.push({ verb: "Stopped by you", object: "" });
+    if (m.kind === "tool_use" && !m.parent) {
+      steps.push(verbAndObject(describeTool(m.name, m.input, m.call)));
+      if (live && !answered.has(m.id)) open = true;
+    } else if (m.kind === "interrupted") steps.push({ verb: "Stopped by you", object: "" });
     else if (m.kind === "user_text") {
       flush(key);
       out.push({ key, kind: "you", text: m.text });
@@ -167,7 +181,12 @@ function who(requestSession: string): string | undefined {
           <div class="md">{@html renderPhoneChat(line.text)}</div>
         {:else if line.kind === "steps"}
           <!-- Commands and paths in mono, so `ls` never reads as "Is". -->
-          <Icon name="check" small /><span
+          <!-- A check only once each step has its result: one waiting for Allow is not done. -->
+          {#if line.open}<StatusGlyph
+              kind={session?.status.state === "waiting_for_approval" ? "needs-you" : "working"}
+            /><span class="sr"
+              >{session?.status.state === "waiting_for_approval" ? "Needs you: " : "Running: "}</span
+            >{:else}<Icon name="check" small />{/if}<span
             >{#each line.steps as step, n (n)}{n > 0 ? ", " : ""}{step.verb}{#if step.object}{" "}<code
                   >{step.object}</code
                 >{/if}{/each}{line.more > 0 ? `, ${line.more} more` : ""}</span
@@ -267,6 +286,14 @@ function who(requestSession: string): string | undefined {
     padding: var(--sp-2) var(--sp-4);
     border-radius: var(--r-lg);
     white-space: pre-wrap;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .steps {
     display: flex;

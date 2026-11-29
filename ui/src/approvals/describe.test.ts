@@ -10,8 +10,8 @@ describe("describeTool", () => {
     expect(action("spawn_agent", { name: "docs", task: "Write the\ndocs notes." })).toBe(
       "Start worker docs: Write the docs notes.",
     );
-    expect(action("request_review", { summary: "Wrote NOTES.md." })).toBe("Ask for review: Wrote NOTES.md.");
-    expect(action("request_review", { agent_id: "s2", summary: "ok" })).toBe("Ask for review of worker s2: ok");
+    expect(action("request_review", { summary: "Wrote NOTES.md." })).toBe("Mark changes ready: Wrote NOTES.md.");
+    expect(action("request_review", { agent_id: "s2", summary: "ok" })).toBe("Mark worker s2's changes ready: ok");
     expect(action("read_output", { agent_id: "s3" })).toBe("Read the output of worker s3");
     expect(action("open_in_ui", { path: "src/a.rs", line: 3 })).toBe("Show src/a.rs in Ovra");
     expect(action("list_agents", {})).toBe("List the task's workers");

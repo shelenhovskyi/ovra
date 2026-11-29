@@ -115,6 +115,10 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   await expect(approval.getByRole("heading", { name: "Run ls -la" })).toBeVisible();
   await expect(approval.getByRole("heading", { name: "Run ls -la" }).locator("code")).toHaveText("ls -la");
   await expect(approval.getByRole("button", { name: /Always/ })).toHaveCount(0);
+  // The step waiting for Allow is not shown done: no check, the needs-you glyph.
+  const step = page.getByRole("list", { name: "Conversation" }).locator("li.steps").last();
+  await expect(step).toContainText("Needs you: Run ls -la");
+  await expect(step.locator("[data-status=needs-you]")).toHaveCount(1);
   await page.clock.fastForward(600);
   await approval.getByRole("button", { name: "Allow" }).tap();
 
