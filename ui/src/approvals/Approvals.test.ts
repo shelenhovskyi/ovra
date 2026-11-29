@@ -630,7 +630,8 @@ describe("Approvals", () => {
     field.focus();
     core.ask(bash("perm1"));
     await settle(ARM_MS);
-    const caps = () => [...(cards()[0]?.querySelectorAll("kbd") ?? [])].map((k) => !k.classList.contains("off"));
+    const caps = () =>
+      [...(cards()[0]?.querySelectorAll("kbd") ?? [])].map((k) => !k.closest(".keys")?.classList.contains("off"));
     // Focus in a text field: Y and N would type there, so no cap promises them.
     expect(caps()).toEqual([false, false]);
     cards()[0]?.focus();

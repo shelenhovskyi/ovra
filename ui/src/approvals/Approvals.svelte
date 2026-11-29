@@ -1005,13 +1005,18 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
             {/if}
           </div>
           <div class="actions">
+            <!-- The keys beside the buttons, not in them: a cap kept out of sight
+                 inside a button left a blank on its right. -->
+            <span class="keys" class:off={keysOn !== request.id} aria-hidden="true"
+              ><kbd>N</kbd> deny · <kbd>Y</kbd> allow</span
+            >
             <!-- Deny first, Allow trailing: the macOS order. Return never allows. -->
             <button
               type="button"
               class="btn deny"
               aria-disabled={!ready}
               aria-keyshortcuts="N"
-              onclick={(event) => answerByClick(event, request, "deny")}>Deny <kbd aria-hidden="true" class:off={keysOn !== request.id}>N</kbd></button
+              onclick={(event) => answerByClick(event, request, "deny")}>Deny</button
             >
             <button
               type="button"
@@ -1019,7 +1024,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
               aria-disabled={!allowable(request.id)}
               aria-keyshortcuts="Y"
               onclick={(event) => answerByClick(event, request, "allow")}
-              >{request.tool === KEY_TOOL ? "Allow for this task" : "Allow"} <kbd aria-hidden="true" class:off={keysOn !== request.id}>Y</kbd>{#if !ready}{#key armedAt(request.id)}<span
+              >{request.tool === KEY_TOOL ? "Allow for this task" : "Allow"}{#if !ready}{#key armedAt(request.id)}<span
                     class="fill"
                     aria-hidden="true"
                     data-testid="approval-arming"
@@ -1564,7 +1569,12 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   /* The keys answer only on the card itself; elsewhere they would type
      into a field. Out of sight, not out of the layout: the buttons never
      move under the pointer when the caps come and go. */
-  kbd.off {
+  .keys {
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+    white-space: nowrap;
+  }
+  .keys.off {
     visibility: hidden;
   }
   kbd {
