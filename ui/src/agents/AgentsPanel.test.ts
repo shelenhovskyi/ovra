@@ -811,6 +811,25 @@ describe("AgentsPanel", () => {
     expect(billed?.classList.contains("warn")).toBe(true);
   });
 
+  it("shows what the session ran with under Details only when turned on", async () => {
+    const core = await setup();
+    type(target.querySelector("#agent-prompt"), "Fix it");
+    modEnter();
+    await settle();
+    core.status("s1", { state: "working" });
+    core.message("s1", {
+      kind: "started",
+      passport: { version: "2.1.331", model: "claude-opus-5-5", rules: ["CLAUDE.md"] },
+    });
+    await settle();
+    const passport = () => panel()?.querySelector("details.more [data-testid=agent-passport]");
+    expect(passport()).toBeFalsy();
+    agentPrefs.showPassport = true;
+    await settle();
+    expect(passport()?.textContent).toBe("VersionClaude 2.1.331Modelclaude-opus-5-5Rule filesCLAUDE.md");
+    agentPrefs.showPassport = false;
+  });
+
   it("says whether a session runs in a sandbox, in one short line, once per screen", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Earlier task", { state: "stopped" });

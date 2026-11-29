@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { handleOpenFor } from "../inbox/open";
 import { watchAgents } from "./agent-events";
 import { INFO_MS, Notifier, overlaps, type SystemNotifications } from "./notifier.svelte";
+import { doneSound } from "./sound";
 
 function system(granted: boolean, foreground: boolean) {
   const shown: { title: string; body: string; click: () => void }[] = [];
@@ -136,6 +138,30 @@ describe("watchAgents", () => {
     expect(await toasts()).toEqual([["error", "Fix the typo stopped: Reached the turn limit."]]);
     core.status("s1", { state: "working" });
     expect(await toasts()).toEqual([]);
+  });
+
+  it("chimes when a task is done, only when turned on, and never for a failure", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    const play = vi.spyOn(doneSound, "play").mockImplementation(() => {});
+    watchAgents(core, new Notifier(system(false, true).api), vi.fn());
+    const turn = async (end: () => void) => {
+      core.status("s1", { state: "working" });
+      end();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await turn(() => core.status("s1", { state: "idle" }));
+    expect(play).not.toHaveBeenCalled();
+    agentPrefs.doneSound = true;
+    try {
+      await turn(() => core.status("s1", { state: "idle" }));
+      expect(play).toHaveBeenCalledTimes(1);
+      await turn(() => core.status("s1", { state: "failed", message: "crashed" }));
+      expect(play).toHaveBeenCalledTimes(1);
+    } finally {
+      agentPrefs.doneSound = false;
+      play.mockRestore();
+    }
   });
 
   it("gives no toast for a request answered before its name was known", async () => {

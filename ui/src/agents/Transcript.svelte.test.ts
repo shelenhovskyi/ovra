@@ -263,3 +263,23 @@ it("shows what the agent said as Markdown, and hands clicked links to onlink", (
   text?.querySelector("a")?.click();
   expect(onlink).toHaveBeenCalledWith("https://example.com");
 });
+
+it("marks where the agent compacted its context, and leaves the passport out of the log", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      agent: "Claude",
+      messages: [
+        { kind: "user_text", text: "Go on", from: "person" },
+        { kind: "started", passport: { version: "2.1.331", model: "claude-opus-5-5" } },
+        { kind: "compacted", trigger: "auto", tokens_before: 160_000 },
+      ],
+    },
+  });
+  flushSync();
+  const line = document.querySelector<HTMLElement>("[data-testid=context-compacted]");
+  expect(line?.textContent).toBe("Context compacted");
+  expect(line?.title).toContain("Claude summarized the conversation");
+  expect(document.querySelectorAll(".entries > li")).toHaveLength(2);
+  expect(document.body.textContent).not.toContain("2.1.331");
+});

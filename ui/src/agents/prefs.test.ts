@@ -15,6 +15,16 @@ describe("AgentPrefs", () => {
     expect(new AgentPrefs(store).showResources).toBe(true);
   });
 
+  it("keeps the passport and the done sound off until turned on, each on its own", () => {
+    const store = memory();
+    const prefs = new AgentPrefs(store);
+    expect([prefs.showPassport, prefs.doneSound]).toEqual([false, false]);
+    prefs.doneSound = true;
+    expect([new AgentPrefs(store).showPassport, new AgentPrefs(store).doneSound]).toEqual([false, true]);
+    prefs.showPassport = true;
+    expect(new AgentPrefs(store).showPassport).toBe(true);
+  });
+
   it("falls back to off when storage is unreadable or missing", () => {
     const broken = { getItem: () => "{not json", setItem: () => {} };
     expect(new AgentPrefs(broken).showResources).toBe(false);

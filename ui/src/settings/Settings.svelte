@@ -28,9 +28,11 @@ import { loadScreenReader } from "../terminal/prefs";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
 import AttemptsField from "./AttemptsField.svelte";
+import DoneSoundField from "./DoneSoundField.svelte";
 import EditorPane from "./EditorPane.svelte";
 import ModelField from "./ModelField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
+import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
 import ProviderCard from "./ProviderCard.svelte";
 import { findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
@@ -317,6 +319,7 @@ function onListKeydown(event: KeyboardEvent): void {
             <div class="box">
               <AgentLimitField research />
               <ResourcesField />
+              <PassportField />
               <AttemptsField />
               <ModelField />
               <TemplatesField />
@@ -349,6 +352,7 @@ function onListKeydown(event: KeyboardEvent): void {
             <p class="note">Allow them for Ovra in your system's settings.</p>
           {/if}
           <p class="note">Only while Ovra is in the background.</p>
+          <DoneSoundField />
         {:else if pane.id === "phone"}
           <PhonePane />
         {:else if pane.id === "machines"}

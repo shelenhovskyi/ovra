@@ -5,11 +5,13 @@
 // when none of them works any more, never one per session while others run.
 
 import { failedLabel } from "../agents/errors";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions, openReviews } from "../agents/sessions.svelte";
 import { describeTool } from "../approvals/describe";
 import type { AgentStatus, PermissionId, PermissionRequest, ProjectId, SessionId, Task } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Notifier } from "./notifier.svelte";
+import { doneSound } from "./sound";
 
 /** The key of the one toast for all waiting approvals. */
 export const APPROVALS_KEY = "permissions";
@@ -21,6 +23,10 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
   const name = (id: SessionId) => sessions.name(id);
   const state = (id: SessionId) => last.get(id) ?? sessions.byId.get(id)?.status.state;
   const busy = (id: SessionId) => ["starting", "working", "waiting_for_approval"].includes(state(id) ?? "");
+  /** A task is done: the chime, when the person turned it on. */
+  const chime = () => {
+    if (agentPrefs.doneSound) doneSound.play();
+  };
 
   /**
    * The task `session` belongs to, asked of the core: the roles known here may lag behind a spawn.
@@ -78,6 +84,7 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
             }
           : { text: `${name(session)} is done.` }),
       });
+      chime();
       return;
     }
     const members = [task.coordinator, ...task.workers.map((w) => w.session)];
@@ -111,6 +118,7 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
           }
         : { text: `${name(task.coordinator)} is done.` }),
     });
+    chime();
   }
 
   /** Requests still waiting, oldest first: one answered while its name loads gets no toast. */

@@ -14,6 +14,7 @@ import { turnsOf, turnsText } from "./checkpoints";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
+import { compactedText } from "./passport";
 import { usageText } from "./sessions.svelte";
 import {
   entries,
@@ -124,7 +125,10 @@ let previous: ReturnType<typeof entries> = [];
  */
 const shown = $derived.by(() => {
   const next = entries(
-    withoutEchoes(messages).filter((m) => m.kind !== "turn_end" || m.usage.input_tokens + m.usage.output_tokens > 0),
+    // The passport shows under the task's Details, when the person turned it on.
+    withoutEchoes(messages).filter(
+      (m) => m.kind !== "started" && (m.kind !== "turn_end" || m.usage.input_tokens + m.usage.output_tokens > 0),
+    ),
   );
   previous = keepSame(previous, next);
   return previous;
@@ -413,6 +417,9 @@ const lastError = $derived.by(() => {
         {:else if message.kind === "turn_end"}
           <!-- A thin divider, not a row: the full numbers on hover. -->
           <span class="divider" title={usageText(message.usage, billing)}>Turn ended · {turnCost(message.usage, billing)}</span>
+        {:else if message.kind === "compacted"}
+          {@const text = compactedText(message, agent)}
+          <span class="divider" title={text.title} data-testid="context-compacted">{text.line}</span>
         {:else if isInterrupt(message)}
           <p>You interrupted this turn.</p>
         {:else if message.kind === "error"}
@@ -614,7 +621,8 @@ const lastError = $derived.by(() => {
   .steps,
   .notes,
   .interrupted,
-  .turn_end {
+  .turn_end,
+  .compacted {
     font-size: var(--fs-ui);
     color: var(--text-2);
   }

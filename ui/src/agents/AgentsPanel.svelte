@@ -60,6 +60,8 @@ import { signedOutError } from "./errors";
 import Attention from "./Attention.svelte";
 import FirstSteps from "./FirstSteps.svelte";
 import { hints } from "./hints.svelte";
+import { latestPassport } from "./passport";
+import Passport from "./Passport.svelte";
 import { agentPrefs } from "./prefs.svelte";
 import Leftovers from "./Leftovers.svelte";
 import SlashMenu from "./SlashMenu.svelte";
@@ -192,6 +194,8 @@ const projectDisk = $derived(project ? sessions.disk.get(project.id) : undefined
 const unsandboxed = $derived(listWarning(list));
 const current = $derived(list.find((s) => s.id === selected) ?? null);
 const messages = $derived(current ? sessions.transcripts.get(current.id) : undefined);
+/** What the open session's process ran with, when the person asked to see it. */
+const passport = $derived(agentPrefs.showPassport && messages ? latestPassport(messages) : null);
 /** The open task's board, if the open session is a task's coordinator. */
 const currentTask = $derived.by(() => {
   const role = current ? sessions.roles.get(current.id) : undefined;
@@ -1357,7 +1361,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                 {#if sandbox.warning}<Icon name="shield-alert" small />{/if}{sandbox.text}
               </p>
             {/if}
-            {#if current.usage.input_tokens + current.usage.output_tokens > 0 || current.billing || sandbox?.more}
+            {#if current.usage.input_tokens + current.usage.output_tokens > 0 || current.billing || sandbox?.more || passport}
             <details class="more">
               <summary>Details</summary>
               {#if current.billing && current.billing.kind !== "api_key"}
@@ -1370,6 +1374,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               {#if current.billing}<p>{paidText(current.billing)}</p>{/if}
               {#if current.usage.input_tokens + current.usage.output_tokens > 0}
                 <p data-testid="agent-usage">Total: {usageText(current.usage, current.billing)}</p>
+              {/if}
+              {#if passport}
+                <Passport passport={passport.passport} changed={passport.changed} agent={names.name(current.agent)} />
               {/if}
             </details>
             {/if}

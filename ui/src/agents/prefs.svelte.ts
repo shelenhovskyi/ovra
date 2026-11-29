@@ -35,6 +35,8 @@ export class AgentPrefs {
   #templates = $state<Template[]>([]);
   #planFirst = $state(false);
   #multiRepo = $state(false);
+  #showPassport = $state(false);
+  #doneSound = $state(false);
 
   constructor(private readonly storage: Store | null) {
     try {
@@ -46,6 +48,8 @@ export class AgentPrefs {
         if ("templates" in stored) this.#templates = templatesFrom(stored.templates);
         if ("planFirst" in stored) this.#planFirst = stored.planFirst === true;
         if ("multiRepo" in stored) this.#multiRepo = stored.multiRepo === true;
+        if ("showPassport" in stored) this.#showPassport = stored.showPassport === true;
+        if ("doneSound" in stored) this.#doneSound = stored.doneSound === true;
       }
     } catch {
       // Nothing kept, or unreadable: the defaults.
@@ -146,6 +150,29 @@ export class AgentPrefs {
     this.save();
   }
 
+  /**
+   * Whether a task's Details show what its process ran with: agent version,
+   * model, rule files, MCP servers. Off by default: most people never need it.
+   */
+  get showPassport(): boolean {
+    return this.#showPassport;
+  }
+
+  set showPassport(on: boolean) {
+    this.#showPassport = on;
+    this.save();
+  }
+
+  /** Whether a short sound plays when a task is done. Off by default: sounds distract. */
+  get doneSound(): boolean {
+    return this.#doneSound;
+  }
+
+  set doneSound(on: boolean) {
+    this.#doneSound = on;
+    this.save();
+  }
+
   private save(): void {
     try {
       this.storage?.setItem(
@@ -157,6 +184,8 @@ export class AgentPrefs {
           templates: this.#templates,
           planFirst: this.#planFirst,
           multiRepo: this.#multiRepo,
+          showPassport: this.#showPassport,
+          doneSound: this.#doneSound,
         }),
       );
     } catch {
