@@ -120,11 +120,17 @@ const idle = $derived(shownRequests.length === 0 && elsewhere.length === 0 && !q
 const armedAt = (id: string): number => Math.max(queue.arrived.get(id) ?? 0, quietFrom) + ARM_MS;
 /** The one test for both the look of the buttons and whether a press counts. */
 const armed = (id: string): boolean => !keyHeld && now >= armedAt(id) && !queue.answering.has(id);
-/** Allow also needs the details to have been in sight. */
-const allowable = (id: PermissionId): boolean => armed(id) && seen.has(id) && headSeen.has(id);
+/** Allow also needs the details to have been in sight, and no denial being written for it. */
+const allowable = (id: PermissionId): boolean => armed(id) && seen.has(id) && headSeen.has(id) && denying !== id;
 
 /** Said to screen readers only: the Allow button's fill shows the wait. */
 const EARLY = "Ready in a moment — read the request first.";
+/** Allow pressed while a denial is being written for the same request. */
+const DENYING = "Cancel the denial to allow.";
+/** A lone Y or N typed into an empty text field elsewhere while a request waits. */
+const TYPED_END = " Click the card first.";
+const typedNote = (letter: string): string =>
+  `"${letter}" went into the text box: ${letter.toUpperCase()} answers only when this card has focus.${TYPED_END}`;
 const UNSEEN = "Scrolled to the request: read it, then allow.";
 /** Y or N pressed for a request that arrived after the last answer, before anyone read it. */
 const newFirst = (): string =>
@@ -225,15 +231,29 @@ $effect(() => {
 /** Y or N typed into a text field just after an answer was meant for a request: never typed. */
 $effect(() => {
   const guard = (event: KeyboardEvent) => {
-    if (Date.now() - answeredAt >= HOLD_MS || !isTextField(event.target) || section?.contains(event.target)) return;
+    if (!isTextField(event.target) || section?.contains(event.target)) return;
     const letter = typed(event);
+    if (said && said.text.endsWith(TYPED_END)) said = null;
     if (letter !== "y" && letter !== "n") return;
+    if (Date.now() - answeredAt >= HOLD_MS) {
+      // Typing stays typing; a lone letter in an empty field was likely meant for the card, so say where it went.
+      const first = visible[0];
+      if (first && !event.repeat && !event.shiftKey && fieldText(event.target) === "")
+        said = { id: first.id, text: typedNote(letter) };
+      return;
+    }
     event.preventDefault();
     if (queue.pending.length > 0) notice = newFirst();
   };
   window.addEventListener("keydown", guard, true);
   return () => window.removeEventListener("keydown", guard, true);
 });
+
+function fieldText(field: HTMLElement): string {
+  return field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement
+    ? field.value
+    : (field.textContent ?? "");
+}
 
 function isTextField(target: EventTarget | null): target is HTMLElement {
   if (target instanceof HTMLTextAreaElement) return true;
@@ -443,6 +463,10 @@ async function answer(
   always = false,
 ): Promise<void> {
   if (!armed(request.id)) return;
+  if (decision === "allow" && denying === request.id) {
+    said = { id: request.id, text: DENYING };
+    return;
+  }
   // Nothing is allowed unseen: the first press shows what it would allow.
   if (decision === "allow" && !isOpen(request.id)) {
     expand(request.id);
@@ -533,13 +557,23 @@ async function openDeny(request: PermissionRequest): Promise<void> {
   card(request.id)?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
 }
 
+function closeDeny(): void {
+  denying = null;
+  if (said?.text === DENYING) said = null;
+}
+
 function onKeydown(event: KeyboardEvent, request: PermissionRequest): void {
   if (event.target instanceof HTMLTextAreaElement) {
     if (event.code === "Escape") {
       event.preventDefault();
-      denying = null;
+      closeDeny();
       card(request.id)?.focus();
-    } else if (event.code === "Enter" && (event.ctrlKey || event.metaKey)) {
+    } else if (
+      (event.code === "Enter" || event.code === "NumpadEnter") &&
+      !event.shiftKey &&
+      !(event.isComposing || event.keyCode === 229)
+    ) {
+      // Enter sends, as in the task box; Shift+Enter is a new line.
       event.preventDefault();
       answerByKey(event, request, "deny", note.trim() || undefined);
     }
@@ -888,7 +922,10 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
             if (!(to instanceof Node && event.currentTarget.contains(to)) && queue.focused === request.id)
               queue.focused = null;
           }}
-          onfocus={() => (keysOn = request.id)}
+          onfocus={() => {
+            keysOn = request.id;
+            if (said?.text.endsWith(TYPED_END)) said = null;
+          }}
           onblur={() => {
             if (keysOn === request.id) keysOn = null;
           }}
@@ -1047,8 +1084,9 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
               <label for="{domId}-note">Message to the agent</label>
               <textarea id="{domId}-note" rows="2" bind:value={note}></textarea>
               <div class="actions">
-                <button type="button" class="btn quiet" onclick={() => (denying = null)}>Cancel</button>
-                <button type="submit" class="btn deny" aria-disabled={!ready} aria-keyshortcuts="Control+Enter"
+                <span class="keys" aria-hidden="true">Enter sends · Shift+Enter: new line</span>
+                <button type="button" class="btn quiet" onclick={closeDeny}>Cancel</button>
+                <button type="submit" class="btn deny" aria-disabled={!ready} aria-keyshortcuts="Enter"
                   >Send denial</button
                 >
               </div>

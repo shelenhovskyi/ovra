@@ -612,6 +612,44 @@ describe("Approvals", () => {
     expect(answers(core)).toEqual([{ id: "perm1", decision: "deny" }]);
   });
 
+  it("says where a lone Y typed into an empty field went, and keeps it typed", async () => {
+    const core = await setup();
+    const field = document.createElement("textarea");
+    target.append(field);
+    core.ask(bash("perm1"));
+    await settle(ARM_MS);
+    field.focus();
+    const typeIn = (code: string) => {
+      const down = new KeyboardEvent("keydown", {
+        code,
+        key: code.slice(3).toLowerCase(),
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(down);
+      return down.defaultPrevented;
+    };
+    const wait = () => cards()[0]?.querySelector("[data-testid=approval-wait]")?.textContent;
+    expect(typeIn("KeyY")).toBe(false);
+    flushSync();
+    expect(wait()).toBe('"y" went into the text box: Y answers only when this card has focus. Click the card first.');
+    field.value = "y";
+    typeIn("KeyE");
+    flushSync();
+    expect(wait()).toBe("");
+    // A word in progress is typing, not a missed answer.
+    typeIn("KeyY");
+    flushSync();
+    expect(wait()).toBe("");
+    field.value = "";
+    typeIn("KeyN");
+    flushSync();
+    cards()[0]?.focus();
+    flushSync();
+    expect(wait()).toBe("");
+    expect(answers(core)).toEqual([]);
+  });
+
   it("ignores Y and N typed in a text field", async () => {
     const core = await setup();
     const field = document.createElement("textarea");
@@ -1076,6 +1114,47 @@ describe("Approvals", () => {
     press("Enter", { ctrlKey: true });
     await settle();
     expect(answers(core)).toEqual([{ id: "perm1", decision: "deny", message: "use git ls-files" }]);
+  });
+
+  it("sends a denial on Enter, keeps Shift+Enter for a new line and takes Allow away meanwhile", async () => {
+    const core = await setup();
+    core.ask(bash("perm1"));
+    await settle(ARM_MS);
+    cards()[0]?.focus();
+    press("KeyN", { shiftKey: true });
+    await settle();
+    const allow = cards()[0]?.querySelector<HTMLButtonElement>("button.allow");
+    expect(allow?.getAttribute("aria-disabled")).toBe("true");
+    allow?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await settle();
+    expect(answers(core)).toEqual([]);
+    expect(cards()[0]?.querySelector("[data-testid=approval-wait]")?.textContent).toBe("Cancel the denial to allow.");
+    const field = cards()[0]?.querySelector("textarea");
+    field?.focus();
+    press("Enter", { shiftKey: true });
+    press("Enter", { isComposing: true });
+    await settle();
+    expect(answers(core)).toEqual([]);
+    if (field) field.value = "use the docs folder";
+    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    press("Enter");
+    await settle();
+    expect(answers(core)).toEqual([{ id: "perm1", decision: "deny", message: "use the docs folder" }]);
+  });
+
+  it("gives Allow back when the denial is cancelled", async () => {
+    const core = await setup();
+    core.ask(bash("perm1"));
+    await settle(ARM_MS);
+    cards()[0]?.focus();
+    press("KeyN", { shiftKey: true });
+    await settle();
+    press("Escape");
+    await settle();
+    expect(cards()[0]?.querySelector("button.allow")?.getAttribute("aria-disabled")).toBe("false");
+    press("KeyY");
+    await settle();
+    expect(answers(core)).toEqual([{ id: "perm1", decision: "allow" }]);
   });
 
   it("is reached with a shortcut and Escape goes back", async () => {
