@@ -15,8 +15,8 @@ task view (`docs/specs/task-view.md`) and replaces Focus mode
 - A switch **Tasks | Code** in the title bar, in both views, and the command
   "Switch Tasks and Code" (category View) with `Mod+E`. The editor's View /
   Edit toggle moves from `Mod+E` to `Mod+Alt+E`. `Mod+Shift+.` (Focus) goes.
-- The view is remembered per browser (`localStorage`, `ovra.view`: `code`
-  or absent). Someone who had Focus on keeps Tasks; the old `ovra.focus`
+- The view is remembered per browser (`localStorage`, `ovra.view`: `tasks`
+  or `code`; Tasks when absent). Someone who had Focus on keeps Tasks; the old `ovra.focus`
   key is dropped.
 - Nothing in Code is unmounted while Tasks shows, so open files, drafts and
   terminals stay, as Focus did.

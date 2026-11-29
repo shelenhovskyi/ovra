@@ -16,7 +16,7 @@ const keys = formatShortcut(VIEW_KEYS, isApple());
     <button
       type="button"
       aria-pressed={focusMode.on === view.tasks}
-      aria-keyshortcuts={VIEW_KEYS}
+      aria-keyshortcuts={isApple() ? "Meta+E" : "Control+E"}
       title={`${view.tasks ? "Your tasks and their work" : "Files, search, git and the editor"} (${keys})`}
       onclick={() => {
         if (focusMode.on !== view.tasks) run();

@@ -763,10 +763,10 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   const views = page.getByTestId("view-switch");
   await views.getByRole("button", { name: "Tasks" }).click();
   await expect(page.getByTestId("focus-bar")).toBeVisible();
-  await expect(page.getByTestId("view-switch").getByRole("button", { name: "Tasks" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const tasksButton = views.getByRole("button", { name: "Tasks" });
+  await expect(tasksButton).toHaveAttribute("aria-pressed", "true");
+  // The way back to Code: what had focus is hidden now.
+  await expect(tasksButton).toBeFocused();
   // No code, tree or terminal: the task list beside the open task, its card in it.
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeHidden();
   await expect(page.getByRole("list", { name: "Tasks" })).toContainText("Fix the typo");

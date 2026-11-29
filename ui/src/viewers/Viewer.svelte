@@ -184,7 +184,7 @@ async function openExternal() {
         <button
           type="button"
           class="btn sm edit"
-          aria-keyshortcuts={isApple() ? "Meta+E" : "Control+E"}
+          aria-keyshortcuts={isApple() ? "Alt+Meta+E" : "Control+Alt+E"}
           title="Edit this file ({editKeys})"
           onclick={() => toggle(workspace)}>Edit <kbd>{editKeys}</kbd></button
         >

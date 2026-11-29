@@ -172,6 +172,9 @@ $effect(() => {
       keys: VIEW_KEYS,
       run: async () => {
         focusMode.toggle();
+        // Reviews, History and the like show in Code: left open behind Tasks, their
+        // own toggle would close them unseen instead of bringing Code back.
+        if (focusMode.on) mainView.close(false);
         if (!workspace.project) return;
         // What had focus may be hidden now: put it where the person can go on.
         await tick();

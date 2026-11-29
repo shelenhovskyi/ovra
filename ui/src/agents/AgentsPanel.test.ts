@@ -13,6 +13,7 @@ import { Workspace } from "../shell/workspace.svelte";
 import { askAgent } from "./context.svelte";
 import { FakeAgentCore } from "./fake-core";
 import { agentPrefs } from "./prefs.svelte";
+import { openReviews } from "./sessions.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -1366,6 +1367,38 @@ describe("AgentsPanel", () => {
     expect(unfold).toHaveBeenCalledOnce();
     off();
     column.remove();
+  });
+
+  it("says in Tasks what ended while the person was away, in one column too", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const width = window.innerWidth;
+    window.innerWidth = 600;
+    try {
+      focusMode.set(true);
+      const core = new FakeAgentCore();
+      core.addSession("p1", "Fix the typo", { state: "working" });
+      await setup(core);
+      expect(target.querySelector(".panes")).toBeNull();
+      window.dispatchEvent(new Event("blur"));
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      core.status("s1", { state: "idle" });
+      await settle();
+      window.dispatchEvent(new KeyboardEvent("keydown"));
+      await settle();
+      expect(target.querySelector("[data-testid=focus-away]")?.textContent).toContain(
+        "While you were away, Fix the typo finished.",
+      );
+    } finally {
+      focusMode.set(false);
+      window.innerWidth = width;
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens Reviews in Code from Tasks", () => {
+    focusMode.set(true);
+    openReviews([]);
+    expect(focusMode.on).toBe(false);
   });
 
   it("shows the list beside the open task in Tasks, when the window is wide", async () => {

@@ -134,6 +134,13 @@ describe("Shell", () => {
     flushSync();
     expect(focusMode.on).toBe(false);
     expect(target.querySelector("[data-testid=focus-bar]")).toBeNull();
+    // Back to Tasks closes it, so its own key shows it again rather than closing it unseen.
+    const viewSwitch = listCommands().find((c) => c.id === "view.switch");
+    await viewSwitch?.run();
+    expect([focusMode.on, mainView.current]).toEqual([true, null]);
+    mainView.toggle("audit");
+    flushSync();
+    expect([focusMode.on, mainView.current]).toEqual([false, "audit"]);
     mainView.close(false);
     unmount(app);
     localStorage.clear();

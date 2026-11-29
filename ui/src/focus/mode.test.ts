@@ -5,6 +5,7 @@ afterEach(() => localStorage.clear());
 
 describe("the Tasks or Code view", () => {
   it("starts in Tasks and is remembered in this browser", () => {
+    localStorage.clear();
     expect(new FocusMode().on).toBe(true);
     const mode = new FocusMode();
     mode.set(true);

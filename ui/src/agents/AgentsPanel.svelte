@@ -1623,6 +1623,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
 {/snippet}
 
 {#snippet sessionList()}
+{#if focusMode.on}
+  <div role="status">
+    {#if away.line}<p class="away" data-testid="focus-away">
+        <span>{away.line}</span>
+        <button type="button" class="btn sm" onclick={() => away.dismiss()}>Got it</button>
+      </p>{/if}
+  </div>
+{/if}
       {#if list.length === 0}
         <!-- One quiet line in the free room: the task box under it is the way in. -->
         <p class="empty" data-testid="agents-empty">Your tasks show up here.</p>
@@ -2060,15 +2068,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   {:else if twoPane}
     <!-- Tasks (docs/specs/tasks-window.md): the list beside the open task, or beside the box for a new one. -->
     <div class="panes">
-      <div class="scroll list-pane">
-        <div role="status">
-          {#if away.line}<p class="away" data-testid="focus-away">
-              <span>{away.line}</span>
-              <button type="button" class="btn sm" onclick={() => away.dismiss()}>Got it</button>
-            </p>{/if}
-        </div>
-        {@render sessionList()}
-      </div>
+      <div class="scroll list-pane">{@render sessionList()}</div>
       <div class="task-pane" class:start={!current}>
         {#if current}
           {@render detailPart()}

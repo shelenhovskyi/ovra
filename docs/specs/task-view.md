@@ -23,7 +23,7 @@ the task, where its work is, not in separate panels.
   you", which opens the oldest one's task; the shortcut and notifications
   open a request's own task first, or the list when that task cannot open
   (another project). The toast for requests stays while some are out of
-  sight. With no task open, in a short window (under 560 px tall, zoomed or small) and in Focus, the cards stay at the top of the column as before,
+  sight. With no task open and in a short window (under 560 px tall, zoomed or small), the cards stay at the top of the column as before,
   where they come first.
 - **Summary and one decision bar.** When a task is ready, its Done /
   Checked / Left summary and the decision sit together at the top of the
