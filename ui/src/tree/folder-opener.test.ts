@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../lib/protocol";
-import { FakeCore } from "./fake-core";
+import { FAKE_HOME, FakeCore } from "./fake-core";
 import { FolderOpener } from "./folder-opener.svelte";
 
 /** A fake core with the system's folder dialog, which answers with `picked`. */
@@ -82,6 +82,39 @@ describe("FolderOpener", () => {
     await opener.drop(["relative/dir"]);
     expect(opener.error).toBe("Use the full path to a folder, for example /home/you/my-app.");
     expect(core.calls).toEqual([]);
+  });
+
+  it("reads a leading ~ as the home folder the core names", async () => {
+    const core = new FakeCore();
+    core.folders.set(FAKE_HOME, []);
+    const { opener, opened } = setup(core);
+    expect(await opener.open("~/demo-app/")).toBe(true);
+    expect(core.calls.slice(0, 2)).toEqual([
+      { method: "projects.folders", params: {} },
+      { method: "projects.add", params: { root: `${FAKE_HOME}/demo-app/` } },
+    ]);
+    expect(opened.map((p) => p.root)).toEqual([`${FAKE_HOME}/demo-app/`]);
+  });
+
+  it("leaves ~ alone inside a name, and when the core cannot name the home folder", async () => {
+    const core = new FakeCore();
+    const { opener } = setup(core);
+    await opener.open("~demo");
+    expect(core.calls).toEqual([]);
+    await opener.open("~/demo");
+    expect(methods(core)).toEqual(["projects.folders"]);
+    expect(opener.error).toBe("Use the full path to a folder, for example /home/you/my-app.");
+  });
+
+  it("creates a new project in a folder typed with ~", async () => {
+    const core = new FakeCore();
+    core.folders.set(FAKE_HOME, []);
+    const { opener } = setup(core);
+    await opener.create("~/code", "app");
+    expect(core.calls.find((c) => c.method === "projects.create")).toEqual({
+      method: "projects.create",
+      params: { parent: `${FAKE_HOME}/code`, name: "app" },
+    });
   });
 
   it("ignores a second open while one is running", async () => {

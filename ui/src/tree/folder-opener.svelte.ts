@@ -7,6 +7,8 @@ import { CoreError, type Transport } from "../lib/transport";
 
 /** A Unix path, a Windows drive path, or a UNC path (`\\server\share`). */
 const ABSOLUTE = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
+/** A path that starts with the home folder as `~`, as people type it. */
+const HOME = /^~(?=$|[/\\])/;
 
 /** A message for people: no protocol code, and a hint where there is one. */
 export function folderError(err: unknown, path?: string): string {
@@ -42,24 +44,39 @@ export class FolderOpener {
   }
 
   /** Adds the folder at `path` and opens it; returns whether it opened. */
-  async open(path: string): Promise<boolean> {
+  async open(typed: string): Promise<boolean> {
     if (this.busy) return false;
     this.error = null;
-    if (!ABSOLUTE.test(path)) {
-      this.error = "Use the full path to a folder, for example /home/you/my-app.";
-      return false;
-    }
     this.busy = true;
     try {
+      const path = await this.expandHome(typed);
+      if (!ABSOLUTE.test(path)) {
+        this.error = "Use the full path to a folder, for example /home/you/my-app.";
+        return false;
+      }
       const project = (await this.transport.call({ method: "projects.add", params: { root: path } })).data;
       this.onopen((await this.transport.call({ method: "projects.open", params: { id: project.id } })).data);
       return true;
     } catch (err) {
-      this.error = folderError(err, path);
+      this.error = folderError(err, typed);
       return false;
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * `path` with a leading `~` replaced by the home folder, as the core sees
+   * it; unchanged when there is none or the core cannot say. The core still
+   * checks the result like any other path.
+   */
+  private async expandHome(path: string): Promise<string> {
+    if (!HOME.test(path)) return path;
+    const home = await this.transport
+      .call({ method: "projects.folders", params: {} })
+      .then((r) => r.data.path)
+      .catch(() => null);
+    return home ? home.replace(/[/\\]$/, "") + path.slice(1) : path;
   }
 
   /**
@@ -75,7 +92,12 @@ export class FolderOpener {
     }
     this.busy = true;
     try {
-      const project = (await this.transport.call({ method: "projects.create", params: { parent, name } })).data;
+      const project = (
+        await this.transport.call({
+          method: "projects.create",
+          params: { parent: await this.expandHome(parent), name },
+        })
+      ).data;
       // Best effort: without git the project still opens, and the Git panel offers it again.
       await this.transport.call({ method: "git.init", params: { project: project.id } }).catch(() => {});
       this.onopen((await this.transport.call({ method: "projects.open", params: { id: project.id } })).data);

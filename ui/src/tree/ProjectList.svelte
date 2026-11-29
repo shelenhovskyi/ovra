@@ -224,11 +224,11 @@ function move(e: KeyboardEvent): void {
       {#if error}
         <p id="project-root-error" class="error" role="alert">{error}</p>
       {:else}
-        <p id="project-root-hint" class="muted hint">Full path, like /home/you/my-app</p>
+        <p id="project-root-hint" class="muted hint">Full path, like ~/my-app or /home/you/my-app</p>
       {/if}
     </form>
-  {:else}
-    <button type="button" class="btn quiet sm link" onclick={() => { creating = false; void showField(); }}>Type a path instead</button>
+  {:else if !creating}
+    <button type="button" class="btn quiet sm link" onclick={() => void showField()}>Type a path instead</button>
   {/if}
 </section>
 

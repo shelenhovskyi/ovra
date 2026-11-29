@@ -88,6 +88,8 @@ describe("ProjectList start screen", () => {
     const name = target.querySelector<HTMLInputElement>("#new-project-name");
     expect(document.activeElement).toBe(name);
     expect(target.querySelector<HTMLInputElement>("#new-project-parent")?.value).toBe(FAKE_HOME);
+    // One way at a time: the typed path waits until the form is gone.
+    expect([...target.querySelectorAll("button")].some((b) => b.textContent === "Type a path instead")).toBe(false);
     if (name) name.value = "Book club";
     name?.dispatchEvent(new Event("input", { bubbles: true }));
     target.querySelector<HTMLFormElement>("form.new")?.requestSubmit();
@@ -115,10 +117,10 @@ describe("ProjectList start screen", () => {
   it("asks for a full path before calling the core", async () => {
     const t = mountList(new FailingAdd({ code: "internal", message: "should not be called" }));
     await settle();
-    for (const path of ["~/project", "small"]) {
+    for (const path of ["./project", "small"]) {
       t.type(path);
       t.target.querySelector("form")?.requestSubmit();
-      flushSync();
+      await settle();
       expect(t.error()).toBe("Use the full path to a folder, for example /home/you/my-app.");
     }
   });
@@ -153,7 +155,9 @@ describe("ProjectList start screen", () => {
     t.type("/gone2");
     expect(t.error()).toBeNull();
     expect(t.input().getAttribute("aria-invalid")).toBeNull();
-    expect(document.getElementById("project-root-hint")?.textContent).toBe("Full path, like /home/you/my-app");
+    expect(document.getElementById("project-root-hint")?.textContent).toBe(
+      "Full path, like ~/my-app or /home/you/my-app",
+    );
   });
 
   it("shows a busy button while opening and clears the old error on submit", async () => {
