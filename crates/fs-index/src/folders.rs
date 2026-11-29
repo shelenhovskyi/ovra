@@ -113,7 +113,7 @@ mod tests {
             .map(|f| (f.name.as_str(), f.git))
             .collect();
         assert_eq!(names, [("Alpha", true), ("beta", false), ("gamma", false)]);
-        let canonical = fs::canonicalize(tmp.path()).expect("canonical");
+        let canonical = plain(fs::canonicalize(tmp.path()).expect("canonical"));
         assert_eq!(listing.path, canonical.display().to_string());
         assert_eq!(
             listing.parent,

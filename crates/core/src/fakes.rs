@@ -338,7 +338,7 @@ impl MemoryFs {
 
 impl MemoryFs {
     /// The home folder `list_folders` lists when given no path.
-    pub const HOME: &str = "/home/fake";
+    pub const HOME: &str = test_path!("/home/fake");
 }
 
 impl FsService for MemoryFs {

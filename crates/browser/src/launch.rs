@@ -211,18 +211,17 @@ mod tests {
     use super::*;
     use ovra_core::fakes::FakeSandbox;
 
-    #[cfg_attr(not(unix), allow(unused_variables))]
+    #[cfg(unix)]
     fn program(dir: &Path, name: &str, mode: u32) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
         let path = dir.join(name);
         std::fs::write(&path, "#!/bin/sh\n").expect("write");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("chmod");
-        }
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("chmod");
         path
     }
 
+    // Only Unix marks a file as a program.
+    #[cfg(unix)]
     #[test]
     fn finds_the_first_known_name_on_path_and_never_a_plain_file() {
         let root = std::env::temp_dir().join(format!("ovra-browser-find-{}", std::process::id()));

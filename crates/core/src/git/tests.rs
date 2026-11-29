@@ -124,7 +124,15 @@ async fn paths_must_stay_in_the_project_and_out_of_dot_git() {
         (json!([".git/config"]), ErrorCode::Forbidden),
         (json!([".GIT/hooks/pre-commit"]), ErrorCode::Forbidden),
         (json!(["vendor/lib/.git/config"]), ErrorCode::Forbidden),
-        (json!(["a\nb"]), ErrorCode::BadRequest),
+        // Windows cannot store a control character in a name.
+        (
+            json!(["a\nb"]),
+            if cfg!(windows) {
+                ErrorCode::Forbidden
+            } else {
+                ErrorCode::BadRequest
+            },
+        ),
         (json!([""]), ErrorCode::BadRequest),
         (json!([]), ErrorCode::BadRequest),
     ] {

@@ -639,6 +639,14 @@ async fn a_browser_that_goes_away_closes_its_pages() {
     assert_eq!(s.sink.take(), [format!("closed {}", again.0)]);
 }
 
+#[cfg(not(unix))]
+#[test]
+fn elsewhere_the_status_says_it_needs_linux() {
+    let browser = ChromiumBrowser::new(Arc::new(FakeSandbox::available()), None);
+    assert_eq!(browser.refusal(), Some(BrowserRefusal::NotSupported));
+}
+
+#[cfg(unix)]
 #[test]
 fn status_says_what_is_missing() {
     let reason = |browser: ChromiumBrowser| match browser.status() {

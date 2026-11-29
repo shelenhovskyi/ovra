@@ -199,6 +199,8 @@ sendenv LANG
         assert!(Effective::parse(&missing).check(pins, "ovra-h1").is_err());
     }
 
+    // Unix paths, which Windows does not count as absolute.
+    #[cfg(unix)]
     #[test]
     fn keys_are_looked_up_under_the_name_ssh_checks() {
         let text =

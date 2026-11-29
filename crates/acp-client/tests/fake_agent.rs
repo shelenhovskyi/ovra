@@ -177,7 +177,12 @@ async fn a_turn_with_text_runs_inside_the_sandbox() {
         .await;
     s.idle().await;
     let transcript = s.stop().await;
-    let cwd = Path::new(root()).canonicalize().expect("the root");
+    // Windows starts it in the folder as given, without `\\?\`.
+    let cwd = if cfg!(windows) {
+        Path::new(root()).to_path_buf()
+    } else {
+        Path::new(root()).canonicalize().expect("the root")
+    };
     let expected = format!(r#"args ["--acp"], in {}, sandboxed true"#, cwd.display());
     assert_eq!(texts(&transcript), ["Hello, world.", expected.as_str()]);
     let wrapped = sandbox.wrapped.lock().expect("lock");

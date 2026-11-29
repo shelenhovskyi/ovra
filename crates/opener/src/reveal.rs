@@ -221,6 +221,8 @@ mod tests {
         assert_eq!(quoted.err().map(|e| e.code), Some(ErrorCode::BadRequest));
     }
 
+    // The Unix plan joins with the host's separator.
+    #[cfg(unix)]
     #[test]
     fn linux_asks_the_file_manager_then_opens_the_folder() {
         let show = "dbus-send --session --print-reply --reply-timeout=5000 \

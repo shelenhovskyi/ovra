@@ -57,10 +57,13 @@ fn creates_files_and_folders_with_their_parents() {
         ErrorCode::Conflict
     );
     assert_eq!(read(&root.join("src/a.txt")), "a");
-    assert_eq!(
-        code(create(&root, &rel("src/a.txt/x"), false)),
+    // Under a file: Windows finds the name taken, Unix no such folder.
+    let under_file = if cfg!(windows) {
+        ErrorCode::Conflict
+    } else {
         ErrorCode::NotFound
-    );
+    };
+    assert_eq!(code(create(&root, &rel("src/a.txt/x"), false)), under_file);
 }
 
 #[test]

@@ -936,7 +936,7 @@ async fn a_core_runs_something_while_a_shell_is_open() {
         .fs(Arc::new(MemoryFs::default()))
         .terminals(Arc::new(crate::fakes::EchoTerminals::default()))
         .build();
-    let project = add(&core, "/p").await;
+    let project = add(&core, crate::test_path!("/p")).await;
     assert!(!core.runs_anything());
     let open = serde_json::json!({"method": "terminals.open", "params": {"project": project.id.0, "size": {"cols": 80, "rows": 24}}});
     let Ok(Response::Terminals(TerminalsResponse::Opened { id })) = core.handle(req(open)).await

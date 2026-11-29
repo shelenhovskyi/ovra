@@ -1162,10 +1162,11 @@ mod tests {
             "{}",
             args.data_dir.display()
         );
-        let args = Args::parse_from(["ovra-daemon", "--stdio", "--data-dir", "/d"]).absolute();
+        let given = if cfg!(windows) { r"C:\d" } else { "/d" };
+        let args = Args::parse_from(["ovra-daemon", "--stdio", "--data-dir", given]).absolute();
         assert_eq!(
             args.map(|a| a.data_dir).ok(),
-            Some(std::path::PathBuf::from("/d"))
+            Some(std::path::PathBuf::from(given))
         );
     }
 
