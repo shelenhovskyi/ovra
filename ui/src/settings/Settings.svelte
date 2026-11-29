@@ -38,6 +38,7 @@ import ProviderCard from "./ProviderCard.svelte";
 import { findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
 import ResourcesField from "./ResourcesField.svelte";
 import SafetyPane from "./SafetyPane.svelte";
+import SecondOpinionField from "./SecondOpinionField.svelte";
 import SetupPane from "./SetupPane.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TrustPane from "./TrustPane.svelte";
@@ -313,7 +314,7 @@ function onListKeydown(event: KeyboardEvent): void {
           <details class="extra" bind:open={settings.extra} data-testid="extra-features">
             <summary
               ><Icon name="chevron-right" small /><span>Extra features</span><span class="what"
-                >Research, attempts, models, templates, schedules, repositories</span
+                >Research, attempts, models, templates, schedules, repositories, second opinion</span
               ></summary
             >
             <div class="box">
@@ -325,6 +326,7 @@ function onListKeydown(event: KeyboardEvent): void {
               <TemplatesField />
               <SchedulesSwitch />
               <MultiRepoField />
+              <SecondOpinionField />
             </div>
           </details>
         {:else if pane.id === "setup"}

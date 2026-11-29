@@ -37,6 +37,7 @@ export class AgentPrefs {
   #multiRepo = $state(false);
   #showPassport = $state(false);
   #doneSound = $state(false);
+  #secondOpinion = $state(false);
 
   constructor(private readonly storage: Store | null) {
     try {
@@ -50,6 +51,7 @@ export class AgentPrefs {
         if ("multiRepo" in stored) this.#multiRepo = stored.multiRepo === true;
         if ("showPassport" in stored) this.#showPassport = stored.showPassport === true;
         if ("doneSound" in stored) this.#doneSound = stored.doneSound === true;
+        if ("secondOpinion" in stored) this.#secondOpinion = stored.secondOpinion === true;
       }
     } catch {
       // Nothing kept, or unreadable: the defaults.
@@ -173,6 +175,19 @@ export class AgentPrefs {
     this.save();
   }
 
+  /**
+   * Whether Reviews offers a second opinion: another agent reads the
+   * changes and lists problems (`docs/specs/second-opinion.md`). Off by default.
+   */
+  get secondOpinion(): boolean {
+    return this.#secondOpinion;
+  }
+
+  set secondOpinion(on: boolean) {
+    this.#secondOpinion = on;
+    this.save();
+  }
+
   private save(): void {
     try {
       this.storage?.setItem(
@@ -186,6 +201,7 @@ export class AgentPrefs {
           multiRepo: this.#multiRepo,
           showPassport: this.#showPassport,
           doneSound: this.#doneSound,
+          secondOpinion: this.#secondOpinion,
         }),
       );
     } catch {
