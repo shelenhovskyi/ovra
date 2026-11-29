@@ -602,16 +602,23 @@ let keptPr = $state<string | null>(null);
  * those waiting in Reviews for it or its workers, else what it changed here.
  * Each opens in Code: a review in Reviews, a file here as its diff.
  */
-const taskFiles = $derived.by((): { path: string; meta: string; open: () => void }[] => {
+const taskFiles = $derived.by((): { key: string; path: string; meta: string; open: () => void }[] => {
   if (!current) return [];
   const id = current.id;
   const own = new Set([id, ...sessions.workers(id)]);
   const waiting = inbox.waiting.filter((i) => own.has(i.session));
   if (waiting.length > 0)
     return waiting.flatMap((item) =>
-      item.files.map((f) => ({ path: f.path, meta: `+${f.additions} −${f.deletions}`, open: () => reviewOf(id) })),
+      // Two workers may change the same file: each review's own entry.
+      item.files.map((f) => ({
+        key: `${item.id}:${f.path}`,
+        path: f.path,
+        meta: `+${f.additions} −${f.deletions}`,
+        open: () => reviewOf(id),
+      })),
     );
   return sessions.changes(id).map((f) => ({
+    key: f.path,
     path: f.path,
     meta: f.kind === "modified" ? `+${f.additions} −${f.deletions}` : changeText(f),
     open: () => showChange(f),
@@ -654,6 +661,8 @@ async function answer(id: SessionId): Promise<void> {
 async function backToList(id: SessionId): Promise<void> {
   open(null);
   await tick();
+  // Only when focus fell with the task view, not if it went somewhere since.
+  if (document.activeElement && document.activeElement !== document.body) return;
   document.querySelector<HTMLElement>(`.session-list .row-button[data-session="${CSS.escape(id)}"]`)?.focus();
 }
 
@@ -1739,7 +1748,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             {@const now = session.status.state === "working" ? step(session.id) : null}
             {@const taken = agentPrefs.showResources ? sessions.resources.get(session.id) : undefined}
             {@const disk = role?.kind === "worker" ? role.disk : null}
-            <li class:worker={role?.kind === "worker"}>
+            <!-- Only a task's parts sit under it: a solo task in its own copy is a task. -->
+            <li class:worker={role?.kind === "worker" && role.coordinator !== null}>
               <!-- One Tab stop for the list (arrows move, Delete closes, Shift+F10 opens its menu). -->
               <button
                 type="button"
@@ -2209,7 +2219,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         <aside class="scroll changes-pane" aria-labelledby="task-changes-heading" data-testid="task-changes">
           <h3 class="section-head" id="task-changes-heading">Changes<span class="n">{taskFiles.length}</span></h3>
           <ul>
-            {#each taskFiles as file (file.path)}
+            {#each taskFiles as file (file.key)}
               <li>
                 <button type="button" class="file" title={file.path} onclick={file.open}
                   ><span class="name">{file.path.split("/").at(-1)}</span><span class="meta">{file.meta}</span></button

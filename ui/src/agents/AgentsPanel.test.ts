@@ -574,6 +574,21 @@ describe("AgentsPanel", () => {
     core.status(docs.id, { state: "idle" });
     await settle();
     expect(state()).toEqual(["Starting", "Done", "Done"]);
+    // A solo task in its own copy has no task above it: it is not indented.
+    const solo = core.addSession("p1", "Work in a copy");
+    core.tasks.push({
+      id: "t2",
+      project: "p1",
+      coordinator: null,
+      workers: [{ session: solo.id, name: "agent", branch: "ovra/t2/agent", worktree: "/wt/t2/agent", kept: null }],
+      limits: { max_workers: 1, budget_micro_usd: null },
+      spent_micro_usd: 0,
+    });
+    core.emit({ type: "orchestration.changed", data: { project: "p1", task: "t2" } });
+    core.status(solo.id, { state: "working" });
+    await settle();
+    const soloRow = target.querySelector(`.sessions .row-button[data-session="${solo.id}"]`);
+    expect(soloRow?.closest("li")?.classList.contains("worker")).toBe(false);
   });
 
   it("closes a task with its workers after asking once; finished workers stay Done", async () => {
@@ -1530,6 +1545,38 @@ describe("AgentsPanel", () => {
     focusMode.set(true);
     openReviews([]);
     expect(focusMode.on).toBe(false);
+  });
+
+  it("lists the same file twice in Changes when two reviews of the task change it", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 1280;
+    try {
+      focusMode.set(true);
+      const core = new FakeAgentCore();
+      core.addSession("p1", "Fix the typo", { state: "working" });
+      const worker = (name: string) => {
+        const info = core.addSession("p1", `Part ${name}`, { state: "idle" });
+        return { session: info.id, name, branch: `ovra/t1/${name}`, worktree: `/wt/${name}`, kept: null };
+      };
+      core.tasks.push({
+        id: "t1",
+        project: "p1",
+        coordinator: "s1",
+        workers: [worker("a"), worker("b")],
+        limits: { max_workers: 3, budget_micro_usd: null },
+        spent_micro_usd: 0,
+      });
+      core.reviews = [review("s2", [file("README.md", "agent")]), review("s3", [file("README.md", "agent")])];
+      await setup(core);
+      await reviewInbox(core).show("p1");
+      target.querySelector<HTMLButtonElement>('.list-pane [data-session="s1"]')?.click();
+      await settle();
+      const files = target.querySelectorAll("[data-testid=task-changes] button.file");
+      expect(files.length).toBe(2);
+    } finally {
+      focusMode.set(false);
+      window.innerWidth = width;
+    }
   });
 
   it("shows the list in sections beside the open task in Tasks, and its changes when the window is wide", async () => {
