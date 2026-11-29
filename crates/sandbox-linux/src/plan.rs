@@ -149,10 +149,16 @@ const HOME_READ: [&str; 4] = [
 /// `/dev/null`.
 const SECRETS: [&str; 3] = ["credentials", "credentials.toml", "credentials.json"];
 
-/// Secrets deeper in bound folders, covered the same way: npm's global
-/// config in a Node folder (nvm's versions, `~/.npm-global`), where
-/// `npm config set --global` writes registry tokens.
-const SECRETS_BELOW: [&str; 1] = ["etc/npmrc"];
+/// Secrets deeper in bound folders, covered the same way, `*` being each
+/// folder there: npm's global config in a Node folder, where
+/// `npm config set --global` writes registry tokens. The bound folder
+/// itself (`~/.npm-global`, one nvm version), every version of nvm
+/// (`~/.nvm`) and of volta (`~/.volta`).
+const SECRETS_BELOW: [&str; 3] = [
+    "etc/npmrc",
+    "versions/node/*/etc/npmrc",
+    "tools/image/node/*/etc/npmrc",
+];
 
 /// Folders under the home folder whose `bin` on `PATH` brings the whole
 /// folder (the toolchain's libraries live next to it). Any other `bin` is
@@ -650,8 +656,9 @@ impl Plan {
             })
             .collect();
         for folder in bound {
-            for secret in SECRETS.iter().chain(&SECRETS_BELOW) {
-                let secret = folder.join(secret);
+            let below = SECRETS_BELOW.iter().flat_map(|p| expand(&folder, p));
+            let named = SECRETS.iter().map(|s| folder.join(s));
+            for secret in named.chain(below) {
                 if fs::symlink_metadata(&secret).is_ok_and(|m| m.is_file())
                     && let Ok(secret) = real(&secret)
                 {
@@ -1167,14 +1174,37 @@ fn account_dir(
     Ok(real_dir)
 }
 
+/// The paths `pattern` names under `folder`, `*` standing for each folder
+/// (not link) at that place.
+fn expand(folder: &Path, pattern: &str) -> Vec<PathBuf> {
+    let mut found = vec![folder.to_path_buf()];
+    for part in pattern.split('/') {
+        found = if part == "*" {
+            found
+                .iter()
+                .filter_map(|dir| fs::read_dir(dir).ok())
+                .flat_map(|entries| entries.flatten())
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                .map(|e| e.path())
+                .collect()
+        } else {
+            found.into_iter().map(|p| p.join(part)).collect()
+        };
+    }
+    found
+}
+
 /// The toolchain folder whose `bin` the resolved `entry` is: its parent,
 /// if `entry` is a `bin` folder below one of [`TOOLCHAINS`] in `home`
-/// (`~/.nvm/versions/node/v22.1.0/bin`, `~/.volta/bin`, `~/.bun/bin`).
+/// (`~/.nvm/versions/node/v22.1.0/bin`, `~/.volta/bin`, `~/.bun/bin`) or
+/// the `shims` of pyenv or rbenv.
 fn toolchain_of(entry: &Path, home: &Path) -> Option<PathBuf> {
     let parent = entry.parent()?;
     let top = parent.strip_prefix(home).ok()?.components().next()?;
-    (entry.ends_with("bin") && TOOLCHAINS.iter().any(|t| top.as_os_str() == *t))
-        .then(|| parent.to_path_buf())
+    let bin = entry.ends_with("bin")
+        // pyenv and rbenv put their shims on `PATH`, not a `bin`.
+        || (entry.ends_with("shims") && [".pyenv", ".rbenv"].iter().any(|t| top.as_os_str() == *t));
+    (bin && TOOLCHAINS.iter().any(|t| top.as_os_str() == *t)).then(|| parent.to_path_buf())
 }
 
 /// `path` with every link resolved; it must exist.
