@@ -1,6 +1,6 @@
 # Second opinion in Reviews
 
-Status: proposed 2026-11-29 (owner's pick from the next-task list, item
+Status: approved 2026-11-29 (owner's pick from the next-task list, item
 12). Builds on ADR 0011 (agent providers), ADR 0013 (research sessions) and
 "Explain" in Reviews (`ui/src/inbox/explain.svelte.ts`).
 
@@ -17,9 +17,10 @@ would have to start that agent by hand and paste the diff.
   "Another agent reads the changes and lists problems. It changes nothing."
   (`agentPrefs.secondOpinion`, like "Offer several attempts").
 - When it is on, an open review item with files shows **Second opinion**
-  next to Explain. It asks the first ready agent that did not write the
-  change (Gemini, then Codex, then Claude); a small menu picks another one.
-  Nothing appears when no other agent is ready.
+  next to Explain. It asks another vendor's ready agent first (Gemini,
+  then Codex, never the one that wrote the change), else a fresh Claude
+  session, which reads without the author's context; a small menu picks
+  another one.
 - The answer is a quiet card under the summary: "Second opinion · Gemini",
   then one line per problem (`high`, `medium` or `low`, the file, the
   line) or "No problems found". A press on a file opens its diff. When
@@ -69,6 +70,20 @@ The reviewer is a research session (ADR 0013), with two changes.
 - It takes a research place (cap 2) and stays out of the Agents list, as
   Explain does. It spends the chosen agent's plan; the button's tooltip
   names the agent.
+
+## Not verified with the real agents yet
+
+Checked only against the fake ACP agent and the agents' published code:
+
+- Codex reads by running commands; codex-acp reports parsed reads and
+  searches as `read`/`search`, anything else (`git diff`) as `execute`,
+  which ends its session. If that happens often, Codex is dropped from the
+  offer rather than allowed to run commands.
+- Gemini's plan mode may write a plan file of its own without asking
+  (`edit`), which would end its session too.
+
+The first real run of each decides; until then a stopped reviewer says so
+on the card, and after Dismiss the menu picks another agent.
 
 ## Prompt and answer
 

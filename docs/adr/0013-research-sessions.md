@@ -58,3 +58,8 @@ reader uses no disk and runs no builds. ADR 0005 knows only two modes,
   read-only.
 - Research still spends the user's subscription limits; the cap and
   Settings say so. Resource balancing counts research sessions as light.
+- Amended 2026-11-29 (`docs/specs/second-opinion.md`): a research session
+  started with `review` reads that open review item's own folder (a
+  worker's worktree, with the main git folder read-only) instead of the main
+  checkout. Gemini and Codex run research only this way, in a worker's
+  worktree; their asked calls are refused unless they read, search or think.

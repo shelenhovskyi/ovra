@@ -81,6 +81,11 @@ Agent SDK, which ADR 0006 avoids.
   feature names.
 - **Agents without `enforced_policy`** run only in isolated mode until the
   sandbox covers every OS; the UI says that the agent decides when to ask.
+  Amended 2026-11-29 (`docs/specs/second-opinion.md`): they may also run a
+  research session that reads a worker's own worktree for a second opinion,
+  read-only in the sandbox, in their own read-only mode, refused every asked
+  call but reading, and stopped when they run anything else unasked. Never
+  in the main checkout.
 - First new provider: Gemini CLI through the generic ACP adapter; Codex
   next.
 
