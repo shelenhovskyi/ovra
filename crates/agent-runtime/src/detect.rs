@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ovra_core::protocol::agents::{AgentSetup, Billing, SetupState};
+use ovra_core::protocol::agents::{AgentSetup, Billing, InstallHint, InstallTerminal, SetupState};
 
 /// Oldest version the protocol was checked against (the 2026-11-24 spike).
 const MIN_VERSION: Version = Version(2, 1, 331);
@@ -269,10 +269,14 @@ pub(crate) async fn setup(
         state: SetupState::Ready,
         billing: None,
         api_key_in_env: env.api_key,
+        install: None,
     };
     let executable = match find(chosen.as_deref(), env) {
         Ok(executable) => executable,
         Err(problem) => {
+            if matches!(problem, Problem::NotFound(_)) {
+                setup.install = Some(install_hint());
+            }
             setup.state = problem.state();
             return setup;
         }
@@ -304,6 +308,31 @@ pub(crate) async fn setup(
         }
     }
     setup
+}
+
+/// Claude Code's own install command for the OS Ovra runs on, from its setup
+/// guide: the person pastes it in a terminal; Ovra never runs it (ADR 0006).
+fn install_hint() -> InstallHint {
+    let (terminal, command) = if cfg!(windows) {
+        (
+            InstallTerminal::Powershell,
+            "irm https://claude.ai/install.ps1 | iex",
+        )
+    } else if cfg!(target_os = "macos") {
+        (
+            InstallTerminal::MacTerminal,
+            "curl -fsSL https://claude.ai/install.sh | bash",
+        )
+    } else {
+        (
+            InstallTerminal::Terminal,
+            "curl -fsSL https://claude.ai/install.sh | bash",
+        )
+    };
+    InstallHint {
+        terminal,
+        command: command.to_owned(),
+    }
 }
 
 /// Folders in the home folder that look like another account's Claude
@@ -387,6 +416,19 @@ mod tests {
         );
         assert!(check("2.1.331.4").is_err());
         assert!(check("").is_err());
+    }
+
+    #[test]
+    fn install_hint_is_one_command_for_this_os() {
+        let hint = install_hint();
+        if cfg!(windows) {
+            assert_eq!(hint.terminal, InstallTerminal::Powershell);
+            assert!(hint.command.ends_with("install.ps1 | iex"));
+        } else {
+            let mac = cfg!(target_os = "macos");
+            assert_eq!(hint.terminal == InstallTerminal::MacTerminal, mac);
+            assert!(hint.command.ends_with("install.sh | bash"));
+        }
     }
 
     #[test]

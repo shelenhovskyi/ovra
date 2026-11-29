@@ -606,6 +606,23 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
     }
 
     #[tokio::test]
+    async fn setup_without_claude_says_how_to_install_it_here() {
+        use ovra_core::protocol::agents::SetupState;
+        let dir = Dir::new("setup-missing");
+        let core = core_with(Arc::new(ClaudeCli::new(
+            Some(dir.0.join("no-claude")),
+            unsandboxed(),
+        )));
+        let missing = setup(&core).await;
+        assert_eq!(missing.state, SetupState::NotFound);
+        let hint = missing.install.unwrap_or_else(|| panic!("no install hint"));
+        assert!(
+            hint.command.contains("https://claude.ai/install."),
+            "{hint:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn setup_reports_the_version_and_the_sign_in_state() {
         use ovra_core::protocol::agents::SetupState;
         let dir = Dir::new("setup");
@@ -617,6 +634,7 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
         let ready = setup(&core).await;
         assert_eq!(ready.state, SetupState::Ready);
         assert_eq!(ready.version.as_deref(), Some("2.1.400"));
+        assert_eq!(ready.install, None);
         assert_eq!(
             ready.executable,
             Some(claude.to_string_lossy().into_owned())
