@@ -61,13 +61,13 @@ test("Python goes deeper after a colon", () => {
   expect(runIn("python", newlineKeepIndent, "    def f():|")).toBe("    def f():\n      |");
 });
 
-/** Types `char` at `|` as the keyboard does. */
-function typeIn(doc: string, char: string): string {
+/** Types `char` at `|` as the keyboard does, in `languageId`. */
+function typeIn(doc: string, char: string, languageId: string | null = null): string {
   const at = doc.indexOf("|");
   const state = EditorState.create({
     doc: doc.replace("|", ""),
     selection: EditorSelection.cursor(at),
-    extensions: [indentation(2, true), smartIndent(null)],
+    extensions: [indentation(2, true), smartIndent(languageId)],
   });
   const next = state.update({
     changes: { from: at, insert: char },
@@ -85,4 +85,18 @@ test("a closing bracket typed first on its line lines up with the line that open
   // After other text on the line, or without a pair, nothing moves.
   expect(typeIn("  f(\n    a|", ")")).toBe("  f(\n    a)|");
   expect(typeIn("    |", "}")).toBe("    }|");
+});
+
+test("Python's else, elif, except and finally move back to the block they continue", () => {
+  const py = (doc: string, char: string) => typeIn(doc, char, "python");
+  expect(py("if a:\n  b\n  else|", ":")).toBe("if a:\n  b\nelse:|");
+  expect(py("  for x in y:\n    if a:\n      b\n\n    # done\n      elif|", " ")).toBe(
+    "  for x in y:\n    if a:\n      b\n\n    # done\n    elif |",
+  );
+  expect(py("try:\n  a\n  except|", " ")).toBe("try:\n  a\nexcept |");
+  expect(py("try:\n  a\nexcept E:\n  b\n  finally|", ":")).toBe("try:\n  a\nexcept E:\n  b\nfinally:|");
+  // Nothing it continues, a word that only starts the same, or other languages: nothing moves.
+  expect(py("def f():\n  else|", ":")).toBe("def f():\n  else:|");
+  expect(py("if a:\n  b\n  elsewhere|", ":")).toBe("if a:\n  b\n  elsewhere:|");
+  expect(typeIn("if a:\n  b\n  else|", ":")).toBe("if a:\n  b\n  else:|");
 });

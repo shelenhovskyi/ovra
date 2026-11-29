@@ -99,7 +99,8 @@ const blockOpener = Facet.define<RegExp, RegExp>({ combine: (values) => values.a
 
 /** Indenting as `languageId` writes blocks (Enter after `{`, Python's `:`), and closing brackets that find their place. */
 export function smartIndent(languageId: string | null): Extension {
-  return [blockOpener.of((languageId && OPENS_BLOCK[languageId]) || OPENS_BRACKET), closerFindsIndent];
+  const opener = blockOpener.of((languageId && OPENS_BLOCK[languageId]) || OPENS_BRACKET);
+  return languageId === "python" ? [opener, closerFindsIndent, pythonClauseFindsIndent] : [opener, closerFindsIndent];
 }
 
 const CLOSER: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
@@ -159,4 +160,39 @@ const closerFindsIndent = EditorState.transactionFilter.of((tr) => {
   const indent = /^[ \t]*/.exec(openLine.text)?.[0] ?? "";
   if (openLine.number === line.number || indent === lead) return tr;
   return [tr, { changes: { from: line.from, to: line.from + lead.length, insert: indent }, sequential: true }];
+});
+
+/** A Python clause that continues a block, as typed so far, and the lines it may continue. */
+const PYTHON_CLAUSES: [RegExp, RegExp][] = [
+  [/^(else|finally):$/, /^(if|elif|for|while|try|except)\b/],
+  [/^elif $/, /^(if|elif)\b/],
+  [/^except[ :]$/, /^(try|except)\b/],
+];
+
+/**
+ * In Python, `else:`, `elif `, `except` and `finally:` typed first on a line
+ * move back to the `if`, `try` or loop above that they continue, as Enter
+ * left the line one level deeper, in that block's body.
+ */
+const pythonClauseFindsIndent = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !tr.isUserEvent("input.type") || tr.newSelection.ranges.length > 1) return tr;
+  const head = tr.newSelection.main.head;
+  const line = tr.newDoc.lineAt(head);
+  if (head !== line.to) return tr;
+  const lead = /^[ \t]*/.exec(line.text)?.[0] ?? "";
+  const typed = line.text.slice(lead.length);
+  const continues = PYTHON_CLAUSES.find(([clause]) => clause.test(typed))?.[1];
+  if (!continues) return tr;
+  const width = countColumn(lead, tr.state.tabSize);
+  for (let n = line.number - 1; n >= 1; n--) {
+    const text = tr.newDoc.line(n).text;
+    const indent = /^[ \t]*/.exec(text)?.[0] ?? "";
+    const body = text.slice(indent.length);
+    if (body === "" || body.startsWith("#")) continue;
+    const column = countColumn(indent, tr.state.tabSize);
+    if (column >= width) continue;
+    if (!continues.test(body)) return tr;
+    return [tr, { changes: { from: line.from, to: line.from + lead.length, insert: indent }, sequential: true }];
+  }
+  return tr;
 });
