@@ -66,7 +66,7 @@ function answer(decision: "allow" | "deny"): void {
       <button type="button" class="btn primary" aria-disabled={!armed} onclick={() => answer("allow")}>Allow</button>
     </div>
     <div class="more">
-      <button type="button" class="btn quiet sm" onclick={() => (denying = true)}>Deny with a reason…</button>
+      <button type="button" class="btn quiet sm" onclick={() => (denying = true)}>Deny and explain…</button>
       <span class="fine">Always allow is on your computer.</span>
     </div>
   {/if}
