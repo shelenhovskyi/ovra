@@ -935,6 +935,17 @@ pub enum AgentsRequest {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         context: Vec<ContextItem>,
     },
+    /// A side question about a running session's task
+    /// (`docs/specs/side-questions.md`): the agent answers from its
+    /// conversation so far, without tools, in a branch the session never
+    /// sees, while its turn goes on. Not kept. Refused (`conflict`) once the
+    /// session has ended or while it answers another one; `unavailable` for
+    /// a provider that cannot branch a conversation. Answers `agents.aside`.
+    #[serde(rename = "agents.aside")]
+    Aside {
+        session: SessionId,
+        question: String,
+    },
     /// Takes a queued message back; `not_found` once it was sent. Answers
     /// `ok`.
     #[serde(rename = "agents.unqueue")]
@@ -1052,6 +1063,9 @@ pub enum AgentsResponse {
         /// `agents.undo_go_back` can undo it.
         can_undo: bool,
     },
+    /// The answer to `agents.aside`, as the agent wrote it (Markdown).
+    #[serde(rename = "agents.aside")]
+    Aside { answer: String },
     #[serde(rename = "agents.undid_go_back")]
     UndidGoBack {
         /// Files put back as they were before the go-back.

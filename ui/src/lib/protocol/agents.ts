@@ -374,6 +374,12 @@ export type AgentsRequest =
   | { method: "agents.send"; params: { session: SessionId; text: string; context?: ContextItem[] } }
   /** Sends once the running turn ends, or now if none runs; `conflict` when 10 already wait. */
   | { method: "agents.queue"; params: { session: SessionId; text: string; context?: ContextItem[] } }
+  /**
+   * A side question about a running task (`docs/specs/side-questions.md`): answered from the
+   * conversation so far, without tools, in a branch the session never sees. Not kept.
+   * `conflict` once the task ended or while another one is answered.
+   */
+  | { method: "agents.aside"; params: { session: SessionId; question: string } }
   /** `not_found` once it was sent. */
   | { method: "agents.unqueue"; params: { session: SessionId; id: number } }
   /** Lets a planning session change files and tells it to go ahead; `conflict` while a turn runs. */
@@ -413,7 +419,9 @@ export type AgentsResponse =
   | { type: "agents.checkpoints"; data: Checkpoint[] }
   | { type: "agents.resumed"; data: { resumed: SessionId[]; left: NotResumed[] } }
   | { type: "agents.went_back"; data: { restored: string[]; conflicts: string[]; can_undo: boolean } }
-  | { type: "agents.undid_go_back"; data: { restored: string[]; conflicts: string[] } };
+  | { type: "agents.undid_go_back"; data: { restored: string[]; conflicts: string[] } }
+  /** The answer to `agents.aside`, Markdown. */
+  | { type: "agents.aside"; data: { answer: string } };
 
 /** The methods of going back to an earlier turn (`docs/specs/checkpoints.md`). */
 export type CheckpointMethod = "agents.checkpoints" | "agents.go_back" | "agents.undo_go_back";

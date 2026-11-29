@@ -52,6 +52,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "agents.start", "params": {
             "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}}),
         json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "x"}}),
+        // Side questions have no place in the phone's task view yet.
+        json!({"method": "agents.aside", "params": {"session": "s1", "question": "x"}}),
         json!({"method": "agents.send", "params": {"session": "s1", "text": "go on",
             "context": [{"kind": "terminal", "title": "zsh", "text": "x", "confirmed": true}]}}),
         json!({"method": "agents.send", "params": {"session": "s1", "text": "go on",

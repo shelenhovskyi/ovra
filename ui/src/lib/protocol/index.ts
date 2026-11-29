@@ -323,6 +323,8 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                       ? SshResponseFor<R["method"]>
                       : R extends { method: "agents.resume_interrupted" }
                         ? Extract<Response, { type: "agents.resumed" }>
-                        : R extends SchedulesRequest
-                          ? SchedulesResponseFor<R["method"]>
-                          : never;
+                        : R extends { method: "agents.aside" }
+                          ? Extract<Response, { type: "agents.aside" }>
+                          : R extends SchedulesRequest
+                            ? SchedulesResponseFor<R["method"]>
+                            : never;

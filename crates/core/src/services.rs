@@ -1197,6 +1197,19 @@ pub trait AgentRuntime: Send + Sync + Debug {
     fn config_dirs(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async { Vec::new() })
     }
+    /// Answers a side question (`docs/specs/side-questions.md`): branches
+    /// the conversation `spec.resume` as it is now, asks `spec.prompt` with
+    /// no tools and returns the answer. The branch is not kept and the
+    /// running session never sees it. Runtimes that cannot branch refuse.
+    fn aside(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        let _ = spec;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this agent cannot answer side questions",
+            ))
+        })
+    }
 }
 
 /// A started session, owned by the core.

@@ -56,6 +56,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             // Approving a plan lets the agent change files: like Keep, on
             // the computer only.
             | AgentsRequest::ApprovePlan { .. }
+            // Side questions have no place in the phone's task view yet.
+            | AgentsRequest::Aside { .. }
             | AgentsRequest::Resume { .. }
             | AgentsRequest::ResumeInterrupted { .. }
             | AgentsRequest::SetLimit { .. }
