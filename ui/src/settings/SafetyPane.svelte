@@ -4,7 +4,7 @@
 // levels only choose the policy's existing switches (`policy/levels.ts`,
 // ADR 0015): rules, the sandbox and the network allowlist do not change.
 import { untrack } from "svelte";
-import { LEVELS, type Level } from "../policy/levels";
+import { LEVELS, type Level, quietBlocked } from "../policy/levels";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -20,6 +20,17 @@ $effect(() => () => policy.dispose());
 $effect(() => {
   const project = workspace.project?.id ?? null;
   untrack(() => void policy.show(project));
+});
+
+// Quiet mode only works under a sandbox the core trusts; the setup check
+// says whether this computer has one. Unknown, or a check that failed,
+// leaves the levels as they are: the core decides each call either way.
+let blocked = $state<string | null>(null);
+$effect(() => {
+  void transport
+    .call({ method: "setup.check", params: { project: null } })
+    .then(({ data }) => (blocked = quietBlocked(data.sandbox)))
+    .catch(() => {});
 });
 
 const rules = $derived(policy.rules?.length ?? null);
@@ -107,7 +118,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
     disabled={policy.rules === null}
     onkeydown={onLevelKey}
     onfocusout={onLevelsOut}
-    aria-describedby="safety-pending"
+    aria-describedby={blocked ? "safety-pending safety-no-sandbox" : "safety-pending"}
   >
     <legend>How freely can Claude work here?</legend>
     {#each LEVELS as level (level.id)}
@@ -117,6 +128,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
           name="safety-level"
           value={level.id}
           checked={policy.level === level.id}
+          disabled={blocked !== null && level.id !== "ask"}
           onchange={(event) => onLevelChange(level.id, event.currentTarget)}
           data-testid={`safety-${level.id}`}
         />
@@ -127,9 +139,16 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
       {pending ? `Press Space to use ${LEVELS.find((l) => l.id === pending)?.title}.` : ""}
     </p>
   </fieldset>
-  {#if policy.level !== "ask"}
+  {#if blocked}
+    <p class="blocked" id="safety-no-sandbox" data-testid="safety-no-sandbox">
+      {blocked}{policy.level !== "ask" ? " Your choice has no effect here." : ""}
+      <button type="button" class="link" onclick={() => openSettings("setup")} data-testid="safety-open-setup"
+        >Check setup</button
+      >
+    </p>
+  {:else if policy.level !== "ask"}
     <details class="note" data-testid="safety-still-asks">
-      <summary>Keys, pushes and protected files still ask. Linux only for now.</summary>
+      <summary>Keys, pushes and protected files still ask.</summary>
       <p>
         {policy.level === "own"
           ? "Reads in the project folder, web requests to named sites, and edits and commands in a separate copy run without asking."
@@ -138,7 +157,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
       </p>
     </details>
   {/if}
-  {#if policy.level === "own"}
+  {#if policy.level === "own" && !blocked}
     <p class="warning" role="status" data-testid="safety-risk">
       A harmful instruction in a file could then run unseen and send data to any allowed site. Changes still wait for
       your review.
@@ -216,6 +235,19 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
   }
   .note p {
     margin: var(--sp-1) 0 0;
+  }
+  .blocked {
+    margin: var(--sp-2) 0 0;
+    font: var(--t-small);
+    color: var(--text-2);
+  }
+  .link {
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    background: transparent;
+    border: 0;
+    cursor: default;
   }
   .warning {
     margin: var(--sp-2) 0 0;

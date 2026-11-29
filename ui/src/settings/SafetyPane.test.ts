@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
-import type { Request } from "../lib/protocol";
+import type { Request, SandboxCheck } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { FakePolicyCore } from "../policy/fake-policy";
 import { Workspace } from "../shell/workspace.svelte";
@@ -25,10 +25,12 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show(trusted = true, configItems = 1) {
+async function show(trusted = true, configItems = 1, sandbox?: SandboxCheck, quiet = false) {
   const core = new FakePolicyCore();
   const config = { current: { fingerprint: "f", items: Array.from({ length: configItems }, () => ({})) } };
   core.rules.set("p1", [{ tool: "WebFetch", action: "deny" }]);
+  if (quiet) core.quiet.add("p1");
+  const report = sandbox && { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox };
   // Settings' other reads find nothing here.
   const transport: Transport = {
     call: ((request: Request): Promise<unknown> =>
@@ -36,7 +38,9 @@ async function show(trusted = true, configItems = 1) {
         ? core.call(request)
         : request.method === "agents.project_config"
           ? Promise.resolve({ type: "agents.project_config", data: config })
-          : new Promise(() => {})) as unknown as Transport["call"],
+          : request.method === "setup.check" && report
+            ? Promise.resolve({ type: "setup.report", data: report })
+            : new Promise(() => {})) as unknown as Transport["call"],
     onEvent: (listener) => core.onEvent(listener),
     onStatus: (listener) => core.onStatus(listener),
   };
@@ -128,4 +132,34 @@ it("saves a level on Space or Enter, not as the arrows pass over it", async () =
   await settle();
   expect([core.quiet.has("p1"), core.askCommands.has("p1")]).toEqual([true, true]);
   expect($("safety-pending")?.textContent?.trim()).toBe("");
+});
+
+it("disables the levels that need the sandbox when this computer has none, and links to Setup check", async () => {
+  const { $ } = await show(true, 1, { state: "unavailable", reason: "bubblewrap is not installed" });
+  expect($<HTMLInputElement>("safety-ask")?.disabled).toBe(false);
+  expect($<HTMLInputElement>("safety-commands")?.disabled).toBe(true);
+  expect($<HTMLInputElement>("safety-own")?.disabled).toBe(true);
+  expect($("safety-no-sandbox")?.textContent).toContain("These need the sandbox, which this computer does not have.");
+  expect($("safety-no-sandbox")?.textContent).not.toContain("no effect");
+  $("safety-open-setup")?.click();
+  await settle();
+  expect(settings.pane).toBe("setup");
+});
+
+it("keeps a saved upper level visible and says it has no effect on a Mac", async () => {
+  const mac = { state: "unavailable", reason: "the macOS sandbox has not been tested on a Mac yet" } as const;
+  const { $ } = await show(true, 1, mac, true);
+  expect($<HTMLInputElement>("safety-own")?.checked).toBe(true);
+  expect($<HTMLInputElement>("safety-own")?.disabled).toBe(true);
+  expect($("safety-no-sandbox")?.textContent).toContain(
+    "These need the sandbox. The Mac sandbox is not on yet. Your choice has no effect here.",
+  );
+  expect($("safety-still-asks")).toBeNull();
+  expect($("safety-risk")).toBeNull();
+});
+
+it("leaves the levels on under a sandbox quiet mode trusts", async () => {
+  const { $ } = await show(true, 1, { state: "available", name: "bubblewrap", gaps: [], quiet: true });
+  expect($<HTMLInputElement>("safety-own")?.disabled).toBe(false);
+  expect($("safety-no-sandbox")).toBeNull();
 });
