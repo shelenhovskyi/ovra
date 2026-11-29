@@ -1,7 +1,8 @@
 // A transcript as people read it: what they wrote, what Claude said and what
-// needs them stay in full; each tool call is one step with its result, and
-// reads and searches in a row fold into one group. Edits, commands and
-// failures always keep a step of their own.
+// needs them stay in full; each tool call is one step with its result, on
+// one line. Reads and searches in a row fold into one line ("Read 4 files"),
+// and so do edits in a row ("Edited 3 files +40 −6"). Commands and failures
+// always keep a line of their own.
 
 import { describeTool } from "../approvals/describe";
 import type { AgentMessage, AgentStatus, Billing, ToolCall, ToolKind, TurnUsage } from "../lib/protocol";
@@ -98,6 +99,9 @@ const LOOKS: ReadonlySet<ToolKind> = new Set(["read", "search"]);
 const kindOf = (step: Step): ToolKind => step.use?.call?.kind ?? "other";
 const looks = (step: Step): boolean =>
   step.use !== null && LOOKS.has(kindOf(step)) && !step.result?.is_error && !step.use.parent;
+/** An edit that is done and worked: in a row with others it folds into one line. */
+const edited = (step: Step): boolean =>
+  step.use !== null && kindOf(step) === "edit" && step.result !== null && !step.result.is_error && !step.use.parent;
 
 /**
  * Messages in order, each tool call merged with its result (by
@@ -134,7 +138,8 @@ export function entries(messages: AgentMessage[]): Entry[] {
       out.push(item);
       continue;
     }
-    if (looks(item.step) && last?.kind === "steps" && last.steps.every(looks)) last.steps.push(item.step);
+    const fold = looks(item.step) ? looks : edited(item.step) ? edited : null;
+    if (fold && last?.kind === "steps" && last.steps.every(fold)) last.steps.push(item.step);
     else out.push({ kind: "steps", steps: [item.step] });
   }
   return out;
@@ -169,8 +174,12 @@ function same(a: Entry, b: Entry): boolean {
   return false;
 }
 
-/** `Read 6 files, searched 2 times`, for a fold of reads and searches. */
+/** `Read 6 files, searched 2 times`, for a fold of reads and searches; `Edited 3 files` for one of edits. */
 export function foldLabel(steps: Step[]): string {
+  if (steps.every((s) => kindOf(s) === "edit")) {
+    const files = new Set(steps.map((s) => s.use?.call?.paths?.[0] ?? s.use?.id)).size;
+    return `Edited ${files} ${files === 1 ? "file" : "files"}`;
+  }
   const reads = steps.filter((s) => kindOf(s) === "read").length;
   const searches = steps.length - reads;
   const parts = [
@@ -201,6 +210,18 @@ export function stepMeta(step: Step): string {
     return `+${lineCount(input.new_string)} −${lineCount(input.old_string)}`;
   // A whole file written.
   return typeof input.content === "string" ? `+${lineCount(input.content)}` : "";
+}
+
+/** A fold's numbers: the lines its edits added and removed together, empty for reads and searches. */
+export function foldMeta(steps: Step[]): string {
+  let added = 0;
+  let removed = 0;
+  for (const step of steps) {
+    const match = /^\+(\d+)(?: −(\d+))?$/.exec(stepMeta(step));
+    added += Number(match?.[1] ?? 0);
+    removed += Number(match?.[2] ?? 0);
+  }
+  return added + removed > 0 ? `+${added} −${removed}` : "";
 }
 
 /**

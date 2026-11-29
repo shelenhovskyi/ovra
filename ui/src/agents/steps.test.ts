@@ -6,6 +6,7 @@ import {
   elapsed,
   entries,
   foldLabel,
+  foldMeta,
   inFolder,
   keepSame,
   liveStep,
@@ -32,7 +33,7 @@ const result = (id: string, is_error = false): AgentMessage => ({
 const working = { state: "working" } as const;
 
 describe("steps", () => {
-  it("pairs each call with its result and folds only reads and searches in a row", () => {
+  it("pairs each call with its result and folds reads and searches in a row", () => {
     const shown = entries([
       { kind: "assistant_text", text: "Looking." },
       use("t1", "Bash", { command: "npm test" }),
@@ -96,6 +97,32 @@ describe("steps", () => {
     expect(liveStep({ state: "waiting_for_approval" }, [edit], false)).toBeNull();
     expect(liveStep({ state: "idle" }, [], false)).toBeNull();
     expect([elapsed(4200), elapsed(125_000)]).toEqual(["4s", "2m 05s"]);
+  });
+});
+
+describe("edits in a row", () => {
+  it("fold into one line with the lines added and removed together, once each edit is done", () => {
+    const edit = (id: string, file: string, old: string, now: string) =>
+      use(id, "Edit", { file_path: file, old_string: old, new_string: now });
+    const shown = entries([
+      edit("e1", "a.ts", "a", "b\nc"),
+      result("e1"),
+      edit("e2", "b.ts", "x\ny", "z"),
+      result("e2"),
+      edit("e3", "a.ts", "c", "d"),
+      result("e3"),
+      // Still running, then a failed one: each on a line of its own.
+      edit("e4", "c.ts", "q", "r"),
+      edit("e5", "d.ts", "q", "r"),
+      result("e5", true),
+      use("t1", "Bash", { command: "npm test" }),
+    ]);
+    expect(shown.map((e) => (e.kind === "steps" ? e.steps.length : 0))).toEqual([3, 1, 1, 1]);
+    const [fold] = shown;
+    expect(fold?.kind === "steps" && foldLabel(fold.steps)).toBe("Edited 2 files");
+    expect(fold?.kind === "steps" && foldMeta(fold.steps)).toBe("+4 −4");
+    const reads = entries([use("r1", "Read", { file_path: "a.ts" }), use("r2", "Read", { file_path: "b.ts" })]);
+    expect(reads[0]?.kind === "steps" && foldMeta(reads[0].steps)).toBe("");
   });
 });
 

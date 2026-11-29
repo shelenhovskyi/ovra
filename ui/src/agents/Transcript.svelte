@@ -18,6 +18,7 @@ import { usageText } from "./sessions.svelte";
 import {
   entries,
   foldLabel,
+  foldMeta,
   inFolder,
   keepSame,
   noteLine,
@@ -328,7 +329,7 @@ const lastError = $derived.by(() => {
     {:else if entry.kind === "steps"}
       <li class="steps" class:undone={isUndone(turn)}>
         <details class="group">
-          <summary>{foldLabel(entry.steps)}</summary>
+          <summary>{foldLabel(entry.steps)}{#if foldMeta(entry.steps)}<span class="meta">{foldMeta(entry.steps)}</span>{/if}</summary>
           <div class="cards">
             {#each entry.steps as step, n (n)}{@render card(step)}{/each}
           </div>
