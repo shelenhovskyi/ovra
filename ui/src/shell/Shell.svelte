@@ -400,14 +400,13 @@ function recheckClaude(): void {
   if (!workspace.project) claudeCheck++;
 }
 
-/** The oldest waiting request in its own task, in Tasks. */
+/** The oldest waiting request's task, in Tasks; the pointer chose it, so nothing takes focus or dims. */
 async function openInTasks(): Promise<void> {
   const oldest = approvals.pending[0];
+  if (oldest) reveal.session = oldest.session;
   await listCommands()
     .find((c) => c.id === "view.switch")
     ?.run();
-  await tick();
-  if (oldest) approvals.reveal(oldest.id);
 }
 
 /** Moves to the first waiting request: in the Agents column, or over the code while Code hides it. */

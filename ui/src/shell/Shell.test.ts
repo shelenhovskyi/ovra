@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { reveal } from "../agents/reveal.svelte";
 import { focusMode } from "../focus/mode.svelte";
 import { listCommands } from "../keys/commands";
 import { listContextKeys } from "../keys/context-keys";
@@ -359,16 +360,18 @@ describe("Shell", () => {
     expect(column()?.hasAttribute("data-hidden")).toBe(true);
     expect(chip()?.textContent).toBe("2 needs you");
 
-    // Open in Tasks: the cards go back to the Agents panel, which Tasks shows.
+    // Open in Tasks: the oldest request's task opens there, and the cards go back to the Agents panel.
     [...(float()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Open in Tasks")?.click();
     await new Promise((resolve) => setImmediate(resolve));
     flushSync();
     expect(focusMode.on).toBe(true);
+    expect(reveal.session).toBe("s1");
     expect(float()).toBeNull();
     expect(column()?.querySelector("[data-testid=approvals]")).not.toBeNull();
     unmount(app);
     target.remove();
     focusMode.set(false);
+    reveal.session = null;
     localStorage.clear();
   });
 
