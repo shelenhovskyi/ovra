@@ -1,0 +1,53 @@
+# Temporary: stress runs of rare Rust test failures on Windows and macOS.
+# Lives only on the thread branch; never merged to main.
+name: Stress
+on:
+  push:
+    branches: [claude/project-thread-sb36k1]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUSTFLAGS: -D warnings
+jobs:
+  stress:
+    name: ${{ matrix.os }} ${{ matrix.defender }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, defender: defender-on }
+          - { os: windows-latest, defender: defender-off }
+          - { os: macos-latest, defender: none }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: stress
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest
+      - name: Turn off Defender's real-time scanning
+        if: matrix.defender == 'defender-off'
+        shell: pwsh
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+      - name: Build tests
+        shell: bash
+        run: cargo nextest run --workspace --exclude ovra-app --all-features --no-run
+      - name: Whole suite, 4 times
+        shell: bash
+        run: |
+          cargo nextest run --workspace --exclude ovra-app --all-features --no-fail-fast --no-tests=pass --stress-count 4 --status-level slow --final-status-level slow 2>&1 | tee whole.log || true
+          echo "== whole suite"; grep -E "TIMEOUT|FAIL \[|SIGSEGV|Stress test \[" whole.log | sort | uniq -c | sort -rn | head -40
+      - name: Git, database, phone and terminal tests, 15 times
+        shell: bash
+        run: |
+          cargo nextest run --all-features -p ovra-worktree -p ovra-store -p ovra-remote -p ovra-pty --no-fail-fast --stress-count 15 --status-level slow --final-status-level slow 2>&1 | tee some.log || true
+          echo "== some"; grep -E "TIMEOUT|FAIL \[|Stress test \[" some.log | sort | uniq -c | sort -rn | head -40
+          echo "== slowest passes"; grep -E "SLOW|PASS \[ *[1-9]\." some.log | sed -E 's/\(.*\)//' | sort | uniq -c | sort -rn | head -30
