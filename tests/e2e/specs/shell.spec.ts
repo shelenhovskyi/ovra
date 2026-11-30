@@ -54,7 +54,12 @@ test("Choose folder shows the folder browser in a browser tab, which opens the c
   const browser = page.getByRole("dialog", { name: "Choose a folder" });
   // It starts in the home folder; a typed path goes there.
   await expect(browser).toBeVisible();
-  await browser.getByRole("textbox", { name: "Folder path" }).fill(base);
+  const path = browser.getByRole("textbox", { name: "Folder path" });
+  // Filled only once the home folder is shown: `fill` selects the text and
+  // types over it in two steps, and the home path arriving in between would
+  // stay in front of what it types.
+  await expect(path).not.toHaveValue("");
+  await path.fill(base);
   await page.keyboard.press("Enter");
   const folders = browser.getByRole("listbox");
   await expect(folders.getByRole("option")).toHaveText(["app", "docs"]);
@@ -114,10 +119,13 @@ test("the project name switches projects, opens another folder and survives a re
   await expect(page.getByRole("treeitem", { name: /a\.md/ })).toBeVisible();
   await name.click();
   await page.getByRole("menuitem", { name: "Open a folder…" }).click();
-  await browser.getByRole("textbox", { name: "Folder path" }).fill(second);
+  const path = browser.getByRole("textbox", { name: "Folder path" });
+  // Once the home folder is shown, as in the test above.
+  await expect(path).not.toHaveValue("");
+  await path.fill(second);
   await page.keyboard.press("Enter");
   // It holds files only; Open opens the folder shown.
-  await expect(browser).toContainText(second);
+  await expect(browser.getByTestId("folder-target")).toHaveText(second);
   await expect(browser).toContainText("No folders here.");
   await browser.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: /b\.md/ })).toBeVisible();

@@ -45,17 +45,19 @@ async function go(path: string | undefined, select?: string): Promise<void> {
   error = null;
   opener.error = null;
   const ask = ++asked;
+  const typedBefore = typed;
   try {
     const next = (await transport.call({ method: "projects.folders", params: path === undefined ? {} : { path } }))
       .data;
     if (ask !== asked) return;
-    // A path typed while the first listing loads stays, with the field's focus.
-    const typing = path === undefined && listing === null && typed !== "";
     listing = next;
     selected = select === undefined ? -1 : next.folders.findIndex((f) => f.name === select);
-    if (typing) return;
+    // A path typed while the listing loads stays, with the field's focus.
+    if (typed !== typedBefore) return;
     typed = next.path;
     await tick();
+    // Typed into while the list was drawn: the same.
+    if (ask !== asked || typed !== next.path) return;
     // An empty folder has no list: the path field takes focus instead.
     (list ?? field)?.focus();
     reveal();
@@ -182,7 +184,7 @@ function reveal(): void {
   {/if}
   {#if opener.error}<p class="error" role="alert">{opener.error}</p>{/if}
   <div class="actions">
-    <span class="target" title={target ?? undefined}>{target ?? ""}</span>
+    <span class="target" data-testid="folder-target" title={target ?? undefined}>{target ?? ""}</span>
     <button type="button" class="quiet" onclick={onclose}>Cancel</button>
     <button type="button" class="primary" disabled={!target || opener.busy} onclick={() => void open()}
       >{opener.busy ? "Opening…" : "Open"}</button

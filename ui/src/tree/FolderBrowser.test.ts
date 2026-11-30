@@ -171,6 +171,32 @@ describe("FolderBrowser", () => {
     expect(t.names()).toEqual(["ada"]);
   });
 
+  it("keeps a path typed while a folder's listing loads, and the field's focus", async () => {
+    const core = new FakeCore();
+    let release = () => {};
+    const call = core.call.bind(core);
+    core.call = (async (request: Parameters<typeof call>[0]) => {
+      if (request.method === "projects.folders" && request.params.path === `${FAKE_HOME}/notes`)
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      return call(request);
+    }) as typeof core.call;
+    const t = mountBrowser(core);
+    await settle();
+    await t.key("End");
+    await t.key("ArrowRight");
+    const field = t.dialog().querySelector<HTMLInputElement>("#folder-browser-path");
+    field?.focus();
+    if (field) field.value = "/home";
+    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    release();
+    await settle();
+    expect(t.names()).toEqual(["2026"]);
+    expect(field?.value).toBe("/home");
+    expect(document.activeElement).toBe(field);
+  });
+
   it("closes on Cancel without opening anything", async () => {
     const t = mountBrowser();
     await settle();
