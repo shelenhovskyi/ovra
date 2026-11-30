@@ -21,6 +21,9 @@ use serde::Deserialize;
 
 use crate::{dispatch, event_frame};
 
+/// How long requests still running when a socket closes may take to finish.
+const FINISH_AFTER_CLOSE: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Who may connect.
 #[derive(Debug, Clone)]
 pub struct Access {
@@ -145,6 +148,14 @@ async fn serve(socket: WebSocket, core: Core) {
             },
         }
     }
+    // Requests that arrived before the socket closed still take effect:
+    // the page that sent them went away (a reload, a closed window), and
+    // the last tab list it saved must not go with it. Their replies have
+    // nowhere to go. A request that waits for the person is given up.
+    let _ = tokio::time::timeout(FINISH_AFTER_CLOSE, async {
+        while running.next().await.is_some() {}
+    })
+    .await;
 }
 
 #[cfg(test)]
