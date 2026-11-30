@@ -63,6 +63,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::SetLimit { .. }
             | AgentsRequest::ResearchLimit
             | AgentsRequest::SetResearchLimit { .. }
+            // The terminal start changes who asks: only on the computer.
+            | AgentsRequest::Terminal
+            | AgentsRequest::SetTerminal { .. }
             | AgentsRequest::Checkpoints { .. }
             | AgentsRequest::GoBack { .. }
             | AgentsRequest::UndoGoBack { .. } => false,
@@ -144,7 +147,9 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::Queue { .. }
             | AgentsEvent::Planning { .. }
             | AgentsEvent::Stuck { .. } => true,
-            AgentsEvent::ResearchLimitChanged(_) | AgentsEvent::TextDelta { .. } => false,
+            AgentsEvent::ResearchLimitChanged(_)
+            | AgentsEvent::TerminalChanged { .. }
+            | AgentsEvent::TextDelta { .. } => false,
         },
         Event::Projects(_)
         | Event::Resources(_)

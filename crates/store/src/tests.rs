@@ -133,6 +133,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         max_working: Some(5),
         research_limit: Some(4),
         schedules_enabled: true,
+        terminal: true,
         schedules: Vec::new(),
         schedules_made: 2,
     };

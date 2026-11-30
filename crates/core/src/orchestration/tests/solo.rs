@@ -119,6 +119,7 @@ async fn a_provider_without_an_enforced_policy_runs_in_its_own_copy() {
     let gemini = ProviderInfo {
         id: AgentKind::Gemini,
         name: "Gemini".into(),
+        terminal: None,
         capabilities: Capabilities {
             approvals: true,
             ..Capabilities::default()
@@ -156,6 +157,105 @@ async fn a_provider_without_an_enforced_policy_runs_in_its_own_copy() {
     // Its IDE tools wait for the bridge: it runs without them.
     assert_eq!(started[0].tools, None);
     assert_eq!(task.workers.len(), 1);
+}
+
+#[tokio::test]
+async fn claude_in_a_terminal_runs_only_in_its_own_copy_without_ide_tools() {
+    // `docs/specs/claude-terminal-fallback.md`: Claude asks in its own
+    // terminal there, so the core counts it as an agent without an
+    // enforced policy.
+    let terminal = Capabilities {
+        resume: true,
+        accounts: true,
+        ..Capabilities::default()
+    };
+    let claude = ProviderInfo {
+        id: AgentKind::Claude,
+        name: "Claude".into(),
+        terminal: Some(terminal),
+        capabilities: Capabilities {
+            approvals: true,
+            enforced_policy: true,
+            ide_tools: true,
+            read_only_role: true,
+            ..Capabilities::default()
+        },
+    };
+    let agent = Arc::new(ScriptedAgent::new(say()).as_provider(claude));
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let on = ok(
+        &core,
+        json!({"method": "agents.set_terminal", "params": {"on": true}}),
+    )
+    .await;
+    assert_eq!(on, Response::Agents(AgentsResponse::Terminal { on: true }));
+    assert!(matches!(
+        Core::next_event(&mut rx).await,
+        Some(Event::Agents(AgentsEvent::TerminalChanged { on: true }))
+    ));
+    let Response::Agents(AgentsResponse::Providers(list)) =
+        ok(&core, json!({"method": "agents.providers"})).await
+    else {
+        panic!("no providers");
+    };
+    assert_eq!(list[0].capabilities, terminal);
+
+    let direct = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}});
+    assert_eq!(code(call(&core, direct).await), ErrorCode::Unavailable);
+    let plan = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "x", "agent": "claude"}});
+    assert_eq!(code(call(&core, plan).await), ErrorCode::Unavailable);
+    let mut first = solo("claude", "x");
+    first["params"]["plan_first"] = json!(true);
+    assert_eq!(code(call(&core, first).await), ErrorCode::Unavailable);
+
+    let task = start_solo(&core, "claude").await;
+    let started = agent.started.lock().map(|s| s.clone()).unwrap_or_default();
+    assert_eq!(started.len(), 1);
+    assert!(started[0].terminal);
+    assert_eq!(started[0].mode, SessionMode::Isolated);
+    assert_eq!(started[0].tools, None);
+    let session = &task.workers[0].session;
+    let Response::Agents(AgentsResponse::List(list)) = ok(
+        &core,
+        json!({"method": "agents.list", "params": {"project": "p1"}}),
+    )
+    .await
+    else {
+        panic!("no sessions");
+    };
+    assert!(list.iter().any(|s| &s.id == session && s.terminal));
+
+    // Off again: the usual start, with everything.
+    ok(
+        &core,
+        json!({"method": "agents.set_terminal", "params": {"on": false}}),
+    )
+    .await;
+    assert_eq!(
+        ok(&core, json!({"method": "agents.terminal"})).await,
+        Response::Agents(AgentsResponse::Terminal { on: false })
+    );
+    let Response::Agents(AgentsResponse::Providers(list)) =
+        ok(&core, json!({"method": "agents.providers"})).await
+    else {
+        panic!("no providers");
+    };
+    assert!(list[0].capabilities.enforced_policy);
 }
 
 #[tokio::test]

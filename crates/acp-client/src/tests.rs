@@ -547,6 +547,7 @@ fn described(program: &str, args: &[&str]) -> AcpAgent {
         info: ProviderInfo {
             id: AgentKind::Claude,
             name: "Fake".into(),
+            terminal: None,
             capabilities: Capabilities::default(),
         },
         program: program.into(),
@@ -690,6 +691,7 @@ fn spec() -> AgentSpec {
         tools: None,
         trusted: true,
         resume: None,
+        terminal: false,
         sandbox: SandboxProfile {
             more_work_dirs: Vec::new(),
             work_dir: ROOT.into(),

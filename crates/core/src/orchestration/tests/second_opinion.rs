@@ -8,6 +8,7 @@ fn gemini() -> ProviderInfo {
     ProviderInfo {
         id: AgentKind::Gemini,
         name: "Gemini".into(),
+        terminal: None,
         capabilities: Capabilities {
             approvals: true,
             ..Capabilities::default()

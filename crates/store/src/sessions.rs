@@ -178,6 +178,7 @@ mod tests {
                 started_ms: Some(1),
                 active_ms: Some(2),
                 interrupted: false,
+                terminal: false,
                 stuck: None,
                 schedule: None,
             },

@@ -608,6 +608,7 @@ mod tests {
             model: None,
             images: Vec::new(),
             servers: Vec::new(),
+            terminal: false,
             sandbox: ovra_core::services::SandboxProfile {
                 more_work_dirs: Vec::new(),
                 kind: ovra_core::services::ProfileKind::Agent,

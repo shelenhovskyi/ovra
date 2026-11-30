@@ -519,6 +519,7 @@ async fn an_agent_that_does_not_see_images_gets_their_names() {
     let blind = ScriptedAgent::new(vec![vec![Step::Say("on it")]]).as_provider(ProviderInfo {
         id: AgentKind::Claude,
         name: "Blind".into(),
+        terminal: None,
         capabilities: Capabilities {
             approvals: true,
             enforced_policy: true,

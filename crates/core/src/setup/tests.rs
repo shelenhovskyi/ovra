@@ -31,6 +31,7 @@ async fn checks_every_provider_git_gh_for_origin_and_the_sandbox() {
     let gemini = ScriptedAgent::default().as_provider(ProviderInfo {
         id: AgentKind::Gemini,
         name: "Gemini".into(),
+        terminal: None,
         capabilities: Capabilities::default(),
     });
     let git = Arc::new(MemoryGit::default());

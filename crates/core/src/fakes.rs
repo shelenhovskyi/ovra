@@ -1256,6 +1256,7 @@ impl AgentRuntime for ScriptedAgent {
             id: AgentKind::Claude,
             name: "Claude".to_owned(),
             capabilities: all,
+            terminal: None,
         }]
     }
 

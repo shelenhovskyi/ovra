@@ -23,6 +23,7 @@ expression: described
                 accounts: false,
                 images: false,
             },
+            terminal: None,
         },
         "gemini",
         [
@@ -124,6 +125,7 @@ expression: described
                 accounts: false,
                 images: false,
             },
+            terminal: None,
         },
         "codex-acp",
         [],

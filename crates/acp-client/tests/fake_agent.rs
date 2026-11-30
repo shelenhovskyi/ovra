@@ -44,6 +44,7 @@ fn agent() -> AcpAgent {
             // The only provider id there is until the router comes.
             id: AgentKind::Claude,
             name: "Fake".into(),
+            terminal: None,
             capabilities: Capabilities {
                 approvals: true,
                 interrupt: true,

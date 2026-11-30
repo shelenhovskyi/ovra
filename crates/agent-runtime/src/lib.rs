@@ -115,6 +115,7 @@ impl AgentRuntime for ClaudeCli {
             id: AgentKind::Claude,
             name: "Claude".to_owned(),
             capabilities: CLAUDE,
+            terminal: None,
         }]
     }
 

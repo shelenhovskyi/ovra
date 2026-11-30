@@ -91,6 +91,7 @@ async fn an_agent_that_cannot_branch_gets_no_side_questions() {
     let claude = ProviderInfo {
         id: AgentKind::Claude,
         name: "Claude".into(),
+        terminal: None,
         capabilities: Capabilities {
             approvals: true,
             enforced_policy: true,

@@ -23,9 +23,7 @@ pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) ->
             s.agent_session(),
         )
     })?;
-    let branches = ctx
-        .runtime
-        .providers()
+    let branches = super::terminal::providers(ctx.runtime, ctx.projects)
         .iter()
         .any(|p| p.id == agent && p.capabilities.fork);
     if !branches {

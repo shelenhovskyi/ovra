@@ -16,6 +16,8 @@ export type ProviderInfo = {
   /** What the UI calls it, such as `Claude`. */
   name: string;
   capabilities: Capabilities;
+  /** What its sessions can do when they start in a terminal (`agents.set_terminal`); absent: no terminal start. */
+  terminal?: Capabilities;
 };
 
 /** What a provider's sessions can do; leave out what one cannot. */
@@ -116,6 +118,8 @@ export type SessionInfo = {
   queue?: QueuedMessage[];
   /** It was working when Ovra last quit or crashed and has not run since: `agents.resume_interrupted` continues it (absent when false). */
   interrupted?: boolean;
+  /** It runs in a terminal: the agent asks there, not through Ovra. */
+  terminal?: boolean;
   /** Why it may be stuck while it works; absent when it looks fine (`agents.stuck` sends changes). */
   stuck?: Stuck | null;
   /** The name of the schedule that started it (ADR 0017); absent for a person's start. */
@@ -400,6 +404,10 @@ export type AgentsRequest =
   | { method: "agents.research_limit" }
   /** Refused (`bad_request`) outside `min`..`max` (ADR 0013). */
   | { method: "agents.set_research_limit"; params: { limit: number } }
+  /** Whether Claude sessions start in a terminal (`docs/specs/claude-terminal-fallback.md`). */
+  | { method: "agents.terminal" }
+  /** For sessions started from now on; sends `agents.terminal_changed`. */
+  | { method: "agents.set_terminal"; params: { on: boolean } }
   /** Newest first. */
   | { method: "agents.checkpoints"; params: { session: SessionId } }
   /** Refused (`conflict`) while a turn runs; `not_found` for a dropped turn. */
@@ -419,6 +427,7 @@ export type AgentsResponse =
   | { type: "agents.capacity"; data: AgentCapacity }
   | { type: "agents.limit"; data: AgentLimit }
   | { type: "agents.research_limit"; data: AgentLimit }
+  | { type: "agents.terminal"; data: { on: boolean } }
   | { type: "agents.checkpoints"; data: Checkpoint[] }
   | { type: "agents.resumed"; data: { resumed: SessionId[]; left: NotResumed[] } }
   | { type: "agents.went_back"; data: { restored: string[]; conflicts: string[]; can_undo: boolean } }
@@ -448,6 +457,8 @@ export type AgentsEvent =
   /** The person changed the limit; ask for capacities again. */
   | { type: "agents.limit_changed"; data: AgentLimit }
   | { type: "agents.research_limit_changed"; data: AgentLimit }
+  /** Clients ask for providers again. */
+  | { type: "agents.terminal_changed"; data: { on: boolean } }
   /** `seq`: the message's number in the session, from 1, counting every message ever added. */
   | { type: "agents.message"; data: { session: SessionId; message: AgentMessage; seq: number } }
   | { type: "agents.status"; data: { session: SessionId; project: ProjectId; status: AgentStatus } }

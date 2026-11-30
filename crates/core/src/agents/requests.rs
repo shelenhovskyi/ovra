@@ -44,8 +44,14 @@ pub(crate) async fn agents(
     let sessions = ctx.sessions;
     match request {
         AgentsRequest::Providers => Ok(Response::Agents(AgentsResponse::Providers(
-            ctx.runtime.providers(),
+            super::terminal::providers(ctx.runtime, ctx.projects),
         ))),
+        AgentsRequest::Terminal => Ok(Response::Agents(AgentsResponse::Terminal {
+            on: super::terminal::get(ctx.projects)?,
+        })),
+        AgentsRequest::SetTerminal { on } => Ok(Response::Agents(AgentsResponse::Terminal {
+            on: super::terminal::set(ctx.projects, &ctx.sink, on)?,
+        })),
         AgentsRequest::Setup { agent } => {
             let settings = ctx.projects.agent_settings()?;
             let path = settings.path(agent).map(PathBuf::from);
@@ -486,9 +492,7 @@ struct Asked<'a> {
 /// a read-only role it does not coordinate, and without accounts it runs
 /// only with its own default sign-in.
 fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>) -> Result<()> {
-    let Some(provider) = ctx
-        .runtime
-        .providers()
+    let Some(provider) = super::terminal::providers(ctx.runtime, ctx.projects)
         .into_iter()
         .find(|p| p.id == asked.agent)
     else {
@@ -549,9 +553,7 @@ fn check_plan_first(ctx: &Ctx<'_>, new: &NewSession) -> Result<()> {
 
 /// Refuses plan first for a provider whose file changes Ovra cannot hold.
 pub(crate) fn can_plan_first(ctx: &Ctx<'_>, agent: AgentKind) -> Result<()> {
-    let enforced = ctx
-        .runtime
-        .providers()
+    let enforced = super::terminal::providers(ctx.runtime, ctx.projects)
         .iter()
         .any(|p| p.id == agent && p.capabilities.enforced_policy);
     if !enforced {
@@ -565,8 +567,7 @@ pub(crate) fn can_plan_first(ctx: &Ctx<'_>, agent: AgentKind) -> Result<()> {
 
 /// Whether `agent`'s provider sees images sent with a message.
 pub(crate) fn sees_images(ctx: &Ctx<'_>, agent: AgentKind) -> bool {
-    ctx.runtime
-        .providers()
+    super::terminal::providers(ctx.runtime, ctx.projects)
         .iter()
         .any(|p| p.id == agent && p.capabilities.images)
 }
@@ -659,6 +660,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         planning: new.plan_first,
         queue: Vec::new(),
         interrupted: false,
+        terminal: target.terminal,
         stuck: None,
         schedule: new.schedule.as_deref().map(Into::into),
     };
@@ -798,6 +800,8 @@ struct Target {
     project: Project,
     account: accounts::Chosen,
     trusted: bool,
+    /// It starts in a terminal (`docs/specs/claude-terminal-fallback.md`).
+    terminal: bool,
 }
 
 /// `account`: the session's own ([`NewSession::account`]); a resume passes
@@ -818,8 +822,16 @@ async fn prepare(
     } = asked;
     let target = ctx.projects.get(project)?;
     let settings = ctx.projects.agent_settings()?;
+    let terminal = super::terminal::starts_in(ctx.runtime, ctx.projects, agent);
     let account = match agent {
-        AgentKind::Claude => accounts::choose(&settings, project, account)?,
+        AgentKind::Claude => {
+            // In a terminal Claude can do what any agent without an
+            // enforced policy can (ADR 0011).
+            if terminal {
+                check_can(ctx, asked)?;
+            }
+            accounts::choose(&settings, project, account)?
+        }
         other => {
             check_can(ctx, asked)?;
             accounts::Chosen {
@@ -844,6 +856,7 @@ async fn prepare(
         project: target,
         account,
         trusted,
+        terminal,
     })
 }
 
@@ -1073,6 +1086,7 @@ async fn run(
     let (run, images) = sessions.find(id, |s| {
         s.set_launch(launch.clone());
         s.set_trusted(target.trusted);
+        s.set_terminal(target.terminal);
         (s.run(), s.take_images())
     })?;
     ctx.sink.emit(AgentsEvent::Status {
@@ -1167,10 +1181,8 @@ async fn run(
         // A provider that cannot reach Ovra's IDE tools works without them
         // in its role (`docs/specs/more-agents.md`).
         tools: launch.tools.filter(|_| {
-            agent == AgentKind::Claude
-                || ctx
-                    .runtime
-                    .providers()
+            (agent == AgentKind::Claude && !target.terminal)
+                || super::terminal::providers(ctx.runtime, ctx.projects)
                     .iter()
                     .any(|p| p.id == agent && p.capabilities.ide_tools)
         }),
@@ -1184,6 +1196,7 @@ async fn run(
         model,
         images,
         servers,
+        terminal: target.terminal,
     };
     // A side question branches from what this run started with.
     let base = AgentSpec {

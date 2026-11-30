@@ -38,6 +38,11 @@ pub struct ProviderInfo {
     /// What the UI calls it, such as `Claude`.
     pub name: String,
     pub capabilities: Capabilities,
+    /// What its sessions can do when they start in a terminal instead
+    /// (`agents.set_terminal`, `docs/specs/claude-terminal-fallback.md`);
+    /// `None`: it has no terminal start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<Capabilities>,
 }
 
 /// What a provider's sessions can do. The core refuses what one cannot
@@ -213,6 +218,10 @@ pub struct SessionInfo {
     /// since: `agents.resume_interrupted` continues it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub interrupted: bool,
+    /// It runs in a terminal (`docs/specs/claude-terminal-fallback.md`):
+    /// the agent asks there, not through Ovra.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub terminal: bool,
     /// Why it may be stuck, while it works; `None` when it looks fine
     /// (`agents.stuck` sends changes).
     /// Boxed: most sessions have none, and `SessionInfo` travels in many
@@ -616,6 +625,9 @@ pub struct AgentSettings {
     pub schedules: Vec<super::schedules::Schedule>,
     /// How many schedules were ever made, for their ids.
     pub schedules_made: u64,
+    /// Claude sessions start in a terminal, not over `claude -p`
+    /// (`docs/specs/claude-terminal-fallback.md`); off by default.
+    pub terminal: bool,
 }
 
 /// The entries of a list that can be read.
@@ -1005,6 +1017,14 @@ pub enum AgentsRequest {
     /// `agents.research_limit_changed`.
     #[serde(rename = "agents.set_research_limit")]
     SetResearchLimit { limit: u32 },
+    /// Whether Claude sessions start in a terminal
+    /// (`docs/specs/claude-terminal-fallback.md`).
+    #[serde(rename = "agents.terminal")]
+    Terminal,
+    /// Turns it on or off for sessions started from now on. Answers
+    /// `agents.terminal` and sends `agents.terminal_changed`.
+    #[serde(rename = "agents.set_terminal")]
+    SetTerminal { on: bool },
     /// The turns of a direct session that can be gone back to, newest first.
     #[serde(rename = "agents.checkpoints")]
     Checkpoints { session: SessionId },
@@ -1052,6 +1072,8 @@ pub enum AgentsResponse {
     Limit(AgentLimit),
     #[serde(rename = "agents.research_limit")]
     ResearchLimit(AgentLimit),
+    #[serde(rename = "agents.terminal")]
+    Terminal { on: bool },
     #[serde(rename = "agents.checkpoints")]
     Checkpoints(Vec<Checkpoint>),
     #[serde(rename = "agents.resumed")]
@@ -1091,6 +1113,10 @@ pub enum AgentsEvent {
     /// The same for research sessions (`agents.research_limit`).
     #[serde(rename = "agents.research_limit_changed")]
     ResearchLimitChanged(AgentLimit),
+    /// The person turned the terminal start on or off; clients ask for
+    /// providers again.
+    #[serde(rename = "agents.terminal_changed")]
+    TerminalChanged { on: bool },
     #[serde(rename = "agents.message")]
     Message {
         session: SessionId,

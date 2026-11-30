@@ -17,6 +17,7 @@ fn gemini() -> ProviderInfo {
     ProviderInfo {
         id: AgentKind::Gemini,
         name: "Gemini".to_owned(),
+        terminal: None,
         capabilities: Capabilities {
             approvals: true,
             interrupt: true,

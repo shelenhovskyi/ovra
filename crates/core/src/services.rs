@@ -324,6 +324,11 @@ pub struct AgentSpec {
     /// then (`docs/specs/project-mcp.md`); none for coordinators and
     /// research sessions.
     pub servers: Vec<ProjectServer>,
+    /// Start it in a terminal (`docs/specs/claude-terminal-fallback.md`):
+    /// only for a provider with [`ProviderInfo::terminal`] capabilities.
+    ///
+    /// [`ProviderInfo::terminal`]: crate::protocol::agents::ProviderInfo::terminal
+    pub terminal: bool,
 }
 
 /// One server of the project's `.mcp.json` a session gets.

@@ -13,6 +13,7 @@ mod queue;
 mod requests;
 mod state;
 mod stuck;
+mod terminal;
 mod transcript;
 
 use std::path::{Path, PathBuf};
@@ -618,6 +619,9 @@ impl SessionView<'_> {
     }
     fn set_trusted(&mut self, trusted: bool) {
         self.session.trusted = trusted;
+    }
+    fn set_terminal(&mut self, terminal: bool) {
+        self.session.info.terminal = terminal;
     }
     /// What this run's agent was started with ([`Session::spec`]).
     pub(crate) fn spec(&self) -> Option<AgentSpec> {
