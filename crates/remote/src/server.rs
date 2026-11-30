@@ -17,7 +17,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use futures_util::stream::FuturesUnordered;
+use futures_util::stream::{FuturesUnordered, SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
@@ -607,8 +607,13 @@ async fn session(
         return;
     }
     shared.connected(&device.id, true);
-    serve(socket, &shared, &core, &device, &mut kicks, &stop).await;
+    let halves = serve(socket, &shared, &core, &device, &mut kicks, &stop).await;
+    // Nothing more runs for this phone, and it no longer counts as here,
+    // before the closing handshake.
     shared.connected(&device.id, false);
+    if let Some((tx, rx)) = halves {
+        close(tx, rx).await;
+    }
 }
 
 /// Frames as in `ovra-transport`, through a phone client, until the phone
@@ -621,7 +626,7 @@ async fn serve(
     device: &crate::devices::Stored,
     kicks: &mut tokio::sync::broadcast::Receiver<String>,
     stop: &CancellationToken,
-) {
+) -> Option<(SplitSink<WebSocket, Message>, SplitStream<WebSocket>)> {
     let (mut tx, mut rx) = socket.split();
     let (id, name) = (device.id.as_str(), device.name.as_str());
     let mut events = core.subscribe();
@@ -629,7 +634,7 @@ async fn serve(
     let client = core.connect_phone(name);
     let ready = ovra_transport::event_frame(InfoEvent::Ready.into());
     if tx.send(Message::Text(ready.into())).await.is_err() {
-        return;
+        return None;
     }
     let client = &client;
     let mut running = FuturesUnordered::new();
@@ -680,11 +685,18 @@ async fn serve(
             () = &mut expires => break,
         }
     }
+    // Requests still running are dropped with `running`: a kicked, forgotten
+    // or stopped phone's requests do not finish.
+    Some((tx, rx))
+}
+
+/// The closing handshake: sends a Close, then reads (and drops) frames
+/// until the phone's own Close before the socket drops. Dropped with frames
+/// still unread (a Pong, the phone's Close), the connection is reset, and
+/// Windows then throws away what the phone had not read yet: the last
+/// reply, such as `phone.forget`'s.
+async fn close(mut tx: SplitSink<WebSocket, Message>, mut rx: SplitStream<WebSocket>) {
     let _ = tx.send(Message::Close(None)).await;
-    // The closing handshake: read until the phone's own Close before the
-    // socket drops. Dropped with frames still unread (a Pong, the phone's
-    // Close), the connection is reset, and Windows then throws away what
-    // the phone had not read yet: the last reply, such as `phone.forget`'s.
     let _ = tokio::time::timeout(CLOSE_WAIT, async {
         while let Some(Ok(message)) = rx.next().await {
             if matches!(message, Message::Close(_)) {
