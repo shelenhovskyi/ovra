@@ -1,8 +1,9 @@
 //! `changes` and `patch`: a commit against the working tree, untracked files
 //! included, through a tree written from a temporary index.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ovra_core::path::RelPath;
 use ovra_core::protocol::review::ChangeKind;
@@ -16,11 +17,54 @@ pub(crate) fn changes(dir: &Path, base: &str) -> Result<Vec<Delta>> {
 
 /// What differs between two commits or trees; the working tree is not read.
 pub(crate) fn diff(dir: &Path, from: &str, to: &str) -> Result<Vec<Delta>> {
+    let out = diff_tree(dir, &["--raw", "--numstat"], from, to)?;
+    parse(&out)
+}
+
+/// The diffs last read, by folder, kind and the two object ids.
+type Read = HashMap<(PathBuf, &'static [&'static str], String, String), Vec<u8>>;
+
+/// Diffs kept at most; past that the oldest go all at once.
+const KEPT: usize = 64;
+/// A longer diff is read again each time instead of kept.
+const KEPT_BYTES: usize = 256 * 1024;
+
+/// `git diff-tree -r -z -M --relative <kind> from to`. Between two object
+/// ids the diff never changes, as they name contents, so it is read once:
+/// every `review.list` diffs each open item's snapshot against its base,
+/// and an unchanged worktree gives the same tree again. A branch name or
+/// other ref can move, so its diff is always read.
+fn diff_tree(dir: &Path, kind: &'static [&'static str], from: &str, to: &str) -> Result<Vec<u8>> {
+    static READ: OnceLock<Mutex<Read>> = OnceLock::new();
+    let read = || {
+        READ.get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    };
+    let key = (is_id(from) && is_id(to))
+        .then(|| (dir.to_path_buf(), kind, from.to_owned(), to.to_owned()));
+    if let Some(out) = key.as_ref().and_then(|key| read().get(key).cloned()) {
+        return Ok(out);
+    }
     let out = Git::new(dir, "diff-tree")
-        .args(["-r", "-z", "-M", "--raw", "--numstat", "--relative"])
+        .args(["-r", "-z", "-M"])
+        .args(kind)
+        .arg("--relative")
         .args(["--end-of-options", from, to])
         .run()?;
-    parse(&out)
+    if let Some(key) = key.filter(|_| out.len() <= KEPT_BYTES) {
+        let mut read = read();
+        if read.len() >= KEPT {
+            read.clear();
+        }
+        read.insert(key, out.clone());
+    }
+    Ok(out)
+}
+
+/// A full object id (SHA-1 or SHA-256), which names fixed contents.
+fn is_id(rev: &str) -> bool {
+    matches!(rev.len(), 40 | 64) && rev.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// One diff for any number of files, in a fixed number of git calls: a tree
@@ -54,10 +98,7 @@ pub(crate) fn patches(
     if paths.is_empty() {
         return Ok(patches);
     }
-    let out = Git::new(dir, "diff-tree")
-        .args(["-r", "-z", "-M", "--raw", "-p", "--relative"])
-        .args(["--end-of-options", from, to])
-        .run()?;
+    let out = diff_tree(dir, &["--raw", "-p"], from, to)?;
     // Raw records, an empty field (no path is empty), then the patch text.
     let Some(end) = out.windows(2).position(|w| w == b"\0\0") else {
         return Ok(patches);
@@ -200,6 +241,26 @@ fn records(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::{Repo, git, put};
+
+    #[test]
+    fn a_diff_between_two_ids_is_read_once_and_a_ref_each_time() {
+        let repo = Repo::new(&[("a.txt", "one\n")]);
+        let from = git(&repo.root, &["rev-parse", "HEAD"]);
+        put(&repo.root, "a.txt", "two\n");
+        git(&repo.root, &["commit", "--quiet", "-am", "two"]);
+        let to = git(&repo.root, &["rev-parse", "HEAD"]);
+        let first = diff(&repo.root, &from, &to).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(first.len(), 1);
+        assert!(diff(&repo.root, &from, "HEAD").is_ok());
+        // Without the repository only what was kept can still be answered.
+        std::fs::rename(repo.root.join(".git"), repo.root.join("gone"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let again = diff(&repo.root, &from, &to).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(again.len(), first.len());
+        assert_eq!(again[0].path, first[0].path);
+        assert!(diff(&repo.root, &from, "HEAD").is_err());
+    }
 
     #[test]
     fn parses_raw_and_numstat_records() {
