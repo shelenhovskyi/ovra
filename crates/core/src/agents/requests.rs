@@ -576,8 +576,8 @@ fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
     Ok(())
 }
 
-/// Plan first holds only where Ovra refuses the agent's file changes
-/// itself: a person's task for a provider with an enforced policy.
+/// Plan first is a person's task for one agent; whether its provider
+/// holds it is checked once the start read its settings.
 fn check_plan_first(ctx: &Ctx<'_>, new: &NewSession) -> Result<()> {
     let person_task = new.from == MessageFrom::Person
         && match new.tools {
@@ -590,7 +590,7 @@ fn check_plan_first(ctx: &Ctx<'_>, new: &NewSession) -> Result<()> {
             "plan first is for one agent in the project or in its own copy",
         ));
     }
-    can_plan_first(ctx, new.agent)
+    Ok(())
 }
 
 /// Refuses plan first for a provider whose file changes Ovra cannot hold.
@@ -653,7 +653,12 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         },
     )
     .await?;
-    if new.plan_first && target.terminal {
+    // By the settings this start read: plan first holds only where Ovra
+    // refuses the agent's file changes itself.
+    let enforced = super::terminal::providers_as(ctx.runtime, target.terminal)
+        .iter()
+        .any(|p| p.id == new.agent && p.capabilities.enforced_policy);
+    if new.plan_first && !enforced {
         return Err(ProtocolError::new(
             ErrorCode::Unavailable,
             "plan first needs an agent whose file changes Ovra can refuse",
@@ -1402,11 +1407,12 @@ pub(super) fn send_parts(
     };
     if info.terminal {
         // Only the person writes into a terminal session, where Claude may
-        // be asking; the board's entries wait.
+        // be asking (Ovra's notes may go with their words); the board's
+        // entries wait.
         if only_board {
             return Ok(());
         }
-        if parts.iter().any(|(_, from)| *from != MessageFrom::Person) {
+        if !parts.iter().any(|(_, from)| *from == MessageFrom::Person) {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 "this session runs in a terminal and takes messages only from the person",

@@ -159,14 +159,18 @@ Only the person on the computer writes into a terminal session, because
 an Enter there can answer what Claude asks:
 
 - Ovra presses Enter only for the task's own prompt, after the check-in.
-  A later message is pasted and waits for the person's Enter on the
-  screen; one sent before the check-in waits for it.
+  A later message is pasted, after a word joiner so a lone digit is no
+  menu's shortcut, and waits for the person's Enter on the screen; one
+  sent before the check-in waits for it.
 - The phone cannot send to a terminal session, and queued messages, board
   deliveries and side questions (`claude -p`) are refused for one.
-- Only the events file is writable in the sandbox, not its folder. Ovra
-  reads it through the handle it opened when it made it, capped per read
-  and in size; the hook opens it without following links or waiting on a
-  pipe, and blocks the call otherwise. Prompts from that file never show
+- The session's folder is read-only in the sandbox, so the agent cannot
+  rename it or put other rules in its place; only the events file in it
+  is writable. The hook checks the rules against a SHA-256 on its command
+  line, and writes only the events file Ovra made (same device and inode,
+  one link), opened without following links or waiting on a pipe; it
+  blocks the call otherwise. Ovra reads that file through the handle it
+  opened when it made it, capped per read and in size. Prompts from that file never show
   as the person's words: what was typed stays on the screen.
 
 Limits:
@@ -189,5 +193,6 @@ Limits:
 - Needs a real signed-in Claude (owner's Mac or `just agents-live`): the
   check-in on a real start, Esc as interrupt, that the word joiner
   (U+2060) stops `/` and `!` lines, that `matcher: "*"` covers every event,
-  `last_assistant_message` in `Stop`, the trust dialog on a worktree, and that the interactive path
+  `last_assistant_message` in `Stop`, that a paste without Enter answers
+  no menu, that no dialog follows the check-in, the trust dialog on a worktree, and that the interactive path
   really bills to the plan.

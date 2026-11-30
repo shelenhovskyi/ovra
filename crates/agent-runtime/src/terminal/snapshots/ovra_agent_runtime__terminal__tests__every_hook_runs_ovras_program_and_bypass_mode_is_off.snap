@@ -9,7 +9,7 @@ expression: settings
       {
         "hooks": [
           {
-            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1' 'abc123'",
             "timeout": 30,
             "type": "command"
           }
@@ -21,7 +21,7 @@ expression: settings
       {
         "hooks": [
           {
-            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1' 'abc123'",
             "timeout": 30,
             "type": "command"
           }
@@ -33,7 +33,7 @@ expression: settings
       {
         "hooks": [
           {
-            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1' 'abc123'",
             "timeout": 30,
             "type": "command"
           }
@@ -45,7 +45,7 @@ expression: settings
       {
         "hooks": [
           {
-            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1' 'abc123'",
             "timeout": 30,
             "type": "command"
           }
@@ -57,7 +57,7 @@ expression: settings
       {
         "hooks": [
           {
-            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1' 'abc123'",
             "timeout": 30,
             "type": "command"
           }
@@ -69,7 +69,7 @@ expression: settings
       {
         "hooks": [
           {
-            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1' 'abc123'",
             "timeout": 30,
             "type": "command"
           }

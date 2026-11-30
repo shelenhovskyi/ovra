@@ -198,8 +198,8 @@ async fn a_terminal_session_runs_its_prompts_and_the_projects_rules_hold() {
     // refuses what the project's policy denies.
     screen_shows(&mut rx, &mut seen, "denied git push").await;
     status(&mut rx, |s| *s == AgentStatus::Idle).await;
-    // In the sandbox the agent writes only the events file, and reads its
-    // rules.
+    // In the sandbox the agent writes only the events file, and reads the session's
+    // whole folder.
     let profiles = sandbox
         .wrapped
         .lock()
@@ -214,10 +214,7 @@ async fn a_terminal_session_runs_its_prompts_and_the_projects_rules_hold() {
     assert!(events.ends_with("events/events.jsonl"), "{events:?}");
     let folder = events.parent().and_then(|p| p.parent());
     assert!(
-        profile
-            .read
-            .iter()
-            .any(|r| Some(r.as_path()) == folder.map(|f| f.join("rules")).as_deref()),
+        profile.read.iter().any(|r| Some(r.as_path()) == folder),
         "{:?}",
         profile.read
     );

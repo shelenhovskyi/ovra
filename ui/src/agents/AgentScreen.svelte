@@ -40,7 +40,7 @@ $effect(() =>
     t.open(host);
     t.attachCustomKeyEventHandler((event) => {
       // Shift+Tab is the way out of the screen (WCAG 2.1.2).
-      if (event.type === "keydown" && event.key === "Tab" && event.shiftKey) {
+      if (event.type === "keydown" && event.code === "Tab" && event.shiftKey) {
         event.preventDefault();
         t.blur();
         host.closest<HTMLElement>("[data-screen-leave]")?.focus();

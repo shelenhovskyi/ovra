@@ -77,30 +77,35 @@ pub(crate) enum Command {
     Stop,
 }
 
-/// The session's own folder: `rules/` (read-only in the sandbox) and
+/// The session's own folder, read-only in the sandbox: `rules/` and
 /// `events/`, whose one file alone is writable, removed when the session
 /// ends.
 #[derive(Debug)]
 struct Folder(PathBuf);
 
 impl Folder {
-    /// The folder, and the events file as Ovra made it: read through this
-    /// handle, it stays that file whatever the agent puts at its path.
-    fn create(rules: &hook::Rules) -> std::io::Result<(Self, std::fs::File)> {
+    /// The folder, the events file as Ovra made it (read through this
+    /// handle, it stays that file whatever the agent puts at its path) and
+    /// the digest of the rules.
+    fn create(rules: &hook::Rules) -> std::io::Result<(Self, std::fs::File, String)> {
         let root = std::env::temp_dir().join(format!("ovra-claude-{}", uuid::Uuid::new_v4()));
         create_private(&root)?;
         let folder = Self(root);
         for sub in ["rules", "events"] {
             create_private(&folder.0.join(sub))?;
         }
-        let rules = serde_json::to_vec(rules).map_err(std::io::Error::other)?;
-        std::fs::write(hook::rules_file(&folder.0), rules)?;
         let events = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create_new(true)
             .open(hook::events_file(&folder.0))?;
-        Ok((folder, events))
+        let rules = hook::Rules {
+            events: hook::identity(&events.metadata()?),
+            ..rules.clone()
+        };
+        let rules = serde_json::to_vec(&rules).map_err(std::io::Error::other)?;
+        std::fs::write(hook::rules_file(&folder.0), &rules)?;
+        Ok((folder, events, hook::digest(&rules)))
     }
 }
 
@@ -132,17 +137,20 @@ fn rules(spec: &AgentSpec) -> Option<hook::Rules> {
         cwd: spec.cwd.clone(),
         policy: spec.policy.clone()?,
         only,
+        events: None,
     })
 }
 
 /// The `--settings` JSON: Ovra's program as every hook, hooks on whatever
-/// the person's settings say, and no way into bypass mode.
-pub(crate) fn settings(program: &Path, folder: &Path) -> String {
+/// the person's settings say, and no way into bypass mode. `rules`: the
+/// digest of the rules file, which the hook checks.
+pub(crate) fn settings(program: &Path, folder: &Path, rules: &str) -> String {
     let command = format!(
-        "{} {} {}",
+        "{} {} {} {}",
         quoted(program.as_os_str()),
         hook::FLAG,
-        quoted(folder.as_os_str())
+        quoted(folder.as_os_str()),
+        quoted(std::ffi::OsStr::new(rules))
     );
     let hook = json!([{"matcher": "*", "hooks": [
         {"type": "command", "command": command, "timeout": HOOK_TIMEOUT_SECS}
@@ -195,9 +203,17 @@ pub(crate) fn sanitized(text: &str) -> String {
 /// it. Only the task's own prompt is sent this way; any later message
 /// waits for the person's Enter on the screen, where Claude may be asking
 /// something an Enter would answer.
+/// Such a message starts with a word joiner, so a lone "2" never reads as
+/// a menu's shortcut.
 fn paste(text: &str, enter: bool) -> String {
-    let enter = if enter { "\r" } else { "" };
-    format!("\u{1b}[200~{}\u{1b}[201~{enter}", sanitized(text))
+    let text = sanitized(text);
+    if enter {
+        format!("\u{1b}[200~{text}\u{1b}[201~\r")
+    } else if text.starts_with('\u{2060}') {
+        format!("\u{1b}[200~{text}\u{1b}[201~")
+    } else {
+        format!("\u{1b}[200~\u{2060}{text}\u{1b}[201~")
+    }
 }
 
 /// The command line of a terminal session: `claude` without `-p`, with
@@ -208,6 +224,7 @@ fn line(
     conversation: &Conversation,
     program: &Path,
     folder: &Path,
+    rules: &str,
 ) -> CommandLine {
     let mut args = launch::with_servers(
         launch::session_args(
@@ -221,7 +238,7 @@ fn line(
         spec,
     );
     args.push(OsString::from("--settings"));
-    args.push(OsString::from(settings(program, folder)));
+    args.push(OsString::from(settings(program, folder, rules)));
     let mut line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.push((
         OsString::from("TERM"),
@@ -255,13 +272,22 @@ pub(crate) async fn session(
     {
         return failed("Claude in a terminal needs paths that are valid text".to_owned());
     }
-    let (folder, events) = match Folder::create(&rules) {
+    let (folder, events, digest) = match Folder::create(&rules) {
         Ok(made) => made,
         Err(e) => return failed(format!("could not prepare the session's folder: {e}")),
     };
-    let line = line(&executable, &spec, &conversation, &program, &folder.0);
+    let line = line(
+        &executable,
+        &spec,
+        &conversation,
+        &program,
+        &folder.0,
+        &digest,
+    );
     let mut profile_spec = spec.clone();
-    profile_spec.sandbox.read.push(folder.0.join("rules"));
+    // The whole folder read-only, so the agent can neither rename it nor
+    // put other rules in its place; then its one writable file.
+    profile_spec.sandbox.read.push(folder.0.clone());
     profile_spec
         .sandbox
         .write

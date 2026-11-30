@@ -4,13 +4,14 @@
 //! appends every hook it sees to the session's events file. Whatever goes
 //! wrong in a `PreToolUse` ends in exit 2, which blocks the call.
 
-use std::fs::OpenOptions;
+use std::fs::{Metadata, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use ovra_core::protocol::policy::{Policy, PolicyAction};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::policy::{Verdict, pre_tool_use};
 
@@ -34,6 +35,43 @@ pub(crate) struct Rules {
     pub(crate) policy: Policy,
     /// Only these tools may run (a research session); `None`: any.
     pub(crate) only: Option<Vec<String>>,
+    /// The events file Ovra made, as (device, inode): the hook writes no
+    /// other file put at its path.
+    #[serde(default)]
+    pub(crate) events: Option<(u64, u64)>,
+}
+
+/// The SHA-256 of the rules file, in hex: on the hook's command line,
+/// which the agent cannot change, so rules it wrote are refused.
+pub(crate) fn digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// (device, inode) of a file, where the OS has them.
+pub(crate) fn identity(meta: &Metadata) -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some((meta.dev(), meta.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        None
+    }
+}
+
+#[cfg(unix)]
+fn links(meta: &Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::nlink(meta)
+}
+
+#[cfg(not(unix))]
+fn links(_: &Metadata) -> u64 {
+    1
 }
 
 /// Where a session's hook reads its rules and writes its events.
@@ -51,20 +89,27 @@ pub fn claude_hook_if_asked() {
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return;
     }
-    let code = match args.next() {
-        Some(folder) => run(
+    let code = match (args.next(), args.next()) {
+        (Some(folder), Some(rules)) => run(
             Path::new(&folder),
+            &rules.to_string_lossy(),
             &mut std::io::stdin().lock(),
             &mut std::io::stdout().lock(),
         ),
-        None => refuse("Ovra's hook was started without its folder"),
+        _ => refuse("Ovra's hook was started without its folder and rules"),
     };
     std::process::exit(code);
 }
 
 /// One hook call: reads its input from `input`, writes what Claude
-/// expects to `output`, and returns the exit code.
-pub(crate) fn run(folder: &Path, input: &mut dyn Read, output: &mut dyn Write) -> i32 {
+/// expects to `output`, and returns the exit code. `expected`: the digest of
+/// the rules Ovra wrote.
+pub(crate) fn run(
+    folder: &Path,
+    expected: &str,
+    input: &mut dyn Read,
+    output: &mut dyn Write,
+) -> i32 {
     let mut text = String::new();
     let read = input.take(MAX_INPUT + 1).read_to_string(&mut text);
     if read.is_err() || text.len() as u64 > MAX_INPUT {
@@ -78,20 +123,24 @@ pub(crate) fn run(folder: &Path, input: &mut dyn Read, output: &mut dyn Write) -
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+    // Only the rules Ovra wrote: the digest is on the command line.
+    let rules = std::fs::read(rules_file(folder))
+        .ok()
+        .filter(|bytes| digest(bytes) == expected)
+        .and_then(|bytes| serde_json::from_slice::<Rules>(&bytes).ok());
     if event != "PreToolUse" {
         // Only a record: a lost one never blocks Claude.
-        let _ = append(folder, &record(&event, &hook, None));
+        if let Some(rules) = &rules {
+            let _ = append(folder, rules, &record(&event, &hook, None));
+        }
         return 0;
     }
-    let verdict = match std::fs::read(rules_file(folder))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Rules>(&bytes).ok())
-    {
-        Some(rules) => decide(&rules, &hook),
-        None => return refuse("Ovra could not read the session's rules, so it refuses this"),
+    let Some(rules) = rules else {
+        return refuse("Ovra could not read the session's rules, so it refuses this");
     };
+    let verdict = decide(&rules, &hook);
     // The call shows in the transcript only if Ovra could write it down.
-    if append(folder, &record(&event, &hook, Some(&verdict))).is_err() {
+    if append(folder, &rules, &record(&event, &hook, Some(&verdict))).is_err() {
         return refuse("Ovra could not record this call, so it refuses it");
     }
     match serde_json::to_writer(&mut *output, &verdict.to_hook_output()) {
@@ -184,7 +233,7 @@ fn capped(value: &Value) -> Value {
 }
 
 /// Adds `line` to the session's events file, in one write.
-fn append(folder: &Path, line: &Value) -> std::io::Result<()> {
+fn append(folder: &Path, rules: &Rules, line: &Value) -> std::io::Result<()> {
     let mut options = OpenOptions::new();
     options.append(true);
     // The agent can write the events file: never follow a link it made
@@ -196,8 +245,9 @@ fn append(folder: &Path, line: &Value) -> std::io::Result<()> {
     );
     let mut file = options.open(events_file(folder))?;
     let meta = file.metadata()?;
-    if !meta.is_file() {
-        return Err(std::io::Error::other("the events file is not a file"));
+    // The file Ovra made, not a link to another one put in its place.
+    if !meta.is_file() || links(&meta) != 1 || identity(&meta) != rules.events {
+        return Err(std::io::Error::other("the events file is not Ovra's"));
     }
     if meta.len() > MAX_EVENTS {
         return Err(std::io::Error::other("the events file is full"));
@@ -219,8 +269,15 @@ mod tests {
         }
         std::fs::write(events_file(dir.path()), "").unwrap_or_else(|e| panic!("{e}"));
         if let Some(rules) = rules {
-            let json = serde_json::to_vec(rules).unwrap_or_else(|e| panic!("{e}"));
-            std::fs::write(rules_file(dir.path()), json).unwrap_or_else(|e| panic!("{e}"));
+            let made = std::fs::metadata(events_file(dir.path())).unwrap_or_else(|e| panic!("{e}"));
+            let rules = Rules {
+                events: identity(&made),
+                ..rules.clone()
+            };
+            let json = serde_json::to_vec(&rules).unwrap_or_else(|e| panic!("{e}"));
+            std::fs::write(rules_file(dir.path()), &json).unwrap_or_else(|e| panic!("{e}"));
+            std::fs::write(dir.path().join("digest"), digest(&json))
+                .unwrap_or_else(|e| panic!("{e}"));
         }
         dir
     }
@@ -239,13 +296,15 @@ mod tests {
                 ..Policy::default()
             },
             only: None,
+            events: None,
         }
     }
 
     fn hook(folder: &Path, input: &Value) -> (i32, String) {
         let mut out = Vec::new();
         let text = input.to_string();
-        let code = run(folder, &mut text.as_bytes(), &mut out);
+        let expected = std::fs::read_to_string(folder.join("digest")).unwrap_or_default();
+        let code = run(folder, &expected, &mut text.as_bytes(), &mut out);
         (code, String::from_utf8_lossy(&out).into_owned())
     }
 
@@ -291,7 +350,7 @@ mod tests {
         assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
         let dir = folder(Some(&rules()));
         let mut out = Vec::new();
-        assert_eq!(run(dir.path(), &mut "not json".as_bytes(), &mut out), 2);
+        assert_eq!(run(dir.path(), "", &mut "not json".as_bytes(), &mut out), 2);
         // Nor when it cannot write the call down.
         std::fs::remove_file(events_file(dir.path())).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
@@ -331,5 +390,31 @@ mod tests {
         assert!(made.is_ok_and(|s| s.success()));
         // A pipe nobody reads: the hook does not wait on it.
         assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
+    }
+
+    #[test]
+    fn rules_other_than_ovras_block_every_call() {
+        let dir = folder(Some(&rules()));
+        let open = Rules {
+            policy: Policy::default(),
+            ..rules()
+        };
+        let json = serde_json::to_vec(&open).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(rules_file(dir.path()), json).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
+        assert!(events(dir.path()).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn another_file_put_at_the_events_path_gets_nothing() {
+        let dir = folder(Some(&rules()));
+        let events = events_file(dir.path());
+        let other = dir.path().join("other");
+        std::fs::write(&other, "").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::remove_file(&events).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::hard_link(&other, &events).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
+        assert_eq!(std::fs::read(&other).map(|b| b.len()).ok(), Some(0));
     }
 }

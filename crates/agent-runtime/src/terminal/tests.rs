@@ -22,8 +22,10 @@ fn a_paste_types_no_keys_and_starts_no_command() {
         paste("/compact", true),
         "\u{1b}[200~\u{2060}/compact\u{1b}[201~\r"
     );
-    // A later message waits for the person's Enter.
-    assert_eq!(paste("yes", false), "\u{1b}[200~yes\u{1b}[201~");
+    // A later message waits for the person's Enter, and a lone digit is
+    // no menu's shortcut.
+    assert_eq!(paste("2", false), "\u{1b}[200~\u{2060}2\u{1b}[201~");
+    assert_eq!(paste("/x", false), "\u{1b}[200~\u{2060}/x\u{1b}[201~");
 }
 
 #[test]
@@ -31,6 +33,7 @@ fn every_hook_runs_ovras_program_and_bypass_mode_is_off() {
     let settings: serde_json::Value = serde_json::from_str(&settings(
         Path::new("/opt/Ovra it's/ovra"),
         Path::new("/tmp/ovra-claude-1"),
+        "abc123",
     ))
     .unwrap_or_default();
     insta::assert_json_snapshot!(settings);
@@ -46,6 +49,7 @@ fn a_terminal_session_runs_claude_without_print_mode() {
         &Conversation::New("00000000-0000-0000-0000-000000000001".into()),
         Path::new("/opt/ovra"),
         Path::new("/tmp/ovra-claude-1"),
+        "abc123",
     );
     let args: Vec<String> = line
         .args
