@@ -22,6 +22,7 @@ pub mod netproxy;
 mod orchestration;
 pub mod path;
 mod policy;
+pub use policy::decide_in_hook;
 mod power;
 mod pr;
 pub mod protected;

@@ -1269,3 +1269,18 @@ fn a_linked_repositorys_rules_decide_paths_in_its_copy() {
     let open = super::decide_across((&main, Path::new(WORK)), &linked, "Edit", &call, None);
     assert_eq!(open, None);
 }
+
+#[test]
+fn a_hook_that_decides_alone_keeps_deny_and_ask_rules_only() {
+    let work_dir = Path::new(crate::test_path!("/work/a"));
+    let hook = |tool: &str, input: serde_json::Value| {
+        let call = crate::fakes::tool(tool, input.clone()).call;
+        super::decide_in_hook(&policy(), tool, &call, work_dir)
+    };
+    assert_eq!(
+        hook("Bash", json!({"command": "git push"})),
+        Some((PolicyAction::Deny, "Bash(git push)".into()))
+    );
+    // An auto rule never skips the agent's own question there.
+    assert_eq!(hook("Bash", json!({"command": "npm test"})), None);
+}

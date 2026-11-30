@@ -645,6 +645,19 @@ pub(crate) fn decide(
     None
 }
 
+/// [`decide`] for a hook that decides alone, outside the core
+/// (`docs/specs/claude-terminal-fallback.md`): deny and ask rules only.
+/// An auto rule never skips a question there: the agent asks in its own
+/// prompt, where Ovra cannot apply it.
+pub fn decide_in_hook(
+    policy: &Policy,
+    tool: &str,
+    call: &ToolCall,
+    work_dir: &Path,
+) -> Option<(PolicyAction, String)> {
+    decide(policy, tool, call, work_dir, None).filter(|(action, _)| *action != PolicyAction::Auto)
+}
+
 /// [`decide`] for a worker across repositories
 /// (`docs/specs/multi-repo.md`): `main` is its project's policy and folder,
 /// `linked` each linked repository's policy and copy. Relative paths are

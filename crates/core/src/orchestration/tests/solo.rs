@@ -227,6 +227,8 @@ async fn claude_in_a_terminal_runs_only_in_its_own_copy_without_ide_tools() {
     let started = agent.started.lock().map(|s| s.clone()).unwrap_or_default();
     assert_eq!(started.len(), 1);
     assert!(started[0].terminal);
+    // Its hook decides from the project's policy alone.
+    assert!(started[0].policy.is_some());
     assert_eq!(started[0].mode, SessionMode::Isolated);
     assert_eq!(started[0].tools, None);
     let session = &task.workers[0].session;

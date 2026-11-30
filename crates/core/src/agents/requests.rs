@@ -1197,6 +1197,13 @@ async fn run(
         }
         _ => Vec::new(),
     };
+    // A terminal session's hook decides from the policy alone; one that
+    // cannot be read does not start (`docs/specs/claude-terminal-fallback.md`).
+    let policy = if target.terminal {
+        Some(ctx.projects.policy(&project)?)
+    } else {
+        None
+    };
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -1222,6 +1229,7 @@ async fn run(
         images,
         servers,
         terminal: target.terminal,
+        policy,
     };
     // A side question branches from what this run started with.
     let base = AgentSpec {

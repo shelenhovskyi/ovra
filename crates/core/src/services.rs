@@ -329,6 +329,9 @@ pub struct AgentSpec {
     ///
     /// [`ProviderInfo::terminal`]: crate::protocol::agents::ProviderInfo::terminal
     pub terminal: bool,
+    /// The project's policy as the session starts, for a runtime whose
+    /// hook decides alone (a terminal session); `None` for the others.
+    pub policy: Option<crate::protocol::policy::Policy>,
 }
 
 /// One server of the project's `.mcp.json` a session gets.
