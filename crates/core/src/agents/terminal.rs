@@ -3,7 +3,7 @@
 //! the provider then counts with what its terminal sessions can do.
 
 use crate::protocol::ProtocolError;
-use crate::protocol::agents::{AgentKind, AgentsEvent, ProviderInfo};
+use crate::protocol::agents::{AgentKind, AgentSettings, AgentsEvent, ProviderInfo};
 use crate::services::{AgentRuntime, EventSink, ProjectStore};
 
 /// The providers as a session would start now. Unreadable settings count
@@ -15,13 +15,19 @@ pub(crate) fn providers(
     effective(runtime.providers(), on(projects))
 }
 
-/// Whether a new session of `agent` starts in a terminal.
+/// The providers as a session starts with the setting `on`, for a start
+/// that read the settings once.
+pub(crate) fn providers_as(runtime: &dyn AgentRuntime, on: bool) -> Vec<ProviderInfo> {
+    effective(runtime.providers(), on)
+}
+
+/// Whether a new session of `agent` starts in a terminal, by `settings`.
 pub(crate) fn starts_in(
     runtime: &dyn AgentRuntime,
-    projects: &dyn ProjectStore,
+    settings: &AgentSettings,
     agent: AgentKind,
 ) -> bool {
-    on(projects)
+    settings.terminal
         && runtime
             .providers()
             .iter()

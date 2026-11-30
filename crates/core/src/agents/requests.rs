@@ -231,6 +231,14 @@ pub(crate) async fn agents(
             text,
             context,
         } => {
+            if matches!(by, DecidedBy::Phone { .. }) && is_terminal(ctx, &session)? {
+                // A message is typed into the session's terminal, where
+                // Claude may be asking: only on the computer.
+                return Err(ProtocolError::new(
+                    ErrorCode::Forbidden,
+                    "this session runs in a terminal: answer it on the computer",
+                ));
+            }
             let (parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             send_parts(ctx, session.clone(), parts, images)?;
             if let (Some(core), Some(count)) = (sessions.core(), picks) {
@@ -243,6 +251,14 @@ pub(crate) async fn agents(
             text,
             context,
         } => {
+            if is_terminal(ctx, &session)? {
+                // A queued message would go when the session looks idle,
+                // which only the agent-writable events file says.
+                return Err(ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "this session runs in a terminal: type the message on its screen",
+                ));
+            }
             let (parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             // Picked elements go with the next message the person sends.
             let parts = match picks {
@@ -516,8 +532,9 @@ fn alive(
 /// enforced policy it works only in its own worktree, without IDE tools and
 /// a read-only role it does not coordinate, and without accounts it runs
 /// only with its own default sign-in.
-fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>) -> Result<()> {
-    let Some(provider) = super::terminal::providers(ctx.runtime, ctx.projects)
+/// `terminal`: whether the session starts in a terminal.
+fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
+    let Some(provider) = super::terminal::providers_as(ctx.runtime, terminal)
         .into_iter()
         .find(|p| p.id == asked.agent)
     else {
@@ -636,6 +653,12 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         },
     )
     .await?;
+    if new.plan_first && target.terminal {
+        return Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "plan first needs an agent whose file changes Ovra can refuse",
+        ));
+    }
     let launch = Launch {
         cwd: new
             .cwd
@@ -847,18 +870,19 @@ async fn prepare(
     } = asked;
     let target = ctx.projects.get(project)?;
     let settings = ctx.projects.agent_settings()?;
-    let terminal = super::terminal::starts_in(ctx.runtime, ctx.projects, agent);
+    // Read once: every check below holds for the start that happens.
+    let terminal = super::terminal::starts_in(ctx.runtime, &settings, agent);
     let account = match agent {
         AgentKind::Claude => {
             // In a terminal Claude can do what any agent without an
             // enforced policy can (ADR 0011).
             if terminal {
-                check_can(ctx, asked)?;
+                check_can(ctx, asked, terminal)?;
             }
             accounts::choose(&settings, project, account)?
         }
         other => {
-            check_can(ctx, asked)?;
+            check_can(ctx, asked, terminal)?;
             accounts::Chosen {
                 id: None,
                 executable: settings.path(other).map(str::to_owned),
@@ -1214,7 +1238,7 @@ async fn run(
         // in its role (`docs/specs/more-agents.md`).
         tools: launch.tools.filter(|_| {
             (agent == AgentKind::Claude && !target.terminal)
-                || super::terminal::providers(ctx.runtime, ctx.projects)
+                || super::terminal::providers_as(ctx.runtime, target.terminal)
                     .iter()
                     .any(|p| p.id == agent && p.capabilities.ide_tools)
         }),
@@ -1376,8 +1400,25 @@ pub(super) fn send_parts(
         }
         None => return Err(conflict("the session has ended")),
     };
+    if info.terminal {
+        // Only the person writes into a terminal session, where Claude may
+        // be asking; the board's entries wait.
+        if only_board {
+            return Ok(());
+        }
+        if parts.iter().any(|(_, from)| *from != MessageFrom::Person) {
+            return Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this session runs in a terminal and takes messages only from the person",
+            ));
+        }
+    }
     let parts = with_note(ctx, &session, parts);
-    let (parts, board) = with_board(ctx, &session, parts);
+    let (parts, board) = if info.terminal {
+        (parts, None)
+    } else {
+        with_board(ctx, &session, parts)
+    };
     if only_board && board.is_none() {
         return Ok(());
     }
@@ -1442,6 +1483,11 @@ pub(crate) fn check_text(text: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Whether `session` runs in a terminal.
+fn is_terminal(ctx: &Ctx<'_>, session: &SessionId) -> Result<bool> {
+    ctx.sessions.find(session, |s| s.info().terminal)
 }
 
 fn conflict(message: &str) -> ProtocolError {

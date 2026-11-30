@@ -378,7 +378,7 @@ pub struct SandboxProfile {
     pub work_dir_read_only: bool,
     /// More folders it may read but not write.
     pub read: Vec<PathBuf>,
-    /// More folders it may write.
+    /// More folders, or single files, it may write.
     pub write: Vec<PathBuf>,
     /// More folders treated as `work_dir` is: readable, writable and with
     /// the same protected paths (a worker's copies of linked repositories,

@@ -32,6 +32,14 @@ pub(crate) async fn ask(ctx: &Ctx<'_>, session: &SessionId, question: String) ->
             "this agent cannot answer side questions",
         ));
     }
+    if spec.as_ref().is_some_and(|s| s.terminal) {
+        // A side question runs `claude -p`, the very path a terminal start
+        // is there to avoid.
+        return Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this session runs in a terminal: ask on its screen",
+        ));
+    }
     let (true, Some(mut spec), Some(conversation)) = (alive, spec, conversation) else {
         return Err(ProtocolError::new(
             ErrorCode::Conflict,

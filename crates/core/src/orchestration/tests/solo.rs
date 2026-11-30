@@ -272,6 +272,22 @@ async fn claude_in_a_terminal_runs_only_in_its_own_copy_without_ide_tools() {
         })
     );
 
+    // Only the person on the computer writes into it: Claude may be asking
+    // there. No phone, no queue, no side question over `claude -p`.
+    let send = json!({"method": "agents.send", "params": {"session": session, "text": "yes"}});
+    let phone = core.connect_phone("phone");
+    let request = serde_json::from_value(send.clone()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        phone.handle(request).await.err().map(|e| e.code),
+        Some(ErrorCode::Forbidden)
+    );
+    let queue = json!({"method": "agents.queue", "params": {"session": session, "text": "later"}});
+    assert_eq!(code(call(&core, queue).await), ErrorCode::Unavailable);
+    let aside =
+        json!({"method": "agents.aside", "params": {"session": session, "question": "why?"}});
+    assert_eq!(code(call(&core, aside).await), ErrorCode::Unavailable);
+    ok(&core, send).await;
+
     // Off again: the usual start, with everything.
     ok(
         &core,
