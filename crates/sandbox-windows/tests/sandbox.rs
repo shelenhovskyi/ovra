@@ -205,31 +205,30 @@ fn a_read_only_session_is_refused_when_an_acl_could_let_it_change_something() {
     // An explicit ACE on a file comes before the deny it inherits; one for
     // the session's own SID could be left by a writing session; a parent
     // that lets everyone delete children could remove the folder itself.
-    let everyone = "*S-1-1-0:(M)".to_owned();
-    let own = format!("*{sid}:(M)");
-    let parent_delete = "*S-1-1-0:(DC)".to_owned();
-    for (case, grant) in [
-        ("file", &everyone),
-        ("own", &own),
-        ("parent", &parent_delete),
-    ] {
+    // `icacls` cannot name a SID no account holds: the helper grants it.
+    for case in ["file", "own", "parent"] {
         let root = Root::new(&format!("refused-{case}"));
         let work = root.0.join("work");
         fs::create_dir_all(&work).unwrap();
         let shared = work.join("shared.txt");
         fs::write(&shared, "shared").unwrap();
-        let target = if case == "parent" {
-            root.0.clone()
+        if case == "own" {
+            let shared_text = shared.display().to_string();
+            run(&work, &["--sid", sid, "--m", &shared_text], &[]);
         } else {
-            shared.clone()
-        };
-        let system = std::env::var_os("SystemRoot").unwrap();
-        let granted = Command::new(Path::new(&system).join("System32").join("icacls.exe"))
-            .arg(&target)
-            .args(["/grant", grant])
-            .output()
-            .unwrap();
-        assert!(granted.status.success(), "{case}");
+            let (target, grant) = if case == "parent" {
+                (root.0.clone(), "*S-1-1-0:(DC)")
+            } else {
+                (shared.clone(), "*S-1-1-0:(M)")
+            };
+            let system = std::env::var_os("SystemRoot").unwrap();
+            let granted = Command::new(Path::new(&system).join("System32").join("icacls.exe"))
+                .arg(&target)
+                .args(["/grant", grant])
+                .output()
+                .unwrap();
+            assert!(granted.status.success(), "{case}");
+        }
         let work_text = work.display().to_string();
         let out = helper(
             &work,
