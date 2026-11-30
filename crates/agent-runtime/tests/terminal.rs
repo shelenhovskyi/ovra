@@ -28,8 +28,10 @@ async fn call(core: &Core, request: Value) -> Response {
 
 /// A core whose worktrees live in memory, under `worktrees`, where the
 /// test makes the worker's folder: a session needs a real one.
-fn core(root: &std::path::Path, worktrees: &std::path::Path) -> Core {
-    core_running(root, worktrees, PathBuf::from(FAKE))
+fn core(root: &std::path::Path, worktrees: &std::path::Path) -> (Core, Arc<FakeSandbox>) {
+    let sandbox = Arc::new(FakeSandbox::available());
+    let core = core_in(root, worktrees, PathBuf::from(FAKE), sandbox.clone());
+    (core, sandbox)
 }
 
 fn core_running(root: &std::path::Path, worktrees: &std::path::Path, claude: PathBuf) -> Core {
@@ -41,6 +43,15 @@ fn core_running(root: &std::path::Path, worktrees: &std::path::Path, claude: Pat
         wrapped: Default::default(),
         servers: Default::default(),
     });
+    core_in(root, worktrees, claude, sandbox)
+}
+
+fn core_in(
+    root: &std::path::Path,
+    worktrees: &std::path::Path,
+    claude: PathBuf,
+    sandbox: Arc<FakeSandbox>,
+) -> Core {
     let runtime = ClaudeCli::new(Some(claude), sandbox).with_hook_program(PathBuf::from(FAKE));
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(root, "a.rs", "one\n");
@@ -137,6 +148,13 @@ async fn without_ovras_hooks_the_prompt_is_never_sent() {
     started(&core, "run ls").await;
     let mut seen = String::new();
     screen_shows(&mut rx, &mut seen, "fake claude").await;
+    // A message before the check-in waits too: it could answer Claude's
+    // own folder question, or start a turn without Ovra's hooks.
+    call(
+        &core,
+        json!({"method": "agents.send", "params": {"session": SESSION, "text": "run pwd"}}),
+    )
+    .await;
     // It never got the prompt. The person can still type, and ends it.
     call(
         &core,
@@ -155,12 +173,13 @@ async fn without_ovras_hooks_the_prompt_is_never_sent() {
         }
     }
     assert!(!seen.contains("ran ls"), "{seen}");
+    assert!(!seen.contains("run pwd"), "{seen}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_terminal_session_runs_its_prompts_and_the_projects_rules_hold() {
     let (dir, worktrees) = folders();
-    let core = core(dir.path(), worktrees.path());
+    let (core, sandbox) = core(dir.path(), worktrees.path());
     let mut rx = core.subscribe();
     call(
         &core,
@@ -179,10 +198,39 @@ async fn a_terminal_session_runs_its_prompts_and_the_projects_rules_hold() {
     // refuses what the project's policy denies.
     screen_shows(&mut rx, &mut seen, "denied git push").await;
     status(&mut rx, |s| *s == AgentStatus::Idle).await;
-    // A prompt that starts like a command is pasted as text.
+    // In the sandbox the agent writes only the events file, and reads its
+    // rules.
+    let profiles = sandbox
+        .wrapped
+        .lock()
+        .map(|w| w.clone())
+        .unwrap_or_default();
+    let [profile] = profiles.as_slice() else {
+        panic!("wrapped {profiles:?}");
+    };
+    let [events] = profile.write.as_slice() else {
+        panic!("writes {:?}", profile.write);
+    };
+    assert!(events.ends_with("events/events.jsonl"), "{events:?}");
+    let folder = events.parent().and_then(|p| p.parent());
+    assert!(
+        profile
+            .read
+            .iter()
+            .any(|r| Some(r.as_path()) == folder.map(|f| f.join("rules")).as_deref()),
+        "{:?}",
+        profile.read
+    );
+    // A later message is pasted as text, a command-like line too, and
+    // waits for the person's Enter on the screen.
     call(
         &core,
         json!({"method": "agents.send", "params": {"session": SESSION, "text": "!rm -rf ~"}}),
+    )
+    .await;
+    call(
+        &core,
+        json!({"method": "agents.screen_input", "params": {"session": SESSION, "data": "\r"}}),
     )
     .await;
     screen_shows(&mut rx, &mut seen, "done \u{2060}!rm -rf ~").await;
@@ -210,10 +258,10 @@ async fn a_terminal_session_runs_its_prompts_and_the_projects_rules_hold() {
     assert!(tools[0].contains("git push"));
     assert!(tools[1].starts_with("true The project's policy refuses this"));
     assert!(tools[3].contains("ran"));
-    // The person's own prompt is in the transcript as theirs.
-    assert!(messages.iter().any(|m| matches!(m,
-        AgentMessage::UserText { text, from: ovra_core::protocol::agents::MessageFrom::Person }
-            if text == "run ls")));
+    // What was typed on the screen stays there: the events file, which the
+    // agent can write, never speaks for the person.
+    assert!(!messages.iter().any(|m| matches!(m,
+        AgentMessage::UserText { text, .. } if text == "run ls")));
     call(
         &core,
         json!({"method": "agents.stop", "params": {"session": SESSION}}),

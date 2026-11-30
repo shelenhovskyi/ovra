@@ -1,44 +1,61 @@
 //! What the hooks of a terminal session wrote (`hook.rs`), read back as
 //! transcript messages and states. The agent can write that file too, so
-//! every line is only data for the transcript: none of it decides anything.
+//! every line is only data for the transcript: none of it decides anything,
+//! and none of it is shown as the person's words.
 
+use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::PathBuf;
 
-use ovra_core::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, TurnUsage};
+use ovra_core::protocol::agents::{AgentMessage, AgentStatus, TurnUsage};
 use ovra_core::services::AgentHost;
 use serde_json::Value;
 
 /// A line longer than this is skipped.
 const MAX_LINE: usize = 1024 * 1024;
+/// The most one read takes, so a busy file never holds up the session.
+const MAX_READ: u64 = 1024 * 1024;
+/// Past what the hook writes (`hook::MAX_EVENTS`, plus its last line), the
+/// file was not written by Ovra's hooks alone.
+const MAX_FILE: u64 = super::hook::MAX_EVENTS + 4 * 1024 * 1024 + 64 * 1024;
 
-/// Reads the lines added to the events file since the last read.
+/// Reads the lines added to the events file since the last read, through
+/// the handle Ovra opened when it made the file: whatever the agent puts
+/// at the file's path later, this stays the same regular file.
 #[derive(Debug)]
 pub(crate) struct Tail {
-    path: PathBuf,
+    file: File,
     offset: u64,
     partial: Vec<u8>,
 }
 
 impl Tail {
-    pub(crate) fn new(path: PathBuf) -> Self {
+    pub(crate) fn new(file: File) -> Self {
         Self {
-            path,
+            file,
             offset: 0,
             partial: Vec::new(),
         }
     }
 
+    fn too_large() -> String {
+        "the session's events file grew past what Ovra's hooks write, so Ovra stopped it".to_owned()
+    }
+
     /// The complete lines added since the last call, parsed; a line that is
-    /// not JSON is skipped.
-    pub(crate) fn read(&mut self) -> Vec<Value> {
-        let Ok(mut file) = std::fs::File::open(&self.path) else {
-            return Vec::new();
-        };
+    /// not JSON is skipped. An error once the file is larger than the hooks
+    /// ever write.
+    pub(crate) fn read(&mut self) -> Result<Vec<Value>, String> {
+        if self.file.metadata().is_ok_and(|m| m.len() > MAX_FILE) {
+            return Err(Self::too_large());
+        }
         let mut added = Vec::new();
-        if file.seek(SeekFrom::Start(self.offset)).is_err() || file.read_to_end(&mut added).is_err()
+        if self.file.seek(SeekFrom::Start(self.offset)).is_err()
+            || (&self.file).take(MAX_READ).read_to_end(&mut added).is_err()
         {
-            return Vec::new();
+            return Ok(Vec::new());
+        }
+        if self.offset + added.len() as u64 > MAX_FILE {
+            return Err(Self::too_large());
         }
         self.offset += added.len() as u64;
         self.partial.extend_from_slice(&added);
@@ -46,15 +63,15 @@ impl Tail {
             if self.partial.len() > MAX_LINE {
                 self.partial.clear();
             }
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let rest = self.partial.split_off(end + 1);
         let complete = std::mem::replace(&mut self.partial, rest);
-        complete
+        Ok(complete
             .split(|b| *b == b'\n')
             .filter(|line| !line.is_empty() && line.len() <= MAX_LINE)
             .filter_map(|line| serde_json::from_slice(line).ok())
-            .collect()
+            .collect())
     }
 }
 
@@ -62,9 +79,6 @@ impl Tail {
 #[derive(Debug, Default)]
 pub(crate) struct State {
     checked_in: bool,
-    /// Prompts Ovra pasted that Claude has not reported yet: they are in
-    /// the transcript already.
-    pending: usize,
 }
 
 impl State {
@@ -73,26 +87,14 @@ impl State {
         self.checked_in
     }
 
-    /// Ovra pasted a prompt.
-    pub(crate) fn sent(&mut self) {
-        self.pending += 1;
-    }
-
     pub(crate) fn apply(&mut self, host: &AgentHost, event: &Value) {
         let text = |name: &str| event.get(name).and_then(Value::as_str).map(str::to_owned);
         match event.get("event").and_then(Value::as_str) {
             Some("SessionStart") => self.checked_in = true,
+            // The prompt itself stays on the screen: the agent could write
+            // this line, and the transcript would show it as the person's.
             Some("UserPromptSubmit") => {
                 self.checked_in = true;
-                if self.pending > 0 {
-                    self.pending -= 1;
-                } else if let Some(prompt) = text("prompt") {
-                    // The person typed it on the screen.
-                    host.message(AgentMessage::UserText {
-                        text: prompt,
-                        from: MessageFrom::Person,
-                    });
-                }
                 host.status(AgentStatus::Working);
             }
             Some("PreToolUse") => {
@@ -162,7 +164,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let path = dir.path().join("events.jsonl");
         std::fs::write(&path, "").unwrap_or_else(|e| panic!("{e}"));
-        let mut tail = Tail::new(path.clone());
+        let mut tail = Tail::new(File::open(&path).unwrap_or_else(|e| panic!("{e}")));
         let mut file = std::fs::OpenOptions::new()
             .append(true)
             .open(&path)
@@ -170,12 +172,39 @@ mod tests {
         file.write_all(b"{\"event\":\"SessionStart\"}\nnot json\n{\"event\":")
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(
-            tail.read(),
+            tail.read().unwrap_or_default(),
             vec![serde_json::json!({"event": "SessionStart"})]
         );
         file.write_all(b"\"Stop\"}\n")
             .unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(tail.read(), vec![serde_json::json!({"event": "Stop"})]);
-        assert!(tail.read().is_empty());
+        assert_eq!(
+            tail.read().unwrap_or_default(),
+            vec![serde_json::json!({"event": "Stop"})]
+        );
+        assert!(tail.read().is_ok_and(|e| e.is_empty()));
+    }
+
+    #[test]
+    fn a_file_larger_than_the_hooks_write_ends_the_session() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let path = dir.path().join("events.jsonl");
+        let file = File::create(&path).unwrap_or_else(|e| panic!("{e}"));
+        file.set_len(MAX_FILE + 1).unwrap_or_else(|e| panic!("{e}"));
+        let mut tail = Tail::new(File::open(&path).unwrap_or_else(|e| panic!("{e}")));
+        assert!(tail.read().is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_put_in_place_of_the_file_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let path = dir.path().join("events.jsonl");
+        let other = dir.path().join("other");
+        std::fs::write(&other, "{\"event\":\"Stop\"}\n").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(&path, "").unwrap_or_else(|e| panic!("{e}"));
+        let mut tail = Tail::new(File::open(&path).unwrap_or_else(|e| panic!("{e}")));
+        std::fs::remove_file(&path).unwrap_or_else(|e| panic!("{e}"));
+        std::os::unix::fs::symlink(&other, &path).unwrap_or_else(|e| panic!("{e}"));
+        assert!(tail.read().is_ok_and(|e| e.is_empty()));
     }
 }

@@ -3505,6 +3505,7 @@ name = "ovra-agent-runtime"
 version = "0.1.0"
 dependencies = [
  "insta",
+ "libc",
  "ovra-core",
  "portable-pty",
  "serde",

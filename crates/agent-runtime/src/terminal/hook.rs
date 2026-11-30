@@ -22,7 +22,7 @@ const MAX_INPUT: u64 = 4 * 1024 * 1024;
 /// The most of a tool's input, result or a prompt one event keeps.
 pub(crate) const MAX_FIELD: usize = 64 * 1024;
 /// Past this size the events file takes no more events.
-const MAX_EVENTS: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_EVENTS: u64 = 16 * 1024 * 1024;
 
 /// What the hook decides from: written by the runtime into the session's
 /// rules folder, which the sandbox shows read-only.
@@ -185,9 +185,21 @@ fn capped(value: &Value) -> Value {
 
 /// Adds `line` to the session's events file, in one write.
 fn append(folder: &Path, line: &Value) -> std::io::Result<()> {
-    let path = events_file(folder);
-    let mut file = OpenOptions::new().append(true).open(path)?;
-    if file.metadata()?.len() > MAX_EVENTS {
+    let mut options = OpenOptions::new();
+    options.append(true);
+    // The agent can write the events file: never follow a link it made
+    // there or wait on a pipe, which would run past the hook's timeout.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        libc::O_NOFOLLOW | libc::O_NONBLOCK,
+    );
+    let mut file = options.open(events_file(folder))?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("the events file is not a file"));
+    }
+    if meta.len() > MAX_EVENTS {
         return Err(std::io::Error::other("the events file is full"));
     }
     let mut bytes = serde_json::to_vec(line).map_err(std::io::Error::other)?;
@@ -301,5 +313,23 @@ mod tests {
         assert_eq!(hook(dir.path(), &done).0, 0);
         let kept = &events(dir.path())[1]["tool_response"];
         assert!(kept.as_str().is_some_and(|t| t.len() <= MAX_FIELD + 4));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_or_pipe_in_place_of_the_events_file_blocks_the_call() {
+        let dir = folder(Some(&rules()));
+        let events = events_file(dir.path());
+        let other = dir.path().join("other");
+        std::fs::write(&other, "").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::remove_file(&events).unwrap_or_else(|e| panic!("{e}"));
+        std::os::unix::fs::symlink(&other, &events).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
+        assert_eq!(std::fs::read(&other).map(|b| b.len()).ok(), Some(0));
+        std::fs::remove_file(&events).unwrap_or_else(|e| panic!("{e}"));
+        let made = std::process::Command::new("mkfifo").arg(&events).status();
+        assert!(made.is_ok_and(|s| s.success()));
+        // A pipe nobody reads: the hook does not wait on it.
+        assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
     }
 }

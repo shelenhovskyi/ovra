@@ -78,12 +78,15 @@ pub(crate) enum Command {
 }
 
 /// The session's own folder: `rules/` (read-only in the sandbox) and
-/// `events/` (writable), removed when the session ends.
+/// `events/`, whose one file alone is writable, removed when the session
+/// ends.
 #[derive(Debug)]
 struct Folder(PathBuf);
 
 impl Folder {
-    fn create(rules: &hook::Rules) -> std::io::Result<Self> {
+    /// The folder, and the events file as Ovra made it: read through this
+    /// handle, it stays that file whatever the agent puts at its path.
+    fn create(rules: &hook::Rules) -> std::io::Result<(Self, std::fs::File)> {
         let root = std::env::temp_dir().join(format!("ovra-claude-{}", uuid::Uuid::new_v4()));
         create_private(&root)?;
         let folder = Self(root);
@@ -92,8 +95,12 @@ impl Folder {
         }
         let rules = serde_json::to_vec(rules).map_err(std::io::Error::other)?;
         std::fs::write(hook::rules_file(&folder.0), rules)?;
-        std::fs::write(hook::events_file(&folder.0), "")?;
-        Ok(folder)
+        let events = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(hook::events_file(&folder.0))?;
+        Ok((folder, events))
     }
 }
 
@@ -184,9 +191,13 @@ pub(crate) fn sanitized(text: &str) -> String {
         .join("\n")
 }
 
-/// The keys that paste `text` into the prompt box and send it.
-fn paste(text: &str) -> String {
-    format!("\u{1b}[200~{}\u{1b}[201~\r", sanitized(text))
+/// The keys that paste `text` into the prompt box, and with `enter` send
+/// it. Only the task's own prompt is sent this way; any later message
+/// waits for the person's Enter on the screen, where Claude may be asking
+/// something an Enter would answer.
+fn paste(text: &str, enter: bool) -> String {
+    let enter = if enter { "\r" } else { "" };
+    format!("\u{1b}[200~{}\u{1b}[201~{enter}", sanitized(text))
 }
 
 /// The command line of a terminal session: `claude` without `-p`, with
@@ -237,14 +248,24 @@ pub(crate) async fn session(
     let Some(rules) = rules(&spec) else {
         return failed("Ovra has no rules for this session's hook".to_owned());
     };
-    let folder = match Folder::create(&rules) {
-        Ok(folder) => folder,
+    if [executable.as_os_str(), program.as_os_str()]
+        .iter()
+        .any(|p| p.to_str().is_none())
+        || std::env::temp_dir().to_str().is_none()
+    {
+        return failed("Claude in a terminal needs paths that are valid text".to_owned());
+    }
+    let (folder, events) = match Folder::create(&rules) {
+        Ok(made) => made,
         Err(e) => return failed(format!("could not prepare the session's folder: {e}")),
     };
     let line = line(&executable, &spec, &conversation, &program, &folder.0);
     let mut profile_spec = spec.clone();
     profile_spec.sandbox.read.push(folder.0.join("rules"));
-    profile_spec.sandbox.write.push(folder.0.join("events"));
+    profile_spec
+        .sandbox
+        .write
+        .push(hook::events_file(&folder.0));
     let line = match crate::contained(sandbox, &profile_spec, line) {
         Ok((line, report)) => {
             host.sandboxed(report);
@@ -261,7 +282,7 @@ pub(crate) async fn session(
     }
     let ended = run(
         terminal,
-        events::Tail::new(hook::events_file(&folder.0)),
+        events::Tail::new(events),
         &host,
         spec.prompt,
         commands,
@@ -281,6 +302,8 @@ async fn run(
 ) -> AgentStatus {
     let mut state = events::State::default();
     let mut first = Some(prompt);
+    // Messages that came before Claude checked in.
+    let mut held: Vec<String> = Vec::new();
     let mut stopped = false;
     let deadline = tokio::time::Instant::now() + CHECK_IN;
     let mut poll = tokio::time::interval(POLL);
@@ -291,14 +314,24 @@ async fn run(
                 None => break,
             },
             _ = poll.tick() => {
-                for event in tail.read() {
-                    state.apply(host, &event);
+                match tail.read() {
+                    Ok(events) => {
+                        for event in events {
+                            state.apply(host, &event);
+                        }
+                    }
+                    Err(why) => {
+                        terminal.kill();
+                        return AgentStatus::Failed { message: why };
+                    }
                 }
                 if state.checked_in() {
                     if let Some(prompt) = first.take() {
-                        state.sent();
                         host.status(AgentStatus::Working);
-                        terminal.write(&paste(&prompt));
+                        terminal.write(&paste(&prompt, true));
+                        for text in held.drain(..) {
+                            terminal.write(&paste(&text, false));
+                        }
                     }
                 } else if tokio::time::Instant::now() >= deadline {
                     terminal.kill();
@@ -311,11 +344,10 @@ async fn run(
                 }
             },
             command = commands.recv() => match command {
-                Some(Command::Send(text)) => {
-                    state.sent();
-                    host.status(AgentStatus::Working);
-                    terminal.write(&paste(&text));
-                }
+                // Never before the check-in: Claude may still show its own
+                // folder trust question, or run without Ovra's hooks.
+                Some(Command::Send(text)) if first.is_some() => held.push(text),
+                Some(Command::Send(text)) => terminal.write(&paste(&text, false)),
                 Some(Command::Keys(keys)) => terminal.write(&keys),
                 Some(Command::Resize(size)) => terminal.resize(size),
                 Some(Command::Stop) | None => {
@@ -326,7 +358,7 @@ async fn run(
         }
     }
     // What the hooks wrote last.
-    for event in tail.read() {
+    for event in tail.read().unwrap_or_default() {
         state.apply(host, &event);
     }
     match terminal.wait().await {

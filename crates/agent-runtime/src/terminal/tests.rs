@@ -19,9 +19,11 @@ fn a_paste_types_no_keys_and_starts_no_command() {
         "\u{2060}!rm -rf ~\nok\n\u{2060}  /permissions\n\u{2060}#note\n\u{2060}&bg"
     );
     assert_eq!(
-        paste("/compact"),
+        paste("/compact", true),
         "\u{1b}[200~\u{2060}/compact\u{1b}[201~\r"
     );
+    // A later message waits for the person's Enter.
+    assert_eq!(paste("yes", false), "\u{1b}[200~yes\u{1b}[201~");
 }
 
 #[test]
