@@ -209,23 +209,16 @@ describe("Inbox", () => {
     expect($("[data-testid=inbox-shot-large] figcaption")?.textContent).toBe("http://localhost:5173/");
   });
 
-  it("says nothing about screenshots when the agent took none or the core has no browser", async () => {
-    await setup([review("r1")], async (c) => {
+  it("says nothing about screenshots, a closer look or a check when there is none, or no browser", async () => {
+    await setup([review("r1", { session: "s2", mode: "isolated" })], async (c) => {
       c.failNext.set("browser.shots", new CoreError({ code: "unavailable", message: "no browser" }));
     });
     await open();
+    // The agent took no screenshots, or the core has no browser.
     expect($("[data-testid=inbox-shots]")).toBeNull();
-  });
-
-  it("shows nothing to look closer at when the diff leaves tests and checks alone", async () => {
-    await setup([review("r1")]);
-    await open();
+    // The diff leaves tests and checks alone.
     expect($("[data-testid=inbox-closer]")).toBeNull();
-  });
-
-  it("shows nothing about a check when the project has none", async () => {
-    await setup([review("r1", { session: "s2", mode: "isolated" })]);
-    await open();
+    // The project has no check.
     expect($("[data-testid=inbox-check]")).toBeNull();
   });
 
@@ -449,7 +442,7 @@ describe("Inbox", () => {
     expect(rows()).toEqual(["Done wrote docs", "Checked Not said", "Left the screenshots"]);
   });
 
-  it("approves only on a press, and commits with the message given", async () => {
+  it("approves only on a press, and commits with the message given, with no undo", async () => {
     const core = await setup([review("r1", { summary: "Fix the typo" })]);
     await open();
     expect(core.sent("review.approve")).toEqual([]);
@@ -476,6 +469,9 @@ describe("Inbox", () => {
     expect($("[data-testid=inbox-outcome]")?.textContent?.trim()).toBe("Kept. Committed as “Fix the typo”.");
     expect(button(/^Keep/)).toBeUndefined();
     expect(document.activeElement?.id).toBe("inbox-item-title");
+    // A keep that committed offers no undo, but what comes next.
+    expect($("[data-testid=inbox-undo-keep]")).toBeNull();
+    expect($("[data-testid=inbox-write-tests]")).not.toBeNull();
   });
 
   it("moves on to the next waiting item after Keep changes, focus too, and says Kept once", async () => {
@@ -558,18 +554,6 @@ describe("Inbox", () => {
     $<HTMLButtonElement>("[data-testid=inbox-undo-keep]")?.click();
     await settle();
     expect(core.sent("review.undo_keep")).toHaveLength(2);
-  });
-
-  it("offers no undo for a keep that committed", async () => {
-    await setup([review("r1", { summary: "Fix the typo" })]);
-    await open();
-    more();
-    $<HTMLInputElement>("[data-testid=inbox] input[type=checkbox]")?.click();
-    flushSync();
-    button(/^Keep and commit$/)?.click();
-    await settle();
-    expect($("[data-testid=inbox-undo-keep]")).toBeNull();
-    expect($("[data-testid=inbox-write-tests]")).not.toBeNull();
   });
 
   it("starts an agent that writes tests for the kept files, and shows it", async () => {
@@ -880,7 +864,7 @@ describe("Inbox", () => {
     expect(document.activeElement?.id).toBe("inbox-item-title");
   });
 
-  it("sends a comment with Mod+Enter and keeps the item open", async () => {
+  it("sends a comment with Mod+Enter, keeps the item open, and remembers a comment in AGENTS.md when asked", async () => {
     const core = await setup();
     await open();
     // The comment box waits behind Ask for changes, which puts the cursor in it.
@@ -897,20 +881,18 @@ describe("Inbox", () => {
     // Sent: the box closes until the next Ask for changes.
     expect($("#inbox-comment")).toBeNull();
     expect(button(/^Keep changes$/)).toBeDefined();
-  });
+    expect(core.sent("fs.write_file")).toEqual([]);
 
-  it("remembers a sent comment in AGENTS.md when asked", async () => {
-    const core = await setup();
-    await open();
+    // Remembered in AGENTS.md when asked.
     button(/^Ask for changes$/)?.click();
     await settle();
-    const field = $<HTMLTextAreaElement>("#inbox-comment");
-    if (field) field.value = "Use the fake clock";
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
+    const again = $<HTMLTextAreaElement>("#inbox-comment");
+    if (again) again.value = "Use the fake clock";
+    again?.dispatchEvent(new Event("input", { bubbles: true }));
     $<HTMLInputElement>("[data-testid=inbox-remember]")?.click();
     button(/^Send comment/)?.click();
     await settle();
-    expect(core.sent("review.comment").map((c) => c.params.text)).toEqual(["Use the fake clock"]);
+    expect(core.sent("review.comment").map((c) => c.params.text)).toEqual(["Add a test", "Use the fake clock"]);
     const written = core.sent("fs.write_file").map((c) => c.params);
     expect(written.map((w) => [w.path, w.expected_mtime_ms])).toEqual([["AGENTS.md", null]]);
     expect(written[0]?.text).toMatch(/## Rules\n\n- Use the fake clock\n$/);
@@ -1138,19 +1120,28 @@ describe("Inbox", () => {
     expect(said.join("\n")).not.toMatch(/\b(approv|reject)/i);
   });
 
-  it("explains the changes in plain words on a press, beside each file's diff", async () => {
+  it("explains the changes in plain words on a press, beside each file's diff, and stops on Stop", async () => {
     const core = await setup([review("r1", { files: [change("README.md"), change("docs/a.md")] })]);
     await open();
     expect(core.sent("agents.start")).toEqual([]);
+    // Stopped while it reads: nothing is kept, and it can be asked again.
+    $<HTMLButtonElement>("[data-testid=inbox-explain]")?.click();
+    await settle();
+    expect($("[data-testid=inbox-explain-running]")?.textContent).toContain("Reading the changes…");
+    button(/^Stop$/)?.click();
+    await settle();
+    expect(core.sent("agents.stop")).toHaveLength(1);
+    expect($("[data-testid=inbox-explanation]")).toBeNull();
+    expect($("[data-testid=inbox-explain]")).not.toBeNull();
     core.agentAnswer =
       'Done.\n```json\n{"overall": ["The readme greets people properly now."], "files": [' +
       '{"path": "README.md", "explanation": "Fixes a typo in the greeting."}]}\n```';
     $<HTMLButtonElement>("[data-testid=inbox-explain]")?.click();
     await settle();
-    const [start] = core.sent("agents.start");
+    const start = core.sent("agents.start")[1];
     expect(start?.params).toMatchObject({ project: "p1", mode: "research", no_web: true });
     expect(start?.params.prompt).toContain("--- README.md");
-    expect(core.sent("agents.stop")).toHaveLength(1);
+    expect(core.sent("agents.stop")).toHaveLength(2);
     expect($("[data-testid=inbox-explanation]")?.textContent).toContain("The readme greets people properly now.");
     expect($("[data-testid=inbox-file-explained]")?.textContent?.trim()).toBe("Fixes a typo in the greeting.");
 
@@ -1177,18 +1168,6 @@ describe("Inbox", () => {
     expect($("[data-testid=inbox-explain-error]")?.textContent).toContain(
       "The agent did not start: 2 research agents already work",
     );
-  });
-
-  it("stops the explaining agent on Stop and keeps nothing", async () => {
-    const core = await setup();
-    await open();
-    $<HTMLButtonElement>("[data-testid=inbox-explain]")?.click();
-    await settle();
-    expect($("[data-testid=inbox-explain-running]")?.textContent).toContain("Reading the changes…");
-    button(/^Stop$/)?.click();
-    await settle();
-    expect(core.sent("agents.stop")).toHaveLength(1);
-    expect($("[data-testid=inbox-explain]")).not.toBeNull();
   });
 
   it("offers a second opinion only when turned on, from another vendor, and sends a problem only on a press", async () => {
