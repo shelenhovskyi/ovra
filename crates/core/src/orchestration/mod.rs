@@ -14,6 +14,7 @@ mod check;
 pub(crate) mod direct;
 mod hunks;
 mod ide;
+pub(crate) mod lists;
 pub(crate) mod looks;
 mod overlap;
 mod policy;
@@ -82,6 +83,8 @@ pub(crate) struct Orchestration {
     store: Arc<dyn SessionStore>,
     /// Looks of watched folders for Reviews to show ([`looks`]).
     looks: Arc<looks::Looks>,
+    /// `review.list` readings shared by requests that wait together ([`lists`]).
+    lists: lists::Lists,
 }
 
 #[derive(Debug, Default)]
@@ -130,11 +133,16 @@ impl Orchestration {
             worktrees_dir,
             store,
             looks: Arc::default(),
+            lists: lists::Lists::default(),
         }
     }
 
     pub(crate) fn looks(&self) -> &Arc<looks::Looks> {
         &self.looks
+    }
+
+    pub(crate) fn lists(&self) -> &lists::Lists {
+        &self.lists
     }
 
     /// Saves `state`; call it with the lock held, so saves keep their order.

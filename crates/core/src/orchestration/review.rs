@@ -237,6 +237,43 @@ fn audit(core: &Core, item: &ReviewItem, action: ReviewAction) {
     crate::audit::record(core, &item.project, Some(&item.session), event);
 }
 
+/// Every review item of `project`, read afresh (`review.list`).
+async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
+    // A worker across repositories shows its items in each of them
+    // (`docs/specs/multi-repo.md`).
+    let linked = super::repos::sessions_with(core, project);
+    let mut others: BTreeSet<ProjectId> =
+        linked.iter().flat_map(|(_, repos)| repos.clone()).collect();
+    others.remove(project);
+    follow_up(core, project).await;
+    for other in &others {
+        follow_up(core, other).await;
+    }
+    super::publish::resume_polls(core, project);
+    let entries: Vec<Entry> = core
+        .orchestration_state()
+        .lock()
+        .reviews
+        .iter()
+        .rev()
+        .filter(|r| &r.project == project || linked.iter().any(|(s, _)| s == &r.session))
+        .cloned()
+        .collect();
+    let mut shown_entries = Vec::new();
+    let mut items = Vec::new();
+    for entry in entries {
+        let item = item(core, &entry).await?;
+        let shown = entry.requested || entry.state != ReviewState::Open;
+        // A planted hook alone is a change to show.
+        if shown || !item.files.is_empty() || !item.git_changes.is_empty() {
+            items.push(item);
+            shown_entries.push(entry);
+        }
+    }
+    super::behind::fill_all(core, &shown_entries, &mut items).await;
+    Ok(items)
+}
+
 pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Response> {
     let done = |(item, conflicts, restored): (ReviewItem, Vec<String>, Vec<String>)| {
         Response::Review(ReviewResponse::Done {
@@ -248,38 +285,11 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
     match request {
         ReviewRequest::List { project } => {
             core.project_store().get(&project)?;
-            // A worker across repositories shows its items in each of them
-            // (`docs/specs/multi-repo.md`).
-            let linked = super::repos::sessions_with(core, &project);
-            let mut others: BTreeSet<ProjectId> =
-                linked.iter().flat_map(|(_, repos)| repos.clone()).collect();
-            others.remove(&project);
-            follow_up(core, &project).await;
-            for other in &others {
-                follow_up(core, other).await;
-            }
-            super::publish::resume_polls(core, &project);
-            let entries: Vec<Entry> = core
-                .orchestration_state()
-                .lock()
-                .reviews
-                .iter()
-                .rev()
-                .filter(|r| r.project == project || linked.iter().any(|(s, _)| s == &r.session))
-                .cloned()
-                .collect();
-            let mut shown_entries = Vec::new();
-            let mut items = Vec::new();
-            for entry in entries {
-                let item = item(core, &entry).await?;
-                let shown = entry.requested || entry.state != ReviewState::Open;
-                // A planted hook alone is a change to show.
-                if shown || !item.files.is_empty() || !item.git_changes.is_empty() {
-                    items.push(item);
-                    shown_entries.push(entry);
-                }
-            }
-            super::behind::fill_all(core, &shown_entries, &mut items).await;
+            let state = core.orchestration_state();
+            let items = state
+                .lists()
+                .read(&project, || list(core, &project))
+                .await?;
             Ok(Response::Review(ReviewResponse::List(items)))
         }
         ReviewRequest::LastStep { id } => {
