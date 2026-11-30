@@ -402,7 +402,15 @@ mod tests {
         let json = serde_json::to_vec(&open).unwrap_or_else(|e| panic!("{e}"));
         std::fs::write(rules_file(dir.path()), json).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(hook(dir.path(), &bash("ls")).0, 2);
+        // Other events are not recorded from rules Ovra did not write.
+        let stop = json!({"hook_event_name": "Stop"});
+        assert_eq!(hook(dir.path(), &stop).0, 0);
         assert!(events(dir.path()).is_empty());
+        // Without the digest, nothing passes either.
+        let dir = folder(Some(&rules()));
+        let mut out = Vec::new();
+        let input = bash("ls").to_string();
+        assert_eq!(run(dir.path(), "", &mut input.as_bytes(), &mut out), 2);
     }
 
     #[cfg(unix)]

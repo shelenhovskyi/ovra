@@ -178,6 +178,14 @@ Limits:
 - Where the sandbox is off (macOS until it is verified), the agent can
   write its own rules and events files, as it can write anything else.
 - The check-in deadline (600 s) is not covered by a test.
+- The events file's device and inode check is Unix only; Windows has no
+  terminal start.
+- On macOS, whether Seatbelt keeps the session folder read-only depends
+  on where `TMPDIR` points; the rules digest and the events file check
+  hold either way. To verify on a Mac.
+- Plan first is refused for a terminal start by the settings that start
+  read; only a settings change between a task's check and its worker's
+  start reaches that check, so no test covers it.
 
 ## Testing
 
