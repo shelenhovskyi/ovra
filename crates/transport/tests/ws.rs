@@ -127,3 +127,38 @@ async fn a_request_that_waits_holds_up_neither_events_nor_other_requests() {
     let opened = next_where(&mut ws, |f| f["id"] == 1).await;
     assert_eq!(opened["result"]["data"]["url"], "https://example.com/");
 }
+
+#[tokio::test]
+async fn requests_sent_just_before_the_socket_closes_still_take_effect() {
+    use ovra_core::fakes::MemoryProjects;
+    use std::sync::Arc;
+
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .build();
+    let add = serde_json::json!({"method": "projects.add", "params": {"root": ovra_core::test_path!("/work/a")}});
+    core.handle(serde_json::from_value(add).unwrap())
+        .await
+        .unwrap();
+    let addr = serve(core.clone()).await;
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws?token=secret"))
+        .await
+        .unwrap();
+    ws.next().await.unwrap().unwrap();
+    // A page saving its tabs as it goes away: the frames and the Close
+    // arrive together.
+    for n in 1..=20 {
+        let state = serde_json::json!({"id": n, "method": "projects.set_state",
+            "params": {"id": "p1", "state": {"active_file": format!("{n}.txt")}}});
+        ws.feed(Message::text(state.to_string())).await.unwrap();
+    }
+    ws.close(None).await.unwrap();
+    while ws.next().await.is_some() {}
+    let get = serde_json::json!({"method": "projects.get_state", "params": {"id": "p1"}});
+    let state = core
+        .handle(serde_json::from_value(get).unwrap())
+        .await
+        .unwrap();
+    let state = serde_json::to_value(state).unwrap();
+    assert_eq!(state["data"]["active_file"], "20.txt", "{state}");
+}
