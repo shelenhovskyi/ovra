@@ -30,7 +30,7 @@ test("the servers tab opens with its shortcut; a defined server starts, gets rea
 
   // Defined and started in Settings > Servers; it runs in the dock's Servers tab.
   await page.keyboard.press("ControlOrMeta+K");
-  await page.keyboard.type(">dev servers");
+  await page.keyboard.insertText(">dev servers");
   await page.getByRole("option", { name: /Settings\s*Servers/ }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("button", { name: "Start web", exact: true }).click();

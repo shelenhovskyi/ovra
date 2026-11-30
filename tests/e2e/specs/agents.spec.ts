@@ -160,7 +160,7 @@ test("start an agent and answer its requests from the keyboard", async ({ page }
   await expect(edit.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-disabled", "false");
   await page.keyboard.press("Shift+N");
   await expect(edit.getByRole("textbox", { name: "Message to the agent" })).toBeFocused();
-  await page.keyboard.type("Leave the readme alone");
+  await page.keyboard.insertText("Leave the readme alone");
   await page.keyboard.press("ControlOrMeta+Enter");
 
   const session = page.getByTestId("agent-session");
@@ -616,7 +616,7 @@ test("always allow adds a rule, and the next identical request is allowed by it"
 
   // The rule shows in Settings > Rules, exact and marked, with Remove.
   await page.keyboard.press("ControlOrMeta+K");
-  await page.keyboard.type(">rules");
+  await page.keyboard.insertText(">rules");
   await page.getByRole("option", { name: /Rules/ }).click();
   const rule = page.getByTestId("policy-rule");
   await expect(rule).toHaveCount(1);
@@ -694,14 +694,14 @@ test("add a file with @ and send it with the task, and keep the computer awake w
   const field = page.getByRole("textbox", { name: "Describe a task" });
   await field.fill("Fix the typo in ");
   await field.press("End");
-  await page.keyboard.type("@READ");
+  await page.keyboard.insertText("@READ");
   const option = page.getByTestId("context-menu").getByRole("option", { name: /README\.md/ });
   await expect(option.first()).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(field).toHaveValue("Fix the typo in README.md ");
   await expect(page.getByTestId("context-chip")).toHaveText(/README\.md/);
   // `@#` lists GitHub issues through the fake forge; the chosen one goes too.
-  await page.keyboard.type("and @#login");
+  await page.keyboard.insertText("and @#login");
   await expect(page.getByTestId("context-menu").getByRole("option", { name: /#12/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("context-chip")).toHaveText([/README\.md/, /#12/]);

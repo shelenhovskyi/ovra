@@ -44,7 +44,7 @@ test("a project's rules are added in Settings, refused inline and kept", async (
   await page.reload();
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+K");
-  await page.keyboard.type(">permissions");
+  await page.keyboard.insertText(">permissions");
   await page.getByRole("option", { name: /Rules/ }).click();
   await expect(page.getByTestId("policy-rule")).toHaveText(/Bash\(git push\)/);
   await page.keyboard.press("Escape");

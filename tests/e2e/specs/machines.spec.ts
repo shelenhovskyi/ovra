@@ -65,7 +65,7 @@ test("a machine is added after its key is shown, and opens in a window that name
     return list?.getAttribute("aria-busy") === "false";
   });
   await page.keyboard.press("ControlOrMeta+Shift+P");
-  await page.keyboard.type("Connect to remote machine");
+  await page.keyboard.insertText("Connect to remote machine");
   await page.keyboard.press("Enter");
   const pane = page.getByTestId("machines-pane");
   await pane.getByRole("button", { name: "Add a machine" }).click();

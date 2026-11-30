@@ -27,7 +27,8 @@ test("terminals open from the keyboard, run commands in tabs and hide without en
   await expect(tabs.getByRole("tab")).toHaveText(["Terminal 1", "Terminal 2"]);
   await expect(tabs.getByRole("tab", { name: "Terminal 2" })).toHaveAttribute("aria-selected", "true");
   const second = panel.getByRole("tabpanel", { name: "Terminal 2" });
-  await page.keyboard.type("echo second-$((2+3))\n");
+  await page.keyboard.insertText("echo second-$((2+3))");
+  await page.keyboard.press("Enter");
   await expect(second.locator(".xterm-rows")).toContainText("second-5");
 
   // Focus is in the terminal, so the toggle hides the panel; the shells keep running.
@@ -37,7 +38,8 @@ test("terminals open from the keyboard, run commands in tabs and hide without en
   await expect(second.locator(".xterm-rows")).toContainText("second-5");
 
   // Typing `exit` ends the shell; the tab stays and says so.
-  await page.keyboard.type("exit\n");
+  await page.keyboard.insertText("exit");
+  await page.keyboard.press("Enter");
   await expect(tabs.getByRole("tab", { name: /Terminal 2/ })).toHaveText("Terminal 2 (exited)");
 
   // Restart brings a new shell into the same tab; Shift+Tab leaves the terminal for its tab.
@@ -75,25 +77,30 @@ test("a terminal redraws output it missed from the core's scrollback, comes back
 
   await page.keyboard.press("Control+Backquote");
   const rows = page.getByRole("tabpanel", { name: "Terminal 1" }).locator(".xterm-rows");
-  await page.keyboard.type("echo ready-$((0+1))\n");
+  await page.keyboard.insertText("echo ready-$((0+1))");
+  await page.keyboard.press("Enter");
   await expect(rows).toContainText("ready-1");
 
   dropping = true;
-  await page.keyboard.type("echo lost-$((1+1))\n");
+  await page.keyboard.insertText("echo lost-$((1+1))");
+  await page.keyboard.press("Enter");
   // Wait until the shell's answer was lost on the way (the typed line reads `lost-$((1+1))`).
   await expect.poll(() => dropped).toContain("lost-2");
   await expect(rows).not.toContainText("lost-2");
   dropping = false;
 
   // The next output skips seq, so the tab redraws and shows the lost lines once.
-  await page.keyboard.type("echo back-$((2+2))\n");
+  await page.keyboard.insertText("echo back-$((2+2))");
+  await page.keyboard.press("Enter");
   await expect(rows).toContainText("back-4");
   await expect(rows).toContainText("lost-2");
   await expect(rows.getByText("lost-2", { exact: false })).toHaveCount(1);
 
   const panel = page.getByRole("region", { name: "Terminal panel" });
-  await page.keyboard.type("export KEPT=still-$((3+4))\n");
-  await page.keyboard.type("echo $KEPT\n");
+  await page.keyboard.insertText("export KEPT=still-$((3+4))");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("echo $KEPT");
+  await page.keyboard.press("Enter");
   await expect(rows).toContainText("still-7");
 
   // The handle above the panel resizes it from the keyboard.
@@ -111,7 +118,8 @@ test("a terminal redraws output it missed from the core's scrollback, comes back
   await expect(rows).toContainText("still-7");
   // The same shell: what it was told before the reload, it still knows.
   await panel.getByRole("textbox", { name: "Terminal input" }).focus();
-  await page.keyboard.type("echo again-$KEPT\n");
+  await page.keyboard.insertText("echo again-$KEPT");
+  await page.keyboard.press("Enter");
   await expect(rows).toContainText("again-still-7");
   expect(Math.abs(((await panel.boundingBox())?.height ?? 0) - resized)).toBeLessThan(2);
 });
@@ -127,7 +135,8 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   const panel = page.getByRole("tabpanel", { name: "Terminal 1" });
   const rows = panel.locator(".xterm-rows");
   // printf builds the path, so only the output, not the typed line, names the file.
-  await page.keyboard.type("printf 'at src/%s.rs:2:5 found-%s\\n' main $((1+1))\n");
+  await page.keyboard.insertText("printf 'at src/%s.rs:2:5 found-%s\\n' main $((1+1))");
+  await page.keyboard.press("Enter");
   await expect(rows).toContainText("at src/main.rs:2:5 found-2");
 
   const spot = await rows.evaluate((root, needle) => {
@@ -160,7 +169,7 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await page.keyboard.press("Control+Shift+F");
   const find = panel.getByRole("textbox", { name: "Find in terminal" });
   await expect(find).toBeFocused();
-  await page.keyboard.type("found-2");
+  await page.keyboard.insertText("found-2");
   await expect(panel.getByRole("search")).toContainText("1 of 1");
   await page.keyboard.press("Escape");
   await expect(find).toBeHidden();

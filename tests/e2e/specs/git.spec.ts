@@ -137,7 +137,8 @@ test("the editor marks changed lines against the index", async ({ page }) => {
   await expect(text).toContainText("line 30");
   await text.click();
   await page.keyboard.press("ControlOrMeta+Home");
-  await page.keyboard.type("added line\n");
+  await page.keyboard.insertText("added line");
+  await page.keyboard.press("Enter");
   // Markers follow 0.2 s after the last edit, and the inline blame once the
   // cursor rested 0.5 s: skip both waits.
   await page.clock.fastForward(200);

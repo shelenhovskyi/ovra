@@ -32,13 +32,13 @@ test("the command palette opens on Mod+Shift+P, filters and closes, and forced c
   await expect(page.getByRole("combobox", { name: "Type a command" })).toBeFocused();
 
   // The palette shows the shortcut that works here: browser-safe ones in a browser tab.
-  await page.keyboard.type("go to file");
+  await page.keyboard.insertText("go to file");
   await expect(page.getByRole("option", { selected: true })).toContainText(shortcutLabel("Alt+P"));
   await page.getByRole("combobox").fill("");
-  await page.keyboard.type("swpro");
+  await page.keyboard.insertText("swpro");
   await expect(page.getByRole("option", { name: /Switch project/ })).toHaveAttribute("aria-selected", "true");
 
-  await page.keyboard.type("zzz");
+  await page.keyboard.insertText("zzz");
   await expect(palette(page)).toContainText("No matching commands");
 
   await page.keyboard.press("Escape");
@@ -79,7 +79,7 @@ test("Alt+P goes to a file; the palette switches and closes projects", async ({ 
   await page.keyboard.press("ControlOrMeta+K");
   const search = page.getByRole("combobox", { name: "Search files, or type > for commands" });
   await expect(search).toBeFocused();
-  await page.keyboard.type("readme");
+  await page.keyboard.insertText("readme");
   await expect(page.getByRole("option", { selected: true })).toContainText("README.md");
   await search.fill(">proxy");
   await expect(page.getByRole("option", { selected: true })).toContainText(/Settings\s*Network\b/);
@@ -87,7 +87,7 @@ test("Alt+P goes to a file; the palette switches and closes projects", async ({ 
 
   // Headless mode runs in a browser tab, which keeps Ctrl+P for printing.
   await page.keyboard.press("Alt+P");
-  await page.keyboard.type("deeptarget");
+  await page.keyboard.insertText("deeptarget");
   await expect(page.getByRole("option", { name: "src/deep/inside/target.md" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("tab", { name: "target.md" })).toHaveAttribute("aria-selected", "true");
@@ -97,14 +97,14 @@ test("Alt+P goes to a file; the palette switches and closes projects", async ({ 
   const text = page.getByTestId("main").locator(".cm-content");
   await expect(text).toBeFocused();
   await page.keyboard.press("Alt+P");
-  await page.keyboard.type("readme");
+  await page.keyboard.insertText("readme");
   await expect(page.getByRole("option", { selected: true })).toContainText("README.md");
   await page.keyboard.press("Enter");
   await expect(text).toHaveText("readme");
   await expect(text).toBeFocused();
 
   await page.keyboard.press("ControlOrMeta+Shift+P");
-  await page.keyboard.type("close project");
+  await page.keyboard.insertText("close project");
   await page.keyboard.press("Enter");
   const projects = page.getByTestId("project-list");
   await expect(projects).toBeVisible();
@@ -112,7 +112,7 @@ test("Alt+P goes to a file; the palette switches and closes projects", async ({ 
   await expect(projects.getByRole("list").getByRole("button").first()).toBeFocused();
 
   await page.keyboard.press("ControlOrMeta+Shift+P");
-  await page.keyboard.type("switch project");
+  await page.keyboard.insertText("switch project");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("combobox", { name: "Switch to project" })).toBeFocused();
   const name = dir.split("/").pop() ?? "";

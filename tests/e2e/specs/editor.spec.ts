@@ -20,7 +20,7 @@ test("edit a file with highlighting and save it to disk", async ({ page }) => {
 
   await editor.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("// saved");
+  await page.keyboard.insertText("// saved");
   await expect(page.getByTestId("editor-dirty")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+S");
   await expect(page.getByTestId("editor-dirty")).toBeHidden();

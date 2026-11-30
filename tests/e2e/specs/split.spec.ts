@@ -31,7 +31,7 @@ test("split right shows one text in two groups; an edit on the right saves, a re
 
   // One buffer: typing on the right shows on the left, and both tabs say it is unsaved.
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("gamma");
+  await page.keyboard.insertText("gamma");
   await expect(left.locator(".cm-content")).toContainText("gamma");
   await expect(strips.getByRole("tab", { name: "a.txt, unsaved changes" })).toHaveCount(2);
   await page.keyboard.press("ControlOrMeta+S");

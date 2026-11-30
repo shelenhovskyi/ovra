@@ -31,7 +31,7 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
   const search = page.getByTestId("search");
   const query = search.getByRole("searchbox", { name: "Search text" });
   await expect(query).toBeFocused();
-  await page.keyboard.type("NEEDLE");
+  await page.keyboard.insertText("NEEDLE");
   // The search starts once typing pauses for a quarter of a second.
   await page.clock.fastForward(250);
   await expect(page.getByTestId("search-summary")).toHaveText("1 matching line in 1 file.");
@@ -59,7 +59,7 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
 
   await page.keyboard.press("ControlOrMeta+Shift+H");
   await expect(search.getByRole("textbox", { name: "Replace with" })).toBeFocused();
-  await page.keyboard.type("new");
+  await page.keyboard.insertText("new");
   await page.keyboard.press("Enter");
   await expect(search.getByRole("alertdialog")).toContainText("Replace 3 matches in 2 files?");
   await page.keyboard.press("Enter");

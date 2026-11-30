@@ -33,7 +33,7 @@ test("tabs switch with the keyboard, keep undo and focus, and ask before closing
   await tabs.getByRole("tab", { name: "a.txt" }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(content).toBeFocused();
-  await page.keyboard.type("edited ");
+  await page.keyboard.insertText("edited ");
   await expect(tabs.getByRole("tab", { name: "a.txt, unsaved changes" })).toBeVisible();
 
   // Arrows move between tabs, each in its own mode; the edits and their undo history stay.
@@ -68,7 +68,7 @@ test("tabs switch with the keyboard, keep undo and focus, and ask before closing
   // Cancel goes back to the text; Ctrl+S while the question is open saves and closes it.
   await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(content).toBeFocused();
-  await page.keyboard.type("more ");
+  await page.keyboard.insertText("more ");
   await page.keyboard.press("Alt+W");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -213,7 +213,7 @@ test("unsaved text survives a reload and an outside change becomes a conflict", 
   await page.keyboard.press("ControlOrMeta+Alt+E");
   const content = page.getByTestId("main").locator(".cm-content");
   await expect(content).toBeFocused();
-  await page.keyboard.type("draft ");
+  await page.keyboard.insertText("draft ");
   await expect(page.getByTestId("editor-dirty")).toBeVisible();
 
   await page.reload();
@@ -244,7 +244,7 @@ test("the viewer shows unsaved text, binary files explain why they cannot be edi
   const content = page.getByTestId("main").locator(".cm-content");
   await expect(content).toBeFocused();
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("Draft paragraph");
+  await page.keyboard.insertText("Draft paragraph");
   await page.keyboard.press("ControlOrMeta+Alt+E");
   const main = page.getByTestId("main");
   await expect(main.getByTestId("unsaved-preview")).toHaveText("Showing unsaved changes from the editor.");
