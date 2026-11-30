@@ -19,6 +19,8 @@ test = false
 
 [dependencies]
 ovra-core.workspace = true
+portable-pty = "0.9"
+serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "sync", "time"] }

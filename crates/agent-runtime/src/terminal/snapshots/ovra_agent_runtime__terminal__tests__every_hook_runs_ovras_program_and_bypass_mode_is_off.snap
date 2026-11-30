@@ -1,0 +1,84 @@
+---
+source: crates/agent-runtime/src/terminal/tests.rs
+expression: settings
+---
+{
+  "disableAllHooks": false,
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "'/opt/Ovra it'\\''s/ovra' --ovra-claude-hook '/tmp/ovra-claude-1'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
+      }
+    ]
+  },
+  "permissions": {
+    "disableBypassPermissionsMode": "disable"
+  }
+}

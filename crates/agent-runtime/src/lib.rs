@@ -13,8 +13,11 @@ mod launch;
 mod policy;
 mod project;
 mod rules;
+mod terminal;
 mod tools;
 mod wire;
+
+pub use terminal::claude_hook_if_asked;
 
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -45,6 +48,9 @@ pub struct ClaudeCli {
     executable: Option<PathBuf>,
     /// Wraps every session's process (`docs/specs/security.md`).
     sandbox: Arc<dyn Sandbox>,
+    /// The program a terminal session runs as its hooks; `None`: Ovra's
+    /// own, which calls [`claude_hook_if_asked`] first thing.
+    hook: Option<PathBuf>,
 }
 
 impl ClaudeCli {
@@ -52,7 +58,16 @@ impl ClaudeCli {
         Self {
             executable,
             sandbox,
+            hook: None,
         }
+    }
+
+    /// Runs `program` as the hooks of terminal sessions instead of Ovra's
+    /// own program, for tests that have no Ovra program.
+    #[must_use]
+    pub fn with_hook_program(mut self, program: PathBuf) -> Self {
+        self.hook = Some(program);
+        self
     }
 
     /// Continues the Claude Code session `id` (its own session id, not
@@ -79,15 +94,67 @@ impl ClaudeCli {
                 "agent sessions need a Tokio runtime",
             ));
         }
-        let (commands, rx) = mpsc::unbounded_channel();
         let executable = spec.executable.clone().or_else(|| self.executable.clone());
         let sandbox = self.sandbox.clone();
+        if spec.terminal {
+            return self.launch_terminal(executable, spec, host, conversation);
+        }
+        let (commands, rx) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             let status = session(executable, &*sandbox, spec, conversation, host.clone(), rx).await;
             host.status(status);
         });
         Ok(Box::new(ClaudeProcess(commands)))
     }
+}
+
+impl ClaudeCli {
+    /// [`Self::launch`] for a session in a terminal
+    /// (`docs/specs/claude-terminal-fallback.md`).
+    fn launch_terminal(
+        &self,
+        executable: Option<PathBuf>,
+        spec: AgentSpec,
+        host: AgentHost,
+        conversation: Conversation,
+    ) -> Result<Box<dyn RunningAgent>> {
+        let program = match &self.hook {
+            Some(program) => program.clone(),
+            None => std::env::current_exe().map_err(|e| {
+                ProtocolError::new(ErrorCode::Internal, format!("Ovra cannot find itself: {e}"))
+            })?,
+        };
+        let (commands, rx) = mpsc::unbounded_channel();
+        let sandbox = self.sandbox.clone();
+        tokio::spawn(async move {
+            let status = match found(executable.as_deref()).await {
+                Ok(executable) => {
+                    terminal::session(
+                        executable,
+                        &*sandbox,
+                        spec,
+                        conversation,
+                        program,
+                        host.clone(),
+                        rx,
+                    )
+                    .await
+                }
+                Err(message) => AgentStatus::Failed { message },
+            };
+            host.status(status);
+        });
+        Ok(Box::new(TerminalProcess(commands)))
+    }
+}
+
+/// The `claude` to run, of a supported version.
+async fn found(chosen: Option<&std::path::Path>) -> std::result::Result<PathBuf, String> {
+    let executable = detect::find(chosen, &detect::Env::current()).map_err(|p| p.to_string())?;
+    detect::check_version(&executable)
+        .await
+        .map_err(|p| p.to_string())?;
+    Ok(executable)
 }
 
 /// What Claude sessions through the CLI can do (ADR 0006, ADR 0011):
@@ -115,7 +182,8 @@ impl AgentRuntime for ClaudeCli {
             id: AgentKind::Claude,
             name: "Claude".to_owned(),
             capabilities: CLAUDE,
-            terminal: None,
+            // Hooks run through a POSIX shell; not on Windows yet.
+            terminal: cfg!(unix).then_some(terminal::CAPABILITIES),
         }]
     }
 
@@ -180,13 +248,10 @@ async fn session(
     commands: mpsc::UnboundedReceiver<Command>,
 ) -> AgentStatus {
     let failed = |message: String| AgentStatus::Failed { message };
-    let executable = match detect::find(chosen.as_deref(), &detect::Env::current()) {
+    let executable = match found(chosen.as_deref()).await {
         Ok(executable) => executable,
-        Err(problem) => return failed(problem.to_string()),
+        Err(message) => return failed(message),
     };
-    if let Err(problem) = detect::check_version(&executable).await {
-        return failed(problem.to_string());
-    }
     let line = launch::line(
         &executable,
         launch::with_servers(
@@ -368,3 +433,30 @@ impl RunningAgent for ClaudeProcess {
 
 #[cfg(test)]
 mod tests;
+
+/// The handle the core keeps of a terminal session; dropping it stops it.
+#[derive(Debug)]
+struct TerminalProcess(mpsc::UnboundedSender<terminal::Command>);
+
+impl TerminalProcess {
+    fn command(&self, command: terminal::Command) -> Result<()> {
+        self.0
+            .send(command)
+            .map_err(|_| ProtocolError::new(ErrorCode::Conflict, "the session has ended"))
+    }
+}
+
+impl RunningAgent for TerminalProcess {
+    fn send(&self, text: String) -> Result<()> {
+        self.command(terminal::Command::Send(text))
+    }
+    fn screen_input(&self, data: &str) -> Result<()> {
+        self.command(terminal::Command::Keys(data.to_owned()))
+    }
+    fn screen_resize(&self, size: ovra_core::protocol::terminals::TermSize) -> Result<()> {
+        self.command(terminal::Command::Resize(size))
+    }
+    fn stop(&self) {
+        let _ = self.command(terminal::Command::Stop);
+    }
+}

@@ -147,9 +147,9 @@ const TASK_PROMPT: &str = include_str!("../../../agents/roles/task.md").trim_asc
 
 /// The built-in tools of a research session (ADR 0013): it reads and
 /// searches, nothing else. The core refuses any other tool too.
-const RESEARCH_TOOLS: &str = "Read,Grep,Glob,WebSearch";
+pub(crate) const RESEARCH_TOOLS: &str = "Read,Grep,Glob,WebSearch";
 /// The same without `WebSearch`, for prompts that carry other people's text.
-const RESEARCH_TOOLS_OFFLINE: &str = "Read,Grep,Glob";
+pub(crate) const RESEARCH_TOOLS_OFFLINE: &str = "Read,Grep,Glob";
 
 /// The arguments for one session. Ovra never passes `--bare` (it ignores the
 /// subscription login) and never touches credentials; the environment is an
@@ -170,8 +170,7 @@ pub(crate) fn args(
     web: bool,
     model: Option<AgentModel>,
 ) -> Vec<OsString> {
-    let ide = ide.filter(|_| !research);
-    let mut args: Vec<&str> = vec![
+    let print = [
         "-p",
         "--input-format",
         "stream-json",
@@ -184,6 +183,33 @@ pub(crate) fn args(
         // Every approval comes to Ovra as a `can_use_tool` control request.
         "--permission-prompt-tool",
         "stdio",
+    ];
+    print
+        .into_iter()
+        .map(OsString::from)
+        .chain(session_args(
+            conversation,
+            trusted,
+            ide,
+            research,
+            web,
+            model,
+        ))
+        .collect()
+}
+
+/// [`args`] without the flags of `-p`: what an interactive session in a
+/// terminal gets too (`docs/specs/claude-terminal-fallback.md`).
+pub(crate) fn session_args(
+    conversation: &Conversation,
+    trusted: bool,
+    ide: Option<ToolRole>,
+    research: bool,
+    web: bool,
+    model: Option<AgentModel>,
+) -> Vec<OsString> {
+    let ide = ide.filter(|_| !research);
+    let mut args: Vec<&str> = vec![
         // Overrides a `defaultMode` (for example `bypassPermissions`) from
         // the user's settings.
         "--permission-mode",
@@ -305,7 +331,7 @@ pub(crate) fn add_dirs(dirs: &[std::path::PathBuf]) -> Vec<OsString> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -591,7 +617,7 @@ mod tests {
         assert!(trusted.contains("--permission-prompt-tool stdio --permission-mode default"));
     }
 
-    fn spec() -> AgentSpec {
+    pub(crate) fn spec() -> AgentSpec {
         AgentSpec {
             add_dirs: Vec::new(),
             session: ovra_core::protocol::agents::SessionId("s1".into()),

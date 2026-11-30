@@ -9,6 +9,10 @@
 //! on stdin, `wait`/`core` steps are the test's part and skipped.
 //! The recorded project `/w` becomes the working directory. Exits 2 when Ovra
 //! writes something the recording did not.
+//!
+//! Without `-p` it is the interactive `claude` of a terminal session
+//! instead (`fake-claude/terminal.rs`), and run with Ovra's hook flag it is
+//! Ovra's hook.
 
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -16,9 +20,14 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
+#[path = "fake-claude/terminal.rs"]
+mod terminal;
+
 const VERSION: &str = "2.1.331 (Claude Code)";
 
 fn main() -> ExitCode {
+    // Ovra's hooks of a terminal session, when a test runs this as them.
+    ovra_agent_runtime::claude_hook_if_asked();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--version") => {
@@ -29,6 +38,14 @@ fn main() -> ExitCode {
             println!(r#"{{"loggedIn":true}}"#);
             ExitCode::SUCCESS
         }
+        // Without `-p`: the interactive `claude` of a terminal session.
+        _ if !args.iter().any(|a| a == "-p") => match terminal::play(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                eprintln!("fake-claude: {message}");
+                ExitCode::from(2)
+            }
+        },
         _ => match play() {
             Ok(()) => ExitCode::SUCCESS,
             Err(message) => {
