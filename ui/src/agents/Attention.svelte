@@ -38,8 +38,9 @@ $effect(() => {
     const mine = ++run;
     found(project)
       // A check that timed out once, while the computer was busy, is no
-      // problem yet: only one found twice raises the badge.
-      .then((first) => (first.length > 0 ? found(project) : first))
+      // problem yet: one that could not be made raises the badge only when
+      // it fails twice. A plain finding, such as no sandbox, does not wait.
+      .then((first) => (first.some((title) => /could not be checked/.test(title)) ? found(project) : first))
       .then((rows) => {
         if (mine === run) problems = rows;
       })

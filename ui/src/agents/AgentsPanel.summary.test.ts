@@ -82,8 +82,8 @@ describe("AgentsPanel things to check", () => {
       items: [{ path: ".claude/settings.json", kind: "broad_allow_rules", entries: ["Bash(*)"] }],
     };
     await setup(core);
-    // Found twice: once more before the badge rises.
-    expect(core.sent("setup.check").map((c) => c.params)).toEqual([{ project: "p1" }, { project: "p1" }]);
+    // A plain finding raises the badge from the first check.
+    expect(core.sent("setup.check").map((c) => c.params)).toEqual([{ project: "p1" }]);
     // No card in the list: the decision waits behind the count.
     expect(target.querySelector("[data-testid=project-trust]")).toBeNull();
     expect(badge()?.getAttribute("aria-label")).toBe("2 things to check");
@@ -111,7 +111,7 @@ describe("AgentsPanel things to check", () => {
     settingsWindow.close(false);
   });
 
-  it("raises nothing for a problem the check does not find again", async () => {
+  it("raises nothing for a check that could not be made once and works the second time", async () => {
     const core = new FakeAgentCore();
     const clean = {
       agents: [{ id: "claude", name: "Claude", setup: { ...core.setup } }],
