@@ -109,6 +109,9 @@ fn main() -> anyhow::Result<()> {
     // bridge to Ovra's IDE tools.
     #[cfg(unix)]
     ovra_acp_client::mcp_bridge_if_asked();
+    // Run by Claude in a terminal session, this process is its hook
+    // (`docs/specs/claude-terminal-fallback.md`).
+    ovra_agent_runtime::claude_hook_if_asked();
     serve()
 }
 
