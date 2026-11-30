@@ -82,7 +82,7 @@ $effect(() => {
   <p class="hint" id="agent-screen-{session}-hint">
     {ended
       ? `${agent} ran in a terminal.`
-      : `${agent} runs in a terminal and asks here: answer in it. Shift+Tab leaves it.`}
+      : `${agent} runs in a terminal and asks here: answer in it. A message you send waits there until you press Enter. Shift+Tab leaves it.`}
   </p>
   <div class="host" bind:this={host}></div>
 </section>

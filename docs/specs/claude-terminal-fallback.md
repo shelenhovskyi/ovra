@@ -155,6 +155,20 @@ first and IDE tools are refused.
 - The UI: the switch under Extra features, and the screen (xterm) in place
   of the transcript.
 
+Only the person on the computer writes into a terminal session, because
+an Enter there can answer what Claude asks:
+
+- Ovra presses Enter only for the task's own prompt, after the check-in.
+  A later message is pasted and waits for the person's Enter on the
+  screen; one sent before the check-in waits for it.
+- The phone cannot send to a terminal session, and queued messages, board
+  deliveries and side questions (`claude -p`) are refused for one.
+- Only the events file is writable in the sandbox, not its folder. Ovra
+  reads it through the handle it opened when it made it, capped per read
+  and in size; the hook opens it without following links or waiting on a
+  pipe, and blocks the call otherwise. Prompts from that file never show
+  as the person's words: what was typed stays on the screen.
+
 Limits:
 
 - Where the sandbox is off (macOS until it is verified), the agent can
