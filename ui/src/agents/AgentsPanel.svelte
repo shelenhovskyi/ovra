@@ -84,6 +84,7 @@ import { isBusy, isEnded } from "./status";
 import { providers } from "./providers.svelte";
 import { inFolder } from "./steps";
 import { interruptedLine } from "./stuck";
+import AgentScreen from "./AgentScreen.svelte";
 import Transcript from "./Transcript.svelte";
 import PlanBar from "./PlanBar.svelte";
 import QueuedMessages from "./QueuedMessages.svelte";
@@ -1662,6 +1663,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         ongoback={goesBack ? (turn, text) => void goBack(turn, text) : undefined}
         onlink={(href) => openLink(current.id, href)}
       />
+      {#if current.terminal}
+        {#key current.id}
+          <AgentScreen session={current.id} ended={isEnded(current.status)} agent={names.name(current.agent)} />
+        {/key}
+      {/if}
       {#if wentBackLine || (goesBack && current.can_undo_go_back)}
         <div class="went-back" data-testid="go-back-result">
           {#if wentBackLine}<p>{wentBackLine}</p>{/if}

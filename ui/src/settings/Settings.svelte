@@ -41,6 +41,7 @@ import SafetyPane from "./SafetyPane.svelte";
 import SecondOpinionField from "./SecondOpinionField.svelte";
 import SetupPane from "./SetupPane.svelte";
 import TemplatesField from "./TemplatesField.svelte";
+import TerminalStartField from "./TerminalStartField.svelte";
 import TrustPane from "./TrustPane.svelte";
 import { settingsWindow } from "./window.svelte";
 
@@ -314,7 +315,7 @@ function onListKeydown(event: KeyboardEvent): void {
           <details class="extra" bind:open={settings.extra} data-testid="extra-features">
             <summary
               ><Icon name="chevron-right" small /><span>Extra features</span><span class="what"
-                >Research, attempts, models, templates, schedules, repositories, second opinion</span
+                >Research, attempts, models, templates, schedules, repositories, second opinion, terminal start</span
               ></summary
             >
             <div class="box">
@@ -327,6 +328,7 @@ function onListKeydown(event: KeyboardEvent): void {
               <SchedulesSwitch />
               <MultiRepoField />
               <SecondOpinionField />
+              <TerminalStartField />
             </div>
           </details>
         {:else if pane.id === "setup"}

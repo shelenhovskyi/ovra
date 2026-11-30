@@ -20,13 +20,21 @@ export class Providers {
   setups = $state<Partial<Record<AgentKind, AgentSetup>>>({});
 
   constructor(private readonly transport: Transport) {
+    this.load(true);
+    // What Claude can do changes with the terminal start.
+    transport.onEvent?.((event) => {
+      if (event.type === "agents.terminal_changed") this.load(false);
+    });
+  }
+
+  private load(check: boolean): void {
     // Deferred, so a fake that throws instead of rejecting keeps the fallback too.
     void Promise.resolve()
-      .then(() => transport.call({ method: "agents.providers" }))
+      .then(() => this.transport.call({ method: "agents.providers" }))
       .then(
         ({ data }) => {
           this.list = data;
-          void this.check();
+          if (check) void this.check();
         },
         () => undefined,
       );

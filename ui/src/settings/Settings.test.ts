@@ -256,6 +256,91 @@ it("sets how many agents work at once and shows what the core kept", async () =>
   expect(target.querySelector("[data-testid=agent-limit] [role=alert]")?.textContent).toContain("from 1 to 8");
 });
 
+it("offers the terminal start only where the runtime can do it, and keeps the core's choice", async () => {
+  const sent: boolean[] = [];
+  let on = false;
+  let listeners: ((event: CoreEvent) => void)[] = [];
+  const claude = {
+    id: "claude" as const,
+    name: "Claude",
+    capabilities: {} as never,
+    terminal: {} as never,
+  };
+  const core: Transport = {
+    call: ((request: Request) => {
+      if (request.method === "agents.providers") return Promise.resolve({ type: "agents.providers", data: [claude] });
+      if (request.method === "agents.terminal") return Promise.resolve({ type: "agents.terminal", data: { on } });
+      if (request.method === "agents.set_terminal") {
+        sent.push(request.params.on);
+        on = request.params.on;
+        return Promise.resolve({ type: "agents.terminal", data: { on } });
+      }
+      return transport.call(request);
+    }) as Transport["call"],
+    onEvent: (listener) => {
+      listeners.push(listener);
+      return () => {
+        listeners = listeners.filter((l) => l !== listener);
+      };
+    },
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  cleanup.push(registerSettingsCommands(), () => {
+    unmount(app);
+    target.remove();
+  });
+  await listCommands()
+    .find((c) => c.id === "settings.claude")
+    ?.run();
+  await settle();
+  await settle();
+  const toggle = () => target.querySelector<HTMLInputElement>("[data-testid=terminal-start]");
+  expect(toggle()?.checked).toBe(false);
+  expect(target.querySelector("[data-testid=extra-features]")?.textContent).toContain("Start Claude in a terminal");
+  const input = toggle();
+  if (!input) throw new Error("no switch");
+  input.checked = true;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  expect(sent).toEqual([true]);
+  expect(toggle()?.checked).toBe(true);
+  // Another window turned it off: this one follows.
+  for (const l of listeners) l({ type: "agents.terminal_changed", data: { on: false } } as CoreEvent);
+  await settle();
+  expect(toggle()?.checked).toBe(false);
+});
+
+it("hides the terminal start where the runtime cannot do it", async () => {
+  const core: Transport = {
+    call: ((request: Request) => {
+      if (request.method === "agents.providers")
+        return Promise.resolve({
+          type: "agents.providers",
+          data: [{ id: "claude", name: "Claude", capabilities: {} as never }],
+        });
+      if (request.method === "agents.terminal")
+        return Promise.resolve({ type: "agents.terminal", data: { on: false } });
+      return transport.call(request);
+    }) as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  cleanup.push(registerSettingsCommands(), () => {
+    unmount(app);
+    target.remove();
+  });
+  await listCommands()
+    .find((c) => c.id === "settings.claude")
+    ?.run();
+  await settle();
+  await settle();
+  expect(target.querySelector("[data-testid=terminal-start]")).toBeNull();
+});
+
 it("turns the agents' resource usage on and off, off at first", async () => {
   const target = document.createElement("div");
   document.body.append(target);
