@@ -151,7 +151,8 @@ async fn serve(socket: WebSocket, core: Core) {
     // Requests that arrived before the socket closed still take effect:
     // the page that sent them went away (a reload, a closed window), and
     // the last tab list it saved must not go with it. Their replies have
-    // nowhere to go. A request that waits for the person is given up.
+    // nowhere to go. A request that waits for the person is given up after
+    // FINISH_AFTER_CLOSE; an answer in that time still takes effect.
     let _ = tokio::time::timeout(FINISH_AFTER_CLOSE, async {
         while running.next().await.is_some() {}
     })

@@ -153,12 +153,18 @@ async fn requests_sent_just_before_the_socket_closes_still_take_effect() {
         ws.feed(Message::text(state.to_string())).await.unwrap();
     }
     ws.close(None).await.unwrap();
-    while ws.next().await.is_some() {}
-    let get = serde_json::json!({"method": "projects.get_state", "params": {"id": "p1"}});
-    let state = core
-        .handle(serde_json::from_value(get).unwrap())
-        .await
-        .unwrap();
-    let state = serde_json::to_value(state).unwrap();
-    assert_eq!(state["data"]["active_file"], "20.txt", "{state}");
+    // The requests run in the order they came (MemoryProjects answers
+    // without waiting), so the last one wins once they all ran; dropped
+    // ones never would, and nextest's limit ends the wait.
+    loop {
+        let get = serde_json::json!({"method": "projects.get_state", "params": {"id": "p1"}});
+        let state = core
+            .handle(serde_json::from_value(get).unwrap())
+            .await
+            .unwrap();
+        if serde_json::to_value(state).unwrap()["data"]["active_file"] == "20.txt" {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
 }
