@@ -287,6 +287,34 @@ async fn claude_in_a_terminal_runs_only_in_its_own_copy_without_ide_tools() {
         json!({"method": "agents.aside", "params": {"session": session, "question": "why?"}});
     assert_eq!(code(call(&core, aside).await), ErrorCode::Unavailable);
     ok(&core, send).await;
+    // The person's words may carry Ovra's notes; Ovra or another agent
+    // alone never writes there.
+    let ctx = core.agents_ctx();
+    let id = session.clone();
+    let note = |from| ("note".to_owned(), from);
+    assert!(
+        crate::agents::send(
+            &ctx,
+            id.clone(),
+            vec![
+                ("ok".to_owned(), MessageFrom::Person),
+                note(MessageFrom::Ovra)
+            ]
+        )
+        .is_ok()
+    );
+    for alone in [
+        vec![note(MessageFrom::Ovra)],
+        vec![
+            ("ok".to_owned(), MessageFrom::Person),
+            note(MessageFrom::Coordinator),
+        ],
+    ] {
+        let refused = crate::agents::send(&ctx, id.clone(), alone)
+            .err()
+            .map(|e| e.code);
+        assert_eq!(refused, Some(ErrorCode::Unavailable));
+    }
 
     // Off again: the usual start, with everything.
     ok(

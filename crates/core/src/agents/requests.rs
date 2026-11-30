@@ -578,7 +578,7 @@ fn check_can(ctx: &Ctx<'_>, asked: Asked<'_>, terminal: bool) -> Result<()> {
 
 /// Plan first is a person's task for one agent; whether its provider
 /// holds it is checked once the start read its settings.
-fn check_plan_first(ctx: &Ctx<'_>, new: &NewSession) -> Result<()> {
+fn check_plan_first(new: &NewSession) -> Result<()> {
     let person_task = new.from == MessageFrom::Person
         && match new.tools {
             None => new.mode == SessionMode::Direct,
@@ -628,7 +628,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
     check_text(&new.prompt)?;
     check_model(new.agent, new.model)?;
     if new.plan_first {
-        check_plan_first(ctx, &new)?;
+        check_plan_first(&new)?;
     }
     // Coordinators take no place, workers wait for one when asked to; a
     // person's start past the cap waits too (`docs/specs/review-check.md`),
@@ -1412,7 +1412,11 @@ pub(super) fn send_parts(
         if only_board {
             return Ok(());
         }
-        if !parts.iter().any(|(_, from)| *from == MessageFrom::Person) {
+        let person = parts.iter().any(|(_, from)| *from == MessageFrom::Person);
+        let only_notes = parts
+            .iter()
+            .all(|(_, from)| matches!(from, MessageFrom::Person | MessageFrom::Ovra));
+        if !(person && only_notes) {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 "this session runs in a terminal and takes messages only from the person",
