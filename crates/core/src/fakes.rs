@@ -1280,6 +1280,11 @@ impl AgentRuntime for ScriptedAgent {
             writer: self.writer.clone(),
             hooks: self.hooks,
         };
+        // A session in a terminal draws a prompt and echoes what is typed.
+        let screen = spec.terminal.then(|| host.clone());
+        if let Some(screen) = &screen {
+            screen.screen("> ");
+        }
         lock(&self.started).push(spec);
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Option<String>>();
         let interrupted = Arc::new(Interrupted::default());
@@ -1287,6 +1292,7 @@ impl AgentRuntime for ScriptedAgent {
             tx,
             interrupted: interrupted.clone(),
             images: self.images.clone(),
+            screen,
         };
         tokio::spawn(async move {
             let mut turns = turns.into_iter();
@@ -1504,6 +1510,8 @@ struct ScriptedProcess {
     tx: tokio::sync::mpsc::UnboundedSender<Option<String>>,
     interrupted: Arc<Interrupted>,
     images: Arc<Mutex<Vec<AgentImage>>>,
+    /// The host of a session in a terminal, which shows what is typed.
+    screen: Option<AgentHost>,
 }
 
 impl RunningAgent for ScriptedProcess {
@@ -1521,6 +1529,23 @@ impl RunningAgent for ScriptedProcess {
     fn interrupt(&self) -> Result<()> {
         self.interrupted.set();
         Ok(())
+    }
+
+    fn screen_input(&self, data: &str) -> Result<()> {
+        match &self.screen {
+            Some(host) => {
+                host.screen(data);
+                Ok(())
+            }
+            None => Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this session has no terminal",
+            )),
+        }
+    }
+
+    fn screen_resize(&self, _: crate::protocol::terminals::TermSize) -> Result<()> {
+        self.screen_input("")
     }
 
     fn stop(&self) {

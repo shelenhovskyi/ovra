@@ -1,6 +1,7 @@
 import type { ContextItem } from "./context";
 import type { ProjectId } from "./projects";
 import type { ReviewId } from "./review";
+import type { TermSize } from "./terminals";
 
 export type SessionId = string;
 
@@ -408,6 +409,11 @@ export type AgentsRequest =
   | { method: "agents.terminal" }
   /** For sessions started from now on; sends `agents.terminal_changed`. */
   | { method: "agents.set_terminal"; params: { on: boolean } }
+  /** The kept tail of a terminal session's screen and the `seq` of the last `agents.screen` event in it. */
+  | { method: "agents.screen"; params: { session: SessionId } }
+  /** Keys the person typed; refused (`unavailable`) for a session without a terminal. */
+  | { method: "agents.screen_input"; params: { session: SessionId; data: string } }
+  | { method: "agents.screen_resize"; params: { session: SessionId; size: TermSize } }
   /** Newest first. */
   | { method: "agents.checkpoints"; params: { session: SessionId } }
   /** Refused (`conflict`) while a turn runs; `not_found` for a dropped turn. */
@@ -428,6 +434,7 @@ export type AgentsResponse =
   | { type: "agents.limit"; data: AgentLimit }
   | { type: "agents.research_limit"; data: AgentLimit }
   | { type: "agents.terminal"; data: { on: boolean } }
+  | { type: "agents.screen"; data: { data: string; seq: number } }
   | { type: "agents.checkpoints"; data: Checkpoint[] }
   | { type: "agents.resumed"; data: { resumed: SessionId[]; left: NotResumed[] } }
   | { type: "agents.went_back"; data: { restored: string[]; conflicts: string[]; can_undo: boolean } }
@@ -459,6 +466,8 @@ export type AgentsEvent =
   | { type: "agents.research_limit_changed"; data: AgentLimit }
   /** Clients ask for providers again. */
   | { type: "agents.terminal_changed"; data: { on: boolean } }
+  /** What a terminal session drew next (raw terminal output); `seq` at most the `agents.screen` answer's is not new. */
+  | { type: "agents.screen"; data: { session: SessionId; data: string; seq: number } }
   /** `seq`: the message's number in the session, from 1, counting every message ever added. */
   | { type: "agents.message"; data: { session: SessionId; message: AgentMessage; seq: number } }
   | { type: "agents.status"; data: { session: SessionId; project: ProjectId; status: AgentStatus } }

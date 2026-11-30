@@ -1240,8 +1240,23 @@ pub trait RunningAgent: Send + Sync + Debug {
             "this agent cannot be interrupted",
         ))
     }
+    /// Passes keys the person typed to a session's terminal
+    /// (`docs/specs/claude-terminal-fallback.md`).
+    fn screen_input(&self, data: &str) -> Result<()> {
+        let _ = data;
+        Err(no_screen())
+    }
+    /// Sets the size of a session's terminal.
+    fn screen_resize(&self, size: crate::protocol::terminals::TermSize) -> Result<()> {
+        let _ = size;
+        Err(no_screen())
+    }
     /// Ends the session. The runtime reports `stopped` through the host.
     fn stop(&self);
+}
+
+fn no_screen() -> ProtocolError {
+    ProtocolError::new(ErrorCode::Unavailable, "this session has no terminal")
 }
 
 /// A session as kept between core runs.

@@ -66,6 +66,11 @@ pub(crate) fn allows(request: &Request) -> bool {
             // The terminal start changes who asks: only on the computer.
             | AgentsRequest::Terminal
             | AgentsRequest::SetTerminal { .. }
+            // Typing into an agent's terminal answers what it asks there,
+            // with every key: only on the computer.
+            | AgentsRequest::Screen { .. }
+            | AgentsRequest::ScreenInput { .. }
+            | AgentsRequest::ScreenResize { .. }
             | AgentsRequest::Checkpoints { .. }
             | AgentsRequest::GoBack { .. }
             | AgentsRequest::UndoGoBack { .. } => false,
@@ -149,6 +154,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::Stuck { .. } => true,
             AgentsEvent::ResearchLimitChanged(_)
             | AgentsEvent::TerminalChanged { .. }
+            | AgentsEvent::Screen { .. }
             | AgentsEvent::TextDelta { .. } => false,
         },
         Event::Projects(_)

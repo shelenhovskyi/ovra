@@ -2218,3 +2218,24 @@ fn an_acp_research_read_needs_nobody_only_inside_its_own_folder() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_session_without_a_terminal_takes_no_keys() {
+    let core = core_with(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    project(&core).await;
+    ok(&core, start("go")).await;
+    let keys = json!({"method": "agents.screen_input", "params": {"session": "s1", "data": "y"}});
+    assert_eq!(code(&core, keys).await, ErrorCode::Unavailable);
+    // Its screen is empty.
+    assert_eq!(
+        ok(
+            &core,
+            json!({"method": "agents.screen", "params": {"session": "s1"}})
+        )
+        .await,
+        Response::Agents(AgentsResponse::Screen {
+            data: String::new(),
+            seq: 0
+        })
+    );
+}

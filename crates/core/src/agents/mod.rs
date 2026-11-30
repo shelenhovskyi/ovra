@@ -11,6 +11,7 @@ mod permissions;
 mod plan;
 mod queue;
 mod requests;
+mod screen;
 mod state;
 mod stuck;
 mod terminal;
@@ -119,6 +120,8 @@ struct Session {
     /// Set while a side question is answered; a stop wakes it, which ends
     /// the question and its process.
     aside: Option<Arc<tokio::sync::Notify>>,
+    /// What a session in a terminal showed; empty for the others.
+    screen: screen::Screen,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -220,6 +223,7 @@ impl Sessions {
                 watch: stuck::Watch::default(),
                 spec: None,
                 aside: None,
+                screen: screen::Screen::default(),
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -298,6 +302,7 @@ impl Sessions {
             watch: stuck::Watch::default(),
             spec: None,
             aside: None,
+            screen: screen::Screen::default(),
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -730,6 +735,10 @@ impl SessionView<'_> {
     fn stuck_changed(&mut self) -> Option<Option<crate::protocol::agents::Stuck>> {
         self.session.watch.changed()
     }
+    /// What a session in a terminal showed, and the last `seq` in it.
+    pub(crate) fn screen(&self) -> (String, u64) {
+        self.session.screen.tail()
+    }
     pub(crate) fn process(&self) -> Option<Arc<dyn RunningAgent>> {
         self.session.process.clone()
     }
@@ -1061,6 +1070,25 @@ impl AgentHost {
                 self.stuck(stuck);
             }
         }
+    }
+
+    /// Shows what a session in a terminal drew next
+    /// (`docs/specs/claude-terminal-fallback.md`): raw terminal output.
+    pub fn screen(&self, data: &str) {
+        if data.is_empty() {
+            return;
+        }
+        let sink = &self.sink;
+        let _ = self.sessions.find(&self.session, |s| {
+            s.session.watch.active();
+            let seq = s.session.screen.push(data);
+            // Under the sessions' lock: see [`screen::Screen::push`].
+            sink.emit(AgentsEvent::Screen {
+                session: self.session.clone(),
+                data: data.to_owned(),
+                seq,
+            });
+        });
     }
 
     /// Shows the next piece of the assistant text the agent is writing. Not

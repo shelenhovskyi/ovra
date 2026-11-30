@@ -239,6 +239,36 @@ async fn claude_in_a_terminal_runs_only_in_its_own_copy_without_ide_tools() {
         panic!("no sessions");
     };
     assert!(list.iter().any(|s| &s.id == session && s.terminal));
+    // Its screen: kept for a late client, and what the person types.
+    let screen = |core: &Core| {
+        let request = json!({"method": "agents.screen", "params": {"session": session}});
+        let core = core.clone();
+        async move { ok(&core, request).await }
+    };
+    assert_eq!(
+        screen(&core).await,
+        Response::Agents(AgentsResponse::Screen {
+            data: "> ".into(),
+            seq: 1
+        })
+    );
+    ok(
+        &core,
+        json!({"method": "agents.screen_input", "params": {"session": session, "data": "y"}}),
+    )
+    .await;
+    ok(
+        &core,
+        json!({"method": "agents.screen_resize", "params": {"session": session, "size": {"cols": 80, "rows": 24}}}),
+    )
+    .await;
+    assert_eq!(
+        screen(&core).await,
+        Response::Agents(AgentsResponse::Screen {
+            data: "> y".into(),
+            seq: 2
+        })
+    );
 
     // Off again: the usual start, with everything.
     ok(

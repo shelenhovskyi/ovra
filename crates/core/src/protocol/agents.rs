@@ -1025,6 +1025,20 @@ pub enum AgentsRequest {
     /// `agents.terminal` and sends `agents.terminal_changed`.
     #[serde(rename = "agents.set_terminal")]
     SetTerminal { on: bool },
+    /// The kept tail of a terminal session's screen, and the `seq` of the
+    /// last `agents.screen` event in it.
+    #[serde(rename = "agents.screen")]
+    Screen { session: SessionId },
+    /// Keys the person typed into a terminal session's screen; refused
+    /// (`unavailable`) for a session without one.
+    #[serde(rename = "agents.screen_input")]
+    ScreenInput { session: SessionId, data: String },
+    /// The size the person's view of the screen has now.
+    #[serde(rename = "agents.screen_resize")]
+    ScreenResize {
+        session: SessionId,
+        size: super::terminals::TermSize,
+    },
     /// The turns of a direct session that can be gone back to, newest first.
     #[serde(rename = "agents.checkpoints")]
     Checkpoints { session: SessionId },
@@ -1074,6 +1088,8 @@ pub enum AgentsResponse {
     ResearchLimit(AgentLimit),
     #[serde(rename = "agents.terminal")]
     Terminal { on: bool },
+    #[serde(rename = "agents.screen")]
+    Screen { data: String, seq: u64 },
     #[serde(rename = "agents.checkpoints")]
     Checkpoints(Vec<Checkpoint>),
     #[serde(rename = "agents.resumed")]
@@ -1117,6 +1133,15 @@ pub enum AgentsEvent {
     /// providers again.
     #[serde(rename = "agents.terminal_changed")]
     TerminalChanged { on: bool },
+    /// What a terminal session drew next: raw terminal output. `seq`
+    /// numbers it from 1; one at most the `agents.screen` answer's is not
+    /// new.
+    #[serde(rename = "agents.screen")]
+    Screen {
+        session: SessionId,
+        data: String,
+        seq: u64,
+    },
     #[serde(rename = "agents.message")]
     Message {
         session: SessionId,

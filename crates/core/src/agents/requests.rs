@@ -52,6 +52,18 @@ pub(crate) async fn agents(
         AgentsRequest::SetTerminal { on } => Ok(Response::Agents(AgentsResponse::Terminal {
             on: super::terminal::set(ctx.projects, &ctx.sink, on)?,
         })),
+        AgentsRequest::Screen { session } => {
+            let (data, seq) = sessions.find(&session, |s| s.screen())?;
+            Ok(Response::Agents(AgentsResponse::Screen { data, seq }))
+        }
+        AgentsRequest::ScreenInput { session, data } => {
+            alive(sessions, &session)?.screen_input(&data)?;
+            Ok(OK)
+        }
+        AgentsRequest::ScreenResize { session, size } => {
+            alive(sessions, &session)?.screen_resize(size)?;
+            Ok(OK)
+        }
         AgentsRequest::Setup { agent } => {
             let settings = ctx.projects.agent_settings()?;
             let path = settings.path(agent).map(PathBuf::from);
@@ -485,6 +497,19 @@ struct Asked<'a> {
     /// A research session that reads a worker's worktree for a second
     /// opinion.
     review_of_worker: bool,
+}
+
+/// The running process of `session`; refused once it stops or ended.
+fn alive(
+    sessions: &Sessions,
+    session: &SessionId,
+) -> Result<Arc<dyn crate::services::RunningAgent>> {
+    let (process, stopping) = sessions.find(session, |s| (s.process(), s.stopping()))?;
+    match process {
+        Some(process) if !stopping => Ok(process),
+        Some(_) => Err(conflict("the session is stopping")),
+        None => Err(conflict("the session has ended")),
+    }
 }
 
 /// Refuses what `asked.agent`'s provider cannot do (ADR 0011): without an
