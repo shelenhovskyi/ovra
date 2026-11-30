@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, loadProject, test } from "../test";
+import { expect, loadProject, projectState, test } from "../test";
 
 function project(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "ovra-tabs-"));
@@ -144,6 +144,16 @@ test("a single click previews in one tab, a double click keeps it, pinned tabs o
   await expect(tabs.getByRole("tab")).toHaveText(["a.txt", "c.txt", "b.txt"]);
   await expect(tabs.getByRole("tab", { name: "a.txt, pinned" })).toBeVisible();
 
+  // Saved a moment after the drop; a reload then brings it back.
+  await expect
+    .poll(async () => {
+      const state = await projectState(page);
+      return [state.open_files, state.pinned_files];
+    })
+    .toEqual([
+      ["a.txt", "c.txt", "b.txt"],
+      ["a.txt", "c.txt"],
+    ]);
   await page.reload();
   await expect(tabs.getByRole("tab")).toHaveText(["a.txt", "c.txt", "b.txt"]);
   await expect(tabs.getByRole("tab", { name: "c.txt, pinned" })).toBeVisible();

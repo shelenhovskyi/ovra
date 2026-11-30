@@ -129,6 +129,17 @@ export async function addProject(url: string, root: string): Promise<string> {
 }
 
 /**
+ * The stored state of the project `page` has open, as the next load reads it.
+ * The UI saves it a moment after each change; poll it before a reload that
+ * should bring a change back.
+ */
+export async function projectState(page: Page, url = daemonUrl()): Promise<Record<string, unknown>> {
+  const id = await page.evaluate(() => localStorage.getItem("ovra.project"));
+  const [state] = await callCore(url, [{ method: "projects.get_state", params: { id } }]);
+  return state as Record<string, unknown>;
+}
+
+/**
  * Stops every agent session of the project `page` has open. The daemon is
  * shared, and the approvals of every project reach every page: an agent left
  * running could ask again during a later test, whose card would then not be
