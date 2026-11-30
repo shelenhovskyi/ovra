@@ -325,10 +325,12 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             }
             let worktrees = core.worktrees();
             if entry.mode == SessionMode::Direct {
-                // With protected files, read from the tree the item's
-                // fingerprint names: the inbox can tell a newer diff.
+                // From the tree the item was read from, which its
+                // fingerprint names when it has protected files: the inbox
+                // can tell a newer diff. Two trees also compare without
+                // reading the working tree again.
                 let (item, tree) = current(core, &entry).await?;
-                if let (Some(fingerprint), Some(tree)) = (item.fingerprint, tree) {
+                if let Some(tree) = tree {
                     let patch = worktrees
                         .patches(ws.dir, ws.base, tree, vec![path.clone()])
                         .await?
@@ -337,7 +339,7 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
                     return Ok(Response::Review(ReviewResponse::Diff {
                         path: path.to_string(),
                         patch,
-                        fingerprint: Some(fingerprint),
+                        fingerprint: item.fingerprint,
                     }));
                 }
                 let patch = worktrees.patch(ws.dir, ws.base, vec![path.clone()]).await?;
