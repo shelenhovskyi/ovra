@@ -1,8 +1,8 @@
 # Claude in a terminal, the fallback start
 
-Status: proposed 2026-11-29, waiting for the owner's choice (item 10 of
-the next-task list). Off by default when built. ADR 0006 ("Pricing risk")
-asks for this path to be kept ready behind `AgentRuntime`.
+Status: the owner chose option 1 on 2026-11-29; built 2026-11-30, off by
+default (see "What was built"). ADR 0006 ("Pricing risk") asks for this
+path to be kept ready behind `AgentRuntime`.
 
 ## Problem
 
@@ -65,7 +65,7 @@ protocol, so they apply unchanged to a process in a PTY.
    call (no hook), and `/` runs a slash command (`/permissions` can add
    allow rules). Ovra sends prompts as bracketed paste with every control
    character and Esc removed, and never lets a prompt start with `!` or
-   `/` (a leading space, to verify on the real CLI). Prompts built from
+   `/` (an invisible word joiner first, to verify on the real CLI). Prompts built from
    other people's text (issues, CI logs) keep the rules of
    `docs/specs/task-context.md`.
 3. **Approvals.** Without a channel, Claude asks in its own prompt in the
@@ -135,6 +135,32 @@ edges), and macOS still cannot reach the socket. About 5 days.
 Build nothing until Anthropic announces the `-p` change again; they
 promised notice. Then build option 1 or 2.
 
+## What was built
+
+Option 1, with one change from the text above: a terminal session reports
+`enforced_policy: false`. Deny rules are still enforced by the hook, but
+Ovra's approval cards, auto-allow and Always allow do not run, so the
+session counts as isolated (ADR 0011): solo tasks and workers in their own
+copy, research only as a second opinion; direct mode, coordinators, plan
+first and IDE tools are refused.
+
+- `crates/core/src/agents/terminal.rs`: the setting (`agents.terminal`,
+  `agents.set_terminal`) and the swapped capabilities; the screen is
+  `agents.screen`, `agents.screen_input`, `agents.screen_resize` and the
+  `agents.screen` event. The phone gets none of them.
+- `crates/agent-runtime/src/terminal/`: the PTY session, the hook mode
+  (`--ovra-claude-hook <folder>`, `policy::decide_in_hook`, which never
+  allows), the events file and the paste sanitizer. Not on Windows: hooks
+  need a POSIX shell.
+- The UI: the switch under Extra features, and the screen (xterm) in place
+  of the transcript.
+
+Limits:
+
+- Where the sandbox is off (macOS until it is verified), the agent can
+  write its own rules and events files, as it can write anything else.
+- The check-in deadline (600 s) is not covered by a test.
+
 ## Testing
 
 - A fake interactive `claude` (a `fake-claude` mode that draws a prompt,
@@ -143,7 +169,11 @@ promised notice. Then build option 1 or 2.
 - `insta` snapshots for the command line and the `--settings` JSON.
 - `tests/security`: a terminal session cannot write the rules file and
   cannot reach another session's folder.
+- Done on the fake: check-in before the first prompt, a denied and an
+  asked `Bash` call, a session whose hooks never run, the sanitizer, the
+  settings snapshot, refusals in the core and the UI switch.
 - Needs a real signed-in Claude (owner's Mac or `just agents-live`): the
-  check-in on a real start, Esc as interrupt, a leading space before `/`
-  and `!`, the trust dialog on a worktree, and that the interactive path
+  check-in on a real start, Esc as interrupt, that the word joiner
+  (U+2060) stops `/` and `!` lines, that `matcher: "*"` covers every event,
+  `last_assistant_message` in `Stop`, the trust dialog on a worktree, and that the interactive path
   really bills to the plan.

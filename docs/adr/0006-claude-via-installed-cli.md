@@ -133,7 +133,8 @@ the CLI directly, without the SDK:
   a separate credit for `claude -p`. If it returns, `-p` sessions stop using
   subscription limits. Fallback, kept ready behind `AgentRuntime`: the
   interactive `claude` in an Ovra terminal (PTY), with fewer structured
-  events.
+  events. Built off by default (Settings > Agents, "Start Claude in a
+  terminal"); see `docs/specs/claude-terminal-fallback.md`.
 - No Node packaging on three OSes; phase 2 gets shorter.
 - Sandboxing (phase 4) wraps the `claude` process.
 - `claude-agent-acp` is built on the SDK, so the same auth limits apply to
