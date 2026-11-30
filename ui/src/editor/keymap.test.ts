@@ -95,14 +95,17 @@ describe("editor keymaps", () => {
 
   it("never start with a global shortcut", () => {
     const clashes: string[] = [];
+    const globals = globalShortcuts();
+    const bindings = editorBindings();
     for (const platform of ["mac", "linux", "win"] as const) {
+      const presses = bindings.map((binding) => [binding, firstPresses(binding, platform)] as const);
       for (const browser of [false, true]) {
-        for (const global of globalShortcuts()) {
+        for (const global of globals) {
           const live = liveKeys(global.keys, browser);
           const shortcut = parseShortcut(live.split(" ")[0] ?? "", platform === "mac");
           if (!shortcut) continue;
-          for (const binding of editorBindings()) {
-            if (firstPresses(binding, platform).some((press) => same(press, shortcut)))
+          for (const [binding, first] of presses) {
+            if (first.some((press) => same(press, shortcut)))
               clashes.push(`${binding[platform] ?? binding.key} takes ${live} (${global.id}) on ${platform}`);
           }
         }
@@ -115,10 +118,11 @@ describe("editor keymaps", () => {
   it("leave Go back and Go forward their keys", () => {
     const keys = { mac: ["Ctrl+-", "Ctrl+Shift+-"], linux: ["Alt+ArrowLeft", "Alt+ArrowRight"] } as const;
     const clashes: string[] = [];
+    const bindings = editorBindings();
     for (const platform of ["mac", "linux", "win"] as const) {
       for (const text of keys[platform === "mac" ? "mac" : "linux"]) {
         const shortcut = parseShortcut(text, platform === "mac");
-        for (const binding of editorBindings()) {
+        for (const binding of bindings) {
           if (shortcut && firstPresses(binding, platform).some((press) => same(press, shortcut)))
             clashes.push(`${binding[platform] ?? binding.key} takes ${text} on ${platform}`);
         }
