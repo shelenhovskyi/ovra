@@ -71,6 +71,12 @@ export default defineConfig({
   // Vitest runs in Node; without the browser condition Svelte resolves to its
   // server build and component tests cannot call mount().
   resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
+  // In tests, Node loads Svelte's runtime itself instead of Vitest's module
+  // runner, which makes every read of the runtime's shared state a getter call:
+  // about a sixth less CPU time. Node then needs the browser condition too
+  // (`test.execArgv`), for Svelte's client build and `esm-env`'s BROWSER and
+  // DEV as Vite sets them.
+  ssr: process.env.VITEST ? { external: ["svelte"] } : undefined,
   test: {
     environment: "jsdom",
     // One worker, and the files share one jsdom and one set of modules: about a
@@ -88,6 +94,8 @@ export default defineConfig({
       { extends: true, test: { name: "shared", exclude: [...configDefaults.exclude, ...ISOLATED] } },
       { extends: true, test: { name: "isolated", include: ISOLATED, pool: "vmThreads", isolate: true } },
     ],
+    // For Svelte's runtime, which Node loads (see `ssr` above).
+    execArgv: ["--conditions=browser"],
     setupFiles: ["src/test-setup.ts"],
     runner: "src/test-runner.ts",
     // Hard per-test limit; budgets are in scripts/test-budgets.json.
