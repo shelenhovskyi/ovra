@@ -474,23 +474,6 @@ describe("AgentsPanel", () => {
     expect(core.sent("agents.start")).toHaveLength(1);
   });
 
-  it("starts a task whose coordinator splits the work among workers", async () => {
-    const core = await setup();
-    choose("Split into parts");
-    type(target.querySelector("#agent-prompt"), "Write the notes");
-    flushSync();
-    startButton()?.click();
-    await settle();
-    expect(core.sent("orchestration.start").map((c) => c.params)).toEqual([
-      { project: "p1", prompt: "Write the notes" },
-    ]);
-    expect(core.sent("agents.start")).toEqual([]);
-    // It opens; the start box is empty for the next one.
-    expect(panel()?.querySelector("[data-testid=agent-session] h3")?.textContent).toBe("Task: Write the notes");
-    back();
-    expect(target.querySelector<HTMLTextAreaElement>("#agent-prompt")?.value).toBe("");
-  });
-
   it("shows what each agent takes of the computer and why queued workers wait", async () => {
     const core = await setup();
     choose("Split into parts");
@@ -574,14 +557,21 @@ describe("AgentsPanel", () => {
     agentPrefs.showResources = false;
   });
 
-  it("names a task's workers and lists them under their coordinator", async () => {
+  it("starts a task whose coordinator splits the work, names its workers and lists them under it", async () => {
     const core = await setup();
     choose("Split into parts");
     type(target.querySelector("#agent-prompt"), "Write the notes");
     flushSync();
     startButton()?.click();
     await settle();
+    expect(core.sent("orchestration.start").map((c) => c.params)).toEqual([
+      { project: "p1", prompt: "Write the notes" },
+    ]);
+    expect(core.sent("agents.start")).toEqual([]);
+    // It opens; the start box is empty for the next one.
+    expect(panel()?.querySelector("[data-testid=agent-session] h3")?.textContent).toBe("Task: Write the notes");
     back();
+    expect(target.querySelector<HTMLTextAreaElement>("#agent-prompt")?.value).toBe("");
     const docs = core.addSession("p1", "Write the docs notes.");
     core.addSession("p1", "A plain session");
     core.tasks[0]?.workers.push({
@@ -963,7 +953,7 @@ describe("AgentsPanel", () => {
     agentPrefs.showPassport = false;
   });
 
-  it("says whether a session runs in a sandbox, in one short line, once per screen", async () => {
+  it("says whether a session runs in a sandbox, in one short line, once per screen, until it starts again", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Earlier task", { state: "stopped" });
     await setup(core);
@@ -1020,24 +1010,17 @@ describe("AgentsPanel", () => {
     await settle();
     expect(gaps()).toBe("Did not cover: DNS lookups, loopback services.");
     expect(more()).toBe("Ran in a sandbox (fake sandbox), network only through Ovra's proxy.");
+    // Forgotten when the session starts again: a restart clears the report in the core and sends only a status.
+    core.status("s2", { state: "idle" });
+    core.sandboxed("s2", null);
+    await settle();
+    expect(line()?.textContent?.trim()).toBe("No sandbox: the agent can change anything you can");
+    core.status("s2", { state: "starting" });
+    await settle();
+    expect(line()?.textContent?.trim()).toBe("Sandbox: starting…");
   });
 
-  it("forgets the sandbox report when a session starts again", async () => {
-    const core = new FakeAgentCore();
-    core.addSession("p1", "Earlier task", { state: "idle" });
-    await setup(core);
-    selectRow("Earlier task");
-    const line = () => panel()?.querySelector("[data-testid=agent-sandbox]")?.textContent?.trim();
-    core.sandboxed("s1", null);
-    await settle();
-    expect(line()).toBe("No sandbox: the agent can change anything you can");
-    // A restart clears the report in the core and sends only a status.
-    core.status("s1", { state: "starting" });
-    await settle();
-    expect(line()).toBe("Sandbox: starting…");
-  });
-
-  it("leaves focus where the person moved it while the session was starting", async () => {
+  it("leaves focus where the person moved it while the session was starting, and keeps an early sandbox report", async () => {
     const core = new FakeAgentCore();
     await setup(core);
     const elsewhere = document.body.appendChild(document.createElement("button"));
@@ -1045,46 +1028,26 @@ describe("AgentsPanel", () => {
     core.call = (async (request: Parameters<typeof call>[0]) => {
       // The person moves on (to an approval, Reviews) before the start answers.
       if (request.method === "agents.start") elsewhere.focus();
-      return call(request);
-    }) as typeof core.call;
-    type(target.querySelector("#agent-prompt"), "Fix the typo");
-    modEnter();
-    await settle();
-    expect(core.sent("agents.start")).toHaveLength(1);
-    expect(document.activeElement).toBe(elsewhere);
-    elsewhere.remove();
-  });
-
-  it("keeps a sandbox report that came before the reply to agents.start", async () => {
-    const core = new FakeAgentCore();
-    await setup(core);
-    const call = core.call.bind(core);
-    core.call = (async (request: Parameters<typeof call>[0]) => {
       const reply = await call(request);
+      // The sandbox report comes before the reply to agents.start.
       if (request.method === "agents.start") core.sandboxed("s1", { name: "bwrap", network: "proxy", gaps: [] });
       return reply;
     }) as typeof core.call;
     type(target.querySelector("#agent-prompt"), "Fix the typo");
     modEnter();
     await settle();
+    expect(core.sent("agents.start")).toHaveLength(1);
+    expect(document.activeElement).toBe(elsewhere);
     expect(panel()?.querySelector("[data-testid=agent-sandbox-more]")?.textContent).toBe(
       "Runs in a sandbox (bwrap), network only through Ovra's proxy.",
     );
+    elsewhere.remove();
   });
 
-  it("keeps the session's title to one line, whole on hover", async () => {
+  it("keeps the session's title to one line, and marks the cost as an API price estimate on a Claude plan", async () => {
+    const long = "Fix the typo in README.md with the Edit tool and then run the tests";
     const core = new FakeAgentCore();
-    core.addSession("p1", "Fix the typo in README.md with the Edit tool and then run the tests", { state: "idle" });
-    await setup(core);
-    selectRow("Fix the typo in README.md with the Edit tool and then run the tests");
-    const title = panel()?.querySelector("[data-testid=agent-session] h3");
-    expect(title?.getAttribute("title")).toBe("Fix the typo in README.md with the Edit tool and then run the tests");
-    expect(title?.classList.contains("clamp")).toBe(true);
-  });
-
-  it("marks the cost as an API price estimate on a Claude plan", async () => {
-    const core = new FakeAgentCore();
-    const info = core.addSession("p1", "Earlier task", { state: "idle" });
+    const info = core.addSession("p1", long, { state: "idle" });
     info.billing = { kind: "subscription" };
     info.usage = { input_tokens: 64044, output_tokens: 372, cost_micro_usd: 2400 };
     // A turn without usage has nothing to say: no "0 tokens" line.
@@ -1094,7 +1057,11 @@ describe("AgentsPanel", () => {
       { kind: "turn_end", usage: info.usage },
     ]);
     await setup(core);
-    selectRow("Earlier task");
+    selectRow(long);
+    // The title keeps to one line, whole on hover.
+    const title = panel()?.querySelector("[data-testid=agent-session] h3");
+    expect(title?.getAttribute("title")).toBe(long);
+    expect(title?.classList.contains("clamp")).toBe(true);
     const estimate = "64,044 tokens in, 372 out, about $0.0024 at API prices (your plan's limits, not this amount)";
     expect(panel()?.querySelector("[data-testid=agent-usage]")?.textContent).toBe(`Total: ${estimate}`);
     // Tokens on a plan; the estimate in dollars only on hover.
@@ -1276,27 +1243,7 @@ describe("AgentsPanel", () => {
     expect(chips()).toEqual([]);
   });
 
-  it("resumes an ended session that can be resumed", async () => {
-    const core = new FakeAgentCore();
-    core.addSession("p1", "Earlier task", { state: "working" });
-    core.transcripts.set("s1", [{ kind: "user_text", text: "Earlier task", from: "person" }]);
-    await setup(core);
-    selectRow("Earlier task");
-    const info = core.sessions[0];
-    if (info) info.resumable = true;
-    core.status("s1", { state: "stopped" });
-    await settle();
-    type(target.querySelector("#agent-resume"), "Carry on");
-    modEnter();
-    await settle();
-    expect(core.sent("agents.resume").map((c) => c.params)).toEqual([{ session: "s1", prompt: "Carry on" }]);
-    expect(panel()?.querySelector("[role=status]")?.textContent).toBe("Starting");
-    expect(transcript()).toEqual(["You Earlier task", "You Carry on"]);
-    expect(target.querySelector("#agent-resume")).toBeNull();
-    expect(target.querySelector("#agent-reply")).not.toBeNull();
-  });
-
-  it("says plainly that a tool call was denied, and re-reads everything after a resync", async () => {
+  it("says plainly that a tool call was denied, re-reads everything after a resync, and resumes once ended", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Earlier task", { state: "working" });
     core.transcripts.set("s1", [{ kind: "user_text", text: "Earlier task", from: "person" }]);
@@ -1320,6 +1267,19 @@ describe("AgentsPanel", () => {
     await settle();
     await settle();
     expect(transcript()).toEqual(["You Earlier task", "Claude Missed"]);
+    // Ended, it can be resumed.
+    const info = core.sessions[0];
+    if (info) info.resumable = true;
+    core.status("s1", { state: "stopped" });
+    await settle();
+    type(target.querySelector("#agent-resume"), "Carry on");
+    modEnter();
+    await settle();
+    expect(core.sent("agents.resume").map((c) => c.params)).toEqual([{ session: "s1", prompt: "Carry on" }]);
+    expect(panel()?.querySelector("[role=status]")?.textContent).toBe("Starting");
+    expect(transcript()).toEqual(["You Earlier task", "Claude Missed", "You Carry on"]);
+    expect(target.querySelector("#agent-resume")).toBeNull();
+    expect(target.querySelector("#agent-reply")).not.toBeNull();
   });
 
   it("folds the start box to one line while requests wait, and opens it on focus", async () => {
@@ -1371,13 +1331,24 @@ describe("AgentsPanel", () => {
     expect([workspace.openPath, workspace.reveal?.line]).toEqual(["src/main.rs", 12]);
   });
 
-  it("says how many messages came while scrolled up, under the transcript rather than over it", async () => {
+  it("marks a step denied with a message as Denied, and says how many messages came while scrolled up", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
     core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the typo", from: "person" }]);
     await setup(core);
     selectRow("Fix the typo");
     await settle();
+    const input = { file_path: "/demo/README.md", old_string: "teh", new_string: "the" };
+    core.message("s1", { kind: "tool_use", id: "t1", name: "Edit", input });
+    core.ask({ id: "perm1", session: "s1", project: "p1", tool: "Edit", input, title: null });
+    core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "deny" } });
+    // The agent got the person's message, not the CLI's words for a denial.
+    core.message("s1", { kind: "tool_result", tool_use_id: "t1", output: "Only touch the docs", is_error: true });
+    await settle();
+    const step = target.querySelector("[data-testid=transcript] .step");
+    expect(step?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Edit README.md Denied");
+    expect(step?.classList.contains("failed")).toBe(false);
+    // Scrolled up, new messages are counted under the transcript rather than over it.
     const log = target.querySelector<HTMLElement>("[data-testid=transcript]");
     if (!log) throw new Error("no log");
     Object.defineProperty(log, "scrollHeight", { value: 1000 });
@@ -1396,25 +1367,6 @@ describe("AgentsPanel", () => {
     jump()?.click();
     flushSync();
     expect(jump()).toBeNull();
-  });
-
-  it("marks a step the person denied with a message as Denied, from the answer itself", async () => {
-    const core = new FakeAgentCore();
-    core.addSession("p1", "Fix the typo", { state: "working" });
-    core.transcripts.set("s1", []);
-    await setup(core);
-    selectRow("Fix the typo");
-    await settle();
-    const input = { file_path: "/demo/README.md", old_string: "teh", new_string: "the" };
-    core.message("s1", { kind: "tool_use", id: "t1", name: "Edit", input });
-    core.ask({ id: "perm1", session: "s1", project: "p1", tool: "Edit", input, title: null });
-    core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "deny" } });
-    // The agent got the person's message, not the CLI's words for a denial.
-    core.message("s1", { kind: "tool_result", tool_use_id: "t1", output: "Only touch the docs", is_error: true });
-    await settle();
-    const step = target.querySelector("[data-testid=transcript] .step");
-    expect(step?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Edit README.md Denied");
-    expect(step?.classList.contains("failed")).toBe(false);
   });
 
   it("says next to the form when Claude fails right after starting, and points to the setup", async () => {
