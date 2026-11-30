@@ -8,7 +8,7 @@ import { languageFor } from "./languages";
 function state(doc: string, path: string): EditorState {
   const at = doc.indexOf("|");
   return EditorState.create({
-    doc: doc.replace("|", ""),
+    doc: doc.replaceAll("|", ""),
     selection: EditorSelection.cursor(at),
     extensions: [bracketMarks(), autoClose(languageFor(path))],
   });

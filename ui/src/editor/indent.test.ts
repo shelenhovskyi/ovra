@@ -23,8 +23,8 @@ test("Tab inserts spaces to the next tab stop, or a tab character", () => {
 });
 
 test("Tab over a selection indents its lines; Shift+Tab takes one level back", () => {
-  expect(run(indentTab, "|a\nb|", 2, true).replace("|", "")).toBe("  a\n  b");
-  expect(run(indentTab, "|a\nb|", 8, false).replace("|", "")).toBe("\ta\n\tb");
+  expect(run(indentTab, "|a\nb|", 2, true).replaceAll("|", "")).toBe("  a\n  b");
+  expect(run(indentTab, "|a\nb|", 8, false).replaceAll("|", "")).toBe("\ta\n\tb");
   expect(run(dedentLines, "      a|", 4, true)).toBe("  a|");
   expect(run(dedentLines, "\t\ta|", 4, false)).toBe("\ta|");
 });
@@ -38,7 +38,7 @@ test("Enter keeps the line's indentation as written", () => {
 function runIn(languageId: string | null, command: StateCommand, doc: string): string {
   const at = doc.indexOf("|");
   let state = EditorState.create({
-    doc: doc.replace("|", ""),
+    doc: doc.replaceAll("|", ""),
     selection: EditorSelection.cursor(at),
     extensions: [indentation(2, true), smartIndent(languageId)],
   });
@@ -65,7 +65,7 @@ test("Python goes deeper after a colon", () => {
 function typeIn(doc: string, char: string, languageId: string | null = null): string {
   const at = doc.indexOf("|");
   const state = EditorState.create({
-    doc: doc.replace("|", ""),
+    doc: doc.replaceAll("|", ""),
     selection: EditorSelection.cursor(at),
     extensions: [indentation(2, true), smartIndent(languageId)],
   });
