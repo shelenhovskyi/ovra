@@ -39,6 +39,8 @@ it("folds a burst of work into one line, says what runs now with Stop, and sends
     use("x1", "Bash", { command: "npm test" }),
     { kind: "tool_result", tool_use_id: "x1", output: "1 passed", is_error: false },
     { kind: "assistant_text", text: "Tests pass. Now the button." },
+    use("r2", "Read", { file_path: "/demo/button.ts" }),
+    { kind: "tool_result", tool_use_id: "r2", output: "ok", is_error: false },
     use("x2", "Bash", { command: "npm run build" }),
   ]);
   const workspace = new Workspace();
@@ -48,8 +50,10 @@ it("folds a burst of work into one line, says what runs now with Stop, and sends
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
   await settle();
 
-  const burst = document.querySelector("[data-testid=burst] summary");
-  expect(burst?.textContent).toBe("Ran 1 command, read 1 file");
+  const bursts = [...document.querySelectorAll<HTMLDetailsElement>("[data-testid=burst]")];
+  expect(bursts[0]?.querySelector("summary")?.textContent).toBe("Ran 1 command, read 1 file");
+  // A finished burst stays folded; the one the agent is in shows its steps as they happen.
+  expect(bursts.map((b) => b.open)).toEqual([false, true]);
   // What runs now is above the composer, not at the end of the transcript.
   expect(document.querySelector("[data-testid=live-activity]")).toBeNull();
   expect(document.querySelector("[data-testid=task-live] .what")?.textContent).toBe("Running: npm run build");

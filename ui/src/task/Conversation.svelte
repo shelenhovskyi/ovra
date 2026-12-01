@@ -1,7 +1,8 @@
 <script lang="ts">
 // The Conversation tab of a task's sheet (docs/specs/redesign-board.md, T2):
-// the transcript in a 720 px reading column, every burst of work folded into
-// one line that opens to its steps and their output, "Go back to here" under
+// the transcript in a 720 px reading column (the log runs the sheet's width),
+// every burst of work folded into one line that opens to its steps and their
+// output (the one the agent is in stays open while it works), "Go back to here" under
 // the person's messages with its result and Undo, and the items of a
 // numbered answer under it. What the agent does now sits above the composer.
 
@@ -80,20 +81,26 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
 </div>
 
 <style>
-  /* About 80 characters a line: the reading width of the whole task, composer included. */
+  /* The log runs the sheet's whole width, so its scroll bar sits at the sheet's
+     edge and nothing scrolls inside the reading column; the text keeps to about
+     80 characters a line (720 px) in the middle, as the composer does. */
   .conversation {
+    --column: calc(max(0px, (100% - 720px) / 2) + var(--sp-4));
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    width: min(100%, 720px);
+    min-width: 0;
     min-height: 0;
     height: 100%;
-    margin-inline: auto;
+  }
+  .conversation :global(.transcript) {
+    padding-inline: var(--column);
   }
   .went-back {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
+    padding-inline: var(--column);
     font: var(--t-small);
     color: var(--text-2);
   }

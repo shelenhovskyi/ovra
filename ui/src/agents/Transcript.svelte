@@ -16,6 +16,7 @@ import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { usageText } from "./sessions.svelte";
+import { isBusy } from "./status";
 import {
   type Burst,
   burstLabel,
@@ -147,6 +148,8 @@ const shown = $derived.by(() => {
 });
 
 const turnOf = $derived(turnsOf(messages));
+/** While the agent works, the burst it is in stays open: its steps show as they happen. */
+const openBurst = $derived(bursts && isBusy(status) && shown.at(-1)?.kind === "burst" ? shown.length - 1 : -1);
 /** Each entry's turn, from 1; 0 before the first message. */
 const turnAt = $derived(
   shown.map((entry) => {
@@ -302,11 +305,15 @@ const lastError = $derived.by(() => {
   </details>
 {/snippet}
 
-{#snippet burst(entry: Burst, turn: number)}
+{#snippet burst(entry: Burst, turn: number, current: boolean)}
   {@const meta = foldMeta(entry.steps)}
   <li class="steps" class:undone={isUndone(turn)}>
-    <details class="group" data-testid="burst">
-      <summary>{burstLabel(entry.steps)}{#if meta}<span class="meta">{meta}</span>{/if}</summary>
+    <details class="group burst" data-testid="burst" open={current}>
+      <summary
+        ><span class="turn" aria-hidden="true"><Icon name="chevron-right" small /></span><span class="label"
+          >{burstLabel(entry.steps)}</span
+        >{#if meta}<span class="meta">{meta}</span>{/if}</summary
+      >
       <div class="cards">
         {#each entry.steps as step, n (n)}{@render card(step)}{/each}
       </div>
@@ -343,7 +350,7 @@ const lastError = $derived.by(() => {
     {#if entry.kind === "steps" && entry.steps.length === 1 && entry.steps[0]}
       <li class="steps" class:undone={isUndone(turn)}>{@render card(entry.steps[0])}</li>
     {:else if entry.kind === "burst"}
-      {@render burst(entry, turn)}
+      {@render burst(entry, turn, i === openBurst)}
     {:else if entry.kind === "steps"}
       <li class="steps" class:undone={isUndone(turn)}>
         <details class="group">
@@ -640,6 +647,31 @@ const lastError = $derived.by(() => {
   }
   .group[open] > summary::before {
     content: "▾";
+  }
+  /* A burst of work: a chevron that turns down when open, the words, the time at the end (concept B). */
+  .burst > summary {
+    min-height: var(--ctl);
+    padding-inline: var(--sp-1);
+    margin-inline: calc(-1 * var(--sp-1));
+  }
+  .burst > summary::before {
+    content: none;
+  }
+  .burst > summary:hover {
+    background: var(--s2);
+  }
+  .burst > summary .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .turn {
+    display: grid;
+    flex: none;
+  }
+  .burst[open] > summary .turn {
+    transform: rotate(90deg);
   }
   .cards {
     display: flex;

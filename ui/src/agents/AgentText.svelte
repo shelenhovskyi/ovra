@@ -162,6 +162,8 @@ function onclick(event: MouseEvent): void {
     max-height: 360px;
     overflow: auto;
     background: var(--s1);
+    /* A hairline: on a surface of the same tone (the task sheet) the block still has an edge. */
+    box-shadow: inset 0 0 0 1px var(--s3);
     padding: var(--sp-3) var(--sp-3);
     border-radius: var(--radius-sm);
     white-space: pre;

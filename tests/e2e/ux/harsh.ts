@@ -75,10 +75,14 @@ async function seed(session: Session, project: string): Promise<void> {
   })) as { workers: { session: string }[] };
   const worker = review.workers[0]?.session ?? "";
   let cwd = "";
+  // "Edit files" (the default level) writes files in the task's copy without asking.
   for (const tool of ["Bash", "Write"]) {
-    const request = await until(`${tool} approval`, async () =>
-      (await pending()).find((p) => p.session === worker && p.tool === tool),
-    );
+    const request = await until(
+      `${tool} approval`,
+      async () => (await pending()).find((p) => p.session === worker && p.tool === tool),
+      tool === "Write" ? 3000 : 15000,
+    ).catch(() => undefined);
+    if (!request) continue;
     cwd = request.cwd ?? cwd;
     await call(url, "permissions.answer", { id: request.id, decision: "allow" });
   }
@@ -122,7 +126,8 @@ async function seed(session: Session, project: string): Promise<void> {
     `sessions ${JSON.stringify(((await call(url, "agents.list", { project })) as { title: string; status: unknown }[]).map((s) => [s.title.slice(0, 12), s.status]))}`,
   );
   session.note(`pending ${(await pending()).map((p) => p.tool).join(",")}`);
-  await until("five approvals", async () => ((await pending()).length >= 5 ? true : undefined), 30000);
+  // The two long commands; the Coordinator's parts write files without asking at "Edit files".
+  await until("two approvals", async () => ((await pending()).length >= 2 ? true : undefined), 30000);
 }
 
 /** Everything the checks look at, measured in the page. */
