@@ -75,12 +75,33 @@ function monorepo(root: string, packages = 200, files = 50, flat = 5000): void {
   put(root, "packages/pkg-042/src/module-7.ts", "export const v7 = 'changed';\n");
 }
 
+/** A project with real-world sizes: long names, deep paths, a few thousand files (tests/e2e/ux/harsh.ts). */
+function harsh(root: string): void {
+  put(root, ".gitignore", "dist/\n");
+  put(root, "README.md", "# Customer portal\n\nteh readme\n");
+  for (let p = 0; p < 40; p++) {
+    const pkg = `packages/customer-portal-billing-integration-${String(p).padStart(2, "0")}`;
+    put(root, `${pkg}/package.json`, `{"name":"pkg-${p}"}\n`);
+    for (let f = 0; f < 40; f++)
+      put(root, `${pkg}/src/components/settings/notifications/very-long-component-name-${f}.svelte`, `<p>${f}</p>\n`);
+  }
+  git(root, "init", "-q", "-b", "main");
+  git(root, "add", ".");
+  git(root, "commit", "-q", "-m", "init");
+}
+
 /** An empty git repository. */
 function empty(root: string): void {
   git(root, "init", "-q", "-b", "main");
 }
 
-const FIXTURES = { small, monorepo, empty } as const;
+const FIXTURES = { small, monorepo, empty, harsh } as const;
+
+/** Folder names other than the fixture's own. */
+const FOLDERS: Partial<Record<FixtureName, string>> = {
+  small: "demo-app",
+  harsh: "customer-portal-and-billing-integration-monorepo-v2",
+};
 export type FixtureName = keyof typeof FIXTURES;
 
 /** Creates the named fixtures under one temp folder; returns name -> absolute root. */
@@ -88,7 +109,7 @@ export function makeFixtures(names: FixtureName[]): Record<string, string> {
   const base = mkdtempSync(join(tmpdir(), "ovra-ux-"));
   const roots: Record<string, string> = {};
   for (const name of names) {
-    const root = join(base, name === "small" ? "demo-app" : name);
+    const root = join(base, FOLDERS[name] ?? name);
     mkdirSync(root, { recursive: true });
     FIXTURES[name](root);
     roots[name] = root;
