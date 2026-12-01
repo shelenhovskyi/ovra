@@ -1,6 +1,10 @@
 <script lang="ts">
 // The decision bar in the footer of a task's sheet (docs/specs/redesign-board.md,
-// R4a, R4b): Keep, Ask for changes and Discard act at once and leave a
+// R4a, R4b) and in the task's dock (docs/specs/redesign-list.md, R2): Discard
+// alone on the far left, Ask for changes and Keep on the right. Keep waits
+// until the changes were on screen: "Show changes" stands in its place
+// until then, and a big change says how many files were read. Keep, Ask for
+// changes and Discard act at once and leave a
 // result line where the buttons were (ROUND-3 rule 1); Undo is beside the
 // state word in the header (`UndoDecision`). Hard cases sit above the
 // buttons: a failed check makes "Ask the agent to fix it" the main button
@@ -18,7 +22,7 @@ import ResultLine from "../kit/ResultLine.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { decidedLine, failedCheck, keepLine, keepWaits, protectedTick } from "./decision";
+import { bigReadLine, decidedLine, failedCheck, keepLine, keepWaits, protectedTick, showFirstLine } from "./decision";
 import type { OpenReview } from "./open-review.svelte";
 import ReviewMore from "./ReviewMore.svelte";
 
@@ -26,14 +30,17 @@ let {
   review,
   sessions,
   ondecided,
+  onshow,
 }: {
   review: OpenReview;
   sessions?: AgentSessions;
+  /** Shows the changes; by default the task sheet's Review tab, or the side's Changes. */
+  onshow?: () => void;
   /** Keep or Discard went through: the place around the bar shows `text` once the bar is gone. */
   ondecided?: (text: string) => void;
 } = $props();
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
 $effect(() => {
   void review.items[0]?.project;
   untrack(() => void review.load(transport));
@@ -64,6 +71,8 @@ const clash = $derived(
   open.find((i) => (i.behind?.clashes.length ?? 0) > 0 && !(inbox.updated?.id === i.id && !inbox.updated.written)) ??
     null,
 );
+const shown = $derived(review.shown);
+const readCount = $derived(bigReadLine(review.list, review.read));
 const keepTitle = $derived(keepLine(keeps, review.branch));
 const keepKeys = formatShortcut("Mod+Shift+K", isApple());
 
@@ -82,8 +91,15 @@ function tickText(t: { item: ReviewItem; label: string; waits: string | null }):
 }
 
 async function keep(): Promise<void> {
-  if (busy || waits !== null || keeps.length === 0) return;
+  if (busy || !shown || waits !== null || keeps.length === 0) return;
   if (await review.keep()) decided();
+}
+
+function showChanges(): void {
+  const sheet = workspace.place.sheet;
+  if (onshow) onshow();
+  else if (sheet?.kind === "task") workspace.openSheet({ ...sheet, tab: "review" });
+  else workspace.setSide({ open: true, tab: "changes", scope: "task" });
 }
 
 /** Nothing is left to decide: the bar goes, and its result line with it, so the footer says it. */
@@ -210,8 +226,7 @@ $effect(() => {
         <button type="button" class="btn lg quiet" onclick={() => (asking = false)}>Cancel</button>
       </div>
     {:else}
-      <div class="row">
-        <ReviewMore {review} {sessions} />
+      <div class="row decide">
         <button type="button" class="btn lg danger" aria-disabled={busy || confirming} onclick={() => void discard()}>Discard</button>
         <div class="line">
           {#if confirming}
@@ -222,12 +237,19 @@ $effect(() => {
             <ResultLine text={review.said} />
           {:else if clash && !failed}
             <span class="say">Bring in adds your project's newest changes to the agent's copy first.</span>
+          {:else if !shown}
+            <span class="say">{showFirstLine(review.list)}</span>
           {:else}
-            <span class="say" title={keepTitle}>{keepLine(keeps, null)}</span>
+            <span class="say" title={keepTitle}>{readCount ? `${readCount} ` : ""}{keepLine(keeps, null)}</span>
           {/if}
         </div>
+        <ReviewMore {review} {sessions} />
         {#if clash && !failed}
-          <button type="button" class="btn lg quiet right" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
+          {#if shown}
+            <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
+          {:else}
+            <button type="button" class="btn lg" onclick={showChanges}>Show changes</button>
+          {/if}
           <button type="button" class="btn lg" aria-disabled={busy} onclick={() => void ask()}
             >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
           >
@@ -235,18 +257,26 @@ $effect(() => {
             >Bring in project changes</button
           >
         {:else if failed}
-          <button type="button" class="btn lg quiet right" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
+          {#if shown}
+            <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
+          {:else}
+            <button type="button" class="btn lg" onclick={showChanges}>Show changes</button>
+          {/if}
           <button type="button" class="btn lg primary" aria-disabled={busy || fixedFor === failedKey} onclick={() => void fix()}
             >Ask the agent to fix it</button
           >
         {:else}
-          <button type="button" class="btn lg right" aria-disabled={busy} onclick={() => void ask()}
+          <button type="button" class="btn lg" aria-disabled={busy} onclick={() => void ask()}
             >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
           >
-          <button type="button" class="btn lg primary" aria-disabled={busy || waits !== null} title={keepKeys} onclick={() => void keep()}>
-            {keeps.length === 1 && open.length > 1 ? `Keep ${review.name(keeps[0]?.project ?? "")}` : "Keep changes"}
-            <kbd>{keepKeys}</kbd>
-          </button>
+          {#if shown}
+            <button type="button" class="btn lg primary" aria-disabled={busy || waits !== null} title={keepKeys} onclick={() => void keep()}>
+              {keeps.length === 1 && open.length > 1 ? `Keep ${review.name(keeps[0]?.project ?? "")}` : "Keep changes"}
+              <kbd>{keepKeys}</kbd>
+            </button>
+          {:else}
+            <button type="button" class="btn lg primary" data-testid="review-show-changes" onclick={showChanges}>Show changes</button>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -293,16 +323,16 @@ $effect(() => {
   /* Too narrow for the line beside the buttons (a sheet beside the board):
      the line takes its own row over them instead of wrapping into a column of words. */
   @container (max-width: 1040px) {
-    .row:has(> .right) {
+    .decide {
       flex-wrap: wrap;
     }
-    .row:has(> .right) > .line {
+    .decide > .line {
       flex-basis: 100%;
       order: -1;
       justify-content: flex-start;
       text-align: left;
     }
-    .right {
+    .decide > .line + * {
       margin-inline-start: auto;
     }
   }

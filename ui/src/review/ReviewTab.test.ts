@@ -31,13 +31,13 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function setup(item: ReviewItem) {
+async function setup(item: ReviewItem, host: { tab?: boolean; onshow?: () => void } = {}) {
   const core = new FakeReviewCore();
   core.items = [item];
   const inbox = new ReviewInbox(core);
   await inbox.show("p1");
   const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
-  app = mount(TestHost, { target, props: { transport: core, review: task } });
+  app = mount(TestHost, { target, props: { transport: core, review: task, ...host } });
   await settle();
   return { core, task };
 }
@@ -134,5 +134,32 @@ describe("a task's Review tab", () => {
     expect(core.sent("review.update")).toHaveLength(1);
     expect(target.querySelector("[data-testid=inbox-update-conflicts]")).toBeTruthy();
     expect(named("Keep changes")).toBeTruthy();
+  });
+
+  it("offers Show changes in Keep's place until the changes were on screen, and counts what was read of a big change", async () => {
+    let asked = 0;
+    const files = Array.from({ length: 12 }, (_, i) => change(`src/f${i}.ts`));
+    const { core, task } = await setup(review("r1", { mode: "isolated", files }), {
+      tab: false,
+      onshow: () => {
+        asked++;
+        task.sawChanges();
+      },
+    });
+    const buttons = () =>
+      [...target.querySelectorAll(".decide > button, .decide .more > button")].map((b) => b.textContent?.trim());
+    expect(buttons()).toEqual(["Discard", "", "Ask for changes", "Show changes"]);
+    expect(text("review-decision")).toContain("Look at the changes first: 12 files. Then you can keep them.");
+    press("KeyK", { key: "K", ctrlKey: true, shiftKey: true });
+    await settle();
+    expect(core.sent("review.approve")).toHaveLength(0);
+
+    named("Show changes")?.click();
+    await settle();
+    expect(asked).toBe(1);
+    expect(text("review-decision")).toContain("0 of 12 read. Keep adds these changes");
+    named("Keep changes")?.click();
+    await settle();
+    expect(core.sent("review.approve")).toHaveLength(1);
   });
 });

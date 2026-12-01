@@ -18,10 +18,28 @@ function stamp(file: FileChange): string {
   return `${file.kind}:${file.additions}:${file.deletions}:${file.from ?? ""}`;
 }
 
+/** The files of a review as they are now: a new file, or a file the agent changed again, makes another. */
+function signature(files: readonly ReviewFile[]): string {
+  return files.map((f) => `${f.key}=${stamp(f.file)}`).join("\n");
+}
+
 export class ReviewReads {
   /** By task, by file key: the file's stamp when it was marked read. */
   private readonly marks = new SvelteMap<SessionId, Map<string, string>>();
   private readonly seen = new SvelteMap<SessionId, Seen>();
+  /** By task: the files' signature when the changes were last on screen. */
+  private readonly onScreen = new SvelteMap<SessionId, string>();
+
+  /** The changes of `task` were on screen as `files` are now. */
+  sawChanges(task: SessionId, files: readonly ReviewFile[]): void {
+    const now = signature(files);
+    if (this.onScreen.get(task) !== now) this.onScreen.set(task, now);
+  }
+
+  /** Whether `task`'s changes, as they are now, were on screen; a review without files has nothing to show. */
+  wereShown(task: SessionId, files: readonly ReviewFile[]): boolean {
+    return files.length === 0 || this.onScreen.get(task) === signature(files);
+  }
 
   /** The keys of `task`'s files that are read, as they are now. */
   readIn(task: SessionId, files: readonly ReviewFile[]): Set<string> {

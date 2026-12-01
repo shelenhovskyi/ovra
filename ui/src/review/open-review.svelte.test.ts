@@ -16,6 +16,7 @@ async function open(items: ReviewItem[], transcript: AgentMessage[] = []) {
   const inbox = new ReviewInbox(core);
   await inbox.show("p1");
   const task = new OpenReview(inbox, "s1", () => transcript, new ReviewReads());
+  task.sawChanges();
   return { core, inbox, task };
 }
 
@@ -45,6 +46,24 @@ describe("the open task's review", () => {
     expect(await task.undo()).toBe(true);
     expect(task.open.map((i) => i.id)).toEqual(["r1"]);
     expect(task.said).toBeNull();
+  });
+
+  it("keeps only once the changes, as they are now, were on screen", async () => {
+    const { core, inbox } = await open([]);
+    core.items = [review("r1", { files: [change("a.ts")] })];
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+    expect(task.shown).toBe(false);
+    expect(await task.keep()).toBe(false);
+    task.sawChanges();
+    expect(task.shown).toBe(true);
+    // The agent changed the file again: the new version was not on screen yet.
+    core.items = [review("r1", { files: [change("a.ts", { additions: 9 })] })];
+    await inbox.show("p1");
+    expect(task.shown).toBe(false);
+    task.sawChanges();
+    expect(await task.keep()).toBe(true);
+    expect(core.sent("review.approve")).toHaveLength(1);
   });
 
   it("discards a task in the person's folder with Undo, a copy's without", async () => {

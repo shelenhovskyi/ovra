@@ -84,6 +84,20 @@ export class OpenReview {
     return this.reads.readIn(this.session, this.list.files);
   }
 
+  /**
+   * Whether the changes, as they are now, were on screen: Keep waits until
+   * they were ("Show changes" first). Whatever draws the list says so with
+   * `sawChanges`.
+   */
+  get shown(): boolean {
+    return this.reads.wereShown(this.session, this.list.files);
+  }
+
+  /** The list of changes is on screen. */
+  sawChanges(): void {
+    this.reads.sawChanges(this.session, this.list.files);
+  }
+
   /** Shows the file `key`, or the summary for null. */
   show(key: string | null): void {
     this.reads.show(this.session, key);
@@ -197,7 +211,7 @@ export class OpenReview {
 
   async keep(): Promise<boolean> {
     const keeps = this.keeps;
-    if (keeps.length === 0 || this.busy) return false;
+    if (keeps.length === 0 || this.busy || !this.shown) return false;
     const conflicts: string[] = [];
     for (const item of keeps) {
       const looks = this.looksAt(item);
