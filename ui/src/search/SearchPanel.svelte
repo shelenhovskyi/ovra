@@ -374,7 +374,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
         bind:value={replacement}
         onkeydown={onReplaceKeydown}
       />
-      <button type="button" class="btn sm" disabled={!canReplace} onclick={() => (confirming = true)}>Replace all</button>
+      <button type="button" class="btn" disabled={!canReplace} onclick={() => (confirming = true)}>Replace all</button>
     </div>
     {#if confirming}
       <div class="confirm" role="alertdialog" aria-label="Replace all" tabindex="-1" onkeydown={onConfirmKeydown}>
@@ -391,11 +391,11 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   {/if}
   {#if showFilters}
     <label>
-      Files to include
+      <span>Files to include</span>
       <input type="text" placeholder="*.ts, src" spellcheck="false" bind:value={model.include} oninput={changed} />
     </label>
     <label>
-      Files to exclude
+      <span>Files to exclude</span>
       <input type="text" placeholder="*.test.ts, docs" spellcheck="false" bind:value={model.exclude} oninput={changed} />
     </label>
   {/if}
@@ -494,15 +494,19 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     box-sizing: border-box;
     background: var(--s1);
   }
+  /* One grid: rows 8 px apart, fields and buttons --ctl high, text inside
+     the fields and the empty state's text on one line, 15 px in (1 px edge
+     plus 14 px padding). */
   .query {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 8px;
   }
   input {
     width: 100%;
+    height: var(--ctl);
     box-sizing: border-box;
-    padding: 6px 10px;
+    padding: 0 14px;
     font: inherit;
     color: inherit;
     background: var(--s3);
@@ -511,13 +515,18 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   }
   .toggles {
     display: flex;
-    gap: 2px;
+    gap: 4px;
   }
   /* Secondary chrome: muted until hovered or focused. */
   .toggles button {
-    min-width: var(--ctl);
-    padding: 2px 6px;
-    font: 13px var(--mono);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--ctl-sm);
+    height: var(--ctl-sm);
+    padding: 0;
+    font: 13px/1 var(--mono);
     color: var(--text-2);
     background: transparent;
     border: 0;
@@ -533,12 +542,14 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     color: var(--accent);
     background: var(--accent-soft);
   }
+  /* In a narrow sidebar "Replace all" moves under the field. */
   .replace {
     display: flex;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .replace input {
-    flex: 1;
+    flex: 1 1 100px;
     min-width: 0;
   }
   .confirm {
@@ -582,12 +593,18 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     top: 3px;
     right: 4px;
   }
+  .search :global(.empty) {
+    padding: 8px 15px 0;
+  }
   label {
     display: flex;
     flex-direction: column;
     gap: 4px;
     font-size: var(--fs-ui);
     color: var(--text-2);
+  }
+  label > span {
+    padding-left: 15px;
   }
   .summary,
   /* Read out with the field; the keys are the usual ones. */
