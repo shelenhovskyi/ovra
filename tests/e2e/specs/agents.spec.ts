@@ -186,7 +186,9 @@ test("start an agent and answer its requests from the keyboard", async ({ page }
 test("a working agent's text streams in under a live row until the turn ends", async ({ page }) => {
   await openProject(page, "ovra-agents-stream-");
   // The fake agent stays mid-sentence for prompts that start with "Stream".
-  await page.getByRole("textbox", { name: "Describe a task" }).fill("Stream the notes");
+  await page
+    .getByRole("textbox", { name: "Describe a task" })
+    .fill(`Stream the notes. ${"Keep them short and plain. ".repeat(40)}`);
   await page.keyboard.press("ControlOrMeta+Enter");
 
   const transcript = page.getByTestId("transcript");
@@ -197,6 +199,20 @@ test("a working agent's text streams in under a live row until the turn ends", a
   await expect(live).toHaveText("Writing");
   await page.clock.fastForward(3000);
   await expect(live).toHaveText(/Writing\s*· 3s/);
+
+  // Scrolled up, Jump to latest floats over the log's corner: no strip of its
+  // own hides the lines under it.
+  await page.setViewportSize({ width: 1000, height: 560 });
+  await transcript.evaluate((log) => {
+    log.scrollTop = 0;
+    log.dispatchEvent(new Event("scroll"));
+  });
+  const jump = page.getByTestId("jump-to-latest");
+  await expect(jump).toBeVisible();
+  const [log, button] = [await transcript.boundingBox(), await jump.boundingBox()];
+  expect(button && log && button.y > log.y && button.y + button.height < log.y + log.height).toBe(true);
+  await jump.click();
+  await expect(jump).toHaveCount(0);
 
   await page.getByTestId("agent-session").getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByTestId("agent-session").getByRole("status")).toHaveText("Done");

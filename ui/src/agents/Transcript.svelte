@@ -437,7 +437,9 @@ const lastError = $derived.by(() => {
 </ol>
 </div>
 {#if detached}
-  <!-- A small round button in its own row under the log: it never covers a line. -->
+  <!-- A small round button floating over the log's corner, with no strip
+       behind it: the text stays in sight around it. After the log in the DOM,
+       so Tab reaches it last. The frame's min-height keeps it off the reply box. -->
   {@const label = `${fresh > 0 ? `${fresh} new · ` : ""}Jump to latest`}
   <button type="button" class="jump" class:fresh={fresh > 0} data-testid="jump-to-latest" aria-label={label} title={label} onclick={jump}
     >{#if fresh > 0}<span aria-hidden="true">{fresh} new</span>{/if}<Icon name="chevron" small /></button
@@ -455,10 +457,10 @@ const lastError = $derived.by(() => {
     flex-direction: column;
   }
   .jump {
-    position: relative;
-    flex: none;
-    align-self: flex-end;
-    margin: 2px 12px 4px;
+    position: absolute;
+    right: 12px;
+    bottom: 8px;
+    z-index: 1;
     width: var(--ctl);
     height: var(--ctl);
     padding: 0;
@@ -468,6 +470,8 @@ const lastError = $derived.by(() => {
     background: var(--s3);
     border: none;
     border-radius: 50%;
+    /* Lifted off the text it floats over, in both themes. */
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--s4);
   }
   .jump:hover {
     color: var(--text);

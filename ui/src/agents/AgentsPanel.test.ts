@@ -1348,7 +1348,7 @@ describe("AgentsPanel", () => {
     const step = target.querySelector("[data-testid=transcript] .step");
     expect(step?.querySelector("summary")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Edit README.md Denied");
     expect(step?.classList.contains("failed")).toBe(false);
-    // Scrolled up, new messages are counted under the transcript rather than over it.
+    // Scrolled up, new messages are counted on a button that floats over the transcript's corner.
     const log = target.querySelector<HTMLElement>("[data-testid=transcript]");
     if (!log) throw new Error("no log");
     Object.defineProperty(log, "scrollHeight", { value: 1000 });
@@ -1362,7 +1362,7 @@ describe("AgentsPanel", () => {
     core.message("s1", { kind: "assistant_text", text: "Found it." });
     await settle();
     expect(jump()?.getAttribute("aria-label")).toBe("2 new · Jump to latest");
-    // Its own row after the log, so it never covers a line.
+    // Right after the log, so Tab reaches it after the transcript.
     expect(jump()?.previousElementSibling).toBe(log);
     jump()?.click();
     flushSync();
