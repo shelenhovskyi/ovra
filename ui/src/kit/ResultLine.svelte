@@ -17,6 +17,12 @@ $effect(() => line.focus());
     color: var(--text-2);
     font: var(--t-small);
     overflow-wrap: anywhere;
+    animation: result-in var(--dur-2) var(--ease-out);
+  }
+  @keyframes result-in {
+    from {
+      opacity: 0;
+    }
   }
   .result:focus {
     outline: 0;

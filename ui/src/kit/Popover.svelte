@@ -78,6 +78,14 @@ $effect(() => {
     background: var(--menu);
     backdrop-filter: var(--menu-blur);
     box-shadow: var(--card-shadow);
+    animation: pop-in var(--dur-2) var(--ease-out);
+    transform-origin: top;
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--sp-1))) scale(0.97);
+    }
   }
   .popover:focus {
     outline: 0;

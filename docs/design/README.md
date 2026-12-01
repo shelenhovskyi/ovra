@@ -50,9 +50,9 @@ project's shared files (`research/apple-design/`).
    The Claude check is the only up-front step; trust, accounts, git, servers
    and network wait until they matter. No tours: empty states and one-time
    hint lines teach.
-8. **Motion confirms, never performs.** Short fades and one spring for things
-   that appear or move. Hover, typing and list navigation get none. Reduced
-   motion turns it off.
+8. **Motion confirms, never performs.** Short fades and slides for things
+   that appear or move, so nothing jumps; hover gets a 100 ms colour fade.
+   Typing and list navigation get none. Reduced motion turns it off.
 9. **Native behaviour beats native looks.** Arrow cursor on controls,
    unselectable chrome text, delayed tooltips, context menus, Cmd+, for
    Settings, standard shortcuts, the system font.

@@ -99,8 +99,20 @@ const where = $derived(
     box-shadow: inset 0 0 0 1px transparent;
     cursor: pointer;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .card {
+      transition:
+        background-color var(--dur-1) var(--ease-out),
+        box-shadow var(--dur-1) var(--ease-out),
+        scale var(--dur-1) var(--ease-out);
+    }
+  }
   .card:hover {
     background: var(--s2);
+  }
+  /* A press gives a little; motion.ts moves the card with transform, so this uses scale. */
+  .card:active {
+    scale: 0.99;
   }
   .card[aria-current="true"] {
     background: var(--s2);
