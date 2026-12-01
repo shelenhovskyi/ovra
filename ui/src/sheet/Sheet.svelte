@@ -86,7 +86,7 @@ $effect(() => {
 <div class="sheet" role="dialog" aria-labelledby={headingId} data-testid="sheet" bind:this={node}>
   <!-- Not <header>/<footer>: inside the sheet they would read as a second banner and contentinfo of the window. -->
   <div class="head">
-    <h2 id={headingId} class="title" tabindex="-1" bind:this={heading}>
+    <h2 id={headingId} class="title" title={label} tabindex="-1" bind:this={heading}>
       {#if title}{@render title()}{:else}{label}{/if}
     </h2>
     <span class="actions">
@@ -136,9 +136,11 @@ $effect(() => {
     align-items: center;
     gap: var(--gap-ctl);
     min-width: 0;
+    container: sheet-head / inline-size;
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--pad-panel);
   }
-  /* As wide as its text, so the focus ring hugs it; the actions keep to the right. */
+  /* As wide as its text, so the focus ring hugs it; the actions keep to the right.
+     In a narrow sheet the state drops how long it waits, so a long title keeps some room. */
   .title {
     flex: 0 1 auto;
     min-width: 0;
