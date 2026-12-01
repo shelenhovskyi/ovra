@@ -1,7 +1,7 @@
 # 0019. Access levels per task, and full access
 
-- Status: proposed (draft; needs the independent reviewer before the code
-  lands). The owner approved the loosenings D1, D2 and D10 on 2026-12-01.
+- Status: accepted. The owner approved the loosenings D1, D2 and D10 on
+  2026-12-01; the independent reviewer approved each core change.
 - Date: 2026-12-01
 
 ## Context
