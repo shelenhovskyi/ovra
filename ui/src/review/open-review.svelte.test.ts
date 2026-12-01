@@ -40,7 +40,7 @@ describe("the open task's review", () => {
     const { core, task } = await open([review("r1")]);
     expect(await task.keep()).toBe(true);
     expect(core.sent("review.approve")[0]?.params).toMatchObject({ id: "r1", commit: null });
-    expect(task.said).toBe("Kept. Undo is beside “Kept” at the top; to upload it, use More.");
+    expect(task.said).toBe("Kept. Undo is beside “Kept” at the top.");
     expect(task.undoable.map((i) => i.id)).toEqual(["r1"]);
     expect(await task.undo()).toBe(true);
     expect(task.open.map((i) => i.id)).toEqual(["r1"]);
@@ -93,14 +93,14 @@ describe("the open task's review", () => {
       review("web", { project: "p2", task_repos: repos, files: [change("x.ts")] }),
     ];
     const both = await open(structuredClone(items));
-    await both.task.loadNames(both.core);
+    await both.task.load(both.core);
     expect(both.task.keepAllWaits).toBeNull();
     expect(both.task.keeps.map((i) => i.id)).toEqual(["api", "web"]);
 
     const guarded = structuredClone(items);
     (guarded[1] as ReviewItem).check = { state: "failed", command: "pnpm test" };
     const one = await open(guarded);
-    await one.task.loadNames(one.core);
+    await one.task.load(one.core);
     expect(one.task.keepAllWaits).toBe("The check failed in spark-web: keep each repository on its own.");
     one.task.show(one.task.list.files.find((f) => f.item.id === "web")?.key ?? null);
     expect(one.task.keeps.map((i) => i.id)).toEqual(["web"]);

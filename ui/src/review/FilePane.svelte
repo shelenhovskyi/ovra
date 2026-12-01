@@ -1,0 +1,218 @@
+<script lang="ts">
+// One file of a task's review (docs/specs/redesign-board.md, R3): a header
+// that stays while the diff scrolls, with Previous and Next first and "Mark
+// as read" of a fixed width (it says "Read" in the same space), then the
+// diff, part by part (`HunkDiff`). A click on a line number writes a
+// comment; comments go with "Ask for changes". All changes or the agent's
+// last step only, where it had an earlier one.
+// A protected file's diff counts as seen only when it was read from the
+// version of the files Keep would land (`ProtectedLooks.saw`).
+import { untrack } from "svelte";
+import { protectedReason } from "../inbox/describe";
+import HunkDiff from "../inbox/HunkDiff.svelte";
+import { message } from "../inbox/reviews.svelte";
+import { riskReason } from "../inbox/risk";
+import { fileSteps, stepOf } from "../inbox/steps";
+import Cut from "../kit/Cut.svelte";
+import Icon from "../shell/Icon.svelte";
+import PatchView from "../viewers/PatchView.svelte";
+import type { ReviewFile } from "./model";
+import type { OpenReview } from "./open-review.svelte";
+
+let { review, file }: { review: OpenReview; file: ReviewFile } = $props();
+
+const inbox = $derived(review.inbox);
+const item = $derived(file.item);
+let lastStep = $state(false);
+let diff = $state<{ key: string; patch: string | null; error: string | null } | null>(null);
+
+const key = $derived(`${item.id}\n${file.file.path}\n${lastStep}\n${inbox.changes}`);
+$effect(() => {
+  const at = key;
+  const [shown, path, step] = [item, file.file, lastStep];
+  let live = true;
+  untrack(() => {
+    inbox
+      .diff(shown.id, path.path, step)
+      .then(({ patch, fingerprint }) => {
+        if (!live) return;
+        diff = { key: at, patch, error: null };
+        if (!step) review.looksAt(shown).saw(shown, path, fingerprint);
+      })
+      .catch((err) => {
+        if (live) diff = { key: at, patch: null, error: message(err) };
+      });
+  });
+  return () => {
+    live = false;
+  };
+});
+
+const shown = $derived(diff?.key === key ? diff : null);
+const busy = $derived(inbox.busy.includes(item.id));
+const deciding = $derived(item.state === "open" || item.state === "published");
+const read = $derived(review.read.has(file.key));
+const why = $derived(
+  file.file.protected ? `Can run code or change agent rules: ${protectedReason(file.file)}.` : riskReason(file.file),
+);
+const where = $derived(
+  [review.list.repos.length > 1 ? review.name(item.project) : "", file.folder].filter(Boolean).join(" · "),
+);
+const discardable = $derived.by((): true | string => {
+  if (lastStep) return "Parts are discarded from All changes.";
+  if (file.file.kind === "renamed") return "A renamed file is kept or discarded with the whole review.";
+  if (item.mode === "direct" && file.file.by !== "agent")
+    return "This file was changed outside the agent too, so its parts are not discarded here: edit it yourself.";
+  return true;
+});
+const steps = $derived(fileSteps(review.messages, file.file.path));
+</script>
+
+<article class="file" data-testid="review-file" aria-labelledby="review-file-name">
+  <header>
+    <div class="title">
+      <h3 id="review-file-name"><Cut text={file.name} middle /></h3>
+      {#if where}<span class="where"><Cut text={where} middle /></span>{/if}
+    </div>
+    <button type="button" class="btn quiet icon" aria-label="Previous file" title="Previous file (Alt+↑)" onclick={() => review.step(-1)}
+      ><Icon name="chevron-left" /></button
+    >
+    <button type="button" class="btn quiet icon" aria-label="Next file" title="Next file (Alt+↓)" onclick={() => review.step(1)}
+      ><Icon name="chevron-right" /></button
+    >
+    <button type="button" class="btn mark" aria-pressed={read} data-testid="review-mark-read" onclick={() => review.toggleRead()}>
+      <span class:shown={!read}>Mark as read</span><span class:shown={read}><Icon name="check" small />Read</span>
+    </button>
+  </header>
+  {#if why || item.last_step}
+    <div class="about">
+      {#if why}<p class:guarded={file.file.protected}>{why}</p>{/if}
+      {#if item.last_step}
+        <div class="segmented" role="group" aria-label="Changes shown">
+          <button type="button" class="btn sm" aria-pressed={!lastStep} onclick={() => (lastStep = false)}>All changes</button>
+          <button type="button" class="btn sm" aria-pressed={lastStep} onclick={() => (lastStep = true)}>Last step</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+  {#if item.can_undo_discard && deciding}
+    <p class="about">
+      <button type="button" class="btn sm" aria-disabled={busy} onclick={() => !busy && void review.inbox.undoDiscard(item.id)}
+        >Put back the last discarded part</button
+      >
+    </p>
+  {/if}
+  <div class="diff">
+    {#if shown?.error}
+      <p class="error" role="alert">Could not load the diff of {file.file.path}: {shown.error}</p>
+    {:else if !shown || shown.patch === null}
+      <p class="empty">Loading the diff…</p>
+    {:else if shown.patch === ""}
+      <p class="empty">{lastStep ? "Not changed in the last step." : `No textual changes in ${file.file.path}.`}</p>
+    {:else if deciding}
+      <HunkDiff
+        patch={shown.patch}
+        path={file.file.path}
+        discard={discardable}
+        {busy}
+        kept={inbox.keptIn(item.id, file.file.path)}
+        comments={review.commentsOn(item, file.file.path)}
+        onkeep={(part) => inbox.toggleKept(item.id, file.file.path, part)}
+        ondiscard={(hunk) => void review.discardPart(item, file.file.path, hunk)}
+        oncomment={(c) => review.comment(item, c)}
+        onuncomment={(c) => review.uncomment(item, c)}
+        stepOf={(part) => stepOf(part, steps)}
+      />
+    {:else}
+      <PatchView text={shown.patch} />
+    {/if}
+  </div>
+</article>
+
+<style>
+  .file {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-ctl);
+    padding: var(--sp-3) var(--pad-panel);
+    background: var(--s2);
+    border-bottom: 1px solid var(--separator);
+  }
+  .title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  h3 {
+    display: flex;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--mono);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+  }
+  .where {
+    display: flex;
+    min-width: 0;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  /* Both words take the same cell, so the button never changes width. */
+  .mark {
+    display: inline-grid;
+  }
+  .mark > span {
+    display: inline-flex;
+    grid-area: 1 / 1;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-1);
+    visibility: hidden;
+  }
+  .mark > span.shown {
+    visibility: visible;
+  }
+  .about {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-ctl);
+    margin: 0;
+    padding: var(--sp-3) var(--pad-panel) 0;
+  }
+  .about p {
+    margin: 0;
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .about p.guarded {
+    color: var(--text);
+  }
+  .segmented {
+    display: flex;
+    gap: var(--sp-1);
+  }
+  .diff {
+    min-width: 0;
+    padding: var(--sp-3) var(--pad-panel) var(--pad-panel);
+  }
+  .empty,
+  .error {
+    margin: 0;
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .error {
+    color: var(--danger);
+  }
+</style>

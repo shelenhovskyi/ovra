@@ -8,10 +8,13 @@
 // call made for a person's press, through the shared `ReviewInbox`.
 
 import { plainLog } from "../inbox/describe";
+import { Explainer } from "../inbox/explain.svelte";
 import { commentsAfterDiscard } from "../inbox/hunks";
 import { ProtectedLooks } from "../inbox/protected.svelte";
+import { Reading } from "../inbox/reading.svelte";
 import { keepAllWaits } from "../inbox/repos";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
+import { type Opinion, opinionPrompt, readOpinion } from "../inbox/second-opinion";
 import type { AgentMessage, Hunk, LineComment, ProjectId, ReviewId, ReviewItem, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { type ReviewFile, stepFrom, type TaskReview, taskItems, taskReview } from "./model";
@@ -21,17 +24,24 @@ import { type ReviewSummary, reviewSummary } from "./summary";
 /** A line comment, with the item of the file it is on. */
 export type Comment = LineComment & { item: ReviewId };
 
+/** The read-only agents that read a review for the person (ADR 0013). */
+export type Readers = { explain: Explainer; opinion: Reading<Opinion> };
+
 /** At most this many lines of a failed check's output go with "Ask the agent to fix it". */
 const LOG_LINES = 40;
 
 export class OpenReview {
   /** Line comments not sent yet; "Ask for changes" sends them. */
   comments = $state<Comment[]>([]);
+  /** Words for the "Ask for changes" box that something else put there (a second opinion's problem); the bar takes them. */
+  toAsk = $state<string | null>(null);
   /** What the last decision did, in words; shown where its buttons were. */
   said = $state<string | null>(null);
   /** Repository names, for a task across several. */
   private names = $state(new Map<ProjectId, string>());
   private readonly looks = new Map<ReviewId, ProtectedLooks>();
+  /** "Explain" and "Second opinion" (under More), once either was asked for; their answers show in the Summary. */
+  readers = $state<Readers | null>(null);
 
   constructor(
     readonly inbox: ReviewInbox,
@@ -106,14 +116,44 @@ export class OpenReview {
     return looks;
   }
 
-  /** Reads the repositories' names once a task has several. */
-  async loadNames(transport: Transport): Promise<void> {
-    if (this.items.length < 2 || this.items.every((i) => this.names.has(i.project))) return;
-    try {
-      const { data } = await transport.call({ method: "projects.list" });
-      this.names = new Map(data.map((p) => [p.id, p.name]));
-    } catch {
-      // Without names the ids show.
+  /** The readers, started on first use. */
+  readersFor(transport: Transport): Readers {
+    if (!this.readers) {
+      const diff = (id: ReviewId, path: string) => this.inbox.diff(id, path);
+      this.readers = {
+        explain: new Explainer(transport, diff),
+        opinion: new Reading<Opinion>(transport, diff, { prompt: opinionPrompt, read: readOpinion, inFolder: true }),
+      };
+    }
+    return this.readers;
+  }
+
+  /** The sheet closed: readers still at work are stopped. */
+  close(): void {
+    this.readers?.explain.dispose();
+    this.readers?.opinion.dispose();
+    this.readers = null;
+  }
+
+  /** The branch of the main repository Keep adds to; null until read, or detached. */
+  branch = $state<string | null>(null);
+  /** Whether the main repository has somewhere to upload to. */
+  remote = $state(false);
+
+  /** Reads the repositories' names (for a task across several) and the main one's branch. */
+  async load(transport: Transport): Promise<void> {
+    const main = this.items[0]?.project;
+    const named = this.items.length < 2 || this.items.every((i) => this.names.has(i.project));
+    const [projects, status] = await Promise.allSettled([
+      named ? Promise.resolve(null) : transport.call({ method: "projects.list" }),
+      main ? transport.call({ method: "git.status", params: { project: main } }) : Promise.resolve(null),
+    ]);
+    // Without names the ids show; without git, Keep's line names no branch.
+    if (projects.status === "fulfilled" && projects.value)
+      this.names = new Map(projects.value.data.map((p) => [p.id, p.name]));
+    if (status.status === "fulfilled" && status.value?.type === "git.status") {
+      this.branch = status.value.data.branch;
+      this.remote = Boolean(status.value.data.upstream ?? status.value.data.publish_to);
     }
   }
 
@@ -158,17 +198,21 @@ export class OpenReview {
   async keep(): Promise<boolean> {
     const keeps = this.keeps;
     if (keeps.length === 0 || this.busy) return false;
+    const conflicts: string[] = [];
     for (const item of keeps) {
       const looks = this.looksAt(item);
       // A direct item's protected files are already on disk: the core refuses Keep without them.
       if (looks.directWaits(item)) return false;
       if (!(await this.inbox.approve(item.id, null, looks.included(item)))) return false;
+      const left = this.inbox.outcome?.id === item.id ? this.inbox.outcome.conflicts : [];
+      conflicts.push(...left);
     }
     const rest = this.open.length;
-    this.said =
+    const kept =
       rest > 0
         ? `Kept ${keeps.map((i) => this.name(i.project)).join(", ")}. ${rest === 1 ? "1 repository waits" : `${rest} repositories wait`}.`
-        : "Kept. Undo is beside “Kept” at the top; to upload it, use More.";
+        : `Kept. Undo is beside “Kept” at the top${this.remote ? "; to upload it, use More" : ""}.`;
+    this.said = conflicts.length > 0 ? `${kept} Left for you to merge: ${conflicts.join(", ")}.` : kept;
     return true;
   }
 

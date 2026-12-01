@@ -87,7 +87,7 @@ export function taskItems(session: SessionId, items: readonly ReviewItem[]): Rev
   return found.sort((a, b) => at(a.project) - at(b.project));
 }
 
-function fileKey(project: ProjectId, path: string): string {
+export function fileKey(project: ProjectId, path: string): string {
   return `${project}\n${path}`;
 }
 

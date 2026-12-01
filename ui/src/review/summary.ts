@@ -8,7 +8,7 @@
 import { sessionSummary } from "../agents/summary";
 import type { AgentMessage, ReviewItem } from "../lib/protocol";
 
-type CheckResult = "passed" | "failed" | "running" | "not_run";
+export type CheckResult = "passed" | "failed" | "running" | "not_run";
 
 export type CheckRow = {
   command: string;

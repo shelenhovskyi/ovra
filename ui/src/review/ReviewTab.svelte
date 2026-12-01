@@ -1,0 +1,229 @@
+<script lang="ts">
+// A task's Review tab (docs/specs/redesign-board.md, R2): the file list is
+// always in view beside one file or the Summary. The list goes repository,
+// group, file, with the file's name first and its folder cut in the middle
+// below it; generated files and others' files fold into one row. The file
+// and scroll last seen come back when the person returns to the task.
+// Alt+Down and Alt+Up go to the next and previous file (in a code editor
+// those keys stay the editor's: it handles them first).
+import { tick, untrack } from "svelte";
+import { registerBoardCommand } from "../keys/board-commands";
+import Cut from "../kit/Cut.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import FilePane from "./FilePane.svelte";
+import { readLine, sizeLine } from "./model";
+import type { OpenReview } from "./open-review.svelte";
+import Summary from "./Summary.svelte";
+
+let { review }: { review: OpenReview } = $props();
+
+const { transport } = useOvra();
+$effect(() => {
+  void review.items.length;
+  untrack(() => void review.load(transport));
+});
+
+$effect(() => {
+  const off = [
+    registerBoardCommand("review.next_file", () => review.step(1)),
+    registerBoardCommand("review.prev_file", () => review.step(-1)),
+  ];
+  return () => {
+    for (const f of off) f();
+  };
+});
+
+const list = $derived(review.list);
+const file = $derived(review.file);
+const read = $derived(review.read);
+/** Folded groups the person opened, by repository and kind. */
+let unfolded = $state<string[]>([]);
+
+let pane = $state<HTMLElement>();
+// A file, or the summary, opens where the person left it.
+$effect(() => {
+  void file?.key;
+  const to = untrack(() => review.scroll);
+  void tick().then(() => {
+    if (pane) pane.scrollTop = to;
+  });
+});
+</script>
+
+<div class="review" data-testid="review-tab">
+  {#if list.files.length === 0 && review.items.every((i) => i.git_changes.length === 0)}
+    <p class="empty">No changes to review.</p>
+  {:else}
+    <nav class="files" aria-label="Changed files">
+      <button
+        type="button"
+        class="row summary"
+        aria-current={file === null ? "true" : undefined}
+        onclick={() => review.show(null)}
+      >
+        <Icon name="text" small /><span class="label">Summary</span>
+        <span class="count">{readLine(list, read) ?? ""}</span>
+      </button>
+      {#each list.repos as repo (repo.project)}
+        {#if repo.name}
+          <h3 class="repo"><Icon name="folder" small /><Cut text={repo.name} /><span class="count">{repo.count}</span></h3>
+        {/if}
+        {#each repo.groups as group (group.kind)}
+          {@const fold = `${repo.project}\n${group.kind}`}
+          {@const open = !group.folded || unfolded.includes(fold)}
+          {#if group.folded}
+            <button
+              type="button"
+              class="row fold"
+              aria-expanded={open}
+              onclick={() => (unfolded = open ? unfolded.filter((f) => f !== fold) : [...unfolded, fold])}
+            >
+              <Icon name={open ? "chevron" : "chevron-right"} small /><span class="label">{group.label}</span>
+              <span class="count">{group.files.length}</span>
+            </button>
+          {:else if group.label}
+            <h4 class="group">{group.label}</h4>
+          {/if}
+          {#if open}
+            <ul>
+              {#each group.files as entry (entry.key)}
+                <li>
+                  <button
+                    type="button"
+                    class="row file"
+                    aria-current={file?.key === entry.key ? "true" : undefined}
+                    title={entry.file.path}
+                    onclick={() => review.show(entry.key)}
+                  >
+                    <span class="tick">
+                      {#if read.has(entry.key)}<Icon name="check" small /><span class="visually-hidden">Read:</span>{/if}
+                    </span>
+                    <span class="name"><Cut text={entry.name} middle /></span>
+                    <span class="size">{sizeLine(entry.file)}</span>
+                    {#if entry.folder}<span class="folder"><Cut text={entry.folder} middle /></span>{/if}
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/each}
+      {/each}
+    </nav>
+    <section
+      class="pane"
+      aria-label={file ? file.file.path : "Summary"}
+      bind:this={pane}
+      onscroll={(e) => review.scrolled(e.currentTarget.scrollTop)}
+    >
+      {#if file}
+        <FilePane {review} {file} />
+      {:else}
+        <Summary {review} />
+      {/if}
+    </section>
+  {/if}
+</div>
+
+<style>
+  .review {
+    display: grid;
+    grid-template-columns: minmax(calc(var(--sp-16) * 3), 30%) minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+  }
+  .empty {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: var(--pad-dialog);
+    color: var(--text-2);
+    font: var(--t-body);
+  }
+  .files {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+    overflow: auto;
+    padding: var(--sp-2);
+    border-right: 1px solid var(--separator);
+  }
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: var(--icon-sm) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--sp-2);
+    width: 100%;
+    min-height: var(--row);
+    padding: var(--sp-1) var(--sp-2);
+    font: var(--t-small);
+    color: var(--text);
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-xs);
+  }
+  .row:hover {
+    background: var(--s3);
+  }
+  .row[aria-current="true"] {
+    background: var(--sel);
+  }
+  .summary .label {
+    font-weight: 600;
+  }
+  .count,
+  .size {
+    color: var(--text-2);
+    font: var(--t-caption);
+    font-variant-numeric: tabular-nums;
+  }
+  .label,
+  .name {
+    display: flex;
+    min-width: 0;
+  }
+  .name {
+    font-family: var(--mono);
+    font-size: var(--fs-ui-sm);
+  }
+  .folder {
+    display: flex;
+    grid-column: 2 / -1;
+    min-width: 0;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .tick {
+    display: flex;
+    color: var(--text-2);
+  }
+  .repo {
+    display: grid;
+    grid-template-columns: var(--icon-sm) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--sp-2);
+    margin: var(--sp-2) 0 0;
+    padding: var(--sp-1) var(--sp-2);
+    font: var(--t-headline);
+  }
+  .group {
+    margin: var(--sp-2) 0 0;
+    padding: 0 var(--sp-2);
+    color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 600;
+  }
+  .pane {
+    min-width: 0;
+    overflow: auto;
+  }
+</style>
