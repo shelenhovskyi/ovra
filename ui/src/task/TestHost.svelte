@@ -1,16 +1,20 @@
 <script lang="ts">
-// Test-only host: the open task's conversation, live line and composer for
+// Test-only host: the open task's conversation, live line and footer for
 // the project's session `session`, with the shell's context and the model
 // the sheet makes.
 
 import { agentSessions } from "../agents/sessions.svelte";
+import { approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
-import Composer from "./Composer.svelte";
 import Conversation from "./Conversation.svelte";
+import Footer from "./Footer.svelte";
 import LiveLine from "./LiveLine.svelte";
 import { openTask } from "./open-task.svelte";
+import { SheetFooter } from "./sheet-footer.svelte";
 
 let { transport, workspace, session }: { transport: Transport; workspace: Workspace; session: string } = $props();
 
@@ -18,12 +22,19 @@ let { transport, workspace, session }: { transport: Transport; workspace: Worksp
 provideOvra({ transport, workspace });
 // svelte-ignore state_referenced_locally
 const sessions = agentSessions(transport);
-let composer = $state<Composer>();
+let footer = $state<Footer>();
 // svelte-ignore state_referenced_locally
 const task = openTask(transport, {
   session: () => sessions.byId.get(session) ?? null,
-  focusReply: async () => composer?.focus(),
+  focusReply: async () => footer?.focus(),
   openFile: (path) => workspace.openFile(path, "edit"),
+});
+// svelte-ignore state_referenced_locally
+const box = new SheetFooter(task, {
+  sessions,
+  approvals: approvalQueue(transport),
+  boards: taskBoards(transport),
+  inbox: reviewInbox(transport),
 });
 const info = $derived(sessions.byId.get(session));
 </script>
@@ -38,5 +49,5 @@ const info = $derived(sessions.byId.get(session));
     disabled={task.busy}
     onstop={() => void task.interrupt(info.id)}
   />
-  <Composer bind:this={composer} {task} session={info} agent="Claude" />
+  <Footer bind:this={footer} {task} footer={box} session={info} agent="Claude" />
 {/if}
