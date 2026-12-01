@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { listCommands } from "../keys/commands";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -83,4 +84,28 @@ it("opens from Mod+N in its place, starts on Enter, then is empty with the focus
     ?.click();
   flushSync();
   expect(column?.querySelector(".notice")).toBeNull();
+});
+
+it("offers other repositories only when Extras turns them on and there is another project to link", async () => {
+  localStorage.clear();
+  agentPrefs.multiRepo = true;
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  target.querySelector<HTMLButtonElement>('[data-column="needs"] .closed')?.click();
+  await settle();
+  const chip = () => target.querySelector('[data-column="needs"] [title="Other repositories this task changes too"]');
+  // One repository: nothing to link, no chip.
+  expect(chip()).toBeNull();
+  if (app) unmount(app);
+
+  core.projects.push({ id: "p2", name: "api", root: "/api", last_opened_ms: null, trusted: false });
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  target.querySelector<HTMLButtonElement>('[data-column="needs"] .closed')?.click();
+  await settle();
+  expect(chip()?.textContent).toBe("demo");
+  agentPrefs.multiRepo = false;
 });

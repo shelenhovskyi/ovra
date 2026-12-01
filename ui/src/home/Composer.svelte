@@ -41,6 +41,24 @@ const { transport, workspace } = useOvra();
 const agents = providers(transport);
 const accounts = claudeAccounts(transport);
 
+/** Other projects a task could change too (ADR 0018): with none, there is one repository and no chip. */
+let others = $state(0);
+$effect(() => {
+  if (!composer.offersRepos) return;
+  let gone = false;
+  transport
+    .call({ method: "projects.list" })
+    .then(({ data }) => {
+      if (!gone) others = data.filter((p) => p.id !== project.id).length;
+    })
+    .catch(() => {
+      // Nothing to link: the chip stays hidden.
+    });
+  return () => {
+    gone = true;
+  };
+});
+
 /** Which of the composer's menus is open. */
 let menu = $state<"more" | "repos" | null>(null);
 
@@ -190,7 +208,7 @@ export async function focus(): Promise<void> {
         <p class="note" role="alert">{composer.error}</p>
       {/if}
       <div class="row">
-        {#if composer.offersRepos}
+        {#if composer.offersRepos && others > 0}
           <span class="anchor">
             <button
               type="button"
