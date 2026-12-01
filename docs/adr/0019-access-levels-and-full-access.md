@@ -1,0 +1,110 @@
+# 0019. Access levels per task, and full access
+
+- Status: proposed (draft; needs the independent reviewer before the code
+  lands). The owner approved the loosenings D1, D2 and D10 on 2026-12-01.
+- Date: 2026-12-01
+
+## Context
+
+Access is per project today: two switches (`quiet`, `ask_commands`) shown as
+three levels, and one opt-in, `Policy.unsandboxed`, that lets levels, `auto`
+rules and "Always allow" count without a sandbox (ADR 0015 and its
+amendments). No task has its own level, commands always ask without a
+sandbox, and nothing lets a person say "this task may do anything, I only
+watch". The redesign (`docs/specs/redesign-board.md`, Appendix C) needs all
+three, and the owner approved them with its decisions D1, D2 and D10.
+
+## Decision
+
+- **Four levels, per task.** `AccessLevel` is `ask_first`, `edit_files`,
+  `work_alone` or `full` (in the UI: Ask first, Edit files, Work alone, Full
+  access). A call is decided by its task's level; a coordinator and all its
+  parts share one. The project keeps only the default for new tasks
+  (`Policy.new_tasks`); changing it never changes a running task. The first
+  three are stored as today's switches (off; `quiet` with `ask_commands`;
+  `quiet`), so old data reads the same.
+- **What asks.** Ask first: every edit and every command that is not a read.
+  Edit files: commands, edits outside the task's copy, files that say what
+  commands run. Work alone: what it names outside its folders, a site not
+  on the list, a key, a push beyond its own branch. Full access: only the
+  "Always asks" list.
+- **Reads never ask** at any level: the agent's read and search tools and
+  read-only commands inside the task's folders, where rules count (a
+  trusted sandbox, or the person's opt-in). Keys and passwords always ask.
+- **Full access** is drawn apart from the ladder. Every call is allowed
+  except the "Always asks" list. The session runs outside the sandbox, as
+  the person; where a sandbox is on, the agent's process restarts between
+  turns to leave it. Given per task or as the project's default for new
+  tasks, by a second press under the risk sentence; per project only.
+- **"Always asks", at every level:** keys and passwords (key files, the
+  keychain, the first use of a stored key); a push anywhere but the task's
+  own branch, and any command that names a forced push (Ovra itself never
+  force-pushes); Ovra's own rules and data, `.ovra/`, and the agent's own
+  settings and hooks.
+- **Folder rules survive full access.** A rule the person made stricter
+  (Read only; Read, ask before writing) still holds; the full-access box
+  lists them, each with Lift. Full access opens only the implicit last row,
+  "Everything else on this computer".
+- **Saved answers are their own opt-in (D10).** `Policy.unsandboxed` now
+  means only "levels count without a sandbox". A new `Policy.saved_answers`
+  gates "Always allow" and `auto` rules without a sandbox; it is turned on
+  by a first press that shows the risk. A stored `unsandboxed: true` reads
+  as both. "Always allow" is never offered for commands that install,
+  change data, reach the network, take code, write git state or delete; a
+  prefix rule is built only by the core and named a prefix rule everywhere.
+- **Defaults (D1).** A project opened after this change starts new tasks at
+  Work alone where a trusted sandbox is on, and at Edit files where there
+  is none (levels count there without a further opt-in). Existing projects
+  keep their setting.
+- **Without a sandbox (D2).** Work alone runs commands without asking,
+  after a second press under: "On this Mac nothing contains a command once
+  it runs. A wrong or tricked command can reach beyond these folders."
+- **Only the person changes access**, in the desktop UI
+  (`agents.set_access`, `policy.set`): never an agent tool, never the phone
+  (ADR 0014 already refuses policies), and full access never on a remote
+  machine. A change answers no waiting request unless `run_waiting` names
+  it. Every change of level is written to the activity log.
+
+What holds: with a trusted sandbox, the OS backs every level below Full
+access. Without one, and for every full-access task, the levels, the
+"Always asks" list and folder rules are checks on what the agent names:
+they stop mistakes, not a tricked command. The UI says which applies in one
+grey line that never goes away, and no sentence there says "never" about a
+check. Ovra's own acts hold everywhere: Keep, its own pushes, stored keys,
+loading a project's agent settings.
+
+## Amends
+
+- **ADR 0015.** "A `quiet` switch per project, off by default" becomes a
+  level per task with a project default that is no longer the strictest for
+  new projects. "No level allows more than quiet mode did" ends: Full
+  access does. "Everything else still asks" and "pushes and keys still need
+  the sandbox" hold below Full access only (keys ask at every level).
+  "Other commands still ask" without a sandbox ends for Work alone. Edits
+  and commands in a direct session still ask, except at Full access.
+- **`docs/specs/security.md`.** "Policies never skip a question" for a
+  session without a sandbox, and "it does not fall back to running
+  unsandboxed", get the full-access exception. Quiet mode is decided by the
+  task's level, and reads no longer need it. "Always allow" without a
+  sandbox follows `saved_answers`; its Bash scope gains the prefix rule.
+- **`docs/specs/unsandboxed-rules.md`.** Item 1 ("one switch, off by
+  default; nothing turns it on for them") becomes two switches, the level
+  one set by the D1 default. Item 2's "Always allow" moves to
+  `saved_answers`. Item 4 ("other commands ask, whatever the level") ends
+  for Work alone. Item 5's card text becomes the first-press opt-in.
+  "Later" ("a full access level, which this spec does not allow") is
+  replaced by this ADR.
+
+## Consequences
+
+- A tricked or mistaken command at Work alone without a sandbox, or any
+  call at Full access, runs with the person's whole account before anyone
+  sees it, and Discard cannot undo what it changes outside the copy.
+- A person can raise one task without loosening the project, and sees every
+  loosened task named in the top bar, with Turn off and "Stop all agents".
+- Open for the reviewer: (1) the read list of Appendix C.5 is stricter than
+  the landed parser (`find`, `;`); this draft keeps the reviewed parser and
+  adds C.5's refusals as tests, and no case may get looser. (2) Below Full
+  access, Ovra's push of the task's own branch keeps today's `Push` rules.
+  (3) A task in the person's own folder offers Ask first and Full access
+  only. (4) Which sandboxes count as trusted stays ADR 0015's list.

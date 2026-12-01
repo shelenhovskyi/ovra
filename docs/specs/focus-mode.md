@@ -1,5 +1,7 @@
 # Focus mode
 
+> Superseded by `docs/specs/redesign-board.md` (ADR 0020); it describes the old UI until that is removed.
+
 > Being replaced by Tasks and Code (`docs/specs/tasks-window.md`): the switch
 > is now **Tasks | Code** in the title bar, `Mod+E`, remembered as `ovra.view`.
 

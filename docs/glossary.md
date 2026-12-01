@@ -82,3 +82,36 @@ warning and the line to other tasks' requests carry no number, and a row
 does not repeat its section's word. A request card in its own task says
 "No sandbox" beside its title, so the task header's sandbox line gives way
 while the card is there.
+
+### Words of the board (redesign)
+
+The board UI (ADR 0020, `docs/specs/redesign-board.md`) is built beside the
+old one and uses these words. Until it replaces the old UI, the table above
+still holds for the old screens, so nothing in the right column here is in
+backticks: the words test does not check it yet. When the old UI goes
+(phase 4 of the spec), the two tables become one.
+
+| Say                                                            | Not (on the board)                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| board (the home: Needs you, Working, Finished)                 | Tasks view, task list; the agents' task board (ADR 0012) is not it |
+| card (a task on the board)                                     | row, item                                                          |
+| sheet (what opens over the board)                              | panel, view, tab, dock                                             |
+| Needs you (the first column, the one list and count, ADR 0022) | Reviews, Inbox, Approvals as places                                |
+| Working (status)                                               | In progress, Running                                               |
+| Asks you (status)                                              | Needs you as a status, Question                                    |
+| Wants approval (status)                                        | Needs approval, Needs you as a status                              |
+| Ready for review (status)                                      | Ready, Done as a status                                            |
+| Check failed (status)                                          | Failed, for a check that failed before review                      |
+| Kept (status)                                                  | Done, Approved, Merged                                             |
+| Discarded (status)                                             | Rejected, Done                                                     |
+| Stopped (status)                                               | Failed, Ended, Interrupted                                         |
+| Queued (status)                                                | Waiting, Pending                                                   |
+| Ask first (access level)                                       | Ask me first                                                       |
+| Edit files (access level)                                      | Ask before commands                                                |
+| Work alone (access level)                                      | Work on its own, quiet mode                                        |
+| Full access (access level, ADR 0019)                           | Never asks, Unrestricted                                           |
+| Access (the Settings group, the chip)                          | Safety, Rules                                                      |
+| Upload ("push" in the tooltip)                                 | Push, pushed, without the plain word first                         |
+
+On the board, status is a glyph and one of the nine words above (a starting
+task says Starting until it works); "Done" is not a status there.
