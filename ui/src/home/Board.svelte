@@ -22,7 +22,7 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
-import { glide, measure, type Place } from "../kit/motion";
+import { afterPaint, glide, measure, type Place } from "../kit/motion";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
@@ -67,6 +67,13 @@ const needsCount = $derived(waiting.list.filter((n) => all.some((c) => c.id === 
 const capacity = $derived(project ? sessions.capacity.get(project.id) : undefined);
 const compact = $derived(columns.size >= COMPACT_FROM);
 const open = $derived(workspace.place.sheet?.kind === "task" ? workspace.place.sheet.session : null);
+/**
+ * The card just pressed: it is marked at once, and its sheet mounts after
+ * that frame is drawn, so the last card's mark never lingers while a heavy
+ * sheet is built.
+ */
+let picked = $state<SessionId | null>(null);
+const chosen = $derived(picked ?? open);
 
 /** The line over the Coordinator field, until dismissed. */
 let notice = $state<Notice | null>(null);
@@ -355,6 +362,14 @@ function focusOut(event: FocusEvent): void {
 }
 
 function openCard(card: CardData): void {
+  picked = card.id;
+  afterPaint(() => {
+    picked = null;
+    openSheetOf(card);
+  });
+}
+
+function openSheetOf(card: CardData): void {
   // A result to decide on opens on its review; anything else where the person left it.
   // A task whose parts did the work opens on the first part's review: that is where it is decided.
   if (card.needs === "review" || card.word === "check-failed") {
@@ -476,7 +491,7 @@ function menu(at: MenuAnchor, card: CardData): void {
           {card}
           from={column.key}
           {compact}
-          current={open === card.id}
+          current={chosen === card.id}
           {now}
           tabindex={tabbable(column.key, card, drawn)}
           onopen={() => openCard(card)}

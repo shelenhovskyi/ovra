@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { duration, glide, measure, morph } from "./motion";
+import { afterPaint, duration, glide, measure, morph } from "./motion";
 
 const rect = (left: number, top: number) => ({ left, top }) as DOMRect;
 const place = (left: number, top: number) => ({ left, top, x: left, y: top });
@@ -71,5 +71,23 @@ describe("motion", () => {
     expect(start).toHaveBeenCalledOnce();
     expect(change).toHaveBeenCalledTimes(2);
     delete (document as { startViewTransition?: unknown }).startViewTransition;
+  });
+
+  it("runs after the next drawn frame, or at once where nothing paints", async () => {
+    const then = vi.fn();
+    try {
+      vi.stubGlobal("requestAnimationFrame", undefined);
+      afterPaint(then);
+      expect(then).toHaveBeenCalledOnce();
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+      afterPaint(then);
+      expect(then).toHaveBeenCalledOnce();
+      frames[0]?.(0);
+      expect(then).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(then).toHaveBeenCalledTimes(2));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

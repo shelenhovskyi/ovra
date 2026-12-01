@@ -117,6 +117,10 @@ const where = $derived(
   .card:hover {
     background: var(--s2);
   }
+  /* Under a sheet a card keeps no hover: WebKit leaves it on the card the pointer pressed. */
+  :global([inert]) .card:hover {
+    background: var(--s1);
+  }
   /* A press gives a little; motion.ts moves the card with transform, so this uses scale. */
   .card:active {
     scale: 0.99;

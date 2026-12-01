@@ -88,3 +88,17 @@ export function morph(change: () => void): void {
     await tick();
   });
 }
+
+/**
+ * Runs `then` once the frame with what just changed is on screen. For a
+ * small change (the chosen card) before a heavy one (mounting a sheet), so
+ * the small one shows at once instead of waiting for the heavy one. Runs at
+ * once where nothing paints (tests).
+ */
+export function afterPaint(then: () => void): void {
+  if (typeof requestAnimationFrame !== "function") {
+    then();
+    return;
+  }
+  requestAnimationFrame(() => setTimeout(then, 0));
+}

@@ -102,9 +102,17 @@ it("draws three columns, opens a card, walks a column by keys and settles an ans
   expect(document.activeElement?.getAttribute("data-card")).toBe("s2");
 
   // Opening the waiting card: the sheet holds the board, so the answer settles it in place.
+  // A frame is drawn at once here.
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => {
+    frame(0);
+    return 0;
+  });
   target.querySelector<HTMLElement>('[data-column="needs"] [data-card]')?.click();
   flushSync();
-  expect(workspace.place.sheet).toEqual({ kind: "task", session: "s3", tab: "conversation" });
+  vi.unstubAllGlobals();
+  // The card is marked at once; its sheet opens once that frame is drawn.
+  expect(target.querySelector('[data-column="needs"] [data-card]')?.getAttribute("aria-current")).toBe("true");
+  await vi.waitFor(() => expect(workspace.place.sheet).toEqual({ kind: "task", session: "s3", tab: "conversation" }));
   core.pending = [];
   core.emit({ type: "permissions.resolved", data: { id: "q1", decision: "allow" } });
   core.status("s3", { state: "working" });
