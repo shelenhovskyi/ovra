@@ -51,3 +51,22 @@ it("adds a message once when the transcript's reply overtook its event", async (
     "Done.",
   ]);
 });
+
+it("keeps since when a session is in its state and what it does now, as the core says them", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "starting" });
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  const edit = { name: "Edit", call: { kind: "edit" as const, paths: ["src/a.ts"] } };
+  core.emit({
+    type: "agents.status",
+    data: { session: "s1", project: "p1", status: { state: "working" }, since_ms: 5, activity: edit },
+  });
+  expect([sessions.byId.get("s1")?.status_since_ms, sessions.byId.get("s1")?.activity]).toEqual([5, edit]);
+  core.emit({ type: "agents.activity", data: { session: "s1", activity: null } });
+  expect(sessions.byId.get("s1")?.activity).toBeUndefined();
+  // A status without activity: the session does nothing now.
+  core.emit({ type: "agents.activity", data: { session: "s1", activity: edit } });
+  core.emit({ type: "agents.status", data: { session: "s1", project: "p1", status: { state: "idle" }, since_ms: 9 } });
+  expect([sessions.byId.get("s1")?.status_since_ms, sessions.byId.get("s1")?.activity]).toEqual([9, undefined]);
+});

@@ -733,8 +733,11 @@ export class AgentSessions {
     } else if (event.type === "agents.text_delta") {
       const { session, text } = event.data;
       this.partial.set(session, (this.partial.get(session) ?? "") + text);
+    } else if (event.type === "agents.activity") {
+      const known = this.byId.get(event.data.session);
+      if (known) this.byId.set(known.id, { ...known, activity: event.data.activity ?? undefined });
     } else if (event.type === "agents.status") {
-      const { session, project, status } = event.data;
+      const { session, project, status, since_ms, activity } = event.data;
       // Any change of state may change how many work.
       if (this.loaded.has(project)) void this.loadCapacity(project);
       if (status.state !== "working") this.partial.delete(session);
@@ -747,7 +750,9 @@ export class AgentSessions {
       if (known) {
         // A restart clears the sandbox report without an event of its own.
         const fresh = status.state === "starting" ? { sandbox: null, sandbox_reported: false } : {};
-        this.byId.set(session, { ...known, status, ...fresh });
+        // Since when it is in this state, and what it does now, come with the state.
+        const since = since_ms === undefined ? {} : { status_since_ms: since_ms };
+        this.byId.set(session, { ...known, status, ...fresh, ...since, activity });
         // Whether it can be resumed comes only with the list.
         if (status.state === "stopped" || status.state === "failed") void this.load(project).catch(() => {});
         return;
