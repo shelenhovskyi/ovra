@@ -77,6 +77,11 @@ export type NeedsSource = {
 
 const ORDER: Needs[] = ["approval", "question", "failed", "review"];
 
+/** The key of a permission request's entry; the approval box carries it as `data-need`, for Next. */
+export function toolKey(id: PermissionId): string {
+  return `tool:${id}`;
+}
+
 /** Everything that waits for the person, in walk order. */
 export function needs(source: NeedsSource): Need[] {
   const leads = leadsOf(source.tasks);
@@ -90,7 +95,7 @@ export function needs(source: NeedsSource): Need[] {
   };
 
   for (const request of source.approvals)
-    add("approval", `tool:${request.id}`, request.session, request.asked_ms || source.arrived?.get(request.id), {
+    add("approval", toolKey(request.id), request.session, request.asked_ms || source.arrived?.get(request.id), {
       what: "tool",
       request,
     });

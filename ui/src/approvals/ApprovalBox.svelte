@@ -22,6 +22,7 @@ import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { Decision, PermissionRequest } from "../lib/protocol";
+import { toolKey } from "../needs/queue";
 import { useOvra } from "../shell/context";
 import { boxText, resultText } from "./box";
 import { ARM_MS, approvalQueue } from "./queue.svelte";
@@ -97,6 +98,7 @@ function keydown(event: KeyboardEvent): void {
   class:compact
   data-testid="approval-box"
   data-approval={request.id}
+  data-need={toolKey(request.id)}
   tabindex="-1"
   aria-label="Approval: {text.head}"
   onkeydown={keydown}
