@@ -469,3 +469,26 @@ fn file_rules_hold_for_what_a_reading_command_resolves() {
     assert!(!run(&env, "grep -rn KEY"));
     assert!(!run(&env, "rg -uu KEY"));
 }
+
+#[test]
+fn what_a_quiet_call_reaches_is_checked_on_disk_as_written() {
+    let reached = |tool: &str, input: Value| {
+        let call = crate::fakes::tool(tool, input).call;
+        super::reached(Path::new(DIR), &call)
+    };
+    let bash = |command: &str| reached("Bash", json!({ "command": command }));
+    // `..` after a link climbs from where the link leads.
+    assert_eq!(bash("cat a/../x"), None);
+    assert_eq!(reached("Read", json!({"file_path": "a/../x"})), None);
+    // A glob the shell expands cannot be followed; a program's pattern can be left out.
+    assert_eq!(bash("cat src/*"), None);
+    assert_eq!(
+        bash("grep -n x --include=*.swift src"),
+        Some(vec!["x".to_owned(), "src".to_owned(), String::new()])
+    );
+    // Names as written, not folded: a link `Out` is looked up as `Out`.
+    assert_eq!(
+        reached("Read", json!({"file_path": "Out/x"})),
+        Some(vec!["Out/x".to_owned()])
+    );
+}

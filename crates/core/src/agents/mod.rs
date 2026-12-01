@@ -1257,12 +1257,14 @@ impl AgentHost {
         // Quiet without a sandbox: only where links keep the call inside.
         let quiet = matches!(&decided, Ok(Some((PolicyAction::Auto, rule)))
             if rule == crate::policy::quiet::QUIET_RULE);
-        if quiet && !self.stays_inside(&tool).await {
+        let leads_out = quiet && !self.stays_inside(&tool).await;
+        if leads_out {
             decided = Ok(None);
         }
         // A call some rule asks about, or under an unreadable policy, gets
-        // no "Always allow"; nor does one plan first holds.
-        let open = matches!(decided, Ok(None)) && hold == plan::Hold::None;
+        // no "Always allow"; nor does one plan first holds, nor one that
+        // reaches out of the folder through a link (a rule would not see it).
+        let open = matches!(decided, Ok(None)) && hold == plan::Hold::None && !leads_out;
         match decided {
             Ok(Some((PolicyAction::Deny, rule))) => {
                 // The hook may have seen the call first (a policy changed

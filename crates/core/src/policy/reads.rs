@@ -120,27 +120,39 @@ pub(crate) fn only_reads(work_dir: &Path, command: &str) -> bool {
     read_paths(work_dir, command).is_some()
 }
 
-/// What `command` may read, as paths relative to `work_dir` (every word
-/// that is not an option, patterns included, so a deny or ask rule on a
-/// path holds), or `None` when it is not a command that only reads inside
-/// `work_dir`.
-pub(crate) fn read_paths(work_dir: &Path, command: &str) -> Option<Vec<String>> {
+/// One path a reading command may reach, relative to the work dir as
+/// written; `operand` when the shell may expand it (not an option's value
+/// or a `find` pattern, which the program reads as a pattern).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReadPath {
+    pub(crate) path: String,
+    pub(crate) operand: bool,
+}
+
+/// What `command` may read (every word that is not an option, patterns
+/// included, so a deny or ask rule on a path holds), or `None` when it is
+/// not a command that only reads inside `work_dir`.
+pub(crate) fn read_paths(work_dir: &Path, command: &str) -> Option<Vec<ReadPath>> {
     let parts = parts(command)?;
     if parts.is_empty() {
         return None;
     }
     let mut paths = Vec::new();
     for words in &parts {
-        for word in part_words(words)? {
+        for (word, operand) in part_words(words)? {
             for part in word.split('=') {
-                paths.push(path_inside(work_dir, part)?);
+                let path = path_inside(work_dir, part)?;
+                paths.push(ReadPath { path, operand });
             }
         }
         // These may walk the whole folder with no path named (`grep -r x`,
         // `rg x`, `find`): the folder itself is read too.
         if ["grep", "egrep", "fgrep", "rg", "find", "tree", "du", "ls"].contains(&words[0].as_str())
         {
-            paths.push(String::new());
+            paths.push(ReadPath {
+                path: String::new(),
+                operand: true,
+            });
         }
     }
     Some(paths)
@@ -272,7 +284,7 @@ fn pwd(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &mut String) 
 /// The words of one part that may name a path (operands and option
 /// values), or `None` when the part is not one of the readers above as
 /// they are allowed to run.
-fn part_words(words: &[String]) -> Option<Vec<&str>> {
+fn part_words(words: &[String]) -> Option<Vec<(&str, bool)>> {
     let (program, args) = words.split_first()?;
     // By bare name: a program at a path may be one the agent wrote.
     let options = options(program)?;
@@ -280,7 +292,9 @@ fn part_words(words: &[String]) -> Option<Vec<&str>> {
         // Only the folder itself: a bare `cd` goes home, `cd -` back,
         // `cd sub` through `CDPATH` or a link.
         "cd" => return (args.len() == 1 && args[0] == ".").then(Vec::new),
-        "sed" => return sed_prints(args).then(|| args.iter().map(String::as_str).collect()),
+        "sed" => {
+            return sed_prints(args).then(|| args.iter().map(|a| (a.as_str(), true)).collect());
+        }
         "git" => return git_words(args),
         "find" => return find_words(args),
         _ => {}
@@ -290,7 +304,7 @@ fn part_words(words: &[String]) -> Option<Vec<&str>> {
     let mut operands = false;
     while let Some(arg) = iter.next() {
         if operands || arg == "-" || !arg.starts_with('-') {
-            kept.push(operand(arg)?);
+            kept.push((operand(arg)?, true));
         } else if arg == "--" {
             operands = true;
         } else if let Some(long) = arg.strip_prefix("--") {
@@ -300,9 +314,9 @@ fn part_words(words: &[String]) -> Option<Vec<&str>> {
             };
             if options.long_valued.contains(&name.as_str()) {
                 match value {
-                    Some(value) => kept.push(value),
+                    Some(value) => kept.push((value, false)),
                     None if options.long.contains(&name.as_str()) => {}
-                    None => kept.push(iter.next()?),
+                    None => kept.push((iter.next()?, false)),
                 }
             } else if !(options.long.contains(&name.as_str()) && value.is_none()) {
                 return None;
@@ -320,11 +334,14 @@ fn part_words(words: &[String]) -> Option<Vec<&str>> {
                     return None;
                 }
                 let value = &letters[i + c.len_utf8()..];
-                kept.push(if value.is_empty() {
-                    iter.next()?
-                } else {
-                    value
-                });
+                kept.push((
+                    if value.is_empty() {
+                        iter.next()?
+                    } else {
+                        value
+                    },
+                    false,
+                ));
                 break;
             }
         }
@@ -376,7 +393,7 @@ fn sed_prints(args: &[String]) -> bool {
 
 /// `git` with a reading subcommand (`--no-pager` or `-P` before it), and
 /// none of [`GIT_REFUSED`] or `-O` in any spelling; its other words.
-fn git_words(args: &[String]) -> Option<Vec<&str>> {
+fn git_words(args: &[String]) -> Option<Vec<(&str, bool)>> {
     let mut rest = args.iter().skip_while(|a| *a == "--no-pager" || *a == "-P");
     let sub = rest.next()?;
     // `help` may open a browser.
@@ -392,7 +409,7 @@ fn git_words(args: &[String]) -> Option<Vec<&str>> {
                 return None;
             }
             if let Some((_, value)) = long.split_once('=') {
-                kept.push(value);
+                kept.push((value, false));
             }
         } else if let Some(short) = arg.strip_prefix('-') {
             // One letter only (`-p`, not `-S/file` or `-lOsh`), or a count;
@@ -402,24 +419,24 @@ fn git_words(args: &[String]) -> Option<Vec<&str>> {
                 return None;
             }
         } else {
-            kept.push(operand(arg)?);
+            kept.push((operand(arg)?, true));
         }
     }
     Some(kept)
 }
 
 /// `find`'s paths and test values, when it takes only [`FIND_TESTS`].
-fn find_words(args: &[String]) -> Option<Vec<&str>> {
+fn find_words(args: &[String]) -> Option<Vec<(&str, bool)>> {
     let mut kept = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         if arg.starts_with('-') {
             let (_, valued) = FIND_TESTS.iter().find(|(name, _)| name == arg)?;
             if *valued {
-                kept.push(iter.next()?.as_str());
+                kept.push((iter.next()?.as_str(), false));
             }
         } else {
-            kept.push(operand(arg)?);
+            kept.push((operand(arg)?, true));
         }
     }
     Some(kept)
@@ -461,7 +478,7 @@ fn path_inside(work_dir: &Path, part: &str) -> Option<String> {
         if glob {
             return None;
         }
-        let below = super::inside(work_dir, &Path::new(part).join("x"))?;
+        let below = super::as_written(work_dir, &Path::new(part).join("x"))?;
         below
             .strip_suffix('x')
             .unwrap_or_default()
@@ -475,7 +492,7 @@ fn path_inside(work_dir: &Path, part: &str) -> Option<String> {
             .trim_end_matches('/')
             .to_owned()
     };
-    (!super::quiet::kept_out(&relative)).then_some(relative)
+    (!super::quiet::kept_out(&super::fold(&relative))).then_some(relative)
 }
 
 #[cfg(test)]

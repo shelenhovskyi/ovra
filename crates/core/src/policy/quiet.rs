@@ -75,18 +75,51 @@ pub(crate) fn trusted(sandbox: Option<&SandboxReport>) -> bool {
 /// `None` when they cannot be checked (a glob, a path outside), so it
 /// asks.
 pub(crate) fn reached(work_dir: &Path, call: &ToolCall) -> Option<Vec<String>> {
+    // `..` after a link climbs from where the link leads, not from where
+    // the text says: such a call asks.
+    let climbs = |text: &str| text.split(['/', '\\']).any(|seg| seg == "..");
     let paths = match call.kind {
-        ToolKind::Execute => super::reads::read_paths(work_dir, call.command.as_deref()?)?,
+        ToolKind::Execute => {
+            let command = call.command.as_deref()?;
+            let words = super::reads::read_paths(work_dir, command)?;
+            if words.iter().any(|w| climbs(&w.path)) || command.split_whitespace().any(climbs) {
+                return None;
+            }
+            // A glob the shell expands cannot be followed; a pattern the
+            // program reads (`--include=*.rs`) names no file of its own.
+            let globbed = |w: &super::reads::ReadPath| w.path.contains(['*', '?', '[']);
+            if words.iter().any(|w| w.operand && globbed(w)) {
+                return None;
+            }
+            words
+                .into_iter()
+                .filter(|w| !globbed(w))
+                .map(|w| w.path)
+                .collect()
+        }
         ToolKind::Search if call.paths.is_empty() => vec![String::new()],
         ToolKind::Read | ToolKind::Search | ToolKind::Edit | ToolKind::Delete | ToolKind::Move => {
+            if call.paths.iter().any(|p| climbs(p)) {
+                return None;
+            }
             call.paths
                 .iter()
-                .map(|p| relative(work_dir, p))
+                .map(|p| as_written_in(work_dir, p))
                 .collect::<Option<Vec<_>>>()?
         }
         _ => Vec::new(),
     };
     (!paths.iter().any(|p| p.contains(['*', '?', '[']))).then_some(paths)
+}
+
+/// `path` relative to `work_dir` as written (not folded: the disk check
+/// must find the name the call uses), if it stays inside.
+fn as_written_in(work_dir: &Path, path: &str) -> Option<String> {
+    if path.starts_with('~') || path.contains(['$', '%']) {
+        return None;
+    }
+    let below = super::as_written(work_dir, &Path::new(path).join("x"))?;
+    Some(below.strip_suffix('x')?.trim_end_matches('/').to_owned())
 }
 
 /// Whether quiet mode allows `call` of `tool` in a session of `mode` in
@@ -133,7 +166,8 @@ pub(crate) fn allows(
             // A command that only reads is a read, in any mode and level;
             // the person's file rules hold for every path it may read, a
             // folder it searches, or a glob they cannot follow.
-            if let Some(paths) = super::reads::read_paths(work_dir, c) {
+            if let Some(read) = super::reads::read_paths(work_dir, c) {
+                let paths: Vec<String> = read.into_iter().map(|r| r.path).collect();
                 let globbed = paths.iter().any(|p| p.contains(['*', '?', '[']));
                 return !held(&paths)
                     && !searches_held(policy, work_dir, &paths)
