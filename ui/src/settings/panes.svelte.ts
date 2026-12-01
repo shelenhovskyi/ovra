@@ -124,16 +124,6 @@ export const PANES: Pane[] = [
     keywords: ["phone", "mobile", "pair", "remote machines", "ssh"],
   },
   {
-    id: "copies",
-    only: "board",
-    under: "general",
-    title: "Copies",
-    icon: "files",
-    line: "Each task works in its own copy of the project: what a new copy runs first, and copies left behind.",
-    group: "project",
-    keywords: ["leftover", "worktree", "setup", "disk", "clean up"],
-  },
-  {
     id: "claude",
     only: "old",
     title: "Agents",
@@ -240,6 +230,16 @@ export const PANES: Pane[] = [
     line: "Commands that start your app, so you and agents can open it.",
     group: "project",
     keywords: ["dev servers", "ports"],
+  },
+  {
+    id: "copies",
+    only: "board",
+    under: "general",
+    title: "Copies",
+    icon: "files",
+    line: "Each task works in its own copy of the project: what a new copy runs first, and copies left behind.",
+    group: "project",
+    keywords: ["leftover", "worktree", "setup", "disk", "clean up"],
   },
   {
     id: "schedules",

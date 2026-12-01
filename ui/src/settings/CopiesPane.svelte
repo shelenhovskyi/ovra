@@ -1,0 +1,57 @@
+<script lang="ts">
+// Settings > General > Copies on the board (docs/specs/redesign-board.md,
+// G3): each task works in its own copy of the project. Says what a new copy
+// runs before its agent starts (docs/specs/worktree-setup.md) and lists the
+// copies no task uses, which only the person removes.
+import Leftovers from "../agents/Leftovers.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { useOvra } from "../shell/context";
+
+const { transport, workspace } = useOvra();
+const sessions = agentSessions(transport);
+const project = $derived(workspace.project);
+const left = $derived(project ? (sessions.leftovers.get(project.id) ?? []) : []);
+
+$effect(() => {
+  if (project) void sessions.show(project.id);
+});
+</script>
+
+<section aria-labelledby="copies-setup" class="group">
+  <h3 id="copies-setup">A new copy</h3>
+  <div class="box">
+    <p class="note">
+      A task's copy starts from the project's last commit. Before its agent starts, Ovra copies the files named in
+      <code>.worktreeinclude</code> and runs the steps in <code>.ovra/worktree.json</code>, for example
+      <code>pnpm install</code>. You write both files yourself. No agent tool can change them, and a command that names them always asks.
+    </p>
+  </div>
+</section>
+<section aria-labelledby="copies-left" class="group">
+  <h3 id="copies-left">Copies left behind</h3>
+  <div class="box">
+    {#if project && left.length > 0}
+      <Leftovers project={project.id} />
+    {:else}
+      <p class="note" data-testid="no-leftovers">None. Ovra keeps a copy no task uses until you remove it here.</p>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .group + .group {
+    margin-top: var(--sp-5);
+  }
+  h3 {
+    margin: 0 0 var(--sp-2);
+    font: var(--t-small);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .note {
+    margin: 0;
+  }
+  code {
+    font-family: var(--mono);
+  }
+</style>

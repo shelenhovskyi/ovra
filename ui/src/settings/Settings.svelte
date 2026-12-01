@@ -29,11 +29,15 @@ import { loadScreenReader } from "../terminal/prefs";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
 import AttemptsField from "./AttemptsField.svelte";
-import DoneSoundField from "./DoneSoundField.svelte";
+import CopiesPane from "./CopiesPane.svelte";
+import DevicesPane from "./DevicesPane.svelte";
 import EditorPane from "./EditorPane.svelte";
+import ExtrasPane from "./ExtrasPane.svelte";
 import FoldersPane from "./FoldersPane.svelte";
+import GeneralPane from "./GeneralPane.svelte";
 import ModelField from "./ModelField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
+import NotifyFields from "./NotifyFields.svelte";
 import PaneLinks from "./PaneLinks.svelte";
 import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
@@ -56,9 +60,10 @@ const names = providers(transport);
 const EVERYWHERE = "Everywhere";
 
 // The project panes change one project: its name says which.
+const projectLabel = $derived(`This project · ${workspace.project?.name ?? ""}`);
 const GROUPS = $derived([
   { id: "general", name: "General" },
-  { id: "project", name: `This project · ${workspace.project?.name ?? ""}` },
+  { id: "project", name: projectLabel },
   { id: "advanced", name: "Advanced" },
 ] as const);
 
@@ -87,6 +92,12 @@ const under = $derived(
   board && pane && !pane.parent && pane.id !== "access" ? panes.filter((p) => p.parent === pane.id) : [],
 );
 
+/** Skills and tools are a sheet over the board; Settings gives way to it. */
+function openSkills(): void {
+  settingsWindow.close(false);
+  workspace.openSheet({ kind: "view", name: "catalog" });
+}
+
 // On the board the workspace says which group lies over it (spec 2.3).
 $effect(() => {
   if (!board) return;
@@ -99,7 +110,6 @@ $effect(() => () => {
 
 let info = $state<CoreInfo | null>(null);
 let screenReader = $state(loadScreenReader());
-let permission = $state(notificationPermission());
 
 $effect(() =>
   untrack(() => {
@@ -215,16 +225,11 @@ function focusSearch(field: HTMLInputElement): void {
   field.focus();
 }
 
-function notificationPermission(): NotificationPermission | "unsupported" {
-  return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
-}
-
 async function run(id: string): Promise<void> {
   await listCommands()
     .find((c) => c.id === id)
     ?.run();
   screenReader = loadScreenReader();
-  permission = notificationPermission();
 }
 
 function choose(id: PaneId): void {
@@ -346,6 +351,32 @@ function onListKeydown(event: KeyboardEvent): void {
           <TrustPane />
         {:else if pane.id === "editor"}
           <div class="box"><EditorPane /></div>
+        {:else if pane.id === "general"}
+          <GeneralPane />
+        {:else if pane.id === "extras"}
+          <ExtrasPane />
+        {:else if pane.id === "devices"}
+          <DevicesPane />
+        {:else if pane.id === "copies"}
+          <CopiesPane />
+        {:else if pane.id === "agents"}
+          <div class="box">
+            <AgentsPane />
+            {#each (names.list ?? []).filter((p) => p.id !== "claude") as other (other.id)}
+              <ProviderCard id={other.id} />
+            {/each}
+          </div>
+          <div class="box">
+            <AgentLimitField />
+            {#if workspace.project}
+              <p class="field">
+                <span>Skills and tools</span>
+                <button type="button" class="btn sm" onclick={openSkills} data-testid="open-skills"
+                  >Open for this project</button
+                >
+              </p>
+            {/if}
+          </div>
         {:else if pane.id === "claude"}
           <div class="box">
             <AgentsPane />
@@ -393,21 +424,7 @@ function onListKeydown(event: KeyboardEvent): void {
         {:else if pane.id === "schedules"}
           <SchedulesPane />
         {:else if pane.id === "notifications"}
-          <div class="box">
-          <p class="field">
-            <span>System notifications</span>
-            <strong data-testid="notifications-state"
-              >{{ granted: "On", denied: "Blocked", default: "Off", unsupported: "Not available here" }[permission]}</strong
-            >
-          </p>
-          {#if permission === "default"}
-            <button type="button" class="btn primary" onclick={() => void run("notify.enable_system")}>Turn on</button>
-          {:else if permission === "denied"}
-            <p class="note">Allow them for Ovra in your system's settings.</p>
-          {/if}
-          <p class="note">Only while Ovra is in the background.</p>
-          <DoneSoundField />
-          </div>
+          <div class="box"><NotifyFields /></div>
         {:else if pane.id === "phone"}
           <PhonePane />
         {:else if pane.id === "machines"}
@@ -460,7 +477,8 @@ function onListKeydown(event: KeyboardEvent): void {
           <p class="note">Icons from Lucide, under the ISC license.</p>
           </div>
         {/if}
-        <PaneLinks panes={under} onopen={choose} />
+        <PaneLinks panes={under.filter((p) => p.group !== "project")} onopen={choose} />
+        <PaneLinks panes={under.filter((p) => p.group === "project")} onopen={choose} label={projectLabel} />
         </div>
       </section>
     {/if}
@@ -650,8 +668,9 @@ function onListKeydown(event: KeyboardEvent): void {
   .body > :global(*) {
     max-width: 600px;
   }
-  /* A group of fields on one inset card, as in System Settings. */
-  .box {
+  /* A group of fields on one inset card, as in System Settings; the panes
+     in their own files use the same class. */
+  .body :global(.box) {
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
@@ -661,12 +680,12 @@ function onListKeydown(event: KeyboardEvent): void {
     border-radius: var(--r-lg);
     box-shadow: 0 0 0 1px var(--separator);
   }
-  .box + .box {
+  .body :global(.box + .box) {
     margin-top: var(--sp-4);
   }
   /* On a card the card's gap spaces the rows. */
-  .box > .field,
-  .box > .note {
+  .body :global(.box > .field),
+  .body :global(.box > .note) {
     margin: 0;
   }
   .extra {

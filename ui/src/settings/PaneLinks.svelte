@@ -10,7 +10,7 @@ const { panes, onopen, label }: { panes: Pane[]; onopen: (id: PaneId) => void; l
 {#if panes.length > 0}
   <section class="links">
     {#if label}<h3>{label}</h3>{/if}
-    <ul class="box">
+    <ul class="rows">
       {#each panes as pane (pane.id)}
         <li>
           <button type="button" onclick={() => onopen(pane.id)} data-testid={`open-${pane.id}`}
@@ -33,7 +33,7 @@ const { panes, onopen, label }: { panes: Pane[]; onopen: (id: PaneId) => void; l
     font-weight: 600;
     color: var(--text-2);
   }
-  .box {
+  .rows {
     margin: 0;
     padding: var(--sp-1);
     list-style: none;

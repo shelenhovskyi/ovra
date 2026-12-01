@@ -6,8 +6,8 @@ import { registerContextKeys } from "../keys/context-keys";
 import type { ConfigItem, CoreEvent, ProjectConfigReview, Request, Response } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
-import { registerSettingsCommands } from "./commands";
-import { settings } from "./panes.svelte";
+import { openSettings, registerSettingsCommands } from "./commands";
+import { type PaneId, settings } from "./panes.svelte";
 import TestHost from "./TestHost.svelte";
 import { settingsWindow } from "./window.svelte";
 
@@ -504,4 +504,46 @@ it("on the board lists five groups, opens a pane from its group page and goes ba
   settingsWindow.close(false);
   flushSync();
   expect(workspace.place.settings).toBeNull();
+});
+
+it("on the board fills each group page and opens Skills and tools as a sheet", async () => {
+  const target = document.body.appendChild(document.createElement("div"));
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
+  const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  const show = async (pane: PaneId) => {
+    openSettings(pane);
+    await settle();
+    return target.querySelector<HTMLElement>("section.pane .body");
+  };
+  const rows = (body: HTMLElement | null) =>
+    [...(body?.querySelectorAll("[data-testid^=open-] .name") ?? [])].map((n) => n.textContent);
+
+  const general = await show("general");
+  expect(general?.textContent).toContain("Follows your system");
+  expect(general?.querySelector("[data-testid=notifications-state]")).not.toBeNull();
+  expect(rows(general)).toEqual(["Editor", "Keyboard", "Accessibility", "About", "Servers", "Copies"]);
+  expect(general?.textContent).toContain("This project · demo");
+
+  const extras = await show("extras");
+  for (const id of ["offer-plan-first", "offer-attempts", "show-resources"])
+    expect(extras?.querySelector(`[data-testid=${id}]`), id).not.toBeNull();
+
+  const copies = await show("copies");
+  expect(copies?.querySelector("[data-testid=no-leftovers]")).not.toBeNull();
+
+  const devices = await show("devices");
+  expect(devices?.textContent).toContain("It cannot start tasks");
+  expect(rows(devices)).toEqual(["Phone", "Remote machines"]);
+
+  const agents = await show("agents");
+  expect(rows(agents)).toEqual(["Setup check"]);
+  agents?.querySelector<HTMLButtonElement>("[data-testid=open-skills]")?.click();
+  flushSync();
+  expect(settingsWindow.open).toBe(false);
+  expect(workspace.place.sheet).toEqual({ kind: "view", name: "catalog" });
 });
