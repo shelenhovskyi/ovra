@@ -1,0 +1,103 @@
+<script lang="ts">
+// The Conversation tab of a task's sheet (docs/specs/redesign-board.md, T2):
+// the transcript in a 720 px reading column, every burst of work folded into
+// one line that opens to its steps and their output, "Go back to here" under
+// the person's messages with its result and Undo, and the items of a
+// numbered answer under it. What the agent does now sits above the composer.
+
+import ItemTasks from "../agents/ItemTasks.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { isBusy } from "../agents/status";
+import Transcript from "../agents/Transcript.svelte";
+import type { SessionInfo } from "../lib/protocol";
+import { useOvra } from "../shell/context";
+import type { OpenTask } from "./open-task.svelte";
+
+let {
+  task,
+  session,
+  agent,
+  root,
+  onlink,
+}: {
+  task: OpenTask;
+  session: SessionInfo;
+  /** The agent's display name. */
+  agent: string;
+  /** The session's folder: files in it show relative to it. */
+  root: string | null;
+  onlink?: (href: string) => void;
+} = $props();
+
+const sessions = agentSessions(useOvra().transport);
+const capacity = $derived(sessions.capacity.get(session.project));
+/** Places free under the agent limit; agents already in line take theirs first. */
+const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
+</script>
+
+<div class="conversation" data-testid="task-conversation">
+  <Transcript
+    messages={task.messages ?? []}
+    {agent}
+    billing={session.billing}
+    {root}
+    workerName={(id) => task.workerName(id)}
+    status={session.status}
+    stuck={session.stuck}
+    partial={sessions.partial.get(session.id) ?? ""}
+    onretry={task.retryTurn}
+    denied={(use) => sessions.denied(session.id, use.name, use.input)}
+    checkpoints={task.checkpoints}
+    goBackBlocked={isBusy(session.status) ? "Stop the agent first" : null}
+    undone={task.undone}
+    ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
+    {onlink}
+    tail={task.items.length > 0 ? items : undefined}
+    bursts
+    live={false}
+  />
+  {#snippet items()}
+    {#key session.id}
+      <ItemTasks
+        items={task.items}
+        {free}
+        why={null}
+        started={task.itemsStarted}
+        onstart={(ns) => void task.startItems(ns, { agent: session.agent, account: null, model: session.model ?? null })}
+      />
+    {/key}
+  {/snippet}
+  {#if task.wentBackLine || (task.goesBack && session.can_undo_go_back)}
+    <div class="went-back" data-testid="task-went-back">
+      {#if task.wentBackLine}<p>{task.wentBackLine}</p>{/if}
+      {#if task.goesBack && session.can_undo_go_back}
+        <button type="button" class="btn sm" disabled={task.busy || isBusy(session.status)} onclick={() => void task.undoGoBack()}
+          >Undo go back</button
+        >
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  /* About 80 characters a line: the reading width of the whole task, composer included. */
+  .conversation {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    width: min(100%, 720px);
+    min-height: 0;
+    height: 100%;
+    margin-inline: auto;
+  }
+  .went-back {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    font: var(--t-small);
+    color: var(--text-2);
+  }
+  .went-back p {
+    margin: 0;
+  }
+</style>

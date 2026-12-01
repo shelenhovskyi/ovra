@@ -11,6 +11,7 @@ import { stuckLine } from "./stuck";
 /**
  * `agent`: the provider's display name. `root`: the session's folder; files in it show relative to it.
  * `stuck`: the core's hint that the turn may be stuck, one quiet line under what it does.
+ * `line`: false leaves out that line and the hint, for the task sheet that shows them above its composer.
  */
 let {
   agent = "Agent",
@@ -20,6 +21,7 @@ let {
   root = null,
   stuck = null,
   onlink,
+  line = true,
 }: {
   agent?: string;
   status: AgentStatus;
@@ -28,11 +30,12 @@ let {
   root?: string | null;
   stuck?: Stuck | null;
   onlink?: (href: string) => void;
+  line?: boolean;
 } = $props();
 
 const hint = $derived(status.state === "working" ? stuckLine(stuck) : null);
 
-const step = $derived(liveStep(status, messages, partial !== "", root));
+const step = $derived(line ? liveStep(status, messages, partial !== "", root) : null);
 let since = $state(Date.now());
 let now = $state(Date.now());
 
@@ -65,7 +68,7 @@ const time = $derived(now - since >= 1000 ? elapsed(now - since) : "");
     {#if time}<span class="time">· {time}</span>{/if}
   </li>
 {/if}
-{#if hint}
+{#if hint && line}
   <!-- A hint, not an alarm: Stop and the reply box are where they always are. -->
   <li class="stuck" data-testid="stuck-hint">{hint} Stop it, or send it a hint.</li>
 {/if}

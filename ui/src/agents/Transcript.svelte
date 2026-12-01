@@ -17,10 +17,13 @@ import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { usageText } from "./sessions.svelte";
 import {
+  type Burst,
+  burstLabel,
   entries,
   foldLabel,
   foldMeta,
   inFolder,
+  bursts as joinBursts,
   keepSame,
   noteLine,
   notesLabel,
@@ -48,6 +51,8 @@ import { ideResult } from "./tool-results";
  * `undone`: the turns a go-back undid, shown greyed under a divider.
  * `onlink`: a link the person clicked in what the agent said.
  * `tail`: what follows the last answer, such as its items to start as tasks.
+ * `bursts`: every run of steps between two messages folds into one line (the task sheet).
+ * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  */
 let {
   messages,
@@ -66,6 +71,8 @@ let {
   ongoback,
   onlink,
   tail,
+  bursts = false,
+  live = true,
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -85,6 +92,8 @@ let {
   ongoback?: (turn: number, text: string) => void;
   onlink?: (href: string) => void;
   tail?: Snippet;
+  bursts?: boolean;
+  live?: boolean;
 } = $props();
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
@@ -134,7 +143,7 @@ const shown = $derived.by(() => {
     ),
   );
   previous = keepSame(previous, next);
-  return previous;
+  return bursts ? joinBursts(previous) : previous;
 });
 
 const turnOf = $derived(turnsOf(messages));
@@ -293,6 +302,18 @@ const lastError = $derived.by(() => {
   </details>
 {/snippet}
 
+{#snippet burst(entry: Burst, turn: number)}
+  {@const meta = foldMeta(entry.steps)}
+  <li class="steps" class:undone={isUndone(turn)}>
+    <details class="group" data-testid="burst">
+      <summary>{burstLabel(entry.steps)}{#if meta}<span class="meta">{meta}</span>{/if}</summary>
+      <div class="cards">
+        {#each entry.steps as step, n (n)}{@render card(step)}{/each}
+      </div>
+    </details>
+  </li>
+{/snippet}
+
 <p class="spoken" aria-live="polite">{spoken}</p>
 <div class="frame">
 <!-- Focusable so arrow keys and Page Up/Down scroll it. A log, but not a
@@ -321,6 +342,8 @@ const lastError = $derived.by(() => {
     {/if}
     {#if entry.kind === "steps" && entry.steps.length === 1 && entry.steps[0]}
       <li class="steps" class:undone={isUndone(turn)}>{@render card(entry.steps[0])}</li>
+    {:else if entry.kind === "burst"}
+      {@render burst(entry, turn)}
     {:else if entry.kind === "steps"}
       <li class="steps" class:undone={isUndone(turn)}>
         <details class="group">
@@ -403,7 +426,7 @@ const lastError = $derived.by(() => {
       </li>
     {/if}
   {/each}
-  {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} />{/if}
+  {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} line={live} />{/if}
   {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
 </div>

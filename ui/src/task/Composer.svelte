@@ -1,0 +1,217 @@
+<script lang="ts">
+// The task sheet's composer (docs/specs/redesign-board.md, T2): what waits to
+// be sent after this step, side questions and their answers, and one field
+// with one round Send button. `@` adds context, `/` offers templates and
+// `/btw`; Enter sends, Shift+Enter is a new line. What a press does comes
+// from the open-task model.
+
+import { asides as sideQuestions } from "../agents/asides.svelte";
+import ContextInput from "../agents/ContextInput.svelte";
+import type { Suggestion } from "../agents/context.svelte";
+import QueuedMessages from "../agents/QueuedMessages.svelte";
+import SideAnswers from "../agents/SideAnswers.svelte";
+import SlashMenu from "../agents/SlashMenu.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
+import { browserPicks, pickLabel } from "../browser/picks.svelte";
+import type { SessionInfo } from "../lib/protocol";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import type { OpenTask } from "./open-task.svelte";
+
+let {
+  task,
+  session,
+  agent,
+  onlink,
+}: { task: OpenTask; session: SessionInfo; agent: string; onlink?: (href: string) => void } = $props();
+
+const { transport } = useOvra();
+const asides = sideQuestions(transport);
+const picks = browserPicks(transport);
+const browsers = sessionBrowsers(transport);
+
+let field = $state<HTMLTextAreaElement>();
+let slash = $state<SlashMenu>();
+let context = $state<ContextInput>();
+
+/** Elements picked in the session's browser, sent with the next message. */
+const chips = $derived(picks.of(session.id));
+/** The session's browser pages, offered as screenshots in the `@` menu. */
+const pages = $derived(
+  browsers.of(session.id).map(
+    (page): Suggestion => ({
+      what: { kind: "page", page: page.id },
+      label: "Screenshot",
+      detail: page.title || page.url,
+    }),
+  ),
+);
+const placeholder = $derived(
+  task.canReply ? "Message the agent" : "Message the agent. It reads it after its current step.",
+);
+
+/** Puts focus in the field, as after "Edit" of a queued message. */
+export function focus(): void {
+  field?.focus();
+}
+
+function refresh(): void {
+  slash?.refresh();
+  context?.refresh();
+}
+
+/** Enter sends; Shift+Enter is a new line, and Enter that ends an IME composition is not a send. */
+function onkeydown(event: KeyboardEvent): void {
+  if (slash?.keydown(event) || context?.keydown(event)) return;
+  const composing = event.isComposing || event.keyCode === 229;
+  if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.shiftKey && !composing) {
+    event.preventDefault();
+    if (task.canSend) void task.send();
+  }
+}
+</script>
+
+<div class="composer" data-testid="task-composer">
+  <QueuedMessages
+    queue={session.queue ?? []}
+    working={task.busyAgent}
+    disabled={task.busy}
+    onedit={(m) => void task.editQueued(m)}
+    onremove={(m) => void task.removeQueued(m)}
+    onsendnow={() => void task.interrupt(session.id)}
+  />
+  <SideAnswers {asides} session={session.id} {onlink} />
+  <form
+    class="box"
+    onsubmit={(event) => {
+      event.preventDefault();
+      void task.send();
+    }}
+  >
+    <label for="task-message" class="visually-hidden">Message to {agent}</label>
+    <textarea id="task-message" rows="1" {placeholder} bind:this={field} bind:value={task.reply} oninput={refresh} onclick={refresh} {onkeydown}
+    ></textarea>
+    <SlashMenu
+      bind:this={slash}
+      {field}
+      bind:value={task.reply}
+      project={session.project}
+      commands={session.agent === "claude"}
+      aside={task.canAside}
+      id="task-message-slash"
+    />
+    <ContextInput
+      bind:this={context}
+      {field}
+      bind:value={task.reply}
+      project={session.project}
+      target={session.id}
+      extra={pages}
+      id="task-message-context"
+    />
+    {#if chips.length > 0}
+      <ul class="chips" aria-label="Picked elements, sent with the message">
+        {#each chips as { pick } (pick.pick_id)}
+          <li class="chip" title={pick.note || pick.selector}>
+            <span>{pickLabel(pick)}</span>
+            <button type="button" class="btn quiet sm" aria-label={`Remove ${pickLabel(pick)}`} onclick={() => picks.remove(session.id, pick.pick_id)}
+              ><Icon name="close" small /></button
+            >
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <div class="row">
+      {#if task.queueLine}<span class="line">{task.queueLine}</span>{/if}
+      <button
+        type="button"
+        class="btn quiet icon"
+        aria-label="Add context"
+        title="Add a file, selection, problem or terminal output (@)"
+        onclick={() => context?.start()}><Icon name="at" /></button
+      >
+      <button
+        type="submit"
+        class="btn primary icon send"
+        aria-label={task.sendLabel}
+        title={task.sendTitle ?? task.sendLabel}
+        disabled={!task.canSend}><Icon name="send" /></button
+      >
+    </div>
+  </form>
+  {#if task.error}<p class="error" role="alert">{task.error}</p>{/if}
+</div>
+
+<style>
+  .composer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .box {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+    background: var(--s1);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-xl);
+  }
+  .box:focus-within {
+    border-color: var(--accent);
+  }
+  textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--ctl);
+    max-height: 40vh;
+    padding: var(--sp-2) 0;
+    font: var(--t-body);
+    color: var(--text);
+    background: none;
+    border: none;
+    resize: none;
+    field-sizing: content;
+  }
+  textarea:focus {
+    outline: none;
+  }
+  textarea::placeholder {
+    color: var(--text-2);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .line {
+    font: var(--t-small);
+    color: var(--text-2);
+  }
+  .chips {
+    flex-basis: 100%;
+    order: -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding-left: var(--sp-2);
+    font: var(--t-small);
+    background: var(--s3);
+    border-radius: var(--r-pill);
+  }
+  .error {
+    margin: 0;
+    font: var(--t-small);
+    color: var(--danger);
+  }
+</style>

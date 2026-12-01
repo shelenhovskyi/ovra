@@ -5,7 +5,7 @@
 // always keep a line of their own.
 
 import { describeTool } from "../approvals/describe";
-import type { AgentMessage, AgentStatus, Billing, ToolCall, ToolKind, TurnUsage } from "../lib/protocol";
+import type { Activity, AgentMessage, AgentStatus, Billing, ToolCall, ToolKind, TurnUsage } from "../lib/protocol";
 import type { IconName } from "../shell/icons";
 
 type ToolUse = Extract<AgentMessage, { kind: "tool_use" }>;
@@ -364,4 +364,72 @@ export function inFolder(call: ToolCall | undefined, root: string | null): ToolC
 export function elapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+}
+
+/** What the agent did between two messages: its steps, drawn as one fold in the task sheet. */
+export type Burst = { kind: "burst"; steps: Step[] };
+
+/**
+ * Entries with every run of steps between two messages joined into one burst
+ * (redesign plan, T2: "one fold per burst of work"). A run of one step stays
+ * as it is: one line already.
+ */
+export function bursts(list: readonly Entry[]): (Entry | Burst)[] {
+  const out: (Entry | Burst)[] = [];
+  for (const entry of list) {
+    const last = out.at(-1);
+    if (entry.kind !== "steps") out.push(entry);
+    else if (last?.kind === "burst") last.steps.push(...entry.steps);
+    else if (last?.kind === "steps") out[out.length - 1] = { kind: "burst", steps: [...last.steps, ...entry.steps] };
+    else out.push(entry);
+  }
+  return out;
+}
+
+const DID: [ToolKind, (n: number, steps: Step[]) => string][] = [
+  ["edit", (_, steps) => count(new Set(steps.map((s) => s.use?.call?.paths?.[0] ?? s.use?.id)).size, "edited", "file")],
+  ["delete", (n) => count(n, "deleted", "file")],
+  ["move", (n) => count(n, "moved", "file")],
+  ["execute", (n) => count(n, "ran", "command")],
+  ["read", (n) => count(n, "read", "file")],
+  ["search", (n) => `searched ${n === 1 ? "once" : `${n} times`}`],
+  ["fetch", (n) => count(n, "opened", "page")],
+  ["subagent", (n) => count(n, "asked", "helper agent")],
+  ["other", (n) => count(n, "used", "tool")],
+];
+
+function count(n: number, verb: string, noun: string): string {
+  return `${verb} ${n} ${n === 1 ? noun : `${noun}s`}`;
+}
+
+/** A burst in one line, in the order of what matters: "Edited 9 files, ran 4 commands, 1 failed". */
+export function burstLabel(steps: Step[]): string {
+  const parts: string[] = [];
+  for (const [kind, say] of DID) {
+    const of = steps.filter((s) => kindOf(s) === kind);
+    if (of.length > 0) parts.push(say(of.length, of));
+  }
+  const failed = steps.filter((s) => s.result?.is_error).length;
+  if (failed > 0) parts.push(`${failed} failed`);
+  const text = parts.join(", ") || "Thought it over";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * What a working session does now, in a few words with "-ing": the core's
+ * `activity` when it said, else read from the transcript (`liveStep`).
+ */
+export function nowLine(
+  status: AgentStatus,
+  activity: Activity | undefined,
+  messages: AgentMessage[],
+  writing: boolean,
+  root: string | null = null,
+): string | null {
+  if (status.state === "working" && activity)
+    return reword(
+      short(activity.call.kind, describeTool(activity.name, {}, inFolder(activity.call, root)).action),
+      NOW,
+    );
+  return liveStep(status, messages, writing, root);
 }

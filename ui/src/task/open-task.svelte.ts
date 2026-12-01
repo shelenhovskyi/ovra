@@ -4,21 +4,21 @@
 // and research results, and what each control says about it. The old agents panel and the
 // new task sheet both draw from this model (redesign plan, track T).
 
-import type { Asides } from "../agents/asides.svelte";
+import { type Asides, asides } from "../agents/asides.svelte";
 import { resultText, undoneTurns } from "../agents/checkpoints";
-import type { ContextDrafts } from "../agents/context.svelte";
+import { type ContextDrafts, contextDrafts } from "../agents/context.svelte";
 import { signedOutError } from "../agents/errors";
 import { itemPrompt, listItems } from "../agents/items";
-import type { Providers } from "../agents/providers.svelte";
+import { type Providers, providers } from "../agents/providers.svelte";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
-import type { AgentSessions } from "../agents/sessions.svelte";
-import { type Accounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
+import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
+import { type Accounts, claudeAccounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
 import { asideQuestion } from "../agents/slash";
 import { isBusy, isEnded } from "../agents/status";
 import { secretLooking } from "../agents/worktrees";
-import type { TaskBoards } from "../board/boards.svelte";
+import { type TaskBoards, taskBoards } from "../board/boards.svelte";
 import { type WorkerChanges, whoChanges } from "../board/describe";
-import type { BrowserPicks } from "../browser/picks.svelte";
+import { type BrowserPicks, browserPicks } from "../browser/picks.svelte";
 import type {
   AccountState,
   AgentKind,
@@ -464,4 +464,22 @@ export class OpenTask {
       }
     });
   }
+}
+
+/** The model of an open task over `transport`'s shared stores, as a sheet makes it. */
+export function openTask(
+  transport: Transport,
+  ui: Pick<OpenTaskDeps, "session" | "focusReply" | "openFile">,
+): OpenTask {
+  return new OpenTask({
+    transport,
+    sessions: agentSessions(transport),
+    boards: taskBoards(transport),
+    picks: browserPicks(transport),
+    asides: asides(transport),
+    drafts: contextDrafts(transport),
+    names: providers(transport),
+    accounts: claudeAccounts(transport),
+    ...ui,
+  });
 }

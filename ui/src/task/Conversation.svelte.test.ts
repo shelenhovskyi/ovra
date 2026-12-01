@@ -1,0 +1,74 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
+import { agentSessions } from "../agents/sessions.svelte";
+import { claudeCall } from "../approvals/claude-calls";
+import type { AgentMessage } from "../lib/protocol";
+import { Workspace } from "../shell/workspace.svelte";
+import TestHost from "./TestHost.svelte";
+
+let app: Record<string, unknown> | null = null;
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  document.body.replaceChildren();
+});
+
+async function settle() {
+  flushSync();
+  await new Promise((resolve) => setImmediate(resolve));
+  flushSync();
+}
+
+const use = (id: string, name: string, input: Record<string, unknown>): AgentMessage => ({
+  kind: "tool_use",
+  id,
+  name,
+  input,
+  call: claudeCall(name, input),
+});
+
+it("folds a burst of work into one line, says what runs now with Stop, and sends from the composer", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix the export", from: "person" },
+    use("r1", "Read", { file_path: "/demo/a.ts" }),
+    { kind: "tool_result", tool_use_id: "r1", output: "ok", is_error: false },
+    use("x1", "Bash", { command: "npm test" }),
+    { kind: "tool_result", tool_use_id: "x1", output: "1 passed", is_error: false },
+    { kind: "assistant_text", text: "Tests pass. Now the button." },
+    use("x2", "Bash", { command: "npm run build" }),
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await agentSessions(core).loadTranscript("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+
+  const burst = document.querySelector("[data-testid=burst] summary");
+  expect(burst?.textContent).toBe("Ran 1 command, read 1 file");
+  // What runs now is above the composer, not at the end of the transcript.
+  expect(document.querySelector("[data-testid=live-activity]")).toBeNull();
+  expect(document.querySelector("[data-testid=task-live] .what")?.textContent).toBe("Running: npm run build");
+  document.querySelector<HTMLButtonElement>("[data-testid=task-live] button")?.click();
+  await settle();
+  expect(core.sent("agents.interrupt")).toHaveLength(1);
+
+  const field = document.querySelector<HTMLTextAreaElement>("#task-message");
+  expect(field?.placeholder).toBe("Message the agent. It reads it after its current step.");
+  const send = document.querySelector<HTMLButtonElement>("[data-testid=task-composer] button[type=submit]");
+  expect([send?.disabled, send?.getAttribute("aria-label")]).toEqual([true, "Send after this step"]);
+  if (field) {
+    field.value = "also the docs";
+    field.dispatchEvent(new Event("input"));
+  }
+  flushSync();
+  field?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", key: "Enter", bubbles: true }));
+  await settle();
+  expect(core.sent("agents.queue").map((c) => c.params.text)).toEqual(["also the docs"]);
+  expect(document.querySelector("[data-testid=queued-message] .text")?.textContent).toBe("also the docs");
+  expect(field?.value).toBe("");
+});

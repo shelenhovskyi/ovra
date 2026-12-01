@@ -3,6 +3,8 @@ import { claudeCall } from "../approvals/claude-calls";
 import { describeTool } from "../approvals/describe";
 import type { AgentMessage } from "../lib/protocol";
 import {
+  burstLabel,
+  bursts,
   elapsed,
   entries,
   foldLabel,
@@ -11,6 +13,7 @@ import {
   keepSame,
   liveStep,
   noteLine,
+  nowLine,
   stepIcon,
   stepLabel,
   stepMeta,
@@ -221,4 +224,36 @@ describe("notes", () => {
       ],
     });
   });
+});
+
+it("joins the steps between two messages into one burst, said in one line", () => {
+  const shown = bursts(
+    entries([
+      { kind: "assistant_text", text: "Looking." },
+      use("r1", "Read", { file_path: "a.ts" }),
+      use("r2", "Read", { file_path: "b.ts" }),
+      use("x1", "Bash", { command: "npm test" }),
+      result("x1", true),
+      use("e1", "Edit", { file_path: "a.ts", old_string: "a", new_string: "b" }),
+      use("e2", "Edit", { file_path: "a.ts", old_string: "b", new_string: "c" }),
+      { kind: "assistant_text", text: "Done." },
+      use("x2", "Bash", { command: "ls" }),
+    ]),
+  );
+  expect(shown.map((e) => e.kind)).toEqual(["message", "burst", "message", "steps"]);
+  const [, burst] = shown;
+  expect(burst?.kind === "burst" && burstLabel(burst.steps)).toBe(
+    "Edited 1 file, ran 1 command, read 2 files, 1 failed",
+  );
+  expect(burstLabel([])).toBe("Thought it over");
+});
+
+it("says what a working session does now from the core's activity, else from its transcript", () => {
+  const working = { state: "working" } as const;
+  const run = { name: "Bash", call: { kind: "execute" as const, command: "cargo test -p api" } };
+  const edit = { name: "Edit", call: { kind: "edit" as const, paths: ["/p/src/a.rs"] } };
+  expect(nowLine(working, run, [], false)).toBe("Running: cargo test -p api");
+  expect(nowLine(working, edit, [], false, "/p")).toBe("Editing src/a.rs");
+  expect(nowLine(working, undefined, [], true)).toBe("Writing");
+  expect(nowLine({ state: "idle" }, run, [], false)).toBeNull();
 });
