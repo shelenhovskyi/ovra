@@ -133,6 +133,8 @@
   --ctl: 34px;
   --ctl-lg: 38px;
   --row: 32px;
+  /* The rail beside the islands; the title bar centres its first button on it. */
+  --rail-w: 52px;
   --icon-sm: 16px;
   --icon: 18px;
   /* Concentric radii: inner = outer minus inset, never below 4 px. Large and
@@ -353,7 +355,7 @@ textarea:focus-visible {
 :where(select) {
   appearance: none;
   min-height: var(--control-h-sm);
-  padding: 0 14px;
+  padding: 0 var(--sp-4);
   color: var(--text);
   background-color: var(--s3);
   border: 1px solid transparent;
@@ -361,7 +363,7 @@ textarea:focus-visible {
 }
 select {
   /* biome-ignore lint/complexity/noImportantStyles: panels set their own background and padding on selects. */
-  padding-inline-end: 32px !important;
+  padding-inline-end: var(--sp-8) !important;
   /* biome-ignore lint/complexity/noImportantStyles: panels set their own background and padding on selects. */
   background-image: var(--chevron) !important;
   /* biome-ignore lint/complexity/noImportantStyles: panels set their own background and padding on selects. */

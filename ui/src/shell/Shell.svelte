@@ -307,8 +307,8 @@ const grid = $derived.by(() => {
     return `--tracks: 0 ${tracks}; --shell-row: "rail ${row}";`;
   }
   return layout.left === "side"
-    ? `--tracks: 52px ${tracks}; --shell-row: "rail ${row}";`
-    : `--tracks: ${tracks} 52px; --shell-row: "${row} rail";`;
+    ? `--tracks: var(--rail-w) ${tracks}; --shell-row: "rail ${row}";`
+    : `--tracks: ${tracks} var(--rail-w); --shell-row: "${row} rail";`;
 });
 
 const PANELS: Panel[] = ["side", "agents"];
@@ -673,7 +673,7 @@ async function showApprovals(): Promise<void> {
     background: var(--s0);
     /* The panels and the main area are islands on the window's own tone:
        rounded, 8 px apart, with nothing drawn between them. */
-    padding-inline: 8px;
+    padding-inline: var(--sp-2);
     grid-template-columns: var(--tracks);
     grid-template-rows: var(--title-h) minmax(0, 1fr) 28px;
     grid-template-areas:
@@ -713,7 +713,7 @@ async function showApprovals(): Promise<void> {
   }
   .panel,
   main {
-    margin-bottom: 8px;
+    margin-bottom: var(--sp-2);
     border-radius: var(--r-lg);
     box-shadow: 0 0 0 1px var(--separator);
   }
@@ -747,7 +747,7 @@ async function showApprovals(): Promise<void> {
   }
   .claude-column h2 {
     flex: none;
-    margin: 0 0 12px;
+    margin: 0 0 var(--sp-3);
     font-size: var(--fs-ui);
     font-weight: 500;
     color: var(--text-2);
@@ -776,10 +776,10 @@ async function showApprovals(): Promise<void> {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 6px;
+    gap: var(--gap-ctl);
     box-sizing: border-box;
     height: 44px;
-    padding: 8px 8px 4px 16px;
+    padding: 0 var(--sp-2) 0 var(--pad-panel);
     font-weight: 600;
   }
   /* Nothing in the column may be taller than the column. */
@@ -803,7 +803,7 @@ async function showApprovals(): Promise<void> {
     position: static;
     width: auto;
     height: auto;
-    padding: 10px 12px;
+    padding: var(--sp-3);
     clip-path: none;
     white-space: normal;
     box-shadow: none;
@@ -841,10 +841,10 @@ async function showApprovals(): Promise<void> {
     z-index: 20;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
     width: min(400px, calc(100vw - 32px));
     max-height: min(70vh, 560px);
-    padding: 4px;
+    padding: var(--sp-1);
     overflow: hidden;
     background: var(--s2);
     border-radius: var(--r-lg);
@@ -859,6 +859,8 @@ async function showApprovals(): Promise<void> {
   .request-float .open-task {
     order: 1;
     align-self: flex-end;
+    /* On the approvals header's Hide: --pad-panel from the card's edge. */
+    margin: 0 var(--sp-3) var(--sp-3) 0;
   }
   .no-agents .agents,
   .no-agents .agents-handle {
@@ -912,8 +914,8 @@ async function showApprovals(): Promise<void> {
     align-items: center;
     gap: 2px;
     height: var(--ctl-lg);
-    margin: 4px 8px 0;
-    padding: 0 2px 0 12px;
+    margin: var(--sp-1) var(--sp-2) 0;
+    padding: 0 2px 0 var(--sp-3);
     font-weight: 500;
     background: var(--s2);
     border-radius: var(--r-md) var(--r-md) 0 0;
@@ -921,7 +923,7 @@ async function showApprovals(): Promise<void> {
   }
   /* After the file tabs, the same gap as between them. */
   .tab-strip:has(:global(.tabs)) + .view-tab {
-    margin-left: -6px;
+    margin-left: calc(-1 * var(--sp-2));
   }
   .view-close {
     display: grid;
@@ -973,9 +975,9 @@ async function showApprovals(): Promise<void> {
     grid-area: footer;
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: var(--gap-group);
     min-width: 0;
-    padding: 0 16px;
+    padding: 0 var(--pad-panel);
     /* No clip: the language server list opens upwards from here. */
     font-size: var(--fs-ui);
     color: var(--text-2);
@@ -1013,8 +1015,8 @@ async function showApprovals(): Promise<void> {
   .running {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 0 6px;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-2);
     font: inherit;
     color: var(--text-2);
     background: none;
@@ -1044,13 +1046,13 @@ async function showApprovals(): Promise<void> {
   .status {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     white-space: nowrap;
   }
   .footer-end {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: var(--gap-group);
     margin-left: auto;
     min-width: 0;
   }
@@ -1081,16 +1083,16 @@ async function showApprovals(): Promise<void> {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 0 max(16px, calc(50vw - 280px));
+    padding: 0 max(var(--pad-panel), calc(50vw - 280px));
     background: var(--s1);
   }
   .refused h2 {
-    margin: 0 0 12px;
+    margin: 0 0 var(--sp-3);
     font-size: 20px;
     font-weight: 600;
   }
   .refused p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--sp-2);
     color: var(--text-2);
   }
   @media (forced-colors: active) {
@@ -1102,7 +1104,7 @@ async function showApprovals(): Promise<void> {
   @media (max-width: 900px) {
     .shell,
     .shell.start {
-      grid-template-columns: 52px minmax(0, 220px) minmax(0, 1fr);
+      grid-template-columns: var(--rail-w) minmax(0, 220px) minmax(0, 1fr);
       /* Both rows give way in a short window, so nothing falls under the window's edge. */
       grid-template-rows: var(--title-h) minmax(0, 1fr) minmax(0, 50%) 28px;
       grid-template-areas:
@@ -1137,7 +1139,7 @@ async function showApprovals(): Promise<void> {
     }
     .claude-column {
       width: auto;
-      padding-top: 24px;
+      padding-top: var(--sp-6);
     }
 
   }
@@ -1179,7 +1181,7 @@ async function showApprovals(): Promise<void> {
     }
     .rail-area > :global(nav) {
       flex-direction: row;
-      padding: 0 8px;
+      padding: 0 var(--sp-2);
     }
   }
 

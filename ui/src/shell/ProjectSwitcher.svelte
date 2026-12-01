@@ -181,10 +181,10 @@ $effect(() => {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     max-width: 100%;
     height: var(--ctl);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font-weight: 600;
     background: transparent;
     border: 0;
@@ -207,7 +207,7 @@ $effect(() => {
     z-index: 100;
     min-width: 300px;
     max-width: min(480px, calc(100vw - 16px));
-    padding: 6px;
+    padding: var(--sp-2);
     background: var(--s4);
     border-radius: var(--radius);
     box-shadow: var(--card-shadow);
@@ -217,7 +217,7 @@ $effect(() => {
     flex-direction: column;
     align-items: flex-start;
     width: 100%;
-    padding: 7px 10px;
+    padding: var(--sp-2) var(--sp-3);
     text-align: left;
     background: transparent;
     border: none;
@@ -237,12 +237,12 @@ $effect(() => {
   }
   kbd {
     margin-left: auto;
-    padding-left: 16px;
+    padding-left: var(--sp-4);
     font: 500 12px var(--font);
     color: var(--text-2);
   }
   .heading {
-    margin: 6px 10px 4px;
+    margin: var(--sp-2) var(--sp-3) var(--sp-1);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -255,10 +255,10 @@ $effect(() => {
     color: var(--text-2);
   }
   [role="separator"] {
-    height: 6px;
+    height: var(--sp-2);
   }
   .error {
-    margin: 4px 10px;
+    margin: var(--sp-1) var(--sp-3);
     color: var(--danger);
   }
   @media (forced-colors: active) {

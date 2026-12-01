@@ -76,8 +76,8 @@ function run(id: string): void {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 6px 0 10px;
+    gap: var(--sp-1);
+    padding: var(--sp-1) 0 var(--sp-3);
   }
   .grow {
     flex: 1;
@@ -110,7 +110,7 @@ function run(id: string): void {
     left: calc(100% + 8px);
     top: 50%;
     z-index: 50;
-    padding: 4px 9px;
+    padding: var(--sp-1) var(--sp-3);
     font-size: var(--fs-ui);
     white-space: nowrap;
     color: var(--text);

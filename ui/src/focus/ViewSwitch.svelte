@@ -35,7 +35,7 @@ const keys = formatShortcut(VIEW_KEYS, isApple());
   }
   button {
     height: calc(var(--ctl-sm) - 4px);
-    padding: 0 12px;
+    padding: 0 var(--sp-3);
     font: 500 12px var(--font);
     color: var(--text-2);
     background: none;

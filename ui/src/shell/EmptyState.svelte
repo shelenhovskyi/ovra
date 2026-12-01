@@ -48,7 +48,7 @@ const id = $props.id();
 
 <style>
   .empty {
-    padding: 16px;
+    padding: var(--sp-4);
     color: var(--text-2);
   }
   .centred {
@@ -57,7 +57,7 @@ const id = $props.id();
     text-align: center;
   }
   h2 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--sp-1);
     font-size: 14px;
     font-weight: 600;
     color: var(--text);
@@ -69,8 +69,8 @@ const id = $props.id();
   ul {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin: 12px 0 0;
+    gap: var(--sp-2);
+    margin: var(--sp-3) 0 0;
     padding: 0;
     list-style: none;
   }

@@ -25,7 +25,7 @@
   gap: var(--sp-2);
   height: var(--ctl);
   min-height: 0;
-  padding: 0 16px;
+  padding: 0 var(--sp-4);
   font: inherit;
   font-size: var(--fs-ui);
   font-weight: 500;
@@ -87,13 +87,13 @@
 }
 :is(.btn, #kit).sm {
   height: var(--ctl-sm);
-  padding: 0 12px;
-  gap: 6px;
+  padding: 0 var(--sp-3);
+  gap: var(--sp-2);
   font-size: var(--fs-ui-sm);
 }
 :is(.btn, #kit).lg {
   height: var(--ctl-lg);
-  padding: 0 18px;
+  padding: 0 var(--sp-5);
 }
 :is(.btn, #kit).icon {
   width: var(--ctl);

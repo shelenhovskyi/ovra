@@ -201,10 +201,10 @@ function tip(): string {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 360px) minmax(max-content, 1fr);
     align-items: center;
-    gap: 16px;
+    gap: var(--sp-4);
     min-width: 0;
     height: 100%;
-    padding: 0 8px 0 12px;
+    padding: 0 var(--sp-2) 0 calc((var(--rail-w) - var(--ctl)) / 2);
     user-select: none;
   }
   /* The desktop app's overlay title bar: room for the window's traffic lights.
@@ -218,7 +218,7 @@ function tip(): string {
   }
   .mark {
     display: flex;
-    margin: 0 0 0 4px;
+    margin: 0 0 0 var(--sp-1);
   }
   .mark svg {
     width: 18px;
@@ -237,7 +237,7 @@ function tip(): string {
     display: flex;
     align-items: center;
     align-self: stretch;
-    gap: 4px;
+    gap: var(--gap-ctl);
     min-width: 0;
   }
   .trail {
@@ -276,7 +276,7 @@ function tip(): string {
     right: -5px;
     min-width: 16px;
     height: 16px;
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
     font: 600 12px / 16px var(--font);
     text-align: center;
     color: var(--accent-ink);
@@ -285,7 +285,7 @@ function tip(): string {
   }
   .needs-you {
     height: var(--ctl-sm);
-    padding: 0 10px;
+    padding: 0 var(--sp-3);
     font: 500 var(--fs-ui) var(--font);
     color: var(--warn);
     background: var(--warn-soft);
@@ -302,7 +302,7 @@ function tip(): string {
     position: absolute;
     top: calc(100% + 6px);
     z-index: 50;
-    padding: 4px 9px;
+    padding: var(--sp-1) var(--sp-3);
     font: 400 var(--fs-ui) var(--font);
     white-space: nowrap;
     color: var(--text);
@@ -337,10 +337,10 @@ function tip(): string {
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     min-width: 0;
     height: var(--ctl);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     color: var(--text-2);
     background: none;
     border: 0;
@@ -359,10 +359,10 @@ function tip(): string {
   .search {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--sp-2);
     min-width: 0;
     height: var(--ctl);
-    padding: 0 6px 0 11px;
+    padding: 0 var(--sp-2) 0 var(--sp-3);
     font: inherit;
     color: var(--text-2);
     background: var(--s1);
@@ -382,7 +382,7 @@ function tip(): string {
     white-space: nowrap;
   }
   kbd {
-    padding: 3px 6px;
+    padding: 2px var(--sp-2);
     font: 500 12px / 1 var(--font);
     color: var(--text-2);
     background: var(--s3);

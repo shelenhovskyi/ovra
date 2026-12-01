@@ -136,7 +136,7 @@ function shown(keys: string): string {
     max-width: min(360px, calc(100vw - 8px));
     max-height: calc(100vh - 8px);
     overflow-y: auto;
-    padding: 6px;
+    padding: var(--sp-2);
     background: var(--s4);
     border-radius: var(--radius-lg);
     box-shadow: var(--card-shadow);
@@ -149,7 +149,7 @@ function shown(keys: string): string {
     align-items: center;
     width: 100%;
     min-height: var(--ctl-sm);
-    padding: 0 10px;
+    padding: 0 var(--sp-3);
     font: var(--t-small);
     color: var(--text);
     text-align: left;
@@ -184,13 +184,13 @@ function shown(keys: string): string {
   }
   kbd {
     margin-left: auto;
-    padding-left: 24px;
+    padding-left: var(--sp-6);
     font: 12px var(--font);
     color: var(--text-2);
   }
   .separator {
     height: 1px;
-    margin: 4px 6px;
+    margin: var(--sp-1) var(--sp-3);
     background: var(--s3);
   }
   @media (forced-colors: active) {
