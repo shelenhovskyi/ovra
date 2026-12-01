@@ -7,6 +7,7 @@ import type { ContextDrafts } from "../agents/context.svelte";
 import type { AgentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import type { Accounts } from "../agents/setup/claude-accounts.svelte";
+import { isEnded } from "../agents/status";
 import { attemptAgents } from "../agents/task-mode";
 import type { AgentKind, AgentModel, ProjectId, SessionId } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -18,8 +19,11 @@ import type { HandOff } from "./hand-off.svelte";
  */
 export type How = "coordinator" | "solo" | "folder" | "research";
 
-/** Why Start cannot work now, and the one thing that helps. */
-export type Blocker = { text: string; action: { label: string; settings: "agents" } | null };
+/** Why Start cannot work now, and the one thing that helps: a Settings page, or the task in the way. */
+export type Blocker = {
+  text: string;
+  action: { label: string; settings: "agents" | "extras" } | { label: string; open: SessionId } | null;
+};
 
 export type Started = { id: SessionId; title: string };
 
@@ -101,6 +105,10 @@ export class Composer {
 
   /** Why Start cannot work now; null when it can. */
   get blocker(): Blocker | null {
+    return this.accountBlocker ?? this.placeBlocker;
+  }
+
+  private get accountBlocker(): Blocker | null {
     if (this.agent !== "claude" || this.accounts.overview === null) return null;
     const account = this.account ?? this.accounts.projectAccount;
     const state = this.accounts.state(account)?.setup.state.state;
@@ -110,6 +118,30 @@ export class Composer {
     if (state === "not_found") return { text: "Install Claude to give it tasks.", action: settings };
     if (state && state !== "ready")
       return { text: "Claude needs setting up before it can take tasks.", action: settings };
+    return null;
+  }
+
+  /** One task at a time works in the folder; research has places of its own (ADR 0005, 0013). */
+  private get placeBlocker(): Blocker | null {
+    const project = this.project();
+    if (!project) return null;
+    if (this.runs === "folder") {
+      const holder = this.sessions
+        .inProject(project)
+        .find(
+          (s) => s.mode === "direct" && this.sessions.roles.get(s.id)?.kind !== "coordinator" && !isEnded(s.status),
+        );
+      if (holder)
+        return {
+          text: `"${holder.title}" works in your folder. One task at a time works there.`,
+          action: { label: "Open it", open: holder.id },
+        };
+    }
+    const capacity = this.sessions.capacity.get(project);
+    if (this.runs === "research" && capacity && capacity.research_working >= capacity.research_limit)
+      return capacity.research_limit === 0
+        ? { text: "Research is off in Settings.", action: { label: "Open Settings", settings: "extras" } }
+        : { text: `All ${capacity.research_limit} research agents are busy.`, action: null };
     return null;
   }
 

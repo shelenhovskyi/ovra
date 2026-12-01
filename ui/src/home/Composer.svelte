@@ -12,6 +12,7 @@ import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import Popover from "../kit/Popover.svelte";
 import type { AgentKind, AgentModel, ProjectId } from "../lib/protocol";
+import { openTask } from "../sheet/memory.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { Composer, How } from "./new-task.svelte";
@@ -199,7 +200,12 @@ export async function focus(): Promise<void> {
       {#if blocker}
         <p class="note">
           <span>{blocker.text}</span>
-          {#if blocker.action}
+          {#if blocker.action && "open" in blocker.action}
+            {@const session = blocker.action.open}
+            <button type="button" class="btn sm" onclick={() => openTask(workspace, session)}
+              >{blocker.action.label}</button
+            >
+          {:else if blocker.action}
             {@const settings = blocker.action.settings}
             <button type="button" class="btn sm" onclick={() => (workspace.place.settings = settings)}
               >{blocker.action.label}</button
