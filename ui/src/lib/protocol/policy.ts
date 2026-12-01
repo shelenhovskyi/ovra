@@ -38,8 +38,13 @@ export type Policy = {
   quiet?: true;
   /** With quiet mode: commands and web requests still ask; only reads, searches and edits in a separate copy run quietly. */
   ask_commands?: true;
-  /** Rules, "Always allow" and quiet reads count without a sandbox too: the person's opt-in. */
+  /** Access levels (quiet mode) count without a sandbox too: the person's opt-in. */
   unsandboxed?: true;
+  /**
+   * "Saved answers on this computer" (ADR 0019): `auto` rules, folder rules and "Always allow" count
+   * without a sandbox. Absent, as stored before it existed: the same as `unsandboxed`. Sent as stored.
+   */
+  saved_answers?: boolean;
   /**
    * The access level of the project's new tasks: another name for `quiet` and `ask_commands`
    * (`ask_first`: no quiet; `edit_files`: both; `work_alone`: quiet alone), which is all that is stored.

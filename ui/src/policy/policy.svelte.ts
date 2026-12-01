@@ -15,6 +15,8 @@ export class ProjectPolicy {
   askCommands = $state(false);
   /** Rules and quiet reads count without a sandbox too: the person's opt-in. */
   unsandboxed = $state(false);
+  /** `Policy.saved_answers` as stored; kept through every change this class makes. */
+  savedAnswers: boolean | undefined = $state(undefined);
   /** The Safety level these switches make (Settings > Safety). */
   level = $derived<Level>(levelOf(this.quiet, this.askCommands));
   loading = $state(false);
@@ -46,6 +48,7 @@ export class ProjectPolicy {
       this.quiet = false;
       this.askCommands = false;
       this.unsandboxed = false;
+      this.savedAnswers = undefined;
     }
     this.project = project;
     await this.reload();
@@ -98,7 +101,12 @@ export class ProjectPolicy {
   }
 
   private switches(): Switches {
-    return { quiet: this.quiet, askCommands: this.askCommands, unsandboxed: this.unsandboxed };
+    return {
+      quiet: this.quiet,
+      askCommands: this.askCommands,
+      unsandboxed: this.unsandboxed,
+      savedAnswers: this.savedAnswers,
+    };
   }
 
   private async replace(next: Policy, expected: Policy): Promise<void> {
@@ -124,6 +132,7 @@ export class ProjectPolicy {
     this.quiet = data.quiet === true;
     this.askCommands = data.ask_commands === true;
     this.unsandboxed = data.unsandboxed === true;
+    this.savedAnswers = data.saved_answers;
     this.error = null;
   }
 
@@ -136,7 +145,7 @@ export class ProjectPolicy {
   }
 }
 
-type Switches = { quiet: boolean; askCommands: boolean; unsandboxed: boolean };
+type Switches = { quiet: boolean; askCommands: boolean; unsandboxed: boolean; savedAnswers: boolean | undefined };
 
 /** A policy as the core keeps it: each switch only when on. */
 function policy(rules: PolicyRule[], on: Switches): Policy {
@@ -145,6 +154,7 @@ function policy(rules: PolicyRule[], on: Switches): Policy {
     ...(on.quiet ? { quiet: true } : {}),
     ...(on.askCommands ? { ask_commands: true } : {}),
     ...(on.unsandboxed ? { unsandboxed: true } : {}),
+    ...(on.savedAnswers === undefined ? {} : { saved_answers: on.savedAnswers }),
   };
 }
 

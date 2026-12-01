@@ -39,6 +39,17 @@ describe("ProjectPolicy", () => {
     policy.dispose();
   });
 
+  it("keeps saved answers as stored through a change of the other switches", async () => {
+    const core = new FakePolicyCore();
+    core.savedAnswers.set("p1", false);
+    const policy = new ProjectPolicy(core);
+    await policy.show("p1");
+    await policy.setUnsandboxed(true);
+    expect(core.unsandboxed.has("p1")).toBe(true);
+    expect(core.savedAnswers.get("p1")).toBe(false);
+    policy.dispose();
+  });
+
   it("refuses a change built from an older policy and reads the fresh one", async () => {
     const core = new FakePolicyCore();
     const policy = new ProjectPolicy(core);

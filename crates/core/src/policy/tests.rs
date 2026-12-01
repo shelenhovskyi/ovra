@@ -45,6 +45,7 @@ fn policy() -> Policy {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![
             rule("Bash", Some("npm test"), PolicyAction::Auto),
             rule("Bash", Some("git push"), PolicyAction::Deny),
@@ -122,6 +123,7 @@ fn auto_allows_only_the_kind_its_tool_is_for() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![
             rule("Read", Some("src/**"), PolicyAction::Auto),
             rule("Read", None, PolicyAction::Auto),
@@ -219,6 +221,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![exact(PolicyAction::Auto)],
         new_tasks: None,
     };
@@ -241,6 +244,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
             quiet: false,
             ask_commands: false,
             unsandboxed: false,
+            saved_answers: None,
             rules: vec![exact(action)],
             new_tasks: None,
         };
@@ -323,6 +327,7 @@ fn webfetch_matches_the_urls_host_exactly() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
         new_tasks: None,
     };
@@ -360,6 +365,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
             quiet: false,
             ask_commands: false,
             unsandboxed: false,
+            saved_answers: None,
             rules: vec![rule("WebFetch", Some("evil.com"), action)],
             new_tasks: None,
         };
@@ -402,6 +408,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
         new_tasks: None,
     };
@@ -422,6 +429,7 @@ fn an_ask_rule_wins_over_an_auto_rule() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![
             rule("Bash", Some("npm test"), PolicyAction::Auto),
             rule("Bash", Some("npm test -- --update"), PolicyAction::Ask),
@@ -454,6 +462,7 @@ fn a_deny_holds_when_the_folders_case_differs() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![rule("Read", Some(".env"), PolicyAction::Deny)],
     };
     let upper = Path::new(WORK).join(".ENV");
@@ -748,6 +757,7 @@ fn always_allow_offers_the_narrowest_rule_or_none() {
     // Or anywhere, once the person turned on "Also without a sandbox".
     let on = Policy {
         unsandboxed: true,
+        saved_answers: None,
         ..Policy::default()
     };
     let call = crate::fakes::tool("Bash", test).call;
@@ -761,6 +771,7 @@ fn always_allow_offers_the_narrowest_rule_or_none() {
 fn without_a_sandbox_auto_rules_count_only_when_the_person_chose_so() {
     let on = Policy {
         unsandboxed: true,
+        saved_answers: None,
         ..policy()
     };
     let open = sandboxed(SandboxNetwork::Open);
@@ -781,6 +792,34 @@ fn without_a_sandbox_auto_rules_count_only_when_the_person_chose_so() {
             Some((PolicyAction::Deny, "Bash(git push)".to_owned()))
         );
     }
+}
+
+#[test]
+fn saved_answers_are_their_own_opt_in_and_old_data_reads_as_both() {
+    let test = crate::fakes::tool("Bash", json!({"command": "npm test"})).call;
+    let with = |unsandboxed: bool, saved_answers: Option<bool>| Policy {
+        unsandboxed,
+        saved_answers,
+        ..policy()
+    };
+    let counts = |p: &Policy| {
+        let auto = super::decide(p, "Bash", &test, Path::new(WORK), None).is_some();
+        let offered = super::always_rule(p, "Bash", &test, Path::new(WORK), None).is_some();
+        assert_eq!(auto, offered, "{p:?}");
+        auto
+    };
+    // Stored before the switch existed: `unsandboxed` meant both.
+    assert!(counts(&with(true, None)));
+    assert!(!counts(&with(false, None)));
+    // Levels without a sandbox, but no saved answer counts.
+    assert!(!counts(&with(true, Some(false))));
+    // Saved answers alone.
+    assert!(counts(&with(false, Some(true))));
+    // Old data comes back as it was stored: the core fills nothing in.
+    let stored: Policy = serde_json::from_value(json!({"rules": [], "unsandboxed": true}))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(stored.saved_answers, None);
+    assert!(stored.saved_answers());
 }
 
 #[tokio::test]
@@ -1126,6 +1165,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![
             push_rule(Some("origin ovra/*"), PolicyAction::Auto),
             push_rule(Some("origin ovra/secret/*"), PolicyAction::Deny),
@@ -1174,6 +1214,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![push_rule(Some("origin main"), PolicyAction::Auto)],
         new_tasks: None,
     };
@@ -1234,6 +1275,7 @@ fn use_key_rules_name_one_key_and_never_match_an_agents_tool() {
         quiet: false,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         rules: vec![
             rule("UseKey", Some("github"), PolicyAction::Auto),
             rule("UseKey", Some("stripe"), PolicyAction::Deny),
@@ -1288,6 +1330,7 @@ fn a_linked_repositorys_rules_decide_paths_in_its_copy() {
             quiet: false,
             ask_commands: false,
             unsandboxed: false,
+            saved_answers: None,
             new_tasks: None,
         },
         Path::new(api).to_path_buf(),
@@ -1368,11 +1411,13 @@ fn a_hook_that_decides_alone_keeps_deny_and_ask_rules_only() {
 fn pushes_and_keys_still_need_the_sandbox_and_linked_rules_their_own_choice() {
     let on = Policy {
         unsandboxed: true,
+        saved_answers: None,
         rules: vec![rule("Read", Some("**"), PolicyAction::Auto)],
         ..Policy::default()
     };
     let off = Policy {
         unsandboxed: false,
+        saved_answers: None,
         ..on.clone()
     };
     // A linked project that did not opt in: its auto rules do not count.
@@ -1380,6 +1425,7 @@ fn pushes_and_keys_still_need_the_sandbox_and_linked_rules_their_own_choice() {
     let read = crate::fakes::tool("Read", json!({"file_path": linked.join("a.md")})).call;
     let main = Policy {
         unsandboxed: true,
+        saved_answers: None,
         ..Policy::default()
     };
     let across = |linked_policy: &Policy| {
@@ -1396,6 +1442,7 @@ fn pushes_and_keys_still_need_the_sandbox_and_linked_rules_their_own_choice() {
     // Keys: the switch does not make them count without a sandbox.
     let key = Policy {
         unsandboxed: true,
+        saved_answers: None,
         rules: vec![rule(
             super::keys::KEY_TOOL,
             Some("github"),

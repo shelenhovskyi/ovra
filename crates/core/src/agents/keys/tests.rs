@@ -113,6 +113,7 @@ impl World {
                     quiet: false,
                     ask_commands: false,
                     unsandboxed: false,
+                    saved_answers: None,
                     new_tasks: None,
                 },
             )

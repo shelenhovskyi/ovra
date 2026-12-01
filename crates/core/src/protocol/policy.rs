@@ -95,12 +95,20 @@ pub struct Policy {
     /// "Ask before commands" Safety level). Narrows quiet mode only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ask_commands: bool,
-    /// The person's choice to let rules, "Always allow" and quiet mode's
-    /// reads count for sessions without a sandbox (or with an open
-    /// network), where nothing contains a mistake. Off by default; see
-    /// `docs/specs/unsandboxed-rules.md`.
+    /// The person's choice to let access levels (quiet mode) count for
+    /// sessions without a sandbox (or with an open network), where nothing
+    /// contains a mistake. Off by default; see
+    /// `docs/specs/unsandboxed-rules.md` and ADR 0019.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsandboxed: bool,
+    /// "Saved answers on this computer" (ADR 0019, D10): the person's
+    /// choice to let `auto` rules, folder rules and "Always allow" count
+    /// for sessions without a sandbox. `None`, as stored before it
+    /// existed: the same as `unsandboxed` ([`Policy::saved_answers`]).
+    /// Kept and sent as stored, so a client that never names it keeps
+    /// what the two meant together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_answers: Option<bool>,
     /// The access level of the project's new tasks: another name for
     /// `quiet` and `ask_commands`, which is all that is stored and all a
     /// decision reads. The core always sends it. In `policy.set` it sets
@@ -109,6 +117,13 @@ pub struct Policy {
     /// `bad_request` when both changed and disagree, and for `full_access`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_tasks: Option<AccessLevel>,
+}
+
+impl Policy {
+    /// Whether `auto` rules and "Always allow" count without a sandbox.
+    pub fn saved_answers(&self) -> bool {
+        self.saved_answers.unwrap_or(self.unsandboxed)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -671,10 +671,10 @@ pub(crate) fn decide(
 
 /// Whether `auto` rules and "Always allow" count for a session run as
 /// `sandbox` says: in a sandbox whose network is limited, or anywhere once
-/// the person turned on "Also without a sandbox" (`policy.unsandboxed`,
-/// `docs/specs/unsandboxed-rules.md`).
+/// the person turned on saved answers without a sandbox
+/// ([`Policy::saved_answers`], ADR 0019; `docs/specs/unsandboxed-rules.md`).
 pub(crate) fn counts_auto(policy: &Policy, sandbox: Option<&SandboxReport>) -> bool {
-    policy.unsandboxed || sandbox.is_some_and(|s| s.network != SandboxNetwork::Open)
+    policy.saved_answers() || sandbox.is_some_and(|s| s.network != SandboxNetwork::Open)
 }
 
 /// [`decide`] for a hook that decides alone, outside the core

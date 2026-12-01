@@ -21,6 +21,7 @@ fn quiet(rules: Vec<PolicyRule>) -> Policy {
         quiet: true,
         ask_commands: false,
         unsandboxed: false,
+        saved_answers: None,
         new_tasks: None,
     }
 }
@@ -341,6 +342,7 @@ fn asking_before_commands_keeps_reads_and_edits_quiet_and_asks_the_rest() {
     let policy = Policy {
         ask_commands: true,
         unsandboxed: false,
+        saved_answers: None,
         ..quiet(Vec::new())
     };
     let under =
@@ -409,6 +411,7 @@ fn without_a_sandbox_only_the_persons_opt_in_is_quiet_and_only_for_reads() {
     let off = quiet(Vec::new());
     let on = Policy {
         unsandboxed: true,
+        saved_answers: None,
         ..quiet(Vec::new())
     };
     let open = SandboxReport {

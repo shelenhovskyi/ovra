@@ -14,6 +14,8 @@ export class FakePolicyCore implements Transport {
   /** Projects whose quiet mode still asks before commands. */
   askCommands = new Set<string>();
   unsandboxed = new Set<string>();
+  /** `saved_answers` as stored; absent projects have none. */
+  savedAnswers = new Map<string, boolean>();
   /** A `policy.set` with a rule whose tool is named here is refused with the message. */
   refuse = new Map<string, string>();
   /** A `policy.get` fails with this message. */
@@ -64,6 +66,7 @@ export class FakePolicyCore implements Transport {
           quiet: this.quiet.has(project),
           ask_commands: this.askCommands.has(project),
           unsandboxed: this.unsandboxed.has(project),
+          saved_answers: this.savedAnswers.get(project),
         });
         return () => rules as ResponseFor<R>;
       }
@@ -78,7 +81,8 @@ export class FakePolicyCore implements Transport {
         const switches =
           (expected?.quiet === true) !== this.quiet.has(project) ||
           (expected?.ask_commands === true) !== this.askCommands.has(project) ||
-          (expected?.unsandboxed === true) !== this.unsandboxed.has(project);
+          (expected?.unsandboxed === true) !== this.unsandboxed.has(project) ||
+          expected?.saved_answers !== this.savedAnswers.get(project);
         if (expected && (changed || switches)) {
           return fail({ code: "conflict", message: "the policy changed since this change was built" });
         }
@@ -89,6 +93,8 @@ export class FakePolicyCore implements Transport {
         else this.askCommands.delete(project);
         if (policy.unsandboxed) this.unsandboxed.add(project);
         else this.unsandboxed.delete(project);
+        if (policy.saved_answers === undefined) this.savedAnswers.delete(project);
+        else this.savedAnswers.set(project, policy.saved_answers);
         this.emit({ type: "policy.changed", data: { project } });
         return () => this.reply(policy.rules, policy) as ResponseFor<R>;
       }
@@ -97,7 +103,10 @@ export class FakePolicyCore implements Transport {
     }
   }
 
-  private reply(rules: PolicyRule[], on: { quiet?: boolean; ask_commands?: boolean; unsandboxed?: boolean }) {
+  private reply(
+    rules: PolicyRule[],
+    on: { quiet?: boolean; ask_commands?: boolean; unsandboxed?: boolean; saved_answers?: boolean },
+  ) {
     return {
       type: "policy.policy",
       data: {
@@ -105,6 +114,7 @@ export class FakePolicyCore implements Transport {
         ...(on.quiet ? { quiet: true } : {}),
         ...(on.ask_commands ? { ask_commands: true } : {}),
         ...(on.unsandboxed ? { unsandboxed: true } : {}),
+        ...(on.saved_answers === undefined ? {} : { saved_answers: on.saved_answers }),
       },
     };
   }
