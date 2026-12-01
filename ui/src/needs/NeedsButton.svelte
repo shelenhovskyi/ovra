@@ -4,6 +4,7 @@
 // opens and kept as it was while it is open (`frozen`); closing it leaves
 // the sheet behind as it was.
 import { untrack } from "svelte";
+import { riskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { announce } from "../kit/announce.svelte";
@@ -56,6 +57,11 @@ function title(lead: SessionId): string {
   return sessions.byId.get(lead)?.title || "Task";
 }
 
+function mark(session: SessionId): string | null {
+  const info = sessions.byId.get(session);
+  return info ? riskMark(info) : null;
+}
+
 function open(need: Need): void {
   openNeed(workspace, need);
   close();
@@ -85,7 +91,7 @@ $effect(() =>
     <div class="place">
       <Popover label="Needs you" onclose={close}>
         <div class="list" data-testid="needs-list">
-          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} onopen={open} />
+          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} onopen={open} />
         </div>
       </Popover>
     </div>

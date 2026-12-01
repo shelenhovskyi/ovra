@@ -16,6 +16,7 @@ let {
   now,
   title,
   openTask = null,
+  mark = () => null,
   onopen,
 }: {
   rows: Row[];
@@ -25,6 +26,8 @@ let {
   title: (lead: SessionId) => string;
   /** The task whose sheet is open: its approval is answered there, not twice. */
   openTask?: SessionId | null;
+  /** How the session's agent runs when that is a risk ("No sandbox"), beside its approvals. */
+  mark?: (session: SessionId) => string | null;
   onopen: (need: Need) => void;
 } = $props();
 </script>
@@ -37,6 +40,7 @@ let {
     {#each rows as row (row.need.key)}
       {@const text = rowText(row.need)}
       {@const glyph = WORD_GLYPH[text.word]}
+      {@const risk = row.need.kind === "approval" && !row.settled ? mark(row.need.session) : null}
       <li class="row" data-testid="needs-row" data-settled={row.settled}>
         <button
           type="button"
@@ -49,7 +53,7 @@ let {
           {:else}
             <StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="word waits">{WORD[text.word]}</span>
           {/if}
-          <span class="what"><Cut text={title(row.need.lead)} />{" "}<span class="line"><Cut text={text.line} /></span></span>
+          <span class="what"><Cut text={title(row.need.lead)} />{" "}<span class="line"><Cut text={text.line} />{#if risk}<span class="risk" data-testid="needs-risk">· {risk}</span>{/if}</span></span>
           <span class="since">{row.settled ? "no longer waits" : waited(row.need.since, now)}</span>
         </button>
         {#if openTask !== row.need.lead}
@@ -134,6 +138,12 @@ let {
   }
   .line {
     display: flex;
+    gap: var(--sp-1);
     min-width: 0;
+  }
+  /* Warm only where it is a risk (P0-3), as on the task's access chip. */
+  .risk {
+    flex: none;
+    color: var(--warn);
   }
 </style>

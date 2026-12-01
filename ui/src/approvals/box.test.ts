@@ -115,10 +115,9 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
 });
 
 it("warns beside Always allow when no sandbox, or one with an open network, contains the agent", () => {
-  const report = (network: "proxy" | "open") => ({ kind: "sandboxed", report: { network } }) as never;
-  expect(uncontainedLine({ kind: "none" })).toBe("Not contained: a saved rule runs with your access.");
-  expect(uncontainedLine(report("open"))).toBe(
-    "Its sandbox does not limit the network: a saved rule may reach any site.",
-  );
-  expect(uncontainedLine(report("proxy"))).toBeNull();
+  const ran = (network: "proxy" | "open" | null) =>
+    ({ sandbox: network && { network }, sandbox_reported: true }) as never;
+  expect(uncontainedLine(ran(null))).toBe("Not contained: a saved rule runs with your access.");
+  expect(uncontainedLine(ran("open"))).toBe("Its sandbox does not limit the network: a saved rule may reach any site.");
+  expect(uncontainedLine(ran("proxy"))).toBeNull();
 });

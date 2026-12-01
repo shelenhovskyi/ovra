@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { agentSessions } from "../agents/sessions.svelte";
 import BoxHost from "./BoxHost.svelte";
 import { ARM_MS } from "./queue.svelte";
 
@@ -156,13 +157,28 @@ it("saves a rule only from a deliberate press, and says the truth about Undo", a
   expect(status(first)).toBe("Allowed once. The rule is removed: next time it asks again.");
 });
 
-it("Deny and explain sends the reason with the Deny from a field in the buttons' row; Escape goes back", async () => {
+it("Change access opens the task's access menu, whose keys never answer; Deny and explain sends the reason, Escape goes back", async () => {
+  localStorage.clear();
   const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the chart", { state: "waiting_for_approval" });
+  await agentSessions(core).show("p1");
   app = mount(BoxHost, { target, props: { transport: core } });
   await settle();
   core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "rm -rf build" }, title: null });
   await settle(ARM_MS);
   const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
+
+  const change = box?.querySelector<HTMLButtonElement>("[data-testid=change-access]");
+  expect(change?.textContent).toBe("Change access…");
+  change?.click();
+  await settle();
+  const menu = box?.querySelector<HTMLElement>("[role=dialog]");
+  expect(menu).not.toBeNull();
+  key(menu?.querySelector("button") ?? (menu as Element), "Enter");
+  await settle();
+  expect(core.sent("permissions.answer")).toEqual([]);
+  change?.click();
+  await settle();
   const explain = () => box?.querySelector<HTMLButtonElement>("[data-testid=approval-explain]")?.click();
   explain();
   await settle();

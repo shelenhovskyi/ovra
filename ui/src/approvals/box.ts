@@ -2,9 +2,9 @@
 // the agent wants, the thing itself in mono, the agent's own words marked as
 // its claim ("The agent says: ..."), and why the agent's rules ask. Pure.
 
-import type { SandboxState } from "../agents/sandbox";
+import { riskMark } from "../access/levels";
 import type { NavigationAsk } from "../browser/browser.svelte";
-import type { AlwaysRefused, Decision, PermissionRequest, PolicyRule } from "../lib/protocol";
+import type { AlwaysRefused, Decision, PermissionRequest, PolicyRule, SessionInfo } from "../lib/protocol";
 import { READ_FOLDER } from "../policy/folders";
 import { cardBody, type Part } from "./body";
 import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope } from "./describe";
@@ -192,10 +192,18 @@ export function sameRule(rule: PolicyRule, offered: PolicyRule): boolean {
   );
 }
 
-/** Beside "Always allow" for an agent nothing fully contains: what a saved rule then lets run; null when contained. */
-export function uncontainedLine(state: SandboxState): string | null {
-  if (state.kind === "none") return "Not contained: a saved rule runs with your access.";
-  if (state.kind === "sandboxed" && state.report.network === "open")
-    return "Its sandbox does not limit the network: a saved rule may reach any site.";
-  return null;
+/**
+ * Beside "Always allow" for an agent nothing fully contains: what a saved rule
+ * then lets run; null when contained. From the task's risk mark (`riskMark`),
+ * the one the access chip shows, so the two never disagree.
+ */
+export function uncontainedLine(session: Pick<SessionInfo, "sandbox" | "sandbox_reported">): string | null {
+  switch (riskMark(session)) {
+    case "No sandbox":
+      return "Not contained: a saved rule runs with your access.";
+    case "Network open":
+      return "Its sandbox does not limit the network: a saved rule may reach any site.";
+    default:
+      return null;
+  }
 }

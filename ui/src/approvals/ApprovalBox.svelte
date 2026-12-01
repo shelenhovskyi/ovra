@@ -23,7 +23,7 @@ import { tick } from "svelte";
 import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
-import { sandboxState } from "../agents/sandbox";
+import AccessChip from "../access/AccessChip.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import Popover from "../kit/Popover.svelte";
@@ -94,7 +94,17 @@ const refused = $derived(asked.kind === "tool" && !compact ? refusedLine(asked.r
 /** Always allow for an agent no sandbox contains: the rule lets it run with the person's access. */
 const uncontained = $derived.by(() => {
   const info = asked.kind === "tool" ? sessions.byId.get(asked.request.session) : undefined;
-  return offer !== null && info !== undefined ? uncontainedLine(sandboxState(info)) : null;
+  return offer !== null && info !== undefined ? uncontainedLine(info) : null;
+});
+/** The task the request belongs to, by the session its sheet opens on: "Change access..." sets its level. */
+const lead = $derived.by(() => {
+  if (asked.kind !== "tool" || compact) return undefined;
+  const id = asked.request.session;
+  const role = sessions.roles.get(id);
+  if (role?.kind === "worker")
+    for (const [other, r] of sessions.roles)
+      if (r.kind === "coordinator" && r.task === role.task) return sessions.byId.get(other);
+  return sessions.byId.get(id);
 });
 /** The reserved line: what Always allow means, why it is not offered, or why the agent's rules ask. */
 const slot = $derived.by(() => {
@@ -226,6 +236,8 @@ function inField(target: EventTarget | null): boolean {
 
 function keydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || inField(event.target)) return;
+  // Not from a menu opened in the box ("Change access..."): its own buttons take the keys.
+  if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
   const decision = ALLOW && matchesShortcut(event, ALLOW) ? "allow" : DENY && matchesShortcut(event, DENY) ? "deny" : null;
   if (!decision) return;
   event.preventDefault();
@@ -253,6 +265,7 @@ function keydown(event: KeyboardEvent): void {
     {#if where}<span class="where"><Cut text="in {where}" /></span>{/if}
     {#if asked.kind === "tool" && answered === null && !gone && !explaining}
       <span class="grow"></span>
+      {#if lead}<AccessChip session={lead} label="Change access…" />{/if}
       <button type="button" class="btn quiet sm" data-testid="approval-explain" aria-disabled={!armed} onclick={() => void explain()}
         >Deny and explain…</button
       >
