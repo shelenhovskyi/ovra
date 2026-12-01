@@ -123,10 +123,6 @@ const count = $derived.by(() => {
     border: 1px solid transparent;
     border-radius: var(--r-control);
   }
-  input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
   .count {
     min-width: 0;
     padding: 0 6px;

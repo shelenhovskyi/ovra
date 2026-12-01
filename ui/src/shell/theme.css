@@ -262,6 +262,22 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+/* Text fields take a thinner ring on their own edge (owner, 2026-12-01: the
+   2 px ring with its gap read as heavy). --accent keeps 3:1 or more on every
+   field and surface, and the caret marks the field too. Forced colours keep
+   the 2 px ring: their fields have no fill to set a thin line apart. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible,
+textarea:focus-visible {
+  outline-width: 1px;
+  outline-offset: -1px;
+}
+@media (forced-colors: active) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible,
+  textarea:focus-visible {
+    outline-width: 2px;
+    outline-offset: 1px;
+  }
+}
 /* Targets at least 24 px tall (WCAG 2.5.8); `:where` keeps it overridable. */
 :where(button, summary) {
   min-height: 24px;

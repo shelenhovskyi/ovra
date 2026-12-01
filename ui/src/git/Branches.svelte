@@ -252,8 +252,7 @@ function onfilterkeydown(event: KeyboardEvent): void {
   button:hover {
     background: var(--s3);
   }
-  button:focus-visible,
-  input:focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }

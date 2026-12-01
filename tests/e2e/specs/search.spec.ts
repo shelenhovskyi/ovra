@@ -31,6 +31,9 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
   const search = page.getByTestId("search");
   const query = search.getByRole("searchbox", { name: "Search text" });
   await expect(query).toBeFocused();
+  // Text fields take the thin focus ring on their own edge, not the 2 px one.
+  await expect(query).toHaveCSS("outline-width", "1px");
+  await expect(query).toHaveCSS("outline-offset", "-1px");
   await page.keyboard.insertText("NEEDLE");
   // The search starts once typing pauses for a quarter of a second.
   await page.clock.fastForward(250);

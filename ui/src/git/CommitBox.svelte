@@ -195,7 +195,6 @@ function onkeydown(event: KeyboardEvent): void {
     border-radius: var(--radius-sm);
     resize: vertical;
   }
-  textarea:focus-visible,
   button:focus-visible,
   summary:focus-visible {
     outline: 2px solid var(--accent);

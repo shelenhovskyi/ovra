@@ -352,9 +352,7 @@ function onkeydown(event: KeyboardEvent): void {
     gap: 8px;
     justify-content: flex-end;
   }
-  button:focus-visible,
-  input:focus-visible,
-  textarea:focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
