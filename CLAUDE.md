@@ -182,7 +182,8 @@ The suite must stay fast; slow tests are bugs.
 
 - Budgets per suite and per test are in `scripts/test-budgets.json` (run time,
   compilation excluded; Rust and UI count CPU time, so other agents' load on
-  the machine does not fail them; e2e counts wall time). `just test` and
+  the machine does not fail them; e2e counts wall time on one Playwright
+  worker, so tests do not slow each other down). `just test` and
   `just e2e` fail when one is exceeded and always print the five slowest
   tests. Raising a budget needs a human.
 - Hard limits: Rust tests are killed after 3 s (`.config/nextest.toml`),

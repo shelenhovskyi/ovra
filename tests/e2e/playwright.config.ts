@@ -8,6 +8,13 @@ export default defineConfig({
   // page is its own client, and the core watches every project a client
   // holds, so parallel tests do not steal each other's fs.changed events.
   fullyParallel: true,
+  // One worker: the e2e budget (scripts/test-budgets.json) sums test wall
+  // times, and with two workers on a 4-core machine the tests slow each
+  // other down by a fifth, by how much depends on the machine (the same
+  // main read 74 s in one container and 79-86 s in others). On one worker
+  // the sum is the work the tests do. `--workers 2` still works for a
+  // quicker look; its sum is not the budget's.
+  workers: 1,
   // Hard limits; budgets are in scripts/test-budgets.json.
   timeout: 10_000,
   globalTimeout: 120_000,
