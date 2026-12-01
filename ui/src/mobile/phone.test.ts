@@ -76,7 +76,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("loads every project and sorts its tasks into needs you, working and done", async () => {
+it("loads every project and sorts its tasks into needs you, working and finished", async () => {
   const { transport, sent, emit } = fake(
     [session("a", "waiting_for_approval"), session("b", "working"), session("c", "idle")],
     [ask("r1", "a")],
@@ -89,15 +89,15 @@ it("loads every project and sorts its tasks into needs you, working and done", a
     return {
       needs: groups.needs.map((t) => t.lead),
       working: groups.working.map((t) => t.lead),
-      done: groups.done.map((t) => t.lead),
+      finished: groups.finished.map((t) => t.lead),
     };
   };
-  expect(leads()).toEqual({ needs: ["a"], working: ["b"], done: ["c"] });
+  expect(leads()).toEqual({ needs: ["a"], working: ["b"], finished: ["c"] });
   expect(phone.capacity.get("p1")?.limit).toBe(3);
   expect(sent.map((r) => r.method)).not.toContain("agents.start");
 
   emit({ type: "agents.status", data: { session: "b", project: "p1", status: { state: "idle" } } });
-  expect(leads().done).toEqual(["b", "c"]);
+  expect(leads().finished).toEqual(["b", "c"]);
   emit({ type: "power.changed", data: { mode: "always", awake: true } });
   expect(phone.power?.mode).toBe("always");
 

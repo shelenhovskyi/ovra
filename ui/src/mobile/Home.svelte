@@ -1,24 +1,26 @@
 <script lang="ts">
-// Tasks: every task on the computer, grouped as on the desktop's Tasks home,
-// each with one status and one short line. Tasks start on the computer.
+// Tasks: every task on the computer, in the board's three columns, each with
+// one of the board's words and one short line. "Needs you" carries the same
+// count as the computer. Tasks start on the computer.
 
 import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { WORD, WORD_GLYPH } from "../kit/status";
 import Icon from "../shell/Icon.svelte";
 import Header from "./Header.svelte";
 import type { Phone } from "./phone.svelte";
 import { href } from "./route";
-import { groupTasks, type PhoneTask, phoneTasks } from "./tasks";
+import { groupTasks, type PhoneTask, phoneNeeds, phoneTasks } from "./tasks";
 
 let { phone }: { phone: Phone } = $props();
 
 const all = $derived(phoneTasks(phone));
 const groups = $derived(groupTasks(all));
+const count = $derived(phoneNeeds(phone).length);
 const sections = $derived(
   [
-    { id: "needs-you", title: "Needs you", rows: groups.needs },
-    { id: "working", title: "Working", rows: groups.working },
-    { id: "ready", title: "Ready for review", rows: groups.ready },
-    { id: "done", title: "Done", rows: groups.done },
+    { id: "needs-you", title: "Needs you", count, rows: groups.needs },
+    { id: "working", title: "Working", count: groups.working.length, rows: groups.working },
+    { id: "finished", title: "Finished", count: groups.finished.length, rows: groups.finished },
   ].filter((s) => s.rows.length > 0),
 );
 </script>
@@ -37,7 +39,7 @@ const sections = $derived(
 
 {#each sections as section (section.id)}
   <section aria-labelledby="group-{section.id}">
-    <h2 class="group-title" id="group-{section.id}">{section.title}</h2>
+    <h2 class="group-title" id="group-{section.id}">{section.title} · {section.count}</h2>
     <ul class="island" data-testid={section.id}>
       {#each section.rows as task (task.lead)}
         {@render row(task)}
@@ -56,10 +58,10 @@ const sections = $derived(
 {#snippet row(task: PhoneTask)}
   <li>
     <a class="row" href={href({ screen: "task", session: task.lead })}>
-      <StatusGlyph kind={task.kind} still={task.still} />
+      <StatusGlyph {...WORD_GLYPH[task.word]} />
       <span class="text">
         <span class="title">{task.title}</span>
-        <span class="note">{@render note(task)}</span>
+        <span class="note">{WORD[task.word]}{#if task.note}{" · "}{@render note(task)}{/if}</span>
       </span>
     </a>
   </li>

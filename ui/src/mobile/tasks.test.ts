@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { PermissionRequest, Project, ReviewItem, SessionInfo, Task } from "../lib/protocol";
-import { groupTasks, phoneTasks, type TaskSource, taskOf } from "./tasks";
+import { groupTasks, phoneNeeds, phoneTasks, type TaskSource, taskOf } from "./tasks";
 
 const session = (id: string, state: SessionInfo["status"]["state"], project = "p1"): SessionInfo =>
   ({
@@ -22,6 +22,7 @@ const review = (on: string, state: ReviewItem["state"] = "open"): ReviewItem =>
     project: "p1",
     state,
     summary: null,
+    git_changes: [],
     files: [
       { path: "a", additions: 2, deletions: 1 },
       { path: "b", additions: 1, deletions: 0 },
@@ -54,10 +55,12 @@ it("shows a task with workers as one row, led by its coordinator, that needs you
     approvals: { pending: [ask("w2")] },
   });
   const rows = phoneTasks(src);
-  expect(rows.map((r) => [r.lead, r.kind, r.note, r.code])).toEqual([["c", "needs-you", "Run ls -la", "ls -la"]]);
+  expect(rows.map((r) => [r.lead, r.word, r.needs, r.note, r.code])).toEqual([
+    ["c", "wants-approval", "approval", "Run ls -la", "ls -la"],
+  ]);
   expect(rows[0]?.sessions).toEqual(["c", "w1", "w2"]);
   // A worker opened from its task stands alone.
-  expect(taskOf(src, "w1")).toMatchObject({ lead: "w1", sessions: ["w1"], kind: "working" });
+  expect(taskOf(src, "w1")).toMatchObject({ lead: "w1", sessions: ["w1"], word: "working", needs: null });
 });
 
 it("says how many of a task's agents work, and what a lone agent does", () => {
@@ -65,15 +68,14 @@ it("says how many of a task's agents work, and what a lone agent does", () => {
     sessions: [session("c", "idle"), session("w1", "working"), session("w2", "idle"), session("solo", "queued")],
     tasks: [task("t", "c", ["w1", "w2"])],
   });
-  expect(phoneTasks(src).map((r) => [r.lead, r.kind, r.note])).toEqual([
+  // A coordinator that waits for its workers works while one of them does.
+  expect(phoneTasks(src).map((r) => [r.lead, r.word, r.note])).toEqual([
     ["c", "working", "1 of 3 working"],
-    ["solo", "working", "Waiting for a free slot"],
+    ["solo", "queued", "Waiting for a free slot"],
   ]);
-  // Waiting for a free slot has not begun: its glyph stands still.
-  expect(phoneTasks(src).map((r) => r.still)).toEqual([false, true]);
 });
 
-it("marks open changes ready, with their size, and keeps kept or failed work apart", () => {
+it("counts changes to review as needing you, with their size, and finishes kept or failed work", () => {
   const src = source({
     sessions: [session("w", "idle"), session("kept", "idle"), session("broke", "failed", "p2")],
     tasks: [task("solo", null, ["w"])],
@@ -81,12 +83,13 @@ it("marks open changes ready, with their size, and keeps kept or failed work apa
     projects: [project("p1"), project("p2")],
   });
   const groups = groupTasks(phoneTasks(src));
-  expect(groups.ready.map((r) => [r.lead, r.note])).toEqual([["w", "+3 −1 · 2 files · name-p1"]]);
-  expect(groups.done.map((r) => [r.lead, r.kind, r.note])).toEqual([
-    ["kept", "done", "Done · name-p1"],
-    ["broke", "failed", "Failed: no space left · name-p2"],
+  // A failed task waits for the person too: the phone counts what the computer counts.
+  expect(groups.needs.map((r) => [r.lead, r.word, r.note])).toEqual([
+    ["w", "ready-for-review", "+3 −1 · 2 files · name-p1"],
+    ["broke", "stopped", "Failed: no space left · name-p2"],
   ]);
-  expect(groups.needs).toEqual([]);
+  expect(groups.finished.map((r) => [r.lead, r.word, r.note])).toEqual([["kept", "kept", "name-p1"]]);
+  expect(phoneNeeds(src).map((n) => n.kind)).toEqual(["failed", "review"]);
   expect(groups.working).toEqual([]);
 });
 

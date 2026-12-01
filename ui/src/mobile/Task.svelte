@@ -8,7 +8,7 @@ import { sessionSummary } from "../agents/summary";
 import TaskSummary from "../agents/TaskSummary.svelte";
 import { describeTool, verbAndObject } from "../approvals/describe";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
-import { isStill, STATUS_WORD, statusKind } from "../kit/status";
+import { isStill, statusKind, WORD, WORD_GLYPH } from "../kit/status";
 import type { AgentMessage } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
@@ -32,7 +32,7 @@ const shown = $derived(messages.slice(-SHOWN));
 const project = $derived(session ? phone.project(session.project)?.name : undefined);
 const changed = $derived(task?.reviews.flatMap((r) => r.files) ?? []);
 const summary = $derived(
-  task?.kind === "ready"
+  task?.word === "ready-for-review"
     ? sessionSummary(task.reviews.find((r) => r.session === id) ?? task.reviews[0], messages)
     : null,
 );
@@ -119,8 +119,8 @@ function who(requestSession: string): string | undefined {
 
 {#if session && task}
   <p class="state" data-testid="agent-state">
-    <StatusGlyph kind={task.kind} still={task.still} />
-    <span>{task.kind === "failed" || task.kind === "working" ? task.note : STATUS_WORD[task.kind]}</span>
+    <StatusGlyph {...WORD_GLYPH[task.word]} />
+    <span>{WORD[task.word]}{task.note && task.word !== "ready-for-review" ? ` · ${task.note}` : ""}</span>
     {#if project && phone.projects.length > 1}<span>· {project}</span>{/if}
   </p>
 
@@ -128,7 +128,7 @@ function who(requestSession: string): string | undefined {
     <ApprovalCard {phone} {request} who={who(request.session)} />
   {/each}
 
-  {#if task.kind === "ready"}
+  {#if task.word === "ready-for-review"}
     <section class="card" aria-labelledby="ready-title" data-testid="ready">
       <h2 id="ready-title">Ready for review</h2>
       {#if summary}

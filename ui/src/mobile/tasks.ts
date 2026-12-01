@@ -1,10 +1,12 @@
-// The phone's task list: one row per task, the way the desktop's Tasks home
-// groups them. A task is an orchestration task (its coordinator and
-// workers, or one agent in its own copy) or one agent of its own. Each row
-// has one status of five and one short line under its title.
+// The phone's task list: one row per task, in the board's three columns
+// (docs/specs/redesign-board.md, G6): Needs you, Working, Finished. A task is
+// an orchestration task (its coordinator and workers, or one agent in its
+// own copy) or one agent of its own. Each row has one of the board's nine
+// words and one short line under its title; what needs the person, and how
+// much, comes from the same list the desktop counts (`needs/queue.ts`).
 
 import { describeTool, verbAndObject } from "../approvals/describe";
-import { isStill, type StatusKind, statusKind } from "../kit/status";
+import { type Needs, type StatusKind, statusKind, type Word, word } from "../kit/status";
 import type {
   AgentStatus,
   PermissionRequest,
@@ -14,6 +16,7 @@ import type {
   SessionInfo,
   Task,
 } from "../lib/protocol";
+import { type Need, needs, needsOf } from "../needs/queue";
 
 /** What the list reads; `Phone` is one. */
 export type TaskSource = {
@@ -32,8 +35,10 @@ export type PhoneTask = {
   sessions: SessionId[];
   title: string;
   kind: StatusKind;
-  /** Working, but nothing of it has begun: its glyph stands still. */
-  still: boolean;
+  /** Its word on the board. */
+  word: Word;
+  /** What of it waits for the person first; null when nothing does. */
+  needs: Needs | null;
   /** One short line under the title. */
   note: string;
   /** The part of `note` that is a command or a path, shown in mono; else empty. */
@@ -44,7 +49,7 @@ export type PhoneTask = {
   reviews: ReviewItem[];
 };
 
-export type TaskGroups = Record<"needs" | "working" | "ready" | "done", PhoneTask[]>;
+export type TaskGroups = Record<"needs" | "working" | "finished", PhoneTask[]>;
 
 /** The worst first: what needs the person decides a task's status. */
 const ORDER: StatusKind[] = ["needs-you", "working", "ready", "failed", "done"];
@@ -58,27 +63,37 @@ function isHelper(session: SessionInfo): boolean {
   return session.mode === "research" && session.no_web === true;
 }
 
+/** Everything that waits for the person: its length is the count the desktop shows. */
+export function phoneNeeds(source: TaskSource): Need[] {
+  return needs({
+    sessions: source.sessions,
+    tasks: source.tasks,
+    reviews: source.reviews,
+    approvals: source.approvals.pending,
+  });
+}
+
 export function phoneTasks(source: TaskSource): PhoneTask[] {
+  const waiting = phoneNeeds(source);
   const inTask = new Set<SessionId>();
   const out: PhoneTask[] = [];
   for (const task of source.tasks) {
     const ids = [task.coordinator, ...task.workers.map((w) => w.session)].filter((s): s is SessionId => !!s);
     for (const id of ids) inTask.add(id);
     const [lead] = ids;
-    if (lead) out.push(build(source, lead, ids, task));
+    if (lead) out.push(build(source, lead, ids, task, waiting));
   }
   for (const session of source.sessions)
-    if (!inTask.has(session.id) && !isHelper(session)) out.push(build(source, session.id, [session.id], null));
+    if (!inTask.has(session.id) && !isHelper(session)) out.push(build(source, session.id, [session.id], null, waiting));
   return out;
 }
 
 export function groupTasks(tasks: PhoneTask[]): TaskGroups {
-  const groups: TaskGroups = { needs: [], working: [], ready: [], done: [] };
+  const groups: TaskGroups = { needs: [], working: [], finished: [] };
   for (const task of tasks) {
-    if (task.kind === "needs-you") groups.needs.push(task);
-    else if (task.kind === "working") groups.working.push(task);
-    else if (task.kind === "ready") groups.ready.push(task);
-    else groups.done.push(task);
+    if (task.needs) groups.needs.push(task);
+    else if (task.word === "working" || task.word === "queued") groups.working.push(task);
+    else groups.finished.push(task);
   }
   return groups;
 }
@@ -90,7 +105,9 @@ export function groupTasks(tasks: PhoneTask[]): TaskGroups {
 export function taskOf(source: TaskSource, session: SessionId): PhoneTask | null {
   const led = phoneTasks(source).find((t) => t.lead === session);
   if (led) return led;
-  return source.sessions.some((s) => s.id === session) ? build(source, session, [session], null) : null;
+  return source.sessions.some((s) => s.id === session)
+    ? build(source, session, [session], null, phoneNeeds(source))
+    : null;
 }
 
 /** What a task's agent does, in the glossary's words (docs/glossary.md, "Words in the UI"). */
@@ -120,7 +137,10 @@ export function files(count: number): string {
   return count === 1 ? "1 file" : `${count} files`;
 }
 
-function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task | null): PhoneTask {
+/** States in which a session is busy: its task works while one of its sessions does. */
+const BUSY = ["preparing", "starting", "working", "waiting_for_approval"];
+
+function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task | null, waiting: Need[]): PhoneTask {
   const byId = new Map(source.sessions.map((s) => [s.id, s]));
   const sessions = ids.map((id) => byId.get(id)).filter((s): s is SessionInfo => !!s);
   const mine = new Set(ids);
@@ -131,14 +151,21 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
   const kind: StatusKind = asking.length ? "needs-you" : (ORDER.find((k) => kinds.some((x) => x.kind === k)) ?? "done");
   const leadInfo = byId.get(lead);
   const [first] = asking;
+  const status =
+    (sessions.find((s) => BUSY.includes(s.status.state)) ?? sessions.find((s) => s.status.state === "queued"))
+      ?.status ?? leadInfo?.status;
+  const own = source.reviews.filter((r) => mine.has(r.session));
+  const review = own.find((r) => r.state === "open" || r.state === "published") ?? own[0];
+  const needs = needsOf(waiting, lead);
   return {
     lead,
     task,
     sessions: ids,
     title: leadInfo?.title || "Task",
     kind,
-    still: kind === "working" && kinds.every((x) => x.kind !== "working" || isStill(x.s.status)),
-    note: withProject(source, note(kind, asking, reviews, kinds, leadInfo), leadInfo?.project ?? task?.project),
+    word: status ? word(status, review?.state ?? null, needs) : "stopped",
+    needs,
+    note: withProject(source, note(kind, asking, reviews, kinds), leadInfo?.project ?? task?.project),
     code: kind === "needs-you" && first ? verbAndObject(describeTool(first.tool, first.input, first.call)).object : "",
     asking,
     reviews,
@@ -150,7 +177,6 @@ function note(
   asking: PermissionRequest[],
   reviews: ReviewItem[],
   kinds: { s: SessionInfo; kind: StatusKind }[],
-  lead: SessionInfo | undefined,
 ): string {
   switch (kind) {
     case "needs-you": {
@@ -173,7 +199,8 @@ function note(
       return failed ? phrase(failed.s.status) : "Failed";
     }
     case "done":
-      return lead ? phrase(lead.status) : "Done";
+      // The word says it: Kept, Discarded or Stopped.
+      return "";
   }
 }
 
@@ -181,5 +208,6 @@ function note(
 function withProject(source: TaskSource, text: string, project: string | undefined): string {
   if (source.projects.length < 2 || !project) return text;
   const name = source.projects.find((p) => p.id === project)?.name;
-  return name ? `${text} · ${name}` : text;
+  if (!name) return text;
+  return text ? `${text} · ${name}` : name;
 }
