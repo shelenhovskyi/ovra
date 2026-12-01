@@ -92,6 +92,6 @@ function onfocusout(e: FocusEvent): void {
   }
   .buttons {
     display: flex;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
 </style>

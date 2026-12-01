@@ -329,7 +329,7 @@ function openDocs(): void {
   }
   .actions {
     display: flex;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
   p,
   ul {

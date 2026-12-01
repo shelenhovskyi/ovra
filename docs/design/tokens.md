@@ -41,6 +41,7 @@ Fonts:
 
 ```css
 --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+--btn-gap: var(--sp-2);  /* between buttons in one row */
 --ctl-sm: 28px;  /* header icon buttons, chips, small segmented */
 --ctl:    34px;  /* buttons, fields, selects */
 --ctl-lg: 38px;  /* title-bar search, composer button, sheet buttons */

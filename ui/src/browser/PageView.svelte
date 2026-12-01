@@ -414,7 +414,7 @@ $effect(() => {
   .tools {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--btn-gap);
     flex-wrap: wrap;
   }
   .mode,

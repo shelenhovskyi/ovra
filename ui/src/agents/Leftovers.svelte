@@ -144,7 +144,7 @@ function onkeydown(event: KeyboardEvent): void {
   .buttons {
     display: flex;
     justify-content: flex-end;
-    gap: 4px;
+    gap: var(--btn-gap);
   }
   .error {
     margin: 4px 0 0;

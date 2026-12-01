@@ -319,7 +319,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
   .head {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--btn-gap);
     margin-top: 8px;
   }
   h3 {
@@ -482,7 +482,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--btn-gap);
   }
   .keys {
     margin: 4px 4px 0;

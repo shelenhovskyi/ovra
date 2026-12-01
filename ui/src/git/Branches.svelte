@@ -338,7 +338,7 @@ function onfilterkeydown(event: KeyboardEvent): void {
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--btn-gap);
     margin-top: 4px;
   }
   /* Its own row under a line, never over the list. */

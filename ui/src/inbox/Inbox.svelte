@@ -1590,16 +1590,15 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     padding-bottom: 12px;
     background: var(--s2);
   }
-  /* Capsules are wider than the old buttons: tight gaps keep the bar on one row in a narrow panel. */
-  /* Sized so the four controls fit one row in a 360px column. */
+  /* Wraps onto a second row in a narrow panel rather than squeezing the capsules together. */
   .buttons.bar {
     align-items: center;
-    gap: 2px;
+    gap: var(--btn-gap);
   }
   /* Ask for changes and More stay together at the end, on a row of their own when narrow. */
   .bar .end {
     display: flex;
-    gap: 0;
+    gap: var(--btn-gap);
     margin-left: auto;
   }
   .bar .quiet {

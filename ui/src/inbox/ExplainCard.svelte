@@ -130,7 +130,7 @@ const explained = $derived(current?.kind === "done" ? item.files.filter((f) => f
   }
   .buttons {
     display: flex;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
   button:focus-visible {
     outline: 2px solid var(--accent);

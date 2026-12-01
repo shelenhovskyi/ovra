@@ -344,7 +344,7 @@ function onkeydown(event: KeyboardEvent): void {
   }
   .actions {
     display: flex;
-    gap: 4px;
+    gap: var(--btn-gap);
     margin-left: auto;
   }
   .badge {

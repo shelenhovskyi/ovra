@@ -2950,7 +2950,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   }
   .buttons {
     display: flex;
-    gap: 2px;
+    gap: var(--btn-gap);
   }
   .facts {
     padding: 2px 16px 6px;
@@ -3142,7 +3142,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .compose .row {
     flex-wrap: wrap;
     justify-content: flex-start;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
   /* The reply box's hint shares the row with its buttons, in one line. */
   .compose .row > .line {

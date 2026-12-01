@@ -249,7 +249,7 @@ function startRename(state: AccountState): void {
   }
   .buttons {
     display: flex;
-    gap: 4px;
+    gap: var(--btn-gap);
   }
   p {
     margin: 0;
@@ -283,6 +283,7 @@ function startRename(state: AccountState): void {
   }
   form.inline {
     flex-direction: row;
+    gap: var(--btn-gap);
     align-items: center;
   }
   form.inline input {

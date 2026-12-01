@@ -214,7 +214,13 @@ test("a working agent's text streams in under a live row until the turn ends", a
   await jump.click();
   await expect(jump).toHaveCount(0);
 
-  await page.getByTestId("agent-session").getByRole("button", { name: "Stop", exact: true }).click();
+  // Capsules in one row keep --btn-gap (8 px) between them; they once almost touched.
+  const stop = page.getByTestId("agent-session").getByRole("button", { name: "Stop", exact: true });
+  const end = page.getByTestId("agent-session").getByRole("button", { name: "End task" });
+  const [left, right] = [await stop.boundingBox(), await end.boundingBox()];
+  expect(Math.round((right?.x ?? 0) - ((left?.x ?? 0) + (left?.width ?? 0)))).toBe(8);
+
+  await stop.click();
   await expect(page.getByTestId("agent-session").getByRole("status")).toHaveText("Done");
   await expect(live).toHaveCount(0);
   await expect(transcript.getByTestId("streaming-text")).toHaveCount(0);

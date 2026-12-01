@@ -107,7 +107,7 @@ async function retry(skip: boolean): Promise<void> {
   }
   .end {
     display: flex;
-    gap: 4px;
+    gap: var(--btn-gap);
     margin-left: auto;
   }
   .log {

@@ -244,7 +244,7 @@ $effect(() => {
   }
   .buttons {
     display: flex;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
   .small {
     align-self: flex-start;

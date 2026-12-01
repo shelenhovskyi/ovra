@@ -255,7 +255,7 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
   .actions-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--btn-gap);
     margin-top: 4px;
   }
   form {

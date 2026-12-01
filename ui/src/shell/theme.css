@@ -133,6 +133,8 @@
   --sp-4: 16px;
   --sp-5: 20px;
   --sp-6: 24px;
+  /* Between capsule buttons in one row (Stop · End task, Keep · Discard). */
+  --btn-gap: var(--sp-2);
   --ctl-sm: 28px;
   --ctl: 34px;
   --ctl-lg: 38px;

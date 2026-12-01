@@ -563,7 +563,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   }
   .buttons {
     display: flex;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
   .confirm button:focus-visible,
   .row-action:focus-visible {

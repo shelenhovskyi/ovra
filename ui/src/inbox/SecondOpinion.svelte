@@ -189,7 +189,7 @@ function ask(): void {
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
   .hint {
     font: var(--t-small);

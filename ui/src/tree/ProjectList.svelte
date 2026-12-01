@@ -347,7 +347,7 @@ function move(e: KeyboardEvent): void {
   }
   .row {
     display: flex;
-    gap: 6px;
+    gap: var(--btn-gap);
   }
   .new {
     margin: 0 0 24px;

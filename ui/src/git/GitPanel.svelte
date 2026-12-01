@@ -434,7 +434,7 @@ async function dismissGot(): Promise<void> {
   }
   .sync .buttons {
     display: flex;
-    gap: 4px;
+    gap: var(--btn-gap);
   }
   .sync span {
     color: var(--text-2);

@@ -242,6 +242,7 @@ function tip(): string {
   }
   .trail {
     justify-content: flex-end;
+    gap: var(--btn-gap);
   }
   /* Title-bar items, Reviews' included (it carries the rail's class):
      borderless 28 px squares. */
