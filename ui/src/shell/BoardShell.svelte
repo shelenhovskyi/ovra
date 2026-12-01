@@ -16,15 +16,17 @@ import LinkBanner from "../machines/LinkBanner.svelte";
 import ContextMenu from "../menu/ContextMenu.svelte";
 import Notifications from "../notify/Notifications.svelte";
 import Palette from "../palette/Palette.svelte";
-import PairingPrompt from "../remote/PairingPrompt.svelte";
 import { registerSettingsCommands } from "../settings/commands";
 import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import { sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import Sheet from "../sheet/Sheet.svelte";
 import SheetHost from "../sheet/SheetHost.svelte";
+import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
+import TopBar from "./TopBar.svelte";
+import WindowState from "./WindowState.svelte";
 import { registerShellSwitch } from "./which";
 import { type SheetTarget, Workspace } from "./workspace.svelte";
 
@@ -55,6 +57,19 @@ $effect(() => {
     if (id || !restoring) rememberProject(id);
   });
 });
+
+const connection = new Connection();
+$effect(() => untrack(() => connection.watch(transport)));
+/** What takes the whole window instead of the board, if anything. */
+const whole = $derived(
+  connection.status === "refused"
+    ? "refused"
+    : connection.status === "closed"
+      ? "lost"
+      : !workspace.project && !restoring && connection.status === "open"
+        ? "start"
+        : null,
+);
 
 const sheet = $derived(workspace.place.sheet);
 /** "Hide board": the sheet covers column 1 too. */
@@ -126,11 +141,8 @@ $effect(() => {
 <Keybindings />
 <div class="board-shell" data-testid="board-shell">
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
-  <header class="top" data-testid="top-bar">
-    <span class="project">{workspace.project?.name ?? ""}</span>
-    <span class="end"><PairingPrompt /></span>
-  </header>
-  <div class="places">
+  <TopBar />
+  <div class="places" inert={!!whole}>
     <!-- The board (track H) draws its three columns straight into this grid. -->
     <main class="board" aria-label="Board" data-testid="board" tabindex="-1" bind:this={board}></main>
     {#if workspace.project}
@@ -147,6 +159,9 @@ $effect(() => {
       {/key}
     {/if}
   </div>
+  {#if whole}
+    <div class="whole"><WindowState kind={whole} {transport} {workspace} wasOpen={connection.wasOpen} /></div>
+  {/if}
   {#if settingsWindow.open}<Settings />{/if}
   <Notifications />
   <ContextMenu />
@@ -162,22 +177,8 @@ $effect(() => {
     overflow: clip;
     background: var(--s0);
   }
-  .top {
+  .board-shell > :global(header) {
     grid-row: 2;
-    display: flex;
-    align-items: center;
-    gap: var(--gap-ctl);
-    min-width: 0;
-    padding-inline: var(--pad-panel);
-  }
-  .project {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .end {
-    margin-inline-start: auto;
   }
   .places {
     grid-row: 3;
@@ -205,6 +206,13 @@ $effect(() => {
   }
   .sheet-place.wide {
     grid-column: 1 / 4;
+  }
+  /* Over the board and every sheet, which stay as they were under it. */
+  .whole {
+    z-index: 2;
+    grid-row: 3;
+    min-height: 0;
+    background: var(--s0);
   }
   .sheet-place[hidden] {
     display: none;

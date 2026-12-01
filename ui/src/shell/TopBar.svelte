@@ -1,0 +1,194 @@
+<script lang="ts">
+// The board's top bar (docs/specs/redesign-board.md, 2.2): the project and
+// its menu, the "Needs you" count and the access chip, "Search or run",
+// Code and Settings. It is always there, over the board and the sheet. When
+// the window narrows, the project name gives way first, then the search
+// field; the buttons on the right never shrink. In the desktop app on macOS
+// it is the title bar itself: the traffic lights sit on its left and its
+// empty space drags the window.
+import { listCommands } from "../keys/commands";
+import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import RemoteChip from "../machines/RemoteChip.svelte";
+import PairingPrompt from "../remote/PairingPrompt.svelte";
+import { settingsWindow } from "../settings/window.svelte";
+import { useOvra } from "./context";
+import Icon from "./Icon.svelte";
+import ProjectSwitcher from "./ProjectSwitcher.svelte";
+import { hush, warmTips } from "./tips";
+
+// Mod+K: files, commands and tasks.
+const SEARCH = "palette.search";
+
+const { transport, workspace } = useOvra();
+
+/** The live shortcut of "Search or run", read once the commands are registered. */
+let searchKeys = $state<string | undefined>();
+$effect(() => {
+  void workspace.project;
+  const keys = listCommands().find((c) => c.id === SEARCH)?.keys;
+  searchKeys = keys ? liveKeys(keys, inBrowserTab()) : undefined;
+});
+
+function search(): void {
+  void listCommands()
+    .find((c) => c.id === SEARCH)
+    ?.run();
+}
+
+/** The project's Code; from a task it lies over the task, and Close goes back there. */
+function code(): void {
+  if (workspace.place.sheet?.kind !== "code") workspace.openSheet({ kind: "code" });
+}
+</script>
+
+<!-- The press only hides a tooltip; the buttons inside do the work. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<header class="bar" data-tauri-drag-region data-testid="top-bar" onpointerdown={hush} {@attach warmTips}>
+  <div class="lead" data-tauri-drag-region>
+    <h1 class="visually-hidden">Ovra</h1>
+    {#if transport.remote}<RemoteChip remote={transport.remote} />{/if}
+    {#if workspace.project}<ProjectSwitcher project={workspace.project} />{/if}
+    <!-- Track N: the "Needs you" count goes here. -->
+  </div>
+  {#if workspace.project}
+    <button type="button" class="search" data-testid="search-field" aria-keyshortcuts={searchKeys} onclick={search}>
+      <Icon name="search" small />
+      <span class="label">Search or run</span>
+      {#if searchKeys}<kbd aria-hidden="true">{formatShortcut(searchKeys, isApple())}</kbd>{/if}
+    </button>
+  {:else}
+    <span data-tauri-drag-region></span>
+  {/if}
+  <div class="trail" data-tauri-drag-region>
+    <!-- Track A: the access chip goes here. -->
+    <PairingPrompt />
+    {#if workspace.project}
+      <button
+        type="button"
+        class="btn quiet sm"
+        aria-pressed={workspace.place.sheet?.kind === "code"}
+        data-testid="open-code"
+        onclick={code}><Icon name="files" small />Code</button
+      >
+    {/if}
+    <button
+      type="button"
+      class="btn quiet sm"
+      data-testid="open-settings"
+      aria-pressed={settingsWindow.open}
+      onclick={() => settingsWindow.toggle()}><Icon name="settings" small />Settings</button
+    >
+  </div>
+</header>
+
+<style>
+  /* Three columns keep the search field in the middle of the window. */
+  .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 360px) minmax(max-content, 1fr);
+    align-items: center;
+    gap: var(--gap-group);
+    min-width: 0;
+    height: var(--sp-12);
+    padding-inline: var(--gap-island);
+    user-select: none;
+  }
+  /* Room for the traffic lights of the desktop app's overlay title bar (see TitleBar). */
+  :global([data-chrome="overlay"]) .bar {
+    padding-left: calc(var(--sp-16) + var(--sp-4));
+  }
+  .lead,
+  .trail {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--gap-ctl);
+    min-width: 0;
+  }
+  .trail {
+    justify-content: flex-end;
+    gap: var(--btn-gap);
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    height: var(--ctl);
+    padding: 0 var(--sp-2) 0 var(--sp-3);
+    font: inherit;
+    color: var(--text-2);
+    background: var(--s1);
+    border: 0;
+    border-radius: var(--r-control);
+    cursor: pointer;
+  }
+  .search:hover {
+    color: var(--text);
+    background: var(--s3);
+  }
+  .label {
+    flex: 1;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  kbd {
+    padding: var(--sp-1) var(--sp-2);
+    font: 500 var(--fs-ui) / 1 var(--font);
+    color: var(--text-2);
+    background: var(--s3);
+    border-radius: var(--r-xs);
+  }
+  /* The project's tooltip (its folder), below it, after a short hover or on keyboard focus. */
+  .bar :global(.tip::after) {
+    content: attr(data-tip);
+    position: absolute;
+    top: calc(100% + var(--sp-1));
+    left: 0;
+    z-index: 50;
+    padding: var(--sp-1) var(--sp-3);
+    font: 400 var(--fs-ui) var(--font);
+    white-space: nowrap;
+    color: var(--text);
+    background: var(--s4);
+    border-radius: var(--r-control);
+    box-shadow: var(--card-shadow);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s;
+  }
+  .bar :global(.tip:hover::after) {
+    opacity: 1;
+    transition-delay: 0.6s;
+  }
+  .bar:global([data-warm]) :global(.tip:hover::after) {
+    transition-delay: 0s;
+  }
+  .bar :global(.tip:focus-visible::after) {
+    opacity: 1;
+  }
+  .bar :global(.tip[data-hush]::after) {
+    opacity: 0;
+    transition: none;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar :global(.tip::after) {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .search {
+      border: 1px solid ButtonText;
+    }
+  }
+</style>

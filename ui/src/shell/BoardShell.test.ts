@@ -2,7 +2,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { describe, expect, it } from "vitest";
 import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
-import type { Transport } from "../lib/transport";
+import { FrameRouter, type Transport } from "../lib/transport";
 import { sheetMemory } from "../sheet/memory.svelte";
 import BoardShell from "./BoardShell.svelte";
 import { Workspace } from "./workspace.svelte";
@@ -40,6 +40,8 @@ describe("BoardShell", () => {
     if (!board) throw new Error("no board");
     // Three columns as the board draws them, with a card in column 2.
     board.innerHTML = '<section></section><section><button data-card="s1">Fix it</button></section><section></section>';
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
     const card = board.querySelector<HTMLElement>("[data-card=s1]");
     card?.focus();
     workspace.openSheet({ kind: "task", session: "s1", tab: "conversation" });
@@ -72,5 +74,27 @@ describe("BoardShell", () => {
     expect(document.activeElement).toBe(card);
     unmount(app);
     target.remove();
+  });
+
+  it("gives the whole window to a lost or refused connection, with one way on", async () => {
+    const router = new FrameRouter(() => {}, "connecting");
+    const target = document.createElement("div");
+    const app = mount(BoardShell, { target, props: { transport: router } });
+    flushSync();
+    const line = () => target.querySelector("[role=alert] p")?.textContent?.trim();
+    expect(line()).toBeUndefined();
+    router.setStatus("closed");
+    flushSync();
+    expect(line()).toBe("Ovra cannot reach its core yet and keeps trying.");
+    expect(target.querySelector<HTMLElement>(".places")?.inert).toBe(true);
+    router.setStatus("open");
+    router.setStatus("closed");
+    flushSync();
+    expect(line()).toBe("Ovra lost the connection to its core and keeps trying.");
+    router.setStatus("refused");
+    flushSync();
+    expect(target.querySelector("[data-testid=window-refused]")).not.toBeNull();
+    expect(target.querySelectorAll("[role=alert] button")).toHaveLength(1);
+    unmount(app);
   });
 });
