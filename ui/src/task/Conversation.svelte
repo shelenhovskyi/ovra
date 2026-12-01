@@ -85,7 +85,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
      edge and nothing scrolls inside the reading column; the text keeps to about
      80 characters a line (720 px) in the middle, as the composer does. */
   .conversation {
-    --column: calc(max(0px, (100% - 720px) / 2) + var(--sp-4));
+    --column: var(--centre-inset, calc(max(0px, (100% - 720px) / 2) + var(--sp-4)));
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);

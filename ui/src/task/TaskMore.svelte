@@ -31,6 +31,7 @@ let {
   kept,
   tabs,
   onarchived,
+  onshow,
 }: {
   session: SessionInfo;
   messages: AgentMessage[];
@@ -42,6 +43,8 @@ let {
   tabs: TaskTab[];
   /** The task went to the archive: the sheet closes. */
   onarchived: () => void;
+  /** Where Terminal, Preview and the whole log open; without it, in the task's sheet. */
+  onshow?: (tab: "terminal" | "preview" | "activity") => void;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -67,11 +70,13 @@ const archivable = $derived(!isBusy(session.status) && session.status.state !== 
 /** The whole log is a sheet over the board, in this task's place. */
 function log(): void {
   open = null;
-  workspace.openSheet({ kind: "view", name: "audit" });
+  if (onshow) onshow("activity");
+  else workspace.openSheet({ kind: "view", name: "audit" });
 }
 
-function show(tab: TaskTab): void {
-  workspace.openSheet({ kind: "task", session: session.id, tab });
+function show(tab: "terminal" | "preview"): void {
+  if (onshow) onshow(tab);
+  else workspace.openSheet({ kind: "task", session: session.id, tab });
 }
 
 async function archive(): Promise<void> {

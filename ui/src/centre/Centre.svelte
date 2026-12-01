@@ -1,0 +1,165 @@
+<script lang="ts" module>
+let centres = 0;
+</script>
+
+<script lang="ts">
+// The centre's frame (docs/specs/redesign-list.md, section 1): exactly one
+// thing, a task or the Coordinator page. A header that never scrolls (the
+// title with its actions, a line under it), the body that scrolls, and the
+// dock with the one next thing. Everything sits in one column of fixed width
+// in the middle, so text never runs the width of a wide window. The body
+// runs the frame's whole width, so its scroll bar sits at the edge: what it
+// holds keeps to the column with `--centre-inset` as its side padding (or
+// scrolls by itself and fills the height, as a task's conversation does).
+// `corner` holds what opens the side, at the frame's right edge when there
+// is room beside the column. The body
+// keeps its scroll per `place` (one per task) while the window is open.
+import type { Snippet } from "svelte";
+import { keepPlace } from "./scroll";
+
+let {
+  label,
+  place,
+  title,
+  actions,
+  meta,
+  corner,
+  body,
+  dock,
+}: {
+  /** The page's name, for screen readers and for the header when there is no `title`. */
+  label: string;
+  /** Whose scroll the body keeps: "coordinator" or a session id. */
+  place: string;
+  title?: Snippet;
+  actions?: Snippet;
+  /** The line under the title: state, repositories, links. */
+  meta?: Snippet;
+  /** What opens the side ("Changes 30"), at the frame's top right. */
+  corner?: Snippet;
+  body: Snippet;
+  dock?: Snippet;
+} = $props();
+
+const headingId = `centre-title-${++centres}`;
+</script>
+
+<section class="centre" aria-labelledby={headingId} data-testid="centre" data-place={place}>
+  <!-- Not <header>/<footer>: inside the window they would read as a second banner and contentinfo. -->
+  <div class="head">
+    <div class="col">
+      <div class="r1">
+        <h2 id={headingId} class="title" title={label} tabindex="-1">
+          {#if title}{@render title()}{:else}{label}{/if}
+        </h2>
+        {#if actions}<span class="actions">{@render actions()}</span>{/if}
+        {#if corner}<span class="corner">{@render corner()}</span>{/if}
+      </div>
+      {#if meta}<div class="r2">{@render meta()}</div>{/if}
+    </div>
+  </div>
+  <div class="scroll" data-testid="centre-body" use:keepPlace={place}>
+    {@render body()}
+  </div>
+  {#if dock}
+    <div class="dock" data-testid="centre-dock">
+      <div class="col">{@render dock()}</div>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .centre {
+    /* The conversation's width: it moves only when the side covers it. */
+    --centre-col: calc(var(--sp-16) * 10);
+    --centre-inset: calc(max(0px, (100% - var(--centre-col)) / 2) + var(--pad-panel));
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    container: centre / inline-size;
+    min-width: 0;
+    overflow: clip;
+    border-radius: var(--r-lg);
+    background: var(--s1);
+    box-shadow: var(--card-shadow);
+  }
+  .col {
+    width: min(100%, calc(var(--centre-col) + 2 * var(--pad-panel)));
+    margin-inline: auto;
+    padding-inline: var(--pad-panel);
+  }
+  /* At the frame's top right where the column leaves room beside it, else at the end of the title's row. */
+  .corner {
+    flex: none;
+  }
+  @container centre (min-width: 960px) {
+    .corner {
+      position: absolute;
+      top: var(--sp-3);
+      right: var(--pad-panel);
+    }
+  }
+  .head {
+    flex: none;
+    min-width: 0;
+    padding-block: var(--sp-3);
+  }
+  .head .col {
+    padding-bottom: var(--sp-3);
+    box-shadow: inset 0 -1px 0 var(--separator);
+  }
+  .r1,
+  .r2 {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-ctl);
+    min-width: 0;
+  }
+  .r2 {
+    margin-top: var(--sp-1);
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .title {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0 auto 0 0;
+    overflow: hidden;
+    font: var(--t-title3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .title:focus:not(:focus-visible) {
+    outline: 0;
+  }
+  .actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--gap-ctl);
+  }
+  .scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .dock {
+    flex: none;
+    min-width: 0;
+  }
+  .dock .col {
+    padding-top: var(--sp-3);
+    padding-bottom: var(--pad-panel);
+    box-shadow: inset 0 1px 0 var(--separator);
+  }
+  /* Forced colours drop the shadow that lifts the centre off the window. */
+  @media (forced-colors: active) {
+    .centre {
+      border: 1px solid CanvasText;
+    }
+  }
+</style>

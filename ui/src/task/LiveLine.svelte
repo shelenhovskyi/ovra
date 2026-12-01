@@ -1,7 +1,8 @@
 <script lang="ts">
 // The line above the task sheet's composer while the agent works: what it
 // does now and for how long, the core's hint when it may be stuck, and Stop,
-// which ends the step and leaves the task waiting for the person.
+// which ends the step and leaves the task waiting for the person (without
+// `onstop` the page has its Stop elsewhere, as the centre's header does).
 import { elapsed, nowLine } from "../agents/steps";
 import { stuckLine } from "../agents/stuck";
 import type { AgentMessage, SessionInfo } from "../lib/protocol";
@@ -21,7 +22,7 @@ let {
   writing: boolean;
   root: string | null;
   disabled: boolean;
-  onstop: () => void;
+  onstop?: () => void;
 } = $props();
 
 const step = $derived(nowLine(session.status, session.activity, messages, writing, root));
@@ -51,7 +52,7 @@ const stoppable = $derived(session.status.state === "working" || session.status.
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="what" title={step}>{step}</span>
     {#if time}<span class="time">· {time}</span>{/if}
-    {#if stoppable}
+    {#if stoppable && onstop}
       <button type="button" class="btn sm stop" {disabled} title="Stops this step; you can reply" onclick={onstop}
         ><Icon name="stop" small />Stop</button
       >

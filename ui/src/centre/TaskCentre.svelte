@@ -1,0 +1,262 @@
+<script lang="ts">
+// One task in the centre (docs/specs/redesign-list.md, track CT): the header
+// says its title, its state in words (the same word as its row), the
+// repositories it changes and its access, with Stop while the agent works and
+// More; "Changes N" at the top right opens the side on its changes (or its
+// activity before it has any). The conversation scrolls under it; the dock
+// holds what the task waits on now (the boxes of task/footer.ts). After a
+// decision the task settles in place: it stays here, with its result line,
+// until the person leaves it, even when it leaves the list meanwhile.
+import AccessChip from "../access/AccessChip.svelte";
+import { contextDrafts } from "../agents/context.svelte";
+import { providers } from "../agents/providers.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { isBusy, isEnded } from "../agents/status";
+import { approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
+import { takeAsks, taskAsks } from "../code/task-asks.svelte";
+import { followTaskLink, taskLink } from "../code/task-links";
+import { reviewInbox } from "../inbox/reviews.svelte";
+import { registerCommand } from "../keys/commands";
+import type { SessionInfo } from "../lib/protocol";
+import { liveNeeds } from "../needs/live.svelte";
+import { needsOf } from "../needs/queue";
+import { OpenReview } from "../review/open-review.svelte";
+import UndoDecision from "../review/UndoDecision.svelte";
+import { ProjectServers } from "../servers/servers.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import type { SideTab } from "../shell/workspace.svelte";
+import Conversation from "../task/Conversation.svelte";
+import Footer from "../task/Footer.svelte";
+import LiveLine from "../task/LiveLine.svelte";
+import { openTask } from "../task/open-task.svelte";
+import { SheetFooter } from "../task/sheet-footer.svelte";
+import TaskMore from "../task/TaskMore.svelte";
+import TaskState from "../task/TaskState.svelte";
+import { extraTabs } from "../task/tabs";
+import Centre from "./Centre.svelte";
+import { cornerButton } from "./corner";
+
+let { session }: { session: string } = $props();
+
+const { transport, workspace } = useOvra();
+const sessions = agentSessions(transport);
+const approvals = approvalQueue(transport);
+const boards = taskBoards(transport);
+const inbox = reviewInbox(transport);
+const names = providers(transport);
+const drafts = contextDrafts(transport);
+const browsers = sessionBrowsers(transport);
+const servers = new ProjectServers(transport);
+const needs = liveNeeds(transport);
+
+/** The last word on the task: it stays on screen when the task leaves the list (settle in place). */
+let last = $state<SessionInfo | null>(null);
+const listed = $derived(sessions.byId.get(session) ?? null);
+$effect.pre(() => {
+  if (listed) last = listed;
+  else if (last && last.id !== session) last = null;
+});
+const info = $derived(listed ?? (last?.id === session ? last : null));
+const role = $derived(sessions.roles.get(session));
+/** The task a part belongs to, so the part's page can go back to it. */
+const whole = $derived(
+  role?.kind === "worker" && role.coordinator ? (sessions.byId.get(role.coordinator) ?? null) : null,
+);
+const messages = $derived(sessions.transcripts.get(session) ?? []);
+const agent = $derived(info ? names.name(info.agent) : "The agent");
+const project = $derived(workspace.project);
+
+let footerBox = $state<Footer>();
+// svelte-ignore state_referenced_locally
+const task = openTask(transport, {
+  session: () => info,
+  focusReply: async () => footerBox?.focus(),
+  openFile: (path) => workspace.openFile(path, "edit"),
+});
+// svelte-ignore state_referenced_locally
+const waits = new SheetFooter(task, { sessions, approvals, boards, inbox });
+
+/** One review per task shown, closed when the page or the task goes away. */
+const review = $derived(new OpenReview(inbox, session, () => sessions.transcripts.get(session) ?? []));
+$effect(() => {
+  const open = review;
+  return () => open.close();
+});
+
+$effect(() => {
+  const id = session;
+  if (!sessions.transcripts.has(id)) void sessions.loadTranscript(id).catch(() => {});
+});
+
+// Servers run per copy: a part's own, else the project's checkout. More offers Preview while one runs.
+$effect(() => {
+  void servers.show(info?.project ?? null, role?.kind === "worker" ? session : null).catch(() => {});
+});
+$effect(() => () => servers.dispose());
+
+// What the project's code handed to this task ("Ask in this task") becomes chips in its composer.
+$effect(() => {
+  void taskAsks.waiting;
+  const current = info;
+  if (!current) return;
+  for (const what of takeAsks(current.id))
+    drafts.add(current.project, current.id, what).catch((err: unknown) => {
+      task.error = `Could not add it: ${err instanceof Error ? err.message : String(err)}`;
+    });
+});
+
+// The palette's commands for the open task.
+$effect(() => {
+  const off = [
+    registerCommand({
+      id: "agents.interrupt",
+      title: "Interrupt the agent's turn",
+      run: () => {
+        if (info && task.busyAgent) void task.interrupt(info.id);
+      },
+    }),
+    registerCommand({
+      id: "agents.stop",
+      title: "Stop the agent",
+      run: () => {
+        if (info && !isEnded(info.status)) void task.stop(info.id);
+      },
+    }),
+  ];
+  return () => {
+    for (const unregister of off) unregister();
+  };
+});
+
+const more = $derived(
+  info
+    ? extraTabs({
+        session: info.id,
+        pages: browsers.of(info.id).length,
+        servers: servers.unavailable ? null : (servers.list?.servers ?? []),
+        terminal: info.terminal === true,
+      })
+    : [],
+);
+const kept = $derived(review.items.find((i) => i.state === "approved" || i.state === "partly_approved") ?? null);
+/** Stop ends the agent's step; the task then waits for the person's reply. */
+const stoppable = $derived(info !== null && isBusy(info.status) && info.status.state !== "queued");
+const opener = $derived(cornerButton(review.list.files.length, workspace.side));
+
+/** The folder the task works in, for its links. */
+function folder(): string | null {
+  return role?.kind === "worker" ? role.worktree : (project?.root ?? null);
+}
+
+function onlink(href: string): void {
+  const changed = review.list.files.map((f) => f.file.path);
+  followTaskLink(workspace, session, taskLink(href, project?.root ?? null, folder(), changed), (url) => {
+    void transport.call({ method: "open.url", params: { url } }).catch(() => {});
+  });
+}
+
+function show(tab: SideTab): void {
+  workspace.toggleSide(tab);
+}
+</script>
+
+{#if !info}
+  <Centre label="Task" place={session}>
+    {#snippet body()}
+      <p class="gone">This task is no longer listed.</p>
+    {/snippet}
+  </Centre>
+{:else}
+  <Centre label={info.title} place={session}>
+    {#snippet actions()}
+      {#if stoppable}
+        <button
+          type="button"
+          class="btn sm"
+          title="Stops this step; you can reply"
+          disabled={task.busy}
+          data-testid="task-stop"
+          onclick={() => void task.interrupt(info.id)}><Icon name="stop" small />Stop</button
+        >
+      {/if}
+      <TaskMore
+        session={info}
+        {messages}
+        {agent}
+        {kept}
+        tabs={more}
+        onarchived={() => workspace.openCoordinator()}
+        onshow={show}
+      />
+    {/snippet}
+    {#snippet meta()}
+      <TaskState
+        info={{
+          status: info.status,
+          statusSince: info.status_since_ms,
+          review: review.items[0] ?? null,
+          approval: waits.box.kind === "approval" ? waits.box.request : null,
+          question: waits.box.kind === "question" ? waits.box.entry : null,
+          failed: task.signedOut !== null || task.setupFailed,
+          // The same word as the task's row: what waits, from the Needs you list.
+          needs: needsOf(needs.list, session),
+        }}
+        repos={review.list.repos.flatMap((r) => (r.name ? [r.name] : []))}
+      />
+      <UndoDecision {review} />
+      {#if whole}
+        <button type="button" class="btn quiet sm link" onclick={() => workspace.openTask(whole.id)}
+          >Part of “<span class="name">{whole.title}</span>”</button
+        >
+      {/if}
+      <span class="access"><AccessChip session={info} /></span>
+    {/snippet}
+    {#snippet corner()}
+      <button
+        type="button"
+        class="btn"
+        aria-expanded={opener.open}
+        data-testid="centre-side"
+        title={opener.open ? "Hide the side" : undefined}
+        onclick={() => show(opener.tab)}
+        ><Icon name="review" small />{opener.label}{#if opener.count !== null}<span class="count">{opener.count}</span
+          >{/if}</button
+      >
+    {/snippet}
+    {#snippet body()}
+      <Conversation {task} session={info} {agent} root={folder()} {onlink} />
+    {/snippet}
+    {#snippet dock()}
+      <LiveLine session={info} {messages} writing={false} root={folder()} disabled={task.busy} />
+      <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
+    {/snippet}
+  </Centre>
+{/if}
+
+<style>
+  .access {
+    margin-left: auto;
+  }
+  .link {
+    min-width: 0;
+    max-width: calc(var(--sp-16) * 4);
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .count {
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .gone {
+    margin: 0;
+    padding: var(--sp-6) var(--centre-inset);
+    color: var(--text-2);
+  }
+</style>
