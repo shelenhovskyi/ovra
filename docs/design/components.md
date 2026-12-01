@@ -110,8 +110,11 @@ word beside it (`ui/src/kit/status.ts`); the glyph is decorative.
 ## Menus, context menus, tooltips
 
 - Surface `--menu` with blur, `--card-shadow`, `--r-lg`, 6 px padding.
-- Items 26 px, `--t-small`, highlight `--r-sm` in `--accent` with
-  `--accent-ink`. Shortcuts right-aligned in `--text-2` as glyphs in Apple
+- Items 26 px, `--t-small`. The item under the pointer or the keyboard takes a
+  quiet `--sel-focus` tint (`--danger-soft` for a destructive item) and keeps
+  its text colour; keyboard focus adds a 2 px `--accent` ring drawn inside the
+  item, so the menu's edge never clips it. A chosen option (a radio menu such
+  as the task mode) shows a check in a leading 16 px column. Shortcuts right-aligned in `--text-2` as glyphs in Apple
   order (⌃⌥⇧⌘). One line per item; descriptions go in tooltips.
 - Context menus: at most 3 groups and about 10 items. Open/navigate first,
   then change, then destructive last in `--danger` with an ellipsis when it
@@ -125,7 +128,7 @@ word beside it (`ui/src/kit/status.ts`); the glyph is decorative.
 
 - Opens from the title-bar field, Mod+K (Mod+P and Mod+Shift+P still work).
 - 640 px wide, at 18 % of the window height, `--r-xl`, `--menu` surface.
-  Rows 36 px at `--r-md`; the selected row is accent-filled.
+  Rows 36 px at `--r-md`; the selected row takes the `--sel-focus` tint.
 - Empty query: Recent (5 files and commands), Suggested (context: "Review 2
   waiting", "Go to approvals", "New task"), Projects when none is open.
 - Typing: Files, Commands, later Symbols, ranked together. A leading `>`

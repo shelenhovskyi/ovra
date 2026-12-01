@@ -168,12 +168,15 @@ function shown(keys: string): string {
   /* A right-click focuses the first item without marking it; keys mark the focused one. */
   button:hover,
   button:focus-visible {
-    color: var(--accent-ink);
-    background: var(--accent);
+    background: var(--sel-focus);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
   .danger:hover,
   .danger:focus-visible {
-    background: var(--danger);
+    background: var(--danger-soft);
   }
   button[aria-disabled="true"] {
     color: var(--text-3);
@@ -184,10 +187,6 @@ function shown(keys: string): string {
     padding-left: 24px;
     font: 12px var(--font);
     color: var(--text-2);
-  }
-  button:hover:not([aria-disabled="true"]) kbd,
-  button:focus-visible:not([aria-disabled="true"]) kbd {
-    color: inherit;
   }
   .separator {
     height: 1px;

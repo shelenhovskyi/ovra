@@ -656,8 +656,7 @@ function choose(option: Row): void {
     cursor: default;
   }
   .at-menu li[aria-selected="true"] {
-    color: var(--accent-ink);
-    background: var(--accent);
+    background: var(--sel-focus);
   }
   .at-menu li.none {
     opacity: 0.7;

@@ -2081,6 +2081,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                   data-mode={option.id}
                   aria-checked={how === option.id}
                   onclick={() => pickMode(option.id)}
+                  ><span class="mark" aria-hidden="true"
+                    >{#if how === option.id}<Icon name="check" small />{/if}</span
                   ><span class="name">{option.label}</span><span class="what">{option.more}</span></button
                 >
               {/each}
@@ -3079,29 +3081,49 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     border-radius: var(--radius-lg);
     box-shadow: var(--card-shadow);
   }
+  /* docs/design/components.md, "Menus": a quiet tint under the pointer, an
+     inset ring for the keyboard (inside the item, so nothing clips it) and a
+     check beside the chosen mode. */
   .menu button {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    padding: 6px 10px;
+    display: grid;
+    grid-template-columns: 16px 1fr;
+    column-gap: 8px;
+    row-gap: 2px;
+    padding: 6px 12px 6px 8px;
     text-align: left;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-control);
   }
-  .menu button:hover,
-  .menu button:focus-visible {
-    color: var(--accent-ink);
-    background: var(--accent);
+  .menu button:hover {
+    background: var(--sel-focus);
+  }
+  .menu button:focus {
     outline: none;
+  }
+  .menu button:focus-visible {
+    background: var(--sel-focus);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .menu .mark {
+    grid-row: 1 / span 2;
+    display: flex;
+    align-items: center;
+    color: var(--accent);
   }
   .menu .name {
     font-weight: 500;
   }
-  .menu [aria-checked="true"] {
-    box-shadow: inset 3px 0 0 var(--accent);
-  }
   .menu .what {
+    grid-column: 2;
     font-size: var(--fs-ui);
-    opacity: 0.85;
+    color: var(--text-2);
+  }
+  /* On the tint, --text-2 falls under 4.5:1. */
+  .menu button:is(:hover, :focus-visible) .what {
+    color: var(--text);
   }
   /* Its text starts where the start box's content does (8 px margin + 10 px padding). */
   .foot {

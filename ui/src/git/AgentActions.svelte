@@ -183,9 +183,11 @@ function onfocusout(event: FocusEvent): void {
   }
   .menu button:hover,
   .menu button:focus-visible {
-    background: var(--accent);
-    color: var(--accent-ink, white);
-    outline: none;
+    background: var(--sel-focus);
+  }
+  .menu button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
   @media (forced-colors: active) {
     .menu {

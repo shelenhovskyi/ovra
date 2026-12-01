@@ -249,8 +249,7 @@ function choose(row: Row): void {
     cursor: default;
   }
   .slash-menu li[aria-selected="true"] {
-    color: var(--accent-ink);
-    background: var(--accent);
+    background: var(--sel-focus);
   }
   .slash-menu li.none {
     opacity: 0.7;

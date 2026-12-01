@@ -340,6 +340,11 @@ describe("AgentsPanel", () => {
       ["ResearchReads only; changes nothing.", "false"],
     ]);
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    // Only the chosen mode carries the check.
+    const checks = [...target.querySelectorAll("[role=menuitemradio]")].map(
+      (o) => o.querySelector(".mark svg") !== null,
+    );
+    expect(checks).toEqual([true, false, false, false]);
     // Arrow keys move in the menu; the pick closes it.
     document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
     expect(document.activeElement?.textContent).toMatch(/^Separate copy/);
