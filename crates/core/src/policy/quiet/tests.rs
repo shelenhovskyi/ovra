@@ -607,6 +607,18 @@ fn work_alone_without_a_sandbox_runs_commands_only_after_the_second_press() {
         "cat .env",
         "echo x > ~/.bashrc",
         "npm test $HOME",
+        "make && python3 -c 'print(1)'",
+        "cargo build; node x.js",
+        "make | sh",
+        "make\nnode x.js",
+        "X=1 python3 -c x",
+        "LD_PRELOAD=./e.so make",
+        "make; rm -rf src",
+        "cd",
+        "cd -",
+        "pushd /",
+        "popd",
+        "builtin cd",
     ] {
         assert!(!run(&pressed, command, SessionMode::Isolated), "{command}");
     }

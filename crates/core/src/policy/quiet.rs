@@ -394,7 +394,16 @@ fn unsandboxed_command(work_dir: &Path, command: &str) -> bool {
                     && relative(work_dir, &bare).is_none())
         })
     });
-    !outside && super::offer::refused(command).is_none()
+    // One command "Always allow" could cover (no joins, redirects,
+    // assignments, runners), none it never offers, and no `cd`, after
+    // which the agent's shell would run the next call elsewhere.
+    let moves = words(command)
+        .iter()
+        .any(|w| matches!(bare(w).as_str(), "cd" | "pushd" | "popd" | "chdir"));
+    !outside
+        && !moves
+        && super::command_scope(command).is_some()
+        && super::offer::refused(command).is_none()
 }
 
 /// Whether every `git` among `words` runs a reading subcommand, with only
