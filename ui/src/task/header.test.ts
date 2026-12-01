@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { review } from "../inbox/fake-review";
 import type { PermissionRequest } from "../lib/protocol/permissions";
-import { type HeaderInput, headerState, reposTag } from "./header";
+import { answerSource, type HeaderInput, headerState, reposTag } from "./header";
 
 const MIN = 60_000;
 const NOW = 100 * MIN;
@@ -60,4 +60,15 @@ it("says the task's word with how long it waits for the person or has worked", (
 
 it("tags only a task that changes more than its project's repository", () => {
   expect([reposTag(["api"]), reposTag(["api", "web", "docs"])]).toEqual([null, "3 repositories"]);
+});
+
+it("finds the task an item task came from by the question its title names", () => {
+  const asked = { id: "a", title: "What can we take on next", project: "p" };
+  const cut = { id: "c", title: "Find the slow tests in the…", project: "p" };
+  const item = { id: "i", title: 'Item 3 of the answer to "What can we take on next":', project: "p" };
+  const other = { id: "o", title: "What can we take on next", project: "q" };
+  expect(answerSource(item, [other, item, asked])).toBe(asked);
+  expect(answerSource({ ...item, title: 'Item 1 of the answer to "Find the slow tests in the UI":' }, [cut])).toBe(cut);
+  expect(answerSource(asked, [asked, item])).toBeNull();
+  expect(answerSource(item, [other])).toBeNull();
 });

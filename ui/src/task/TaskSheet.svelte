@@ -25,12 +25,13 @@ import { OpenReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
 import UndoDecision from "../review/UndoDecision.svelte";
 import { ProjectServers } from "../servers/servers.svelte";
-import { sheetKey, sheetMemory } from "../sheet/memory.svelte";
+import { openTask as openSheet, sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import Sheet from "../sheet/Sheet.svelte";
 import { useOvra } from "../shell/context";
 import type { SheetTarget, TaskTab } from "../shell/workspace.svelte";
 import Conversation from "./Conversation.svelte";
 import Footer from "./Footer.svelte";
+import { answerSource } from "./header";
 import LiveLine from "./LiveLine.svelte";
 import { openTask } from "./open-task.svelte";
 import PartsButton from "./PartsButton.svelte";
@@ -59,6 +60,8 @@ const needs = liveNeeds(transport);
 const shown = $derived(target.part ?? target.session);
 const info = $derived(sessions.byId.get(shown) ?? null);
 const parent = $derived(sessions.byId.get(target.session) ?? null);
+/** The task whose answer this item task does, so its conversation is a press away. */
+const source = $derived(parent && !target.part ? answerSource(parent, sessions.byId.values()) : null);
 const messages = $derived(sessions.transcripts.get(shown) ?? []);
 const agent = $derived(info ? names.name(info.agent) : "The agent");
 const project = $derived(workspace.project);
@@ -249,6 +252,13 @@ const TAB_LABEL: Record<TaskTab, string> = {
     <div class="tabs">
       {#if target.part && parent}
         <button type="button" class="btn quiet sm" onclick={() => openPart(undefined)}>Whole task</button>
+      {:else if source}
+        <button
+          type="button"
+          class="btn quiet sm from"
+          title="Open the task whose answer this comes from"
+          onclick={() => openSheet(workspace, source.id)}>From “<span class="from-name">{source.title}</span>”</button
+        >
       {/if}
       <div class="tablist" role="tablist" aria-label="Task">
         {#each shownTabs as each, index (each)}
@@ -308,6 +318,16 @@ const TAB_LABEL: Record<TaskTab, string> = {
   }
   .tabs {
     overflow-x: auto;
+  }
+  .from {
+    min-width: 0;
+    max-width: calc(var(--sp-16) * 4);
+  }
+  .from-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .tab {
     padding: var(--sp-2) var(--sp-3);

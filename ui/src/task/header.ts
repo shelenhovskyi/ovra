@@ -60,3 +60,26 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
 export function reposTag(names: string[]): string | null {
   return names.length > 1 ? `${names.length} repositories` : null;
 }
+
+const ITEM_TITLE = /^Item \d+ of the answer to "(.+)":?$/s;
+
+/**
+ * The task an item task came from ("Do 1, 3 and 5" on an answer): its title
+ * names the question it answers, the title of the task that asked it. Null
+ * for any other task, or when that task is gone.
+ */
+export function answerSource<T extends { id: string; title: string; project: string }>(
+  task: T,
+  all: Iterable<T>,
+): T | null {
+  const asked = ITEM_TITLE.exec(task.title.trim())?.[1];
+  if (!asked) return null;
+  for (const other of all) {
+    if (other.id === task.id || other.project !== task.project) continue;
+    const title = other.title.trim();
+    // A long title is cut with an ellipsis: its start then names the question.
+    const stem = title.replace(/(…|\.\.\.)$/, "");
+    if (title === asked || (stem !== title && stem.length > 0 && asked.startsWith(stem))) return other;
+  }
+  return null;
+}
