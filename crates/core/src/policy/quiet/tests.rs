@@ -20,6 +20,7 @@ fn quiet(rules: Vec<PolicyRule>) -> Policy {
         rules,
         quiet: true,
         ask_commands: false,
+        unsandboxed: false,
     }
 }
 
@@ -338,6 +339,7 @@ fn other_tools_ask_and_helpers_do_not() {
 fn asking_before_commands_keeps_reads_and_edits_quiet_and_asks_the_rest() {
     let policy = Policy {
         ask_commands: true,
+        unsandboxed: false,
         ..quiet(Vec::new())
     };
     let under =

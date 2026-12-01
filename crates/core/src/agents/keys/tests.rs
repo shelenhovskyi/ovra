@@ -112,6 +112,7 @@ impl World {
                     rules: vec![rule],
                     quiet: false,
                     ask_commands: false,
+                    unsandboxed: false,
                 },
             )
             .unwrap_or_else(|e| panic!("{e}"));

@@ -54,6 +54,12 @@ pub struct Policy {
     /// "Ask before commands" Safety level). Narrows quiet mode only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ask_commands: bool,
+    /// The person's choice to let rules, "Always allow" and quiet mode's
+    /// reads count for sessions without a sandbox (or with an open
+    /// network), where nothing contains a mistake. Off by default; see
+    /// `docs/specs/unsandboxed-rules.md`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsandboxed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

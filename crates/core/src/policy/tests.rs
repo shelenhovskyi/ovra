@@ -44,6 +44,7 @@ fn policy() -> Policy {
     Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![
             rule("Bash", Some("npm test"), PolicyAction::Auto),
             rule("Bash", Some("git push"), PolicyAction::Deny),
@@ -119,6 +120,7 @@ fn auto_allows_only_the_kind_its_tool_is_for() {
     let policy = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![
             rule("Read", Some("src/**"), PolicyAction::Auto),
             rule("Read", None, PolicyAction::Auto),
@@ -214,6 +216,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
     let auto = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![exact(PolicyAction::Auto)],
     };
     assert_eq!(decided(&auto, "npm test"), Some(PolicyAction::Auto));
@@ -234,6 +237,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
         let stored = Policy {
             quiet: false,
             ask_commands: false,
+            unsandboxed: false,
             rules: vec![exact(action)],
         };
         assert_eq!(decided(&stored, "npm test -- -u"), Some(action));
@@ -314,6 +318,7 @@ fn webfetch_matches_the_urls_host_exactly() {
     let policy = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
     };
     let proxy = sandboxed(SandboxNetwork::Proxy);
@@ -349,6 +354,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
         let policy = Policy {
             quiet: false,
             ask_commands: false,
+            unsandboxed: false,
             rules: vec![rule("WebFetch", Some("evil.com"), action)],
         };
         let decided = |input: serde_json::Value| {
@@ -389,6 +395,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
     let auto = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
     };
     for url in [
@@ -407,6 +414,7 @@ fn an_ask_rule_wins_over_an_auto_rule() {
     let policy = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![
             rule("Bash", Some("npm test"), PolicyAction::Auto),
             rule("Bash", Some("npm test -- --update"), PolicyAction::Ask),
@@ -437,6 +445,7 @@ fn a_deny_holds_when_the_folders_case_differs() {
     let policy = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![rule("Read", Some(".env"), PolicyAction::Deny)],
     };
     let upper = Path::new(WORK).join(".ENV");
@@ -1054,6 +1063,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
     let policy = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![
             push_rule(Some("origin ovra/*"), PolicyAction::Auto),
             push_rule(Some("origin ovra/secret/*"), PolicyAction::Deny),
@@ -1100,6 +1110,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
     let named = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![push_rule(Some("origin main"), PolicyAction::Auto)],
     };
     let main = PushTarget {
@@ -1158,6 +1169,7 @@ fn use_key_rules_name_one_key_and_never_match_an_agents_tool() {
     let policy = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![
             rule("UseKey", Some("github"), PolicyAction::Auto),
             rule("UseKey", Some("stripe"), PolicyAction::Deny),
@@ -1210,6 +1222,7 @@ fn a_linked_repositorys_rules_decide_paths_in_its_copy() {
             ],
             quiet: false,
             ask_commands: false,
+            unsandboxed: false,
         },
         Path::new(api).to_path_buf(),
     )];

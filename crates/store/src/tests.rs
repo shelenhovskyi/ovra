@@ -466,6 +466,7 @@ fn a_projects_policy_is_kept_across_opens() {
     let policy = Policy {
         quiet: false,
         ask_commands: false,
+        unsandboxed: false,
         rules: vec![PolicyRule {
             tool: "Bash".into(),
             pattern: Some("npm test".into()),

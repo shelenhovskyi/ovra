@@ -31,6 +31,8 @@ export type Policy = {
   quiet?: true;
   /** With quiet mode: commands and web requests still ask; only reads, searches and edits in a separate copy run quietly. */
   ask_commands?: true;
+  /** Rules, "Always allow" and quiet reads count without a sandbox too: the person's opt-in. */
+  unsandboxed?: true;
 };
 
 export type PolicyRequest =
