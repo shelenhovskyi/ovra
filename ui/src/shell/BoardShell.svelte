@@ -135,7 +135,7 @@ function focusBack(to: HTMLElement | null, closed: SheetTarget): void {
 
 $effect(() => {
   const off = [
-    registerSettingsCommands(),
+    registerSettingsCommands(true),
     registerMachineCommands(),
     registerShellSwitch("board"),
     registerViewSheets(workspace),
@@ -169,9 +169,9 @@ $effect(() => {
     {/if}
   </div>
   {#if whole}
-    <div class="whole"><WindowState kind={whole} {transport} {workspace} wasOpen={connection.wasOpen} /></div>
+    <div class="whole"><WindowState kind={whole} wasOpen={connection.wasOpen} /></div>
   {/if}
-  {#if settingsWindow.open}<Settings />{/if}
+  {#if settingsWindow.open}<Settings board />{/if}
   <Notifications board />
   <ContextMenu />
   {#if workspace.paletteOpen}<Palette />{/if}
