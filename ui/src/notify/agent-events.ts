@@ -16,8 +16,16 @@ import { doneSound } from "./sound";
 /** The key of the one toast for all waiting approvals. */
 export const APPROVALS_KEY = "permissions";
 
-/** Listens until the returned function is called. `review` shows one pending request. */
-export function watchAgents(transport: Transport, notifier: Notifier, review: (id: PermissionId) => void): () => void {
+/**
+ * Listens until the returned function is called. `review` shows one pending request; `openReview`
+ * shows what a task changed: `lead` is the session its sheet opens on, `sessions` the ones that changed.
+ */
+export function watchAgents(
+  transport: Transport,
+  notifier: Notifier,
+  review: (id: PermissionId) => void,
+  openReview: (lead: SessionId, sessions: SessionId[]) => void = (_, changed) => openReviews(changed),
+): () => void {
   const sessions = agentSessions(transport);
   const last = new Map<SessionId, AgentStatus["state"]>();
   const name = (id: SessionId) => sessions.name(id);
@@ -81,7 +89,7 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
         ...(changed > 0
           ? {
               text: `${name(session)} is done: ${changed === 1 ? "1 file" : `${changed} files`} changed.`,
-              action: { label: "Review", run: () => openReviews([session]) },
+              action: { label: "Review", run: () => openReview(session, [session]) },
               review: true,
             }
           : { text: `${name(session)} is done.` }),
@@ -116,7 +124,14 @@ export function watchAgents(transport: Transport, notifier: Notifier, review: (i
       ...(waiting > 0
         ? {
             text: `${title}: ${waiting === 1 ? "1 change" : `${waiting} changes`} to review`,
-            action: { label: "Review", run: () => openReviews(task.workers.map((w) => w.session)) },
+            action: {
+              label: "Review",
+              run: () =>
+                openReview(
+                  task.coordinator,
+                  task.workers.map((w) => w.session),
+                ),
+            },
             review: true,
           }
         : { text: `${name(task.coordinator)} is done.` }),

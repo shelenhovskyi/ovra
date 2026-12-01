@@ -6,27 +6,50 @@
 // readers); while a modal covers the window, a banner over it says that
 // approvals wait, so a request is never hidden.
 import { tick, untrack } from "svelte";
+import { openReviews } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { registerCommand } from "../keys/commands";
-import type { PermissionId } from "../lib/protocol";
+import type { PermissionId, SessionId } from "../lib/protocol";
+import { liveNeeds } from "../needs/live.svelte";
+import { toolKey } from "../needs/queue";
+import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { mainView } from "../shell/main-view.svelte";
 import { APPROVALS_KEY, watchAgents } from "./agent-events";
 import { Notifier, overlaps, type SystemNotifications, type Toast } from "./notifier.svelte";
 
-let { system }: { system?: SystemNotifications } = $props();
+let {
+  system,
+  board = false,
+}: {
+  system?: SystemNotifications;
+  /** In the board's shell: a notification opens its task's sheet, and the title counts the Needs you list. */
+  board?: boolean;
+} = $props();
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
+// svelte-ignore state_referenced_locally
+const needs = board ? liveNeeds(transport) : null;
 // svelte-ignore state_referenced_locally
 const notifier = new Notifier(system);
 
 /** Focuses the request the notification is about, not just the first one. */
 function review(id: PermissionId): void {
-  approvals.reveal(id);
+  if (!needs) {
+    approvals.reveal(id);
+    return;
+  }
+  const need = needs.list.find((n) => n.key === toolKey(id));
+  if (need) void showNeed(workspace, need);
 }
 
-$effect(() => watchAgents(transport, notifier, review));
+function openReview(lead: SessionId, changed: SessionId[]): void {
+  if (board) workspace.openSheet({ kind: "task", session: lead, tab: "review" });
+  else openReviews(changed);
+}
+
+$effect(() => watchAgents(transport, notifier, review, openReview));
 
 // Reviews open: its "to review" toasts would only cover the diff, and count down there.
 $effect(() => {
@@ -34,10 +57,10 @@ $effect(() => {
   untrack(() => notifier.stepAsideForReviews(open));
 });
 
-// Seen from another tab or window too: "(2) Ovra" while two requests wait.
+// Seen from another tab or window too: "(2) Ovra" while two requests wait (on the board: the Needs you count).
 const approvals = approvalQueue(transport);
 $effect(() => {
-  const waiting = approvals.pending.length;
+  const waiting = needs ? needs.list.length : approvals.pending.length;
   const base = document.title.replace(/^\(\d+\) /, "");
   document.title = waiting > 0 ? `(${waiting}) ${base}` : base;
   return () => {
