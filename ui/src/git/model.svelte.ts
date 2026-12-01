@@ -181,7 +181,7 @@ export class GitModel {
    * survives the box going and coming back while the status reloads.
    */
   message = $state("");
-  /** "Get commits", "Send commits" or "Publish branch" is under way. */
+  /** "Get changes", "Upload" or "Upload branch" is under way. */
   syncing = $state<"pull" | "push" | "publish" | null>(null);
   /** How many commits the last "Get commits" brought, until dismissed. */
   got = $state<number | null>(null);
@@ -472,8 +472,8 @@ export class GitModel {
     const done = await this.act(
       "sync",
       () => this.call({ method: "git.publish", params: { project: this.project } }),
-      `Published ${branch} to ${remote}.`,
-      (err) => ({ message: `Could not publish the branch. ${sentence(message(err))}` }),
+      `Uploaded ${branch} to ${remote}.`,
+      (err) => ({ message: `Could not upload the branch. ${sentence(message(err))}` }),
     );
     this.syncing = null;
     return done;
@@ -492,8 +492,8 @@ export class GitModel {
     const done = await this.act(
       "sync",
       () => this.call({ method: what === "pull" ? "git.pull" : "git.push", params: { project: this.project } }),
-      what === "pull" ? `Got ${commits}.` : `Sent ${commits}.`,
-      (err) => ({ message: `Could not ${what === "pull" ? "get" : "send"} the commits. ${sentence(message(err))}` }),
+      what === "pull" ? `Got ${commits}.` : `Uploaded ${commits}.`,
+      (err) => ({ message: `Could not ${what === "pull" ? "get" : "upload"} the commits. ${sentence(message(err))}` }),
     );
     this.syncing = null;
     // The remote answered: fetching on its own may go on.

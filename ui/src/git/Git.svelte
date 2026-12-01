@@ -98,9 +98,9 @@ async function sync(what: "pull" | "push"): Promise<void> {
         ? "There are no new commits to get."
         : null
       : status.behind > 0
-        ? "Get the new commits first, then send yours."
+        ? "Get changes first, then upload yours."
         : status.ahead === 0
-          ? "There are no commits to send."
+          ? "There are no commits to upload."
           : null;
   if (why) model.notice = why;
   else await (what === "pull" ? model.pull(status.behind) : model.push(status.ahead));
@@ -166,13 +166,13 @@ $effect(() => {
     }),
     registerCommand({
       id: "git.pull",
-      title: "Git: get new commits",
+      title: "Git: get changes (pull)",
       keywords: ["pull", "sync", "fetch", "update"],
       run: () => sync("pull"),
     }),
     registerCommand({
       id: "git.push",
-      title: "Git: send commits",
+      title: "Git: upload (push)",
       keywords: ["push", "sync", "upload"],
       run: () => sync("push"),
     }),

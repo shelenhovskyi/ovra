@@ -1,6 +1,6 @@
 <script lang="ts">
 // The git panel of one project, for people new to git: the branch, what is
-// new on the remote or not sent yet, then either "Everything is saved" or the
+// new on the remote or not uploaded yet, then either "Everything is saved" or the
 // changed files and one Commit. Staging (two lists) shows only when asked for
 // in the More menu, during a merge or the like, or when part of the changes
 // is staged already. Results are announced in a live region; focus stays on
@@ -212,20 +212,21 @@ async function dismissGot(): Promise<void> {
               type="button"
               class="btn primary sm"
               data-testid="git-pull"
+              title={`Pull: bring ${plural(status.behind, "new commit")} from ${status.upstream}`}
               aria-disabled={model.busy}
               onclick={() => void sync("pull", status.behind)}
-              >{model.syncing === "pull" ? "Getting…" : `Get ${plural(status.behind, "commit")}`}</button
+              >{model.syncing === "pull" ? "Getting…" : "Get changes"}</button
             >
           </div>
         {/if}
         {#if status.ahead > 0}
           <div class="line">
             <p>
-              <strong>{plural(status.ahead, "commit")} not sent yet</strong>
+              <strong>{plural(status.ahead, "commit")} not uploaded yet</strong>
               <span
                 >{status.behind > 0
-                  ? "Get the new commits first, then send yours."
-                  : `They are only on this computer. Send them to ${status.upstream}.`}</span
+                  ? "Get changes first, then upload yours."
+                  : `They are only on this computer. Upload them to ${status.upstream}.`}</span
               >
             </p>
             {#if status.behind === 0}
@@ -233,9 +234,10 @@ async function dismissGot(): Promise<void> {
                 type="button"
                 class="btn sm"
                 data-testid="git-push"
+                title={`Push: send ${plural(status.ahead, "commit")} to ${status.upstream}`}
                 aria-disabled={model.busy}
                 onclick={() => void sync("push", status.ahead)}
-                >{model.syncing === "push" ? "Sending…" : `Send ${plural(status.ahead, "commit")}`}</button
+                >{model.syncing === "push" ? "Uploading…" : "Upload"}</button
               >
             {/if}
           </div>
@@ -253,15 +255,16 @@ async function dismissGot(): Promise<void> {
         <div class="line">
           <p>
             <strong>{branch} is only on this computer</strong>
-            <span>Publish it to {remote} to keep a copy there and share it.</span>
+            <span>Upload it to {remote} to keep a copy there and share it.</span>
           </p>
           <button
             type="button"
             class="btn sm"
             data-testid="git-publish"
+            title={`Push: publish ${branch} to ${remote} and keep the two connected`}
             aria-disabled={model.busy}
             onclick={() => void model.publish(branch, remote)}
-            >{model.syncing === "publish" ? "Publishing…" : "Publish branch"}</button
+            >{model.syncing === "publish" ? "Uploading…" : "Upload branch"}</button
           >
         </div>
         {#if model.error?.scope === "sync"}
