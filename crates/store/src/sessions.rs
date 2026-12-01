@@ -163,6 +163,7 @@ mod tests {
                 mode: SessionMode::Direct,
                 status: AgentStatus::Idle,
                 title: format!("task {id}"),
+                named: false,
                 usage: TurnUsage::default(),
                 resumable: false,
                 billing: None,

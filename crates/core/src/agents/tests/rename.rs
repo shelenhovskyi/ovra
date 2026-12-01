@@ -40,3 +40,101 @@ async fn a_task_keeps_its_new_name_and_every_client_hears_it() {
     assert_eq!(code(&core, gone).await, ErrorCode::NotFound);
     assert_eq!(sessions(&core).await[0].title, "Fix the login page");
 }
+
+fn core_of(agent: &Arc<ScriptedAgent>) -> Core {
+    Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build()
+}
+
+async fn renamed(rx: &mut tokio::sync::broadcast::Receiver<Event>) -> String {
+    loop {
+        match Core::next_event(rx).await {
+            Some(Event::Agents(AgentsEvent::Renamed { title, .. })) => return title,
+            Some(_) => {}
+            None => panic!("core closed before the rename"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn after_its_first_turn_the_agent_names_a_task_once() {
+    let agent = Arc::new(ScriptedAgent::new(vec![
+        vec![Step::Say("hi")],
+        vec![Step::Say("again")],
+    ]));
+    *agent.once.lock().expect("lock") = Some("\"Fix login page.\"\n".into());
+    let core = core_of(&agent);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        start("the login page breaks when\nthe password is long"),
+    )
+    .await;
+    assert_eq!(renamed(&mut rx).await, "Fix login page");
+    let info = &sessions(&core).await[0];
+    assert_eq!((info.title.as_str(), info.named), ("Fix login page", true));
+
+    let asked = agent.asked_once.lock().expect("lock").clone();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        asked[0]
+            .prompt
+            .ends_with("<request>\nthe login page breaks when\nthe password is long\n</request>")
+    );
+    assert_eq!(
+        asked[0].model,
+        Some(crate::protocol::agents::AgentModel::Haiku)
+    );
+    assert!(asked[0].tools.is_none() && asked[0].resume.is_none());
+    assert!(asked[0].sandbox.work_dir_read_only);
+
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": "s1", "text": "more"}}),
+    )
+    .await;
+    until(&mut rx, AgentStatus::Working).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    assert_eq!(agent.asked_once.lock().expect("lock").len(), 1);
+}
+
+#[tokio::test]
+async fn the_agent_never_names_over_the_person() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Use {
+        tool: "Bash",
+        input: json!({"command": "ls"}),
+    }]]));
+    *agent.once.lock().expect("lock") = Some("Agent name".into());
+    let core = core_of(&agent);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::WaitingForApproval).await;
+    ok(&core, rename("Mine")).await;
+    let id = pending_id(&core).await;
+    let deny = json!({"method": "permissions.answer", "params": {"id": id, "decision": "deny"}});
+    ok(&core, deny).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let info = &sessions(&core).await[0];
+    assert_eq!((info.title.as_str(), info.named), ("Mine", true));
+    assert!(agent.asked_once.lock().expect("lock").is_empty());
+}
+
+#[tokio::test]
+async fn a_runtime_that_cannot_name_leaves_the_first_line() {
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    let core = core_of(&agent);
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("go on\nwith it")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    while agent.asked_once.lock().expect("lock").is_empty() {
+        tokio::task::yield_now().await;
+    }
+    tokio::task::yield_now().await;
+    let info = &sessions(&core).await[0];
+    assert_eq!((info.title.as_str(), info.named), ("go on", false));
+}

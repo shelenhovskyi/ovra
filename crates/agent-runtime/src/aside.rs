@@ -31,7 +31,9 @@ const MAX_OUTPUT: u64 = 1 << 20;
 /// user's own settings and no MCP server. `--tools ""` comes last: if a
 /// shell drops the empty value, `claude` refuses the missing one instead
 /// of starting with every tool.
-pub(crate) fn args(id: &str, model: Option<AgentModel>) -> Vec<OsString> {
+/// Without `id`, the question starts a new conversation and carries its own
+/// instructions (`ask_once`).
+pub(crate) fn args(id: Option<&str>, model: Option<AgentModel>) -> Vec<OsString> {
     let mut args = vec![
         "-p",
         "--output-format",
@@ -43,13 +45,14 @@ pub(crate) fn args(id: &str, model: Option<AgentModel>) -> Vec<OsString> {
         "--strict-mcp-config",
         "--mcp-config",
         r#"{"mcpServers":{}}"#,
-        "--resume",
-        id,
-        "--fork-session",
-        "--no-session-persistence",
-        "--append-system-prompt",
-        PROMPT,
     ];
+    if let Some(id) = id {
+        args.extend(["--resume", id, "--fork-session"]);
+    }
+    args.push("--no-session-persistence");
+    if id.is_some() {
+        args.extend(["--append-system-prompt", PROMPT]);
+    }
     if let Some(model) = model {
         args.extend(["--model", model.alias()]);
     }
@@ -61,19 +64,14 @@ fn failed(message: impl Into<String>) -> ProtocolError {
     ProtocolError::new(ErrorCode::Internal, message)
 }
 
-/// Asks `spec.prompt` in a branch of `spec.resume`, with `executable` or
-/// the `claude` found on the system.
+/// Asks `spec.prompt` in a branch of `spec.resume`, or in a new
+/// conversation without it, with `executable` or the `claude` found on the
+/// system.
 pub(crate) async fn answer(
     executable: Option<PathBuf>,
     sandbox: Arc<dyn Sandbox>,
     spec: AgentSpec,
 ) -> Result<String> {
-    let id = spec.resume.clone().ok_or_else(|| {
-        ProtocolError::new(
-            ErrorCode::BadRequest,
-            "a side question needs a conversation",
-        )
-    })?;
     let executable = detect::find(executable.as_deref(), &detect::Env::current())
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
     detect::check_version(&executable)
@@ -81,7 +79,7 @@ pub(crate) async fn answer(
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
     let line = launch::line(
         &executable,
-        args(&id, spec.model),
+        args(spec.resume.as_deref(), spec.model),
         &spec.cwd,
         spec.config_dir.as_deref(),
     );
@@ -159,7 +157,7 @@ mod tests {
 
     #[test]
     fn a_side_question_branches_without_tools_or_a_saved_session() {
-        let plain: Vec<String> = args("c1", None)
+        let plain: Vec<String> = args(Some("c1"), None)
             .into_iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
@@ -184,8 +182,27 @@ mod tests {
                 .any(|a| a == "--bare" || a == "--permission-prompt-tool")
         );
         assert!(!PROMPT.contains('\n'));
-        let with_model = args("c1", Some(AgentModel::Haiku));
+        let with_model = args(Some("c1"), Some(AgentModel::Haiku));
         assert!(with_model.windows(2).any(|w| w[0] == "--model"));
+    }
+
+    #[test]
+    fn a_question_on_its_own_starts_nothing_that_is_kept() {
+        let once: Vec<String> = args(None, Some(AgentModel::Haiku))
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        for flag in [
+            "--resume",
+            "--fork-session",
+            "--append-system-prompt",
+            "--bare",
+        ] {
+            assert!(!once.iter().any(|a| a == flag), "{flag}");
+        }
+        assert!(once.iter().any(|a| a == "--no-session-persistence"));
+        assert!(once.windows(2).any(|w| w == ["--model", "haiku"]));
+        assert_eq!(once[once.len() - 2..], ["--tools", ""]);
     }
 
     #[test]

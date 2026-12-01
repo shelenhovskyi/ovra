@@ -65,6 +65,14 @@ impl Transcript {
         self.turns
     }
 
+    /// The text of the first message to the agent, if it is still kept.
+    pub(crate) fn first_ask(&self) -> Option<&str> {
+        self.messages.iter().find_map(|m| match m {
+            AgentMessage::UserText { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+    }
+
     pub(crate) fn messages(&self) -> Vec<AgentMessage> {
         self.messages.iter().cloned().collect()
     }

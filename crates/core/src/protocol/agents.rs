@@ -157,8 +157,13 @@ pub struct SessionInfo {
     pub agent: AgentKind,
     pub mode: SessionMode,
     pub status: AgentStatus,
-    /// Short name for lists: the first line of the first prompt.
+    /// Short name for lists: the first line of the first prompt, until the
+    /// person or the agent names it (`named`).
     pub title: String,
+    /// The person named it (`agents.rename`), or the agent did after its
+    /// first turn: Ovra no longer names it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
     /// The sum of every finished turn's usage.
     pub usage: TurnUsage,
     /// Whether `agents.resume` can continue it: it ended and the agent

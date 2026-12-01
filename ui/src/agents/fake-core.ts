@@ -309,6 +309,7 @@ export class FakeAgentCore implements Transport {
         if (!info) throw new CoreError({ code: "not_found", message: "no such task" });
         if (!title) throw new CoreError({ code: "bad_request", message: "a task needs a name" });
         info.title = title;
+        info.named = true;
         this.emit({ type: "agents.renamed", data: { session: info.id, title } });
         return { type: "ok" };
       }

@@ -516,6 +516,10 @@ mod process {
             let script = format!(
                 "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '{version}'; exit 0; fi\n\
                  if [ \"$1\" = auth ]; then cat \"$0.auth\" 2>/dev/null; exit 0; fi\n\
+                 case \"$*\" in *--fork-session*) ;; *--no-session-persistence*)\n\
+                 echo \"$@\" > \"$0.named\"; cat > /dev/null\n\
+                 echo '{{\"type\":\"result\",\"is_error\":false,\"result\":\"Say hi.\"}}'; exit 0;;\n\
+                 esac\n\
                  pwd > \"$0.cwd\"; echo \"$@\" > \"$0.args\"\n{body}\n"
             );
             std::fs::write(&path, script).unwrap_or_else(|e| panic!("{e}"));
@@ -532,6 +536,17 @@ mod process {
     impl Drop for Dir {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Waits until the agent named the task (`naming` in the core).
+    async fn wait_named(rx: &mut broadcast::Receiver<Event>) -> String {
+        loop {
+            if let Some(Event::Agents(AgentsEvent::Renamed { title, .. })) =
+                Core::next_event(rx).await
+            {
+                return title;
+            }
         }
     }
 
@@ -573,6 +588,17 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
         );
         let (core, mut rx) = run(&dir, &claude).await;
         wait_idle(&mut rx).await;
+        // After the first turn the agent names the task, on Haiku, keeping nothing.
+        assert_eq!(wait_named(&mut rx).await, "Say hi");
+        let named = dir.read("claude.named");
+        assert!(
+            named.contains("--no-session-persistence --model haiku --tools"),
+            "{named}"
+        );
+        assert!(
+            !named.contains("--resume") && !named.contains("--bare"),
+            "{named}"
+        );
         let texts: Vec<_> = transcript(&core).await;
         assert!(texts.contains(&AgentMessage::AssistantText {
             text: "hello from sh".into(),
@@ -890,6 +916,7 @@ esac"#;
         let mut rx = core.subscribe();
         start(&core, &dir.0.to_string_lossy(), "hi").await;
         wait_idle(&mut rx).await;
+        wait_named(&mut rx).await;
         let answer = call(
             &core,
             json!({"method": "agents.aside", "params": {"session": "s1", "question": "where?"}}),
@@ -909,10 +936,11 @@ esac"#;
             "{args}"
         );
         let profiles = lock(&sandbox.wrapped).clone();
-        assert_eq!(profiles.len(), 2);
+        // The session, its naming and the side question, the last two read-only.
+        assert_eq!(profiles.len(), 3);
         assert!(!profiles[0].work_dir_read_only);
-        assert!(profiles[1].work_dir_read_only);
-        assert_eq!(profiles[1].work_dir, dir.0);
+        assert!(profiles[1].work_dir_read_only && profiles[2].work_dir_read_only);
+        assert_eq!(profiles[2].work_dir, dir.0);
     }
 
     #[tokio::test]

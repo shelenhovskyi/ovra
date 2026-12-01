@@ -746,6 +746,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         mode: new.mode,
         status: status.clone(),
         title: title(&new.prompt),
+        named: false,
         usage: TurnUsage::default(),
         resumable: false,
         billing: None,
@@ -1593,7 +1594,7 @@ pub(crate) fn permissions(
 }
 
 /// The first line of the prompt, at most 80 characters.
-fn title(prompt: &str) -> String {
+pub(super) fn title(prompt: &str) -> String {
     let line = prompt.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     let line = line.trim();
     match line.char_indices().nth(80) {

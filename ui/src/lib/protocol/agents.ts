@@ -89,8 +89,10 @@ export type SessionInfo = {
   agent: AgentKind;
   mode: SessionMode;
   status: AgentStatus;
-  /** The first line of the first prompt. */
+  /** The first line of the first prompt, until the person or the agent names it (`named`). */
   title: string;
+  /** The person named it (`agents.rename`) or the agent did after its first turn; absent when false. */
+  named?: boolean;
   /** The sum of every finished turn's usage. */
   usage: TurnUsage;
   /** Whether `agents.resume` can continue it: it ended and the agent reported its own id. */

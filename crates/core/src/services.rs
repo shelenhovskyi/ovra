@@ -1223,6 +1223,18 @@ pub trait AgentRuntime: Send + Sync + Debug {
             ))
         })
     }
+    /// Asks `spec.prompt` once, in a new conversation with no tools that
+    /// is not kept, and returns the answer: Ovra names tasks with it.
+    /// Runtimes that cannot refuse, and the task keeps its first line.
+    fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        let _ = spec;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this agent cannot name tasks",
+            ))
+        })
+    }
 }
 
 /// A started session, owned by the core.

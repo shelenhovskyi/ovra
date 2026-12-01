@@ -225,6 +225,20 @@ impl AgentRuntime for ClaudeCli {
     }
 
     fn aside(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        if spec.resume.is_none() {
+            return Box::pin(async {
+                Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "a side question needs a conversation",
+                ))
+            });
+        }
+        let executable = spec.executable.clone().or_else(|| self.executable.clone());
+        Box::pin(aside::answer(executable, self.sandbox.clone(), spec))
+    }
+
+    fn ask_once(&self, mut spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        spec.resume = None;
         let executable = spec.executable.clone().or_else(|| self.executable.clone());
         Box::pin(aside::answer(executable, self.sandbox.clone(), spec))
     }

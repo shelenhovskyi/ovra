@@ -7,6 +7,7 @@ mod accounts;
 mod aside;
 mod history;
 mod keys;
+mod naming;
 mod net;
 mod permissions;
 mod plan;
@@ -124,6 +125,8 @@ struct Session {
     /// Set while a side question is answered; a stop wakes it, which ends
     /// the question and its process.
     aside: Option<Arc<tokio::sync::Notify>>,
+    /// Ovra asked the agent to name it (`naming`), in this run of Ovra.
+    asked_name: bool,
     /// What a session in a terminal showed; empty for the others.
     screen: screen::Screen,
 }
@@ -228,6 +231,7 @@ impl Sessions {
                 doing: state::Doing::default(),
                 spec: None,
                 aside: None,
+                asked_name: false,
                 screen: screen::Screen::default(),
             };
             // What a go-back restored is kept with the checkpoints, if it
@@ -310,6 +314,7 @@ impl Sessions {
             doing: state::Doing::default(),
             spec: None,
             aside: None,
+            asked_name: false,
             screen: screen::Screen::default(),
         };
         let _ = self.store.save(&session.stored());
@@ -709,9 +714,32 @@ impl SessionView<'_> {
     pub(crate) fn run(&self) -> u64 {
         self.session.run
     }
+    /// The person's name for it.
     fn set_title(&mut self, title: String) {
         self.session.info.title = title;
+        self.session.info.named = true;
         self.save();
+    }
+    /// Whether Ovra should ask the agent to name it now: once, after a
+    /// turn, unless it is named or runs in a terminal.
+    /// Returns what to ask with: the run's spec and the first message.
+    fn wants_name(&mut self) -> Option<(AgentSpec, String)> {
+        let session = &mut *self.session;
+        if session.info.named || session.info.terminal || session.asked_name {
+            return None;
+        }
+        let ask = session.transcript.first_ask()?.trim().to_owned();
+        let spec = session.spec.clone()?;
+        session.asked_name = true;
+        (!ask.is_empty()).then_some((spec, ask))
+    }
+    /// The agent's name for it, unless the person named it meanwhile.
+    fn suggested_title(&mut self, title: String) -> bool {
+        if self.session.info.named {
+            return false;
+        }
+        self.set_title(title);
+        true
     }
     /// Enters or leaves plan first (`docs/specs/plan-first.md`).
     fn set_planning(&mut self, planning: bool) {
@@ -1251,6 +1279,9 @@ impl AgentHost {
         }
         if changed && idle {
             self.send_queued();
+            if let Some(core) = self.sessions.core() {
+                naming::after_turn(&core, &self.session);
+            }
         }
     }
 

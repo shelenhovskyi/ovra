@@ -1151,6 +1151,10 @@ pub struct ScriptedAgent {
     pub asides: Mutex<Vec<AgentSpec>>,
     /// ...once this is notified, if set.
     pub aside_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// What `ask_once` answers; `None` refuses, as a runtime that cannot.
+    pub once: Mutex<Option<String>>,
+    /// Every `ask_once` spec, in order.
+    pub asked_once: Mutex<Vec<AgentSpec>>,
     /// The images sent with messages after a start, in order.
     pub images: Arc<Mutex<Vec<AgentImage>>>,
     /// What `project_config` reports for every project...
@@ -1362,6 +1366,14 @@ impl AgentRuntime for ScriptedAgent {
                 gate.notified().await;
             }
             Ok(answer)
+        })
+    }
+
+    fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        lock(&self.asked_once).push(spec);
+        let answer = lock(&self.once).clone();
+        Box::pin(async move {
+            answer.ok_or_else(|| ProtocolError::new(ErrorCode::Unavailable, "no answer"))
         })
     }
 }
