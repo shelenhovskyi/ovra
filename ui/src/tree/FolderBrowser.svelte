@@ -205,6 +205,8 @@ function reveal(): void {
     border: 0;
     border-radius: var(--r-lg);
     box-shadow: var(--card-shadow);
+    /* Not the browser's overflow: auto: the title stays, only the list scrolls. */
+    overflow: hidden;
   }
   .visually-hidden {
     position: absolute;

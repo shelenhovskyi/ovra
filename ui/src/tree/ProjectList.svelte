@@ -137,12 +137,16 @@ function move(e: KeyboardEvent): void {
 </script>
 
 <section class="start" data-testid="project-list" aria-busy={projects === null}>
-  <h2>Open a project</h2>
-  <p class="lead">
-    {projects?.length === 0
-      ? "Choose the folder with your code, or start a new one."
-      : "Choose a folder, or pick up where you left off."}
-  </p>
+  <!-- The title stays; what is under it scrolls in a short window. -->
+  <header>
+    <h2>Open a project</h2>
+    <p class="lead">
+      {projects?.length === 0
+        ? "Choose the folder with your code, or start a new one."
+        : "Choose a folder, or pick up where you left off."}
+    </p>
+  </header>
+  <div class="rest">
   <div class="choose">
     <button type="button" class="btn primary lg pick" data-pick bind:this={pickButton} disabled={opener.busy} onclick={() => void opener.pick()}>
       <Icon name="folder" />Choose folder…<kbd aria-hidden="true">{pickKeys}</kbd>
@@ -245,13 +249,29 @@ function move(e: KeyboardEvent): void {
   {:else if !creating}
     <button type="button" class="btn quiet sm link" onclick={() => void showField()}>Type a path instead</button>
   {/if}
+  </div>
 </section>
 
 <style>
   /* One column of about 560 px, set in from the window's edge as in the mockup. */
   .start {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
     max-width: 560px;
-    padding: 64px 32px 32px 64px;
+    padding: var(--sp-16) var(--sp-8) 0 var(--sp-16);
+  }
+  header {
+    flex: none;
+  }
+  .rest {
+    flex: 1;
+    min-height: 0;
+    /* Room for focus rings and the list's -8 px edge. */
+    margin: 0 calc(-1 * var(--sp-2));
+    padding: 0 var(--sp-2) var(--sp-8);
+    overflow-y: auto;
   }
   h2 {
     margin: 0 0 8px;

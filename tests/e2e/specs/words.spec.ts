@@ -44,9 +44,14 @@ async function words(regions: Locator[]): Promise<string> {
   return texts.join("\n");
 }
 
-async function expectWords(name: keyof typeof BUDGET, regions: Locator[]): Promise<void> {
+const wordCount = (text: string) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+/** `besides`: lines that show only on some computers (no sandbox here), left out of the count. */
+async function expectWords(name: keyof typeof BUDGET, regions: Locator[], besides: Locator[] = []): Promise<void> {
   const text = await words(regions);
-  const count = text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const shownBesides = [];
+  for (const b of besides) if (await b.isVisible()) shownBesides.push(b);
+  const count = wordCount(text) - wordCount(await words(shownBesides));
   const found = retired()
     .filter((word) => !NOT_YET.includes(word))
     .filter((word) => new RegExp(`(?<![\\p{L}\\p{N}])${literal(word)}(?![\\p{L}\\p{N}])`, "u").test(text));
@@ -101,7 +106,8 @@ test("the project start, the git panel and Settings > Agents, Safety and Rules s
   await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Safety" }).click();
   const safety = settings.getByRole("region", { name: "Safety" });
   await expect(safety.getByTestId("safety-open-rules")).toContainText("None");
-  await expectWords("settings safety", [safety]);
+  // Without a sandbox (a container, a Mac for now) Safety says so in one more line.
+  await expectWords("settings safety", [safety], [safety.getByTestId("safety-no-sandbox")]);
   await safety.getByTestId("safety-open-rules").click();
   const rules = settings.getByRole("region", { name: "Rules" });
   await expect(rules).toBeVisible();

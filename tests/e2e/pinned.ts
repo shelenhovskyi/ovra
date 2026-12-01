@@ -39,7 +39,8 @@ export function scrollingHeaders(within: string | null): ScrollingHeader[] {
     let scroller: Element | null = null;
     for (let el = header.parentElement; el && el !== document.body; el = el.parentElement) {
       if (getComputedStyle(el).position === "sticky") break;
-      if (scrolls(el)) {
+      // A box that only scrolls in a window too short for its view, which pins its own title.
+      if (scrolls(el) && !el.hasAttribute("data-scroll-fallback")) {
         scroller = el;
         break;
       }

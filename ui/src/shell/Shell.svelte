@@ -468,16 +468,16 @@ async function showApprovals(): Promise<void> {
       {#if workspace.project && workspace.sidebar !== "files"}
         <div class="head"><span class="name">{view.name}</span></div>
       {/if}
-      <div class="sidebar-view" hidden={!!workspace.project && workspace.sidebar !== "files"}>
+      <div class="sidebar-view" data-scroll-fallback hidden={!!workspace.project && workspace.sidebar !== "files"}>
         {#if workspace.project || !restoring}<Tree />{/if}
       </div>
-      <div class="sidebar-view" hidden={!workspace.project || workspace.sidebar !== "search"}><Search /></div>
-      <div class="sidebar-view" hidden={!workspace.project || workspace.sidebar !== "git"}><Git /></div>
+      <div class="sidebar-view" data-scroll-fallback hidden={!workspace.project || workspace.sidebar !== "search"}><Search /></div>
+      <div class="sidebar-view" data-scroll-fallback hidden={!workspace.project || workspace.sidebar !== "git"}><Git /></div>
       {#if !workspace.project && !restoring}
         <!-- The start screen's second column: whether the agents are ready, before any project is open. -->
         <section class="claude-column" aria-labelledby="start-claude">
           <h2 id="start-claude">Agents</h2>
-          {#key claudeCheck}<AgentsPane />{/key}
+          <div class="claude-scroll">{#key claudeCheck}<AgentsPane />{/key}</div>
         </section>
       {/if}
     </div>
@@ -730,14 +730,23 @@ async function showApprovals(): Promise<void> {
   .start .side > .body {
     flex-direction: row;
   }
+  /* Its title stays; Claude's facts scroll under it in a short window. */
   .claude-column {
+    display: flex;
     flex: none;
+    flex-direction: column;
     width: 340px;
-    padding: 64px 24px 24px;
-    overflow-y: auto;
+    padding: var(--sp-16) var(--sp-6) 0;
     background: var(--s1);
   }
+  .claude-scroll {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: var(--sp-6);
+    overflow-y: auto;
+  }
   .claude-column h2 {
+    flex: none;
     margin: 0 0 12px;
     font-size: var(--fs-ui);
     font-weight: 500;
@@ -858,7 +867,9 @@ async function showApprovals(): Promise<void> {
   .sidebar-view {
     flex: 1;
     min-height: 0;
-    /* A view that needs more room than a short window gives scrolls here, not the page. */
+    /* A view that needs more room than a short window gives scrolls here, not
+       the page; each view keeps its own title in place and scrolls the rest
+       itself (data-scroll-fallback tells tests/e2e/pinned.ts so). */
     overflow-y: auto;
   }
   .handle {
