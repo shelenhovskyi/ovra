@@ -114,7 +114,13 @@ async function rankPools(
         };
       }),
   );
-  return { rows: ranked.flatMap((r) => r.rows), matches: ranked.reduce((sum, r) => sum + r.matches, 0), spot };
+  // The typed text itself goes last, so it never pushes a file or command down.
+  const asks = commandsOnly ? [] : (from.forText?.(wanted.trim()) ?? []).map((item) => ({ item, positions: [] }));
+  return {
+    rows: [...ranked.flatMap((r) => r.rows), ...asks],
+    matches: ranked.reduce((sum, r) => sum + r.matches, asks.length),
+    spot,
+  };
 }
 
 $effect(() => {
@@ -176,7 +182,8 @@ function run(item: Ranked<Entry> | undefined): void {
   const { id, label, openAt } = item.item;
   const spot = rankedSpot;
   const run = spot && openAt ? () => openAt(spot) : item.item.run;
-  if (recent) noteRecent(id);
+  // The typed text is no place to come back to either.
+  if (recent && !id.startsWith("ask:")) noteRecent(id);
   void tick().then(() => runCommand({ id, title: label, run }));
 }
 

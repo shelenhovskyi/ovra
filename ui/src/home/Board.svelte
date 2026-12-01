@@ -13,7 +13,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import { trustWaiting } from "../agents/setup/trust-state.svelte";
-import { isBusy } from "../agents/status";
+import { isBusy, isEnded } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { Away, BREAK_MS } from "../focus/away.svelte";
@@ -24,6 +24,8 @@ import { clock, tickClock } from "../kit/clock.svelte";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
+import { provideSearchExtras } from "../palette/extras";
+import type { Entry } from "../palette/sources";
 import { openTask, sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import { useOvra } from "../shell/context";
 import Card from "./Card.svelte";
@@ -115,6 +117,61 @@ $effect(() =>
     run: () => workspace.openSheet({ kind: "earlier" }),
   }),
 );
+
+// "Search or run" finds the tasks by title, and hands the typed text to a
+// new task or to the open one (palette/extras.ts).
+$effect(() =>
+  provideSearchExtras({
+    entries: () =>
+      all.map((card) => ({
+        id: `task:${card.id}`,
+        label: card.title,
+        detail: name(card.column),
+        group: "Tasks",
+        run: () => openTask(workspace, card.id),
+      })),
+    forText: (text) => {
+      if (!text) return [];
+      const rows: Entry[] = [
+        { id: "ask:new", label: text, category: "New task", group: "Ask agent", run: () => startTyped(text) },
+      ];
+      const session = open ? sessions.byId.get(open) : undefined;
+      if (session && !isEnded(session.status)) {
+        const id = session.id;
+        const title = session.title || "New task";
+        rows.push({
+          id: "ask:send",
+          label: text,
+          category: "Send",
+          group: "Ask agent",
+          detail: `to "${title}"`,
+          run: () => sendTyped(id, title, text),
+        });
+      }
+      return rows;
+    },
+  }),
+);
+
+/** Starts `text` as a task through the Coordinator at once; the field keeps what the person was writing. */
+async function startTyped(text: string): Promise<void> {
+  const draft = composer.text;
+  composer.take({ text, how: "coordinator" });
+  if ((await composer.start()) === null) return openField();
+  composer.text = draft;
+  started();
+}
+
+/** Sends `text` to the open task: now while it waits, after this step while it works. */
+async function sendTyped(id: SessionId, title: string, text: string): Promise<void> {
+  try {
+    if (sessions.byId.get(id)?.status.state === "idle") await sessions.send(id, text);
+    else await sessions.queue(id, text);
+    notice = { text: `Sent to "${title}"`, open: () => openTask(workspace, id) };
+  } catch (err) {
+    notice = { text: `Could not send to "${title}": ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
 
 async function openField(): Promise<void> {
   const sheet = workspace.place.sheet;

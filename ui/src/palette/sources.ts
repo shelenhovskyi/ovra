@@ -9,6 +9,7 @@ import { settingsWindow } from "../settings/window.svelte";
 import { focusOpenFile, mainView } from "../shell/main-view.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
 import type { TextSpot, Workspace } from "../shell/workspace.svelte";
+import { searchExtras } from "./extras";
 import { projectFiles } from "./files";
 import { type PaletteMode, palette } from "./mode.svelte";
 import { recentFileEntries, recentFiles, recentFirst } from "./recent-files.svelte";
@@ -43,6 +44,8 @@ export type Source = {
   idle?: (entries: Entry[]) => Entry[];
   /** A leading `>` keeps only the commands. */
   prefix?: boolean;
+  /** Rows for the typed text itself, listed after every match (see `extras.ts`). */
+  forText?: (text: string) => Entry[];
   /** A query may end in a line, `main.rs:42` (see `line-suffix.ts`); a bare `:42` is the shown file. */
   lines?: boolean;
 };
@@ -136,6 +139,7 @@ export function source(mode: PaletteMode, transport: Transport, workspace: Targe
     case "search": {
       const project = workspace.project;
       const what = project ? "files" : "projects";
+      const extras = project ? searchExtras() : null;
       return {
         name: "Search or run",
         placeholder: `Search ${what}, or type > for commands`,
@@ -143,7 +147,9 @@ export function source(mode: PaletteMode, transport: Transport, workspace: Targe
         limit: 10,
         prefix: true,
         lines: project !== null,
+        forText: extras?.forText,
         entries: async () => [
+          ...(extras?.entries() ?? []),
           ...(project
             ? await files(transport, workspace, project, "Files")
             : await projects(transport, workspace, "Projects")),

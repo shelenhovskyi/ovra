@@ -9,6 +9,7 @@ import type { Transport } from "../lib/transport";
 import { mainView } from "../shell/main-view.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { FakeCore } from "../tree/fake-core";
+import { provideSearchExtras } from "./extras";
 import { type PaletteMode, palette } from "./mode.svelte";
 import PaletteHarness from "./PaletteHarness.svelte";
 import { noteRecentFile } from "./recent-files.svelte";
@@ -409,6 +410,56 @@ describe("Palette", async () => {
     expect(rows()).toEqual(["Commands", "Settings Network"]);
     key(input, "Enter");
     expect(JSON.parse(localStorage.getItem("ovra.palette.recent") ?? "[]")).toEqual(["command:network.toggle"]);
+  });
+
+  it("finds the board's tasks and offers the typed text to an agent after every match", async () => {
+    localStorage.clear();
+    const asked: string[] = [];
+    let opened = "";
+    cleanups.push(
+      provideSearchExtras({
+        entries: () => [
+          {
+            id: "task:s1",
+            label: "Fix login",
+            detail: "Working",
+            group: "Tasks",
+            run: () => {
+              opened = "s1";
+            },
+          },
+        ],
+        forText: (text) => [
+          { id: "ask:new", label: text, category: "New task", group: "Ask agent", run: () => void asked.push(text) },
+        ],
+      }),
+    );
+    const paths = ["login.ts"];
+    const core: Transport = {
+      call: (() =>
+        Promise.resolve({ type: "fs.files", data: { paths, total: paths.length, version: 1 } })) as Transport["call"],
+      onEvent: () => () => {},
+    };
+    const project = { id: "extras-1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+    const { target, input } = await open("search", core, project);
+    const rows = () => [...target.querySelectorAll("li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+
+    await type(input, "login");
+    expect(rows()).toEqual(["Tasks", "Fix login Working", "Files", "login.ts", "Ask agent", "New task login"]);
+    key(input, "Enter");
+    await settle();
+    expect(opened).toBe("s1");
+
+    const again = await open("search", core, project);
+    await type(again.input, ">login");
+    expect(titles(again.target)).toEqual([]);
+    await type(again.input, "zzz qq");
+    expect(titles(again.target)).toEqual(["New task zzz qq"]);
+    key(again.input, "Enter");
+    await settle();
+    expect(asked).toEqual(["zzz qq"]);
+    // The typed text is no place to come back to.
+    expect(JSON.parse(localStorage.getItem("ovra.palette.recent") ?? "[]")).toEqual(["task:s1"]);
   });
 
   it("shows why the list could not load", async () => {

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { listCommands } from "../keys/commands";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
+import { searchExtras } from "../palette/extras";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -140,4 +141,36 @@ it("leads from one line in Needs you to the project's trust card, which opens th
   await settle();
   expect(needs()?.querySelector("[data-testid=project-trust]")).not.toBeNull();
   expect(needs()?.querySelector("[data-testid=project-trust-line]")).toBeNull();
+});
+
+it("gives Search or run its tasks and sends typed text to the open task, queued while it works", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p1", "Add a health check", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const extras = searchExtras();
+  expect(extras?.entries().map((e) => `${e.label} · ${e.detail}`)).toEqual([
+    "Fix the login form · Working",
+    "Add a health check · Finished",
+  ]);
+  expect(extras?.forText("hi").map((e) => e.category)).toEqual(["New task"]);
+
+  workspace.openSheet({ kind: "task", session: "s2", tab: "conversation" });
+  await settle();
+  const send = extras?.forText("also add a test").find((e) => e.id === "ask:send");
+  expect(send?.detail).toBe('to "Add a health check"');
+  await send?.run();
+  expect(core.sent("agents.send").at(-1)?.params).toMatchObject({ session: "s2", text: "also add a test" });
+
+  workspace.openSheet({ kind: "task", session: "s1", tab: "conversation" });
+  await settle();
+  await extras
+    ?.forText("then the docs")
+    .find((e) => e.id === "ask:send")
+    ?.run();
+  expect(core.sent("agents.queue").at(-1)?.params).toMatchObject({ session: "s1", text: "then the docs" });
 });
