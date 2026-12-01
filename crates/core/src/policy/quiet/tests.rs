@@ -465,4 +465,7 @@ fn file_rules_hold_for_what_a_reading_command_resolves() {
     assert!(!run(&secrets, "grep -rn key secrets"));
     assert!(!run(&secrets, "cat secret*/key.pem"));
     assert!(run(&secrets, "cat src/a.rs"));
+    // A search with no path walks the whole folder.
+    assert!(!run(&env, "grep -rn KEY"));
+    assert!(!run(&env, "rg -uu KEY"));
 }

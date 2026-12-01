@@ -136,6 +136,12 @@ pub(crate) fn read_paths(work_dir: &Path, command: &str) -> Option<Vec<String>> 
                 paths.push(path_inside(work_dir, part)?);
             }
         }
+        // These may walk the whole folder with no path named (`grep -r x`,
+        // `rg x`, `find`): the folder itself is read too.
+        if ["grep", "egrep", "fgrep", "rg", "find", "tree", "du", "ls"].contains(&words[0].as_str())
+        {
+            paths.push(String::new());
+        }
     }
     Some(paths)
 }
@@ -284,7 +290,7 @@ fn part_words(words: &[String]) -> Option<Vec<&str>> {
     let mut operands = false;
     while let Some(arg) = iter.next() {
         if operands || arg == "-" || !arg.starts_with('-') {
-            kept.push(arg.as_str());
+            kept.push(operand(arg)?);
         } else if arg == "--" {
             operands = true;
         } else if let Some(long) = arg.strip_prefix("--") {
@@ -389,12 +395,14 @@ fn git_words(args: &[String]) -> Option<Vec<&str>> {
                 kept.push(value);
             }
         } else if let Some(short) = arg.strip_prefix('-') {
-            // `-O` opens files in a program; `-c` sets configuration.
-            if short.contains(['O', 'c']) && !short.bytes().all(|b| b.is_ascii_digit()) {
+            // One letter only (`-p`, not `-S/file` or `-lOsh`), or a count;
+            // `-O` opens files in a program, `-c` sets configuration.
+            let count = short.bytes().all(|b| b.is_ascii_digit());
+            if !count && (short.chars().count() != 1 || short.contains(['O', 'c'])) {
                 return None;
             }
         } else {
-            kept.push(arg);
+            kept.push(operand(arg)?);
         }
     }
     Some(kept)
@@ -411,10 +419,23 @@ fn find_words(args: &[String]) -> Option<Vec<&str>> {
                 kept.push(iter.next()?.as_str());
             }
         } else {
-            kept.push(arg);
+            kept.push(operand(arg)?);
         }
     }
     Some(kept)
+}
+
+/// A word the shell may expand: one whose folder names start with a glob
+/// character may match a hidden folder (`*/config` is `.git/config` under
+/// bash's `dotglob`), so it is refused; a file name may (the person's
+/// file rules hold for any glob, `quiet.rs`). Option values (`--include=*.rs`)
+/// are patterns for the program, not expanded names.
+fn operand(word: &str) -> Option<&str> {
+    let folders = word.rsplit_once('/').map_or("", |(folders, _)| folders);
+    let hidden = folders
+        .split('/')
+        .any(|seg| seg.starts_with(['*', '?', '[']));
+    (!hidden).then_some(word)
 }
 
 /// `part` relative to `work_dir` if it stays inside and names nothing kept

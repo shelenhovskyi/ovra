@@ -65,6 +65,30 @@ const PATH_TOOLS: [&str; 6] = [
     "NotebookEdit",
 ];
 
+/// Whether `sandbox` is one quiet mode trusts to contain a mistake.
+pub(crate) fn trusted(sandbox: Option<&SandboxReport>) -> bool {
+    sandbox.is_some_and(|s| s.network != SandboxNetwork::Open && trusts_sandbox(&s.name))
+}
+
+/// The paths a quiet call outside a trusted sandbox reaches, relative to
+/// `work_dir`, for a check through links (`FsService::stay_inside`);
+/// `None` when they cannot be checked (a glob, a path outside), so it
+/// asks.
+pub(crate) fn reached(work_dir: &Path, call: &ToolCall) -> Option<Vec<String>> {
+    let paths = match call.kind {
+        ToolKind::Execute => super::reads::read_paths(work_dir, call.command.as_deref()?)?,
+        ToolKind::Search if call.paths.is_empty() => vec![String::new()],
+        ToolKind::Read | ToolKind::Search | ToolKind::Edit | ToolKind::Delete | ToolKind::Move => {
+            call.paths
+                .iter()
+                .map(|p| relative(work_dir, p))
+                .collect::<Option<Vec<_>>>()?
+        }
+        _ => Vec::new(),
+    };
+    (!paths.iter().any(|p| p.contains(['*', '?', '[']))).then_some(paths)
+}
+
 /// Whether quiet mode allows `call` of `tool` in a session of `mode` in
 /// `work_dir`, run as `sandbox` says, under `policy`.
 pub(crate) fn allows(
@@ -75,8 +99,7 @@ pub(crate) fn allows(
     sandbox: Option<&SandboxReport>,
     mode: SessionMode,
 ) -> bool {
-    let trusted =
-        sandbox.is_some_and(|s| s.network != SandboxNetwork::Open && trusts_sandbox(&s.name));
+    let trusted = trusted(sandbox);
     // Without a sandbox the person's opt-in, narrowed: nothing that can
     // reach past the work dir or the network on its own
     // (`docs/specs/unsandboxed-rules.md`).

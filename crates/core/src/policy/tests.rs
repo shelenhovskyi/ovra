@@ -1390,3 +1390,69 @@ fn pushes_and_keys_still_need_the_sandbox_and_linked_rules_their_own_choice() {
     };
     assert_eq!(super::keys::decide(&key, "github", None), None);
 }
+
+#[tokio::test]
+async fn without_a_sandbox_quiet_reads_ask_when_a_link_leads_out() {
+    use std::sync::Arc;
+
+    use crate::Core;
+    use crate::agents::AgentHost;
+    use crate::fakes::{MemoryFs, MemoryProjects, ScriptedAgent, Step};
+    use crate::protocol::Request;
+    use crate::protocol::agents::SessionId;
+    use crate::protocol::permissions::Decision;
+    use crate::protocol::projects::ProjectId;
+
+    let fs = Arc::new(MemoryFs::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]])))
+        .fs(fs.clone())
+        .build();
+    let call = |json: serde_json::Value| {
+        let core = core.clone();
+        async move {
+            let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+            core.handle(request).await
+        }
+    };
+    let root = crate::test_path!("/w");
+    assert!(
+        call(json!({"method": "projects.add", "params": {"root": root}}))
+            .await
+            .is_ok()
+    );
+    let set = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [], "quiet": true, "unsandboxed": true}, "expected": {"rules": []}}});
+    assert!(call(set).await.is_ok());
+    let start = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}});
+    assert!(call(start).await.is_ok());
+    let host = AgentHost::new(
+        SessionId("s1".into()),
+        ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    );
+    host.sandboxed(None);
+    let grep = || crate::fakes::tool("Bash", json!({"command": "grep -n x out/a.md"}));
+    let answer = host.ask(grep(), None, None).await;
+    assert_eq!(answer.decision, Decision::Allow);
+    // A link that leads out of the folder: the same read asks.
+    fs.links_out
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((std::path::PathBuf::from(root), "out".to_owned()));
+    let mut rx = core.subscribe();
+    let asking = tokio::spawn(async move { host.ask(grep(), None, None).await });
+    let request = loop {
+        if let Some(crate::protocol::Event::Permissions(
+            crate::protocol::permissions::PermissionsEvent::Requested(r),
+        )) = Core::next_event(&mut rx).await
+        {
+            break r;
+        }
+    };
+    assert_eq!(request.tool, "Bash");
+    asking.abort();
+}

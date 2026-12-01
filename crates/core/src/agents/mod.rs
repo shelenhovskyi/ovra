@@ -857,6 +857,41 @@ impl AgentHost {
         }
     }
 
+    /// Whether a quiet call reaches only the session's folder, followed
+    /// through links. Always so in a trusted sandbox, which contains it;
+    /// elsewhere checked on disk (`docs/specs/unsandboxed-rules.md`), and
+    /// `false` when it cannot be.
+    async fn stays_inside(&self, tool: &ToolRequest) -> bool {
+        let Some(core) = self.sessions.core() else {
+            return false;
+        };
+        let Ok((cwd, sandbox)) = self.sessions.find(&self.session, |s| {
+            (s.launch().map(|l| l.cwd), s.info().sandbox)
+        }) else {
+            return false;
+        };
+        if crate::policy::quiet::trusted(sandbox.as_ref()) {
+            return true;
+        }
+        let Some(cwd) = cwd else {
+            return false;
+        };
+        let Some(paths) = crate::policy::quiet::reached(&cwd, &tool.call) else {
+            return false;
+        };
+        let Ok(paths) = paths
+            .iter()
+            .map(|p| crate::path::RelPath::parse(p))
+            .collect::<Result<Vec<_>, _>>()
+        else {
+            return false;
+        };
+        core.fs_service()
+            .stay_inside(cwd, paths)
+            .await
+            .unwrap_or(false)
+    }
+
     /// What the project's policy says about a call of this session, in its
     /// folder and sandbox as the runtime reported them, quiet mode included. `Err` when the
     /// policy or the session cannot be read: callers then never skip a
@@ -1218,7 +1253,13 @@ impl AgentHost {
                 None => PermissionAnswer::deny("Ovra is shutting down"),
             };
         }
-        let decided = self.policy(&tool);
+        let mut decided = self.policy(&tool);
+        // Quiet without a sandbox: only where links keep the call inside.
+        let quiet = matches!(&decided, Ok(Some((PolicyAction::Auto, rule)))
+            if rule == crate::policy::quiet::QUIET_RULE);
+        if quiet && !self.stays_inside(&tool).await {
+            decided = Ok(None);
+        }
         // A call some rule asks about, or under an unreadable policy, gets
         // no "Always allow"; nor does one plan first holds.
         let open = matches!(decided, Ok(None)) && hold == plan::Hold::None;

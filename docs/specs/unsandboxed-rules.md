@@ -78,15 +78,25 @@ every sneeze".
 6. **Audit.** The policy change is recorded as today (`policy_changed`);
    its line names "also without a sandbox".
 
-## Known limit: links inside the project
+## Links inside the project
 
-Paths are checked by their text. A link inside the project that points
-outside it (`x -> ../..`, in a cloned repository) is followed by a quiet
-read or a read-only command. Inside a trusted sandbox the sandbox still
-contains it; without one it does not. Claude's own `Read`, `Glob` and
-`Grep` already follow such links inside its folder without asking anyone.
-Checking real paths needs a new `FsService` method; it is left to the
-owner (see the thread's decision).
+Rules check paths by their text. Outside a trusted sandbox, a call quiet
+mode allows is then checked on disk (`FsService::stay_inside`): every path
+it reaches, followed through links (for a new file, its deepest existing
+folder), must stay inside the session's folder, or it asks. A glob, which
+the check cannot follow, asks there too. Inside a trusted sandbox the
+sandbox contains it, as before.
+
+## Assumption: the shell's folder
+
+Relative paths are read from the session's folder. Claude keeps its
+shell's folder between commands while it stays inside the session's
+folder and moves it back when it leaves. After a command the person
+allowed moved it into a subfolder (`cd config`), a quiet `cat secrets.yml`
+reads `config/secrets.yml`, which a rule for that exact path would not
+hold; a rule for a folder (`config/**`) or a name in any folder
+(`**/secrets.yml`) still does. Commands that only read never `cd` anywhere
+but `.`.
 
 ## Later (same thread)
 
