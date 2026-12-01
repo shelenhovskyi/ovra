@@ -20,7 +20,7 @@ export const VIEW_SHEETS: Record<ViewName, { title: string; command: string; key
 };
 
 /** Opens view `name` in the sheet, or closes it when it is what the sheet shows. */
-export function toggleView(workspace: Workspace, name: ViewName): void {
+function toggleView(workspace: Workspace, name: ViewName): void {
   const sheet = workspace.place.sheet;
   if (sheet?.kind === "view" && sheet.name === name) workspace.closeSheet();
   else workspace.openSheet({ kind: "view", name });
