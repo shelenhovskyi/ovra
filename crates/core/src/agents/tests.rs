@@ -1518,10 +1518,16 @@ async fn quiet_mode_allows_what_the_sandbox_contains_and_asks_about_the_rest() {
         until(&mut rx, AgentStatus::WaitingForApproval).await;
         asking.abort();
     }
+    // Off, reads inside the folder still run; the network asks.
     ok(&core, quiet(false)).await;
+    assert_eq!(
+        host.ask(read("src/a.rs"), None, None).await.decision,
+        Decision::Allow
+    );
+    let fetch = crate::fakes::tool("WebFetch", json!({"url": "https://docs.rs/serde"}));
     let asking = tokio::spawn({
         let host = host.clone();
-        async move { host.ask(read("src/a.rs"), None, None).await }
+        async move { host.ask(fetch, None, None).await }
     });
     until(&mut rx, AgentStatus::WaitingForApproval).await;
     asking.abort();
@@ -1542,7 +1548,10 @@ async fn quiet_mode_allows_what_the_sandbox_contains_and_asks_about_the_rest() {
     let by = DecidedBy::Policy {
         rule: "quiet mode".into(),
     };
-    assert_eq!(decided, [("Read".to_owned(), by)]);
+    assert_eq!(
+        decided,
+        [("Read".to_owned(), by.clone()), ("Read".to_owned(), by)]
+    );
 }
 
 async fn accounts(core: &Core, project: Option<&str>) -> crate::protocol::agents::AccountsOverview {

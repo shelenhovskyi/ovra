@@ -134,14 +134,32 @@ pub(crate) fn allows(
     // reach past the work dir or the network on its own
     // (`docs/specs/unsandboxed-rules.md`).
     let unsandboxed = !trusted && policy.unsandboxed;
-    if !policy.quiet || !(trusted || unsandboxed) || tool.starts_with("mcp__") {
+    if !(trusted || unsandboxed) || tool.starts_with("mcp__") {
+        return false;
+    }
+    // Reads inside the folder never ask, at any level (ADR 0019): with
+    // quiet mode off only they run; the checks below still hold for them.
+    let reads_only = matches!(call.kind, ToolKind::Read | ToolKind::Search)
+        || (call.kind == ToolKind::Execute
+            && call
+                .command
+                .as_deref()
+                .is_some_and(|c| super::reads::read_paths(work_dir, c).is_some()));
+    if !policy.quiet && !reads_only {
         return false;
     }
     // Changes and commands only in a worktree: in the person's checkout
     // (direct) their own tools may run an edit before any review, and a
     // research session changes nothing.
     let own_copy = mode == SessionMode::Isolated;
-    let held = |paths: &[String]| held_by_rule(policy, work_dir, paths);
+    // Keys and passwords always ask (ADR 0019), whatever rules allow.
+    let held = |paths: &[String]| {
+        held_by_rule(policy, work_dir, paths)
+            || paths.iter().any(|p| {
+                let path = relative(work_dir, p).unwrap_or_else(|| p.replace('\\', "/"));
+                crate::context::names_secret(&path)
+            })
+    };
     match call.kind {
         ToolKind::Read => {
             !call.paths.is_empty()

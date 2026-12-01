@@ -88,6 +88,7 @@ fn always_allow_offers_exact_and_prefix_rules_and_never_the_excluded_kinds() {
         "mytool --api-key abc",
         "mytool --access_key abc",
         "git cat-file --filters HEAD:a",
+        "npm -- install left-pad",
     ];
     let table: Vec<String> = commands.iter().map(|c| offered(c)).collect();
     insta::assert_snapshot!(table.join("\n"), @r#"
@@ -143,6 +144,7 @@ fn always_allow_offers_exact_and_prefix_rules_and_never_the_excluded_kinds() {
     mytool --api-key abc: refused "secret"
     mytool --access_key abc: refused "secret"
     git cat-file --filters HEAD:a: refused "git_write"
+    npm -- install left-pad: refused "installs"
     "#);
 }
 

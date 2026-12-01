@@ -156,7 +156,7 @@ async fn a_tasks_level_decides_in_place_of_the_projects_switches() {
     // direct session edits and runs commands only with a question.
     insta::assert_snapshot!(tables.join("\n--\n"), @r#"
     ask_first:
-    Read {"file_path":"src/a.rs"}: asks
+    Read {"file_path":"src/a.rs"}: runs
     Read {"file_path":"/etc/passwd"}: asks
     Edit {"file_path":"src/a.rs"}: asks
     Bash {"command":"git status"}: runs
@@ -262,11 +262,11 @@ fn levels_changed(
 
 #[tokio::test]
 async fn a_level_change_decides_the_next_call_and_answers_no_waiting_one() {
-    let (core, audit) = running("ask_first").await;
+    let (core, audit) = running("edit_files").await;
     let mut rx = core.subscribe();
     let asking = host(&core);
-    let read = crate::fakes::tool("Read", json!({"file_path": "src/a.rs"}));
-    let waiting = tokio::spawn(async move { asking.ask(read, None, None).await });
+    let fetch = crate::fakes::tool("WebFetch", json!({"url": "https://docs.rs/serde"}));
+    let waiting = tokio::spawn(async move { asking.ask(fetch, None, None).await });
     let id = loop {
         if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
             Core::next_event(&mut rx).await
@@ -274,12 +274,12 @@ async fn a_level_change_decides_the_next_call_and_answers_no_waiting_one() {
             break r.id;
         }
     };
-    ok(&core, set_access("edit_files", &[])).await;
+    ok(&core, set_access("work_alone", &[])).await;
     // Clients are told, with the status as it was.
     loop {
         if let Some(Event::Agents(AgentsEvent::Status { access, status, .. })) =
             Core::next_event(&mut rx).await
-            && access == Some(AccessLevel::EditFiles)
+            && access == Some(AccessLevel::WorkAlone)
         {
             assert_eq!(status, AgentStatus::WaitingForApproval);
             break;
@@ -287,28 +287,28 @@ async fn a_level_change_decides_the_next_call_and_answers_no_waiting_one() {
     }
     assert_eq!(
         sessions(&core).await[0].access,
-        Some(AccessLevel::EditFiles)
+        Some(AccessLevel::WorkAlone)
     );
-    // The request that waited still waits; the same read now runs unasked.
+    // The request that waited still waits; the same fetch now runs unasked.
     match ok(&core, json!({"method": "permissions.pending"})).await {
         Response::Permissions(PermissionsResponse::Pending(p)) => assert_eq!(p.len(), 1),
         other => panic!("unexpected {other:?}"),
     }
-    let again = crate::fakes::tool("Read", json!({"file_path": "src/a.rs"}));
+    let again = crate::fakes::tool("WebFetch", json!({"url": "https://docs.rs/serde"}));
     assert_eq!(
         host(&core).ask(again, None, None).await.decision,
         Decision::Allow
     );
     // Setting the same level again changes and records nothing.
-    ok(&core, set_access("edit_files", &[])).await;
+    ok(&core, set_access("work_alone", &[])).await;
     let first = (
         "s1".to_owned(),
-        Some(AccessLevel::AskFirst),
-        AccessLevel::EditFiles,
+        Some(AccessLevel::EditFiles),
+        AccessLevel::WorkAlone,
     );
     assert_eq!(levels_changed(&audit), [first]);
     // Named, it is allowed once, as the person.
-    ok(&core, set_access("edit_files", &[&id.0])).await;
+    ok(&core, set_access("work_alone", &[&id.0])).await;
     let answer = waiting.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(answer.decision, Decision::Allow);
 }

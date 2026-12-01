@@ -228,13 +228,17 @@ pub(crate) fn refused(command: &str) -> Option<AlwaysRefused> {
     let sub = words.iter().skip(1).find(|w| !w.starts_with('-'));
     // Options may take values before the subcommand (`npm --prefix x
     // install`): every word that is not an option counts.
-    // Up to `--`, after which words go to the script, not the tool.
-    let subs: Vec<&String> = words
-        .iter()
-        .skip(1)
-        .take_while(|w| w.as_str() != "--")
-        .filter(|w| !w.starts_with('-'))
-        .collect();
+    // Up to a `--` after the subcommand, past which words go to the
+    // script, not the tool; one before it only ends the options.
+    let mut subs: Vec<&String> = Vec::new();
+    for w in words.iter().skip(1) {
+        if w == "--" && !subs.is_empty() {
+            break;
+        }
+        if !w.starts_with('-') {
+            subs.push(w);
+        }
+    }
     let any_sub = |list: &[&str]| subs.iter().any(|w| list.contains(&w.as_str()));
     let secret_word = |w: &String| {
         let joined: String = w.chars().filter(char::is_ascii_alphanumeric).collect();

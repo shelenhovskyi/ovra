@@ -95,6 +95,9 @@ fn reads_and_searches_stay_inside_the_folder_and_off_protected_paths() {
     for (tool, input) in [
         ("Read", json!({"file_path": "/etc/passwd"})),
         ("Read", json!({"file_path": "../other/a"})),
+        ("Read", json!({"file_path": ".env"})),
+        ("Read", json!({"file_path": "config/.env.local"})),
+        ("Bash", json!({"command": "cat secrets/db.yml"})),
         ("Read", json!({"file_path": ".git/config"})),
         ("Read", json!({"file_path": ".claude/settings.json"})),
         ("Grep", json!({"pattern": "x", "path": "/home"})),
@@ -154,14 +157,36 @@ fn commands_run_quietly_only_in_a_worktree() {
 }
 
 #[test]
-fn nothing_is_quiet_with_the_switch_off() {
+fn with_the_switch_off_only_reads_inside_the_folder_are_quiet() {
+    // Reads never ask, at any level (ADR 0019).
     let off = Policy::default();
-    assert!(!allows_under(
+    assert!(allows_under(
         &off,
         "Read",
         json!({"file_path": "a"}),
         SessionMode::Isolated
     ));
+    assert!(allows_under(
+        &off,
+        "Bash",
+        json!({"command": "grep -rn x src"}),
+        SessionMode::Isolated
+    ));
+    for (tool, input) in [
+        ("Read", json!({"file_path": "/etc/passwd"})),
+        ("Read", json!({"file_path": ".git/config"})),
+        ("Edit", json!({"file_path": "src/a.rs"})),
+        ("Bash", json!({"command": "npm test"})),
+        ("Bash", json!({"command": "find . -delete"})),
+        ("Bash", json!({"command": "cat a > b"})),
+        ("WebFetch", json!({"url": "https://docs.rs/serde"})),
+        ("Task", json!({"prompt": "x"})),
+    ] {
+        assert!(
+            !allows_under(&off, tool, input.clone(), SessionMode::Isolated),
+            "{tool} {input}"
+        );
+    }
 }
 
 #[test]
@@ -373,14 +398,14 @@ fn asking_before_commands_keeps_reads_and_edits_quiet_and_asks_the_rest() {
     // A command that only reads is a read.
     assert!(under("Bash", json!({"command": "git status"})));
     assert!(!under("WebFetch", json!({"url": "https://docs.rs/serde"})));
-    // It only narrows quiet mode: without it nothing runs quietly.
+    // It only narrows quiet mode: without it only reads run quietly.
     let off = Policy {
         quiet: false,
         ..policy.clone()
     };
     assert!(!allows_under(
         &off,
-        "Read",
+        "Edit",
         json!({"file_path": "src/a.rs"}),
         SessionMode::Isolated
     ));
