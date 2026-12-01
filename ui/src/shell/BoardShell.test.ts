@@ -2,6 +2,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { listCommands } from "../keys/commands";
+import { announce } from "../kit/announce.svelte";
 import type { Request } from "../lib/protocol";
 import { FrameRouter, type Transport } from "../lib/transport";
 import { sheetMemory } from "../sheet/memory.svelte";
@@ -38,13 +39,17 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 describe("BoardShell", () => {
-  it("draws the top bar and the board, and offers the way back to the classic window", () => {
+  it("draws the top bar, the board and the live region, and offers the way back to the classic window", () => {
     const target = document.createElement("div");
     const app = mount(BoardShell, { target, props: { transport: fakeTransport() } });
     flushSync();
     expect(target.querySelector("[data-testid=top-bar]")).not.toBeNull();
     expect(target.querySelector("main[aria-label=Board]")).not.toBeNull();
     expect(listCommands().find((c) => c.id === "view.switch_window")?.title).toBe("Use the classic window");
+    // The window's live region reads out what the board announces (the count, moved cards, Undo lines).
+    announce("Needs you: 2.");
+    flushSync();
+    expect(target.querySelector(".announcer")?.textContent).toBe("Needs you: 2.");
     unmount(app);
     expect(listCommands().find((c) => c.id === "view.switch_window")).toBeUndefined();
   });

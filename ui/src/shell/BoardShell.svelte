@@ -12,6 +12,7 @@ import { persistOpenFiles } from "../editor/open-files.svelte";
 import Board from "../home/Board.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import Keybindings from "../keys/Keybindings.svelte";
+import Announcer from "../kit/Announcer.svelte";
 import type { Transport } from "../lib/transport";
 import { registerMachineCommands } from "../machines/commands";
 import LinkBanner from "../machines/LinkBanner.svelte";
@@ -183,6 +184,8 @@ $effect(() => {
   <Notifications board />
   <ContextMenu />
   {#if workspace.paletteOpen}<Palette />{/if}
+  <!-- The window's one live region: the Needs you count, cards that moved, Undo lines. -->
+  <Announcer />
 </div>
 
 <style>
