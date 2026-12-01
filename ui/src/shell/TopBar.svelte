@@ -6,6 +6,7 @@
 // field; the buttons on the right never shrink. In the desktop app on macOS
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
+import NewTasksChip from "../access/NewTasksChip.svelte";
 import { showCode } from "../code/show";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
@@ -58,7 +59,7 @@ function search(): void {
     <span data-tauri-drag-region></span>
   {/if}
   <div class="trail" data-tauri-drag-region>
-    <!-- Track A: the access chip goes here. -->
+    {#if workspace.project}<NewTasksChip project={workspace.project} />{/if}
     <PairingPrompt />
     {#if workspace.project}
       <button

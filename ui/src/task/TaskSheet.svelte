@@ -4,6 +4,7 @@
 // conversation, the review and code of its changes, and Preview and
 // Terminal while it has them; the footer holds what the task waits on. A
 // part opens in the same sheet. The host mounts one per task.
+import AccessChip from "../access/AccessChip.svelte";
 import AgentScreen from "../agents/AgentScreen.svelte";
 import { contextDrafts } from "../agents/context.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -213,6 +214,7 @@ const TAB_LABEL: Record<TaskTab, string> = {
         }}
         repos={review.list.repos.flatMap((r) => (r.name ? [r.name] : []))}
       />
+      <AccessChip session={info} />
       <UndoDecision {review} />
       {#if parts.length > 0 && !railShown}<PartsButton {parts} current={target.part} onpart={openPart} />{/if}
       <Next />
