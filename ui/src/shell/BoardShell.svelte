@@ -22,6 +22,7 @@ import { settingsWindow } from "../settings/window.svelte";
 import { sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import Sheet from "../sheet/Sheet.svelte";
 import SheetHost from "../sheet/SheetHost.svelte";
+import { registerViewSheets } from "../sheet/views";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
@@ -74,7 +75,7 @@ const whole = $derived(
 const sheet = $derived(workspace.place.sheet);
 /** "Hide board": the sheet covers column 1 too. */
 const wide = $derived(sheet ? sheetMemory.of(sheetKey(sheet)).wide : false);
-let board: HTMLElement;
+let board: HTMLElement | null = null;
 
 // Each project opens on the sheet it showed last; a task's tab is what it opens on next time.
 $effect(() => {
@@ -97,7 +98,7 @@ $effect(() => {
 // The columns under the sheet are covered: the board's children are its three columns.
 $effect(() => {
   const covered = sheet ? (wide ? 3 : 2) : 0;
-  [...board.children].forEach((column, index) => {
+  [...(board?.children ?? [])].forEach((column, index) => {
     column.toggleAttribute("inert", index >= 3 - covered);
   });
 });
@@ -123,7 +124,8 @@ $effect.pre(() => {
 
 /** Back to what opened the sheet, else to the task's card, else to the board. */
 function focusBack(to: HTMLElement | null, closed: SheetTarget): void {
-  if (workspace.place.sheet) return;
+  // Gone with the window, or another sheet opened meanwhile.
+  if (workspace.place.sheet || !board?.isConnected) return;
   const card =
     closed.kind === "task" ? board.querySelector<HTMLElement>(`[data-card="${CSS.escape(closed.session)}"]`) : null;
   const target = [to, card].find((element) => element?.isConnected && !element.closest("[inert]")) ?? board;
@@ -131,7 +133,12 @@ function focusBack(to: HTMLElement | null, closed: SheetTarget): void {
 }
 
 $effect(() => {
-  const off = [registerSettingsCommands(), registerMachineCommands(), registerShellSwitch("board")];
+  const off = [
+    registerSettingsCommands(),
+    registerMachineCommands(),
+    registerShellSwitch("board"),
+    registerViewSheets(workspace),
+  ];
   return () => {
     for (const unregister of off) unregister();
   };

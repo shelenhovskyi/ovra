@@ -4,14 +4,18 @@
 // The view's tab above it (in the shell) has the close button. The title
 // takes focus when the view opens; Escape closes it, unless something
 // inside used the key first. In a field with text, Escape first leaves the
-// field for the title and keeps the text.
+// field for the title and keeps the text. In the board's sheet the sheet has
+// the title and Escape, and the frame keeps only what the view puts beside
+// its title, above the content.
 import type { Snippet } from "svelte";
+import { inSheet } from "../sheet/views";
 import { type MainViewName, mainView, VIEW_TITLES } from "./main-view.svelte";
 
 let { name, testid, tools, children }: { name: MainViewName; testid?: string; tools?: Snippet; children: Snippet } =
   $props();
 
 const id = $props.id();
+const sheeted = inSheet();
 
 function focusTitle(title: HTMLElement): void {
   // A view opened from a menu or a shortcut: the person reads it from the top.
@@ -38,6 +42,12 @@ function onkeydown(event: KeyboardEvent): void {
 }
 </script>
 
+{#if sheeted}
+  <div class="view-frame" data-testid={testid}>
+    {#if tools}<div class="sheet-tools">{@render tools()}</div>{/if}
+    <div class="content">{@render children()}</div>
+  </div>
+{:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="view-frame" aria-labelledby={`${id}-title`} data-testid={testid} {onkeydown}>
   <header>
@@ -46,6 +56,7 @@ function onkeydown(event: KeyboardEvent): void {
   </header>
   <div class="content">{@render children()}</div>
 </section>
+{/if}
 
 <style>
   .view-frame {
@@ -63,6 +74,13 @@ function onkeydown(event: KeyboardEvent): void {
     gap: var(--sp-3);
     min-height: 44px;
     padding: var(--sp-1) var(--sp-2) 0 var(--sp-5);
+  }
+  .sheet-tools {
+    display: flex;
+    flex: none;
+    gap: var(--gap-ctl);
+    justify-content: flex-end;
+    padding: 0 var(--pad-panel) var(--sp-2);
   }
   h2 {
     margin: 0;

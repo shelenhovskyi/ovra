@@ -72,6 +72,21 @@ describe("BoardShell", () => {
     expect(workspace.place.sheet).toBeNull();
     expect([...board.children].some((c) => c.hasAttribute("inert"))).toBe(false);
     expect(document.activeElement).toBe(card);
+
+    // The Activity log is a sheet: the sheet's title, not a second one of the view's own.
+    void listCommands()
+      .find((c) => c.id === "audit.toggle")
+      ?.run();
+    flushSync();
+    expect(workspace.place.sheet).toEqual({ kind: "view", name: "audit" });
+    const view = target.querySelector(".sheet-place:not([hidden]) [data-testid=sheet]");
+    expect(view?.querySelector("[data-testid=audit]")).not.toBeNull();
+    expect([...(view?.querySelectorAll("h2") ?? [])].map((h) => h.textContent?.trim())).toEqual(["Activity log"]);
+    void listCommands()
+      .find((c) => c.id === "audit.toggle")
+      ?.run();
+    flushSync();
+    expect(workspace.place.sheet).toBeNull();
     unmount(app);
     target.remove();
   });
