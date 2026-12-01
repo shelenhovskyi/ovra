@@ -24,7 +24,7 @@ it("takes a second press for a level nothing contains, runs waiting work only wh
   // One press: Edit files counts here, and the waiting command stays waiting.
   level("edit_files")?.click();
   await tick();
-  expect(onchoose).toHaveBeenLastCalledWith("edit_files", { runWaiting: false, optIn: false });
+  expect(onchoose).toHaveBeenLastCalledWith("edit_files", { runWaiting: false, optIn: false, commands: false });
 
   // Work alone: the risk box first, the levels inert behind it.
   level("work_alone")?.click();
@@ -50,7 +50,50 @@ it("takes a second press for a level nothing contains, runs waiting work only wh
   flushSync();
   target.querySelector<HTMLButtonElement>("[data-testid=access-confirm]")?.click();
   await tick();
-  expect(onchoose).toHaveBeenLastCalledWith("work_alone", { runWaiting: true, optIn: false });
+  // The press under the risk sentence is also the yes to commands without a sandbox.
+  expect(onchoose).toHaveBeenLastCalledWith("work_alone", { runWaiting: true, optIn: false, commands: true });
+  unmount(menu);
+  target.remove();
+});
+
+it("offers the second press again at Work alone while its commands still ask, and not once they run", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const onchoose = vi.fn(() => Promise.resolve());
+  const open = (commands: boolean) =>
+    mount(AccessMenu, {
+      target,
+      props: {
+        heading: "New tasks start with",
+        levels: ["ask_first", "edit_files", "work_alone"],
+        current: "work_alone",
+        here: { sandbox: false, computer: "this Mac" },
+        counts: true,
+        commands,
+        project: "spark",
+        commandsReach: "Commands then run for every task at Work alone in spark.",
+        onchoose,
+      },
+    });
+  const work = () => target.querySelector<HTMLButtonElement>(`[data-level="work_alone"]`);
+  let menu = open(false);
+  expect(work()?.textContent).toContain("runs commands that only read");
+  work()?.click();
+  flushSync();
+  // The press reaches running tasks too, so the box says so instead of "running tasks keep their level".
+  const box = target.querySelector("[data-testid=access-risk]")?.textContent;
+  expect(box).toContain("every task at Work alone in spark");
+  expect(box).not.toContain("already running keep");
+  target.querySelector<HTMLButtonElement>("[data-testid=access-confirm]")?.click();
+  await tick();
+  expect(onchoose).toHaveBeenLastCalledWith("work_alone", { runWaiting: false, optIn: false, commands: true });
+  unmount(menu);
+
+  menu = open(true);
+  expect(work()?.textContent).toContain("runs plain commands in its own copy");
+  work()?.click();
+  flushSync();
+  expect(target.querySelector("[data-testid=access-risk]")).toBeNull();
   unmount(menu);
   target.remove();
 });
@@ -76,7 +119,7 @@ it("lets the person lower a stored level that does not count yet, and says runni
   expect(level("work_alone")?.textContent).toContain("Counts once levels are on");
   level("ask_first")?.click();
   await tick();
-  expect(onchoose).toHaveBeenLastCalledWith("ask_first", { runWaiting: false, optIn: false });
+  expect(onchoose).toHaveBeenLastCalledWith("ask_first", { runWaiting: false, optIn: false, commands: false });
   level("edit_files")?.click();
   flushSync();
   expect(target.querySelector("[data-testid=access-risk]")?.textContent).toContain(

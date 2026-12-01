@@ -33,9 +33,17 @@ describe("ProjectPolicy", () => {
     await policy.setLevelsWithoutSandbox(false);
     expect([core.unsandboxed.has("p1"), core.savedAnswers.get("p1")]).toEqual([false, true]);
     await policy.setSavedAnswers(false);
-    await policy.setNewTasks("work_alone", true);
+    await policy.setNewTasks("work_alone", true, true);
     expect([core.quiet.has("p1"), core.askCommands.has("p1"), core.unsandboxed.has("p1")]).toEqual([true, false, true]);
-    expect(core.savedAnswers.get("p1")).toBe(false);
+    expect([core.savedAnswers.get("p1"), core.unsandboxedCommands.has("p1")]).toEqual([false, true]);
+    // The second press for commands stays through other changes, and ends with levels without a sandbox.
+    await policy.setSavedAnswers(true);
+    expect(policy.unsandboxedCommands).toBe(true);
+    await policy.setLevelsWithoutSandbox(false);
+    expect(core.unsandboxedCommands.has("p1")).toBe(false);
+    await policy.setLevelsWithoutSandbox(true, true);
+    await policy.stopCommandsWithoutSandbox();
+    expect([core.unsandboxed.has("p1"), core.unsandboxedCommands.has("p1")]).toEqual([true, false]);
     policy.dispose();
   });
 

@@ -16,6 +16,8 @@ export class FakePolicyCore implements Transport {
   unsandboxed = new Set<string>();
   /** `saved_answers` as stored; absent projects have none. */
   savedAnswers = new Map<string, boolean>();
+  /** Projects with the second press for commands at Work alone (`unsandboxed_commands`). */
+  unsandboxedCommands = new Set<string>();
   /** Projects whose level of new tasks the core suggested (`Policy.suggested`). */
   suggested = new Set<string>();
   /** A `policy.set` with a rule whose tool is named here is refused with the message. */
@@ -69,6 +71,7 @@ export class FakePolicyCore implements Transport {
           ask_commands: this.askCommands.has(project),
           unsandboxed: this.unsandboxed.has(project),
           saved_answers: this.savedAnswers.get(project),
+          unsandboxed_commands: this.unsandboxedCommands.has(project),
         });
         if (this.suggested.has(project)) Object.assign(rules.data, { suggested: true });
         return () => rules as ResponseFor<R>;
@@ -85,7 +88,8 @@ export class FakePolicyCore implements Transport {
           (expected?.quiet === true) !== this.quiet.has(project) ||
           (expected?.ask_commands === true) !== this.askCommands.has(project) ||
           (expected?.unsandboxed === true) !== this.unsandboxed.has(project) ||
-          expected?.saved_answers !== this.savedAnswers.get(project);
+          expected?.saved_answers !== this.savedAnswers.get(project) ||
+          (expected?.unsandboxed_commands === true) !== this.unsandboxedCommands.has(project);
         if (expected && (changed || switches)) {
           return fail({ code: "conflict", message: "the policy changed since this change was built" });
         }
@@ -96,6 +100,8 @@ export class FakePolicyCore implements Transport {
         else this.askCommands.delete(project);
         if (policy.unsandboxed) this.unsandboxed.add(project);
         else this.unsandboxed.delete(project);
+        if (policy.unsandboxed_commands) this.unsandboxedCommands.add(project);
+        else this.unsandboxedCommands.delete(project);
         if (policy.saved_answers === undefined) this.savedAnswers.delete(project);
         else this.savedAnswers.set(project, policy.saved_answers);
         this.emit({ type: "policy.changed", data: { project } });
@@ -108,7 +114,13 @@ export class FakePolicyCore implements Transport {
 
   private reply(
     rules: PolicyRule[],
-    on: { quiet?: boolean; ask_commands?: boolean; unsandboxed?: boolean; saved_answers?: boolean },
+    on: {
+      quiet?: boolean;
+      ask_commands?: boolean;
+      unsandboxed?: boolean;
+      saved_answers?: boolean;
+      unsandboxed_commands?: boolean;
+    },
   ) {
     return {
       type: "policy.policy",
@@ -118,6 +130,7 @@ export class FakePolicyCore implements Transport {
         ...(on.ask_commands ? { ask_commands: true } : {}),
         ...(on.unsandboxed ? { unsandboxed: true } : {}),
         ...(on.saved_answers === undefined ? {} : { saved_answers: on.saved_answers }),
+        ...(on.unsandboxed_commands ? { unsandboxed_commands: true } : {}),
       },
     };
   }

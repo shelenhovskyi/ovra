@@ -16,8 +16,8 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { inForce, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
-import { LEVEL_NAMES, OWN_FOLDER, optInReach } from "./words";
+import { type Choice, inForce, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
+import { commandsReach, LEVEL_NAMES, OWN_FOLDER, optInReach } from "./words";
 
 /** `label`: a plain button with these words in the chip's place, as an approval's "Change access...". */
 let { session, label }: { session: SessionInfo; label?: string } = $props();
@@ -50,7 +50,7 @@ const stay = $derived(
   policy.rules ? foldersOf(policy.rules).flatMap((f) => (f.level === "write" ? [] : [f.folder])) : [],
 );
 
-async function choose(to: AccessLevel, how: { runWaiting: boolean; optIn: boolean }): Promise<void> {
+async function choose(to: AccessLevel, how: Choice): Promise<void> {
   try {
     // The task's level first: harmless while levels do not count, so a refusal
     // leaves the project's yes untouched.
@@ -58,7 +58,9 @@ async function choose(to: AccessLevel, how: { runWaiting: boolean; optIn: boolea
       method: "agents.set_access",
       params: { session: session.id, level: to, ...(how.runWaiting ? { run_waiting: waiting.map((r) => r.id) } : {}) },
     });
-    if (how.optIn) await policy.setLevelsWithoutSandbox(true);
+    // Both yeses in one change; the second press needs levels on, so it brings them.
+    if (how.optIn || how.commands)
+      await policy.setLevelsWithoutSandbox(true, how.commands || (policy.unsandboxed && policy.unsandboxedCommands));
   } catch (err) {
     throw new Error(reason(err));
   }
@@ -91,6 +93,8 @@ async function choose(to: AccessLevel, how: { runWaiting: boolean; optIn: boolea
             current={level}
             {here}
             {counts}
+            commands={policy.unsandboxedCommands}
+            commandsReach={commandsReach(here, workspace.project?.name ?? "this project")}
             stored={session.mode === "direct" ? null : stored}
             reach={optInReach(here, workspace.project?.name ?? "this project", policy.newTasks)}
             waiting={{ count: waiting.length, commands: waiting.every((r) => r.tool === "Bash") }}

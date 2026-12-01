@@ -24,7 +24,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-it("on a Mac without a sandbox: says so, asks for the yes to levels apart from saved answers, and removes a saved answer with Undo", async () => {
+it("on a Mac without a sandbox: says so, asks for the yes to levels apart from saved answers and commands, and removes a saved answer with Undo", async () => {
   const core = new FakePolicyCore();
   const saved = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true, added_ms: 1 } as const;
   core.rules.set("p1", [saved]);
@@ -70,6 +70,22 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   expect([core.quiet.has("p1"), core.askCommands.has("p1"), core.unsandboxed.has("p1")]).toEqual([true, true, true]);
   expect(core.savedAnswers.get("p1")).toBe(false);
   expect($("access-level-edit_files")?.getAttribute("aria-checked")).toBe("true");
+  expect($("access-commands-row")).toBeNull();
+
+  // Work alone: the press under its risk sentence lets plain commands run; only that turns it on.
+  $("access-level-work_alone")?.click();
+  await settle();
+  $("access-confirm")?.click();
+  await settle();
+  expect(core.unsandboxedCommands.has("p1")).toBe(true);
+  $("access-commands-off")?.click();
+  await settle();
+  expect([core.unsandboxedCommands.has("p1"), core.unsandboxed.has("p1"), core.quiet.has("p1")]).toEqual([
+    false,
+    true,
+    true,
+  ]);
+  expect($("access-commands-row")).toBeNull();
 
   target.querySelector<HTMLButtonElement>("[aria-label='Remove the answer for cargo test']")?.click();
   await settle();

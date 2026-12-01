@@ -18,6 +18,8 @@ export class ProjectPolicy {
   unsandboxed = $state(false);
   /** `Policy.saved_answers` as stored; kept through every change this class makes. */
   savedAnswers: boolean | undefined = $state(undefined);
+  /** Work alone runs plain commands without a sandbox (`Policy.unsandboxed_commands`): the second press. */
+  unsandboxedCommands = $state(false);
   /** Whether saved answers and `auto` rules count without a sandbox: absent, as `unsandboxed`. */
   savedAnswersOn = $derived(this.savedAnswers ?? this.unsandboxed);
   /** The levels a task of the project may be given here, as the core says. */
@@ -58,6 +60,7 @@ export class ProjectPolicy {
       this.askCommands = false;
       this.unsandboxed = false;
       this.savedAnswers = undefined;
+      this.unsandboxedCommands = false;
       this.newTasks = "ask_first";
     }
     this.project = project;
@@ -104,24 +107,48 @@ export class ProjectPolicy {
 
   /**
    * Sets the level of new tasks, below Full access, keeping the rules; with
-   * `unsandboxed`, also the person's yes to levels without a sandbox. Throws as `save`.
+   * `unsandboxed`, also the person's yes to levels without a sandbox, and with
+   * `commands` the second press for commands at Work alone. Throws as `save`.
    */
-  async setNewTasks(level: AccessLevel, unsandboxed = this.unsandboxed): Promise<void> {
+  async setNewTasks(
+    level: AccessLevel,
+    unsandboxed = this.unsandboxed,
+    commands = this.unsandboxed && this.unsandboxedCommands,
+  ): Promise<void> {
     const rules = this.rules;
     if (!rules) throw new Error("The policy is not read yet.");
     const now = this.switches();
     // Saved answers keep what they mean now: absent, they follow `unsandboxed` (ADR 0019).
     const savedAnswers = now.savedAnswers ?? now.unsandboxed;
-    await this.replace(policy(rules, { ...now, ...switchesOf(level), unsandboxed, savedAnswers }), policy(rules, now));
+    await this.replace(
+      policy(rules, { ...now, ...switchesOf(level), unsandboxed, savedAnswers, commands: unsandboxed && commands }),
+      policy(rules, now),
+    );
   }
 
-  /** Turns levels without a sandbox on or off (`Policy.unsandboxed`), saved answers as they are; throws as `save`. */
-  async setLevelsWithoutSandbox(on: boolean): Promise<void> {
+  /**
+   * Turns levels without a sandbox on or off (`Policy.unsandboxed`), saved
+   * answers as they are; with `commands`, also the second press for commands
+   * at Work alone. Off ends that press too, so a later yes never brings it
+   * back unasked. Throws as `save`.
+   */
+  async setLevelsWithoutSandbox(on: boolean, commands = this.unsandboxed && this.unsandboxedCommands): Promise<void> {
     const rules = this.rules;
     if (!rules) throw new Error("The policy is not read yet.");
     const now = this.switches();
     const savedAnswers = now.savedAnswers ?? now.unsandboxed;
-    await this.replace(policy(rules, { ...now, unsandboxed: on, savedAnswers }), policy(rules, now));
+    await this.replace(
+      policy(rules, { ...now, unsandboxed: on, savedAnswers, commands: on && commands }),
+      policy(rules, now),
+    );
+  }
+
+  /** Ends the second press for commands at Work alone; only a press under its risk sentence turns it on. */
+  async stopCommandsWithoutSandbox(): Promise<void> {
+    const rules = this.rules;
+    if (!rules) throw new Error("The policy is not read yet.");
+    const now = this.switches();
+    await this.replace(policy(rules, { ...now, commands: false }), policy(rules, now));
   }
 
   /** Turns saved answers without a sandbox on or off (`Policy.saved_answers`); throws as `save`. */
@@ -137,7 +164,10 @@ export class ProjectPolicy {
     const rules = this.rules;
     if (!rules) throw new Error("The policy is not read yet.");
     const now = this.switches();
-    await this.replace(policy(rules, { ...now, unsandboxed: on }), policy(rules, now));
+    await this.replace(
+      policy(rules, { ...now, unsandboxed: on, commands: on && now.unsandboxed && now.commands }),
+      policy(rules, now),
+    );
   }
 
   private switches(): Switches {
@@ -146,6 +176,7 @@ export class ProjectPolicy {
       askCommands: this.askCommands,
       unsandboxed: this.unsandboxed,
       savedAnswers: this.savedAnswers,
+      commands: this.unsandboxedCommands,
     };
   }
 
@@ -173,6 +204,7 @@ export class ProjectPolicy {
     this.askCommands = data.ask_commands === true;
     this.unsandboxed = data.unsandboxed === true;
     this.savedAnswers = data.saved_answers;
+    this.unsandboxedCommands = data.unsandboxed_commands === true;
     this.newTasks = newTasksLevel(data);
     this.levels = data.levels ?? LADDER;
     this.suggested = data.suggested === true;
@@ -188,7 +220,14 @@ export class ProjectPolicy {
   }
 }
 
-type Switches = { quiet: boolean; askCommands: boolean; unsandboxed: boolean; savedAnswers: boolean | undefined };
+type Switches = {
+  quiet: boolean;
+  askCommands: boolean;
+  unsandboxed: boolean;
+  savedAnswers: boolean | undefined;
+  /** `Policy.unsandboxed_commands`. */
+  commands: boolean;
+};
 
 /** A policy as the core keeps it: each switch only when on. */
 function policy(rules: PolicyRule[], on: Switches): Policy {
@@ -198,6 +237,7 @@ function policy(rules: PolicyRule[], on: Switches): Policy {
     ...(on.askCommands ? { ask_commands: true } : {}),
     ...(on.unsandboxed ? { unsandboxed: true } : {}),
     ...(on.savedAnswers === undefined ? {} : { saved_answers: on.savedAnswers }),
+    ...(on.commands ? { unsandboxed_commands: true } : {}),
   };
 }
 

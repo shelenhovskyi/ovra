@@ -19,11 +19,11 @@ export const LEVEL_NAMES: Record<AccessLevel, string> = {
 
 /**
  * The line under a level's name: what it does without asking, as far as the
- * core does it today. Reads still ask at Ask first (AC2 not landed), and
- * without a sandbox commands that change something still ask at Work alone
- * (AC6 not landed): the lines say so instead of the target's words.
+ * core does it today. Reads still ask at Ask first where levels do
+ * not count, and without a sandbox Work alone runs plain commands only after
+ * the second press: the lines say so instead of the target's words.
  */
-export function levelLine(level: AccessLevel, here: Here, counts: boolean): string {
+export function levelLine(level: AccessLevel, here: Here, counts: boolean, commands = false): string {
   switch (level) {
     case "ask_first":
       // Reads inside its folders never ask where levels count (AC2); keys and passwords still do.
@@ -31,8 +31,10 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean): stri
     case "edit_files":
       return "Edits files in its own copy. Asks before commands.";
     case "work_alone":
-      return here.sandbox
-        ? "Edits and runs commands in its own copy."
+      // Without a sandbox, plain commands run only after the second press (AC6, `unsandboxed_commands`).
+      if (here.sandbox) return "Edits and runs commands in its own copy.";
+      return commands
+        ? "Edits and runs plain commands in its own copy. Installs, network and deletes still ask."
         : "Edits in its own copy and runs commands that only read. Other commands still ask.";
     case "full_access":
       return "Asks only about 3 things. Works as you, on the whole computer.";
@@ -96,6 +98,14 @@ function waitingText({ count, commands }: Waiting): string {
 /** Under the project's risk box: a new default leaves running tasks at their own level. */
 export const RUNNING_KEEP = "Tasks that are already running keep their level.";
 
+/**
+ * In Work alone's risk box without a sandbox, while its commands still ask:
+ * the press is a project switch (ADR 0019, D2), so the box says how far it reaches.
+ */
+export function commandsReach(here: Here, project: string): string {
+  return `Commands then run without asking for every task at Work alone in ${project} on ${here.computer}, running ones too. You can turn this off in Settings > Access.`;
+}
+
 /** In the risk box of a task: what the yes to levels without a sandbox changes beyond the task. */
 export function optInReach(here: Here, project: string, newTasks: AccessLevel): string {
   return `Levels then count for every task in ${project} on ${here.computer}, each at its own level; new tasks start with ${LEVEL_NAMES[newTasks]}.`;
@@ -147,6 +157,14 @@ export function savedAnswersSwitch(here: Here, on: boolean, count: number): stri
   return count === 0
     ? `Off. Always allow is not offered until you turn this on. ${risk}`
     : `Off. ${rules} again until you turn this on. ${risk}`;
+}
+
+/** The row in Settings > Access while Work alone runs plain commands without a sandbox; it only turns off there. */
+export function commandsRow(here: Here): { title: string; line: string } {
+  return {
+    title: `Commands at Work alone on ${here.computer}`,
+    line: "On. Plain commands run in a task's own copy without asking; nothing contains what they then do. To turn it on again, choose Work alone.",
+  };
 }
 
 /** Under the person's rules: who can change them; without a sandbox, only as far as Ovra's checks go. */

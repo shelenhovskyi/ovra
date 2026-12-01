@@ -22,6 +22,13 @@ export function switchesOf(level: AccessLevel): { quiet: boolean; askCommands: b
   return { quiet: level !== "ask_first", askCommands: level === "edit_files" };
 }
 
+/**
+ * What a press in the access menu says yes to besides the level: running the
+ * task's waiting requests, levels without a sandbox (`Policy.unsandboxed`),
+ * and commands at Work alone without one (`Policy.unsandboxed_commands`).
+ */
+export type Choice = { runWaiting: boolean; optIn: boolean; commands: boolean };
+
 /** The level new tasks of the project start with. */
 export function newTasksLevel(policy: Policy): AccessLevel {
   return policy.new_tasks ?? levelOfSwitches(policy.quiet === true, policy.ask_commands === true);

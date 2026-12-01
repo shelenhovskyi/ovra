@@ -17,8 +17,8 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { inForce, levelsCount } from "./levels";
-import { LEVEL_NAMES } from "./words";
+import { type Choice, inForce, levelsCount } from "./levels";
+import { commandsReach, LEVEL_NAMES } from "./words";
 
 let { project }: { project: Project } = $props();
 
@@ -44,9 +44,13 @@ const stay = $derived(
   policy.rules ? foldersOf(policy.rules).flatMap((f) => (f.level === "write" ? [] : [f.folder])) : [],
 );
 
-async function choose(to: AccessLevel, how: { optIn: boolean }): Promise<void> {
+async function choose(to: AccessLevel, how: Choice): Promise<void> {
   try {
-    await policy.setNewTasks(to, how.optIn || policy.unsandboxed);
+    await policy.setNewTasks(
+      to,
+      how.optIn || how.commands || policy.unsandboxed,
+      how.commands || (policy.unsandboxed && policy.unsandboxedCommands),
+    );
   } catch (err) {
     throw new Error(reason(err));
   }
@@ -90,6 +94,8 @@ function folders(): void {
           current={level}
           here={computer.here}
           {counts}
+          commands={policy.unsandboxedCommands}
+          commandsReach={commandsReach(computer.here, project.name)}
           project={project.name}
           stored={policy.newTasks}
           suggest={policy.suggested ? policy.newTasks : null}

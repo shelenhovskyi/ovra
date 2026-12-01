@@ -14,13 +14,15 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-it("a task's chip shows its level and risk, runs a waiting request only from the second press, and says yes to levels after the task's own change", async () => {
+it("a task's chip shows its level and risk, runs a waiting request only from the second press, and says yes to levels and to commands after the task's own change", async () => {
   const core = new FakePolicyCore();
   core.rules.set("p1", []);
   const waiting = { id: "r1", session: "s1", project: "p1", tool: "Bash", input: {}, title: null } as PermissionRequest;
   const sandbox = { state: "unavailable", reason: "The macOS sandbox has not been tested yet." };
   const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox };
   const sent: Request[] = [];
+  /** Whether levels counted when each task change landed. */
+  const before: boolean[] = [];
   const transport: Transport = {
     call: ((request: Request): Promise<unknown> => {
       if (request.method.startsWith("policy.")) return core.call(request);
@@ -29,8 +31,7 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
       if (request.method === "permissions.pending")
         return Promise.resolve({ type: "permissions.pending", data: [waiting] });
       if (request.method === "agents.set_access") {
-        // The task's change lands before the project's yes.
-        expect(core.unsandboxed.has("p1")).toBe(false);
+        before.push(core.unsandboxed.has("p1"));
         return Promise.resolve({ type: "ok" });
       }
       return new Promise(() => {});
@@ -67,8 +68,29 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   expect(sent.filter((r) => r.method === "agents.set_access").map((r) => r.params)).toEqual([
     { session: "s1", level: "edit_files", run_waiting: ["r1"] },
   ]);
+  // The task's change lands before the project's yes.
+  expect(before).toEqual([false]);
   expect(core.unsandboxed.has("p1")).toBe(true);
-  expect(core.savedAnswers.get("p1")).toBe(false);
+  expect([core.savedAnswers.get("p1"), core.unsandboxedCommands.has("p1")]).toEqual([false, false]);
+
+  // Work alone: Cancel turns nothing on; the press under its risk sentence lets the project's commands run.
+  $("task-access")?.click();
+  await settle();
+  $("access-level-work_alone")?.click();
+  await settle();
+  expect($("access-risk")?.textContent).toContain("every task at Work alone in spark on this Mac, running ones too");
+  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
+    .find((b) => b.textContent === "Cancel")
+    ?.click();
+  await settle();
+  expect(sent.filter((r) => r.method === "agents.set_access")).toHaveLength(1);
+  expect(core.unsandboxedCommands.has("p1")).toBe(false);
+  $("access-level-work_alone")?.click();
+  await settle();
+  $("access-confirm")?.click();
+  await settle();
+  expect(sent.filter((r) => r.method === "agents.set_access").at(-1)?.params).toMatchObject({ level: "work_alone" });
+  expect([core.unsandboxed.has("p1"), core.unsandboxedCommands.has("p1")]).toEqual([true, true]);
   unmount(app);
   target.remove();
 });

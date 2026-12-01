@@ -11,6 +11,7 @@ import type { Snippet } from "svelte";
 import type { AccessLevel } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
+import type { Choice } from "./levels";
 import {
   confirmLabel,
   type Here,
@@ -30,6 +31,7 @@ let {
   current,
   here,
   counts,
+  commands = false,
   waiting = { count: 0, commands: true },
   project = null,
   suggest = null,
@@ -37,6 +39,7 @@ let {
   stay = [],
   stored = null,
   reach = null,
+  commandsReach = null,
   onchoose,
   children,
 }: {
@@ -48,6 +51,8 @@ let {
   here: Here;
   /** Whether levels above Ask first count here (a sandbox, or the person's yes). */
   counts: boolean;
+  /** Work alone runs plain commands without a sandbox (`Policy.unsandboxed_commands`). */
+  commands?: boolean;
   /** The task's requests that wait; none for the project's new tasks. */
   waiting?: Waiting;
   /** For the project's new tasks: its name, said on the button. */
@@ -62,8 +67,13 @@ let {
   stored?: AccessLevel | null;
   /** What the yes to levels without a sandbox changes beyond this menu, said in the box. */
   reach?: string | null;
-  /** Throws the reason when the core refused; `optIn` also says yes to levels without a sandbox. */
-  onchoose: (level: AccessLevel, how: { runWaiting: boolean; optIn: boolean }) => Promise<void>;
+  /** What the second press for commands at Work alone changes beyond this menu, said in the box. */
+  commandsReach?: string | null;
+  /**
+   * Throws the reason when the core refused; `optIn` also says yes to levels
+   * without a sandbox, `commands` is the second press for commands at Work alone.
+   */
+  onchoose: (level: AccessLevel, how: Choice) => Promise<void>;
   children?: Snippet;
 } = $props();
 
@@ -97,11 +107,28 @@ function boxLines(level: AccessLevel): string[] {
   const risk = riskSentence(level, here, counts);
   if (risk) lines.push(risk);
   if (reach && optsIn(level)) lines.push(reach);
+  if (commandsReach && turnsOnCommands(level)) lines.push(commandsReach);
   return lines;
 }
 
+/**
+ * Work alone without a sandbox: its risk box is the press that lets plain
+ * commands run (AC6). `here.sandbox` means a sandbox the core trusts
+ * (`hereOf`, `taskHere`), the same test the core's `trusted()` makes.
+ */
+function runsCommands(level: AccessLevel): boolean {
+  return level === "work_alone" && !here.sandbox;
+}
+
+/** The press would turn commands on: they still ask now. */
+function turnsOnCommands(level: AccessLevel): boolean {
+  return runsCommands(level) && !commands;
+}
+
 function press(level: AccessLevel): void {
-  if (busy || (level === current && (stored === null || level === stored))) return;
+  // Work alone in force but its commands still asking: the box is what is left to press.
+  const more = turnsOnCommands(level);
+  if (busy || (level === current && (stored === null || level === stored) && !more)) return;
   error = null;
   if (boxLines(level).length === 0) void choose(level, false);
   else pending = level;
@@ -111,7 +138,11 @@ async function choose(level: AccessLevel, confirmed: boolean): Promise<void> {
   busy = true;
   try {
     const optIn = optsIn(level);
-    await onchoose(level, { runWaiting: confirmed && waiting.count > 0, optIn });
+    await onchoose(level, {
+      runWaiting: confirmed && waiting.count > 0,
+      optIn,
+      commands: confirmed && runsCommands(level),
+    });
     pending = null;
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
@@ -175,7 +206,7 @@ function focusBox(node: HTMLElement): void {
             >Counts once levels are on</span
           >{/if}</span
       >
-      <span class="line">{levelLine(id, here, counts)}</span>
+      <span class="line">{levelLine(id, here, counts, commands)}</span>
     </span>
   </button>
 {/snippet}
@@ -208,7 +239,8 @@ function focusBox(node: HTMLElement): void {
       {@attach focusBox}
     >
       {#each box as line, i (i)}<p class={i > 0 ? "quiet" : ""}>{line}</p>{/each}
-      {#if project}<p class="quiet">{RUNNING_KEEP}</p>{/if}
+      <!-- Running tasks keep their level, but not their commands: the box says so above instead. -->
+      {#if project && !turnsOnCommands(pending)}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       {#if pending === "full_access"}
         <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` ${stay.length === 1 ? "1 folder rule stays" : `${stay.length} folder rules stay`}: ${stay.join(", ")}.` : ""}</p>
       {/if}

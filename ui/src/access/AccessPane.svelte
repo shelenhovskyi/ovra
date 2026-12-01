@@ -19,10 +19,12 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { inForce, levelsCount, type Saved, savedAnswers } from "./levels";
+import { type Choice, inForce, levelsCount, type Saved, savedAnswers } from "./levels";
 import {
   ALWAYS_ASKS,
   checksOnly,
+  commandsReach,
+  commandsRow,
   EVERYTHING_ELSE,
   LEVEL_NAMES,
   levelsSwitch,
@@ -70,9 +72,13 @@ async function run(change: () => Promise<void>): Promise<boolean> {
   }
 }
 
-async function choose(to: AccessLevel, how: { optIn: boolean }): Promise<void> {
+async function choose(to: AccessLevel, how: Choice): Promise<void> {
   try {
-    await policy.setNewTasks(to, how.optIn || policy.unsandboxed);
+    await policy.setNewTasks(
+      to,
+      how.optIn || how.commands || policy.unsandboxed,
+      how.commands || (policy.unsandboxed && policy.unsandboxedCommands),
+    );
   } catch (err) {
     throw new Error(reason(err));
   }
@@ -151,6 +157,8 @@ function log(): void {
           current={level}
           {here}
           {counts}
+          commands={policy.unsandboxedCommands}
+          commandsReach={commandsReach(here, name)}
           project={name}
           stored={policy.newTasks}
           suggest={policy.suggested ? policy.newTasks : null}
@@ -180,6 +188,27 @@ function log(): void {
             (on) => policy.setSavedAnswers(on),
             "access-saved-switch",
           )}
+        </div>
+      </section>
+    {/if}
+
+    {#if policy.unsandboxedCommands}
+      <!-- Shown wherever it is on: a task without a trusted sandbox can turn it on on any computer. -->
+      <section>
+        <h3>Commands without a sandbox</h3>
+        <div class="box">
+          <div class="row" data-testid="access-commands-row">
+            <span class="text"
+              ><strong>{commandsRow(here).title}</strong><span class="line">{commandsRow(here).line}</span></span
+            >
+            <button
+              type="button"
+              class="btn quiet sm"
+              disabled={busy}
+              data-testid="access-commands-off"
+              onclick={() => void run(() => policy.stopCommandsWithoutSandbox())}>Turn off</button
+            >
+          </div>
         </div>
       </section>
     {/if}
