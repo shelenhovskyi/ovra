@@ -253,7 +253,8 @@ function focusBox(node: HTMLElement): void {
     gap: var(--sp-2);
     padding: var(--sp-2);
     border: 0;
-    border-radius: var(--r-control);
+    /* A row of two or three lines: a rounded box, never a capsule. */
+    border-radius: var(--r-sm);
     background: none;
     color: var(--text);
     font: inherit;
@@ -316,7 +317,7 @@ function focusBox(node: HTMLElement): void {
     flex-direction: column;
     gap: var(--sp-2);
     padding: var(--sp-3);
-    border-radius: var(--r-control);
+    border-radius: var(--r-sm);
     background: var(--warn-soft);
   }
   .risk p {

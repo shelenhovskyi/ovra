@@ -92,9 +92,15 @@ function search(): void {
     padding-inline: var(--gap-island);
     user-select: none;
   }
-  /* Room for the traffic lights of the desktop app's overlay title bar (see TitleBar). */
+  /* The desktop app's overlay title bar (see TitleBar): the traffic lights
+     sit at x 18 and, from app/tauri.conf.json's y = 22, with their middle
+     about 20 px from the top. The bar's controls share that middle (the
+     bar's 48 px keep 8 px under them) and start 20 px after the last light
+     (it ends near x 70), the gap macOS leaves before a toolbar item. */
   :global([data-chrome="overlay"]) .bar {
-    padding-left: calc(var(--sp-16) + var(--sp-4));
+    padding-top: 0;
+    padding-bottom: var(--sp-2);
+    padding-left: calc(var(--sp-16) + var(--sp-6) + var(--sp-1));
   }
   .lead,
   .trail {

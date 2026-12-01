@@ -223,8 +223,11 @@ $effect(() => {
     border: none;
     border-radius: var(--radius-sm);
   }
+  /* One row lit at a time: under the pointer, or keyboard-focused. A row
+     focused only because the menu opened stays plain, so two rows never
+     light up side by side. */
   .menu [role="menuitem"]:hover,
-  .menu [role="menuitem"]:focus {
+  .menu [role="menuitem"]:focus-visible {
     background: var(--s3);
   }
   .menu [role="menuitem"]:disabled {
