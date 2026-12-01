@@ -1,0 +1,79 @@
+import { expect, it } from "vitest";
+import type { Card } from "../home/cards";
+import { arrange, partRows, toEarlier, waits } from "./groups";
+
+const HOUR = 3_600_000;
+
+function card(id: string, patch: Partial<Card> = {}): Card {
+  return {
+    id,
+    title: id,
+    word: "working",
+    needs: null,
+    line: "",
+    since: null,
+    parts: [],
+    repos: [],
+    column: "working",
+    full: false,
+    ...patch,
+  };
+}
+
+it("puts waiting tasks first in the needs list's order and keeps the rest as they came", () => {
+  const cards = [
+    card("a"),
+    card("b", { needs: "review", word: "ready-for-review", column: "needs" }),
+    card("c", { needs: "approval", word: "wants-approval", column: "needs" }),
+    card("d"),
+  ];
+  expect(arrange(cards, null)).toEqual({ needs: ["c", "b"], other: ["a", "d"] });
+});
+
+it("moves no known row while held; new tasks join their group's end; gone ones leave", () => {
+  const held = { needs: ["c", "b"], other: ["a", "d"] };
+  const cards = [
+    card("a", { needs: "question", word: "asks-you", column: "needs" }),
+    card("b"),
+    card("c", { needs: "approval", word: "wants-approval", column: "needs" }),
+    card("e", { needs: "failed", word: "check-failed", column: "needs" }),
+    card("f"),
+  ];
+  expect(arrange(cards, held)).toEqual({ needs: ["c", "b", "e"], other: ["a", "f"] });
+  // Let go, every task goes to its true group.
+  expect(arrange(cards, null)).toEqual({ needs: ["c", "a", "e"], other: ["b", "f"] });
+});
+
+it("folds parts unless the task is open; a waiting part always shows", () => {
+  const parts = [
+    { id: "p1", name: "API", word: "ready-for-review" as const },
+    { id: "p2", name: "Web", word: "working" as const },
+    { id: "p3", name: "Docs", word: "queued" as const },
+  ];
+  const task = card("t", { parts });
+  expect(partRows(task, "coordinator")).toEqual([
+    { kind: "part", id: "p1", name: "API", word: "ready-for-review", needs: true },
+    { kind: "more", id: "t", count: 2 },
+  ]);
+  expect(partRows(task, "p2").map((r) => r.id)).toEqual(["p1", "p2", "p3"]);
+  expect(partRows(task, "t")).toHaveLength(3);
+  expect(partRows(card("u", { parts: [parts[1] as Card["parts"][number]] }), "coordinator")).toEqual([
+    { kind: "more", id: "u", count: 1 },
+  ]);
+  expect(waits(card("w", { word: "asks-you" }))).toBe(true);
+  expect(waits(card("w", { word: "kept" }))).toBe(false);
+});
+
+it("sends kept and discarded tasks older than the set hours to Earlier, never a stopped one", () => {
+  const now = 100 * HOUR;
+  const cards = [
+    card("old-kept", { word: "kept", column: "finished" }),
+    card("new-kept", { word: "kept", column: "finished" }),
+    card("old-discarded", { word: "discarded", column: "finished" }),
+    card("old-stopped", { word: "stopped", column: "finished" }),
+    card("working"),
+  ];
+  const at = (id: string) => (id.startsWith("old") || id === "working" ? now - 30 * HOUR : now - HOUR);
+  expect(toEarlier(cards, at, 24, now).sort()).toEqual(["old-discarded", "old-kept"]);
+  expect(toEarlier(cards, at, 0, now)).toEqual([]);
+});

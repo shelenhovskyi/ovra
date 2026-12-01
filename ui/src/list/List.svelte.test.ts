@@ -1,0 +1,78 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
+import { Workspace } from "../shell/workspace.svelte";
+import TestHost from "./TestHost.svelte";
+
+let app: Record<string, unknown> | null = null;
+const target = document.body.appendChild(document.createElement("div"));
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+});
+
+async function settle() {
+  for (let i = 0; i < 3; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+}
+
+const text = (selector: string) => [...target.querySelectorAll(selector)].map((e) => e.textContent?.trim());
+
+it("pins the Coordinator, groups what waits, opens rows and walks them by keys", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p1", "Bump the lockfile", { state: "waiting_for_approval" });
+  core.pending.push({
+    id: "q1",
+    session: "s2",
+    project: "p1",
+    tool: "Bash",
+    input: { command: "pnpm i" },
+    title: null,
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  const coordinator = target.querySelector<HTMLElement>('[data-row="coordinator"]');
+  expect(coordinator?.getAttribute("aria-current")).toBe("page");
+  expect(coordinator?.querySelector(".status.fresh")?.textContent).toBe("2 new replies");
+  expect(text(".group")).toEqual(["Needs you · 1", "Other tasks"]);
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Bump the lockfile", "Fix the login form"]);
+  expect(target.querySelector('[data-need-lead="s2"]')).not.toBeNull();
+  expect(target.querySelector('[data-row="s2"]')?.classList.contains("warm")).toBe(true);
+  // One Tab stop: the Coordinator row while it is open.
+  expect([...target.querySelectorAll<HTMLElement>("[data-row]")].map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+
+  // Arrows walk the rows; End jumps to the last.
+  coordinator?.focus();
+  coordinator?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
+  expect(document.activeElement?.getAttribute("data-row")).toBe("s2");
+  document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { code: "End", bubbles: true }));
+  expect(document.activeElement?.getAttribute("data-row")).toBe("s1");
+
+  // Enter (a press) opens the task; it becomes the current row and the Tab stop.
+  (document.activeElement as HTMLElement).click();
+  await settle();
+  expect(workspace.selected).toBe("s1");
+  expect(target.querySelector('[data-row="s1"]')?.getAttribute("aria-current")).toBe("page");
+  expect(coordinator?.getAttribute("aria-current")).toBeNull();
+  expect(target.querySelector<HTMLElement>('[data-row="s1"]')?.tabIndex).toBe(0);
+
+  // While the keyboard is in the list an answered task stays in place, then moves when it leaves.
+  core.pending = [];
+  core.emit({ type: "permissions.resolved", data: { id: "q1", decision: "allow" } });
+  core.status("s2", { state: "working" });
+  await settle();
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Bump the lockfile", "Fix the login form"]);
+  (document.activeElement as HTMLElement).blur();
+  await settle();
+  expect(text(".group")).toEqual(["Nothing needs you", "Other tasks"]);
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Bump the lockfile"]);
+});

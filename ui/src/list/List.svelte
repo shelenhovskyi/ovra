@@ -1,0 +1,296 @@
+<script lang="ts">
+// The list (docs/specs/redesign-list.md, track L): the pinned Coordinator
+// row, a warm "Needs you" group, the other tasks in a stable order, and
+// Earlier tasks and Settings at the foot. While the pointer is over the list
+// or the keyboard is in it, no row moves (groups.ts `arrange`); kept and
+// discarded tasks older than a day go to Earlier tasks on their own.
+// Keys: Up and Down walk the rows, Home and End jump, Enter opens.
+import { untrack } from "svelte";
+import { autoArchive } from "../agents/archive.svelte";
+import { agentPrefs } from "../agents/prefs.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
+import { finishedAt, known } from "../home/archive";
+import { cards, factsOf } from "../home/cards";
+import { listCommands } from "../keys/commands";
+import { formatShortcut, isApple } from "../keys/shortcut";
+import { clock, tickClock } from "../kit/clock.svelte";
+import type { SessionId } from "../lib/protocol";
+import { liveNeeds } from "../needs/live.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import { type Arrangement, arrange, toEarlier } from "./groups";
+import Row from "./Row.svelte";
+
+let {
+  coordinator = { text: "Tell it what to do", fresh: false },
+}: {
+  /** The Coordinator row's status line (`coordinator/thread.svelte.ts`); `fresh` marks new replies. */
+  coordinator?: { text: string; fresh: boolean };
+} = $props();
+
+const { transport, workspace } = useOvra();
+const sessions = agentSessions(transport);
+const approvals = approvalQueue(transport);
+const boards = taskBoards(transport);
+const waiting = liveNeeds(transport);
+const apple = isApple();
+
+const project = $derived(workspace.project);
+const all = $derived(project ? cards(factsOf(sessions, approvals, boards, project.id, waiting.list)) : []);
+const byId = $derived(new Map(all.map((c) => [c.id, c])));
+const selected = $derived(workspace.selected);
+const now = $derived(clock.now);
+
+/** The pointer is over the list, or the keyboard is in it: rows stay put. */
+let pointer = $state(false);
+let focus = $state(false);
+const held = $derived(pointer || focus);
+let last: Arrangement | null = null;
+const shown = $derived.by(() => {
+  const next = arrange(all, held ? last : null);
+  last = next;
+  return next;
+});
+const needs = $derived(shown.needs.flatMap((id) => byId.get(id) ?? []));
+const other = $derived(shown.other.flatMap((id) => byId.get(id) ?? []));
+/** The row Tab lands on: the open task or part when it is in the list, else none (the Coordinator row). */
+const stop = $derived(
+  selected !== "coordinator" && all.some((c) => c.id === selected || c.parts.some((p) => p.id === selected))
+    ? selected
+    : null,
+);
+
+$effect(() => {
+  if (!project) return;
+  sessions.show(project.id).catch(() => {});
+});
+$effect(tickClock);
+
+// Kept and discarded tasks leave for Earlier tasks once they are a day old
+// (Settings > Agents sets the hours); never the open one, never while the
+// person is in the list. One that needs the person again comes back.
+const archive = autoArchive(sessions);
+$effect(() => {
+  if (!project || held) return;
+  const id = project.id;
+  const going = toEarlier(all, (task) => finishedAt(sessions, task), agentPrefs.archiveAfterHours, now);
+  const open = selected;
+  untrack(() => {
+    archive.bringBack(id);
+    for (const task of going)
+      if (task !== open && known(sessions, task) && !archive.needed(task)) void archive.take(id, task);
+  });
+});
+
+function run(id: string): void {
+  void listCommands()
+    .find((c) => c.id === id)
+    ?.run();
+}
+
+/** Up, Down, Home and End move between the rows; the foot is reached with Tab. */
+function onkeydown(event: KeyboardEvent): void {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.code)) return;
+  const nav = event.currentTarget as HTMLElement;
+  const rows = [...nav.querySelectorAll<HTMLElement>("[data-row]")];
+  const at = rows.indexOf(document.activeElement as HTMLElement);
+  const to =
+    event.code === "Home"
+      ? 0
+      : event.code === "End"
+        ? rows.length - 1
+        : Math.max(0, Math.min(rows.length - 1, at + (event.code === "ArrowDown" ? 1 : -1)));
+  event.preventDefault();
+  rows[to]?.focus();
+}
+
+function open(id: SessionId): void {
+  workspace.openTask(id);
+}
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<nav
+  class="list"
+  aria-label="Tasks"
+  onpointerenter={() => (pointer = true)}
+  onpointerleave={() => (pointer = false)}
+  onfocusin={() => (focus = true)}
+  onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
+  {onkeydown}
+>
+  <div class="head">
+    <button
+      type="button"
+      class="coordinator"
+      data-row="coordinator"
+      aria-current={selected === "coordinator" ? "page" : undefined}
+      tabindex={stop === null ? 0 : -1}
+      title="The Coordinator: tell it what to do ({formatShortcut('Mod+N', apple)} from anywhere)"
+      onclick={() => workspace.openCoordinator()}
+    >
+      <span class="badge"><Icon name="network" /></span>
+      <span class="text">
+        <span class="title">Coordinator</span>
+        <span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>
+      </span>
+      <kbd aria-hidden="true">{formatShortcut("Mod+N", apple)}</kbd>
+    </button>
+  </div>
+  <div class="body">
+    {#if needs.length > 0}
+      <h2 class="group warm"><Icon name="shield" small />Needs you · {needs.length}</h2>
+      {#each needs as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} />{/each}
+    {:else if all.length > 0}
+      <h2 class="group">Nothing needs you</h2>
+    {/if}
+    {#if other.length > 0}
+      <h2 class="group">Other tasks</h2>
+      {#each other as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} />{/each}
+    {/if}
+    {#if all.length === 0}
+      <p class="empty">No tasks yet. Tell the Coordinator what to do, and its tasks show here.</p>
+    {/if}
+  </div>
+  <div class="foot">
+    <button type="button" class="row" onclick={() => run("agents.history")}>
+      <Icon name="clock" /><span class="grow">Earlier tasks</span>
+    </button>
+    <button type="button" class="row" onclick={() => run("settings.open")}>
+      <Icon name="sliders" /><span class="grow">Settings</span>
+      <kbd aria-hidden="true">{formatShortcut("Mod+,", apple)}</kbd>
+    </button>
+  </div>
+</nav>
+
+<style>
+  .list {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+  }
+  .head {
+    flex: none;
+    padding: var(--sp-2) var(--sp-2) 0;
+  }
+  .coordinator {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    width: 100%;
+    padding: var(--sp-2) var(--sp-3);
+    color: var(--text);
+    text-align: start;
+    background: var(--s2);
+    border: 0;
+    border-radius: var(--r-md);
+    box-shadow: inset 0 0 0 1px var(--separator);
+    cursor: pointer;
+  }
+  .coordinator:hover {
+    background: var(--s3);
+  }
+  .coordinator[aria-current="page"] {
+    background: var(--sel);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .badge {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--ctl);
+    height: var(--ctl);
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: var(--r-pill);
+  }
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .title {
+    font: var(--t-headline);
+  }
+  .status {
+    overflow: hidden;
+    color: var(--text-2);
+    font: var(--t-caption);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .status.fresh {
+    color: var(--accent);
+  }
+  kbd {
+    flex: none;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    padding: 0 var(--sp-2) var(--sp-2);
+    overflow: auto;
+  }
+  .group {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--row);
+    margin: var(--sp-2) 0 0;
+    padding: 0 var(--sp-3);
+    color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 600;
+  }
+  .group.warm {
+    color: var(--warn);
+  }
+  .empty {
+    margin: var(--sp-3);
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .foot {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--sp-2);
+    box-shadow: inset 0 1px 0 var(--separator);
+  }
+  .foot .row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-height: var(--row);
+    padding: 0 var(--sp-3);
+    color: var(--text);
+    font: var(--t-small);
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .foot .row:hover {
+    background: var(--s2);
+  }
+  .foot :global(svg) {
+    color: var(--text-2);
+  }
+  .grow {
+    flex: 1;
+  }
+</style>

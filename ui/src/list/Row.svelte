@@ -1,0 +1,171 @@
+<script lang="ts">
+// One task in the list: a glyph, the title and a state line (the word, since
+// when, full access), then its part rows (groups.ts folds them). Only a
+// word that waits for the person is warm.
+import { type Card, sinceText } from "../home/cards";
+import Cut from "../kit/Cut.svelte";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { WORD, WORD_GLYPH } from "../kit/status";
+import type { SessionId } from "../lib/protocol";
+import Icon from "../shell/Icon.svelte";
+import { partRows, waits } from "./groups";
+
+let {
+  card,
+  selected,
+  now,
+  stop,
+  onopen,
+}: {
+  card: Card;
+  selected: SessionId | "coordinator";
+  now: number;
+  /** The row the Tab key lands on: the selected one, else the first. */
+  stop: SessionId | null;
+  onopen: (id: SessionId) => void;
+} = $props();
+
+const glyph = $derived(WORD_GLYPH[card.word]);
+const time = $derived(sinceText(card, now));
+const state = $derived(`${WORD[card.word]}${time ? ` · ${time}` : ""}`);
+const parts = $derived(partRows(card, selected));
+const warm = $derived(waits(card));
+</script>
+
+<button
+  type="button"
+  class="row task"
+  class:warm
+  data-row={card.id}
+  data-need-lead={card.needs ? card.id : undefined}
+  aria-current={selected === card.id ? "page" : undefined}
+  tabindex={stop === card.id ? 0 : -1}
+  title={card.title}
+  onclick={() => onopen(card.id)}
+>
+  <StatusGlyph kind={glyph.kind} still={glyph.still} />
+  <span class="text">
+    <span class="title">{card.title}</span>
+    <span class="state">
+      <Cut text={state} />
+      {#if card.full}<span class="full">· <Icon name="shield-alert" small />Full access</span>{/if}
+    </span>
+  </span>
+</button>
+{#each parts as part (part.kind + part.id)}
+  {#if part.kind === "more"}
+    <button
+      type="button"
+      class="row part more"
+      data-row="more:{part.id}"
+      tabindex="-1"
+      onclick={() => onopen(part.id)}
+    >
+      <StatusGlyph kind="working" still />
+      <span class="name">{part.count} more {part.count === 1 ? "part" : "parts"}</span>
+    </button>
+  {:else}
+    {@const g = WORD_GLYPH[part.word]}
+    <button
+      type="button"
+      class="row part"
+      class:warm={part.needs}
+      data-row={part.id}
+      aria-current={selected === part.id ? "page" : undefined}
+      tabindex={stop === part.id ? 0 : -1}
+      title={part.name}
+      onclick={() => onopen(part.id)}
+    >
+      <StatusGlyph kind={g.kind} still={g.still} />
+      <span class="name"><Cut text={part.name} /></span>
+      <span class="word">{part.word === "ready-for-review" ? "Ready" : WORD[part.word]}</span>
+    </button>
+  {/if}
+{/each}
+
+<style>
+  .row {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-3);
+    width: 100%;
+    min-height: var(--row);
+    padding: var(--sp-1) var(--sp-3);
+    color: var(--text);
+    font: var(--t-small);
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .row:hover {
+    background: var(--s2);
+  }
+  .row[aria-current="page"] {
+    background: var(--sel);
+  }
+  /* The open row's mark: a short bar at the list's edge, never an underline. */
+  .row[aria-current="page"]::before {
+    position: absolute;
+    top: calc(50% - var(--sp-2));
+    left: 0;
+    width: 3px;
+    height: var(--sp-4);
+    background: var(--accent);
+    border-radius: 0 var(--r-pill) var(--r-pill) 0;
+    content: "";
+  }
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .title {
+    overflow: hidden;
+    font: var(--t-body);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .warm .title {
+    font-weight: 600;
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    min-width: 0;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .warm .state,
+  .part.warm .word,
+  .full {
+    color: var(--warn);
+  }
+  .full {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .part {
+    padding-left: var(--sp-8);
+  }
+  .name {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+  .more {
+    color: var(--text-2);
+  }
+  .word {
+    flex: none;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+</style>

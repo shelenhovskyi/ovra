@@ -1,0 +1,85 @@
+// The list's groups (docs/specs/redesign-list.md, track L): a warm "Needs
+// you" group at the top, the other tasks below in a stable order, each
+// task's parts folded unless one needs the person, and kept or discarded
+// tasks older than a day handed to Earlier tasks. Pure: `List.svelte` draws
+// what this returns.
+
+import type { Rules } from "../home/archive";
+import { due, type Finished } from "../home/archive";
+import { type Card, NEEDS_ORDER } from "../home/cards";
+import type { Word } from "../kit/status";
+import type { SessionId } from "../lib/protocol";
+
+/** The words of a task or part that waits for the person. */
+const NEED_WORDS: ReadonlySet<Word> = new Set(["asks-you", "wants-approval", "ready-for-review", "check-failed"]);
+
+/** Which group each task is drawn in, and the order within it. */
+export type Arrangement = { needs: SessionId[]; other: SessionId[] };
+
+/** One row under a task: a part, or "N more parts" standing for the folded ones. */
+export type PartRow =
+  | { kind: "part"; id: SessionId; name: string; word: Word; needs: boolean }
+  | { kind: "more"; id: SessionId; count: number };
+
+/**
+ * Where each task goes. Fresh (`held` null): tasks that wait for the person
+ * in the order of the "needs you" list, the rest in the order they came.
+ * Held (the person is in the list): every known task stays where it was
+ * drawn, so no row moves under the pointer or the keyboard; new tasks join
+ * their true group at its end.
+ */
+export function arrange(cards: readonly Card[], held: Arrangement | null): Arrangement {
+  const ids = new Set(cards.map((c) => c.id));
+  if (held) {
+    const needs = held.needs.filter((id) => ids.has(id));
+    const other = held.other.filter((id) => ids.has(id));
+    const known = new Set([...needs, ...other]);
+    for (const card of cards) if (!known.has(card.id)) (card.needs ? needs : other).push(card.id);
+    return { needs, other };
+  }
+  const waiting = cards
+    .map((card, at) => ({ card, at }))
+    .filter(({ card }) => card.needs !== null)
+    .sort((a, b) => rank(a.card) - rank(b.card) || a.at - b.at)
+    .map(({ card }) => card.id);
+  return { needs: waiting, other: cards.filter((c) => c.needs === null).map((c) => c.id) };
+}
+
+function rank(card: Card): number {
+  return card.needs ? NEEDS_ORDER[card.needs] : 0;
+}
+
+/**
+ * The part rows under `card`. All of them while the task or one of its parts
+ * is open; otherwise only the parts that wait for the person, and one
+ * "N more parts" row for the rest.
+ */
+export function partRows(card: Card, selected: SessionId | "coordinator"): PartRow[] {
+  const rows: PartRow[] = card.parts.map((p) => ({ kind: "part", ...p, needs: NEED_WORDS.has(p.word) }));
+  if (selected === card.id || card.parts.some((p) => p.id === selected)) return rows;
+  const waiting = rows.filter((r) => r.kind === "part" && r.needs);
+  const more = rows.length - waiting.length;
+  return more > 0 ? [...waiting, { kind: "more", id: card.id, count: more }] : waiting;
+}
+
+/** Whether a task's own word waits for the person: its row is warm. */
+export function waits(card: Card): boolean {
+  return NEED_WORDS.has(card.word);
+}
+
+/**
+ * The tasks that go to Earlier tasks: kept or discarded ones finished longer
+ * than `rules.afterHours` ago (a day unless Settings > Agents says otherwise).
+ * The list keeps every other task, so no count rule applies here.
+ */
+export function toEarlier(
+  cards: readonly Card[],
+  at: (id: SessionId) => number | null,
+  afterHours: Rules["afterHours"],
+  now: number,
+): SessionId[] {
+  const finished: Finished[] = cards
+    .filter((c) => c.column === "finished")
+    .map((c) => ({ id: c.id, at: at(c.id), decided: c.word === "kept" || c.word === "discarded" }));
+  return due(finished, { afterHours, keep: 0 }, now);
+}
