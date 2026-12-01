@@ -13,6 +13,7 @@ const FOLDER =
   '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>';
 const SHIELD =
   '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>';
+const CUP = '<path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>';
 const PANEL = '<rect width="18" height="18" x="3" y="3" rx="2"/>';
 
 export const ICONS = {
@@ -80,9 +81,10 @@ export const ICONS = {
   /** file-plus: a new file */
   "new-file":
     '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/>',
-  /** coffee */
-  awake:
-    '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+  /** coffee: keep awake is on */
+  awake: `<path d="M10 2v2"/><path d="M14 2v2"/>${CUP}<path d="M6 2v2"/>`,
+  /** coffee without its steam: keep awake is off */
+  "awake-off": CUP,
   /** folder-plus */
   folder: `<path d="M12 10v6"/><path d="M9 13h6"/>${FOLDER}`,
   /** shield-check: an approval */

@@ -4,6 +4,8 @@
 // power service. The mode "always" is in Settings > Claude. It styles itself:
 // the panel's button classes are scoped to the panel and do not reach here.
 // A cup alone says little, so hovering or focusing it says what it does at once.
+// On or off reads without hovering, and not by colour alone: on is a steaming
+// cup on a soft accent capsule, off a cold cup with no capsule.
 import { untrack } from "svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -11,6 +13,8 @@ import { describe, KeepAwake } from "./keep-awake.svelte";
 
 const { transport } = useOvra();
 const power = new KeepAwake(transport);
+
+const on = $derived(!!power.state && power.state.mode !== "off");
 
 $effect(() => untrack(() => power.follow()));
 </script>
@@ -23,10 +27,10 @@ $effect(() => untrack(() => power.follow()));
     class:problem={!!power.state.problem}
     data-testid="keep-awake"
     aria-label="Keep the computer awake while agents work"
-    aria-pressed={power.state.mode !== "off"}
+    aria-pressed={on}
     onclick={() => void power.toggle()}
-    ><Icon name="awake" small /><span class="tip" role="tooltip" data-testid="keep-awake-tip"
-      ><strong>Keep awake: {power.state.mode === "off" ? "off" : "on"}</strong>
+    ><Icon name={on ? "awake" : "awake-off"} small /><span class="tip" role="tooltip" data-testid="keep-awake-tip"
+      ><strong>Keep awake: {on ? "on" : "off"}</strong>
       <span>{power.error ?? describe(power.state)}</span></span
     ></button
   >
@@ -80,13 +84,14 @@ $effect(() => untrack(() => power.follow()));
     opacity: 1;
     transition-delay: 0.3s;
   }
-  .keep-awake[aria-pressed="true"] {
-    color: var(--text);
-  }
-  .keep-awake.awake {
+  .keep-awake[aria-pressed="true"],
+  .keep-awake[aria-pressed="true"]:hover {
     color: var(--accent);
+    background: var(--accent-soft);
   }
-  .keep-awake.problem {
+  .keep-awake.problem,
+  .keep-awake.problem:hover {
     color: var(--warn);
+    background: var(--warn-soft);
   }
 </style>

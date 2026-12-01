@@ -702,10 +702,19 @@ test("add a file with @ and send it with the task, and keep the computer awake w
   await openProject(page, "ovra-agents-context-");
   const awake = page.getByTestId("keep-awake");
   const held = /(^|\s)awake(\s|$)/;
+  // On or off shows on the button itself, not only in its tip and not by
+  // colour alone: on adds a capsule and the cup's steam.
+  const look = () =>
+    awake.evaluate((b) => [getComputedStyle(b).backgroundColor, b.querySelectorAll("svg path").length]);
   await expect(awake).toHaveAttribute("aria-pressed", "false");
+  expect(await look()).toEqual(["rgba(0, 0, 0, 0)", 1]);
   await awake.click();
   await expect(awake).toHaveAttribute("aria-pressed", "true");
   await expect(awake).not.toHaveClass(held);
+  await page.mouse.move(0, 0);
+  const [fill, paths] = await look();
+  expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+  expect(paths).toBe(4);
 
   const field = page.getByRole("textbox", { name: "Describe a task" });
   await field.fill("Fix the typo in ");
