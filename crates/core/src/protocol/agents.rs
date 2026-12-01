@@ -244,10 +244,10 @@ pub struct SessionInfo {
     /// (`agents.activity` sends changes, `agents.status` carries it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<Box<Activity>>,
-    /// The access level it was started with (`agents.start`,
-    /// `orchestration.start`; a coordinator's workers get their
-    /// coordinator's). `None`: the project's. Echoed only: no decision
-    /// reads it yet (ADR 0019, a draft).
+    /// Its task's access level, which decides its calls (ADR 0019): as
+    /// started (`agents.start`, `orchestration.start`; a coordinator's
+    /// workers get their coordinator's) or set since (`agents.set_access`).
+    /// `None`: the project's level for new tasks, as it is at each call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<AccessLevel>,
 }
@@ -959,10 +959,24 @@ pub enum AgentsRequest {
         /// (`docs/specs/second-opinion.md`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         review: Option<ReviewId>,
-        /// The task's access level, kept and echoed as
-        /// `SessionInfo::access`; no decision reads it yet.
+        /// The task's access level (`SessionInfo::access`); `None` follows
+        /// the project's level for new tasks, as it is when each call is
+        /// decided. `bad_request` for `full_access`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,
+    },
+    /// Sets the access level of `session`'s task: its coordinator and every
+    /// part, or the session alone outside a task (ADR 0019). Only the
+    /// person, on the computer. A waiting request stays waiting unless
+    /// `run_waiting` names it: those are then allowed once, as the person.
+    /// `bad_request` for `full_access` and for an id that is not a waiting
+    /// request of the task, and then nothing changes. Answers `ok`.
+    #[serde(rename = "agents.set_access")]
+    SetAccess {
+        session: SessionId,
+        level: AccessLevel,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        run_waiting: Vec<super::permissions::PermissionId>,
     },
     /// Sends the next message. Answers `ok`.
     #[serde(rename = "agents.send")]

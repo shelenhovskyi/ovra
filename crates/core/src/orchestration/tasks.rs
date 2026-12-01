@@ -345,7 +345,7 @@ pub(crate) struct Solo {
     pub(crate) schedule: Option<String>,
     /// Linked repositories it changes too (`docs/specs/multi-repo.md`).
     pub(crate) repos: Vec<ProjectId>,
-    /// `SessionInfo::access`: kept and echoed, read by no decision.
+    /// `SessionInfo::access`.
     pub(crate) access: Option<AccessLevel>,
 }
 
@@ -827,6 +827,13 @@ pub(super) async fn spawn(
                 Ok((worker, _, prep, _)) => {
                     task.workers.push(worker.clone());
                     task.prep.push(prep.clone());
+                    // The task's level as it is now, under the lock
+                    // `agents.set_access` takes: one changed while it was
+                    // set up holds for it too.
+                    let sessions = &core.agents_ctx().sessions;
+                    if let Ok(Some(level)) = sessions.find(coordinator, |s| s.info().access) {
+                        let _ = sessions.find(&worker.session, |s| s.set_access(level));
+                    }
                 }
                 // The person sees it with the task, not only the coordinator.
                 Err(err) => task.failed.push(FailedWorker {

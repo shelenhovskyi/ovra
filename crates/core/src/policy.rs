@@ -936,7 +936,7 @@ fn segment(pattern: &str, name: &str) -> bool {
     go(&p, &n)
 }
 
-mod access;
+pub(crate) mod access;
 pub(crate) mod folders;
 pub(crate) mod keys;
 pub(crate) mod quiet;

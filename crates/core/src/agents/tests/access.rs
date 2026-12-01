@@ -1,9 +1,13 @@
-//! `SessionInfo::access` is kept and echoed, and decides nothing: a call
-//! gets the same answer whatever level its session was started with.
+//! A task's access level decides its calls in place of the project's
+//! switches (ADR 0019); only the person changes it, and a change answers
+//! no waiting request by itself.
 
 use super::*;
 use crate::protocol::agents::{SandboxNetwork, SandboxReport};
+use crate::protocol::audit::AuditEvent;
 use crate::protocol::permissions::Decision;
+use crate::protocol::policy::AccessLevel;
+use crate::protocol::projects::ProjectId;
 
 const LEVELS: [Option<&str>; 4] = [
     None,
@@ -16,7 +20,43 @@ const LEVELS: [Option<&str>; 4] = [
 /// and what becomes of each call it asks about: the level its status and
 /// the list echo, then one line per call.
 async fn decided(level: Option<&str>, policy: serde_json::Value) -> Vec<String> {
-    let core = core_with(ScriptedAgent::default());
+    decided_after(level, policy, None).await
+}
+
+/// A sandbox Ovra trusts to contain a mistake.
+fn trusted() -> Option<SandboxReport> {
+    Some(SandboxReport {
+        name: "bubblewrap".into(),
+        network: SandboxNetwork::Proxy,
+        gaps: Vec::new(),
+    })
+}
+
+/// [`decided`], with the project's policy replaced by `then` once the
+/// session runs.
+async fn decided_after(
+    level: Option<&str>,
+    policy: serde_json::Value,
+    then: Option<serde_json::Value>,
+) -> Vec<String> {
+    decided_in(level, policy, then, trusted()).await
+}
+
+/// [`decided_after`], run as `sandbox` says (`None`: without one).
+async fn decided_in(
+    level: Option<&str>,
+    policy: serde_json::Value,
+    then: Option<serde_json::Value>,
+    sandbox: Option<SandboxReport>,
+) -> Vec<String> {
+    // A folder without links out, for the disk check of calls run without
+    // a sandbox.
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .fs(Arc::new(crate::fakes::MemoryFs::default()))
+        .build();
     project(&core).await;
     let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": policy}});
     ok(&core, set).await;
@@ -40,13 +80,13 @@ async fn decided(level: Option<&str>, policy: serde_json::Value) -> Vec<String> 
     let listed = sessions(&core).await[0].access;
     assert_eq!(told, listed);
     assert_eq!(json!(listed), json!(level));
+    if let Some(then) = then {
+        let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": then}});
+        ok(&core, set).await;
+    }
 
     let host = host(&core);
-    host.sandboxed(Some(SandboxReport {
-        name: "bubblewrap".into(),
-        network: SandboxNetwork::Proxy,
-        gaps: Vec::new(),
-    }));
+    host.sandboxed(sandbox);
     host.status(AgentStatus::Working);
     let calls = [
         ("Read", json!({"file_path": "src/a.rs"})),
@@ -88,7 +128,7 @@ async fn decided(level: Option<&str>, policy: serde_json::Value) -> Vec<String> 
 }
 
 #[tokio::test]
-async fn a_sessions_level_is_echoed_and_changes_no_decision() {
+async fn a_tasks_level_decides_in_place_of_the_projects_switches() {
     let rules = json!([
         {"tool": "Bash", "match": "git status", "action": "auto"},
         {"tool": "Bash", "match": "git push", "action": "deny"},
@@ -97,15 +137,25 @@ async fn a_sessions_level_is_echoed_and_changes_no_decision() {
     let strict = json!({"rules": rules});
     let quiet = json!({"rules": rules, "quiet": true});
     let mut tables = Vec::new();
-    for policy in [strict, quiet] {
-        let plain = decided(None, policy.clone()).await;
-        for level in LEVELS {
-            assert_eq!(decided(level, policy.clone()).await, plain, "{level:?}");
+    for level in LEVELS {
+        let in_strict = decided(level, strict.clone()).await;
+        let in_quiet = decided(level, quiet.clone()).await;
+        // A level decides alone; without one the project's switches do.
+        if level.is_some() {
+            assert_eq!(in_strict, in_quiet, "{level:?}");
+            tables.push(format!(
+                "{}:\n{}",
+                level.unwrap_or("none"),
+                in_strict.join("\n")
+            ));
+        } else {
+            assert_ne!(in_strict, in_quiet);
         }
-        tables.push(plain.join("\n"));
     }
-    // What the project decides, at every level: it is not all one answer.
+    // Rules hold at every level: the deny refuses, the auto rule runs. A
+    // direct session edits and runs commands only with a question.
     insta::assert_snapshot!(tables.join("\n--\n"), @r#"
+    ask_first:
     Read {"file_path":"src/a.rs"}: asks
     Read {"file_path":"/etc/passwd"}: asks
     Edit {"file_path":"src/a.rs"}: asks
@@ -114,6 +164,16 @@ async fn a_sessions_level_is_echoed_and_changes_no_decision() {
     Bash {"command":"git push"}: refused
     WebFetch {"url":"https://docs.rs/serde"}: asks
     --
+    edit_files:
+    Read {"file_path":"src/a.rs"}: runs
+    Read {"file_path":"/etc/passwd"}: asks
+    Edit {"file_path":"src/a.rs"}: asks
+    Bash {"command":"git status"}: runs
+    Bash {"command":"npm test"}: asks
+    Bash {"command":"git push"}: refused
+    WebFetch {"url":"https://docs.rs/serde"}: asks
+    --
+    work_alone:
     Read {"file_path":"src/a.rs"}: runs
     Read {"file_path":"/etc/passwd"}: asks
     Edit {"file_path":"src/a.rs"}: asks
@@ -122,6 +182,17 @@ async fn a_sessions_level_is_echoed_and_changes_no_decision() {
     Bash {"command":"git push"}: refused
     WebFetch {"url":"https://docs.rs/serde"}: runs
     "#);
+}
+
+#[tokio::test]
+async fn a_running_task_keeps_its_level_when_the_project_changes() {
+    let quiet = json!({"rules": [], "quiet": true});
+    let strict = json!({"rules": []});
+    let kept = decided_after(Some("work_alone"), quiet.clone(), Some(strict.clone())).await;
+    assert_eq!(kept, decided(Some("work_alone"), quiet.clone()).await);
+    // Without a level the task follows the project as it is now.
+    let follows = decided_after(None, quiet, Some(strict.clone())).await;
+    assert_eq!(follows, decided(None, strict).await);
 }
 
 #[tokio::test]
@@ -143,4 +214,195 @@ async fn full_access_is_refused_before_anything_starts() {
     begin["params"]["access"] = json!("full_access");
     assert_eq!(code(&core, begin).await, ErrorCode::BadRequest);
     assert!(sessions(&core).await.is_empty());
+}
+
+/// A session `s1` in a trusted sandbox, at `level`, in a core that keeps
+/// an audit log.
+async fn running(level: &str) -> (Core, Arc<crate::fakes::MemoryAudit>) {
+    let audit = Arc::new(crate::fakes::MemoryAudit::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .audit(audit.clone())
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!(level);
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).sandboxed(trusted());
+    host(&core).status(AgentStatus::Working);
+    (core, audit)
+}
+
+fn set_access(level: &str, run_waiting: &[&str]) -> serde_json::Value {
+    json!({"method": "agents.set_access", "params": {
+        "session": "s1", "level": level, "run_waiting": run_waiting}})
+}
+
+/// The `access_changed` entries: session, level before, level after.
+fn levels_changed(
+    audit: &crate::fakes::MemoryAudit,
+) -> Vec<(String, Option<AccessLevel>, AccessLevel)> {
+    use crate::services::AuditLog;
+    let entries = audit.list(&ProjectId("p1".into()), Default::default(), 100);
+    entries
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| match e.event {
+            AuditEvent::AccessChanged { from, level } => {
+                Some((e.session.map(|s| s.0).unwrap_or_default(), from, level))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_level_change_decides_the_next_call_and_answers_no_waiting_one() {
+    let (core, audit) = running("ask_first").await;
+    let mut rx = core.subscribe();
+    let asking = host(&core);
+    let read = crate::fakes::tool("Read", json!({"file_path": "src/a.rs"}));
+    let waiting = tokio::spawn(async move { asking.ask(read, None, None).await });
+    let id = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r.id;
+        }
+    };
+    ok(&core, set_access("edit_files", &[])).await;
+    // Clients are told, with the status as it was.
+    loop {
+        if let Some(Event::Agents(AgentsEvent::Status { access, status, .. })) =
+            Core::next_event(&mut rx).await
+            && access == Some(AccessLevel::EditFiles)
+        {
+            assert_eq!(status, AgentStatus::WaitingForApproval);
+            break;
+        }
+    }
+    assert_eq!(
+        sessions(&core).await[0].access,
+        Some(AccessLevel::EditFiles)
+    );
+    // The request that waited still waits; the same read now runs unasked.
+    match ok(&core, json!({"method": "permissions.pending"})).await {
+        Response::Permissions(PermissionsResponse::Pending(p)) => assert_eq!(p.len(), 1),
+        other => panic!("unexpected {other:?}"),
+    }
+    let again = crate::fakes::tool("Read", json!({"file_path": "src/a.rs"}));
+    assert_eq!(
+        host(&core).ask(again, None, None).await.decision,
+        Decision::Allow
+    );
+    // Setting the same level again changes and records nothing.
+    ok(&core, set_access("edit_files", &[])).await;
+    let first = (
+        "s1".to_owned(),
+        Some(AccessLevel::AskFirst),
+        AccessLevel::EditFiles,
+    );
+    assert_eq!(levels_changed(&audit), [first]);
+    // Named, it is allowed once, as the person.
+    ok(&core, set_access("edit_files", &[&id.0])).await;
+    let answer = waiting.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer.decision, Decision::Allow);
+}
+
+#[tokio::test]
+async fn a_level_change_that_cannot_be_kept_changes_nothing() {
+    let (core, audit) = running("ask_first").await;
+    let refused = [
+        set_access("full_access", &[]),
+        set_access("work_alone", &["r9"]),
+        json!({"method": "agents.set_access", "params": {"session": "s9", "level": "work_alone"}}),
+    ];
+    for request in refused {
+        let code = code(&core, request.clone()).await;
+        assert!(
+            matches!(code, ErrorCode::BadRequest | ErrorCode::NotFound),
+            "{request}: {code:?}"
+        );
+    }
+    assert_eq!(sessions(&core).await[0].access, Some(AccessLevel::AskFirst));
+    assert!(levels_changed(&audit).is_empty());
+}
+
+#[tokio::test]
+async fn a_request_of_another_session_cannot_be_run_by_a_level_change() {
+    let (core, audit) = running("ask_first").await;
+    // A second task, `s2`, that waits for an answer.
+    let mut rx = core.subscribe();
+    // Research only: the main checkout has its one direct agent.
+    let mut other = start("y");
+    other["params"]["mode"] = json!("research");
+    other["params"]["access"] = json!("ask_first");
+    ok(&core, other).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let theirs = crate::agents::AgentHost::new(
+        crate::protocol::agents::SessionId("s2".into()),
+        ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    );
+    theirs.status(AgentStatus::Working);
+    let read = crate::fakes::tool("Read", json!({"file_path": "/etc/passwd"}));
+    let waiting = tokio::spawn(async move { theirs.ask(read, None, None).await });
+    let id = loop {
+        if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+            Core::next_event(&mut rx).await
+        {
+            break r.id;
+        }
+    };
+    let refused = code(&core, set_access("work_alone", &[&id.0])).await;
+    assert_eq!(refused, ErrorCode::BadRequest);
+    assert!(levels_changed(&audit).is_empty());
+    assert!(
+        sessions(&core)
+            .await
+            .iter()
+            .all(|s| s.access == Some(AccessLevel::AskFirst))
+    );
+    match ok(&core, json!({"method": "permissions.pending"})).await {
+        Response::Permissions(PermissionsResponse::Pending(p)) => assert_eq!(p.len(), 1),
+        other => panic!("unexpected {other:?}"),
+    }
+    waiting.abort();
+}
+
+#[tokio::test]
+async fn without_a_sandbox_a_level_counts_only_with_the_persons_opt_in() {
+    let mut tables = Vec::new();
+    for opt_in in [false, true] {
+        let policy = json!({"rules": [], "unsandboxed": opt_in});
+        let lines = decided_in(Some("work_alone"), policy, None, None).await;
+        tables.push(format!("unsandboxed {opt_in}:\n{}", lines.join("\n")));
+    }
+    // Without the opt-in everything asks. With it the level's reads inside
+    // the folder run; edits ask in a direct session, commands and the
+    // network still ask (AC6 changes commands for Work alone).
+    insta::assert_snapshot!(tables.join("\n--\n"), @r#"
+    unsandboxed false:
+    Read {"file_path":"src/a.rs"}: asks
+    Read {"file_path":"/etc/passwd"}: asks
+    Edit {"file_path":"src/a.rs"}: asks
+    Bash {"command":"git status"}: asks
+    Bash {"command":"npm test"}: asks
+    Bash {"command":"git push"}: asks
+    WebFetch {"url":"https://docs.rs/serde"}: asks
+    --
+    unsandboxed true:
+    Read {"file_path":"src/a.rs"}: runs
+    Read {"file_path":"/etc/passwd"}: asks
+    Edit {"file_path":"src/a.rs"}: asks
+    Bash {"command":"git status"}: runs
+    Bash {"command":"npm test"}: asks
+    Bash {"command":"git push"}: asks
+    WebFetch {"url":"https://docs.rs/serde"}: asks
+    "#);
 }

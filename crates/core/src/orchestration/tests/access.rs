@@ -1,5 +1,4 @@
-//! A task's access level is echoed by each of its sessions; nothing reads
-//! it yet.
+//! A task's access level is shared by each of its sessions.
 
 use super::*;
 use crate::protocol::policy::AccessLevel;
@@ -52,4 +51,25 @@ async fn a_solo_tasks_level_shows_on_its_worker_and_none_means_the_projects() {
             ("s2".to_owned(), None)
         ]
     );
+}
+
+#[tokio::test]
+async fn a_level_set_on_a_part_holds_for_the_whole_task() {
+    let f = fx(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work", "access": "ask_first"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    let set = json!({"method": "agents.set_access", "params": {
+        "session": "s2", "level": "work_alone"}});
+    ok(&f.core, set).await;
+    let alone = Some(AccessLevel::WorkAlone);
+    assert_eq!(
+        levels(&f.core).await,
+        [("s1".to_owned(), alone), ("s2".to_owned(), alone)]
+    );
+    // A part started later takes the task's level as it is now.
+    assert!(f.core.spawn_agent(&boss, "v", "y", false).await.is_ok());
+    assert_eq!(levels(&f.core).await[2], ("s3".to_owned(), alone));
 }

@@ -53,6 +53,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             // Past tasks of every project stay on the computer.
             | AgentsRequest::History { .. }
             | AgentsRequest::Start { .. }
+            // Access is changed on the computer only (ADR 0019).
+            | AgentsRequest::SetAccess { .. }
             // Approving a plan lets the agent change files: like Keep, on
             // the computer only.
             | AgentsRequest::ApprovePlan { .. }

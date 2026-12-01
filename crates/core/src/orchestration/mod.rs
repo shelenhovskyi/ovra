@@ -167,6 +167,37 @@ pub(crate) async fn pull_request(
     publish::handle(core, request).await
 }
 
+/// Runs `f` on the sessions of the task `session` belongs to, the
+/// coordinator first, then its parts (`session` alone outside a task),
+/// with the task list held: no part joins meanwhile. A part that joins
+/// later takes its coordinator's access level under the same lock
+/// ([`tasks::spawn`]), so a task shares one level (ADR 0019).
+pub(crate) fn with_task_sessions<T>(
+    core: &Core,
+    session: &SessionId,
+    f: impl FnOnce(&[SessionId]) -> T,
+) -> T {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    let task = guard
+        .tasks
+        .iter()
+        .find(|t| &t.coordinator == session || t.workers.iter().any(|w| &w.session == session));
+    let sessions = match task {
+        Some(task) => {
+            let mut sessions = vec![task.coordinator.clone()];
+            for worker in &task.workers {
+                if !sessions.contains(&worker.session) {
+                    sessions.push(worker.session.clone());
+                }
+            }
+            sessions
+        }
+        None => vec![session.clone()],
+    };
+    f(&sessions)
+}
+
 pub(crate) use board::Waiting as BoardWaiting;
 
 /// What waits for `session` on its task's board, as the text that goes

@@ -2,6 +2,7 @@
 //! runtimes report through. Runtimes themselves live behind
 //! [`AgentRuntime`](crate::services::AgentRuntime).
 
+mod access;
 mod accounts;
 mod aside;
 mod history;
@@ -30,7 +31,7 @@ use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionId, PermissionReason, PermissionRequest, PermissionsEvent,
 };
-use crate::protocol::policy::{PolicyAction, PolicyRule};
+use crate::protocol::policy::{AccessLevel, PolicyAction, PolicyRule};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretInfo;
 use crate::protocol::{ErrorCode, ProtocolError};
@@ -685,6 +686,16 @@ impl SessionView<'_> {
         self.save();
         true
     }
+    /// Sets the task's access level; the level before (`None`: the
+    /// project's) if that changed it.
+    pub(crate) fn set_access(&mut self, level: AccessLevel) -> Option<Option<AccessLevel>> {
+        let before = self.session.info.access.replace(level);
+        if before == Some(level) {
+            return None;
+        }
+        self.save();
+        Some(before)
+    }
     /// Records who pays; true if that changed.
     fn set_billing(&mut self, billing: Billing) -> bool {
         if self.session.info.billing.as_ref() == Some(&billing) {
@@ -964,14 +975,21 @@ impl AgentHost {
     /// question, and the hook refuses.
     fn policy(&self, tool: &ToolRequest) -> Result<Option<(PolicyAction, String)>, ()> {
         let core = self.sessions.core().ok_or(())?;
-        let (cwd, sandbox, mode) = self
+        let (cwd, sandbox, mode, access) = self
             .sessions
             .find(&self.session, |s| {
                 let info = s.info();
-                (s.launch().map(|l| l.cwd), info.sandbox, info.mode)
+                (
+                    s.launch().map(|l| l.cwd),
+                    info.sandbox,
+                    info.mode,
+                    info.access,
+                )
             })
             .map_err(|_| ())?;
         let policy = core.project_store().policy(&self.project).map_err(|_| ())?;
+        // The task's level, not the project's, says what runs unasked.
+        let policy = crate::policy::access::for_task(policy, access);
         let cwd = cwd.ok_or(())?;
         // A worker across repositories: each linked copy's own rules too.
         let linked = crate::orchestration::linked_projects(&core, &self.session);

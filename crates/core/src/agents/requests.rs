@@ -327,6 +327,14 @@ pub(crate) async fn agents(
                 .resolved(denied, Decision::Deny);
             Ok(OK)
         }
+        AgentsRequest::SetAccess {
+            session,
+            level,
+            run_waiting,
+        } => {
+            super::access::set(ctx, &session, level, &run_waiting, by)?;
+            Ok(OK)
+        }
         AgentsRequest::Stop { session } => {
             stop(ctx, session)?;
             Ok(OK)
@@ -512,7 +520,7 @@ pub(crate) struct NewSession {
     /// A research session that reads a worker's worktree for a second
     /// opinion (`docs/specs/second-opinion.md`), in `cwd`.
     pub(crate) review_of_worker: bool,
-    /// `SessionInfo::access`: kept and echoed, read by no decision.
+    /// `SessionInfo::access`.
     pub(crate) access: Option<AccessLevel>,
 }
 

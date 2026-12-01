@@ -1,15 +1,26 @@
-//! `Policy::new_tasks`: the access level of a project's new tasks, as
-//! another name for today's two switches (ADR 0019, a draft).
-//!
-//! Inert by construction: what is stored, recorded and decided on never
-//! carries a level ([`plain`]), and a level a client sends can only become
-//! a pair of switches the same request could have sent itself ([`kept`]).
+//! Access levels (ADR 0019). `Policy::new_tasks` is another name for the
+//! project's two switches: what is stored and recorded never carries a
+//! level ([`plain`]), and a level a client sends can only become a pair of
+//! switches the same request could have sent itself ([`kept`]). A task's
+//! own level stands in for those switches when its calls are decided
+//! ([`for_task`]).
 
 use crate::protocol::policy::{AccessLevel, Policy};
 use crate::protocol::{ErrorCode, ProtocolError};
 
 fn level(policy: &Policy) -> AccessLevel {
     AccessLevel::from_switches(policy.quiet, policy.ask_commands)
+}
+
+/// `policy` as it decides the calls of a session whose task has `level`:
+/// the level's switches instead of the project's; the project's own
+/// without one. Rules and the other switches are the project's. Full
+/// access, which nothing grants yet, decides as the strictest level.
+pub(crate) fn for_task(mut policy: Policy, level: Option<AccessLevel>) -> Policy {
+    if let Some(level) = level {
+        (policy.quiet, policy.ask_commands) = level.switches().unwrap_or((false, false));
+    }
+    policy
 }
 
 /// `policy` as clients see it: with the level its switches mean.

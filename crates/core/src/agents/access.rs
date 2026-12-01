@@ -1,0 +1,79 @@
+//! `agents.set_access`: the person sets a task's access level (ADR 0019).
+//! The level decides the task's next calls; a request already waiting
+//! stays waiting unless the person named it.
+
+use super::requests::Ctx;
+use crate::protocol::agents::SessionId;
+use crate::protocol::audit::{AuditEvent, DecidedBy};
+use crate::protocol::permissions::{Decision, PermissionAnswer, PermissionId, PermissionsEvent};
+use crate::protocol::policy::AccessLevel;
+use crate::protocol::{ErrorCode, ProtocolError};
+
+/// Sets `level` on every session of `session`'s task, then allows the
+/// requests of `run_waiting` once, as `by`. Checks everything first: a
+/// refusal changes nothing.
+pub(super) fn set(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    level: AccessLevel,
+    run_waiting: &[PermissionId],
+    by: DecidedBy,
+) -> Result<(), ProtocolError> {
+    if level == AccessLevel::FullAccess {
+        return Err(bad("full access cannot be a task's level yet".to_owned()));
+    }
+    let sessions = ctx.sessions;
+    // Known, or `not_found`.
+    let project = sessions.find(session, |s| s.info().project)?;
+    let core = sessions
+        .core()
+        .ok_or_else(|| ProtocolError::new(ErrorCode::Unavailable, "Ovra is shutting down"))?;
+    // With the task list held, so a part set up meanwhile either is listed
+    // here or takes the new level when it joins.
+    let changed = crate::orchestration::with_task_sessions(&core, session, |task| {
+        let pending = sessions.permissions.pending();
+        for id in run_waiting {
+            let waits = pending
+                .iter()
+                .any(|r| &r.id == id && task.contains(&r.session));
+            if !waits {
+                return Err(bad(format!(
+                    "permission request {} is not waiting in this task; nothing changed",
+                    id.0
+                )));
+            }
+        }
+        let mut changed = Vec::new();
+        for id in task {
+            // A part that is gone has nothing left to decide.
+            let set = sessions.find(id, |s| {
+                s.set_access(level)
+                    .map(|from| (id.clone(), from, s.told(s.status().clone())))
+            });
+            changed.extend(set.ok().flatten());
+        }
+        Ok(changed)
+    })?;
+    for (id, from, told) in changed {
+        ctx.sink.emit(told);
+        let event = AuditEvent::AccessChanged { from, level };
+        crate::audit::record(&core, &project, Some(&id), event);
+    }
+    for id in run_waiting {
+        // Answered meanwhile: nothing is left to run.
+        let answered = sessions
+            .permissions
+            .answer(id, PermissionAnswer::allow(), by.clone());
+        if answered {
+            ctx.sink.emit(PermissionsEvent::Resolved {
+                id: id.clone(),
+                decision: Decision::Allow,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn bad(why: String) -> ProtocolError {
+    ProtocolError::new(ErrorCode::BadRequest, why)
+}

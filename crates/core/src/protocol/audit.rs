@@ -44,6 +44,12 @@ pub enum AuditEvent {
     PolicyChanged {
         policy: Policy,
     },
+    /// The person set the entry's session to `level` (ADR 0019), from
+    /// `from` (`None`: the project's).
+    AccessChanged {
+        from: Option<crate::protocol::policy::AccessLevel>,
+        level: crate::protocol::policy::AccessLevel,
+    },
     /// `by` added `rule` to the policy from an approval ("Always allow");
     /// the entry's session is the one that asked.
     RuleAdded {

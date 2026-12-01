@@ -108,6 +108,9 @@ group("describe", () => {
       "Rule added: Bash(npm test)",
       "Always allowed from an approval, by a person.",
     ]);
+    expect(line({ kind: "access_changed", from: "ask_first", level: "edit_files" }).title).toBe(
+      "Access set to Edit files",
+    );
     expect(line({ kind: "review_decided", review: "r1", action: "partly_approved" }).title).toBe("Review partly kept");
     const pushed = {
       kind: "branch_pushed",

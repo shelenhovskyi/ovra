@@ -62,6 +62,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
             "context": [{"kind": "file", "path": ".env", "confirmed": true}]}}),
         // It lets the agent change files, like Keep.
         json!({"method": "agents.approve_plan", "params": s}),
+        // Access changes on the computer only (ADR 0019), lowering too.
+        json!({"method": "agents.set_access", "params": {"session": "s1", "level": "ask_first"}}),
         json!({"method": "agents.set_limit", "params": {"limit": 8}}),
         json!({"method": "projects.add", "params": {"root": "/"}}),
         json!({"method": "projects.create", "params": {"parent": "/", "name": "x"}}),

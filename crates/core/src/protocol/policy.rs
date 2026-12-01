@@ -42,9 +42,9 @@ pub struct PolicyRule {
     pub from_approval: bool,
 }
 
-/// How much a task's agent does without asking (ADR 0019, a draft), from
-/// the strictest. Kept and echoed only: no decision reads a level yet, a
-/// call is still decided by the project's `quiet` and `ask_commands`.
+/// How much a task's agent does without asking (ADR 0019), from the
+/// strictest. A session's level decides its calls as the two switches of
+/// [`Policy`] it stands for would; without one, the project's switches do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessLevel {

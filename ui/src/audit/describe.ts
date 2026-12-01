@@ -2,8 +2,24 @@
 // every kind of entry is tested without mounting it.
 
 import { authorName } from "../board/describe";
-import type { AuditEntry, AuditEvent, BoardEntryKind, DecidedBy, NavigationBy, ReviewAction } from "../lib/protocol";
+import type {
+  AccessLevel,
+  AuditEntry,
+  AuditEvent,
+  BoardEntryKind,
+  DecidedBy,
+  NavigationBy,
+  ReviewAction,
+} from "../lib/protocol";
 import { LEVELS, levelOf } from "../policy/levels";
+
+/** ADR 0019's names of the four access levels. */
+const ACCESS_NAMES: Record<AccessLevel, string> = {
+  ask_first: "Ask first",
+  edit_files: "Edit files",
+  work_alone: "Work alone",
+  full_access: "Full access",
+};
 
 export type Described = {
   /** What happened, e.g. "Allowed Bash". */
@@ -23,7 +39,7 @@ export const FILTERS = {
   all: { label: "Everything", kinds: null },
   tools: { label: "Tool calls", kinds: ["tool_decided"] },
   sessions: { label: "Agent starts", kinds: ["session_started"] },
-  settings: { label: "Trust and policy", kinds: ["trust_changed", "policy_changed", "rule_added"] },
+  settings: { label: "Trust and policy", kinds: ["trust_changed", "policy_changed", "access_changed", "rule_added"] },
   reviews: { label: "Reviews", kinds: ["review_decided", "branch_pushed", "pull_request_opened"] },
   network: { label: "Network and secrets", kinds: ["network_refused", "secret_used", "browser_navigation"] },
   board: { label: "Task boards", kinds: ["board_entry"] },
@@ -172,6 +188,14 @@ export function describe(entry: AuditEntry): Described {
         tone: "plain",
       };
     }
+    case "access_changed":
+      return {
+        title: `Access set to ${ACCESS_NAMES[event.level]}`,
+        detail: `Changed by you from ${event.from ? ACCESS_NAMES[event.from] : "the project's level"}. Its next steps follow the new level.`,
+        input: null,
+        raw: null,
+        tone: "plain",
+      };
     case "rule_added": {
       const { tool, match, action } = event.rule;
       return {

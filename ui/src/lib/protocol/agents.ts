@@ -1,4 +1,5 @@
 import type { ContextItem } from "./context";
+import type { PermissionId } from "./permissions";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ReviewId } from "./review";
@@ -135,8 +136,8 @@ export type SessionInfo = {
    */
   activity?: Activity;
   /**
-   * The access level it was started with (a coordinator's workers get their coordinator's); absent:
-   * the project's. Echoed only: no decision reads it yet.
+   * Its task's access level, which decides its calls: as started (a coordinator's workers get their
+   * coordinator's) or set since (`agents.set_access`). Absent: the project's, as it is at each call.
    */
   access?: AccessLevel;
 };
@@ -398,7 +399,7 @@ export type AgentsRequest =
         plan_first?: boolean;
         /** Research only: an open review item of the project, whose own folder the session reads. */
         review?: ReviewId;
-        /** The task's access level, kept and echoed as `SessionInfo.access`; no decision reads it yet. */
+        /** The task's access level (`SessionInfo.access`); left out follows the project's. Not `full_access`. */
         access?: AccessLevel;
       };
     }
@@ -420,6 +421,12 @@ export type AgentsRequest =
   /** Continues the sessions Ovra's quit cut off: `session`, or all of `project`'s, coordinators first. Answers `agents.resumed`. */
   | { method: "agents.resume_interrupted"; params: { project: ProjectId; session?: SessionId } }
   | { method: "agents.interrupt"; params: { session: SessionId } }
+  /**
+   * Sets the level of the session's task: its coordinator and every part (ADR 0019). Computer only.
+   * A waiting request stays waiting unless `run_waiting` names it; those are allowed once. `bad_request`
+   * for `full_access` or an id not waiting in the task, and then nothing changes.
+   */
+  | { method: "agents.set_access"; params: { session: SessionId; level: AccessLevel; run_waiting?: PermissionId[] } }
   | { method: "agents.stop"; params: { session: SessionId } }
   | { method: "agents.transcript"; params: { session: SessionId } }
   | { method: "agents.capacity"; params: { project: ProjectId } }

@@ -4,7 +4,7 @@ import type { SandboxReport, SessionId, SessionMode } from "./agents";
 import type { Author, EntryId } from "./board";
 import type { ServerId as LspServerId } from "./lsp";
 import type { TaskId } from "./orchestration";
-import type { Policy, PolicyRule } from "./policy";
+import type { AccessLevel, Policy, PolicyRule } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ReviewId } from "./review";
 import type { ServerId, StartedBy } from "./servers";
@@ -22,6 +22,8 @@ export type AuditEvent =
   | { kind: "tool_decided"; tool: string; input: AuditInput; allowed: boolean; by: DecidedBy }
   | { kind: "trust_changed"; trusted: boolean; fingerprint: string | null }
   | { kind: "policy_changed"; policy: Policy }
+  /** The person set the entry's session to `level` (ADR 0019), from `from` (null: the project's). */
+  | { kind: "access_changed"; from: AccessLevel | null; level: AccessLevel }
   /** `by` added `rule` from an approval ("Always allow"); the entry's session is the one that asked. */
   | { kind: "rule_added"; rule: PolicyRule; by: DecidedBy }
   | { kind: "review_decided"; review: ReviewId; action: ReviewAction }
