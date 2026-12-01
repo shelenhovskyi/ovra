@@ -272,8 +272,9 @@ Works in this folder, without a sandbox. Asks before risky steps.
   list in three groups (owner's UI/UX direction, 2026-11-29). **General**:
   Agents, Notifications, Editor. **This project**: Safety, Servers,
   Schedules (when on). **Advanced**: Setup check, Keyboard, Phone, Remote
-  machines, Accessibility, About. Each row has its icon on a 20 px tile of a
-  `--tint-*` token; the chosen row is `--accent`.
+  machines, Accessibility, About. Each row has its icon in `--text-2`, one
+  colour for all; the chosen row is `--accent-soft` with its icon in
+  `--accent` (2026-12-01: a solid accent row and coloured tiles were too loud).
 - Safety asks one question on top, "How freely can Claude work here?",
   with three levels: Ask me first, Ask before commands, Work on its own.
   They only choose the policy's switches (ADR 0015, amended): rules, the
@@ -282,8 +283,12 @@ Works in this folder, without a sandbox. Asks before risky steps.
   them) and show "‹ Safety" above their title; the list marks Safety.
 - Fields that belong together sit on one inset card (`--s1`, `--r-md`)
   under a small heading. Opt-in power features fold under "Extra features".
-- Pane: title (`--t-title2`, a noun), one line on what it does, one column
-  of fields at most 480 px, one primary. Explanations behind one disclosure
+- Pane: title (`--t-title2`, a noun) and one line on what it does
+  (`--t-small`, `--text-2`) stay on top; only the fields under them scroll,
+  and a hairline appears under the title once they do. Text is `--t-small`
+  (14 px), section names `--t-headline`, code 13 px mono. One column of
+  fields at most 600 px, one primary; secondary actions are `btn`
+  capsules, never bare words. Explanations behind one disclosure
   per section. Security warnings at the top of their pane, never folded.
 
 ## Empty states

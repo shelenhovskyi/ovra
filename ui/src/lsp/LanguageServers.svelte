@@ -171,6 +171,8 @@ function onKeydown(event: KeyboardEvent): void {
         onfocusout={onFocusout}
       >
         <h2 id="lsp-title" tabindex="-1">Language servers</h2>
+        <!-- The title stays; only what is under it scrolls. -->
+        <div class="scroll">
         {#if untrusted}
           <p class="muted" data-testid="lsp-untrusted">
             Language servers run this project's code, so they start only in trusted projects.
@@ -231,6 +233,7 @@ function onKeydown(event: KeyboardEvent): void {
             {/each}
           </ul>
         {/if}
+        </div>
       </div>
     {/if}
   </div>
@@ -277,9 +280,10 @@ function onKeydown(event: KeyboardEvent): void {
     right: 0;
     bottom: calc(100% + 6px);
     z-index: 80;
+    display: flex;
+    flex-direction: column;
     width: 380px;
     max-height: 60vh;
-    overflow: auto;
     padding: 12px 14px;
     background: var(--s4);
     border-radius: var(--radius);
@@ -287,7 +291,12 @@ function onKeydown(event: KeyboardEvent): void {
     color: var(--text);
     font-size: var(--fs-ui);
   }
+  .scroll {
+    min-height: 0;
+    overflow-y: auto;
+  }
   h2 {
+    flex: none;
     margin: 0 0 8px;
     font-size: 14px;
     font-weight: 600;

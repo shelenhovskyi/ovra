@@ -823,7 +823,8 @@ async function showApprovals(): Promise<void> {
   .focus main {
     display: none;
   }
-  /* Over the code's corner, above the status bar; it scrolls itself when requests pile up. */
+  /* Over the code's corner, above the status bar. When requests pile up only
+     their list scrolls: the Approvals title and Hide stay on top. */
   .request-float {
     position: fixed;
     right: 16px;
@@ -835,13 +836,16 @@ async function showApprovals(): Promise<void> {
     width: min(400px, calc(100vw - 32px));
     max-height: min(70vh, 560px);
     padding: 4px;
-    overflow-y: auto;
+    overflow: hidden;
     background: var(--s2);
     border-radius: var(--r-lg);
     box-shadow: var(--card-shadow);
   }
   .request-float[hidden] {
     display: none;
+  }
+  .request-float > :global(.approvals) {
+    max-height: none;
   }
   .request-float .open-task {
     order: 1;

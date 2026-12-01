@@ -45,7 +45,7 @@ $effect(() => untrack(() => power.follow()));
     flex-direction: column;
     gap: var(--sp-1);
     max-width: 480px;
-    margin: var(--sp-3) 0 0;
+    margin: 0;
     padding: 0;
     border: 0;
   }

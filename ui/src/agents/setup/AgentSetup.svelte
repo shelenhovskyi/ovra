@@ -14,7 +14,10 @@ import { setupAsks } from "./asks.svelte";
 import { claudeAccounts, DEFAULT_ACCOUNT } from "./claude-accounts.svelte";
 import { advice, billingText, FIXED_OUTSIDE, installPlan, paidShort, RECHECK_MS, SETUP_DOCS } from "./claude-texts";
 
-let { open = false }: { open?: boolean } = $props();
+/** `plain`: a section of Settings > Agents' card, not a card of its own, with full-size buttons. */
+let { open = false, plain = false }: { open?: boolean; plain?: boolean } = $props();
+/** Buttons are small on the card, full size in Settings. */
+const sm = $derived(plain ? "" : " sm");
 
 const { transport } = useOvra();
 const accounts = claudeAccounts(transport);
@@ -150,6 +153,7 @@ function openDocs(): void {
 <section
   class="setup"
   class:problem={setup && !ready}
+  class:plain
   aria-labelledby="claude-setup-heading"
   aria-busy={first}
   data-testid="claude-setup"
@@ -173,7 +177,7 @@ function openDocs(): void {
       <h3 id="claude-setup-heading">{tip?.title ?? `Could not check ${names.name()}`}</h3>
       <!-- Stays focusable while it checks (aria-disabled, not disabled), so focus is still here after. -->
       <button
-        class="btn sm"
+        class="btn{sm}"
         type="button"
         class:primary={!tip?.findAutomatically}
         aria-disabled={busy}
@@ -217,7 +221,7 @@ function openDocs(): void {
         {/each}
       </ol>
       {#if tip.detail}<p class="detail">{tip.detail}</p>{/if}
-      <button type="button" class="btn sm link" onclick={openDocs}>Installation guide</button>
+      <button type="button" class="btn{sm} link" onclick={openDocs}>Installation guide</button>
     {/if}
     {#if waiting}
       <p class="detail" data-testid="claude-rechecks">Ovra checks again by itself.</p>
@@ -238,7 +242,7 @@ function openDocs(): void {
   {#if tip?.findAutomatically && !editing}
     <div class="row start">
       <button type="button" class="btn primary" disabled={busy} onclick={() => savePath(null)}>Find automatically</button>
-      <button type="button" class="btn quiet sm link" onclick={() => (editing = true)}>Choose another path</button>
+      <button type="button" class="btn{sm} link" onclick={() => (editing = true)}>Choose another path</button>
     </div>
   {:else if editing}
     <form
@@ -261,19 +265,19 @@ function openDocs(): void {
         <p class="error" id="claude-path-error" role="alert" data-testid="claude-path-error">{pathError}</p>
       {/if}
       <div class="row">
-        <button type="button" class="btn quiet sm link" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
+        <button type="button" class="btn quiet{sm} link" onclick={() => ((editing = false), (pathError = null))}>Cancel</button>
         <span class="actions">
           {#if setup?.path}
-            <button class="btn sm" type="button" disabled={busy} onclick={() => savePath(null)}>Find automatically</button>
+            <button class="btn{sm}" type="button" disabled={busy} onclick={() => savePath(null)}>Find automatically</button>
           {/if}
-          <button class="btn primary sm" type="submit" disabled={busy}>Save path</button>
+          <button class="btn primary{sm}" type="submit" disabled={busy}>Save path</button>
         </span>
       </div>
     </form>
   {:else if setup && !ready}
-    <button type="button" class="btn quiet sm link" onclick={() => (editing = true)}>Choose a path</button>
+    <button type="button" class="btn{sm} link" onclick={() => (editing = true)}>Choose a path</button>
   {/if}
-  {#if !first}<Accounts quiet={compact} />{/if}
+  {#if !first}<Accounts quiet={compact} {plain} />{/if}
 </section>
 {/if}
 
@@ -291,9 +295,32 @@ function openDocs(): void {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--fs-ui);
     background: var(--s2);
     border-radius: var(--radius);
+  }
+  /* In Settings: a section of the card around it, on its left edge. */
+  .setup.plain {
+    padding: 0;
+    gap: var(--sp-2);
+    background: none;
+  }
+  .plain h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    font: var(--t-headline);
+  }
+  /* Something to do: a small amber dot, as for the other agents, not a coloured title. */
+  .plain.problem h3 {
+    color: var(--text);
+  }
+  .plain.problem h3::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: var(--warn);
+    border-radius: 50%;
   }
   /* Ready: one quiet line, no card. */
   .setup:not(.problem) {
@@ -378,6 +405,7 @@ function openDocs(): void {
   }
   code {
     padding: 4px 8px;
+    font: 13px / 20px var(--mono);
     background: var(--s3);
     border-radius: var(--radius-sm);
     user-select: all;
@@ -389,13 +417,13 @@ function openDocs(): void {
     gap: 6px;
   }
   input {
-    height: 32px;
-    padding: 0 8px;
+    height: var(--ctl);
+    padding: 0 var(--sp-3);
     font: inherit;
     color: var(--text);
     background: var(--s3);
     border: none;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-control);
   }
   input[aria-invalid="true"] {
     box-shadow: inset 0 0 0 1px var(--danger);

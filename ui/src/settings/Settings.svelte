@@ -1,7 +1,7 @@
 <script lang="ts">
 // The Settings window over the app (Mod+, or the rail's gear), laid out like
 // macOS System Settings: a search field and a list of panes in three groups,
-// General, This project and Advanced, each with an icon on a tinted tile; the
+// General, This project and Advanced, each with a quiet icon; the
 // chosen pane beside them. A page under another (Rules under Safety) shows a
 // way back to it. Each pane has a noun for a title, one line on what it does
 // and one column of fields. Arrow keys move in the list; Escape or a click
@@ -147,6 +147,17 @@ function onSearchKeydown(event: KeyboardEvent): void {
 }
 
 let windowBox = $state<HTMLElement>();
+/** The pane's fields are scrolled: a hairline sets the title apart from them. */
+let scrolled = $state(false);
+let body = $state<HTMLElement>();
+// Another pane starts at its top.
+$effect(() => {
+  void pane?.id;
+  untrack(() => {
+    if (body) body.scrollTop = 0;
+    scrolled = false;
+  });
+});
 let listBox = $state<HTMLElement>();
 
 /** Escape closes the window; Tab stays inside it. */
@@ -258,7 +269,7 @@ function onListKeydown(event: KeyboardEvent): void {
             aria-current={item.id === current ? "page" : undefined}
             tabindex={item.id === (found?.[0]?.id ?? current) ? 0 : -1}
             onclick={() => choose(item.id)}
-            ><span class="tile" style:background={`var(--tint-${item.tint})`}><Icon name={item.icon} small /></span
+            ><span class="tile"><Icon name={item.icon} small /></span
             ><span class="name">{item.title}</span></button
           >
         </li>
@@ -286,19 +297,23 @@ function onListKeydown(event: KeyboardEvent): void {
   </aside>
     {#if pane}
       <section class="pane" aria-labelledby="settings-pane-title" data-testid={`settings-${pane.id}`}>
-        {#if parent}
-          <button type="button" class="back" onclick={() => choose(parent.id)} data-testid="settings-back"
-            ><Icon name="chevron-left" small />{parent.title}</button
-          >
-        {/if}
-        <h2 id="settings-pane-title" class="title">{pane.title}</h2>
-        <p class="line">{pane.line}</p>
+        <!-- The title stays in place; only the fields under it scroll. -->
+        <header class="head" class:scrolled>
+          {#if parent}
+            <button type="button" class="back" onclick={() => choose(parent.id)} data-testid="settings-back"
+              ><Icon name="chevron-left" small />{parent.title}</button
+            >
+          {/if}
+          <h2 id="settings-pane-title" class="title">{pane.title}</h2>
+          <p class="line">{pane.line}</p>
+        </header>
+        <div class="body" bind:this={body} onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
         {#if pane.id === "safety"}
           <SafetyPane />
         {:else if pane.id === "trust"}
           <TrustPane />
         {:else if pane.id === "editor"}
-          <EditorPane />
+          <div class="box"><EditorPane /></div>
         {:else if pane.id === "claude"}
           <div class="box">
             <AgentsPane />
@@ -344,6 +359,7 @@ function onListKeydown(event: KeyboardEvent): void {
         {:else if pane.id === "schedules"}
           <SchedulesPane />
         {:else if pane.id === "notifications"}
+          <div class="box">
           <p class="field">
             <span>System notifications</span>
             <strong data-testid="notifications-state"
@@ -357,6 +373,7 @@ function onListKeydown(event: KeyboardEvent): void {
           {/if}
           <p class="note">Only while Ovra is in the background.</p>
           <DoneSoundField />
+          </div>
         {:else if pane.id === "phone"}
           <PhonePane />
         {:else if pane.id === "machines"}
@@ -389,6 +406,7 @@ function onListKeydown(event: KeyboardEvent): void {
           {/each}
           <p class="note">Shortcuts work on any keyboard layout.</p>
         {:else if pane.id === "accessibility"}
+          <div class="box">
           <label class="check">
             <input
               type="checkbox"
@@ -398,13 +416,17 @@ function onListKeydown(event: KeyboardEvent): void {
             />
             Read terminal output to a screen reader
           </label>
+          </div>
         {:else if pane.id === "about"}
+          <div class="box">
           <p class="field">
             <span>Version</span><strong data-testid="about-version">{info ? `${info.name} ${info.version}` : "…"}</strong>
           </p>
           {#if info}<p class="field"><span>Mode</span><strong>{info.mode}</strong></p>{/if}
           <p class="note">Icons from Lucide, under the ISC license.</p>
+          </div>
         {/if}
+        </div>
       </section>
     {/if}
 </div>
@@ -480,7 +502,7 @@ function onListKeydown(event: KeyboardEvent): void {
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: var(--r-control);
   }
   nav {
     flex: 1;
@@ -514,8 +536,8 @@ function onListKeydown(event: KeyboardEvent): void {
     gap: var(--sp-2);
     width: 100%;
     height: var(--row);
-    padding: 0 var(--sp-1);
-    font: var(--t-body);
+    padding: 0 var(--sp-2);
+    font: var(--t-small);
     text-align: left;
     color: var(--text);
     background: transparent;
@@ -526,24 +548,22 @@ function onListKeydown(event: KeyboardEvent): void {
   nav button:hover {
     background: var(--s3);
   }
+  /* The chosen pane: a soft fill, as quiet as the rest (no solid accent). */
   nav button[aria-current="page"] {
-    font-weight: 500;
-    color: var(--accent-ink);
-    background: var(--accent);
+    font-weight: 600;
+    background: var(--accent-soft);
   }
+  /* One colour for every icon; the chosen pane's takes the accent. */
   .tile {
     display: grid;
     flex: none;
     place-items: center;
     width: 20px;
     height: 20px;
-    color: var(--tint-ink);
-    border-radius: var(--r-sm);
+    color: var(--text-2);
   }
-  .tile :global(.icon) {
-    width: 14px;
-    height: 14px;
-    stroke-width: 2;
+  nav button[aria-current="page"] .tile {
+    color: var(--accent);
   }
   .name {
     overflow: hidden;
@@ -567,29 +587,52 @@ function onListKeydown(event: KeyboardEvent): void {
       animation: none;
     }
   }
+  /* The pane: its title on top, still; its fields scroll under it. */
   .pane {
+    display: flex;
+    flex-direction: column;
     min-height: 0;
-    padding: var(--sp-5) var(--sp-6) var(--sp-6);
+  }
+  .head {
+    flex: none;
+    padding: var(--sp-5) var(--sp-6) var(--sp-4);
+    border-bottom: 1px solid transparent;
+    transition: border-color var(--dur-1) var(--ease-out);
+  }
+  .head.scrolled {
+    border-bottom-color: var(--separator);
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    padding: var(--sp-1) var(--sp-6) var(--sp-6);
     overflow-y: auto;
+    /* One text size for every pane: 14 px, titles and captions apart. */
+    font: var(--t-small);
+    /* Room for the cards' 1 px hairline and the focus rings at the edges. */
+    scroll-padding-top: var(--sp-4);
   }
-  .pane > :global(*) {
+  .body > :global(*) {
     max-width: 600px;
-  }
-  .section {
-    margin: var(--sp-4) 0 var(--sp-2) var(--sp-1);
-    font: var(--t-caption);
-    font-weight: 600;
-    color: var(--text-2);
   }
   /* A group of fields on one inset card, as in System Settings. */
   .box {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
-    padding: var(--sp-1) var(--sp-4) var(--sp-4);
+    gap: var(--sp-4);
+    padding: var(--sp-4);
+    font: var(--t-small);
     background: var(--s1);
-    border-radius: var(--r-md);
+    border-radius: var(--r-lg);
     box-shadow: 0 0 0 1px var(--separator);
+  }
+  .box + .box {
+    margin-top: var(--sp-4);
+  }
+  /* On a card the card's gap spaces the rows. */
+  .box > .field,
+  .box > .note {
+    margin: 0;
   }
   .extra {
     margin-top: var(--sp-4);
@@ -602,6 +645,10 @@ function onListKeydown(event: KeyboardEvent): void {
     list-style: none;
     border-radius: var(--r-sm);
     cursor: default;
+  }
+  .extra summary > span:first-of-type {
+    flex: none;
+    font-weight: 500;
   }
   .extra summary::-webkit-details-marker {
     display: none;
@@ -646,7 +693,8 @@ function onListKeydown(event: KeyboardEvent): void {
     letter-spacing: -0.02em;
   }
   .line {
-    margin: var(--sp-1) 0 var(--sp-4);
+    margin: var(--sp-1) 0 0;
+    font: var(--t-small);
     color: var(--text-2);
   }
   .field {
@@ -687,7 +735,7 @@ function onListKeydown(event: KeyboardEvent): void {
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: var(--r-control);
   }
   .keys-group {
     margin: var(--sp-4) 0 var(--sp-1);

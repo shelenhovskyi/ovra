@@ -42,9 +42,15 @@ async function again(): Promise<void> {
 }
 </script>
 
-<section class="card" data-testid={`provider-${id}`} aria-labelledby={`provider-${id}-name`}>
+<section
+  class="card"
+  class:problem={setup !== undefined && setup.state.state !== "ready"}
+  data-testid={`provider-${id}`}
+  aria-labelledby={`provider-${id}-name`}
+>
   <h3 id={`provider-${id}-name`}>{names.name(id)}</h3>
   <p>{said.line}</p>
+  {#if said.detail}<p class="muted">{said.detail}</p>{/if}
   {#if said.fix}<p class="fix"><code>{said.fix}</code></p>{/if}
   {#if rules}<p class="muted" data-testid={`provider-${id}-rules`}>{rules}</p>{/if}
   {#if setup?.executable}
@@ -81,19 +87,30 @@ async function again(): Promise<void> {
 </section>
 
 <style>
+  /* One agent in Settings > Agents' card, under a hairline: the same left
+     edge, type and buttons as Claude's section above it. */
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-    padding-top: var(--sp-3);
-    margin-top: var(--sp-3);
-    border-top: 1px solid var(--line);
+    gap: var(--sp-2);
+    padding-top: var(--sp-4);
+    font: var(--t-small);
+    border-top: 1px solid var(--separator);
   }
   h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
     margin: 0;
-    font-size: inherit;
-    font-weight: 600;
+    font: var(--t-headline);
+  }
+  /* Something to do: a small amber dot, not a coloured title. */
+  .problem h3::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: var(--warn);
+    border-radius: 50%;
   }
   p {
     margin: 0;
@@ -107,7 +124,7 @@ async function again(): Promise<void> {
     color: var(--danger);
   }
   code {
-    font: 13px / 18px var(--mono);
+    font: 13px / 20px var(--mono);
     overflow-wrap: anywhere;
   }
   form {
@@ -126,7 +143,7 @@ async function again(): Promise<void> {
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: var(--r-control);
   }
   @media (forced-colors: active) {
     input {

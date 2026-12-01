@@ -13,7 +13,9 @@ import { DEFAULT_FOLDER, FOLDER_HINT } from "./claude-texts";
 
 /** `quiet`: the setup card is one line; with one account and none found,
  * nothing shows until the person opens the card. */
-let { quiet = false }: { quiet?: boolean } = $props();
+let { quiet = false, plain = false }: { quiet?: boolean; plain?: boolean } = $props();
+/** Buttons are small on the setup card, full size in Settings (`plain`). */
+const sm = $derived(plain ? "" : " sm");
 
 const { transport, workspace } = useOvra();
 const accounts = claudeAccounts(transport);
@@ -95,17 +97,17 @@ function startRename(state: AccountState): void {
     {#if list.length > 1}
       <div class="row">
         <span class="detail" data-testid="claude-accounts-summary">Accounts: {accountsSummary(list)}</span>
-        <button type="button" class="btn quiet sm link" onclick={() => (managing = true)}>Manage</button>
+        <button type="button" class="btn{sm} link" onclick={() => (managing = true)}>Manage</button>
       </div>
     {:else}
-      <button type="button" class="btn quiet sm link" onclick={() => (adding = true)}
+      <button type="button" class="btn{sm} link" onclick={() => (adding = true)}
         >Use another Claude account</button
       >
     {/if}
     {#each found as dir (dir)}
       <p class="found" data-testid="claude-account-found">
         <span class="detail">Account found <code>{dir}</code></span>
-        <button class="btn sm" type="button" disabled={busy} onclick={() => void add(nameFromFolder(dir), dir)}
+        <button class="btn{sm}" type="button" disabled={busy} onclick={() => void add(nameFromFolder(dir), dir)}
           >Add as {nameFromFolder(dir)}</button
         >
       </p>
@@ -117,8 +119,8 @@ function startRename(state: AccountState): void {
   <div class="row">
     <h4 id="claude-accounts-heading">Claude accounts</h4>
     <span class="buttons">
-      <button class="btn sm" type="button" disabled={busy} onclick={() => void run(() => accounts.load())}>Check again</button>
-      <button class="btn quiet sm" type="button" onclick={() => ((managing = false), (adding = false))}>Done</button>
+      <button class="btn{sm}" type="button" disabled={busy} onclick={() => void run(() => accounts.load())}>Check again</button>
+      <button class="btn quiet{sm}" type="button" onclick={() => ((managing = false), (adding = false))}>Done</button>
     </span>
   </div>
   <ul aria-labelledby="claude-accounts-heading">
@@ -135,18 +137,18 @@ function startRename(state: AccountState): void {
           >
             <label class="hidden" for="account-rename">New name</label>
             <input id="account-rename" bind:value={newName} autocomplete="off" />
-            <button class="btn primary sm" type="submit" disabled={busy || !newName.trim()}>Save</button>
-            <button class="btn quiet sm" type="button" onclick={() => (renaming = null)}>Cancel</button>
+            <button class="btn primary{sm}" type="submit" disabled={busy || !newName.trim()}>Save</button>
+            <button class="btn quiet{sm}" type="button" onclick={() => (renaming = null)}>Cancel</button>
           </form>
         {:else}
           <div class="row">
             <strong>{state.account.name}</strong>
             <span class="buttons">
-              <button type="button" class="btn quiet sm link" onclick={() => startRename(state)}>Rename</button>
+              <button type="button" class="btn{sm} link" onclick={() => startRename(state)}>Rename</button>
               {#if state.account.id !== DEFAULT_ACCOUNT}
                 <button
                   type="button"
-                  class="btn danger sm link"
+                  class="btn danger{sm} link"
                   disabled={busy}
                   aria-label={`Remove ${state.account.name}`}
                   onclick={() => void run(() => accounts.remove(state.account.id))}>Remove</button
@@ -166,7 +168,7 @@ function startRename(state: AccountState): void {
   {#each found as dir (dir)}
     <p class="found" data-testid="claude-account-found">
       <span class="detail">Found {dir}</span>
-      <button class="btn sm" type="button" disabled={busy} onclick={() => void add(nameFromFolder(dir), dir)}
+      <button class="btn{sm}" type="button" disabled={busy} onclick={() => void add(nameFromFolder(dir), dir)}
         >Add as {nameFromFolder(dir)}</button
       >
     </p>
@@ -196,12 +198,12 @@ function startRename(state: AccountState): void {
         >{FOLDER_HINT}</span
       >
       <div class="row end">
-        <button class="btn quiet sm" type="button" onclick={() => (adding = false)}>Cancel</button>
-        <button class="btn primary sm" type="submit" disabled={busy || !name.trim() || !folder.trim()}>Add account</button>
+        <button class="btn quiet{sm}" type="button" onclick={() => (adding = false)}>Cancel</button>
+        <button class="btn primary{sm}" type="submit" disabled={busy || !name.trim() || !folder.trim()}>Add account</button>
       </div>
     </form>
   {:else}
-    <button type="button" class="btn quiet sm link" onclick={() => (adding = true)}>Add an account</button>
+    <button type="button" class="btn{sm} link" onclick={() => (adding = true)}>Add an account</button>
   {/if}
   {/if}
 </div>
@@ -212,11 +214,11 @@ function startRename(state: AccountState): void {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--fs-ui);
   }
   h4 {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--fs-ui);
     font-weight: 600;
   }
   ul {
@@ -298,13 +300,13 @@ function startRename(state: AccountState): void {
     clip-path: inset(50%);
   }
   input {
-    height: 32px;
-    padding: 0 8px;
+    height: var(--ctl);
+    padding: 0 var(--sp-3);
     font: inherit;
     color: var(--text);
     background: var(--s3);
     border: none;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-control);
   }
   button {
     height: 28px;

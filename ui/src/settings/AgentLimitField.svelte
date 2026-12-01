@@ -88,15 +88,32 @@ async function save(input: HTMLInputElement): Promise<void> {
     flex-direction: column;
     gap: var(--sp-1);
     max-width: 480px;
-    margin-top: var(--sp-3);
   }
   .field {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
   }
+  .field span {
+    min-width: 160px;
+  }
+  /* A field as in the other panes: a grey capsule, no browser border. */
   .field input {
-    width: 5em;
+    box-sizing: border-box;
+    width: 80px;
+    height: var(--ctl);
+    padding: 0 var(--sp-3);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    background: var(--s3);
+    border: 0;
+    border-radius: var(--r-control);
+  }
+  @media (forced-colors: active) {
+    .field input {
+      border: 1px solid ButtonText;
+    }
   }
   p {
     margin: 0;

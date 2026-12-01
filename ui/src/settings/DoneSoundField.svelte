@@ -32,7 +32,6 @@ function onchange(event: Event & { currentTarget: HTMLInputElement }) {
     flex-direction: column;
     gap: var(--sp-1);
     max-width: 480px;
-    margin-top: var(--sp-3);
   }
   .check {
     display: flex;

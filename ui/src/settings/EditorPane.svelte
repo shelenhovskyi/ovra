@@ -99,12 +99,12 @@ function setNumber(input: HTMLInputElement, field: "fontSize" | "tabSize"): void
   select {
     box-sizing: border-box;
     height: var(--ctl);
-    padding: 0 var(--sp-2);
+    padding: 0 var(--sp-3);
     font: inherit;
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: var(--r-control);
   }
   input[type="number"] {
     width: 80px;

@@ -22,9 +22,14 @@ describe("provider texts", () => {
       fix: "Run gemini in a terminal once and sign in with Google, or set GEMINI_API_KEY.",
     });
     expect(providerState("codex", "Codex", setup({ state: "not_found" })).fix).toContain("codex-acp");
-    expect(providerState("codex", "Codex", setup({ state: "broken", message: "exit 2" })).line).toBe(
-      "Codex could not be checked: exit 2",
-    );
+    expect(providerState("codex", "Codex", setup({ state: "broken", message: "exit 2" }))).toEqual({
+      line: "Codex could not be checked.",
+      detail: "exit 2",
+    });
+    const sandbox = "Codex runs only inside the sandbox, which is not available here: none here";
+    expect(providerState("codex", "Codex", setup({ state: "broken", message: sandbox }))).toEqual({
+      line: "Codex needs the sandbox, which is not available here yet.",
+    });
     expect(programOf("codex")).toBe("codex-acp");
   });
 

@@ -97,7 +97,6 @@ function firstLine(value: string): string {
     flex-direction: column;
     gap: var(--sp-1);
     max-width: 480px;
-    margin-top: var(--sp-3);
   }
   h3 {
     margin: 0;

@@ -109,11 +109,11 @@ async function savePath(value: string | null): Promise<void> {
         <button type="button" class="btn" onclick={() => (editing = true)}>Set path…</button>
       </div>
     {/if}
-    <Accounts quiet />
+    <Accounts quiet plain />
   {:else}
     <!-- Something is wrong: the setup card says what, and how to fix it. -->
     {#if error}<p class="error" role="alert">Could not check {names.name()}: {error}</p>{/if}
-    <SetupCard open />
+    <SetupCard open plain />
   {/if}
 </div>
 
@@ -122,13 +122,13 @@ async function savePath(value: string | null): Promise<void> {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    max-width: 480px;
+    font: var(--t-small);
   }
   p {
     margin: 0;
   }
   .ready strong {
-    font-weight: 600;
+    font: var(--t-headline);
   }
   .muted,
   label {
@@ -155,7 +155,7 @@ async function savePath(value: string | null): Promise<void> {
     overflow-wrap: anywhere;
   }
   code {
-    font: 13px / 18px var(--mono);
+    font: 13px / 20px var(--mono);
   }
   form {
     display: flex;
@@ -174,7 +174,7 @@ async function savePath(value: string | null): Promise<void> {
     color: var(--text);
     background: var(--s3);
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: var(--r-control);
   }
   @media (forced-colors: active) {
     input {

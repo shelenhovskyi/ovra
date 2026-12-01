@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import type { AxeResults, RunOptions } from "axe-core";
 import { startSharedDaemon } from "./daemon";
+import { scrollingHeaders } from "./pinned";
 
 // The desktop window runs with Tauri's `freezePrototype` (app/tauri.conf.json),
 // so every page here does too: code that assigns a property Object.prototype
@@ -184,7 +185,9 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * 2.2 A and AA plus axe's best practices), in the colour scheme and contrast
  * the page emulates. Each problem is listed with the elements it was found on.
  * `within` (a CSS selector) checks only that part of the page, which is faster
- * where the rest was checked already.
+ * where the rest was checked already. It also fails on a title or Close/Hide
+ * button that scrolls away with the content under it (pinned.ts): a cheap
+ * look on every screen axe already visits.
  */
 export async function expectAccessible(page: Page, where: string, within?: string): Promise<void> {
   if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(axeSource);
@@ -230,6 +233,8 @@ export async function expectAccessible(page: Page, where: string, within?: strin
     (v) => `${v.id} (${v.impact}): ${v.help}\n${v.nodes.map((target) => `    ${target.join(" ")}`).join("\n")}`,
   );
   expect(found, `accessibility problems ${where}`).toEqual([]);
+  const scrolling = await page.evaluate(scrollingHeaders, within ?? null);
+  expect(scrolling, `headers that scroll with their content ${where}`).toEqual([]);
 }
 
 /** Presses Tab (Shift+Tab with `back`) until `target` has focus; fails after `limit` presses. */

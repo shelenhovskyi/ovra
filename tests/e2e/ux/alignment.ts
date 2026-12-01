@@ -6,11 +6,14 @@
 // - a button the browser styles (a component used a class its parent scopes),
 // - an icon on a text line (an inline SVG sits on the baseline, high in its box),
 // - text in a box shorter than its line (the line overflows and the text sits low).
+// And a fourth from 2026-12-01: a title or Close/Hide button that scrolls away
+// with the content under it (tests/e2e/pinned.ts).
 // It also reports any icon whose middle is 1 px or more off its control's middle.
 // Findings go to <out>/findings.json and the session log.
 
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { scrollingHeaders } from "../pinned.ts";
 import type { Session } from "./run.ts";
 
 type Finding = { screen: string; kind: string; what: string; detail: string };
@@ -87,6 +90,8 @@ async function audit(session: Session, page: Page, out: string, screen: string, 
     }
     return out;
   });
+  for (const h of await page.evaluate(scrollingHeaders, null))
+    list.push({ kind: "header-scrolls", what: h.header, detail: `scrolls with ${h.scroller}` });
   session.note(`audit ${screen}: ${list.length} findings, ${shot}`);
   for (const f of list) found.push({ screen, ...f });
 }
@@ -139,8 +144,23 @@ export default async function alignment(session: Session): Promise<void> {
   await audit(session, page, out, "06-keep-awake-tip", found);
   await page.mouse.move(0, 0);
 
+  // Every Settings page, and the pages under Safety.
+  await page.keyboard.press("ControlOrMeta+Comma");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const list = settings.getByRole("navigation", { name: "Settings panes" });
+  const ids = await list.locator("[data-pane]").evaluateAll((rows) => rows.map((row) => row.dataset.pane ?? ""));
+  for (const id of ids) {
+    await list.locator(`[data-pane="${id}"]`).click();
+    await audit(session, page, out, `07-settings-${id}`, found);
+  }
+  for (const id of ["trust", "rules", "network", "keys"]) {
+    await list.locator('[data-pane="safety"]').click();
+    await settings.getByTestId(`safety-open-${id}`).click();
+    await audit(session, page, out, `07-settings-safety-${id}`, found);
+  }
+  await page.keyboard.press("Escape");
+
   for (const [key, name] of [
-    ["ControlOrMeta+Comma", "07-settings"],
     ["ControlOrMeta+Shift+KeyF", "08-search"],
     ["ControlOrMeta+KeyK", "09-palette"],
   ] as const) {

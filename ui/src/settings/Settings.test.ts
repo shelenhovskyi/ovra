@@ -54,6 +54,10 @@ it("opens on a pane from its command, moves with the arrow keys and reopens on t
   await settle();
   const pane = () => target.querySelector("[data-testid=settings] section.pane");
   expect(pane()?.querySelector("h2")?.textContent).toBe("Keyboard");
+  // The title sits above the part that scrolls, which starts at its top on each pane.
+  const body = () => pane()?.querySelector<HTMLElement>(".body");
+  expect(body()?.querySelector("h2")).toBeNull();
+  expect(body()?.querySelector("table")).not.toBeNull();
   expect([...(pane()?.querySelectorAll("tr") ?? [])].map((row) => row.textContent)).toEqual([
     "Open settingsCtrl+,",
     "SaveCtrl+S",
@@ -61,9 +65,11 @@ it("opens on a pane from its command, moves with the arrow keys and reopens on t
   // The search field takes focus; the list is one tab stop, and arrows move in it.
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Search settings");
   const current = () => target.querySelector<HTMLElement>("nav [aria-current=page]");
+  (body() as HTMLElement).scrollTop = 120;
   current()?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
   flushSync();
   expect(current()?.textContent).toBe("Phone");
+  expect(body()?.scrollTop).toBe(0);
   expect(document.activeElement).toBe(current());
   current()?.dispatchEvent(new KeyboardEvent("keydown", { code: "End", bubbles: true }));
   await settle();
