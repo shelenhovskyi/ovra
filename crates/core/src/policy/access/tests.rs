@@ -396,3 +396,51 @@ async fn the_suggestion_holds_until_the_person_changes_the_level_or_opt_in() {
     back.suggested = true;
     assert!(!call(set(&back)).await.suggested);
 }
+
+#[tokio::test]
+async fn a_change_built_from_a_suggested_policy_is_kept_with_or_without_the_mark() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .build();
+    let call = |json: serde_json::Value| {
+        let core = core.clone();
+        async move {
+            let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+            core.handle(request).await.map_err(|e| e.code)
+        }
+    };
+    let root = crate::test_path!("/w");
+    assert!(
+        call(json!({"method": "projects.add", "params": {"root": root}}))
+            .await
+            .is_ok()
+    );
+    let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+    for keep_mark in [true, false] {
+        let Ok(Response::Policy(PolicyResponse::Policy(read))) = call(get.clone()).await else {
+            panic!("no policy");
+        };
+        // A client that drops what it cannot set still expects the same.
+        let mut expected = read.clone();
+        expected.suggested = keep_mark && read.suggested;
+        let mut changed = read.clone();
+        changed.rules = vec![PolicyRule {
+            tool: "Bash".into(),
+            pattern: Some(
+                if keep_mark {
+                    "npm test"
+                } else {
+                    "npm run lint"
+                }
+                .into(),
+            ),
+            action: PolicyAction::Auto,
+            exact: false,
+            from_approval: false,
+            added_ms: None,
+        }];
+        let set = json!({"method": "policy.set", "params": {
+            "project": "p1", "policy": changed, "expected": expected}});
+        assert!(call(set).await.is_ok(), "{keep_mark}");
+    }
+}

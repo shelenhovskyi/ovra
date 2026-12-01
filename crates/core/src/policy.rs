@@ -251,11 +251,13 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
     }
 }
 
-/// `policy` without the rules' dates, which clients may drop: compared so.
+/// `policy` without the rules' dates and the suggestion mark, which
+/// clients may drop: compared so.
 fn undated(mut policy: Policy) -> Policy {
     for rule in &mut policy.rules {
         rule.added_ms = None;
     }
+    policy.suggested = false;
     policy
 }
 
