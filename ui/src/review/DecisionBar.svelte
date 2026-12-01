@@ -219,12 +219,12 @@ $effect(() => {
           {/if}
         </div>
         {#if failed}
-          <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
+          <button type="button" class="btn lg quiet right" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
           <button type="button" class="btn lg primary" aria-disabled={busy || fixedFor === failedKey} onclick={() => void fix()}
             >Ask the agent to fix it</button
           >
         {:else}
-          <button type="button" class="btn lg" aria-disabled={busy} onclick={() => void ask()}
+          <button type="button" class="btn lg right" aria-disabled={busy} onclick={() => void ask()}
             >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
           >
           <button type="button" class="btn lg primary" aria-disabled={busy || waits !== null} title={keepKeys} onclick={() => void keep()}>
@@ -243,6 +243,7 @@ $effect(() => {
     flex-direction: column;
     gap: var(--gap-ctl);
     padding: var(--pad-panel);
+    container-type: inline-size;
   }
   .row {
     display: flex;
@@ -265,6 +266,22 @@ $effect(() => {
     gap: var(--gap-ctl);
     min-width: 0;
     text-align: right;
+  }
+  /* Too narrow for the line beside the buttons (a sheet beside the board):
+     the line takes its own row over them instead of wrapping into a column of words. */
+  @container (max-width: 1040px) {
+    .row:has(> .right) {
+      flex-wrap: wrap;
+    }
+    .row:has(> .right) > .line {
+      flex-basis: 100%;
+      order: -1;
+      justify-content: flex-start;
+      text-align: left;
+    }
+    .right {
+      margin-inline-start: auto;
+    }
   }
   .case {
     display: flex;
