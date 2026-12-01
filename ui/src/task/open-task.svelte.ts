@@ -1,22 +1,35 @@
 // The open task, apart from how it is drawn: what the person can do with the
 // task that is open (reply, queue a reply for after this step, ask a side
-// question, stop, resume, retry, go back to an earlier message) and what each
-// control says about it. The old agents panel and the
+// question, stop, resume, retry, go back to an earlier message), its parts
+// and research results, and what each control says about it. The old agents panel and the
 // new task sheet both draw from this model (redesign plan, track T).
 
 import type { Asides } from "../agents/asides.svelte";
 import { resultText, undoneTurns } from "../agents/checkpoints";
 import type { ContextDrafts } from "../agents/context.svelte";
 import { signedOutError } from "../agents/errors";
+import { itemPrompt, listItems } from "../agents/items";
 import type { Providers } from "../agents/providers.svelte";
+import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import { type Accounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
 import { asideQuestion } from "../agents/slash";
 import { isBusy, isEnded } from "../agents/status";
+import { secretLooking } from "../agents/worktrees";
+import type { TaskBoards } from "../board/boards.svelte";
+import { type WorkerChanges, whoChanges } from "../board/describe";
 import type { BrowserPicks } from "../browser/picks.svelte";
-import type { AccountState, ProjectId, SessionId, SessionInfo } from "../lib/protocol";
+import type {
+  AccountState,
+  AgentKind,
+  AgentModel,
+  ProjectId,
+  SessionId,
+  SessionInfo,
+  SetupProgress,
+} from "../lib/protocol";
 import { MAX_QUEUED, type QueuedMessage } from "../lib/protocol/agents";
-import { CoreError } from "../lib/transport";
+import { CoreError, type Transport } from "../lib/transport";
 
 /** What went wrong, in the core's words when the core said it. */
 export function errorText(err: unknown): string {
@@ -25,7 +38,9 @@ export function errorText(err: unknown): string {
 }
 
 type OpenTaskDeps = {
+  transport: Transport;
   sessions: AgentSessions;
+  boards: TaskBoards;
   picks: BrowserPicks;
   asides: Asides;
   drafts: ContextDrafts;
@@ -35,7 +50,27 @@ type OpenTaskDeps = {
   session: () => SessionInfo | null;
   /** Puts focus in the reply box once it shows what the model put there. */
   focusReply: () => Promise<void>;
+  /** Opens a project file the task wrote, to edit. */
+  openFile: (path: string) => void;
 };
+
+/**
+ * A part's copy while it is prepared (docs/specs/worktree-setup.md): the
+ * setup's progress and the copied files that look like secrets; null when
+ * the part is not being prepared or there is nothing to say.
+ */
+export function partSetup(
+  sessions: AgentSessions,
+  session: SessionInfo,
+): { progress: SetupProgress | null; secrets: string[] } | null {
+  const role = sessions.roles.get(session.id);
+  if (role?.kind !== "worker" || session.status.state !== "preparing") return null;
+  const secrets = secretLooking(role.included);
+  return role.setup || secrets.length > 0 ? { progress: role.setup, secrets } : null;
+}
+
+/** Who starts the items handed out from an answer: the new-task form's picks. */
+type ItemStarter = { agent: AgentKind; account: string | null; model: AgentModel | null };
 
 export class OpenTask {
   /** What the person writes to the agent. */
@@ -308,6 +343,125 @@ export class OpenTask {
     return this.run(async () => {
       const { restored, conflicts } = await this.#d.sessions.undoGoBack(id);
       this.#wentBack = { session: id, text: resultText(restored, conflicts, true), at: this.messages?.length ?? 0 };
+    });
+  }
+
+  /** A Split-into-parts worker's name, as its task calls it. */
+  workerName(id: SessionId): string | undefined {
+    const role = this.#d.sessions.roles.get(id);
+    return role?.kind === "worker" ? role.name : undefined;
+  }
+
+  /** The open task's board, if the open session is a task's coordinator. */
+  readonly board = $derived.by(() => {
+    const role = this.current ? this.#d.sessions.roles.get(this.current.id) : undefined;
+    return role?.kind === "coordinator" ? role.task : null;
+  });
+  /** What each part of the open task changed, for the board's "Who changes what". */
+  readonly partChanges = $derived.by((): WorkerChanges[] => {
+    const { sessions } = this.#d;
+    if (!this.current || !this.board) return [];
+    return sessions.workers(this.current.id).map((id) => ({
+      worker: this.workerName(id) ?? id,
+      paths: sessions.changes(id).flatMap((f) => (f.from ? [f.path, f.from] : [f.path])),
+      // As the core: an ended worker's claims, or a discarded one's, no longer count.
+      active:
+        !isEnded(sessions.byId.get(id)?.status ?? { state: "idle" }) && sessions.reviews.get(id)?.state !== "rejected",
+    }));
+  });
+  /** Files two parts of the open task claim or change: the Board tab says so. */
+  readonly overlaps = $derived.by(() => {
+    if (!this.board) return 0;
+    return whoChanges(this.#d.boards.entries.get(this.board) ?? [], this.partChanges).filter((r) => r.overlap).length;
+  });
+  /** A task's parts, or a part itself, whose changes wait in Reviews. */
+  readonly waiting = $derived.by(() => {
+    const current = this.current;
+    const kind = current ? this.#d.sessions.roles.get(current.id)?.kind : undefined;
+    if (!current || !kind) return 0;
+    if (kind === "coordinator") return this.#d.sessions.waitingInTask(current.id);
+    return this.#d.sessions.waitsForReview(current.id) ? 1 : 0;
+  });
+
+  /** An idle session's last answer: a research report, or numbered items to hand out. */
+  readonly #lastAnswer = $derived(this.current && !isBusy(this.current.status) ? reportOf(this.messages) : null);
+  /** An idle research session's answer, for Save as doc and Turn into task. */
+  readonly report = $derived(this.current?.mode === "research" ? this.#lastAnswer : null);
+  /** The question the report answers: the person's first message. */
+  readonly question = $derived.by(() => {
+    const first = this.messages?.find((m) => m.kind === "user_text" && m.from === "person");
+    return first?.kind === "user_text" ? first.text : (this.current?.title ?? "Research");
+  });
+  /** Where the open session's report was saved, while that report is the one shown. */
+  #savedReport = $state<{ session: SessionId; report: string; path: string } | null>(null);
+  readonly saved = $derived.by(() => {
+    const saved = this.#savedReport;
+    return saved && saved.session === this.current?.id && saved.report === this.report ? saved.path : null;
+  });
+
+  /** Save as doc: a new file under docs/research/, written by the person's press, then opened. */
+  saveReport(): Promise<void> {
+    const current = this.current;
+    const text = this.report;
+    if (!current || !text) return Promise.resolve();
+    const { transport, openFile } = this.#d;
+    const question = this.question;
+    return this.run(async () => {
+      const now = new Date();
+      for (let n = 1; n <= 20; n++) {
+        const path = reportPath(question, now, n);
+        try {
+          await transport.call({ method: "fs.create", params: { project: current.project, path } });
+        } catch (err) {
+          if (err instanceof CoreError && err.error.code === "conflict") continue;
+          throw err;
+        }
+        await transport.call({
+          method: "fs.write_file",
+          params: { project: current.project, path, text: reportFile(question, text), expected_mtime_ms: null },
+        });
+        this.#savedReport = { session: current.id, report: text, path };
+        openFile(path);
+        return;
+      }
+      throw new Error(`every name for this report in ${REPORT_DIR} is taken`);
+    });
+  }
+
+  /** The numbered items of an idle session's last answer, which the person can hand to agents of their own. */
+  readonly items = $derived(this.#lastAnswer ? listItems(this.#lastAnswer) : []);
+  /** The items already started from the open session's answer, while it is the one shown. */
+  #startedItems = $state<{ session: SessionId; answer: string; ns: number[] } | null>(null);
+  readonly itemsStarted = $derived.by(() => {
+    const started = this.#startedItems;
+    return started && started.session === this.current?.id && started.answer === this.#lastAnswer ? started.ns : null;
+  });
+
+  /**
+   * Do 1, 3 and 5: each picked item starts its own agent in its own copy, with
+   * the agent and account the task form has picked. Beyond the agent limit
+   * the core queues them; the open session stays open.
+   */
+  startItems(ns: number[], by: ItemStarter): Promise<void> {
+    const current = this.current;
+    const from = this.#lastAnswer;
+    const asked = this.question;
+    const picked = this.items.filter((item) => ns.includes(item.n));
+    if (!current || !from || picked.length === 0) return Promise.resolve();
+    const { accounts, sessions } = this.#d;
+    const at = current.project;
+    return this.run(async () => {
+      const use = by.agent === "claude" ? by.account : null;
+      if (use && use !== accounts.projectAccount) await accounts.setProject(at, use);
+      const done: number[] = [];
+      try {
+        for (const item of picked) {
+          await sessions.startSolo(at, itemPrompt(asked, item, picked.length - 1), by.agent, [], by.model);
+          done.push(item.n);
+        }
+      } finally {
+        if (done.length > 0) this.#startedItems = { session: current.id, answer: from, ns: done };
+      }
     });
   }
 }

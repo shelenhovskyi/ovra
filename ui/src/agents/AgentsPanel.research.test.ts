@@ -6,7 +6,6 @@ import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
 let target: HTMLElement;
-let workspace: Workspace;
 
 beforeEach(() => {
   target = document.createElement("div");
@@ -27,7 +26,7 @@ async function settle() {
 }
 
 async function setup(core = new FakeAgentCore()) {
-  workspace = new Workspace();
+  const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
@@ -61,7 +60,7 @@ const button = (name: string) =>
   [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name);
 
 describe("AgentsPanel research", () => {
-  it("starts research apart from the other agents and saves or hands on its report", async () => {
+  it("starts research apart from the other agents and hands on its report", async () => {
     const core = new FakeAgentCore();
     core.capacity = { working: 3, limit: 3, queued: 0, research_working: 1, research_limit: 2, waiting: [] };
     await setup(core);
@@ -81,14 +80,8 @@ describe("AgentsPanel research", () => {
     core.message("s1", { kind: "assistant_text", text: "## Answer\nThe inbox." });
     core.status("s1", { state: "idle" });
     await settle();
-    button("Save as doc")?.click();
-    await settle();
-    const day = new Date().toISOString().slice(0, 10);
-    const path = `docs/research/${day}-how-does-review-work.md`;
-    expect(core.files.get(path)).toBe("# How does review work?\n\n## Answer\nThe inbox.\n");
-    expect(target.querySelector("[data-testid=agent-report]")?.textContent).toContain(`Saved as ${path}`);
-    expect(workspace.openPath).toBe(path);
-
+    // Saving the report is the model's (task/open-task.svelte.test.ts).
+    expect(button("Save as doc")).toBeDefined();
     button("Turn into task")?.click();
     await settle();
     expect(modeLabel()).toBe("Split into parts");
@@ -97,25 +90,6 @@ describe("AgentsPanel research", () => {
     expect(document.activeElement).toBe(field);
     // Nothing starts until the person says what to do.
     expect(core.sent("orchestration.start")).toEqual([]);
-  });
-
-  it("numbers a saved report whose name is taken", async () => {
-    const core = new FakeAgentCore();
-    const day = new Date().toISOString().slice(0, 10);
-    core.files.set(`docs/research/${day}-why.md`, "old");
-    await setup(core);
-    choose("Research");
-    type(target.querySelector("#agent-prompt"), "Why");
-    await settle();
-    startButton()?.click();
-    await settle();
-    core.message("s1", { kind: "assistant_text", text: "Because." });
-    core.status("s1", { state: "idle" });
-    await settle();
-    button("Save as doc")?.click();
-    await settle();
-    expect(core.files.get(`docs/research/${day}-why.md`)).toBe("old");
-    expect(core.files.get(`docs/research/${day}-why-2.md`)).toBe("# Why\n\nBecause.\n");
   });
 
   it("says when research is off or full instead of starting it", async () => {

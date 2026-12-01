@@ -53,31 +53,6 @@ function pick(...ns: number[]) {
 }
 
 describe("AgentsPanel numbered answer to tasks", () => {
-  it("starts one agent in its own copy for each picked item", async () => {
-    const core = new FakeAgentCore();
-    core.capacity = { ...core.capacity, working: 1, limit: 3 };
-    await open(core);
-    expect([...(card()?.querySelectorAll(".title") ?? [])].map((t) => t.textContent)).toEqual([
-      "Race in watch.rs",
-      "Slow test",
-      "Typo in README",
-    ]);
-    expect(button()?.disabled).toBe(true);
-    pick(3, 1);
-    expect(button()?.textContent).toBe("Start 1 and 3");
-    pick(2);
-    expect(line()).toBe("2 start now, 1 waits for a free agent.");
-    button()?.click();
-    await settle();
-    expect(core.sent("orchestration.start").map((c) => [c.params.solo, c.params.prompt.split("\n")[0]])).toEqual([
-      [true, 'Item 1 of the answer to "Find bugs":'],
-      [true, 'Item 2 of the answer to "Find bugs":'],
-      [true, 'Item 3 of the answer to "Find bugs":'],
-    ]);
-    expect(line()).toContain("Started items 1, 2 and 3");
-    expect(button()).toBeNull();
-  });
-
   it("says why when the project has no git, and shows nothing while the agent works", async () => {
     const core = new FakeAgentCore();
     core.noRepo = true;

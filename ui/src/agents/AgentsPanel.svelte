@@ -39,7 +39,7 @@ import type {
   SessionInfo,
 } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
-import { errorText as text, OpenTask } from "../task/open-task.svelte";
+import { errorText as text, OpenTask, partSetup } from "../task/open-task.svelte";
 import { isMenuKey, type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
 import { projectSandbox } from "../settings/sandbox";
 import { useOvra } from "../shell/context";
@@ -89,9 +89,7 @@ import QueuedMessages from "./QueuedMessages.svelte";
 import SideAnswers from "./SideAnswers.svelte";
 import { asides as sideQuestions } from "./asides.svelte";
 import WorkerSetup from "./WorkerSetup.svelte";
-import { secretLooking } from "./worktrees";
-import { REPORT_DIR, reportFile, reportOf, reportPath, taskPrompt } from "./report";
-import { itemPrompt, listItems } from "./items";
+import { taskPrompt } from "./report";
 import ItemTasks from "./ItemTasks.svelte";
 import { TaskRows } from "./rows";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
@@ -123,7 +121,9 @@ const boards = taskBoards(transport);
 const rows = new TaskRows(sessions, boards);
 /** The open task's replies and actions (ui/src/task); the panel draws them. */
 const task = new OpenTask({
+  transport,
   sessions,
+  boards,
   picks,
   asides,
   drafts,
@@ -134,6 +134,7 @@ const task = new OpenTask({
     await tick();
     replyField?.focus();
   },
+  openFile: (path) => openFile(path, "edit"),
 });
 
 /** `more`: what choosing it means, in the menu; the hint under the box adds the sandbox. */
@@ -219,25 +220,9 @@ $effect(() => {
 const messages = $derived(task.messages);
 /** What the open session's process ran with, when the person asked to see it. */
 const passport = $derived(agentPrefs.showPassport && messages ? latestPassport(messages) : null);
-/** The open task's board, if the open session is a task's coordinator. */
-const currentTask = $derived.by(() => {
-  const role = current ? sessions.roles.get(current.id) : undefined;
-  return role?.kind === "coordinator" ? role.task : null;
-});
-/** What each worker of the open task changed, for the board's "Who changes what". */
-const taskChanges = $derived.by((): WorkerChanges[] => {
-  if (!current || !currentTask) return [];
-  return sessions.workers(current.id).map((id) => ({
-    worker: workerName(id) ?? id,
-    paths: sessions.changes(id).flatMap((f) => (f.from ? [f.path, f.from] : [f.path])),
-    // As the core: an ended worker's claims, or a discarded one's, no longer count.
-    active: !isEnded(sessions.byId.get(id)?.status ?? { state: "idle" }) && sessions.reviews.get(id)?.state !== "rejected",
-  }));
-});
-/** Files two workers of the open task claim or change: the Board tab says so. */
-const taskOverlaps = $derived(
-  currentTask ? whoChanges(boards.entries.get(currentTask) ?? [], taskChanges).filter((r) => r.overlap).length : 0,
-);
+const currentTask = $derived(task.board);
+const taskChanges = $derived(task.partChanges);
+const taskOverlaps = $derived(task.overlaps);
 /** A task shows its conversation or its board; a task opens on its conversation. */
 let tab = $state<"talk" | "board">("talk");
 /** The open session's id: unlike `current`, it changes only when another session opens. */
@@ -465,61 +450,19 @@ const changed = $derived(
     ? sessions.changes(current.id)
     : [],
 );
-/** An idle research session's answer, for Save as doc and Turn into task. */
-const report = $derived(
-  current && current.mode === "research" && !isBusy(current.status) ? reportOf(messages) : null,
-);
+const report = $derived(task.report);
 /** An ended task's outcome in three lines, when its agent wrote them; research answers with a report instead. */
 const outcome = $derived(
   current && current.mode !== "research" && !isBusy(current.status)
     ? sessionSummary(sessions.reviews.get(current.id), messages)
     : null,
 );
-/** Where the open session's report was saved, while that report is the one shown. */
-let savedReport = $state<{ session: SessionId; report: string; path: string } | null>(null);
-const saved = $derived(
-  savedReport && current && savedReport.session === current.id && savedReport.report === report
-    ? savedReport.path
-    : null,
-);
-/** The question the report answers: the person's first message. */
-const question = $derived.by(() => {
-  const first = messages?.find((m) => m.kind === "user_text" && m.from === "person");
-  return first?.kind === "user_text" ? first.text : (current?.title ?? "Research");
-});
-
-/** Save as doc: a new file under docs/research/, written by the person's press, then opened. */
-function saveReport(): Promise<void> {
-  const id = current?.id;
-  const text = report;
-  const at = project?.id;
-  if (!id || !text || !at) return Promise.resolve();
-  return run(async () => {
-    const now = new Date();
-    for (let n = 1; n <= 20; n++) {
-      const path = reportPath(question, now, n);
-      try {
-        await transport.call({ method: "fs.create", params: { project: at, path } });
-      } catch (err) {
-        if (err instanceof CoreError && err.error.code === "conflict") continue;
-        throw err;
-      }
-      await transport.call({
-        method: "fs.write_file",
-        params: { project: at, path, text: reportFile(question, text), expected_mtime_ms: null },
-      });
-      savedReport = { session: id, report: text, path };
-      openFile(path, "edit");
-      return;
-    }
-    throw new Error(`every name for this report in ${REPORT_DIR} is taken`);
-  });
-}
+const saved = $derived(task.saved);
 
 /** Turn into task: the form switches to Split into parts with the findings quoted; the person says what to do and starts it. */
 async function toTask(): Promise<void> {
   if (!report) return;
-  prompt = taskPrompt(question, report);
+  prompt = taskPrompt(task.question, report);
   mode = "split";
   if (project) rememberMode(project.id, "split");
   selected = null;
@@ -528,17 +471,8 @@ async function toTask(): Promise<void> {
   promptField?.setSelectionRange(prompt.length, prompt.length);
 }
 
-/** The numbered items of an idle session's last answer, which the person can hand to agents of their own. */
-const lastAnswer = $derived(current && !isBusy(current.status) ? reportOf(messages) : null);
-const items = $derived(lastAnswer ? listItems(lastAnswer) : []);
+const items = $derived(task.items);
 const hasItems = $derived(items.length > 0);
-/** The items already started from the open session's answer, while it is the one shown. */
-let startedItems = $state<{ session: SessionId; answer: string; ns: number[] } | null>(null);
-const itemsStarted = $derived(
-  startedItems && current && startedItems.session === current.id && startedItems.answer === lastAnswer
-    ? startedItems.ns
-    : null,
-);
 /** Places free under the agent limit; agents already in line take theirs first. */
 const freePlaces = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
 const itemsBlock = $derived(
@@ -549,40 +483,6 @@ const itemsBlock = $derived(
       : null,
 );
 
-/**
- * Do 1, 3 and 5: each picked item starts its own agent in its own copy, with
- * the agent and account the task form has picked. Beyond the agent limit
- * the core queues them; the open session stays open.
- */
-function startItems(ns: number[]): Promise<void> {
-  const id = current?.id;
-  const at = project?.id;
-  const from = lastAnswer;
-  const asked = question;
-  const picked = items.filter((item) => ns.includes(item.n));
-  if (!id || !at || !from || picked.length === 0) return Promise.resolve();
-  return run(async () => {
-    const use = agent === "claude" ? account : null;
-    if (use && use !== accounts.projectAccount) await accounts.setProject(at, use);
-    const done: number[] = [];
-    try {
-      for (const item of picked) {
-        await sessions.startSolo(at, itemPrompt(asked, item, picked.length - 1), agent, [], model);
-        done.push(item.n);
-      }
-    } finally {
-      if (done.length > 0) startedItems = { session: id, answer: from, ns: done };
-    }
-  });
-}
-
-/** A task's workers, or a worker itself, whose changes wait in Reviews. */
-const waiting = $derived.by(() => {
-  const kind = current ? sessions.roles.get(current.id)?.kind : undefined;
-  if (!current || !kind) return 0;
-  if (kind === "coordinator") return sessions.waitingInTask(current.id);
-  return sessions.waitsForReview(current.id) ? 1 : 0;
-});
 const inbox = reviewInbox(transport);
 /**
  * The open task's one review, when it is plain enough to decide in the task
@@ -949,8 +849,7 @@ function changeText(file: FileChange): string {
 }
 
 function workerName(id: SessionId): string | undefined {
-  const role = sessions.roles.get(id);
-  return role?.kind === "worker" ? role.name : undefined;
+  return task.workerName(id);
 }
 
 /** Where a session works: a worker in its copy of the project, the others in the project. */
@@ -1458,7 +1357,7 @@ $effect(() => task.watchCheckpoints());
                   >Open</button
                 >
               {:else}
-                <button type="button" class="btn sm" data-testid="report-save" onclick={() => void saveReport()}
+                <button type="button" class="btn sm" data-testid="report-save" onclick={() => void task.saveReport()}
                   >Save as doc</button
                 >
               {/if}
@@ -1467,9 +1366,9 @@ $effect(() => task.watchCheckpoints());
               >
             </div>
           </div>
-        {:else if waiting > 0}
+        {:else if task.waiting > 0}
           <div class="card outcome waits" data-testid="agent-reviews">
-            <span>{waiting === 1 ? "1 change waits" : `${waiting} changes wait`} for your review.</span>
+            <span>{task.waiting === 1 ? "1 change waits" : `${task.waiting} changes wait`} for your review.</span>
             <button
               type="button"
               class="btn sm"
@@ -1540,7 +1439,9 @@ $effect(() => task.watchCheckpoints());
       {#snippet itemTasks()}
         <!-- Under the answer that listed the items, where the person just read them. -->
         {#key current?.id}
-          <ItemTasks {items} free={freePlaces} why={itemsBlock} started={itemsStarted} onstart={(ns) => void startItems(ns)} />
+          <ItemTasks {items} free={freePlaces} why={itemsBlock} started={task.itemsStarted}
+            onstart={(ns) => void task.startItems(ns, { agent, account, model })}
+          />
         {/key}
       {/snippet}
       {#if current.terminal}
@@ -1677,6 +1578,7 @@ $effect(() => task.watchCheckpoints());
 
 {#snippet sessionItems(session: SessionInfo, section?: string)}
             {@const role = sessions.roles.get(session.id)}
+            {@const setup = partSetup(sessions, session)}
             {@const action = chip(session)}
             {@const parts = role?.kind === "coordinator" ? rows.progress(session.id) : null}
             {@const now = session.status.state === "working" ? step(session.id) : null}
@@ -1751,9 +1653,9 @@ $effect(() => task.watchCheckpoints());
               {/if}
             </li>
             {#if confirming === session.id}<li class="confirm-row">{@render confirmClose(session.id)}</li>{/if}
-            {#if role?.kind === "worker" && session.status.state === "preparing" && (role.setup || secretLooking(role.included).length > 0)}
+            {#if setup}
               <li class="setup-row">
-                <WorkerSetup session={session.id} setup={role.setup} secrets={secretLooking(role.included)} />
+                <WorkerSetup session={session.id} setup={setup.progress} secrets={setup.secrets} />
               </li>
             {/if}
             {#each role?.kind === "coordinator" ? (sessions.failedStarts.get(session.id) ?? []) : [] as missed (missed.name)}

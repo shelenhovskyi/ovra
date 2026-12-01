@@ -5,10 +5,11 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
+import { taskBoards } from "../board/boards.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import type { AgentStatus } from "../lib/protocol";
 import { MAX_QUEUED } from "../lib/protocol/agents";
-import { OpenTask } from "./open-task.svelte";
+import { OpenTask, partSetup } from "./open-task.svelte";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -16,8 +17,11 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 async function openTask(core: FakeAgentCore) {
   const sessions = agentSessions(core);
   const focusReply = vi.fn(async () => undefined);
+  const openFile = vi.fn();
   const task = new OpenTask({
+    transport: core,
     sessions,
+    boards: taskBoards(core),
     picks: browserPicks(core),
     asides: asides(core),
     drafts: contextDrafts(core),
@@ -25,11 +29,12 @@ async function openTask(core: FakeAgentCore) {
     accounts: claudeAccounts(core),
     session: () => sessions.byId.get("s1") ?? null,
     focusReply,
+    openFile,
   });
   await sessions.show("p1");
   if (core.transcripts.has("s1")) await sessions.loadTranscript("s1");
   await settle();
-  return { task, focusReply, asides: asides(core), sessions };
+  return { task, focusReply, openFile, asides: asides(core), sessions };
 }
 
 function session(status: AgentStatus): FakeAgentCore {
@@ -293,4 +298,124 @@ it("offers no going back in a task's coordinator, and asks for no checkpoints th
   task.watchCheckpoints();
   expect(core.sent("agents.checkpoints")).toHaveLength(0);
   expect(task.checkpoints).toBeUndefined();
+});
+
+it("saves an idle research answer as a doc under a free name, and opens it", async () => {
+  const core = session({ state: "working" });
+  const [info] = core.sessions;
+  if (info) info.mode = "research";
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Why", from: "person" },
+    { kind: "assistant_text", text: "Because." },
+  ]);
+  const day = new Date().toISOString().slice(0, 10);
+  core.files.set(`docs/research/${day}-why.md`, "old");
+  const { task, openFile } = await openTask(core);
+  // Still working: no report yet.
+  expect(task.report).toBeNull();
+  core.status("s1", { state: "idle" });
+  expect([task.report, task.question, task.saved]).toEqual(["Because.", "Why", null]);
+
+  await task.saveReport();
+  const path = `docs/research/${day}-why-2.md`;
+  expect(core.files.get(`docs/research/${day}-why.md`)).toBe("old");
+  expect(core.files.get(path)).toBe("# Why\n\nBecause.\n");
+  expect(openFile).toHaveBeenCalledWith(path);
+  expect(task.saved).toBe(path);
+  // A new answer is another report, not saved yet.
+  core.message("s1", { kind: "assistant_text", text: "And more." });
+  expect(task.saved).toBeNull();
+});
+
+it("starts one agent in its own copy for each picked item of an answer, and lists none while it works", async () => {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Find bugs", from: "person" },
+    {
+      kind: "assistant_text",
+      text: "Found:\n\n1. Race in watch.rs\n2. Slow test\n3. Typo in README\n\nShall I fix them?",
+    },
+  ]);
+  const { task } = await openTask(core);
+  expect(task.items.map((i) => i.title)).toEqual(["Race in watch.rs", "Slow test", "Typo in README"]);
+  expect(task.report).toBeNull();
+  await task.startItems([3, 1], { agent: "claude", account: null, model: null });
+  expect(core.sent("orchestration.start").map((c) => [c.params.solo, c.params.prompt.split("\n")[0]])).toEqual([
+    [true, 'Item 1 of the answer to "Find bugs":'],
+    [true, 'Item 3 of the answer to "Find bugs":'],
+  ]);
+  expect(task.itemsStarted).toEqual([1, 3]);
+  core.status("s1", { state: "working" });
+  expect([task.items, task.itemsStarted]).toEqual([[], null]);
+});
+
+it("names a task's parts, counts what waits for review and the files two parts change", async () => {
+  const core = new FakeAgentCore();
+  const coordinator = core.addSession("p1", "Write the notes", { state: "idle" });
+  const docs = core.addSession("p1", "docs", { state: "idle" });
+  const tests = core.addSession("p1", "tests", { state: "working" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: coordinator.id,
+    workers: [docs, tests].map((w) => ({
+      session: w.id,
+      name: w.title,
+      branch: `ovra/${w.title}`,
+      worktree: `/w/${w.title}`,
+      kept: null,
+    })),
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const claim = (worker: string) => ({
+    id: `b-${worker}`,
+    author: { kind: "worker" as const, name: worker },
+    body: { kind: "claim" as const, worker, paths: ["README.md"], note: "" },
+  });
+  core.boards.set("t1", [claim("docs"), claim("tests")]);
+  const { task } = await openTask(core);
+  taskBoards(core).watch("t1");
+  await settle();
+  expect([task.board, task.workerName(docs.id), task.workerName(coordinator.id)]).toEqual(["t1", "docs", undefined]);
+  expect(task.partChanges.map((c) => [c.worker, c.active])).toEqual([
+    ["docs", true],
+    ["tests", true],
+  ]);
+  expect(task.overlaps).toBe(1);
+  expect(task.waiting).toBe(0);
+});
+
+it("says how a part's copy is prepared, and which copied files look like secrets, only while it is", async () => {
+  const core = new FakeAgentCore();
+  const coordinator = core.addSession("p1", "Write the notes", { state: "idle" });
+  const docs = core.addSession("p1", "docs", { state: "preparing" });
+  const progress = { step: 0, steps: 1, command: "pnpm install", log: [], failed: null };
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: coordinator.id,
+    workers: [
+      {
+        session: docs.id,
+        name: "docs",
+        branch: "ovra/docs",
+        worktree: "/w/docs",
+        kept: null,
+        setup: progress,
+        included: [".env", "README.local.md"],
+      },
+    ],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const { sessions } = await openTask(core);
+  const of = (id: string) => {
+    const info = sessions.byId.get(id);
+    return info ? partSetup(sessions, info) : undefined;
+  };
+  expect(of(docs.id)).toEqual({ progress, secrets: [".env"] });
+  expect(of(coordinator.id)).toBeNull();
+  core.status(docs.id, { state: "starting" });
+  expect(of(docs.id)).toBeNull();
 });
