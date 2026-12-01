@@ -111,26 +111,26 @@ $effect(() => {
 
 <style>
   .shots {
-    margin: 6px 0 0;
+    margin: var(--sp-2) 0 0;
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
   .shots > .btn {
-    margin-left: -8px;
+    margin-left: calc(-1 * var(--sp-2));
   }
   ul {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
     padding: 0;
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .thumb {
     display: grid;
-    gap: 4px;
+    gap: var(--sp-1);
     width: 132px;
-    padding: 4px;
+    padding: var(--sp-1);
     border: 1px solid var(--separator);
     border-radius: var(--radius-sm);
     background: var(--s1);
@@ -165,7 +165,7 @@ $effect(() => {
     font-size: 12px;
   }
   figure {
-    margin: 8px 0 0;
+    margin: var(--sp-2) 0 0;
   }
   figure img {
     display: block;

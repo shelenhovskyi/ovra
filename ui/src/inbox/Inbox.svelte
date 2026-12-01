@@ -1432,15 +1432,15 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     font-size: var(--fs-ui);
   }
   .empty {
-    padding: 12px 20px;
+    padding: var(--sp-3) var(--sp-5);
     margin: 0;
   }
   /* Quiet: a word and the log behind a click; only a failure takes the danger colour. */
   .check-line {
     display: flex;
     align-items: baseline;
-    gap: 8px;
-    margin: 4px 0 0;
+    gap: var(--sp-2);
+    margin: var(--sp-1) 0 0;
   }
   .check-line[data-state="failed"] > span {
     color: var(--danger);
@@ -1448,8 +1448,8 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   .check-log {
     max-height: 240px;
     overflow: auto;
-    margin: 4px 0 0;
-    padding: 8px;
+    margin: var(--sp-1) 0 0;
+    padding: var(--sp-2);
     border-radius: var(--radius-sm);
     background: var(--s2);
     color: var(--text);
@@ -1459,13 +1459,13 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .error {
     color: var(--danger);
-    margin: 4px 20px;
+    margin: var(--sp-1) var(--sp-5);
   }
   .kept-line {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 4px 20px;
+    gap: var(--sp-2);
+    margin: var(--sp-1) var(--sp-5);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
@@ -1481,7 +1481,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   ul {
     list-style: none;
     margin: 0;
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
   }
   .entry {
     all: unset;
@@ -1490,7 +1490,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     flex-direction: column;
     gap: 2px;
     width: 100%;
-    padding: 8px 10px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     cursor: pointer;
     overflow-wrap: anywhere;
@@ -1516,7 +1516,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     white-space: nowrap;
   }
   .group {
-    padding: 10px 10px 2px;
+    padding: var(--sp-3) var(--sp-3) 2px;
     font-size: var(--fs-ui);
     font-weight: 600;
     color: var(--text-2);
@@ -1524,8 +1524,8 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   .more {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-3);
     background: var(--s3);
     border-radius: var(--radius);
   }
@@ -1535,7 +1535,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     display: inline-block;
     width: 7px;
     height: 7px;
-    margin-right: 8px;
+    margin-right: var(--sp-2);
     border-radius: 50%;
     background: var(--danger);
     vertical-align: middle;
@@ -1565,7 +1565,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .marker {
     align-self: flex-start;
-    padding: 1px 7px;
+    padding: 1px var(--sp-2);
     font-size: var(--fs-ui-sm);
     font-weight: 500;
     color: var(--warn);
@@ -1593,14 +1593,14 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   .actions,
   .after-keep,
   .comment {
-    padding: 12px 16px 0;
+    padding: var(--sp-3) var(--sp-4) 0;
   }
   .item-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 4px 10px;
-    padding-top: 16px;
+    gap: var(--sp-1) var(--sp-2);
+    padding-top: var(--sp-4);
   }
   .item-head p {
     flex-basis: 100%;
@@ -1621,9 +1621,9 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
     margin-top: auto;
-    padding-bottom: 12px;
+    padding-bottom: var(--sp-3);
     background: var(--s2);
   }
   /* Wraps onto a second row in a narrow panel rather than squeezing the capsules together. */
@@ -1646,7 +1646,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .reject {
     color: var(--danger);
@@ -1654,7 +1654,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   .check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   input[type="checkbox"] {
     accent-color: var(--accent);
@@ -1663,7 +1663,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   .comment {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .comment label {
     color: var(--text-2);
@@ -1674,23 +1674,23 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .comment .remember {
     display: flex;
-    gap: 6px;
+    gap: var(--sp-2);
     align-items: center;
   }
   input[type="text"],
   textarea {
     font: inherit;
     color: var(--text);
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     background: var(--s3);
     border: 0;
     border-radius: var(--radius);
   }
   .files {
-    margin-top: 12px;
+    margin-top: var(--sp-3);
   }
   .scope-row {
-    margin-top: 12px;
+    margin-top: var(--sp-3);
   }
   .others {
     margin-top: var(--sp-3);
@@ -1708,7 +1708,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .scope-row + .files,
   .scope-row + .hint {
-    margin-top: 6px;
+    margin-top: var(--sp-2);
   }
   .diff {
     min-width: 0;
@@ -1719,10 +1719,10 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .explained {
     display: flex;
-    gap: 6px;
+    gap: var(--sp-2);
     align-items: baseline;
     margin: 0;
-    padding: 8px 12px;
+    padding: var(--sp-2) var(--sp-3);
     font-size: var(--fs-ui);
     color: var(--text-2);
     border-bottom: 1px solid var(--separator, transparent);
@@ -1756,7 +1756,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
       order: 1;
       height: 45vh;
       min-height: 160px;
-      margin-top: 12px;
+      margin-top: var(--sp-3);
       border-radius: 10px 10px 0 0;
     }
     .files {
@@ -1767,7 +1767,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     }
     .actions {
       order: 4;
-      padding-top: 12px;
+      padding-top: var(--sp-3);
       border-top: 1px solid var(--separator);
     }
   }
@@ -1779,9 +1779,9 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     }
     nav ul {
       display: flex;
-      gap: 4px;
+      gap: var(--sp-1);
       overflow-x: auto;
-      padding: 4px 12px;
+      padding: var(--sp-1) var(--sp-3);
       scrollbar-width: thin;
     }
     nav li {
@@ -1795,9 +1795,9 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
     nav .entry {
       flex-direction: row;
       align-items: baseline;
-      gap: 6px;
+      gap: var(--sp-2);
       max-width: 180px;
-      padding: 4px 10px;
+      padding: var(--sp-1) var(--sp-3);
     }
   }
   .marker.protected,
@@ -1815,7 +1815,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   /* Git hooks and config: nothing else on the item shows them. */
   #inbox-git {
-    padding: 8px 12px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
   }
   @media (forced-colors: active) {

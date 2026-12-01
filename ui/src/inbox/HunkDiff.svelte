@@ -261,15 +261,15 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   .hunks {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 8px 12px 16px;
+    gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3) var(--sp-4);
     overflow: auto;
     height: 100%;
     box-sizing: border-box;
   }
   .note {
     margin: 0;
-    padding: 6px 12px;
+    padding: var(--sp-2) var(--sp-3);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
@@ -288,8 +288,8 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
-    padding: 4px 8px;
+    gap: var(--sp-2) var(--sp-2);
+    padding: var(--sp-1) var(--sp-2);
     background: var(--s2);
     font-size: var(--fs-ui);
   }
@@ -298,7 +298,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   }
   .made {
     margin: 0;
-    padding: 2px 8px 4px;
+    padding: 2px var(--sp-2) var(--sp-1);
     overflow: hidden;
     color: var(--text-2);
     font-size: var(--fs-ui-sm);
@@ -354,7 +354,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   .no span {
     display: inline-block;
     width: 5ch;
-    padding-right: 6px;
+    padding-right: var(--sp-2);
     text-align: right;
   }
   .no:hover {
@@ -376,9 +376,9 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
-    margin: 2px 8px 6px 12ch;
-    padding: 6px 8px;
+    gap: var(--sp-2) var(--sp-2);
+    margin: 2px var(--sp-2) var(--sp-2) 12ch;
+    padding: var(--sp-2) var(--sp-2);
     border-left: 3px solid var(--accent);
     background: var(--accent-soft);
     border-radius: var(--radius-sm);
@@ -403,7 +403,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     color: var(--text);
     border: 0;
     border-radius: var(--r-control);
-    padding: 2px 6px;
+    padding: 2px var(--sp-2);
   }
   .write textarea {
     font: inherit;
@@ -411,7 +411,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   }
   .row-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .visually-hidden {
     position: absolute;

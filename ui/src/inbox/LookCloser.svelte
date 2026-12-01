@@ -56,7 +56,7 @@ const rows = $derived(closerRows(warnings));
 
 <style>
   .closer {
-    margin: 8px 0 0;
+    margin: var(--sp-2) 0 0;
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -67,7 +67,7 @@ const rows = $derived(closerRows(warnings));
     color: var(--text);
   }
   .intro {
-    margin: 2px 0 4px;
+    margin: 2px 0 var(--sp-1);
   }
   ul {
     margin: 0;
@@ -81,11 +81,11 @@ const rows = $derived(closerRows(warnings));
   }
   button {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--sp-2);
     align-items: baseline;
     max-width: 100%;
-    padding: 0 4px;
-    margin-inline-start: -4px;
+    padding: 0 var(--sp-1);
+    margin-inline-start: calc(-1 * var(--sp-1));
     border: 0;
     border-radius: var(--r-control);
     color: var(--text-2);
@@ -103,7 +103,7 @@ const rows = $derived(closerRows(warnings));
   }
   code {
     display: block;
-    margin: 0 0 2px 12px;
+    margin: 0 0 2px var(--sp-3);
     font-family: var(--mono);
     font-size: var(--fs-ui-sm);
     white-space: pre-wrap;

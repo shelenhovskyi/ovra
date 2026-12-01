@@ -108,14 +108,14 @@ async function sendLog(run: number, name: string): Promise<void> {
   .pr {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px 20px 0;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-5) 0;
   }
   .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   p {
     margin: 0;
@@ -130,14 +130,14 @@ async function sendLog(run: number, name: string): Promise<void> {
   .check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
   }
   input[type="checkbox"] {
     accent-color: var(--accent);
   }
   .chip {
-    padding: 2px 10px;
+    padding: 2px var(--sp-3);
     font-size: var(--fs-ui);
     font-weight: 500;
     color: var(--text);
@@ -169,7 +169,7 @@ async function sendLog(run: number, name: string): Promise<void> {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-height: var(--row);
   }
   .state {
@@ -190,7 +190,7 @@ async function sendLog(run: number, name: string): Promise<void> {
   }
   .buttons {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   @media (forced-colors: active) {
     .chip {

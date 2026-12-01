@@ -1,19 +1,6 @@
 {
-  "ui/src/approvals/Approvals.svelte": 62,
-  "ui/src/inbox/AfterKeep.svelte": 2,
-  "ui/src/inbox/AfterUndo.svelte": 2,
-  "ui/src/inbox/AgentShots.svelte": 7,
-  "ui/src/inbox/BehindNotice.svelte": 2,
-  "ui/src/inbox/ExplainCard.svelte": 6,
-  "ui/src/inbox/HunkDiff.svelte": 21,
-  "ui/src/inbox/Inbox.svelte": 52,
-  "ui/src/inbox/LookCloser.svelte": 6,
-  "ui/src/inbox/MiniDiff.svelte": 2,
-  "ui/src/inbox/PrDialog.svelte": 14,
-  "ui/src/inbox/PrPanel.svelte": 8,
-  "ui/src/inbox/SecondOpinion.svelte": 6,
-  "ui/src/inbox/StepScope.svelte": 1,
-  "ui/src/inbox/TaskDecision.svelte": 7,
+  "ui/src/approvals/Approvals.svelte": 1,
+  "ui/src/inbox/Inbox.svelte": 1,
   "ui/src/shell/Shell.svelte": 1,
   "ui/src/shell/TitleBar.svelte": 1
 }

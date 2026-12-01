@@ -38,7 +38,7 @@ const lines = $derived.by((): Line[] => {
 <style>
   .mini-diff {
     margin: 0;
-    padding: 6px 0;
+    padding: var(--sp-2) 0;
     font: 12px / 1.5 var(--mono);
     white-space: pre;
     overflow-x: auto;
@@ -46,7 +46,7 @@ const lines = $derived.by((): Line[] => {
   .mini-diff > span {
     display: inline-block;
     min-width: 100%;
-    padding-right: 8px;
+    padding-right: var(--sp-2);
   }
   .sign {
     display: inline-block;

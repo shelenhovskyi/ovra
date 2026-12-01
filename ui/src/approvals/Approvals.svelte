@@ -1194,7 +1194,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 10px 12px;
+    padding: var(--sp-3) var(--sp-3);
   }
   /* While something waits, it keeps room for a request even in a short
      column (the stacked layout): a 26 px strip shows only who asks. */
@@ -1205,7 +1205,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
      heading, and the conversation keeps most of the room. */
   .approvals.in-task {
     max-height: 70%;
-    padding: 4px 12px 8px;
+    padding: var(--sp-1) var(--sp-3) var(--sp-2);
   }
   .approvals.in-task:not(.idle) {
     min-height: 0;
@@ -1216,7 +1216,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   /* Beside the new-task box: one line above it, never more. */
   .approvals.compact {
     max-height: none;
-    padding: 0 0 12px;
+    padding: 0 0 var(--sp-3);
   }
   .approvals.compact:not(.idle) {
     min-height: 0;
@@ -1224,7 +1224,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   .waiting {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
@@ -1239,7 +1239,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   }
   .elsewhere {
     align-self: flex-start;
-    margin-top: 8px;
+    margin-top: var(--sp-2);
   }
   /* Hidden by the person: only the heading line, the room goes back to the agents. */
   .approvals.collapsed {
@@ -1277,7 +1277,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     left: 0;
     right: 0;
     z-index: 1;
-    padding: 10px 12px;
+    padding: var(--sp-3) var(--sp-3);
     background: var(--s4);
     box-shadow: var(--card-shadow);
   }
@@ -1296,8 +1296,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
-    margin: 0 0 8px;
+    gap: var(--sp-2);
+    margin: 0 0 var(--sp-2);
   }
   h2 {
     margin: 0;
@@ -1311,7 +1311,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   /* A 24 px target that does not make the heading row (and so the column
      above the request) taller: the request's details stay in sight. */
   .toggle {
-    margin-block: -3px;
+    margin-block: calc(-1 * var(--sp-1));
   }
   ul {
     list-style: none;
@@ -1319,14 +1319,14 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--sp-2);
     min-height: 0;
     overflow: auto;
   }
   /* Flat, with a hairline: a floating shadow would be cut square by the
      list's scrolling edge. */
   .card {
-    padding: 12px 14px;
+    padding: var(--sp-3) var(--sp-4);
     border-radius: var(--r-lg);
     /* Tinted and outlined in the warning colour, so it stands out from the
        transcript around it in both themes; flat, as a shadow gets clipped. */
@@ -1359,7 +1359,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     z-index: 2;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     padding-bottom: 2px;
     background: var(--s1);
   }
@@ -1377,7 +1377,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     min-width: 4em;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     margin: 0;
     color: var(--text-2);
     font-size: var(--fs-ui);
@@ -1401,7 +1401,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 4px 8px;
+    gap: var(--sp-1) var(--sp-2);
   }
   h3 {
     margin: 0 0 2px;
@@ -1416,7 +1416,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   .line,
   .empty,
   .notice:not(:empty) {
-    margin: 0 0 4px;
+    margin: 0 0 var(--sp-1);
     color: var(--text-2);
     font-size: var(--fs-ui);
     overflow-wrap: anywhere;
@@ -1434,7 +1434,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     flex-wrap: wrap;
     justify-content: flex-end;
     align-items: center;
-    gap: 4px 8px;
+    gap: var(--sp-1) var(--sp-2);
     margin: 0;
     font-size: var(--fs-ui);
     color: var(--text-2);
@@ -1446,8 +1446,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     display: block;
     width: fit-content;
     max-width: 100%;
-    margin: 4px 0 2px;
-    padding: 2px 8px;
+    margin: var(--sp-1) 0 2px;
+    padding: 2px var(--sp-2);
     border-radius: var(--r-control);
     font-size: var(--fs-ui);
     font-weight: 500;
@@ -1470,22 +1470,22 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   .group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .cards {
-    gap: 8px;
+    gap: var(--sp-2);
     overflow: visible;
   }
   .worker:empty {
     display: none;
   }
   .worker {
-    margin: 0 0 4px;
+    margin: 0 0 var(--sp-1);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
   .object {
-    padding: 1px 6px;
+    padding: 1px var(--sp-2);
     font: 500 14px / 1.4 var(--mono);
     background: var(--s3);
     border-radius: var(--radius-xs);
@@ -1493,10 +1493,10 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   .details {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin: 4px 0 0;
+    gap: var(--sp-2);
+    margin: var(--sp-1) 0 0;
     /* Scrolled to whole: fractional heights would leave a sliver clipped. */
-    scroll-margin: 4px;
+    scroll-margin: var(--sp-1);
   }
   .note {
     font-size: var(--fs-ui);
@@ -1505,7 +1505,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   .code,
   .diff,
   dl {
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--r-sm);
     background: var(--s1);
   }
@@ -1514,7 +1514,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: baseline;
-    gap: 4px 12px;
+    gap: var(--sp-1) var(--sp-3);
     margin: 0;
   }
   /* Taken out and put in, one line each, as the review diff marks them. */
@@ -1527,7 +1527,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   del,
   ins {
     display: block;
-    padding: 0 10px 0 7px;
+    padding: 0 var(--sp-3) 0 var(--sp-2);
     border-left: 3px solid;
     text-decoration: none;
     white-space: pre-wrap;
@@ -1567,15 +1567,15 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   /* Muted: every Linux card has gaps, and the warning colour on every card
      would teach people to skip the real warnings. */
   .extra {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
   .extra p + p {
-    margin-top: 4px;
+    margin-top: var(--sp-1);
   }
   .toggle-extra {
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .toggle-extra[aria-expanded="true"] .icon {
     transform: rotate(90deg);
@@ -1584,8 +1584,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     position: sticky;
     bottom: 0;
     z-index: 1;
-    margin-inline: -4px;
-    padding: 8px 4px 0;
+    margin-inline: calc(-1 * var(--sp-1));
+    padding: var(--sp-2) var(--sp-1) 0;
     /* Opaque, as a tall request scrolls under it: the card's own fill. */
     background: var(--card-fill, var(--s2));
   }
@@ -1596,25 +1596,25 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 6px 8px;
+    gap: var(--sp-2) var(--sp-2);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--sp-2);
     margin-left: auto;
   }
   .after {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: var(--sp-1) var(--sp-2);
     min-width: 0;
   }
   .after .quiet:first-child {
-    margin-left: -6px;
+    margin-left: calc(-1 * var(--sp-2));
   }
   .always code {
     font: 12px / 1.3 var(--mono);
@@ -1623,16 +1623,16 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     display: none;
   }
   .always-note {
-    margin-top: 4px;
+    margin-top: var(--sp-1);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
   .wait {
-    margin-top: 4px;
+    margin-top: var(--sp-1);
     color: var(--warn);
     font-size: var(--fs-ui);
     /* Scrolled to whole: fractional heights would leave a sliver clipped. */
-    scroll-margin: 4px;
+    scroll-margin: var(--sp-1);
   }
   .allow {
     position: relative;
@@ -1666,10 +1666,10 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     }
   }
   .more {
-    margin-top: 6px;
+    margin-top: var(--sp-2);
   }
   .more-line {
-    margin-left: -6px;
+    margin-left: calc(-1 * var(--sp-2));
   }
   /* The keys answer only on the card itself; elsewhere they would type
      into a field. Out of sight, not out of the layout: the buttons never
@@ -1683,16 +1683,16 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     visibility: hidden;
   }
   kbd {
-    padding: 1px 5px;
+    padding: 1px var(--sp-1);
     border-radius: 5px;
     background: color-mix(in srgb, currentColor 14%, transparent);
     font: 500 12px / 1.3 var(--font);
   }
   form {
-    margin-top: 8px;
+    margin-top: var(--sp-2);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   label {
     color: var(--text-2);
@@ -1701,7 +1701,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   textarea {
     font: inherit;
     color: inherit;
-    padding: 6px 8px;
+    padding: var(--sp-2) var(--sp-2);
     background: var(--s3);
     border: 0;
     border-radius: var(--radius);
@@ -1718,7 +1718,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   }
   .error {
     color: var(--danger);
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
   }
   @media (forced-colors: active) {
     .card,

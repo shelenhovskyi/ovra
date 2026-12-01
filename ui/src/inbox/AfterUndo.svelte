@@ -54,7 +54,7 @@ $effect(() => {
   .after {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   p {
     margin: 0;
@@ -67,6 +67,6 @@ $effect(() => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
 </style>

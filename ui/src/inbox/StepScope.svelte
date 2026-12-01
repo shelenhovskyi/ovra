@@ -31,7 +31,7 @@ let { inbox }: { inbox: ReviewInbox } = $props();
   }
   button {
     height: calc(var(--ctl-sm) - 6px);
-    padding: 0 10px;
+    padding: 0 var(--sp-3);
     font: 500 12px var(--font);
     color: var(--text-2);
     background: none;

@@ -124,14 +124,14 @@ function ask(): void {
   .ask {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     align-self: flex-start;
   }
   .line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: var(--sp-1) var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -151,8 +151,8 @@ function ask(): void {
   .card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
     background: var(--s2);
     border-radius: var(--r-lg, var(--radius));
     font-size: var(--fs-ui);
@@ -169,7 +169,7 @@ function ask(): void {
   ul {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;

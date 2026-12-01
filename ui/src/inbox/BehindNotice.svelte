@@ -71,7 +71,7 @@ async function update(conflicts: boolean): Promise<void> {
   .behind {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   p {
     margin: 0;
@@ -86,7 +86,7 @@ async function update(conflicts: boolean): Promise<void> {
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .buttons:empty {
     display: none;

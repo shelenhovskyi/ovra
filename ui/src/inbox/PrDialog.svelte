@@ -246,7 +246,7 @@ function onkeydown(event: KeyboardEvent): void {
   dialog {
     width: min(560px, calc(100vw - 48px));
     max-height: calc(100vh - 48px);
-    padding: 20px 24px;
+    padding: var(--sp-5) var(--sp-6);
     color: var(--text);
     background: var(--s4);
     border: 0;
@@ -258,7 +258,7 @@ function onkeydown(event: KeyboardEvent): void {
     background: color-mix(in srgb, var(--s0) 55%, transparent);
   }
   dialog > * + * {
-    margin-top: 12px;
+    margin-top: var(--sp-3);
   }
   h2 {
     margin: 0;
@@ -283,8 +283,8 @@ function onkeydown(event: KeyboardEvent): void {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-    padding: 8px 12px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     color: var(--text);
     background: var(--warn-soft);
     border-radius: var(--radius);
@@ -292,12 +292,12 @@ function onkeydown(event: KeyboardEvent): void {
   .row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: var(--sp-3);
   }
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
@@ -306,7 +306,7 @@ function onkeydown(event: KeyboardEvent): void {
     box-sizing: border-box;
     width: 100%;
     min-height: var(--control-h);
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     font: inherit;
     font-size: 14px;
     color: var(--text);
@@ -323,7 +323,7 @@ function onkeydown(event: KeyboardEvent): void {
   .files {
     max-height: 140px;
     overflow: auto;
-    margin: 12px 0 0;
+    margin: var(--sp-3) 0 0;
     padding: 0;
     list-style: none;
     font-size: var(--fs-ui);
@@ -333,7 +333,7 @@ function onkeydown(event: KeyboardEvent): void {
     overflow-wrap: anywhere;
   }
   .tag {
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
     font-size: var(--fs-ui-sm);
     color: var(--text);
     background: var(--warn-soft);
@@ -342,14 +342,14 @@ function onkeydown(event: KeyboardEvent): void {
   .check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   input[type="checkbox"] {
     accent-color: var(--accent);
   }
   .buttons {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     justify-content: flex-end;
   }
   button:focus-visible {

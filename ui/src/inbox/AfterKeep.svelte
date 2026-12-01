@@ -122,7 +122,7 @@ async function writeTests(): Promise<void> {
   .after {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   p {
     margin: 0;
@@ -135,7 +135,7 @@ async function writeTests(): Promise<void> {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .next {
     color: var(--text-2);

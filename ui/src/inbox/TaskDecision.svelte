@@ -275,13 +275,13 @@ async function send(): Promise<void> {
   .decision {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .what {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-2);
     margin: 0;
     color: var(--text-2);
     font-size: var(--fs-ui);
@@ -292,12 +292,12 @@ async function send(): Promise<void> {
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   summary {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-height: var(--ctl-sm);
     cursor: pointer;
     font-size: var(--fs-ui);
@@ -339,17 +339,17 @@ async function send(): Promise<void> {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .confirm .buttons,
   .ask .buttons {
     justify-content: flex-end;
-    margin-top: 6px;
+    margin-top: var(--sp-2);
   }
   .ask {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .ask label {
     font-size: var(--fs-ui);
