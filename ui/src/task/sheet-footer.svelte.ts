@@ -1,0 +1,76 @@
+// What the open task's footer shows (footer.ts), from the shared stores: the
+// task's waiting request, its board's question for the person, its review
+// when it is decided in the sheet, and the result line of the person's last
+// answer there.
+
+import type { AgentSessions } from "../agents/sessions.svelte";
+import type { ApprovalQueue } from "../approvals/queue.svelte";
+import type { TaskBoards } from "../board/boards.svelte";
+import type { ReviewInbox } from "../inbox/reviews.svelte";
+import { decidesInTask } from "../inbox/task-decision";
+import { type FooterBox, footerBox, RESULT_MS } from "./footer";
+import type { OpenTask } from "./open-task.svelte";
+
+type Stores = { sessions: AgentSessions; approvals: ApprovalQueue; boards: TaskBoards; inbox: ReviewInbox };
+
+export class SheetFooter {
+  /** The person's last answer in the footer, and where the task was then. */
+  #answered = $state<{ session: string; text: string; at: number; mark: string } | null>(null);
+  /** Bumped when a result line has stood RESULT_MS, so the footer looks again. */
+  #tick = $state(0);
+  readonly #task: OpenTask;
+  readonly #s: Stores;
+
+  constructor(task: OpenTask, stores: Stores) {
+    this.#task = task;
+    this.#s = stores;
+  }
+
+  /** Where the open task is: a new message or another state moves it on. */
+  #mark(): string {
+    const current = this.#task.current;
+    return `${current?.status.state}:${this.#task.messages?.length ?? 0}`;
+  }
+
+  /** The open session and its parts: what any of them waits for is the task's. */
+  readonly #own = $derived.by(() => {
+    const current = this.#task.current;
+    return current ? new Set([current.id, ...this.#s.sessions.workers(current.id)]) : new Set<string>();
+  });
+
+  readonly box = $derived.by((): FooterBox => {
+    void this.#tick;
+    const task = this.#task;
+    const current = task.current;
+    if (!current) return { kind: "composer" };
+    const own = this.#own;
+    const { approvals, boards, inbox } = this.#s;
+    const waiting = inbox.waiting.filter((i) => own.has(i.session));
+    const [only] = waiting;
+    const answered = this.#answered?.session === current.id ? this.#answered : null;
+    return footerBox({
+      status: current.status,
+      resumable: current.resumable,
+      interrupted: current.interrupted ?? false,
+      approval: approvals.pending.find((r) => own.has(r.session)) ?? null,
+      question: task.board ? (boards.openForPerson(task.board)[0] ?? null) : null,
+      signedOut: task.signedOut,
+      setupFailed: task.setupFailed,
+      planReady: task.planReady,
+      decision: waiting.length === 1 && only && decidesInTask(only, inbox.items) ? only : null,
+      turnFailed: task.turnFailed,
+      report: task.report !== null,
+      answered,
+      moved: answered !== null && answered.mark !== this.#mark(),
+      now: Date.now(),
+    });
+  });
+
+  /** The person answered in the footer: `text` says what that did, in the same place. */
+  answer(text: string): void {
+    const session = this.#task.current?.id;
+    if (!session) return;
+    this.#answered = { session, text, at: Date.now(), mark: this.#mark() };
+    setTimeout(() => this.#tick++, RESULT_MS);
+  }
+}

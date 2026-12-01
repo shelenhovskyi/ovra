@@ -7,7 +7,7 @@
 import { type Asides, asides } from "../agents/asides.svelte";
 import { resultText, undoneTurns } from "../agents/checkpoints";
 import { type ContextDrafts, contextDrafts } from "../agents/context.svelte";
-import { signedOutError } from "../agents/errors";
+import { signedOutError, turnError } from "../agents/errors";
 import { itemPrompt, listItems } from "../agents/items";
 import { type Providers, providers } from "../agents/providers.svelte";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
@@ -262,6 +262,22 @@ export class OpenTask {
     if (role?.kind === "worker" && role.coordinator !== null) return undefined;
     const ready = this.#d.accounts.signedIn;
     return ready && ready.account.id !== (current?.account ?? DEFAULT_ACCOUNT) ? ready : undefined;
+  });
+
+  /** The last turn ended in an error other than a signed-out account: Retry can ask again. */
+  readonly turnFailed = $derived(turnError(this.messages) !== null && this.signedOut === null);
+  /** The open session planned first and waits for its plan to be approved. */
+  readonly planReady = $derived(this.current?.planning === true);
+  /** A part's copy could not be prepared: the open part's own, or any of the open task's. */
+  readonly setupFailed = $derived.by(() => {
+    const current = this.current;
+    if (!current) return false;
+    const { sessions } = this.#d;
+    const ids = sessions.roles.get(current.id)?.kind === "coordinator" ? sessions.workers(current.id) : [current.id];
+    return ids.some((id) => {
+      const role = sessions.roles.get(id);
+      return role?.kind === "worker" && (role.setup?.failed ?? null) !== null;
+    });
   });
 
   /** What the person last asked, to ask again after a turn that ended in an error. */

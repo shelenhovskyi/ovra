@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { review } from "../inbox/fake-review";
+import type { PermissionRequest } from "../lib/protocol/permissions";
+import { type FooterKind, type FooterState, footerBox, RESULT_MS } from "./footer";
+
+const request: PermissionRequest = { id: "q1", session: "s1", project: "p1", tool: "Bash", input: {}, title: null };
+const question = {
+  id: "b1",
+  author: { kind: "coordinator" as const },
+  body: { kind: "question" as const, to: { kind: "person" as const }, text: "Which?" },
+};
+
+function state(change: Partial<FooterState> = {}): FooterState {
+  return {
+    status: { state: "working" },
+    resumable: false,
+    interrupted: false,
+    approval: null,
+    question: null,
+    signedOut: null,
+    setupFailed: false,
+    planReady: false,
+    decision: null,
+    turnFailed: false,
+    report: false,
+    answered: null,
+    moved: false,
+    now: 10_000,
+    ...change,
+  };
+}
+
+const kind = (change: Partial<FooterState>): FooterKind => footerBox(state(change)).kind;
+
+describe("footer", () => {
+  it("shows exactly one box for every state, the most pressing first", () => {
+    const idle = { state: "idle" } as const;
+    const rows: [Partial<FooterState>, FooterKind][] = [
+      [{}, "composer"],
+      [{ status: idle }, "composer"],
+      [{ approval: request, question, signedOut: "Signed out" }, "approval"],
+      [{ question, signedOut: "Signed out" }, "question"],
+      [{ signedOut: "Signed out", setupFailed: true }, "signed-out"],
+      [{ setupFailed: true, decision: review("r1") }, "setup-failed"],
+      [{ decision: review("r1"), status: idle, planReady: true }, "decision"],
+      [{ status: { state: "stopped" }, resumable: true, interrupted: true }, "resume"],
+      [{ status: { state: "failed", message: "exited" } }, "ended"],
+      [{ status: idle, planReady: true, report: true, turnFailed: true }, "plan"],
+      // A plan that is not ready yet: the agent still writes it.
+      [{ planReady: true }, "composer"],
+      [{ status: idle, report: true, turnFailed: true }, "research"],
+      [{ status: idle, turnFailed: true }, "error"],
+    ];
+    expect(rows.map(([change]) => kind(change))).toEqual(rows.map(([, want]) => want));
+  });
+
+  it("keeps the result line where the buttons were until the task moves on or something else waits", () => {
+    const answered = { text: "Allowed", at: 10_000 };
+    expect(footerBox(state({ answered, now: 10_000 }))).toEqual({ kind: "result", text: "Allowed" });
+    // Something new waits at once: the line stays for RESULT_MS first, so a double click lands on no button.
+    expect(kind({ answered, approval: request, now: 10_000 + RESULT_MS - 1 })).toBe("result");
+    expect(kind({ answered, approval: request, now: 10_000 + RESULT_MS })).toBe("approval");
+    // Nothing else waits: the line stays until the task moves on.
+    expect(kind({ answered, now: 99_000 })).toBe("result");
+    expect(kind({ answered, moved: true, now: 99_000 })).toBe("composer");
+  });
+});
