@@ -30,9 +30,16 @@ build-headless:
     cargo build -p ovra-agent-runtime --features fake-claude --bin fake-claude
     cargo build -p ovra-lsp --features fake-server --bin fake-lsp
 
-# End-to-end UI tests against headless mode.
+# End-to-end UI tests against headless mode, on parallel workers. Their summed
+# time depends on the machine, so past its budget this only warns.
 e2e: build-headless
     pnpm --filter @ovra/e2e test
+    python3 scripts/check_test_budgets.py e2e-parallel
+
+# The e2e time budget, on one worker so tests do not slow each other down
+# (~65 s). Run it in test-speed work and when adding many e2e tests.
+e2e-budget: build-headless
+    pnpm --filter @ovra/e2e test --workers 1
     python3 scripts/check_test_budgets.py e2e
 
 # Phase 1 speed gate: release daemon against a generated 100k-file repository.

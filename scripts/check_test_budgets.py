@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a test suite, or a single test, is slower than its budget.
 
-Usage: check_test_budgets.py SUITE [SUITE...]   (suites: rust, ui, e2e)
+Usage: check_test_budgets.py SUITE [SUITE...]   (suites: rust, ui, e2e, e2e-parallel)
 Budgets live in scripts/test-budgets.json. Always prints the slowest tests so
 growth is visible before it becomes a failure. The rust and ui suites are
 measured in CPU time per test, so load from other work on the machine does not
@@ -80,7 +80,7 @@ def e2e(report):
     return tests
 
 
-PARSERS = {"rust": rust, "ui": ui, "e2e": e2e}
+PARSERS = {"rust": rust, "ui": ui, "e2e": e2e, "e2e-parallel": e2e}
 CLOCKS = {"rust": "CPU time", "ui": "CPU time"}
 
 
@@ -98,13 +98,19 @@ def check(suite):
     print(f"  slowest ({clock}):")
     for name, ms in sorted(tests, key=lambda t: -t[1])[:5]:
         print(f"  {ms:8.0f} ms  {name}")
+    # A warn-only budget (e2e-parallel) says so and fails nothing: its sum
+    # depends on the machine; the strict one is checked elsewhere.
+    level = "warning" if budget.get("warn_only") else "error"
     if total > budget["total_ms"]:
-        print(f"error: {suite} suite took {total:.0f} ms {clock}, budget {budget['total_ms']} ms", file=sys.stderr)
+        print(f"{level}: {suite} suite took {total:.0f} ms {clock}, budget {budget['total_ms']} ms", file=sys.stderr)
         ok = False
     for name, ms in tests:
         if ms > budget["per_test_ms"]:
-            print(f"error: {name} took {ms:.0f} ms {clock}, per-test budget {budget['per_test_ms']} ms", file=sys.stderr)
+            print(f"{level}: {name} took {ms:.0f} ms {clock}, per-test budget {budget['per_test_ms']} ms", file=sys.stderr)
             ok = False
+    if not ok and budget.get("warn_only"):
+        print(f"{level}: run `just e2e-budget` to check the budget on one worker", file=sys.stderr)
+        return True
     return ok
 
 
