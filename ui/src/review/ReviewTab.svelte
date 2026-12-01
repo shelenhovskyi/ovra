@@ -24,10 +24,24 @@ $effect(() => {
   untrack(() => void review.load(transport));
 });
 
+/** Typing in a field (the Ask for changes box) never moves to another file. */
+function typing(): boolean {
+  const at = document.activeElement;
+  return (
+    at instanceof HTMLTextAreaElement ||
+    at instanceof HTMLInputElement ||
+    (at as HTMLElement | null)?.isContentEditable === true
+  );
+}
+
 $effect(() => {
   const off = [
-    registerBoardCommand("review.next_file", () => review.step(1)),
-    registerBoardCommand("review.prev_file", () => review.step(-1)),
+    registerBoardCommand("review.next_file", () => {
+      if (!typing()) review.step(1);
+    }),
+    registerBoardCommand("review.prev_file", () => {
+      if (!typing()) review.step(-1);
+    }),
   ];
   return () => {
     for (const f of off) f();
