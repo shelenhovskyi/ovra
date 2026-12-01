@@ -15,4 +15,5 @@ if (transport.remote) {
   document.title = `Ovra on ${transport.remote.machine.name}`;
 }
 // The board grows beside the classic window behind a temporary switch (ADR 0020).
+// Both load at once, so the window's keys work as soon as the page has loaded.
 mount(whichShell() === "board" ? BoardShell : Shell, { target, props: { transport } });
