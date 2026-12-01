@@ -93,6 +93,22 @@ function onLevelsOut(event: FocusEvent & { currentTarget: HTMLFieldSetElement })
   for (const radio of event.currentTarget.querySelectorAll("input")) radio.checked = radio.value === policy.level;
 }
 
+async function setUnsandboxed(input: HTMLInputElement): Promise<void> {
+  if (!busy) {
+    busy = true;
+    try {
+      await policy.setUnsandboxed(input.checked);
+      error = null;
+    } catch (err) {
+      error = reason(err);
+    } finally {
+      busy = false;
+    }
+  }
+  // What the core keeps, also after a refusal.
+  input.checked = policy.unsandboxed;
+}
+
 async function choose(level: Level, input: HTMLInputElement): Promise<void> {
   if (!busy) {
     busy = true;
@@ -128,7 +144,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
           name="safety-level"
           value={level.id}
           checked={policy.level === level.id}
-          disabled={blocked !== null && level.id !== "ask"}
+          disabled={blocked !== null && !policy.unsandboxed && level.id !== "ask"}
           onchange={(event) => onLevelChange(level.id, event.currentTarget)}
           data-testid={`safety-${level.id}`}
         />
@@ -140,6 +156,25 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
     </p>
   </fieldset>
   {#if blocked}
+    <!-- The person's opt-in (docs/specs/unsandboxed-rules.md): off by default, the risk said beside it. -->
+    <label class="unsandboxed">
+      <input
+        type="checkbox"
+        checked={policy.unsandboxed}
+        disabled={policy.rules === null || busy}
+        onchange={(event) => void setUnsandboxed(event.currentTarget)}
+        aria-describedby="safety-unsandboxed-risk"
+        data-testid="safety-unsandboxed"
+      />
+      <span class="text"
+        ><strong>Also without a sandbox</strong><span id="safety-unsandboxed-risk"
+          >Agents here are not contained: what you allow runs with your access to this computer. Commands and web
+          requests still ask unless you allow them.</span
+        ></span
+      >
+    </label>
+  {/if}
+  {#if blocked && !policy.unsandboxed}
     <p class="blocked" id="safety-no-sandbox" data-testid="safety-no-sandbox">
       {blocked}{policy.level !== "ask" ? " Your choice has no effect here." : ""}
       <button type="button" class="link" onclick={() => openSettings("setup")} data-testid="safety-open-setup"
@@ -150,7 +185,9 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
     <details class="note" data-testid="safety-still-asks">
       <summary>Keys, pushes and protected files still ask.</summary>
       <p>
-        {policy.level === "own"
+        {blocked
+          ? "Without a sandbox, reads in the project folder, commands that only read, and edits in a separate copy run without asking. Other commands and web requests ask, unless your rules allow them."
+          : policy.level === "own"
           ? "Reads in the project folder, web requests to named sites, and edits and commands in a separate copy run without asking."
           : "Reads in the project folder and edits in a separate copy run without asking. Commands, web requests and edits to files that say what commands run ask, unless your rules allow them."}
         Protected files, git changes, files your rules hold, tasks in this folder, keys and pushes still ask.
@@ -211,7 +248,8 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
     clear: both;
     padding: var(--sp-2) var(--sp-4);
   }
-  .level input {
+  .level input,
+  .unsandboxed input {
     margin: var(--sp-1) 0 0;
   }
   .text {
@@ -235,6 +273,16 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
   }
   .note p {
     margin: var(--sp-1) 0 0;
+  }
+  .unsandboxed {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    margin: var(--sp-2) 0 0;
+    padding: var(--sp-2) var(--sp-4);
+    background: var(--s1);
+    border-radius: var(--r-md);
+    box-shadow: 0 0 0 1px var(--separator);
   }
   .blocked {
     margin: var(--sp-2) 0 0;

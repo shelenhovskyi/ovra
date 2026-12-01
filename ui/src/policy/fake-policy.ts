@@ -13,6 +13,7 @@ export class FakePolicyCore implements Transport {
   quiet = new Set<string>();
   /** Projects whose quiet mode still asks before commands. */
   askCommands = new Set<string>();
+  unsandboxed = new Set<string>();
   /** A `policy.set` with a rule whose tool is named here is refused with the message. */
   refuse = new Map<string, string>();
   /** A `policy.get` fails with this message. */
@@ -59,7 +60,11 @@ export class FakePolicyCore implements Transport {
       case "policy.get": {
         if (this.readFails) return fail({ code: "unavailable", message: this.readFails });
         const { project } = request.params;
-        const rules = this.reply(this.rules.get(project) ?? [], this.quiet.has(project), this.askCommands.has(project));
+        const rules = this.reply(this.rules.get(project) ?? [], {
+          quiet: this.quiet.has(project),
+          ask_commands: this.askCommands.has(project),
+          unsandboxed: this.unsandboxed.has(project),
+        });
         return () => rules as ResponseFor<R>;
       }
       case "policy.set": {
@@ -72,7 +77,8 @@ export class FakePolicyCore implements Transport {
         const changed = JSON.stringify(expected?.rules) !== JSON.stringify(stored);
         const switches =
           (expected?.quiet === true) !== this.quiet.has(project) ||
-          (expected?.ask_commands === true) !== this.askCommands.has(project);
+          (expected?.ask_commands === true) !== this.askCommands.has(project) ||
+          (expected?.unsandboxed === true) !== this.unsandboxed.has(project);
         if (expected && (changed || switches)) {
           return fail({ code: "conflict", message: "the policy changed since this change was built" });
         }
@@ -81,18 +87,25 @@ export class FakePolicyCore implements Transport {
         else this.quiet.delete(project);
         if (policy.ask_commands) this.askCommands.add(project);
         else this.askCommands.delete(project);
+        if (policy.unsandboxed) this.unsandboxed.add(project);
+        else this.unsandboxed.delete(project);
         this.emit({ type: "policy.changed", data: { project } });
-        return () => this.reply(policy.rules, policy.quiet === true, policy.ask_commands === true) as ResponseFor<R>;
+        return () => this.reply(policy.rules, policy) as ResponseFor<R>;
       }
       default:
         return fail({ code: "internal", message: `unexpected ${request.method}` });
     }
   }
 
-  private reply(rules: PolicyRule[], quiet: boolean, askCommands: boolean) {
+  private reply(rules: PolicyRule[], on: { quiet?: boolean; ask_commands?: boolean; unsandboxed?: boolean }) {
     return {
       type: "policy.policy",
-      data: { rules: [...rules], ...(quiet ? { quiet: true } : {}), ...(askCommands ? { ask_commands: true } : {}) },
+      data: {
+        rules: [...rules],
+        ...(on.quiet ? { quiet: true } : {}),
+        ...(on.ask_commands ? { ask_commands: true } : {}),
+        ...(on.unsandboxed ? { unsandboxed: true } : {}),
+      },
     };
   }
 }

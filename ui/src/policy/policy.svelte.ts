@@ -13,6 +13,8 @@ export class ProjectPolicy {
   quiet = $state(false);
   /** With quiet mode: commands and web requests still ask. */
   askCommands = $state(false);
+  /** Rules and quiet reads count without a sandbox too: the person's opt-in. */
+  unsandboxed = $state(false);
   /** The Safety level these switches make (Settings > Safety). */
   level = $derived<Level>(levelOf(this.quiet, this.askCommands));
   loading = $state(false);
@@ -43,6 +45,7 @@ export class ProjectPolicy {
       this.rules = null;
       this.quiet = false;
       this.askCommands = false;
+      this.unsandboxed = false;
     }
     this.project = project;
     await this.reload();
@@ -74,7 +77,7 @@ export class ProjectPolicy {
    * reading the fresh list when the policy changed since `expected`.
    */
   async save(rules: PolicyRule[], expected: PolicyRule[]): Promise<void> {
-    const now = { quiet: this.quiet, askCommands: this.askCommands };
+    const now = this.switches();
     await this.replace(policy(rules, now), policy(expected, now));
   }
 
@@ -82,8 +85,20 @@ export class ProjectPolicy {
   async setLevel(level: Level): Promise<void> {
     const rules = this.rules;
     if (!rules) throw new Error("The policy is not read yet.");
-    const now = { quiet: this.quiet, askCommands: this.askCommands };
-    await this.replace(policy(rules, switchesFor(level)), policy(rules, now));
+    const now = this.switches();
+    await this.replace(policy(rules, { ...now, ...switchesFor(level) }), policy(rules, now));
+  }
+
+  /** Turns "Also without a sandbox" on or off, keeping the rest; throws as `save`. */
+  async setUnsandboxed(on: boolean): Promise<void> {
+    const rules = this.rules;
+    if (!rules) throw new Error("The policy is not read yet.");
+    const now = this.switches();
+    await this.replace(policy(rules, { ...now, unsandboxed: on }), policy(rules, now));
+  }
+
+  private switches(): Switches {
+    return { quiet: this.quiet, askCommands: this.askCommands, unsandboxed: this.unsandboxed };
   }
 
   private async replace(next: Policy, expected: Policy): Promise<void> {
@@ -108,6 +123,7 @@ export class ProjectPolicy {
     this.rules = data.rules;
     this.quiet = data.quiet === true;
     this.askCommands = data.ask_commands === true;
+    this.unsandboxed = data.unsandboxed === true;
     this.error = null;
   }
 
@@ -120,9 +136,16 @@ export class ProjectPolicy {
   }
 }
 
+type Switches = { quiet: boolean; askCommands: boolean; unsandboxed: boolean };
+
 /** A policy as the core keeps it: each switch only when on. */
-function policy(rules: PolicyRule[], on: { quiet: boolean; askCommands: boolean }): Policy {
-  return { rules, ...(on.quiet ? { quiet: true } : {}), ...(on.askCommands ? { ask_commands: true } : {}) };
+function policy(rules: PolicyRule[], on: Switches): Policy {
+  return {
+    rules,
+    ...(on.quiet ? { quiet: true } : {}),
+    ...(on.askCommands ? { ask_commands: true } : {}),
+    ...(on.unsandboxed ? { unsandboxed: true } : {}),
+  };
 }
 
 /** A change built from an older policy; the fresh one is read already. */

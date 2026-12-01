@@ -96,6 +96,9 @@ group("describe", () => {
     expect(line({ kind: "policy_changed", policy: { rules: [], quiet: true, ask_commands: true } }).detail).toBe(
       "Safety: Ask before commands. No rules.",
     );
+    expect(line({ kind: "policy_changed", policy: { rules: [], unsandboxed: true } }).detail).toBe(
+      "Safety: Ask me first, also without a sandbox. No rules.",
+    );
     const added = line({
       kind: "rule_added",
       rule: { tool: "Bash", match: "npm test", action: "auto", from_approval: true },

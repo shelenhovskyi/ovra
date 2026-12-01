@@ -163,3 +163,30 @@ it("leaves the levels on under a sandbox quiet mode trusts", async () => {
   expect($<HTMLInputElement>("safety-own")?.disabled).toBe(false);
   expect($("safety-no-sandbox")).toBeNull();
 });
+
+it("lets the person opt in to rules without a sandbox, with the risk beside it", async () => {
+  const mac = { state: "unavailable", reason: "the macOS sandbox has not been tested on a Mac yet" } as const;
+  const { core, target, $ } = await show(true, 1, mac, true);
+  const box = () => $<HTMLInputElement>("safety-unsandboxed");
+  expect(box()?.checked).toBe(false);
+  expect(box()?.getAttribute("aria-describedby")).toBe("safety-unsandboxed-risk");
+  expect(target.querySelector("#safety-unsandboxed-risk")?.textContent).toContain("not contained");
+  box()?.click();
+  await settle();
+  expect(core.unsandboxed.has("p1")).toBe(true);
+  // The rules and the level stay as they were.
+  expect(core.rules.get("p1")).toEqual([{ tool: "WebFetch", action: "deny" }]);
+  expect(core.quiet.has("p1")).toBe(true);
+  expect(box()?.checked).toBe(true);
+  expect($<HTMLInputElement>("safety-own")?.disabled).toBe(false);
+  expect($("safety-no-sandbox")).toBeNull();
+  expect($("safety-still-asks")?.textContent).toContain("Without a sandbox");
+  box()?.click();
+  await settle();
+  expect(core.unsandboxed.has("p1")).toBe(false);
+});
+
+it("offers no opt-in where a trusted sandbox works", async () => {
+  const { $ } = await show(true, 1, { state: "available", name: "bubblewrap", gaps: [], quiet: true });
+  expect($("safety-unsandboxed")).toBeNull();
+});

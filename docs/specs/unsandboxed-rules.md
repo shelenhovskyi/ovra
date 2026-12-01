@@ -29,9 +29,9 @@ every sneeze".
      sandbox (exact command, exact file, one host), with a note that the
      agent is not contained;
    - quiet mode, narrowed (item 4).
-   Deny and ask rules, protected paths, plan first and the phone's limits
-   stay as they are. Pushes and keys (`decide_push`, `UseKey`) still need
-   the sandbox: their rules guard the person's GitHub login and secrets.
+     Deny and ask rules, protected paths, plan first and the phone's limits
+     stay as they are. Pushes and keys (`decide_push`, `UseKey`) still need
+     the sandbox: their rules guard the person's GitHub login and secrets.
 3. **Read-only commands.** Quiet mode (levels "Ask before commands" and
    "Work on its own") also allows, in every session mode, a command that
    only reads inside the work dir (`policy/reads.rs`):
@@ -56,8 +56,8 @@ every sneeze".
      variable, also after `=`) must stay inside the work dir, and no word
      may name a protected path, git's folder in a way that changes it, or
      an agent login (quiet mode's existing check).
-   Inside a trusted sandbox this adds reads the sandbox would contain
-   anyway; it is a recognition improvement, not a new reach.
+     Inside a trusted sandbox this adds reads the sandbox would contain
+     anyway; it is a recognition improvement, not a new reach.
 4. **Quiet mode without a sandbox** (switch on) allows only what cannot
    reach past the work dir or the network on its own: reads and searches
    inside the work dir, read-only commands, and edits in a separate copy

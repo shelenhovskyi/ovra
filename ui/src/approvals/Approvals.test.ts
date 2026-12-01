@@ -458,7 +458,9 @@ describe("Approvals", () => {
     expect(warning()?.textContent?.trim()).toBe("No sandbox");
     // No "Always allow" then, and Details says why.
     const noAlways = () => cards()[0]?.querySelector("[data-testid=approval-no-always]");
-    expect(noAlways()?.textContent).toBe("Always allow is offered only to agents in a sandbox with limited network.");
+    expect(noAlways()?.textContent).toBe(
+      'Always allow needs a sandbox, or "Also without a sandbox" in Settings > Safety.',
+    );
     core.sandboxed("s1", { name: "bubblewrap", network: "open", gaps: [] });
     await settle();
     expect(warning()?.textContent?.trim()).toBe("Network open");
@@ -1347,6 +1349,17 @@ describe("Always allow", () => {
     always()?.click();
     await settle();
     expect(answers(core)).toEqual([{ id: "perm1", decision: "allow", always: true }]);
+  });
+
+  it("says beside it when no sandbox contains the agent", async () => {
+    const core = await setup();
+    core.ask({ ...bash("perm1", "npm test"), always: rule });
+    core.sandboxed("s1", null);
+    await settle();
+    const note = cards()[0]?.querySelector("[data-testid=approval-always-note]");
+    expect(note?.textContent).toBe("Not contained: it runs with your access.");
+    expect(always()?.getAttribute("aria-describedby")).toBe(note?.id);
+    expect(cards()[0]?.querySelector("[data-testid=approval-no-always]")).toBeNull();
   });
 
   it("says nothing about scripts for a file rule", async () => {

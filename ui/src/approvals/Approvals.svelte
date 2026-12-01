@@ -793,7 +793,10 @@ function shared(requests: PermissionRequest[]): { warnings: string[]; sandboxed:
 const ALWAYS_KEY_NOTE = "Every agent in this project will use this key without asking. You can turn this off in Settings > Keys.";
 
 /** Under Details when the card offers no "Always allow" because the agent is not contained. */
-const NO_ALWAYS_NOTE = "Always allow is offered only to agents in a sandbox with limited network.";
+const NO_ALWAYS_NOTE = "Always allow needs a sandbox, or \"Also without a sandbox\" in Settings > Safety.";
+
+/** Beside "Always allow" for an agent no sandbox contains. */
+const ALWAYS_UNCONTAINED_NOTE = "Not contained: it runs with your access.";
 
 /** Beside "Always allow" for a command: the rule covers the command, not what it runs. */
 const ALWAYS_BASH_NOTE = "Runs what this project's scripts say; the sandbox still applies.";
@@ -939,6 +942,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
       {@const billedNote = ownTask ? facts.billed.filter((b) => !b.key).map((b) => b.text).join(", ") : ""}
       <!-- The core offers "Always allow" only in a sandbox with limited network: say so where it is missing. -->
       {@const noAlways = !always && sandboxWarning(request.session) !== null}
+      <!-- Offered without a sandbox only by the person's "Also without a sandbox": said beside it. -->
+      {@const uncontained = always !== null && request.tool !== KEY_TOOL && sandboxWarning(request.session) !== null}
       {@const extra = gaps || role?.kind === "worker" || agentNote || request.call?.kind === "execute" || billedNote || noAlways}
       <!-- In its own task, who asks is the header above: the card in sight counts for it. -->
       <li {@attach ownTask && risks.length === 0 && watch(headSeen, request.id)}>
@@ -1063,7 +1068,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
                 type="button"
                 class="btn quiet sm always"
                 aria-disabled={!allowable(request.id)}
-                aria-describedby={request.call?.kind === "execute" || request.tool === KEY_TOOL
+                aria-describedby={uncontained || request.call?.kind === "execute" || request.tool === KEY_TOOL
                   ? `approval-always-note-${request.id}`
                   : undefined}
                 data-testid="approval-always"
@@ -1103,7 +1108,9 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
             >
           </div>
           </div>
-          {#if always && request.tool === KEY_TOOL}
+          {#if uncontained}
+            <p class="always-note" id={`approval-always-note-${request.id}`} data-testid="approval-always-note">{ALWAYS_UNCONTAINED_NOTE}</p>
+          {:else if always && request.tool === KEY_TOOL}
             <p class="always-note" id={`approval-always-note-${request.id}`} data-testid="approval-always-note">{ALWAYS_KEY_NOTE}</p>
           {:else if always && request.call?.kind === "execute"}
             <!-- The command is exact, but what it runs is not: npm test runs package.json's scripts. -->
