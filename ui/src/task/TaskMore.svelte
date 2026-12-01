@@ -1,10 +1,11 @@
 <script lang="ts">
 // "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
-// (who pays, how it runs, what it used), Rename, the task's Terminal and Preview
-// tabs while it has them, "Upload and open a pull request" once its changes
+// (who pays, how it runs, what it used), What it did without asking, Rename,
+// the task's Terminal and Preview tabs while it has them, "Upload and open a pull request" once its changes
 // were kept, and Archive. Archive asks first only when parts of the task
 // still work: stopping them is no step Undo takes back.
 
+import DidAlone from "../access/DidAlone.svelte";
 import Passport from "../agents/Passport.svelte";
 import { latestPassport } from "../agents/passport";
 import { agentPrefs } from "../agents/prefs.svelte";
@@ -48,7 +49,7 @@ const sessions = agentSessions(transport);
 const inbox = reviewInbox(transport);
 
 let button = $state<HTMLButtonElement>();
-let open = $state<"details" | "rename" | "archive" | "pr" | null>(null);
+let open = $state<"details" | "did" | "rename" | "archive" | "pr" | null>(null);
 let title = $state("");
 let error = $state<string | null>(null);
 
@@ -62,6 +63,12 @@ const stopsWork = $derived(
     sessions.workers(session.id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null)),
 );
 const archivable = $derived(!isBusy(session.status) && session.status.state !== "queued");
+
+/** The whole log is a sheet over the board, in this task's place. */
+function log(): void {
+  open = null;
+  workspace.openSheet({ kind: "view", name: "audit" });
+}
 
 function show(tab: TaskTab): void {
   workspace.openSheet({ kind: "task", session: session.id, tab });
@@ -97,6 +104,7 @@ function menu(): void {
   const box = button?.getBoundingClientRect();
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, [
     { label: "Details", run: () => (open = "details") },
+    session.mode !== "research" && { label: "What it did without asking", run: () => (open = "did") },
     {
       label: "Rename…",
       run: () => {
@@ -143,6 +151,12 @@ function menu(): void {
           {#if passport}<Passport passport={passport.passport} changed={passport.changed} {agent} />{/if}
           {#if !session.billing && !sandbox && !used && !passport}<p>{agent} has not said more yet.</p>{/if}
         </div>
+      </Popover>
+    </div>
+  {:else if open === "did"}
+    <div class="place">
+      <Popover label="What it did without asking" onclose={() => (open = null)}>
+        <DidAlone {session} onlog={log} />
       </Popover>
     </div>
   {:else if open === "rename"}

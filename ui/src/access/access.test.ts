@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Policy, SessionInfo } from "../lib/protocol";
+import type { AuditEntry, DecidedBy, Policy, SessionInfo } from "../lib/protocol";
+import { didAlone } from "./did-alone";
 import {
   accepted,
   hereOf,
@@ -15,6 +16,7 @@ import {
 } from "./levels";
 import {
   confirmLabel,
+  didAloneLead,
   type Here,
   levelLine,
   riskSentence,
@@ -141,5 +143,37 @@ describe("saved answers", () => {
       ["cargo test", true, 0],
     ]);
     expect(saved[0]?.since).toBe("28 November");
+  });
+});
+
+describe("what it did without asking", () => {
+  it("lists the calls a rule or the level allowed, newest first, with why", () => {
+    const call = (seq: number, allowed: boolean, by: DecidedBy): AuditEntry => ({
+      seq,
+      at_ms: 0,
+      project: "p1",
+      session: "s1",
+      event: {
+        kind: "tool_decided",
+        tool: "Bash",
+        input: { kind: "json", text: '{"command":"cargo test"}' },
+        allowed,
+        by,
+      },
+    });
+    const rows = didAlone([
+      call(1, true, { kind: "policy", rule: "quiet mode" }),
+      call(2, true, { kind: "person" }),
+      call(3, false, { kind: "policy", rule: "Bash(rm)" }),
+      call(4, true, { kind: "policy", rule: "Bash(cargo test)" }),
+      call(4, true, { kind: "policy", rule: "Bash(cargo test)" }),
+      call(5, true, { kind: "policy", rule: "ReadFolder(/Users/me/docs)" }),
+    ]);
+    expect(rows.map((r) => [r.seq, r.input, r.why])).toEqual([
+      [5, "cargo test", "Your folder rule: /Users/me/docs."],
+      [4, "cargo test", "Your saved answer or rule: Bash(cargo test)."],
+      [1, "cargo test", "Its access level allows this."],
+    ]);
+    expect(didAloneLead(rows.length)).toMatch(/3 steps\.$/);
   });
 });

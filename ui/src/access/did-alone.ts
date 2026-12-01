@@ -1,0 +1,37 @@
+// "What it did without asking" for one task (docs/specs/redesign-board.md,
+// A4): the calls of its sessions that a rule or its level let through, from
+// the activity log, each with why it did not ask. Prefix rules are named so.
+
+import { describe, when } from "../audit/describe";
+import type { AuditEntry } from "../lib/protocol";
+
+export type DidAlone = { seq: number; at: string; what: string; input: string | null; why: string };
+
+/** The core's name for a call its access level allowed (`policy/quiet.rs`, `QUIET_RULE`). */
+const LEVEL_RULE = "quiet mode";
+
+/** Why a call did not ask, from the rule the core names: `Bash(cargo test)`, `ReadFolder(/x)`, the level. */
+function why(rule: string): string {
+  if (rule === LEVEL_RULE) return "Its access level allows this.";
+  if (/^(ReadFolder|WriteFolder)\(/.test(rule)) return `Your folder rule: ${rule.replace(/^\w+\((.*)\)$/, "$1")}.`;
+  return `Your saved answer or rule: ${rule}.`;
+}
+
+/** The entries a rule or the level allowed, newest first, once each. */
+export function didAlone(entries: AuditEntry[]): DidAlone[] {
+  const seen = new Set<number>();
+  return entries
+    .filter((entry) => {
+      const event = entry.event;
+      if (seen.has(entry.seq) || event.kind !== "tool_decided" || !event.allowed || event.by.kind !== "policy")
+        return false;
+      seen.add(entry.seq);
+      return true;
+    })
+    .sort((a, b) => b.seq - a.seq)
+    .map((entry) => {
+      const shown = describe(entry);
+      const rule = entry.event.kind === "tool_decided" && entry.event.by.kind === "policy" ? entry.event.by.rule : "";
+      return { seq: entry.seq, at: when(entry.at_ms), what: shown.title, input: shown.input, why: why(rule) };
+    });
+}
