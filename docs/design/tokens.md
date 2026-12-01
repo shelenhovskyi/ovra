@@ -109,6 +109,18 @@ button is a circle. These replace `--radius`, `--radius-sm` and the stray values
 | `--menu`           | `rgba(43,48,57,.86)`    | `rgba(255,255,255,.88)` | menus, palette, tooltips over `backdrop-filter: blur(24px) saturate(1.6)` |
 | `--selection-text` | `rgba(95,191,220,.32)`  | `rgba(8,118,156,.22)`   | `::selection`                                                             |
 | `--danger-soft`    | `rgba(236,123,123,.13)` | `rgba(201,60,60,.10)`   | danger chips, failed cards                                                |
+| `--btn`            | `--s3`                  | `#d9dee5`               | the fill of buttons and chips in the board's areas                        |
+| `--btn-h`          | `--s4`                  | `#cdd3db`               | that fill under the pointer                                               |
+| `--waits`          | `--warn`                | `--warn`                | the warm colour, named for its one use (rule below)                       |
+
+- `--btn` and `--btn-h` exist because of the light theme: `--s3` on `--s1`
+  does not show there, so a button had no fill. Dark keeps `--s3` and `--s4`.
+  `--text` keeps 4.5:1 on both; `--text-2` and `--waits` on `--btn` only, so
+  a hovered button's words are `--text`.
+- `--waits` is only for what waits for you: a card's state line under "Needs
+  you", the "Needs you" count in the top bar, and the state word of an open
+  sheet. Nothing else is warm: not Working, not a result line, not a border
+  or a fill. Warnings that are not waiting on the person keep `--warn`.
 
 Light-theme fixes (warnings and primaries were under 4.5:1):
 

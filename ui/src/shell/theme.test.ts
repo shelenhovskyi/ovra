@@ -48,7 +48,11 @@ describe.each([
   ["dark", dark, 1.04, contrastDark],
   ["light", light, 1.08, contrastLight],
 ] as const)("%s theme", (_, theme, step, more) => {
-  const c = (name: string) => parse(theme[name]);
+  /** A token's colour; an alias (`var(--warn)`) is followed to its value. */
+  const c = (name: string): Rgba => {
+    const alias = theme[name]?.match(/^var\(--([\w-]+)\)$/)?.[1];
+    return alias ? c(alias) : parse(theme[name]);
+  };
   const low: string[] = [];
   beforeEach(() => {
     low.length = 0;
@@ -65,6 +69,16 @@ describe.each([
     check("accent-ink on accent", ratio(c("accent-ink"), c("accent")), 4.5);
     for (const s of ["s1", "s2"]) check(`com on ${s}`, ratio(c("com"), c(s)), 4.5);
     for (const s of ["s0", "s1", "s2"]) check(`text-3 on ${s}`, ratio(c("text-3"), c(s)), 3);
+    expect(low).toEqual([]);
+  });
+
+  it("keeps button text and the waiting colour at 4.5:1, and shows a button on a panel", () => {
+    for (const s of SURFACES) check(`waits on ${s}`, ratio(c("waits"), c(s)), 4.5);
+    for (const fill of ["btn", "btn-h"]) check(`text on ${fill}`, ratio(c("text"), c(fill)), 4.5);
+    for (const text of ["text-2", "waits"]) check(`${text} on btn`, ratio(c(text), c("btn")), 4.5);
+    // A fill with no edge of its own must differ from the panel under it and from its hover.
+    for (const s of ["s1", "s2"]) check(`btn to ${s}`, ratio(c("btn"), c(s)), step * step);
+    check("btn to btn-h", ratio(c("btn"), c("btn-h")), step);
     expect(low).toEqual([]);
   });
 

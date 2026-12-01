@@ -8,7 +8,8 @@
    lines inside an area. Text: --text, --text-2 (secondary), --text-3
    (icons and large text only: 3:1, not 4.5:1). --text, --text-2, --accent,
    --warn, --ok, --danger and --com keep 4.5:1 on every surface and on the
-   -soft fills over --s1 and --s2; theme.test.ts checks it. Sizes, type
+   -soft fills over --s1 and --s2; --text also on --btn and --btn-h, --text-2
+   and --waits on --btn; theme.test.ts checks it. Sizes, type
    roles, radii and motion: docs/design/tokens.md. */
 :root {
   --page: #0a0c0f;
@@ -30,6 +31,13 @@
   --ok-soft: rgba(120, 197, 151, 0.12);
   --danger-soft: rgba(236, 123, 123, 0.13);
   --danger: #ec7b7b;
+  /* The warm colour under the name of its one use: only for what waits for
+     you (a card's state line, the "Needs you" count, a sheet's state word). */
+  --waits: var(--warn);
+  /* Button and chip fills and their hover. The light theme has its own:
+     --s3 on --s1 does not show there. */
+  --btn: var(--s3);
+  --btn-h: var(--s4);
   /* List selection while the list is not focused, and while it is. */
   --sel: #262a32;
   /* 0.18, not 0.22 as in tokens.md: --text-2 keeps 4.5:1 on it over --s2. */
@@ -71,6 +79,8 @@
     --ok-soft: rgba(35, 136, 90, 0.1);
     --danger-soft: rgba(201, 60, 60, 0.1);
     --danger: #b02a2a;
+    --btn: #d9dee5;
+    --btn-h: #cdd3db;
     --sel: #dfe3e8;
     --sel-focus: rgba(8, 118, 156, 0.14);
     --separator: rgba(0, 0, 0, 0.1);
