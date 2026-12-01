@@ -70,7 +70,13 @@ every sneeze".
    as "Always allow" never covers). Other commands and web requests ask,
    whatever the level; a person's exact "Always allow" rule may still allow
    one. "Work on its own" without a sandbox therefore equals "Ask before
-   commands" plus the person's own rules.
+   commands" plus the person's own rules, until the person's second press
+   (ADR 0019, D2, `Policy.unsandboxed_commands`): then Work alone runs, in
+   the task's own copy, commands "Always allow" would offer (never one
+   that installs, reaches the network, runs an interpreter, deletes,
+   writes git state or names a secret) and that name no path outside the
+   work dir. What such a command reaches through links is not checked:
+   the press accepts it. Web requests still ask.
 5. **What the card says.** Without a sandbox and with the switch off, the
    Details line says "Always allow needs a sandbox, or "Also without a
    sandbox" in Settings > Safety." With it on, "Always allow" carries the

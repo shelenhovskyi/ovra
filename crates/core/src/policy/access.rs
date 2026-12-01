@@ -73,7 +73,8 @@ pub(super) fn still_suggested(mut policy: Policy, stored: &Policy) -> Policy {
     policy.suggested = stored.suggested
         && level(&policy) == level(stored)
         && policy.unsandboxed == stored.unsandboxed
-        && policy.saved_answers() == stored.saved_answers();
+        && policy.saved_answers() == stored.saved_answers()
+        && policy.unsandboxed_commands == stored.unsandboxed_commands;
     policy
 }
 

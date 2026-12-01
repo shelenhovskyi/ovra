@@ -62,6 +62,10 @@ three, and the owner approved them with its decisions D1, D2 and D10.
 - **Without a sandbox (D2).** Work alone runs commands without asking,
   after a second press under: "On this Mac nothing contains a command once
   it runs. A wrong or tricked command can reach beyond these folders."
+  The press is its own project switch (`Policy.unsandboxed_commands`), not
+  the level opt-in that D1 turns on. It covers commands in the task's own
+  copy that "Always allow" would offer and that name nothing outside the
+  folder (`docs/specs/unsandboxed-rules.md`, item 4).
 - **Only the person changes access**, in the desktop UI
   (`agents.set_access`, `policy.set`): never an agent tool, never the phone
   (ADR 0014 already refuses policies), and full access never on a remote

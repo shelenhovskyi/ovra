@@ -22,6 +22,7 @@ fn quiet(rules: Vec<PolicyRule>) -> Policy {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         new_tasks: None,
         suggested: false,
         levels: Vec::new(),
@@ -553,4 +554,60 @@ fn what_a_quiet_call_reaches_is_checked_on_disk_as_written() {
         reached("Read", json!({"file_path": "Out/x"})),
         Some(vec!["Out/x".to_owned()])
     );
+}
+
+#[test]
+fn work_alone_without_a_sandbox_runs_commands_only_after_the_second_press() {
+    let alone = |commands: bool, ask_commands: bool| Policy {
+        quiet: true,
+        ask_commands,
+        unsandboxed: true,
+        unsandboxed_commands: commands,
+        ..Policy::default()
+    };
+    let run = |policy: &Policy, command: &str, mode: SessionMode| {
+        let call = crate::fakes::tool("Bash", json!({ "command": command })).call;
+        super::allows(policy, "Bash", &call, Path::new(DIR), None, mode)
+    };
+    let pressed = alone(true, false);
+    for command in [
+        "npm test",
+        "cargo build -p core",
+        "make check",
+        "npm run lint -- --fix",
+    ] {
+        assert!(run(&pressed, command, SessionMode::Isolated), "{command}");
+        // Without the press, at Edit files, or in the person's checkout, it asks.
+        assert!(
+            !run(&alone(false, false), command, SessionMode::Isolated),
+            "{command}"
+        );
+        assert!(
+            !run(&alone(true, true), command, SessionMode::Isolated),
+            "{command}"
+        );
+        assert!(!run(&pressed, command, SessionMode::Direct), "{command}");
+        // What it may reach through links is the person's accepted risk.
+        let call = crate::fakes::tool("Bash", json!({ "command": command })).call;
+        assert_eq!(
+            super::reached(Path::new(DIR), &call),
+            Some(Vec::new()),
+            "{command}"
+        );
+    }
+    for command in [
+        "npm install left-pad",
+        "curl https://example.com",
+        "rm -rf build",
+        "python3 x.py",
+        "git push",
+        "git commit -m x",
+        "cp a.txt /tmp/a.txt",
+        "make -C ../other",
+        "cat .env",
+        "echo x > ~/.bashrc",
+        "npm test $HOME",
+    ] {
+        assert!(!run(&pressed, command, SessionMode::Isolated), "{command}");
+    }
 }

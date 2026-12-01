@@ -47,6 +47,7 @@ fn policy() -> Policy {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![
             rule("Bash", Some("npm test"), PolicyAction::Auto),
             rule("Bash", Some("git push"), PolicyAction::Deny),
@@ -127,6 +128,7 @@ fn auto_allows_only_the_kind_its_tool_is_for() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![
             rule("Read", Some("src/**"), PolicyAction::Auto),
             rule("Read", None, PolicyAction::Auto),
@@ -227,6 +229,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![exact(PolicyAction::Auto)],
         new_tasks: None,
         suggested: false,
@@ -252,6 +255,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
             ask_commands: false,
             unsandboxed: false,
             saved_answers: None,
+            unsandboxed_commands: false,
             rules: vec![exact(action)],
             new_tasks: None,
             suggested: false,
@@ -337,6 +341,7 @@ fn webfetch_matches_the_urls_host_exactly() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
         new_tasks: None,
         suggested: false,
@@ -377,6 +382,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
             ask_commands: false,
             unsandboxed: false,
             saved_answers: None,
+            unsandboxed_commands: false,
             rules: vec![rule("WebFetch", Some("evil.com"), action)],
             new_tasks: None,
             suggested: false,
@@ -422,6 +428,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
         new_tasks: None,
         suggested: false,
@@ -445,6 +452,7 @@ fn an_ask_rule_wins_over_an_auto_rule() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![
             rule("Bash", Some("npm test"), PolicyAction::Auto),
             rule("Bash", Some("npm test -- --update"), PolicyAction::Ask),
@@ -480,6 +488,7 @@ fn a_deny_holds_when_the_folders_case_differs() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![rule("Read", Some(".env"), PolicyAction::Deny)],
     };
     let upper = Path::new(WORK).join(".ENV");
@@ -1264,6 +1273,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![
             push_rule(Some("origin ovra/*"), PolicyAction::Auto),
             push_rule(Some("origin ovra/secret/*"), PolicyAction::Deny),
@@ -1315,6 +1325,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![push_rule(Some("origin main"), PolicyAction::Auto)],
         new_tasks: None,
         suggested: false,
@@ -1378,6 +1389,7 @@ fn use_key_rules_name_one_key_and_never_match_an_agents_tool() {
         ask_commands: false,
         unsandboxed: false,
         saved_answers: None,
+        unsandboxed_commands: false,
         rules: vec![
             rule("UseKey", Some("github"), PolicyAction::Auto),
             rule("UseKey", Some("stripe"), PolicyAction::Deny),
@@ -1435,6 +1447,7 @@ fn a_linked_repositorys_rules_decide_paths_in_its_copy() {
             ask_commands: false,
             unsandboxed: false,
             saved_answers: None,
+            unsandboxed_commands: false,
             new_tasks: None,
             suggested: false,
             levels: Vec::new(),

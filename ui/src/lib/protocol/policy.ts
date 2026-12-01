@@ -48,6 +48,11 @@ export type Policy = {
    */
   saved_answers?: boolean;
   /**
+   * The person's second press (ADR 0019, D2): Work alone runs commands in a session without a
+   * sandbox, with `unsandboxed` on. Off by default.
+   */
+  unsandboxed_commands?: boolean;
+  /**
    * The access level of the project's new tasks: another name for `quiet` and `ask_commands`
    * (`ask_first`: no quiet; `edit_files`: both; `work_alone`: quiet alone), which is all that is stored.
    * The core always sends it (absent from older cores). In `policy.set` it sets the two switches when it

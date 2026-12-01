@@ -115,6 +115,7 @@ impl World {
                     ask_commands: false,
                     unsandboxed: false,
                     saved_answers: None,
+                    unsandboxed_commands: false,
                     new_tasks: None,
                     suggested: false,
                     levels: Vec::new(),

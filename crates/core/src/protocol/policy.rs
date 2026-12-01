@@ -114,6 +114,11 @@ pub struct Policy {
     /// what the two meant together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_answers: Option<bool>,
+    /// The person's second press (ADR 0019, D2): Work alone runs commands
+    /// in a session without a sandbox, with `unsandboxed` on. Off by
+    /// default; without it such commands ask, whatever the level.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsandboxed_commands: bool,
     /// The access level of the project's new tasks: another name for
     /// `quiet` and `ask_commands`, which is all that is stored and all a
     /// decision reads. The core always sends it. In `policy.set` it sets

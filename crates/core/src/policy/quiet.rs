@@ -80,8 +80,14 @@ pub(crate) fn reached(work_dir: &Path, call: &ToolCall) -> Option<Vec<String>> {
     let climbs = |text: &str| text.split(['/', '\\']).any(|seg| seg == "..");
     let paths = match call.kind {
         ToolKind::Execute => {
-            // `reads.rs` refuses a `..` in any word, after quotes.
-            let words = super::reads::read_paths(work_dir, call.command.as_deref()?)?;
+            // `reads.rs` refuses a `..` in any word, after quotes. Another
+            // command runs quietly only after the person's second press
+            // (AC6), which takes what it may reach through links.
+            let command = call.command.as_deref()?;
+            let Some(words) = super::reads::read_paths(work_dir, command) else {
+                let plain = !command.contains(['*', '?', '[', '{']);
+                return (plain && unsandboxed_command(work_dir, command)).then(Vec::new);
+            };
             // A glob the shell expands cannot be followed; a pattern the
             // program reads (`--include=*.rs`) names no file of its own.
             let globbed = |w: &super::reads::ReadPath| w.path.contains(['*', '?', '[']);
@@ -189,7 +195,8 @@ pub(crate) fn allows(
             }
             own_copy
                 && !policy.ask_commands
-                && !unsandboxed
+                && (!unsandboxed
+                    || (policy.unsandboxed_commands && unsandboxed_command(work_dir, c)))
                 && command(work_dir, c)
                 && !held(&words(c).iter().map(|w| bare(w)).collect::<Vec<_>>())
         }),
@@ -372,6 +379,22 @@ fn command(work_dir: &Path, command: &str) -> bool {
         })
     });
     !names_kept_out && git_reads_only(&words)
+}
+
+/// What Work alone runs without a sandbox, after the person's second press
+/// (ADR 0019, AC6): no command "Always allow" never offers (installs,
+/// network, interpreters, deletes, git writes, secrets) and none that
+/// names a path outside the work dir.
+fn unsandboxed_command(work_dir: &Path, command: &str) -> bool {
+    let outside = words(command).iter().any(|w| {
+        w.split('=').any(|part| {
+            let bare = bare(part);
+            bare.split(['/', '\\']).any(|seg| seg == "..")
+                || ((Path::new(&bare).is_absolute() || bare.starts_with('/'))
+                    && relative(work_dir, &bare).is_none())
+        })
+    });
+    !outside && super::offer::refused(command).is_none()
 }
 
 /// Whether every `git` among `words` runs a reading subcommand, with only
