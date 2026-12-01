@@ -6,10 +6,10 @@ import type { Workspace } from "../shell/workspace.svelte";
 import Settings from "./Settings.svelte";
 import { settingsWindow } from "./window.svelte";
 
-let { transport, workspace }: { transport: Transport; workspace: Workspace } = $props();
+let { transport, workspace, board = false }: { transport: Transport; workspace: Workspace; board?: boolean } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-{#if settingsWindow.open}<Settings />{/if}
+{#if settingsWindow.open}<Settings {board} />{/if}

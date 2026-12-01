@@ -6,7 +6,7 @@ import type { AgentSetup, Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { openSettings } from "./commands";
-import { findPanes, PANES, type PaneId } from "./panes.svelte";
+import { BOARD_HOME, findPanes, PANES, type PaneId, panesFor } from "./panes.svelte";
 import TestHost from "./TestHost.svelte";
 import { settingsWindow } from "./window.svelte";
 
@@ -152,4 +152,26 @@ it("finds panes by every word of a search, titles that start with it first", () 
   expect(ids("key")).toEqual(["keys", "keyboard", "machines"]);
   expect(ids("api key")).toEqual(["keys"]);
   expect(ids("nothing like this")).toEqual([]);
+});
+
+it("gives the board five group pages, every other pane under one, and the old UI none of them", () => {
+  const board = panesFor(true, true, true);
+  const pages = board.filter((pane) => !pane.parent);
+  expect(pages.map((pane) => pane.id)).toEqual(["general", "access", "agents", "extras", "devices"]);
+  for (const pane of board) if (pane.parent) expect(pages.map((p) => p.id)).toContain(pane.parent);
+  // What the old UI has a pane for, the board has a pane or a group page for.
+  for (const pane of panesFor(true, true)) {
+    expect(board.some((p) => p.id === pane.id) || BOARD_HOME[pane.id] !== undefined).toBe(true);
+    expect(pane.only).not.toBe("board");
+  }
+  // Without a project there is no Access, and no project pane under General.
+  const none = panesFor(false, false, true);
+  expect(none.filter((pane) => !pane.parent).map((pane) => pane.id)).toEqual([
+    "general",
+    "agents",
+    "extras",
+    "devices",
+  ]);
+  expect(none.some((pane) => pane.id === "servers" || pane.id === "copies")).toBe(false);
+  expect(findPanes(board, "sound").map((pane) => pane.id)).toEqual(["general"]);
 });

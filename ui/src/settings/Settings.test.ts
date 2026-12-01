@@ -7,6 +7,7 @@ import type { ConfigItem, CoreEvent, ProjectConfigReview, Request, Response } fr
 import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { registerSettingsCommands } from "./commands";
+import { settings } from "./panes.svelte";
 import TestHost from "./TestHost.svelte";
 import { settingsWindow } from "./window.svelte";
 
@@ -461,4 +462,46 @@ it("opens as a window that finds panes by their words, closes on Escape and give
   flushSync();
   expect(target.querySelector("[role=dialog]")).toBeNull();
   expect(document.activeElement).toBe(before);
+});
+
+it("on the board lists five groups, opens a pane from its group page and goes back to it", async () => {
+  const target = document.body.appendChild(document.createElement("div"));
+  const workspace = new Workspace();
+  const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
+  cleanup.push(registerSettingsCommands(true), () => {
+    unmount(app);
+    target.remove();
+  });
+  const run = (id: string) =>
+    listCommands()
+      .find((c) => c.id === id)
+      ?.run();
+  // The old UI's Agents pane opens the board's Agents page.
+  expect(listCommands().some((c) => c.id === "settings.claude")).toBe(false);
+  settings.pane = "claude";
+  await run("settings.open");
+  await settle();
+  const names = () => [...target.querySelectorAll("nav button")].map((b) => b.textContent);
+  const title = () => target.querySelector("section.pane h2")?.textContent;
+  expect(names()).toEqual(["General", "Agents", "Extras", "Devices"]);
+  expect(target.querySelector("nav h3")).toBeNull();
+  expect(title()).toBe("Agents");
+  expect(workspace.place.settings).toBe("agents");
+
+  await run("settings.general");
+  await settle();
+  expect(workspace.place.settings).toBe("general");
+  target.querySelector<HTMLButtonElement>("[data-testid=open-editor]")?.click();
+  flushSync();
+  expect(title()).toBe("Editor");
+  // The group stays marked in the list while one of its panes shows.
+  expect(target.querySelector("nav [aria-current=page]")?.textContent).toBe("General");
+  expect(workspace.place.settings).toBe("general");
+  target.querySelector<HTMLButtonElement>("[data-testid=settings-back]")?.click();
+  flushSync();
+  expect(title()).toBe("General");
+
+  settingsWindow.close(false);
+  flushSync();
+  expect(workspace.place.settings).toBeNull();
 });

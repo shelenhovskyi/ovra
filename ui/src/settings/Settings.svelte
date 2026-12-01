@@ -24,6 +24,7 @@ import { schedules } from "../schedules/schedules.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import type { SettingsGroup } from "../shell/workspace.svelte";
 import { loadScreenReader } from "../terminal/prefs";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
@@ -33,10 +34,11 @@ import EditorPane from "./EditorPane.svelte";
 import FoldersPane from "./FoldersPane.svelte";
 import ModelField from "./ModelField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
+import PaneLinks from "./PaneLinks.svelte";
 import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
 import ProviderCard from "./ProviderCard.svelte";
-import { findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
+import { BOARD_HOME, findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
 import ResourcesField from "./ResourcesField.svelte";
 import SafetyPane from "./SafetyPane.svelte";
 import SecondOpinionField from "./SecondOpinionField.svelte";
@@ -46,6 +48,8 @@ import TerminalStartField from "./TerminalStartField.svelte";
 import TrustPane from "./TrustPane.svelte";
 import { settingsWindow } from "./window.svelte";
 
+/** `board`: the board's Settings, five group pages (docs/specs/redesign-board.md); else the old three groups. */
+const { board = false }: { board?: boolean } = $props();
 const { transport, workspace } = useOvra();
 const names = providers(transport);
 /** The Keyboard pane's group for the commands' shortcuts. */
@@ -59,17 +63,39 @@ const GROUPS = $derived([
 ] as const);
 
 const scheduled = schedules(transport);
-const panes = $derived(panesFor(!!workspace.project, scheduled.on === true));
+const panes = $derived(panesFor(!!workspace.project, scheduled.on === true, board));
 /** What the search field holds; while it holds words, the list shows the panes that match. */
 let query = $state("");
 const found = $derived(query.trim() ? findPanes(panes, query) : null);
-/** The remembered pane, or the first there is (a project's pane with no project open). */
-const pane = $derived(panes.find((p) => p.id === settings.pane) ?? panes[0]);
+/**
+ * The remembered pane; on the board a pane it has none of shows on its group
+ * page; else the first there is (a project's pane with no project open).
+ */
+const pane = $derived(
+  panes.find((p) => p.id === settings.pane) ??
+    (board ? panes.find((p) => p.id === (BOARD_HOME[settings.pane] ?? "agents")) : undefined) ??
+    panes[0],
+);
 /** The list's rows: pages under another are reached from it. */
 const listed = $derived(panes.filter((p) => !p.parent));
 /** The row that stands for the pane shown: its own, or its parent's. */
 const current = $derived(pane?.parent ?? pane?.id);
 const parent = $derived(pane?.parent ? panes.find((p) => p.id === pane.parent) : undefined);
+/** On the board, a group page's panes: the rows it opens them from. */
+const under = $derived(
+  // Access's own page links its pages itself.
+  board && pane && !pane.parent && pane.id !== "access" ? panes.filter((p) => p.parent === pane.id) : [],
+);
+
+// On the board the workspace says which group lies over it (spec 2.3).
+$effect(() => {
+  if (!board) return;
+  const group = (current ?? null) as SettingsGroup | null;
+  untrack(() => (workspace.place.settings = group));
+});
+$effect(() => () => {
+  if (board) workspace.place.settings = null;
+});
 
 let info = $state<CoreInfo | null>(null);
 let screenReader = $state(loadScreenReader());
@@ -275,7 +301,11 @@ function onListKeydown(event: KeyboardEvent): void {
           >
         </li>
       {/snippet}
-      {#if found}
+      {#if board && !found}
+        <ul>
+          {#each listed as item (item.id)}{@render row(item)}{/each}
+        </ul>
+      {:else if found}
         {#if found.length > 0}
           <ul>
             {#each found as item (item.id)}{@render row(item)}{/each}
@@ -309,7 +339,8 @@ function onListKeydown(event: KeyboardEvent): void {
           <p class="line">{pane.line}</p>
         </header>
         <div class="body" bind:this={body} onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
-        {#if pane.id === "safety"}
+        {#if pane.id === "safety" || pane.id === "access"}
+          <!-- Track A replaces it on the board with Settings > Access (A3a, A3b). -->
           <SafetyPane />
         {:else if pane.id === "trust"}
           <TrustPane />
@@ -429,6 +460,7 @@ function onListKeydown(event: KeyboardEvent): void {
           <p class="note">Icons from Lucide, under the ISC license.</p>
           </div>
         {/if}
+        <PaneLinks panes={under} onopen={choose} />
         </div>
       </section>
     {/if}

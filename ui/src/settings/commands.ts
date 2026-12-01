@@ -11,8 +11,8 @@ export function openSettings(pane?: PaneId): void {
   settingsWindow.show();
 }
 
-/** Registers the commands; returns a function that unregisters them. */
-export function registerSettingsCommands(): () => void {
+/** Registers the commands, with `board` those of the board's panes; returns a function that unregisters them. */
+export function registerSettingsCommands(board = false): () => void {
   const off = [
     registerCommand({
       id: "settings.open",
@@ -24,7 +24,7 @@ export function registerSettingsCommands(): () => void {
       run: () => (settingsWindow.open ? settingsWindow.close() : openSettings()),
     }),
     // An optional pane is reached from its switch, not from the palette.
-    ...PANES.filter((pane) => !pane.optional).map((pane) =>
+    ...PANES.filter((pane) => !pane.optional && pane.only !== (board ? "old" : "board")).map((pane) =>
       registerCommand({
         id: `settings.${pane.id}`,
         title: pane.title,
