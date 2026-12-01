@@ -1,0 +1,293 @@
+<script lang="ts">
+// The decision bar in the footer of a task's sheet (docs/specs/redesign-board.md,
+// R4a, R4b): Keep, Ask for changes and Discard act at once and leave a
+// result line where the buttons were (ROUND-3 rule 1); Undo is beside the
+// state word in the header (`UndoDecision`). Hard cases sit above the
+// buttons: a failed check makes "Ask the agent to fix it" the main button
+// and Keep a quiet "Keep anyway"; a project that moved on offers "Bring in
+// project changes"; a copy's protected files need a tick; files Keep did
+// not copy get their own choice. Discard of a separate copy cannot be
+// undone, so it asks once in the middle of the bar, never under the pointer.
+import { tick, untrack } from "svelte";
+import type { AgentSessions } from "../agents/sessions.svelte";
+import BehindNotice from "../inbox/BehindNotice.svelte";
+import { notCopiedHint } from "../inbox/describe";
+import { registerBoardCommand } from "../keys/board-commands";
+import { formatShortcut, isApple } from "../keys/shortcut";
+import ResultLine from "../kit/ResultLine.svelte";
+import type { ReviewItem } from "../lib/protocol";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import { decidedLine, failedCheck, keepLine, keepWaits, protectedTick } from "./decision";
+import type { OpenReview } from "./open-review.svelte";
+import ReviewMore from "./ReviewMore.svelte";
+
+let { review, sessions }: { review: OpenReview; sessions?: AgentSessions } = $props();
+
+const { transport } = useOvra();
+$effect(() => {
+  void review.items[0]?.project;
+  untrack(() => void review.load(transport));
+});
+
+// Each item's looks exist before anything derives from them: state made
+// inside a `$derived` is not tracked by it, so a tick would never show.
+$effect.pre(() => {
+  for (const item of review.items) review.looksAt(item);
+});
+
+const inbox = $derived(review.inbox);
+const open = $derived(review.open);
+const keeps = $derived(review.keeps);
+const busy = $derived(review.busy);
+const failed = $derived(failedCheck(open));
+const waits = $derived(keeps.map((i) => keepWaits(i, review.looksAt(i).unseen(i))).find((w) => w !== null) ?? null);
+const ticks = $derived(
+  open.flatMap((item) => {
+    const looks = review.looksAt(item);
+    const shown = protectedTick(looks.includable(item), looks.includableUnseen(item));
+    return shown ? [{ item, looks, ...shown }] : [];
+  }),
+);
+const partly = $derived(review.items.filter((i) => i.state === "partly_approved"));
+const keepKeys = formatShortcut("Mod+Shift+K", isApple());
+
+let asking = $state(false);
+let draft = $state("");
+let confirming = $state(false);
+/** The failed check an ask to fix was sent for: the button waits until it changes. */
+let fixedFor = $state<string | null>(null);
+let box = $state<HTMLTextAreaElement>();
+
+const failedKey = $derived(failed?.check ? `${failed.id}\n${failed.check.command}\n${inbox.changes}` : null);
+
+function tickText(t: { item: ReviewItem; label: string; waits: string | null }): string {
+  const where = review.list.repos.length > 1 ? ` in ${review.name(t.item.project)}` : "";
+  return `${t.label}${where}.${t.waits ? ` ${t.waits}` : ""}`;
+}
+
+async function keep(): Promise<void> {
+  if (busy || waits !== null || keeps.length === 0) return;
+  await review.keep();
+}
+
+/** Discard acts at once where Undo can take it back; a copy's asks once, in the middle of the bar. */
+async function discard(): Promise<void> {
+  if (busy || confirming) return;
+  if (review.discardUndoes) await review.discard();
+  else confirming = true;
+}
+
+async function discardForGood(): Promise<void> {
+  if (busy) return;
+  confirming = false;
+  await review.discard();
+}
+
+async function ask(): Promise<void> {
+  asking = true;
+  await tick();
+  box?.focus();
+}
+
+async function send(): Promise<void> {
+  if (await review.ask(draft)) {
+    draft = "";
+    asking = false;
+  }
+}
+
+async function fix(): Promise<void> {
+  if (busy || fixedFor === failedKey) return;
+  fixedFor = failedKey;
+  if (!(await review.fix())) fixedFor = null;
+}
+
+function onDraftKeydown(event: KeyboardEvent): void {
+  if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.shiftKey) {
+    event.preventDefault();
+    void send();
+  } else if (event.code === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    asking = false;
+  }
+}
+
+$effect(() => registerBoardCommand("review.keep", () => keep()));
+
+// Words put in the box from elsewhere (a second opinion's problem) open it, for the person to send.
+$effect(() => {
+  const text = review.toAsk;
+  if (text === null) return;
+  untrack(() => {
+    review.toAsk = null;
+    draft = text;
+    void ask();
+  });
+});
+</script>
+
+<div class="bar" data-testid="review-decision">
+  {#if open.length === 0}
+    {#each partly as item (item.id)}
+      <div class="case" role="group" aria-label="Not copied">
+        <p>{notCopiedHint(item)}</p>
+        <div class="buttons">
+          <button type="button" class="btn sm" aria-disabled={busy || review.looksAt(item).takeUnseen(item).length > 0}
+            onclick={() => !busy && review.looksAt(item).takeUnseen(item).length === 0 && void inbox.take(item.id, review.looksAt(item).takeGuarded(item).length > 0)}
+            >Use the copy's version</button
+          >
+          <button type="button" class="btn quiet sm" aria-disabled={busy} onclick={() => !busy && void inbox.resolve(item.id)}
+            >Keep mine</button
+          >
+        </div>
+      </div>
+    {/each}
+    <div class="row">
+      {#if review.said}<ResultLine text={review.said} />{:else}<p class="line">{decidedLine(review.items)}</p>{/if}
+    </div>
+  {:else}
+    {#each open as item (item.id)}
+      {#if item.behind || inbox.updated?.id === item.id}
+        <div class="case">
+          <BehindNotice {inbox} {item} onsaid={(said) => (review.said = said)} onask={(text) => { draft = text; void ask(); }} />
+        </div>
+      {/if}
+    {/each}
+    {#each ticks as t (t.item.id)}
+      <label class="case tick">
+        <input
+          type="checkbox"
+          checked={t.looks.ticked(t.item)}
+          disabled={t.waits !== null}
+          onchange={(e) => t.looks.tick(t.item, e.currentTarget.checked)}
+        />
+        <span>{tickText(t)}</span>
+      </label>
+    {/each}
+    {#if waits}<p class="case">{waits}</p>{/if}
+    {#if review.keepAllWaits}<p class="case">{review.keepAllWaits}</p>{/if}
+    {#if inbox.error}<p class="case error" role="alert">{inbox.error}</p>{/if}
+    {#if asking}
+      <textarea
+        class="draft"
+        bind:this={box}
+        bind:value={draft}
+        rows="3"
+        aria-label="What should the agent change?"
+        placeholder="What should the agent change? Shift+Enter for a new line"
+        onkeydown={onDraftKeydown}
+      ></textarea>
+      <div class="row">
+        <span class="spot"></span>
+        <p class="line">
+          {review.comments.length === 1 ? "1 line comment goes with it." : review.comments.length > 1 ? `${review.comments.length} line comments go with it.` : ""}
+        </p>
+        <button type="button" class="btn lg primary" aria-disabled={busy || (!draft.trim() && review.comments.length === 0)} onclick={() => void send()}
+          >Send to the agent</button
+        >
+        <button type="button" class="btn lg quiet" onclick={() => (asking = false)}>Cancel</button>
+      </div>
+    {:else}
+      <div class="row">
+        <ReviewMore {review} {sessions} />
+        <button type="button" class="btn lg danger" aria-disabled={busy || confirming} onclick={() => void discard()}>Discard</button>
+        <div class="line">
+          {#if confirming}
+            <span>Discard removes the changes from its copy. This cannot be undone.</span>
+            <button type="button" class="btn sm danger" onclick={() => void discardForGood()}>Discard for good</button>
+            <button type="button" class="btn sm quiet" onclick={() => (confirming = false)}>Cancel</button>
+          {:else if review.said}
+            <ResultLine text={review.said} />
+          {:else}
+            <span>{keepLine(keeps, review.branch)}</span>
+          {/if}
+        </div>
+        {#if failed}
+          <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
+          <button type="button" class="btn lg primary" aria-disabled={busy || fixedFor === failedKey} onclick={() => void fix()}
+            >Ask the agent to fix it</button
+          >
+        {:else}
+          <button type="button" class="btn lg" aria-disabled={busy} onclick={() => void ask()}
+            >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
+          >
+          <button type="button" class="btn lg primary" aria-disabled={busy || waits !== null} title={keepKeys} onclick={() => void keep()}>
+            {keeps.length === 1 && open.length > 1 ? `Keep ${review.name(keeps[0]?.project ?? "")}` : "Keep changes"}
+            <kbd>{keepKeys}</kbd>
+          </button>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .bar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-ctl);
+    padding: var(--pad-panel);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--btn-gap);
+    min-height: var(--ctl-lg);
+  }
+  .line,
+  .case {
+    margin: 0;
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .line {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--gap-ctl);
+    min-width: 0;
+    text-align: right;
+  }
+  .case {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .case p {
+    margin: 0;
+  }
+  .tick {
+    flex-direction: row;
+    align-items: baseline;
+    color: var(--text);
+  }
+  .error {
+    color: var(--danger);
+  }
+  .buttons {
+    display: flex;
+    gap: var(--btn-gap);
+  }
+  .spot {
+    width: var(--ctl-lg);
+  }
+  .draft {
+    width: 100%;
+    min-height: var(--sp-16);
+    padding: var(--sp-2) var(--sp-3);
+    resize: vertical;
+    font: var(--t-body);
+    color: var(--text);
+    background: var(--s1);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-sm);
+  }
+  kbd {
+    font: var(--t-caption);
+    opacity: 0.8;
+  }
+</style>

@@ -1,0 +1,49 @@
+// The words of the decision bar in a task's sheet (docs/specs/redesign-board.md,
+// R4a, R4b): what Keep does, why it waits, and what a decided review says.
+
+import { STATE_LABEL } from "../inbox/describe";
+import type { FileChange, ReviewItem } from "../lib/protocol";
+
+/** What Keep does, in plain words, under the buttons. */
+export function keepLine(items: readonly ReviewItem[], branch: string | null): string {
+  const into = branch ? `your project (branch ${branch})` : "your project";
+  if (items.every((i) => i.mode === "direct"))
+    return "These changes are already in your folder; Keep accepts them. Nothing is uploaded.";
+  return `Keep adds these changes to ${into}. Nothing is uploaded.`;
+}
+
+const names = (files: readonly FileChange[]) => files.map((f) => f.path).join(", ");
+
+/**
+ * Why Keep cannot act yet, else null: a task in the person's folder keeps
+ * its protected files only once each was on screen (they are already
+ * there, and the core refuses Keep without them).
+ */
+export function keepWaits(item: ReviewItem, unseen: readonly FileChange[]): string | null {
+  if (item.mode !== "direct" || unseen.length === 0) return null;
+  return `Look at ${names(unseen)} first: ${unseen.length === 1 ? "it can" : "they can"} run code or change agent rules.`;
+}
+
+/** The tick for a copy's protected files: what it says, and why it cannot be ticked yet. */
+export function protectedTick(
+  includable: readonly FileChange[],
+  unseen: readonly FileChange[],
+): { label: string; waits: string | null } | null {
+  if (includable.length === 0) return null;
+  const count = includable.length === 1 ? "1 file" : `${includable.length} files`;
+  return {
+    label: `Also keep ${count} that can run code or change agent rules`,
+    waits: unseen.length > 0 ? `Open ${names(unseen)} first.` : null,
+  };
+}
+
+/** The item whose check failed, which turns Keep into "Keep anyway". */
+export function failedCheck(items: readonly ReviewItem[]): ReviewItem | null {
+  return items.find((i) => i.check?.state === "failed" && !i.check.stale) ?? null;
+}
+
+/** What a review that waits for nothing says where the bar's buttons were. */
+export function decidedLine(items: readonly ReviewItem[]): string {
+  const states = [...new Set(items.map((i) => STATE_LABEL[i.state]))];
+  return states.length > 0 ? `${states.join(", ")}.` : "Nothing to review.";
+}

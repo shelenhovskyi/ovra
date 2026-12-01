@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { change, review } from "../inbox/fake-review";
+import { decidedLine, failedCheck, keepLine, keepWaits, protectedTick } from "./decision";
 import { isGenerated, readLine, sizeLine, stepFrom, taskItems, taskReview } from "./model";
 import { ReviewReads } from "./read.svelte";
 
@@ -111,5 +112,34 @@ describe("read marks and the place last seen", () => {
     reads.show("s1", "p1\nb.ts");
     expect(reads.place("s1")).toEqual({ file: "p1\nb.ts", scroll: 0 });
     expect(reads.place("s2")).toEqual({ file: null, scroll: 0 });
+  });
+});
+
+describe("the decision bar's words", () => {
+  it("says what Keep does and why it waits", () => {
+    expect(keepLine([review("r1", { mode: "isolated" })], "main")).toBe(
+      "Keep adds these changes to your project (branch main). Nothing is uploaded.",
+    );
+    expect(keepLine([review("r1")], null)).toBe(
+      "These changes are already in your folder; Keep accepts them. Nothing is uploaded.",
+    );
+    const guarded = change(".mcp.json", { protected: true });
+    expect(keepWaits(review("r1"), [guarded])).toBe("Look at .mcp.json first: it can run code or change agent rules.");
+    expect(keepWaits(review("r1", { mode: "isolated" }), [guarded])).toBeNull();
+    expect(protectedTick([guarded], [guarded])).toEqual({
+      label: "Also keep 1 file that can run code or change agent rules",
+      waits: "Open .mcp.json first.",
+    });
+    expect(protectedTick([], [])).toBeNull();
+  });
+
+  it("names a failed check that counts and what a decided review is", () => {
+    const stale = review("a", { check: { state: "failed", command: "t", stale: true } });
+    const failed = review("b", { check: { state: "failed", command: "t" } });
+    expect(failedCheck([stale])).toBeNull();
+    expect(failedCheck([stale, failed])?.id).toBe("b");
+    expect(decidedLine([review("a", { state: "approved" }), review("b", { state: "rejected" })])).toBe(
+      "Kept, Discarded.",
+    );
   });
 });

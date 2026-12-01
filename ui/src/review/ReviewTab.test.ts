@@ -1,0 +1,124 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, describe, expect, it } from "vitest";
+import { change, FakeReviewCore, review } from "../inbox/fake-review";
+import { ReviewInbox } from "../inbox/reviews.svelte";
+import type { ReviewItem } from "../lib/protocol";
+import { OpenReview } from "./open-review.svelte";
+import { ReviewReads } from "./read.svelte";
+import TestHost from "./TestHost.svelte";
+
+// jsdom has no ResizeObserver, which a decided file's diff (`PatchView`) uses.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+let app: Record<string, unknown> | null = null;
+const target = document.body.appendChild(document.createElement("div"));
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  target.replaceChildren();
+});
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i++) {
+    flushSync();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  flushSync();
+}
+
+async function setup(item: ReviewItem) {
+  const core = new FakeReviewCore();
+  core.items = [item];
+  const inbox = new ReviewInbox(core);
+  await inbox.show("p1");
+  const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+  app = mount(TestHost, { target, props: { transport: core, review: task } });
+  await settle();
+  return { core, task };
+}
+
+const named = (name: string) =>
+  [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim().startsWith(name));
+const text = (testid: string) => target.querySelector(`[data-testid=${testid}]`)?.textContent ?? "";
+const press = (code: string, extra: KeyboardEventInit) =>
+  window.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, ...extra }));
+
+describe("a task's Review tab", () => {
+  it("opens on the summary, walks the files with Alt+Down, marks one read, keeps with the keys once and undoes", async () => {
+    const { core, task } = await setup(
+      review("r1", {
+        mode: "isolated",
+        summary: "Done: renamed the plan\nLeft: nothing",
+        check: { state: "passed", command: "pnpm test" },
+        files: [change("src/billing/plan.ts"), change("README.md")],
+      }),
+    );
+    expect(text("review-summary")).toContain("renamed the plan");
+    expect(text("review-summary")).toContain("pnpm test");
+    const rows = [...target.querySelectorAll("nav button.file")].map((b) => b.textContent?.replace(/\s+/g, " ").trim());
+    expect(rows).toEqual(["plan.ts +1 −1 src/billing", "README.md +1 −1"]);
+
+    press("ArrowDown", { key: "ArrowDown", altKey: true });
+    await settle();
+    expect(target.querySelector("#review-file-name")?.textContent).toBe("plan.ts");
+    expect(text("review-file")).toContain("the readme");
+    named("Mark as read")?.click();
+    await settle();
+    expect(target.querySelector("[data-testid=review-mark-read]")?.getAttribute("aria-pressed")).toBe("true");
+    expect(named("Summary")?.textContent).toContain("1 of 2 read");
+
+    expect(text("review-decision")).toContain("Keep adds these changes to your project. Nothing is uploaded.");
+    press("KeyK", { key: "K", ctrlKey: true, shiftKey: true });
+    named("Keep changes")?.click();
+    await settle();
+    expect(core.sent("review.approve")).toHaveLength(1);
+    expect(document.activeElement?.textContent).toBe("Kept. Undo is beside “Kept” at the top.");
+    expect(task.file?.file.path).toBe("src/billing/plan.ts");
+
+    target.querySelector<HTMLButtonElement>("[data-testid=review-undo]")?.click();
+    await settle();
+    expect(core.sent("review.undo_keep")).toHaveLength(1);
+    expect(named("Keep changes")).toBeTruthy();
+  });
+
+  it("makes fixing a failed check the main button, ticks protected files once seen, and asks once before discarding a copy", async () => {
+    const { core } = await setup(
+      review("r1", {
+        mode: "isolated",
+        fingerprint: "f1",
+        check: { state: "failed", command: "pnpm test", detail: "2 failed" },
+        files: [change("README.md"), change(".claude/settings.json", { protected: true })],
+      }),
+    );
+    const tick = () => target.querySelector<HTMLInputElement>("input[type=checkbox]");
+    expect(tick()?.disabled).toBe(true);
+    press("ArrowDown", { key: "ArrowDown", altKey: true });
+    await settle();
+    expect(tick()?.disabled).toBe(false);
+
+    expect(named("Keep changes")).toBeUndefined();
+    expect(named("Ask for changes")).toBeUndefined();
+    expect(named("Ask the agent to fix it")?.classList.contains("primary")).toBe(true);
+    named("Ask the agent to fix it")?.click();
+    await settle();
+    named("Ask the agent to fix it")?.click();
+    await settle();
+    expect(core.sent("review.comment")).toHaveLength(1);
+    expect(text("review-decision")).toContain("Sent to the agent.");
+
+    named("Discard")?.click();
+    named("Discard")?.click();
+    await settle();
+    expect(core.sent("review.reject")).toHaveLength(0);
+    expect(text("review-decision")).toContain("This cannot be undone.");
+    named("Discard for good")?.click();
+    await settle();
+    expect(core.sent("review.reject")).toHaveLength(1);
+    expect(text("review-decision")).toContain("Discarded.");
+  });
+});
