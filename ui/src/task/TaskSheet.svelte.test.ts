@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
+import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -21,7 +22,7 @@ async function settle() {
   flushSync();
 }
 
-it("puts the task's state, Next and More in the header, its steps in the rail and the composer in the footer", async () => {
+it("puts the task's state, Next and More in the header, its steps in the rail and the composer in the footer; More renames it", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the export", { state: "working" });
   core.transcripts.set("s1", [
@@ -65,4 +66,20 @@ it("puts the task's state, Next and More in the header, its steps in the rail an
   ]);
   expect(document.querySelector("[data-testid=task-live]")).not.toBeNull();
   expect(document.querySelector("#task-message")).not.toBeNull();
+
+  document.querySelector<HTMLButtonElement>("[aria-label=More]")?.click();
+  const rename = contextMenu.open?.entries.find((e): e is MenuItem => e !== "separator" && e.label === "Rename…");
+  closeContextMenu(false);
+  await rename?.run();
+  flushSync();
+  const field = document.querySelector<HTMLInputElement>("#task-rename-field");
+  expect(field?.value).toBe("Fix the export");
+  if (field) {
+    field.value = "Fix the CSV export";
+    field.dispatchEvent(new Event("input"));
+  }
+  document.querySelector<HTMLFormElement>("[data-testid=task-rename]")?.requestSubmit();
+  await settle();
+  expect(core.sent("agents.rename").map((c) => c.params.title)).toEqual(["Fix the CSV export"]);
+  expect(document.querySelector("[data-testid=sheet] h2")?.textContent?.trim()).toBe("Fix the CSV export");
 });

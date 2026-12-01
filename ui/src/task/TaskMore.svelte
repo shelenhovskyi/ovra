@@ -1,6 +1,6 @@
 <script lang="ts">
 // "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
-// (who pays, how it runs, what it used), the task's Terminal and Preview
+// (who pays, how it runs, what it used), Rename, the task's Terminal and Preview
 // tabs while it has them, "Upload and open a pull request" once its changes
 // were kept, and Archive. Archive asks first only when parts of the task
 // still work: stopping them is no step Undo takes back.
@@ -48,7 +48,8 @@ const sessions = agentSessions(transport);
 const inbox = reviewInbox(transport);
 
 let button = $state<HTMLButtonElement>();
-let open = $state<"details" | "archive" | "pr" | null>(null);
+let open = $state<"details" | "rename" | "archive" | "pr" | null>(null);
+let title = $state("");
 let error = $state<string | null>(null);
 
 const sandbox = $derived(sandboxLine(sandboxState(session), isEnded(session.status)));
@@ -77,10 +78,32 @@ async function archive(): Promise<void> {
   }
 }
 
+async function rename(): Promise<void> {
+  const next = title.trim();
+  if (!next || next === session.title) {
+    open = null;
+    return;
+  }
+  error = null;
+  try {
+    await sessions.rename(session.id, next);
+    open = null;
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+}
+
 function menu(): void {
   const box = button?.getBoundingClientRect();
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, [
     { label: "Details", run: () => (open = "details") },
+    {
+      label: "Rename…",
+      run: () => {
+        title = session.title;
+        open = "rename";
+      },
+    },
     tabs.includes("terminal") && { label: "Terminal", run: () => show("terminal") },
     tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
     kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: () => (open = "pr") },
@@ -120,6 +143,27 @@ function menu(): void {
           {#if passport}<Passport passport={passport.passport} changed={passport.changed} {agent} />{/if}
           {#if !session.billing && !sandbox && !used && !passport}<p>{agent} has not said more yet.</p>{/if}
         </div>
+      </Popover>
+    </div>
+  {:else if open === "rename"}
+    <div class="place">
+      <Popover label="Rename task" onclose={() => (open = null)}>
+        <form
+          class="details"
+          data-testid="task-rename"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void rename();
+          }}
+        >
+          <label for="task-rename-field">Task name</label>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input id="task-rename-field" class="field" maxlength="80" autofocus bind:value={title} />
+          <span class="buttons">
+            <button type="button" class="btn quiet sm" onclick={() => (open = null)}>Cancel</button>
+            <button type="submit" class="btn primary sm" disabled={!title.trim()}>Rename</button>
+          </span>
+        </form>
       </Popover>
     </div>
   {:else if open === "archive"}
