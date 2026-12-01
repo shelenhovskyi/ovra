@@ -55,7 +55,7 @@ it("takes a second press for a level nothing contains, runs waiting work only wh
   target.remove();
 });
 
-it("lets the person lower a stored level that does not count yet, and says when running tasks move with the project's level", async () => {
+it("lets the person lower a stored level that does not count yet, and says running tasks keep theirs", async () => {
   const target = document.createElement("div");
   document.body.append(target);
   const onchoose = vi.fn(() => Promise.resolve());
@@ -69,7 +69,6 @@ it("lets the person lower a stored level that does not count yet, and says when 
       here: { sandbox: false, computer: "this Mac" },
       counts: false,
       project: "spark",
-      follow: 2,
       onchoose,
     },
   });
@@ -81,7 +80,7 @@ it("lets the person lower a stored level that does not count yet, and says when 
   level("edit_files")?.click();
   flushSync();
   expect(target.querySelector("[data-testid=access-risk]")?.textContent).toContain(
-    "2 running tasks follow this level and move to Edit files too.",
+    "Tasks that are already running keep their level.",
   );
   unmount(menu);
   target.remove();

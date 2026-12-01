@@ -17,7 +17,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { followers, inForce, LADDER, levelsCount } from "./levels";
+import { inForce, levelsCount } from "./levels";
 import { LEVEL_NAMES } from "./words";
 
 let { project }: { project: Project } = $props();
@@ -39,7 +39,6 @@ let error = $state<string | null>(null);
 
 const counts = $derived(levelsCount(computer.here, policy.unsandboxed));
 const level = $derived(inForce(policy.newTasks, counts));
-const follow = $derived(followers(sessions.inProject(project.id), (id) => sessions.roles.get(id)?.kind === "worker"));
 const running = $derived(sessions.inProject(project.id).filter((s) => isBusy(s.status)));
 const stay = $derived(
   policy.rules ? foldersOf(policy.rules).flatMap((f) => (f.level === "write" ? [] : [f.folder])) : [],
@@ -87,14 +86,13 @@ function folders(): void {
       <Popover label="Access" onclose={() => (open = false)}>
         <AccessMenu
           heading="New tasks in {project.name} start with"
-          levels={LADDER}
+          levels={policy.levels}
           current={level}
           here={computer.here}
           {counts}
           project={project.name}
           stored={policy.newTasks}
-          {follow}
-          suggest={computer.known ? (computer.here.sandbox ? "work_alone" : "edit_files") : null}
+          suggest={policy.suggested ? policy.newTasks : null}
           {stay}
           onchoose={choose}
         >

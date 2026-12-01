@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { AuditEntry, DecidedBy, SessionInfo } from "../lib/protocol";
 import { didAlone } from "./did-alone";
 import {
-  followers,
   hereOf,
   inForce,
   levelOfSwitches,
@@ -74,19 +73,6 @@ describe("levels", () => {
     expect(taskHere(MAC, { sandbox: report, sandbox_reported: true }).sandbox).toBe(false);
   });
 
-  it("count the running tasks that follow the project's level", () => {
-    const task = (id: string, extra: object) =>
-      ({ id, mode: "isolated", status: { state: "working" }, ...extra }) as SessionInfo;
-    const list = [
-      task("a", {}),
-      task("b", { access: "edit_files" }),
-      task("c", { status: { state: "stopped" } }),
-      task("d", { mode: "research" }),
-      task("part", {}),
-    ];
-    expect(followers(list, (id) => id === "part")).toBe(1);
-  });
-
   it("name the computer from the setup check", () => {
     expect(hereOf({ state: "available", name: "bubblewrap", gaps: [], quiet: true })).toEqual(LINUX);
     expect(hereOf({ state: "available", name: "seatbelt", gaps: [], quiet: false }).sandbox).toBe(false);
@@ -107,8 +93,10 @@ describe("words", () => {
     expect(sandboxSentence(LINUX)).toMatch(/^Agents here run in a sandbox/);
     expect(sandboxSentence(MAC)).toMatch(/^This Mac has no sandbox yet .* cannot contain/);
     expect(suggested(MAC)).toBe("Suggested on this Mac");
-    expect(levelLine("work_alone", LINUX)).toBe("Edits and runs commands in its own copy.");
-    expect(levelLine("work_alone", MAC)).toMatch(/Other commands still ask\.$/);
+    expect(levelLine("ask_first", MAC, true)).toBe("Reads freely. Asks before every change.");
+    expect(levelLine("ask_first", MAC, false)).toBe("Asks before every change.");
+    expect(levelLine("work_alone", LINUX, true)).toBe("Edits and runs commands in its own copy.");
+    expect(levelLine("work_alone", MAC, true)).toMatch(/Other commands still ask\.$/);
   });
 
   it("ask for a second press only where a level loosens what nothing contains", () => {

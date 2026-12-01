@@ -2,7 +2,6 @@
 // what the task's chip says (docs/specs/redesign-board.md, A1 and A2; ADR
 // 0019). Pure: the chip, the menu and Settings > Access only draw this.
 
-import { isEnded } from "../agents/status";
 import type { AccessLevel, Policy, PolicyRule, SandboxCheck, SessionInfo } from "../lib/protocol";
 import type { Here } from "./words";
 
@@ -112,17 +111,4 @@ export function savedAnswers(rules: PolicyRule[]): Saved[] {
         : [],
     )
     .sort((a, b) => (b.rule.added_ms ?? 0) - (a.rule.added_ms ?? 0));
-}
-
-/**
- * The project's tasks that still run and follow its level, having none of
- * their own: a new level for new tasks reaches them too. A part counts with
- * its task, not on its own.
- */
-export function followers(
-  sessions: Pick<SessionInfo, "id" | "access" | "mode" | "status">[],
-  isPart: (id: string) => boolean,
-): number {
-  return sessions.filter((s) => s.access === undefined && s.mode !== "research" && !isEnded(s.status) && !isPart(s.id))
-    .length;
 }

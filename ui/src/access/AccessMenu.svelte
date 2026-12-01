@@ -13,10 +13,10 @@ import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
 import {
   confirmLabel,
-  following,
   type Here,
   LEVEL_NAMES,
   levelLine,
+  RUNNING_KEEP,
   riskSentence,
   STILL_ASKS,
   sandboxSentence,
@@ -36,7 +36,6 @@ let {
   note = null,
   stay = [],
   stored = null,
-  follow = 0,
   reach = null,
   onchoose,
   children,
@@ -61,8 +60,6 @@ let {
   stay?: string[];
   /** The level as stored, when it differs from the one in force (it counts once levels are on). */
   stored?: AccessLevel | null;
-  /** For the project's new tasks: running tasks that follow its level. */
-  follow?: number;
   /** What the yes to levels without a sandbox changes beyond this menu, said in the box. */
   reach?: string | null;
   /** Throws the reason when the core refused; `optIn` also says yes to levels without a sandbox. */
@@ -89,8 +86,6 @@ const headingId = $props.id();
 /** The radio Tab reaches: the level in force, or the first one when it is not offered. */
 const tabStop = $derived(levels.includes(current) ? current : levels[0]);
 
-const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access"];
-
 /** Without a sandbox a ladder level counts only with the person's yes, given in the box. */
 function optsIn(level: AccessLevel): boolean {
   return !counts && level !== "ask_first" && level !== "full_access";
@@ -102,8 +97,6 @@ function boxLines(level: AccessLevel): string[] {
   const risk = riskSentence(level, here, counts);
   if (risk) lines.push(risk);
   if (reach && optsIn(level)) lines.push(reach);
-  // Running tasks that follow the project's level move with it: a looser one is said first.
-  if (follow > 0 && ORDER.indexOf(level) > ORDER.indexOf(current)) lines.push(following(follow, level));
   return lines;
 }
 
@@ -182,7 +175,7 @@ function focusBox(node: HTMLElement): void {
             >Counts once levels are on</span
           >{/if}</span
       >
-      <span class="line">{levelLine(id, here)}</span>
+      <span class="line">{levelLine(id, here, counts)}</span>
     </span>
   </button>
 {/snippet}
@@ -215,6 +208,7 @@ function focusBox(node: HTMLElement): void {
       {@attach focusBox}
     >
       {#each box as line, i (i)}<p class={i > 0 ? "quiet" : ""}>{line}</p>{/each}
+      {#if project}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       {#if pending === "full_access"}
         <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` ${stay.length === 1 ? "1 folder rule stays" : `${stay.length} folder rules stay`}: ${stay.join(", ")}.` : ""}</p>
       {/if}

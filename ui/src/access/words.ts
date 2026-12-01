@@ -23,10 +23,11 @@ export const LEVEL_NAMES: Record<AccessLevel, string> = {
  * without a sandbox commands that change something still ask at Work alone
  * (AC6 not landed): the lines say so instead of the target's words.
  */
-export function levelLine(level: AccessLevel, here: Here): string {
+export function levelLine(level: AccessLevel, here: Here, counts: boolean): string {
   switch (level) {
     case "ask_first":
-      return "Asks before every change.";
+      // Reads inside its folders never ask where levels count (AC2); keys and passwords still do.
+      return counts ? "Reads freely. Asks before every change." : "Asks before every change.";
     case "edit_files":
       return "Edits files in its own copy. Asks before commands.";
     case "work_alone":
@@ -47,7 +48,7 @@ export function sandboxSentence(here: Here): string {
 
 /** The mark beside the level a new project starts with. */
 export function suggested(here: Here): string {
-  return here.sandbox ? "Suggested here" : `Suggested on ${here.computer}`;
+  return `Suggested on ${here.computer}`;
 }
 
 /**
@@ -92,23 +93,12 @@ function waitingText({ count, commands }: Waiting): string {
   return count === 1 ? `1 waiting ${what}` : `${count} waiting ${what}s`;
 }
 
-/**
- * Under the project's level menu: running tasks without a level of their
- * own follow the project's, so a new one reaches them too (until the core
- * pins a task's level at its start).
- */
-export function following(count: number, level: AccessLevel): string {
-  const tasks = count === 1 ? "1 running task follows" : `${count} running tasks follow`;
-  return `${tasks} this level and ${count === 1 ? "moves" : "move"} to ${LEVEL_NAMES[level]} too.`;
-}
+/** Under the project's risk box: a new default leaves running tasks at their own level. */
+export const RUNNING_KEEP = "Tasks that are already running keep their level.";
 
 /** In the risk box of a task: what the yes to levels without a sandbox changes beyond the task. */
-export function optInReach(here: Here, project: string, newTasks: AccessLevel, follow: number): string {
-  const others =
-    follow > 0
-      ? `; tasks without a level of their own (${follow} running) and new tasks run at`
-      : "; new tasks start with";
-  return `Levels then count for every task in ${project} on ${here.computer}${others} ${LEVEL_NAMES[newTasks]}.`;
+export function optInReach(here: Here, project: string, newTasks: AccessLevel): string {
+  return `Levels then count for every task in ${project} on ${here.computer}, each at its own level; new tasks start with ${LEVEL_NAMES[newTasks]}.`;
 }
 
 /** A task in the person's own folder: why it offers only Ask first and Full access. */

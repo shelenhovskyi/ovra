@@ -16,6 +16,8 @@ export class FakePolicyCore implements Transport {
   unsandboxed = new Set<string>();
   /** `saved_answers` as stored; absent projects have none. */
   savedAnswers = new Map<string, boolean>();
+  /** Projects whose level of new tasks the core suggested (`Policy.suggested`). */
+  suggested = new Set<string>();
   /** A `policy.set` with a rule whose tool is named here is refused with the message. */
   refuse = new Map<string, string>();
   /** A `policy.get` fails with this message. */
@@ -68,6 +70,7 @@ export class FakePolicyCore implements Transport {
           unsandboxed: this.unsandboxed.has(project),
           saved_answers: this.savedAnswers.get(project),
         });
+        if (this.suggested.has(project)) Object.assign(rules.data, { suggested: true });
         return () => rules as ResponseFor<R>;
       }
       case "policy.set": {

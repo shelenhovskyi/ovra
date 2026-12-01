@@ -28,6 +28,7 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   const core = new FakePolicyCore();
   const saved = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true, added_ms: 1 } as const;
   core.rules.set("p1", [saved]);
+  core.suggested.add("p1");
   const sandbox = { state: "unavailable", reason: "The macOS sandbox has not been tested yet." };
   const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox };
   const transport: Transport = {
@@ -53,6 +54,8 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   await settle();
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
 
+  // The core chose Ask first here (the stored switches): it says so beside it.
+  expect($("access-level-ask_first")?.textContent).toContain("Suggested on this Mac");
   expect($("access-sandbox")?.textContent).toMatch(/^This Mac has no sandbox yet/);
   expect($("access-everything-else")?.textContent).toContain("Everything else on this computer");
   expect($("access-saved-row")?.textContent).toMatch(/Prefix rule.*anything that starts with cargo test/);
