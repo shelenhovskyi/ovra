@@ -119,6 +119,17 @@ test("a single click previews in one tab, a double click keeps it, pinned tabs o
   const unpin = tabs.getByRole("button", { name: "Unpin c.txt", includeHidden: true });
   await expect(unpin).toHaveCSS("opacity", "1");
   await expect(unpin).toHaveAttribute("title", "Unpin tab");
+  // A tab that shows no close button keeps no empty slot for it: its name has
+  // the same room on both sides, and pointing at it shows Close over the
+  // name's end without moving anything.
+  const named = tabs.getByRole("tab", { name: "b.txt", exact: true });
+  await expect(named).toHaveCSS("padding-right", "12px");
+  await expect(named).toHaveCSS("padding-left", "12px");
+  const before = await named.boundingBox();
+  await named.hover();
+  await expect(tabs.getByRole("button", { name: "Close b.txt", includeHidden: true })).toHaveCSS("opacity", "1");
+  expect((await named.boundingBox())?.width).toBe(before?.width);
+  await page.mouse.move(0, 0);
 
   await row(/a\.txt/).dblclick();
   await command("Close other tabs");

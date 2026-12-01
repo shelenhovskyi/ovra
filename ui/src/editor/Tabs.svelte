@@ -347,6 +347,7 @@ function scrollToActive(): void {
         class:active
         class:pinned
         class:preview
+        class:quiet={!active && !pinned && !dirty}
         class:drop-before={dropAt === index}
         class:drop-after={dropAt === files.length && index === files.length - 1}
         title={preview ? `${path} (preview)` : path}
@@ -599,6 +600,24 @@ function scrollToActive(): void {
   .tab.pinned .close {
     opacity: 1;
   }
+  /* A tab that shows no close button keeps no empty slot for it: its name has
+     the same 12 px on both sides, and the button shows over the name's end
+     while the tab is pointed at or focused. Its width never changes then. */
+  .tab.quiet {
+    position: relative;
+  }
+  .tab.quiet [role="tab"] {
+    padding-right: var(--sp-3);
+  }
+  .tab.quiet .close {
+    position: absolute;
+    right: var(--sp-1);
+    background: var(--s1);
+    box-shadow: calc(-1 * var(--sp-2)) 0 var(--sp-2) var(--s1);
+  }
+  .tab.quiet .close:hover {
+    background: var(--s4);
+  }
   /* Chrome on demand: the close button shows on the active, pointed-at or keyboard-focused tab. */
   .tab.active .close,
   .tab:hover .close,
@@ -659,6 +678,9 @@ function scrollToActive(): void {
     }
     .close {
       opacity: 1;
+    }
+    .tab.quiet .close {
+      position: static;
     }
   }
   .notice {
