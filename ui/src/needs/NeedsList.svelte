@@ -52,8 +52,12 @@ let {
           <span class="what"><Cut text={title(row.need.lead)} />{" "}<span class="line"><Cut text={text.line} /></span></span>
           <span class="since">{row.settled ? "no longer waits" : waited(row.need.since, now)}</span>
         </button>
-        {#if row.need.what === "tool" && openTask !== row.need.lead}
-          <ApprovalBox request={row.need.request} compact />
+        {#if openTask !== row.need.lead}
+          {#if row.need.what === "tool"}
+            <ApprovalBox asked={{ kind: "tool", request: row.need.request }} compact />
+          {:else if row.need.what === "site"}
+            <ApprovalBox asked={{ kind: "site", ask: row.need.ask }} compact />
+          {/if}
         {/if}
       </li>
     {/each}

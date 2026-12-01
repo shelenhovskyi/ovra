@@ -13,7 +13,7 @@ registerContextKeys(
 <script lang="ts">
 // One permission request on the board (docs/specs/redesign-board.md, N2a):
 // what the agent wants, the thing itself in mono, the agent's own words as
-// its claim, why it asks; Deny, then Allow once. The box keeps its height
+// its claim, why it asks; Deny, then Allow once (a key: for this task; a site: Allow). The box keeps its height
 // after the answer: a result line takes the buttons' place and the focus,
 // so a second click lands on text (ROUND-3 rule 1). Cmd/Ctrl+Enter and
 // Cmd/Ctrl+Backspace act only while the focus is inside the box and not in
@@ -21,19 +21,20 @@ registerContextKeys(
 import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
-import type { Decision, PermissionRequest } from "../lib/protocol";
-import { toolKey } from "../needs/queue";
+import { sessionBrowsers } from "../browser/browser.svelte";
+import type { Decision } from "../lib/protocol";
+import { siteKey, toolKey } from "../needs/queue";
 import { useOvra } from "../shell/context";
-import { boxText, resultText } from "./box";
+import { allowLabel, type Asked, boxText, identical, resultText } from "./box";
 import { ARM_MS, approvalQueue } from "./queue.svelte";
 
 let {
-  request,
+  asked,
   where = "",
   compact = false,
   onanswer,
 }: {
-  request: PermissionRequest;
+  asked: Asked;
   /** The folder or repository it works in: "in its copy of spark-api". */
   where?: string;
   /** Inside the Needs you list: no key hints, the agent's words may wrap. */
@@ -44,11 +45,14 @@ let {
 
 const { transport } = useOvra();
 const queue = approvalQueue(transport);
+const browsers = sessionBrowsers(transport);
 const apple = isApple();
 const ALLOW = parseShortcut("Mod+Enter", apple);
 const DENY = parseShortcut("Mod+Backspace", apple);
 
-const text = $derived(boxText(request));
+const text = $derived(boxText(asked));
+const key = $derived(asked.kind === "tool" ? toolKey(asked.request.id) : siteKey(asked.ask));
+let sending = $state(false);
 let answered = $state<Decision | null>(null);
 let failed = $state<string | null>(null);
 /** A press or key this soon after the box appeared is not meant for it. */
@@ -60,18 +64,40 @@ $effect(() => {
 });
 
 /** Answered somewhere else (the phone, another window) or its session ended. */
-const gone = $derived(
-  answered === null && !queue.answering.has(request.id) && !queue.pending.some((r) => r.id === request.id),
+const waits = $derived(
+  asked.kind === "tool"
+    ? queue.pending.some((r) => r.id === asked.request.id)
+    : browsers.asks.some((a) => siteKey(a) === siteKey(asked.ask)),
 );
+const gone = $derived(answered === null && !sending && !waits);
+/** "× 3": the same call asked three times, answered one at a time. */
+const same = $derived(asked.kind === "tool" && waits ? identical(queue.pending, asked.request) : 0);
+
+/** Sends the answer; true once the core took it. */
+async function send(decision: Decision): Promise<boolean> {
+  if (asked.kind === "tool") {
+    if (await queue.answer(asked.request.id, decision)) return true;
+    failed = queue.error;
+    return false;
+  }
+  try {
+    await browsers.answer(asked.ask, decision === "allow");
+    return true;
+  } catch (err) {
+    failed = `Could not send the answer: ${err instanceof Error ? err.message : String(err)}`;
+    return false;
+  }
+}
 
 async function answer(decision: Decision): Promise<void> {
-  if (!armed || answered !== null || gone) return;
+  if (!armed || answered !== null || sending || gone) return;
   failed = null;
-  if (await queue.answer(request.id, decision)) {
+  sending = true;
+  const sent = await send(decision);
+  sending = false;
+  if (sent) {
     answered = decision;
     onanswer?.(decision);
-  } else {
-    failed = queue.error;
   }
 }
 
@@ -97,14 +123,14 @@ function keydown(event: KeyboardEvent): void {
   class="box"
   class:compact
   data-testid="approval-box"
-  data-approval={request.id}
-  data-need={toolKey(request.id)}
+  data-need={key}
   tabindex="-1"
   aria-label="Approval: {text.head}"
   onkeydown={keydown}
 >
   <div class="top">
     <span class="head" class:waits={answered === null && !gone}>{answered === null && !gone ? text.head : text.past}</span>
+    {#if same > 1}<span class="where" title="{same} identical requests, answered one at a time">× {same}</span>{/if}
     {#if where}<span class="where"><Cut text="in {where}" /></span>{/if}
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -117,7 +143,7 @@ function keydown(event: KeyboardEvent): void {
   </p>
   <div class="acts">
     {#if answered}
-      <ResultLine text={resultText(answered, request)} />
+      <ResultLine text={resultText(answered, asked)} />
     {:else if gone}
       <p class="line" role="status">No longer waits: it was answered elsewhere.</p>
     {:else}
@@ -135,9 +161,9 @@ function keydown(event: KeyboardEvent): void {
         class="btn primary"
         aria-disabled={!armed}
         aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
-        title="Allow once ({formatShortcut('Mod+Enter', apple)}, while this box has focus)"
+        title="{allowLabel(asked)} ({formatShortcut('Mod+Enter', apple)}, while this box has focus)"
         onclick={() => void answer("allow")}
-        >Allow once{#if !compact}<kbd>{formatShortcut("Mod+Enter", apple)}</kbd>{/if}</button
+        >{allowLabel(asked)}{#if !compact}<kbd>{formatShortcut("Mod+Enter", apple)}</kbd>{/if}</button
       >
     {/if}
   </div>

@@ -82,6 +82,11 @@ export function toolKey(id: PermissionId): string {
   return `tool:${id}`;
 }
 
+/** The key of a site request's entry. */
+export function siteKey(ask: NavigationAsk): string {
+  return `site:${ask.page}:${ask.origin}`;
+}
+
 /** Everything that waits for the person, in walk order. */
 export function needs(source: NeedsSource): Need[] {
   const leads = leadsOf(source.tasks);
@@ -99,8 +104,7 @@ export function needs(source: NeedsSource): Need[] {
       what: "tool",
       request,
     });
-  for (const ask of source.sites ?? [])
-    add("approval", `site:${ask.page}:${ask.origin}`, ask.session, null, { what: "site", ask });
+  for (const ask of source.sites ?? []) add("approval", siteKey(ask), ask.session, null, { what: "site", ask });
 
   for (const task of source.tasks) {
     const lead = task.coordinator ?? task.workers[0]?.session;

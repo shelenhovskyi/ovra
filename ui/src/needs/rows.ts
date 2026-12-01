@@ -23,7 +23,7 @@ function wordOf(need: Need): Word {
 function lineOf(need: Need): string {
   switch (need.what) {
     case "tool":
-      return boxText(need.request).head;
+      return boxText({ kind: "tool", request: need.request }).head;
     case "site":
       return `Wants to open ${need.ask.origin}`;
     case "question":

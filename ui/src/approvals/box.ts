@@ -2,9 +2,13 @@
 // the agent wants, the thing itself in mono, the agent's own words marked as
 // its claim ("The agent says: ..."), and why the agent's rules ask. Pure.
 
-import type { PermissionRequest } from "../lib/protocol";
+import type { NavigationAsk } from "../browser/browser.svelte";
+import type { Decision, PermissionRequest } from "../lib/protocol";
 import { cardBody, type Part } from "./body";
 import { describeTool, KEY_TOOL, PUSH_TOOL } from "./describe";
+
+/** What a box asks about: a permission request, or a site the agent's browser wants to open. */
+export type Asked = { kind: "tool"; request: PermissionRequest } | { kind: "site"; ask: NavigationAsk };
 
 export type BoxText = {
   /** "Wants to run a command"; `past` after the answer: "Wanted to run a command". */
@@ -54,7 +58,13 @@ function lines(part: Part): string[] {
   }
 }
 
-export function boxText(request: PermissionRequest): BoxText {
+export function boxText(asked: Asked): BoxText {
+  if (asked.kind === "site")
+    return { head: "Wants to open a site", past: "Wanted to open a site", code: asked.ask.origin, says: "", why: "" };
+  return requestText(asked.request);
+}
+
+function requestText(request: PermissionRequest): BoxText {
   const summary = describeTool(request.tool, request.input, request.call);
   const [head, past] = heads(request);
   const body = cardBody(request.input, request.call, summary);
@@ -66,8 +76,30 @@ export function boxText(request: PermissionRequest): BoxText {
   return { head, past, code, says, why: request.reason?.text ?? "" };
 }
 
+/** What Allow says: a key, once allowed, holds for the task (`docs/specs/secrets-consent.md`). */
+export function allowLabel(asked: Asked): string {
+  if (asked.kind === "site") return "Allow";
+  return asked.request.tool === KEY_TOOL ? "Allow for this task" : "Allow once";
+}
+
 /** The line in the buttons' place after an answer. */
-export function resultText(decision: "allow" | "deny", request: PermissionRequest): string {
+export function resultText(decision: Decision, asked: Asked): string {
   if (decision === "deny") return "Denied. The agent looks for another way.";
-  return request.call?.kind === "execute" ? "Allowed once. A command that ran cannot be undone." : "Allowed once.";
+  if (asked.kind === "site") return `Allowed: the agent may open ${asked.ask.origin}.`;
+  if (asked.request.tool === KEY_TOOL) return "Allowed for this task.";
+  return asked.request.call?.kind === "execute"
+    ? "Allowed once. A command that ran cannot be undone."
+    : "Allowed once.";
+}
+
+/** How many waiting requests would do exactly what `request` does, itself included: they are answered one at a time. */
+export function identical(pending: readonly PermissionRequest[], request: PermissionRequest): number {
+  const input = JSON.stringify(request.input);
+  return pending.filter(
+    (r) =>
+      r.project === request.project &&
+      r.tool === request.tool &&
+      r.cwd === request.cwd &&
+      JSON.stringify(r.input) === input,
+  ).length;
 }

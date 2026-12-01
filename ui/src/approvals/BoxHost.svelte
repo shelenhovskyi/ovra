@@ -22,5 +22,5 @@ $effect(() => {
 
 <input data-testid="field" aria-label="Elsewhere" />
 {#each shown as request (request.id)}
-  <ApprovalBox {request} where="demo" />
+  <ApprovalBox asked={{ kind: "tool", request }} where="demo" />
 {/each}
