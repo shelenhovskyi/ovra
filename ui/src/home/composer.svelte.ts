@@ -1,0 +1,131 @@
+// The Coordinator field's state (docs/specs/redesign-board.md, H4): what the
+// person typed, how the task runs, why it cannot start yet, and the task it
+// started last. `Composer.svelte` draws it. After Start the field is empty
+// and keeps the focus; the new card appears at the end of Working.
+
+import type { ContextDrafts } from "../agents/context.svelte";
+import type { AgentSessions } from "../agents/sessions.svelte";
+import type { Accounts } from "../agents/setup/claude-accounts.svelte";
+import type { AgentKind, AgentModel, ProjectId, SessionId } from "../lib/protocol";
+import { CoreError } from "../lib/transport";
+
+/**
+ * How a task runs: through the Coordinator (the default), as one agent in
+ * its own copy, in the person's folder, or reading only.
+ */
+export type How = "coordinator" | "solo" | "folder" | "research";
+
+/** Why Start cannot work now, and the one thing that helps. */
+export type Blocker = { text: string; action: { label: string; settings: "agents" } | null };
+
+export type Started = { id: SessionId; title: string };
+
+export class Composer {
+  text = $state("");
+  /** Open upward from the field, with its options. */
+  open = $state(false);
+  busy = $state(false);
+  error = $state<string | null>(null);
+  how = $state<How>("coordinator");
+  agent = $state<AgentKind>("claude");
+  /** Claude only: the account to start with; null for the project's. */
+  account = $state<string | null>(null);
+  model = $state<AgentModel | null>(null);
+  /** A plan first, for one agent in a copy or in the folder. */
+  plan = $state(false);
+  /** The task Start began last, until the person dismisses its line. */
+  started = $state<Started | null>(null);
+
+  constructor(
+    private readonly sessions: AgentSessions,
+    private readonly accounts: Accounts,
+    private readonly drafts: ContextDrafts,
+    private readonly project: () => ProjectId | null,
+  ) {}
+
+  /** The `@` context's target: the project's new-task box. */
+  get target(): `new:${string}` {
+    return `new:${this.project() ?? ""}`;
+  }
+
+  /** How it really runs: only Claude coordinates, so another agent works alone in a copy (D9). */
+  get runs(): How {
+    return this.how === "coordinator" && this.agent !== "claude" ? "solo" : this.how;
+  }
+
+  /** Why Start cannot work now; null when it can. */
+  get blocker(): Blocker | null {
+    if (this.agent !== "claude" || this.accounts.overview === null) return null;
+    const account = this.account ?? this.accounts.projectAccount;
+    const state = this.accounts.state(account)?.setup.state.state;
+    const settings = { label: "Open Settings", settings: "agents" as const };
+    if (state === "signed_out")
+      return { text: "Claude is signed out. Sign in from a terminal, then try again.", action: settings };
+    if (state === "not_found") return { text: "Install Claude to give it tasks.", action: settings };
+    if (state && state !== "ready")
+      return { text: "Claude needs setting up before it can take tasks.", action: settings };
+    return null;
+  }
+
+  get canStart(): boolean {
+    return !this.busy && this.blocker === null && this.text.trim() !== "" && this.project() !== null;
+  }
+
+  /** Starts the task; resolves with its session, or null when it did not start (the error says why). */
+  async start(): Promise<SessionId | null> {
+    const project = this.project();
+    const body = this.text.trim();
+    if (!project || !this.canStart) return null;
+    if (this.drafts.unconfirmed(this.target).length > 0) {
+      this.error = "Choose Send anyway or remove the marked item first.";
+      return null;
+    }
+    this.busy = true;
+    this.error = null;
+    const context = this.drafts.items(this.target);
+    const model = this.agent === "claude" ? this.model : null;
+    try {
+      if (this.agent === "claude" && this.account && this.account !== this.accounts.projectAccount)
+        await this.accounts.setProject(project, this.account);
+      const id = await this.begin(project, body, context, model);
+      this.started = { id, title: body.split("\n")[0] ?? body };
+      this.text = "";
+      this.drafts.clear(this.target);
+      return id;
+    } catch (err) {
+      this.error = `Could not start: ${err instanceof CoreError ? err.error.message : String(err)}`;
+      return null;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private begin(
+    project: ProjectId,
+    body: string,
+    context: ReturnType<ContextDrafts["items"]>,
+    model: AgentModel | null,
+  ): Promise<SessionId> {
+    const plan = this.plan && (this.runs === "solo" || this.runs === "folder");
+    switch (this.runs) {
+      case "coordinator":
+        return this.sessions.startTask(project, body, context, this.agent, model);
+      case "solo":
+        return this.sessions.startAttempts(project, body, [this.agent], context, model, plan);
+      case "folder":
+      case "research":
+        return this.sessions
+          .start(
+            project,
+            body,
+            this.agent === "claude" ? this.account : null,
+            this.runs === "folder" ? "direct" : "research",
+            context,
+            this.agent,
+            model,
+            plan,
+          )
+          .then((s) => s.id);
+    }
+  }
+}

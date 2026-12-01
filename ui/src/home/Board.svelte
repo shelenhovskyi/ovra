@@ -6,17 +6,22 @@
 // in use (columns.svelte.ts). Keys: Up and Down move inside a column, Tab
 // goes to the next column, Enter opens, Shift+F10 opens a card's menu.
 import { untrack } from "svelte";
+import { contextDrafts } from "../agents/context.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { isBusy } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { registerCommand } from "../keys/commands";
 import { announce } from "../kit/announce.svelte";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import Card from "./Card.svelte";
+import ComposerField from "./Composer.svelte";
 import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf } from "./cards";
 import { Columns } from "./columns.svelte";
+import { Composer } from "./composer.svelte";
 
 /** From this many cards on, every card is two lines. */
 const COMPACT_FROM = 12;
@@ -26,6 +31,11 @@ const sessions = agentSessions(transport);
 const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
 const columns = new Columns();
+const accounts = claudeAccounts(transport);
+const composer = new Composer(sessions, accounts, contextDrafts(transport), () => workspace.project?.id ?? null);
+let field = $state<ReturnType<typeof ComposerField>>();
+/** How tall the Coordinator field is: Needs you scrolls clear of it. */
+let composerHeight = $state(0);
 
 const project = $derived(workspace.project);
 const all = $derived(project ? cards(factsOf(sessions, approvals, boards, project.id)) : []);
@@ -38,8 +48,15 @@ const active = $state<Record<Column, SessionId | null>>({ needs: null, working: 
 let now = $state(Date.now());
 
 $effect(() => {
-  if (project) sessions.show(project.id).catch(() => {});
+  if (!project) return;
+  sessions.show(project.id).catch(() => {});
+  accounts.load(project.id).catch(() => {});
 });
+
+// Mod+N opens the Coordinator field from anywhere, the same one as a press.
+$effect(() =>
+  registerCommand({ id: "agents.new_session", title: "New task", keys: "Mod+N", run: () => field?.focus() }),
+);
 
 $effect(() => {
   for (const role of sessions.roles.values()) if (role.kind === "coordinator") boards.watch(role.task);
@@ -167,7 +184,7 @@ function menu(at: MenuAnchor, card: CardData): void {
       {#if count > 0}<span class="count">{count}</span>{/if}
       {#if column.key === "working" && capacity}<span class="agents">{agentsLine(capacity)}</span>{/if}
     </header>
-    <div class="body">
+    <div class="body" style:padding-bottom={i === 0 ? `calc(${composerHeight}px + var(--gap-island))` : undefined}>
       {#each drawn as card (card.id)}
         <Card
           {card}
@@ -189,11 +206,15 @@ function menu(at: MenuAnchor, card: CardData): void {
         </button>
       {/if}
     </div>
+    {#if i === 0 && project}
+      <ComposerField bind:this={field} {composer} project={project.id} bind:height={composerHeight} />
+    {/if}
   </section>
 {/each}
 
 <style>
   .column {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;

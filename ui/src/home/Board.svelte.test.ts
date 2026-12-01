@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
@@ -7,6 +7,16 @@ import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
 const target = document.body.appendChild(document.createElement("div"));
+
+// jsdom has no layout: the Coordinator field's height never changes there.
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
 
 afterEach(() => {
   if (app) unmount(app);
