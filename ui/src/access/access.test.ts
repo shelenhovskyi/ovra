@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import type { Policy, SessionInfo } from "../lib/protocol";
+import {
+  accepted,
+  hereOf,
+  inForce,
+  levelOfSwitches,
+  levelsCount,
+  newTasksLevel,
+  offered,
+  riskMark,
+  switchesOf,
+  taskLevel,
+} from "./levels";
+import {
+  confirmLabel,
+  type Here,
+  levelLine,
+  riskSentence,
+  sandboxSentence,
+  savedAnswersSwitch,
+  suggested,
+} from "./words";
+
+const MAC: Here = { sandbox: false, computer: "this Mac" };
+const LINUX: Here = { sandbox: true, computer: "this computer" };
+
+describe("levels", () => {
+  it("map to and from today's switches", () => {
+    for (const level of ["ask_first", "edit_files", "work_alone"] as const) {
+      const { quiet, askCommands } = switchesOf(level);
+      expect(levelOfSwitches(quiet, askCommands)).toBe(level);
+    }
+    // ask_commands without quiet changes nothing.
+    expect(levelOfSwitches(false, true)).toBe("ask_first");
+  });
+
+  it("read the project's level from new_tasks, else from the switches", () => {
+    expect(newTasksLevel({ rules: [], quiet: true })).toBe("work_alone");
+    expect(newTasksLevel({ rules: [], quiet: true, new_tasks: "edit_files" })).toBe("edit_files");
+    expect(newTasksLevel({ rules: [] })).toBe("ask_first");
+  });
+
+  it("offer only what the core accepts, Full access once it says so", () => {
+    expect(accepted(null)).toEqual(["ask_first", "edit_files", "work_alone"]);
+    const later = { rules: [], levels: ["full_access", "ask_first", "edit_files", "work_alone"] } as Policy;
+    expect(accepted(later)).toEqual(["ask_first", "edit_files", "work_alone", "full_access"]);
+  });
+
+  it("offer Ask first and Full access in the person's own folder, nothing to a research task", () => {
+    const all = ["ask_first", "edit_files", "work_alone", "full_access"] as const;
+    expect(offered("isolated", [...all])).toEqual(all);
+    expect(offered("direct", [...all])).toEqual(["ask_first", "full_access"]);
+    expect(offered("direct", ["ask_first", "edit_files"])).toEqual(["ask_first"]);
+    expect(offered("research", [...all])).toEqual([]);
+  });
+
+  it("ask as Ask first where levels do not count", () => {
+    expect(levelsCount(MAC, false)).toBe(false);
+    expect(levelsCount(MAC, true)).toBe(true);
+    expect(levelsCount(LINUX, false)).toBe(true);
+    expect(inForce("work_alone", false)).toBe("ask_first");
+    expect(inForce("edit_files", true)).toBe("edit_files");
+    expect(taskLevel({ access: "work_alone" }, "ask_first")).toBe("work_alone");
+    expect(taskLevel({}, "edit_files")).toBe("edit_files");
+  });
+
+  it("name the computer from the setup check", () => {
+    expect(hereOf({ state: "available", name: "bubblewrap", gaps: [], quiet: true })).toEqual(LINUX);
+    expect(hereOf({ state: "available", name: "seatbelt", gaps: [], quiet: false }).sandbox).toBe(false);
+    expect(hereOf({ state: "unavailable", reason: "The macOS sandbox has not been tested yet." })).toEqual(MAC);
+  });
+
+  it("mark a task without a sandbox or with an open network", () => {
+    const report = { name: "bubblewrap", gaps: [], network: "proxy" } as NonNullable<SessionInfo["sandbox"]>;
+    expect(riskMark({ sandbox: null, sandbox_reported: true })).toBe("No sandbox");
+    expect(riskMark({ sandbox: null, sandbox_reported: false })).toBeNull();
+    expect(riskMark({ sandbox: { ...report, network: "open" }, sandbox_reported: true })).toBe("Network open");
+    expect(riskMark({ sandbox: report, sandbox_reported: true })).toBeNull();
+  });
+});
+
+describe("words", () => {
+  it("say both variants of the sandbox line and the defaults", () => {
+    expect(sandboxSentence(LINUX)).toMatch(/^Agents here run in a sandbox/);
+    expect(sandboxSentence(MAC)).toMatch(/^This Mac has no sandbox yet .* cannot contain/);
+    expect(suggested(MAC)).toBe("Suggested on this Mac");
+    expect(levelLine("work_alone", LINUX)).toBe("Edits and runs commands in its own copy.");
+    expect(levelLine("work_alone", MAC)).toMatch(/Nothing keeps a command inside its copy/);
+  });
+
+  it("ask for a second press only where a level loosens what nothing contains", () => {
+    expect(riskSentence("ask_first", MAC, false)).toBeNull();
+    expect(riskSentence("edit_files", LINUX, false)).toBeNull();
+    expect(riskSentence("edit_files", MAC, true)).toBeNull();
+    expect(riskSentence("edit_files", MAC, false)).toMatch(/only once you say so/);
+    expect(riskSentence("work_alone", LINUX, false)).toBeNull();
+    expect(riskSentence("work_alone", MAC, true)).toMatch(/^On this Mac nothing contains a command/);
+    expect(riskSentence("full_access", MAC, true)).not.toMatch(/sandbox/);
+    expect(riskSentence("full_access", LINUX, true)).toMatch(/This task leaves the sandbox\.$/);
+  });
+
+  it("name what the confirm button does", () => {
+    const none = { count: 0, commands: true };
+    expect(confirmLabel("work_alone", none, null)).toBe("Use Work alone");
+    expect(confirmLabel("work_alone", { count: 1, commands: true }, null)).toBe(
+      "Use Work alone and run the 1 waiting command",
+    );
+    expect(confirmLabel("full_access", { count: 2, commands: false }, null)).toBe(
+      "Give full access and run the 2 waiting requests",
+    );
+    expect(confirmLabel("full_access", none, "spark")).toBe("Give full access for every new task in spark");
+  });
+
+  it("say what saved answers do", () => {
+    expect(savedAnswersSwitch(MAC, false, 0)).toMatch(/not offered until/);
+    expect(savedAnswersSwitch(MAC, false, 2)).toBe("Off. The 2 saved answers below ask again until you turn this on.");
+    expect(savedAnswersSwitch(MAC, true, 2)).toMatch(/This Mac has no sandbox/);
+  });
+});

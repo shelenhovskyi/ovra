@@ -1,7 +1,8 @@
 // The open project's policy, kept current from `policy.changed`. Only the
 // person changes it, through `save`; the core checks every rule.
 
-import type { CoreEvent, Policy, PolicyRule, ProjectId } from "../lib/protocol";
+import { accepted, newTasksLevel, switchesOf } from "../access/levels";
+import type { AccessLevel, CoreEvent, Policy, PolicyRule, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { type Level, levelOf, switchesFor } from "./levels";
 
@@ -17,6 +18,12 @@ export class ProjectPolicy {
   unsandboxed = $state(false);
   /** `Policy.saved_answers` as stored; kept through every change this class makes. */
   savedAnswers: boolean | undefined = $state(undefined);
+  /** Whether saved answers and `auto` rules count without a sandbox: absent, as `unsandboxed`. */
+  savedAnswersOn = $derived(this.savedAnswers ?? this.unsandboxed);
+  /** The access level of new tasks (ADR 0019), as the core says. */
+  newTasks = $state<AccessLevel>("ask_first");
+  /** The levels the core accepts on this computer. */
+  levels = $state<AccessLevel[]>(accepted(null));
   /** The Safety level these switches make (Settings > Safety). */
   level = $derived<Level>(levelOf(this.quiet, this.askCommands));
   loading = $state(false);
@@ -49,6 +56,7 @@ export class ProjectPolicy {
       this.askCommands = false;
       this.unsandboxed = false;
       this.savedAnswers = undefined;
+      this.newTasks = "ask_first";
     }
     this.project = project;
     await this.reload();
@@ -92,6 +100,36 @@ export class ProjectPolicy {
     await this.replace(policy(rules, { ...now, ...switchesFor(level) }), policy(rules, now));
   }
 
+  /**
+   * Sets the level of new tasks, below Full access, keeping the rules; with
+   * `unsandboxed`, also the person's yes to levels without a sandbox. Throws as `save`.
+   */
+  async setNewTasks(level: AccessLevel, unsandboxed = this.unsandboxed): Promise<void> {
+    const rules = this.rules;
+    if (!rules) throw new Error("The policy is not read yet.");
+    const now = this.switches();
+    // Saved answers keep what they mean now: absent, they follow `unsandboxed` (ADR 0019).
+    const savedAnswers = now.savedAnswers ?? now.unsandboxed;
+    await this.replace(policy(rules, { ...now, ...switchesOf(level), unsandboxed, savedAnswers }), policy(rules, now));
+  }
+
+  /** Turns levels without a sandbox on or off (`Policy.unsandboxed`), saved answers as they are; throws as `save`. */
+  async setLevelsWithoutSandbox(on: boolean): Promise<void> {
+    const rules = this.rules;
+    if (!rules) throw new Error("The policy is not read yet.");
+    const now = this.switches();
+    const savedAnswers = now.savedAnswers ?? now.unsandboxed;
+    await this.replace(policy(rules, { ...now, unsandboxed: on, savedAnswers }), policy(rules, now));
+  }
+
+  /** Turns saved answers without a sandbox on or off (`Policy.saved_answers`); throws as `save`. */
+  async setSavedAnswers(on: boolean): Promise<void> {
+    const rules = this.rules;
+    if (!rules) throw new Error("The policy is not read yet.");
+    const now = this.switches();
+    await this.replace(policy(rules, { ...now, savedAnswers: on }), policy(rules, now));
+  }
+
   /** Turns "Also without a sandbox" on or off, keeping the rest; throws as `save`. */
   async setUnsandboxed(on: boolean): Promise<void> {
     const rules = this.rules;
@@ -133,6 +171,8 @@ export class ProjectPolicy {
     this.askCommands = data.ask_commands === true;
     this.unsandboxed = data.unsandboxed === true;
     this.savedAnswers = data.saved_answers;
+    this.newTasks = newTasksLevel(data);
+    this.levels = accepted(data);
     this.error = null;
   }
 
