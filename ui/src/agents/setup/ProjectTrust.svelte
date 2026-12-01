@@ -138,18 +138,25 @@ const deciding = $derived(changed || project?.trusted !== true);
 const folded = $derived(!line && deciding && !details && review !== null && !empty);
 const warningCount = $derived([risk.broad, risk.code, risk.env, risk.unreadable].filter(Boolean).length);
 
+/** The card is drawn: not a line, not folded away, not a trusted one already seen. */
+const visible = $derived(
+  !!project && (review !== null || error !== null) && !(empty && !details) && !folded && !(settled && seen && !error),
+);
+
 // The header's menu sees what waits here, and opens the card.
 $effect(() => {
   if (line) return;
   trustWaiting.waiting = !!project && review !== null && deciding && !empty;
   trustWaiting.changed = changed;
   trustWaiting.warnings = warningCount;
+  trustWaiting.shown = visible;
 });
 $effect(() => {
   if (line) return;
   trustWaiting.open = () => void reveal(false);
   return () => {
     trustWaiting.waiting = false;
+    trustWaiting.shown = false;
     trustWaiting.open = null;
   };
 });
@@ -330,7 +337,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     </p>
   {/if}
   <!-- No settings of its own: nothing to trust here until someone asks (the command). -->
-{:else if project && (review || error) && !(empty && !details) && !folded && !(settled && seen && !error)}
+{:else if visible}
   <!-- Escape from any of its controls folds the details. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <section

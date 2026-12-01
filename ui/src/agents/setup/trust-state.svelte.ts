@@ -11,6 +11,8 @@ export const trustWaiting = $state<{
   changed: boolean;
   /** Warning lines the card would show. */
   warnings: number;
+  /** The card itself is on screen (not folded away): a line pointing to it would repeat it. */
+  shown: boolean;
   /** Shows the card with its warnings, scrolled into view. */
   open: (() => void) | null;
-}>({ waiting: false, changed: false, warnings: 0, open: null });
+}>({ waiting: false, changed: false, warnings: 0, shown: false, open: null });
