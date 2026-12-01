@@ -41,7 +41,12 @@ provideOvra({ transport, workspace });
 // svelte-ignore state_referenced_locally
 approvalQueue(transport);
 // svelte-ignore state_referenced_locally
-reviewInbox(transport);
+const reviews = reviewInbox(transport);
+// The open project's reviews: the cards, the Needs you list and every task's Review tab read them.
+$effect(() => {
+  const project = workspace.project?.id ?? null;
+  untrack(() => void reviews.show(project).catch(() => {}));
+});
 
 $effect(() => persistOpenFiles(transport, workspace));
 

@@ -51,9 +51,16 @@ function openReview(lead: SessionId, changed: SessionId[]): void {
 
 $effect(() => watchAgents(transport, notifier, review, openReview));
 
+/** Reviews open, or on the board a task's Review tab: decisions sit at the bottom there. */
+const reviewing = $derived(
+  board
+    ? workspace.place.sheet?.kind === "task" && workspace.place.sheet.tab === "review"
+    : mainView.current === "reviews",
+);
+
 // Reviews open: its "to review" toasts would only cover the diff, and count down there.
 $effect(() => {
-  const open = mainView.current === "reviews";
+  const open = reviewing;
   untrack(() => notifier.stepAsideForReviews(open));
 });
 
@@ -102,7 +109,10 @@ function cardInSight(): boolean {
     const line = document.querySelector<HTMLElement>("[data-testid=approvals-elsewhere]");
     return line !== null && inSight(line);
   }
-  for (const card of document.querySelectorAll<HTMLElement>("[data-testid=approvals] [data-request]")) {
+  // The board's approval boxes too: in a task's footer and in the Needs you list.
+  for (const card of document.querySelectorAll<HTMLElement>(
+    "[data-testid=approvals] [data-request], [data-testid=approval-box]",
+  )) {
     if (inSight(card)) return true;
   }
   return false;
@@ -156,7 +166,7 @@ const urgent = $derived(shown.filter((t) => t.level !== "info"));
 const polite = $derived(shown.filter((t) => t.level === "info"));
 
 /** Reviews keeps its decision (Keep changes, Discard) at the bottom: the stack sits at the top there. */
-const reviewsOpen = $derived(mainView.current === "reviews");
+const reviewsOpen = $derived(reviewing);
 /** The gaps under and over the stack, as in the styles. */
 const BOTTOM = 32;
 const TOP = 44;
