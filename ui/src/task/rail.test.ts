@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentMessage } from "../lib/protocol";
-import { partRow, partsLabel, planSteps } from "./rail";
+import { partRow, partsLabel, planSteps, taskParts } from "./rail";
 
 const todo = (todos: unknown): AgentMessage => ({ kind: "tool_use", id: "t", name: "TodoWrite", input: { todos } });
 
@@ -31,4 +31,22 @@ it("says each part's word and how many of them finished", () => {
   ];
   expect(parts.map((p) => p.line)).toEqual(["Working", "Ready for review", "Wants approval"]);
   expect(partsLabel(parts)).toBe("Parts · 1 of 3");
+});
+
+it("lists a task's parts from its workers, with the part that asks as wanting approval", () => {
+  const worker = (name: string) => ({ kind: "worker" as const, name, coordinator: "c" });
+  const sessions = {
+    workers: () => ["a", "b", "gone"],
+    roles: new Map<string, unknown>([
+      ["a", worker("api")],
+      ["b", worker("ui")],
+    ]),
+    byId: new Map([
+      ["a", { status: { state: "working" } }],
+      ["b", { status: { state: "idle" } }],
+    ]),
+    reviews: new Map([["b", { state: "open" }]]),
+  };
+  const rows = taskParts(sessions as never, { pending: [{ session: "a" }] } as never, "c");
+  expect(rows.map((p) => `${p.name}: ${p.line}`)).toEqual(["api: Wants approval", "ui: Ready for review"]);
 });
