@@ -121,8 +121,9 @@ pub(crate) fn only_reads(work_dir: &Path, command: &str) -> bool {
 }
 
 /// One path a reading command may reach, relative to the work dir as
-/// written; `operand` when the shell may expand it (not an option's value
-/// or a `find` pattern, which the program reads as a pattern).
+/// written; `operand` when the shell may expand it: every word but the
+/// value of a `--name=value` option, which stays an option however the
+/// shell expands it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReadPath {
     pub(crate) path: String,
@@ -316,7 +317,8 @@ fn part_words(words: &[String]) -> Option<Vec<(&str, bool)>> {
                 match value {
                     Some(value) => kept.push((value, false)),
                     None if options.long.contains(&name.as_str()) => {}
-                    None => kept.push((iter.next()?, false)),
+                    // A value of its own word the shell may expand.
+                    None => kept.push((iter.next()?, true)),
                 }
             } else if !(options.long.contains(&name.as_str()) && value.is_none()) {
                 return None;
@@ -340,7 +342,8 @@ fn part_words(words: &[String]) -> Option<Vec<(&str, bool)>> {
                     } else {
                         value
                     },
-                    false,
+                    // The shell may expand it, attached or not.
+                    true,
                 ));
                 break;
             }
@@ -433,7 +436,7 @@ fn find_words(args: &[String]) -> Option<Vec<(&str, bool)>> {
         if arg.starts_with('-') {
             let (_, valued) = FIND_TESTS.iter().find(|(name, _)| name == arg)?;
             if *valued {
-                kept.push((iter.next()?.as_str(), false));
+                kept.push((iter.next()?.as_str(), true));
             }
         } else {
             kept.push((operand(arg)?, true));
@@ -461,6 +464,11 @@ fn path_inside(work_dir: &Path, part: &str) -> Option<String> {
     // The home folder (`~` starts a word or follows `=`), a drive, a
     // Windows share: outside, or unknown.
     if part.starts_with('~') || part.starts_with('\\') || part.as_bytes().get(1) == Some(&b':') {
+        return None;
+    }
+    // A climb, as the kernel takes it after a link: from where the link
+    // leads, which the text cannot tell. Quotes are already off here.
+    if part.split('/').any(|seg| seg == "..") {
         return None;
     }
     let glob = part.contains(['*', '?', '[']);

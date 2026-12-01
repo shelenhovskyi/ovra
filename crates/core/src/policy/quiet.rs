@@ -80,11 +80,8 @@ pub(crate) fn reached(work_dir: &Path, call: &ToolCall) -> Option<Vec<String>> {
     let climbs = |text: &str| text.split(['/', '\\']).any(|seg| seg == "..");
     let paths = match call.kind {
         ToolKind::Execute => {
-            let command = call.command.as_deref()?;
-            let words = super::reads::read_paths(work_dir, command)?;
-            if words.iter().any(|w| climbs(&w.path)) || command.split_whitespace().any(climbs) {
-                return None;
-            }
+            // `reads.rs` refuses a `..` in any word, after quotes.
+            let words = super::reads::read_paths(work_dir, call.command.as_deref()?)?;
             // A glob the shell expands cannot be followed; a pattern the
             // program reads (`--include=*.rs`) names no file of its own.
             let globbed = |w: &super::reads::ReadPath| w.path.contains(['*', '?', '[']);

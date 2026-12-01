@@ -479,6 +479,10 @@ fn what_a_quiet_call_reaches_is_checked_on_disk_as_written() {
     let bash = |command: &str| reached("Bash", json!({ "command": command }));
     // `..` after a link climbs from where the link leads.
     assert_eq!(bash("cat a/../x"), None);
+    assert_eq!(bash("cat zz/..'/'.ssh/id_rsa"), None);
+    assert_eq!(bash("cat zz/.\\./.ssh/id_rsa"), None);
+    // A value of its own word the shell may expand into more operands.
+    assert_eq!(bash("grep -e '' -e */id_rsa"), None);
     assert_eq!(reached("Read", json!({"file_path": "a/../x"})), None);
     // A glob the shell expands cannot be followed; a program's pattern can be left out.
     assert_eq!(bash("cat src/*"), None);

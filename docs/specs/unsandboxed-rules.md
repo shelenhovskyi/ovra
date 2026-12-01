@@ -83,8 +83,10 @@ every sneeze".
 Rules check paths by their text. Outside a trusted sandbox, a call quiet
 mode allows is then checked on disk (`FsService::stay_inside`): every path
 it reaches, followed through links (for a new file, its deepest existing
-folder), must stay inside the session's folder, or it asks. A glob, which
-the check cannot follow, asks there too. Inside a trusted sandbox the
+folder), must stay inside the session's folder, or it asks. A glob the
+shell may expand (any word but the value of a `--name=value` option, so
+`--include=*.rs` stays quiet and `find -name '*.rs'` asks) and a `..` in
+any word ask there too: after a link, `..` climbs from where it leads. Inside a trusted sandbox the
 sandbox contains it, as before.
 
 ## Assumption: the shell's folder
