@@ -17,6 +17,7 @@ import TaskCode from "../code/TaskCode.svelte";
 import { takeAsks, taskAsks } from "../code/task-asks.svelte";
 import { followTaskLink, taskLink } from "../code/task-links";
 import { reviewInbox } from "../inbox/reviews.svelte";
+import { registerCommand } from "../keys/commands";
 import { liveNeeds } from "../needs/live.svelte";
 import Next from "../needs/Next.svelte";
 import { needsOf } from "../needs/queue";
@@ -100,6 +101,29 @@ $effect(() => {
     drafts.add(current.project, current.id, what).catch((err: unknown) => {
       task.error = `Could not add it: ${err instanceof Error ? err.message : String(err)}`;
     });
+});
+
+// The classic window's palette commands for the open task: they act on the session the sheet shows.
+$effect(() => {
+  const off = [
+    registerCommand({
+      id: "agents.interrupt",
+      title: "Interrupt the agent's turn",
+      run: () => {
+        if (info && task.busyAgent) void task.interrupt(info.id);
+      },
+    }),
+    registerCommand({
+      id: "agents.stop",
+      title: "Stop the agent",
+      run: () => {
+        if (info && !isEnded(info.status)) void task.stop(info.id);
+      },
+    }),
+  ];
+  return () => {
+    for (const unregister of off) unregister();
+  };
 });
 
 const parts = $derived(taskParts(sessions, approvals, target.session));

@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
+import { listCommands } from "../keys/commands";
 import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -82,4 +83,12 @@ it("puts the task's state, Next and More in the header, its steps in the rail an
   await settle();
   expect(core.sent("agents.rename").map((c) => c.params.title)).toEqual(["Fix the CSV export"]);
   expect(document.querySelector("[data-testid=sheet] h2")?.textContent?.trim()).toBe("Fix the CSV export");
+
+  // The palette's commands act on the open task.
+  const command = (id: string) => listCommands().find((c) => c.id === id);
+  await command("agents.interrupt")?.run();
+  await settle();
+  await command("agents.stop")?.run();
+  await settle();
+  expect([core.sent("agents.interrupt").length, core.sent("agents.stop").length]).toEqual([1, 1]);
 });
