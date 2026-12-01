@@ -493,6 +493,7 @@ export class AgentSessions {
     context: ContextItem[] = [],
     agent: AgentKind = "claude",
     model: AgentModel | null = null,
+    fromCoordinator = false,
   ): Promise<SessionId> {
     const { data } = await this.transport.call({
       method: "orchestration.start",
@@ -503,6 +504,7 @@ export class AgentSessions {
         ...(agent === "claude" ? {} : { agent }),
         ...(context.length > 0 ? { context } : {}),
         ...modelFor(agent, model),
+        ...(fromCoordinator ? { from_coordinator: true } : {}),
       },
     });
     await this.load(project);
@@ -526,7 +528,8 @@ export class AgentSessions {
   /**
    * Starts one attempt at `prompt` per agent in `agents`, each in its own
    * worktree (`docs/specs/attempts.md`); one agent is "Separate copy".
-   * Resolves with the first attempt's session. When a later one cannot start,
+   * `fromCoordinator`: the person told the Coordinator, so the first attempt
+   * joins its conversation. Resolves with the first attempt's session. When a later one cannot start,
    * the ones before keep working and the error says which attempt failed.
    */
   async startAttempts(
@@ -537,6 +540,7 @@ export class AgentSessions {
     model: AgentModel | null = null,
     planFirst = false,
     repos: ProjectId[] = [],
+    fromCoordinator = false,
   ): Promise<SessionId> {
     const once = async (agent: AgentKind, attemptOf?: TaskId): Promise<Task> => {
       const { data } = await this.transport.call({
@@ -552,6 +556,7 @@ export class AgentSessions {
           ...(planFirst ? { plan_first: true } : {}),
           // Other repositories go with one attempt only (`docs/specs/multi-repo.md`).
           ...(repos.length > 0 && !attemptOf ? { repos } : {}),
+          ...(fromCoordinator && !attemptOf ? { from_coordinator: true } : {}),
         },
       });
       return data;

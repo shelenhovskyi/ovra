@@ -39,6 +39,17 @@ describe("the Coordinator field", () => {
     expect(composer.started).toEqual({ id, title: "Add a health check endpoint" });
   });
 
+  it("joins the Coordinator conversation when told there, also alone in a copy", async () => {
+    const { core, composer } = setup();
+    composer.fromCoordinator = true;
+    composer.text = "Fix the typo";
+    await composer.start();
+    composer.agent = "gemini";
+    composer.text = "Fix the other typo";
+    await composer.start();
+    expect(core.sent("orchestration.start").map((c) => c.params.from_coordinator)).toEqual([true, true]);
+  });
+
   it("takes a handed-over text and how it runs, and drops what was chosen before", () => {
     const { composer } = setup();
     composer.agent = "gemini";

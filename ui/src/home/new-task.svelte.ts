@@ -51,6 +51,11 @@ export class Composer {
   tries = $state(1);
   /** Other projects it changes too, each in its own copy (Settings > Extras). */
   repos = $state<ProjectId[]>([]);
+  /**
+   * Started from the Coordinator page or its box: the message and how
+   * starting went join the project's Coordinator conversation (`coordinator.*`).
+   */
+  fromCoordinator = false;
   /** The task Start began last, until the person dismisses its line. */
   started = $state<Started | null>(null);
 
@@ -227,7 +232,7 @@ export class Composer {
     const plan = this.plan && this.offersPlan;
     switch (this.runs) {
       case "coordinator":
-        return this.sessions.startTask(project, body, context, this.agent, model);
+        return this.sessions.startTask(project, body, context, this.agent, model, this.fromCoordinator);
       case "solo":
         return this.sessions.startAttempts(
           project,
@@ -237,6 +242,7 @@ export class Composer {
           model,
           plan,
           this.offersRepos ? this.repos : [],
+          this.fromCoordinator,
         );
       case "folder":
       case "research":

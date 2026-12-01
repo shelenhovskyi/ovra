@@ -15,6 +15,7 @@ import type {
   CatalogItem,
   Checkpoint,
   ContextWarning,
+  CoordinatorEntry,
   CoreEvent,
   FileChange,
   Issue,
@@ -27,6 +28,7 @@ import type {
   Request,
   ResponseFor,
   ReviewItem,
+  Said,
   SandboxReport,
   SessionId,
   SessionInfo,
@@ -51,6 +53,8 @@ export class FakeAgentCore implements Transport {
   leftovers: Leftover[] = [];
   /** Each task's board; `board.post` and `board.answer` add the person's entries. */
   boards = new Map<string, BoardEntry[]>();
+  /** Each project's Coordinator conversation; `orchestration.start` with `from_coordinator` adds to it. */
+  coordinator = new Map<ProjectId, { entries: CoordinatorEntry[]; read: number }>();
   /** What `review.list` answers, newest first. */
   reviews: ReviewItem[] = [];
   /** What `review.last_step` answers, by item. */
@@ -153,6 +157,21 @@ export class FakeAgentCore implements Transport {
     return () => this.listeners.delete(listener);
   }
 
+  /** Adds a line to `project`'s Coordinator conversation, as the core does, and says so. */
+  say(project: ProjectId, said: Said): CoordinatorEntry {
+    const log = this.coordinator.get(project) ?? { entries: [], read: 0 };
+    this.coordinator.set(project, log);
+    const entry = { id: log.entries.length + 1, at_ms: 0, ...said } as CoordinatorEntry;
+    log.entries.push(entry);
+    this.emit({ type: "coordinator.message", data: { project, entry, unread: this.unread(project) } });
+    return entry;
+  }
+
+  private unread(project: ProjectId): number {
+    const log = this.coordinator.get(project);
+    return log ? log.entries.filter((e) => e.id > log.read && e.kind !== "you").length : 0;
+  }
+
   emit(event: CoreEvent): void {
     for (const listener of this.listeners) listener(event);
   }
@@ -204,9 +223,31 @@ export class FakeAgentCore implements Transport {
         this.message(info.id, { kind: "user_text", text: prompt, from: "person" });
         return { type: "agents.session", data: { ...info } };
       }
+      case "coordinator.history": {
+        const log = this.coordinator.get(request.params.project);
+        return {
+          type: "coordinator.history",
+          data: { entries: [...(log?.entries ?? [])], unread: this.unread(request.params.project) },
+        };
+      }
+      case "coordinator.read": {
+        const { project } = request.params;
+        const log = this.coordinator.get(project);
+        if (log) log.read = log.entries.at(-1)?.id ?? 0;
+        this.emit({ type: "coordinator.message", data: { project, unread: 0 } });
+        return { type: "ok" };
+      }
       case "orchestration.start": {
         const { project, prompt } = request.params;
+        const said = request.params.from_coordinator ? this.say(project, { kind: "you", text: prompt }) : null;
         const info = this.addSession(project, prompt.split("\n")[0] ?? "");
+        if (said)
+          this.say(project, {
+            kind: "started",
+            reply_to: said.id,
+            task: `t${this.tasks.length + 1}`,
+            session: info.id,
+          });
         this.status(info.id, { state: "starting" });
         if (request.params.solo) {
           info.agent = request.params.agent ?? "claude";
