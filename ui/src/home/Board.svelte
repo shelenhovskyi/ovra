@@ -28,7 +28,7 @@ import { openTask, sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import { useOvra } from "../shell/context";
 import Card from "./Card.svelte";
 import ComposerField from "./Composer.svelte";
-import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf } from "./cards";
+import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf, selfArchived } from "./cards";
 import { Columns } from "./columns.svelte";
 import { type HandOff, handOffs } from "./hand-off.svelte";
 import { Composer } from "./new-task.svelte";
@@ -69,6 +69,32 @@ let notice = $state<Notice | null>(null);
 /** The card of each column the keyboard comes back to. */
 const active = $state<Record<Column, SessionId | null>>({ needs: null, working: null, finished: null });
 const now = $derived(clock.now);
+
+// A decided task leaves the board by itself a day after it ended (Earlier tasks keeps it).
+$effect(() => {
+  for (const id of selfArchived(all, (id) => sessions.byId.get(id)?.status_since_ms, now)) {
+    sessions.close(id).catch(() => {});
+  }
+});
+
+/** Every finished task off the board at once, with Undo. */
+async function archiveFinished(): Promise<void> {
+  const done = all.filter((card) => card.column === "finished").map((card) => card.id);
+  if (done.length === 0) return;
+  await Promise.all(done.map((id) => sessions.close(id)));
+  const text =
+    done.length === 1
+      ? "Archived 1 finished task. It is in Earlier tasks."
+      : `Archived ${done.length} finished tasks. They are in Earlier tasks.`;
+  notice = {
+    text,
+    undo: () => {
+      for (const id of done) sessions.reopen(id);
+      notice = null;
+    },
+  };
+  announce(text);
+}
 
 $effect(() => {
   if (!project) return;
@@ -320,6 +346,14 @@ function menu(at: MenuAnchor, card: CardData): void {
       <h2 id="column-{column.key}">{column.name}</h2>
       {#if count > 0}<span class="count">{count}</span>{/if}
       {#if column.key === "working" && capacity}<span class="agents">{agentsLine(capacity)}</span>{/if}
+      {#if column.key === "finished" && count > 0}
+        <button
+          type="button"
+          class="btn quiet sm archive"
+          title="Take every finished task off the board; Earlier tasks keeps them"
+          onclick={() => void archiveFinished()}>Archive all</button
+        >
+      {/if}
     </header>
     <div class="body" style:padding-bottom={i === 0 ? `calc(${composerHeight}px + var(--gap-island))` : undefined}>
       {#if i === 0}
@@ -394,8 +428,12 @@ function menu(at: MenuAnchor, card: CardData): void {
     font: var(--t-small);
     font-variant-numeric: tabular-nums;
   }
-  .agents {
+  .agents,
+  .archive {
     margin-left: auto;
+  }
+  .archive {
+    margin-right: calc(-1 * var(--sp-2));
   }
   .body {
     display: flex;
