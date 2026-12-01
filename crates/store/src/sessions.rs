@@ -179,6 +179,7 @@ mod tests {
                 active_ms: Some(2),
                 status_since_ms: Some(2),
                 activity: None,
+                access: None,
                 interrupted: false,
                 terminal: false,
                 stuck: None,

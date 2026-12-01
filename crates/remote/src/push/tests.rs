@@ -152,6 +152,7 @@ fn failed() -> Event {
         },
         since_ms: None,
         activity: None,
+        access: None,
     })
 }
 
@@ -298,6 +299,7 @@ fn review_changes_do_not_push() {
         status: AgentStatus::Working,
         since_ms: None,
         activity: None,
+        access: None,
     });
     assert_eq!(kind_of(&working), None);
 }

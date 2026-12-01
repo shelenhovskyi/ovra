@@ -760,6 +760,7 @@ impl SessionView<'_> {
             project: self.session.info.project.clone(),
             since_ms: self.session.info.status_since_ms,
             activity: self.session.doing.now(&status),
+            access: self.session.info.access,
             status,
         }
     }

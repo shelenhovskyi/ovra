@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::context::ContextItem;
+use super::policy::AccessLevel;
 use super::projects::ProjectId;
 use super::review::ReviewId;
 
@@ -243,6 +244,12 @@ pub struct SessionInfo {
     /// (`agents.activity` sends changes, `agents.status` carries it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<Box<Activity>>,
+    /// The access level it was started with (`agents.start`,
+    /// `orchestration.start`; a coordinator's workers get their
+    /// coordinator's). `None`: the project's. Echoed only: no decision
+    /// reads it yet (ADR 0019, a draft).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<AccessLevel>,
 }
 
 /// The tool call a session is on now (`SessionInfo::activity`): enough for
@@ -952,6 +959,10 @@ pub enum AgentsRequest {
         /// (`docs/specs/second-opinion.md`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         review: Option<ReviewId>,
+        /// The task's access level, kept and echoed as
+        /// `SessionInfo::access`; no decision reads it yet.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        access: Option<AccessLevel>,
     },
     /// Sends the next message. Answers `ok`.
     #[serde(rename = "agents.send")]
@@ -1182,6 +1193,9 @@ pub enum AgentsEvent {
         /// `SessionInfo::activity` in the new state.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         activity: Option<Box<Activity>>,
+        /// `SessionInfo::access`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        access: Option<AccessLevel>,
     },
     /// What a working session is doing changed while its status stayed
     /// (`SessionInfo::activity`; `None`: between tool calls).

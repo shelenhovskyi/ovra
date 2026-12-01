@@ -584,6 +584,7 @@ fn wire_format_is_stable() {
                 status: AgentStatus::Failed { message: "no model".into() },
                 since_ms: Some(1_700_000_000_000),
                 activity: None,
+                access: Some(crate::protocol::policy::AccessLevel::EditFiles),
             }),
             Event::Agents(AgentsEvent::Activity {
                 session: SessionId("s1".into()),

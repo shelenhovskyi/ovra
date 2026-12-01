@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::agents::{AgentKind, AgentModel, SessionId};
 use super::context::ContextItem;
+use super::policy::AccessLevel;
 use super::projects::ProjectId;
 use super::review::{ChangeKind, ReviewId};
 
@@ -227,6 +228,11 @@ pub enum OrchestrationRequest {
         /// (`docs/specs/multi-repo.md`).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         repos: Vec<ProjectId>,
+        /// The task's access level, kept and echoed as
+        /// `SessionInfo::access` of each of its sessions; no decision
+        /// reads it yet.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        access: Option<AccessLevel>,
     },
     /// Tasks of a project, oldest first.
     #[serde(rename = "orchestration.list")]

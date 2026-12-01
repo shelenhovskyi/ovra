@@ -98,6 +98,7 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
         status: AgentStatus::Working,
         since_ms: None,
         activity: None,
+        access: None,
     });
     assert!(shows(&status));
     assert!(!shows(&Event::from(AgentsEvent::TextDelta {

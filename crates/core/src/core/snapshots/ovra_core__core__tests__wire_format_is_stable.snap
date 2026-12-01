@@ -41,6 +41,7 @@ expression: samples
     },
     {
       "data": {
+        "access": "edit_files",
         "project": "p1",
         "session": "s1",
         "since_ms": 1700000000000,

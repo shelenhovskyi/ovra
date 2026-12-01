@@ -425,6 +425,7 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
                 plan_first: false,
                 schedule: Some(draft.name.clone()),
                 review_of_worker: false,
+                access: None,
             };
             agents::start(&core.agents_ctx(), new).await.map(|s| s.id)
         }
@@ -436,6 +437,7 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
                 plan_first: false,
                 schedule: Some(draft.name.clone()),
                 repos: Vec::new(),
+                access: None,
             };
             orchestration::start_solo(core, project, draft.prompt.clone(), None, solo)
                 .await

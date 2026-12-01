@@ -1,5 +1,6 @@
 import type { AgentKind, AgentModel, SessionId } from "./agents";
 import type { ContextItem } from "./context";
+import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ChangeKind, ReviewId } from "./review";
 
@@ -149,6 +150,8 @@ export type OrchestrationRequest =
         plan_first?: boolean;
         /** With `solo`: other projects the worker changes too, each in its own copy, at most three. */
         repos?: ProjectId[];
+        /** The task's access level, kept and echoed as `SessionInfo.access` of each of its sessions; no decision reads it yet. */
+        access?: AccessLevel;
       };
     }
   | { method: "orchestration.list"; params: { project: ProjectId } }

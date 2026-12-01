@@ -1,4 +1,5 @@
 import type { ContextItem } from "./context";
+import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ReviewId } from "./review";
 import type { TermSize } from "./terminals";
@@ -133,6 +134,11 @@ export type SessionInfo = {
    * (`agents.activity` sends changes, `agents.status` carries it).
    */
   activity?: Activity;
+  /**
+   * The access level it was started with (a coordinator's workers get their coordinator's); absent:
+   * the project's. Echoed only: no decision reads it yet.
+   */
+  access?: AccessLevel;
 };
 
 /** The tool call a session is on now: enough for one line such as "Editing src/a.rs", without the call's input. */
@@ -392,6 +398,8 @@ export type AgentsRequest =
         plan_first?: boolean;
         /** Research only: an open review item of the project, whose own folder the session reads. */
         review?: ReviewId;
+        /** The task's access level, kept and echoed as `SessionInfo.access`; no decision reads it yet. */
+        access?: AccessLevel;
       };
     }
   | { method: "agents.send"; params: { session: SessionId; text: string; context?: ContextItem[] } }
@@ -485,10 +493,17 @@ export type AgentsEvent =
   | { type: "agents.screen"; data: { session: SessionId; data: string; seq: number } }
   /** `seq`: the message's number in the session, from 1, counting every message ever added. */
   | { type: "agents.message"; data: { session: SessionId; message: AgentMessage; seq: number } }
-  /** `since_ms`: `SessionInfo.status_since_ms`; `activity`: `SessionInfo.activity` in the new state. */
+  /** `since_ms`, `activity` and `access` as in `SessionInfo`, in the new state. */
   | {
       type: "agents.status";
-      data: { session: SessionId; project: ProjectId; status: AgentStatus; since_ms?: number; activity?: Activity };
+      data: {
+        session: SessionId;
+        project: ProjectId;
+        status: AgentStatus;
+        since_ms?: number;
+        activity?: Activity;
+        access?: AccessLevel;
+      };
     }
   /** What a working session is doing changed while its status stayed (`null`: between tool calls). */
   | { type: "agents.activity"; data: { session: SessionId; activity: Activity | null } }

@@ -12,6 +12,7 @@ use crate::protocol::orchestration::{
     FailedWorker, OrchestrationEvent, OrchestrationRequest, OrchestrationResponse, Task, TaskId,
     TaskLimits, Worker,
 };
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{IncludedFile, ToolRole};
@@ -119,7 +120,14 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             model,
             plan_first,
             repos,
+            access,
         } => {
+            if access == Some(AccessLevel::FullAccess) {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "full access cannot be a task's level yet",
+                ));
+            }
             if plan_first && !solo {
                 return Err(ProtocolError::new(
                     ErrorCode::BadRequest,
@@ -153,10 +161,16 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                     plan_first,
                     schedule: None,
                     repos,
+                    access,
                 };
                 start_solo(core, project, prompt, context, solo).await?
             } else {
-                start(core, project, prompt, context, limits, agent, model).await?
+                let with = Coordinator {
+                    agent,
+                    model,
+                    access,
+                };
+                start(core, project, prompt, context, limits, with).await?
             };
             Ok(Response::Orchestration(OrchestrationResponse::Task(task)))
         }
@@ -231,8 +245,7 @@ async fn start(
     prompt: String,
     context: Option<crate::context::Context>,
     limits: TaskLimits,
-    agent: AgentKind,
-    model: Option<AgentModel>,
+    with: Coordinator,
 ) -> Result<Task> {
     if limits.max_workers == 0 || limits.max_workers > MAX_WORKERS_CAP {
         return Err(ProtocolError::new(
@@ -245,9 +258,10 @@ async fn start(
     needs_git(core, &project, "Split into parts").await?;
     let new = NewSession {
         no_web: false,
-        model,
+        model: with.model,
+        access: with.access,
         project: project.clone(),
-        agent,
+        agent: with.agent,
         mode: SessionMode::Direct,
         prompt,
         context,
@@ -313,6 +327,14 @@ async fn needs_git(core: &Core, project: &ProjectId, what: &str) -> Result<Strin
 /// The name of a solo task's one worker, and so of its branch.
 const SOLO: &str = "agent";
 
+/// What a task's coordinator starts with.
+struct Coordinator {
+    agent: AgentKind,
+    model: Option<AgentModel>,
+    /// `SessionInfo::access`, its workers' too.
+    access: Option<AccessLevel>,
+}
+
 /// How a solo task's agent works.
 pub(crate) struct Solo {
     pub(crate) agent: AgentKind,
@@ -323,6 +345,8 @@ pub(crate) struct Solo {
     pub(crate) schedule: Option<String>,
     /// Linked repositories it changes too (`docs/specs/multi-repo.md`).
     pub(crate) repos: Vec<ProjectId>,
+    /// `SessionInfo::access`: kept and echoed, read by no decision.
+    pub(crate) access: Option<AccessLevel>,
 }
 
 /// Starts one agent of `agent`'s provider in its own worktree, without a
@@ -342,6 +366,7 @@ pub(crate) async fn start_solo(
         plan_first,
         schedule,
         repos,
+        access,
     } = solo;
     agents::check_text(&prompt)?;
     if plan_first {
@@ -404,6 +429,7 @@ pub(crate) async fn start_solo(
         context,
         agent,
         model,
+        access,
         from: MessageFrom::Person,
         queued,
         low,
@@ -767,19 +793,20 @@ pub(super) async fn spawn(
         });
         (entry.clone(), queued, port)
     };
-    // Workers ask for the model their coordinator asked for.
-    let model = core
+    // Workers ask for the model their coordinator asked for, and show its
+    // access level.
+    let (model, access) = core
         .agents_ctx()
         .sessions
-        .find(coordinator, |s| s.info().model)
-        .ok()
-        .flatten();
+        .find(coordinator, |s| (s.info().model, s.info().access))
+        .unwrap_or_default();
     let new = NewWorker {
         name: &name,
         prompt,
         context: None,
         agent: AgentKind::Claude,
         model,
+        access,
         from: MessageFrom::Coordinator,
         queued,
         low,
@@ -882,6 +909,7 @@ struct NewWorker<'a> {
     context: Option<crate::context::Context>,
     agent: AgentKind,
     model: Option<AgentModel>,
+    access: Option<AccessLevel>,
     /// Who wrote `prompt`.
     from: MessageFrom,
     queued: bool,
@@ -918,6 +946,7 @@ async fn create_worker(
         mut context,
         agent,
         model,
+        access,
         from,
         queued,
         low,
@@ -999,6 +1028,7 @@ async fn create_worker(
     let new = NewSession {
         no_web: false,
         model,
+        access,
         project: task.project.clone(),
         agent,
         mode: SessionMode::Isolated,

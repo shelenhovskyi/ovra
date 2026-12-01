@@ -15,6 +15,7 @@ use crate::protocol::audit::DecidedBy;
 use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionsEvent, PermissionsRequest, PermissionsResponse,
 };
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::{Project, ProjectId};
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{
@@ -156,7 +157,14 @@ pub(crate) async fn agents(
             model,
             plan_first,
             review: reviewed,
+            access,
         } => {
+            if access == Some(AccessLevel::FullAccess) {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "full access cannot be a task's level yet",
+                ));
+            }
             if plan_first && mode != SessionMode::Direct {
                 return Err(ProtocolError::new(
                     ErrorCode::BadRequest,
@@ -214,6 +222,7 @@ pub(crate) async fn agents(
                 model,
                 plan_first,
                 schedule: None,
+                access,
             };
             let info = start(ctx, new).await?;
             Ok(Response::Agents(AgentsResponse::Session(info)))
@@ -484,6 +493,8 @@ pub(crate) struct NewSession {
     /// A research session that reads a worker's worktree for a second
     /// opinion (`docs/specs/second-opinion.md`), in `cwd`.
     pub(crate) review_of_worker: bool,
+    /// `SessionInfo::access`: kept and echoed, read by no decision.
+    pub(crate) access: Option<AccessLevel>,
 }
 
 /// The folder a second opinion reads, and whether it is a worker's.
@@ -718,6 +729,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         stuck: None,
         schedule: new.schedule.as_deref().map(Into::into),
         activity: None,
+        access: new.access,
     };
     // With its folder and role from the start, so that it counts in its
     // role, and its first message if it waits.
