@@ -54,6 +54,14 @@ searched.
   the undone review can be reworked.
 - "Archived tasks" under the list opens History, where every archived task
   can be read and continued.
+- On the board (`ui/src/home/archive.ts`) a kept or discarded task goes to
+  Earlier tasks on its own after it has been finished for a while (a day by
+  default; never, an hour or a week); a stopped one stays, as it may be
+  resumed. The oldest finished tasks go when Finished holds more than the
+  person keeps (20 by default; 10, 50 or all). Both are in Settings >
+  Agents. The open task and a card drawn outside its column stay. **Archive
+  all** in the Finished column archives every finished task at once, with
+  one Undo. A task archived on its own comes back as above.
 
 ## Core
 

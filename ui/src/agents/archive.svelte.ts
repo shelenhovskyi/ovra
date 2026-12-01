@@ -51,27 +51,39 @@ export class AutoArchive {
    * brings back the ones it archived that need the person again.
    */
   sweep(project: ProjectId, open: SessionId | null): void {
-    this.load(project);
+    this.bringBack(project);
     for (const s of this.sessions.inProject(project)) {
-      if (this.sessions.closed.has(s.id)) {
-        if (this.archived.has(s.id) && this.needed(s.id)) {
-          this.archived.delete(s.id);
-          this.save(project);
-          // A task comes back with its parts, as it went.
-          for (const id of [s.id, ...this.sessions.workers(s.id)]) this.sessions.reopen(id);
-        }
-        continue;
-      }
+      if (this.sessions.closed.has(s.id)) continue;
       const role = this.sessions.roles.get(s.id);
       // A task's workers go with it.
       if (role?.kind === "worker" && role.coordinator !== null) continue;
       const onScreen = open !== null && (s.id === open || this.sessions.workers(s.id).includes(open));
       if (onScreen || this.closing.has(s.id) || !this.decided(s) || this.needed(s.id)) continue;
-      void this.archive(project, s.id);
+      void this.take(project, s.id);
     }
   }
 
-  private async archive(project: ProjectId, id: SessionId): Promise<void> {
+  /** Brings back the tasks of `project` this archived that need the person again, with their parts. */
+  bringBack(project: ProjectId): void {
+    this.load(project);
+    for (const s of this.sessions.inProject(project)) {
+      if (!this.sessions.closed.has(s.id) || !this.archived.has(s.id) || !this.needed(s.id)) continue;
+      this.archived.delete(s.id);
+      this.save(project);
+      // A task comes back with its parts, as it went.
+      for (const id of [s.id, ...this.sessions.workers(s.id)]) this.sessions.reopen(id);
+    }
+  }
+
+  /** Whether `id` is being archived now. */
+  taking(id: SessionId): boolean {
+    return this.closing.has(id);
+  }
+
+  /** Archives task `id` on the person's behalf: it comes back when it needs them again. */
+  async take(project: ProjectId, id: SessionId): Promise<void> {
+    this.load(project);
+    if (this.closing.has(id)) return;
     this.closing.add(id);
     try {
       await this.sessions.close(id);

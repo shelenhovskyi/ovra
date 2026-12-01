@@ -9,17 +9,7 @@ import type {
   SessionId,
   SessionInfo,
 } from "../lib/protocol";
-import {
-  agentsLine,
-  type Card,
-  cards,
-  duration,
-  type Facts,
-  SETTLED_FOR_MS,
-  selfArchived,
-  settledLine,
-  sinceText,
-} from "./cards";
+import { agentsLine, type Card, cards, duration, type Facts, settledLine, sinceText } from "./cards";
 
 const session = (id: SessionId, status: AgentStatus, more: Partial<SessionInfo> = {}): SessionInfo => ({
   id,
@@ -332,31 +322,4 @@ it("takes what waits from the one list where it is given, so the card and the co
   expect(cards(facts({ sessions: [s], reviews, waits: () => null }))[0]?.column).toBe("finished");
   const [c] = cards(facts({ sessions: [s], waits: () => "failed", label: () => "Failed: signed out" }));
   expect([c?.word, c?.column, c?.line]).toEqual(["stopped", "needs", "Failed: signed out"]);
-});
-
-it("archives a kept or discarded task a day after it ended, never a stopped one", () => {
-  const card = (id: string, word: Card["word"], column: Card["column"] = "finished"): Card => ({
-    id,
-    title: id,
-    word,
-    needs: null,
-    line: "",
-    since: null,
-    parts: [],
-    repos: [],
-    column,
-    full: false,
-  });
-  const now = 10 * SETTLED_FOR_MS;
-  const ended: Record<string, number> = { old: now - SETTLED_FOR_MS, gone: now - 2 * SETTLED_FOR_MS, new: now - 1000 };
-  const all = [
-    card("old", "kept"),
-    card("gone", "discarded"),
-    card("new", "kept"),
-    card("stop", "stopped"),
-    card("w", "kept", "working"),
-  ];
-  ended.stop = 0;
-  ended.w = now - 3 * SETTLED_FOR_MS;
-  expect(selfArchived(all, (id) => ended[id], now)).toEqual(["old", "gone"]);
 });

@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { review } from "../inbox/fake-review";
 import { listCommands } from "../keys/commands";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { searchExtras } from "../palette/extras";
@@ -173,4 +174,37 @@ it("gives Search or run its tasks and sends typed text to the open task, queued 
     .find((e) => e.id === "ask:send")
     ?.run();
   expect(core.sent("agents.queue").at(-1)?.params).toMatchObject({ session: "s1", text: "then the docs" });
+});
+
+it("archives finished tasks on their own by age, all at once by Archive all, and Undo brings them back", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const old = core.addSession("p1", "Old finished", { state: "idle" });
+  old.status_since_ms = Date.now() - 3 * 24 * 3_600_000;
+  old.active_ms = old.status_since_ms;
+  // Stopped long ago: it may be resumed, so it stays.
+  const stopped = core.addSession("p1", "Old stopped", { state: "stopped" });
+  stopped.status_since_ms = old.status_since_ms;
+  core.reviews = [review("r1", { session: old.id, state: "approved", ready_ms: old.status_since_ms })];
+  const fresh = core.addSession("p1", "Fresh finished", { state: "idle" });
+  fresh.status_since_ms = Date.now() - 60_000;
+  const other = core.addSession("p1", "Another finished", { state: "idle" });
+  other.status_since_ms = Date.now() - 120_000;
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  await settle();
+
+  // Kept a day ago and more: it goes to Earlier tasks; the rest stay.
+  expect(names("finished").sort()).toEqual(["Another finished", "Fresh finished", "Old stopped"]);
+
+  target.querySelector<HTMLElement>('[data-column="finished"] .archive')?.click();
+  await settle();
+  expect(names("finished")).toEqual([]);
+  expect(target.textContent).toContain("Archived 3 tasks. They are in Earlier tasks.");
+
+  [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Undo")?.click();
+  await settle();
+  expect(names("finished").sort()).toEqual(["Another finished", "Fresh finished", "Old stopped"]);
 });

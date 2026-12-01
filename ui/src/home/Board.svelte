@@ -6,6 +6,7 @@
 // in use (columns.svelte.ts). Keys: Up and Down move inside a column, Tab
 // goes to the next column, Enter opens, Shift+F10 opens a card's menu.
 import { tick, untrack } from "svelte";
+import { autoArchive } from "../agents/archive.svelte";
 import { contextDrafts } from "../agents/context.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -28,9 +29,10 @@ import { provideSearchExtras } from "../palette/extras";
 import type { Entry } from "../palette/sources";
 import { openTask, sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import { useOvra } from "../shell/context";
+import { due, finishedAt, known } from "./archive";
 import Card from "./Card.svelte";
 import ComposerField from "./Composer.svelte";
-import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf, selfArchived } from "./cards";
+import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf } from "./cards";
 import { Columns } from "./columns.svelte";
 import { type HandOff, handOffs } from "./hand-off.svelte";
 import { Composer } from "./new-task.svelte";
@@ -71,32 +73,6 @@ let notice = $state<Notice | null>(null);
 /** The card of each column the keyboard comes back to. */
 const active = $state<Record<Column, SessionId | null>>({ needs: null, working: null, finished: null });
 const now = $derived(clock.now);
-
-// A decided task leaves the board by itself a day after it ended (Earlier tasks keeps it).
-$effect(() => {
-  for (const id of selfArchived(all, (id) => sessions.byId.get(id)?.status_since_ms, now)) {
-    sessions.close(id).catch(() => {});
-  }
-});
-
-/** Every finished task off the board at once, with Undo. */
-async function archiveFinished(): Promise<void> {
-  const done = all.filter((card) => card.column === "finished").map((card) => card.id);
-  if (done.length === 0) return;
-  await Promise.all(done.map((id) => sessions.close(id)));
-  const text =
-    done.length === 1
-      ? "Archived 1 finished task. It is in Earlier tasks."
-      : `Archived ${done.length} finished tasks. They are in Earlier tasks.`;
-  notice = {
-    text,
-    undo: () => {
-      for (const id of done) sessions.reopen(id);
-      notice = null;
-    },
-  };
-  announce(text);
-}
 
 $effect(() => {
   if (!project) return;
@@ -220,6 +196,42 @@ $effect(() => {
 });
 
 $effect(tickClock);
+
+// Kept and discarded tasks go to Earlier tasks on their own once they are old
+// enough, and the oldest finished ones when Finished holds too many (Settings > Agents); one that comes to need the
+// person again comes back. Never the open one or one drawn elsewhere.
+const archive = autoArchive(sessions);
+$effect(() => {
+  if (!project) return;
+  const id = project.id;
+  const finished = all
+    .filter((c) => c.column === "finished" && columns.settled(c.id) === null)
+    .map((c) => ({ id: c.id, at: finishedAt(sessions, c.id), decided: c.word === "kept" || c.word === "discarded" }));
+  const rules = { afterHours: agentPrefs.archiveAfterHours, keep: agentPrefs.finishedKeep };
+  const at = now;
+  untrack(() => {
+    archive.bringBack(id);
+    for (const task of due(finished, rules, at))
+      if (task !== open && known(sessions, task) && !archive.needed(task)) void archive.take(id, task);
+  });
+});
+
+/** Puts archived tasks back on the board, each with its parts. */
+function unarchive(ids: SessionId[]): void {
+  for (const id of ids) for (const part of [id, ...sessions.workers(id)]) sessions.reopen(part);
+  notice = null;
+}
+
+/** Archives every finished task at once, with one Undo. */
+async function archiveFinished(): Promise<void> {
+  const finished = all.filter((c) => c.column === "finished" && columns.settled(c.id) === null);
+  await Promise.all(finished.map((c) => sessions.close(c.id).catch(() => {})));
+  const ids = finished.map((c) => c.id).filter((id) => sessions.closed.has(id));
+  if (ids.length === 0) return;
+  const text = `Archived ${ids.length === 1 ? "1 task" : `${ids.length} tasks`}. They are in Earlier tasks.`;
+  notice = { text, undo: () => unarchive(ids) };
+  announce(text);
+}
 
 /** Says which cards a tidy moved, so a screen reader knows. */
 function tidied(moved: CardData[]): void {
@@ -370,13 +382,7 @@ function menu(at: MenuAnchor, card: CardData): void {
       run: async () => {
         await sessions.close(card.id);
         const text = `Archived "${card.title}". It is in Earlier tasks.`;
-        notice = {
-          text,
-          undo: () => {
-            sessions.reopen(card.id);
-            notice = null;
-          },
-        };
+        notice = { text, undo: () => unarchive([card.id]) };
         announce(text);
       },
     },

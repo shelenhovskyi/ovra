@@ -29,6 +29,7 @@ import type { SettingsGroup } from "../shell/workspace.svelte";
 import { loadScreenReader } from "../terminal/prefs";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
+import ArchiveField from "./ArchiveField.svelte";
 import AttemptsField from "./AttemptsField.svelte";
 import CopiesPane from "./CopiesPane.svelte";
 import DevicesPane from "./DevicesPane.svelte";
@@ -390,6 +391,7 @@ function onListKeydown(event: KeyboardEvent): void {
           </div>
           <div class="box">
             <AgentLimitField />
+            <ArchiveField />
             {#if workspace.project}
               <p class="field">
                 <span>Skills and tools</span>

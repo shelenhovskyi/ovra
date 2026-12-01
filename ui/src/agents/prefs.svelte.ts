@@ -28,6 +28,15 @@ function templatesFrom(stored: unknown): Template[] {
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
+/** How long a finished task stays on the board, in hours; 0 never archives it for its age. */
+export const ARCHIVE_AFTER_HOURS = [0, 1, 24, 168] as const;
+/** How many finished tasks the board keeps; 0 keeps them all. */
+export const FINISHED_KEEP = [0, 10, 20, 50] as const;
+
+function choice(stored: unknown, from: readonly number[], fallback: number): number {
+  return typeof stored === "number" && from.includes(stored) ? stored : fallback;
+}
+
 export class AgentPrefs {
   #showResources = $state(false);
   #attempts = $state(false);
@@ -38,6 +47,8 @@ export class AgentPrefs {
   #showPassport = $state(false);
   #doneSound = $state(false);
   #secondOpinion = $state(false);
+  #archiveAfterHours = $state(24);
+  #finishedKeep = $state(20);
 
   constructor(private readonly storage: Store | null) {
     try {
@@ -52,6 +63,9 @@ export class AgentPrefs {
         if ("showPassport" in stored) this.#showPassport = stored.showPassport === true;
         if ("doneSound" in stored) this.#doneSound = stored.doneSound === true;
         if ("secondOpinion" in stored) this.#secondOpinion = stored.secondOpinion === true;
+        if ("archiveAfterHours" in stored)
+          this.#archiveAfterHours = choice(stored.archiveAfterHours, ARCHIVE_AFTER_HOURS, 24);
+        if ("finishedKeep" in stored) this.#finishedKeep = choice(stored.finishedKeep, FINISHED_KEEP, 20);
       }
     } catch {
       // Nothing kept, or unreadable: the defaults.
@@ -188,6 +202,29 @@ export class AgentPrefs {
     this.save();
   }
 
+  /**
+   * After how many hours a finished task goes to Earlier tasks on its own;
+   * 0 never. A day by default: the board shows what ended today.
+   */
+  get archiveAfterHours(): number {
+    return this.#archiveAfterHours;
+  }
+
+  set archiveAfterHours(hours: number) {
+    this.#archiveAfterHours = choice(hours, ARCHIVE_AFTER_HOURS, 24);
+    this.save();
+  }
+
+  /** How many finished tasks the board keeps before the oldest go to Earlier tasks; 0 keeps all. */
+  get finishedKeep(): number {
+    return this.#finishedKeep;
+  }
+
+  set finishedKeep(count: number) {
+    this.#finishedKeep = choice(count, FINISHED_KEEP, 20);
+    this.save();
+  }
+
   private save(): void {
     try {
       this.storage?.setItem(
@@ -202,6 +239,8 @@ export class AgentPrefs {
           showPassport: this.#showPassport,
           doneSound: this.#doneSound,
           secondOpinion: this.#secondOpinion,
+          archiveAfterHours: this.#archiveAfterHours,
+          finishedKeep: this.#finishedKeep,
         }),
       );
     } catch {

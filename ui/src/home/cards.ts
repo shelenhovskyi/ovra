@@ -303,25 +303,3 @@ export function settledLine(card: Card, from: Column): string {
           : "Resumed";
   return `${what} · moves to ${to} when you leave`;
 }
-
-/** How long a decided task stays on the board after it ended: then it archives itself. */
-export const SETTLED_FOR_MS = 24 * 60 * 60 * 1000;
-
-/**
- * The finished tasks that are no longer needed on the board: their result was
- * kept or discarded, and they ended a day or more ago. Stopped tasks stay, as
- * they may be resumed; Earlier tasks has them all, and Undo brings one back.
- */
-export function selfArchived(
-  all: Card[],
-  endedAt: (id: SessionId) => number | null | undefined,
-  now: number,
-): SessionId[] {
-  return all
-    .filter((card) => card.column === "finished" && (card.word === "kept" || card.word === "discarded"))
-    .filter((card) => {
-      const ended = endedAt(card.id);
-      return typeof ended === "number" && ended > 0 && now - ended >= SETTLED_FOR_MS;
-    })
-    .map((card) => card.id);
-}
