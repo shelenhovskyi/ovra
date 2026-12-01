@@ -149,12 +149,22 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     notice = { text: `Could not send to "${title}": ${err instanceof Error ? err.message : String(err)}` };
   }
 }
+/** The board is hidden under a sheet: the field opens over it, as a dialog, and the sheet stays as it was. */
+let floating = $state(false);
+let floatField = $state<ReturnType<typeof ComposerField>>();
+// Close, Escape or a press on the shade puts the field away.
+$effect(() => {
+  if (floating && !composer.open) floating = false;
+});
 
 async function openField(): Promise<void> {
   const sheet = workspace.place.sheet;
   if (sheet && sheetMemory.of(sheetKey(sheet)).wide) {
-    sheetMemory.set(sheetKey(sheet), { wide: false });
+    composer.open = true;
+    floating = true;
     await tick();
+    await floatField?.focus();
+    return;
   }
   await field?.focus();
 }
@@ -302,7 +312,10 @@ function started(): void {
   if (!task || !id) return;
   notice = {
     text: `Started "${task.title}"`,
-    open: () => openTask(workspace, task.id),
+    open: () => {
+      composer.open = false;
+      openTask(workspace, task.id);
+    },
     undo: async () => {
       await sessions.stop(task.id).catch(() => {});
       sessions.hide(id, task.id);
@@ -493,8 +506,38 @@ function menu(at: MenuAnchor, card: CardData): void {
     {/if}
   </section>
 {/each}
+{#if floating && project}
+  <!-- Outside the columns, which lie inert under the sheet. -->
+  <div class="shade" aria-hidden="true" onclick={() => (composer.open = false)}></div>
+  <div class="floating" role="dialog" aria-modal="true" aria-label="New task">
+    <ComposerField
+      bind:this={floatField}
+      {composer}
+      {project}
+      {notice}
+      onstarted={started}
+      ondismiss={() => (notice = null)}
+    />
+  </div>
+{/if}
 
 <style>
+  /* The field over a sheet that hides the board: a dialog in the middle,
+     growing upward from a third of the way up the window. */
+  .shade {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--scrim);
+  }
+  .floating {
+    position: fixed;
+    bottom: 40vh;
+    left: 50%;
+    z-index: 51;
+    width: min(calc(var(--sp-16) * 10), calc(100vw - var(--sp-8)));
+    transform: translateX(-50%);
+  }
   .column {
     position: relative;
     display: flex;
