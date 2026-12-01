@@ -148,7 +148,7 @@ export async function focus(): Promise<void> {
 }
 </script>
 
-<div class="composer" class:open={composer.open} bind:clientHeight={height}>
+<div class="composer" class:open={composer.open} data-testid="coordinator-field" bind:clientHeight={height}>
   {#if notice}<Started {notice} {ondismiss} />{/if}
   {#if !composer.open}
     <button

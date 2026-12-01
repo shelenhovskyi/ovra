@@ -170,6 +170,8 @@ const reviewsOpen = $derived(reviewing);
 /** The gaps under and over the stack, as in the styles. */
 const BOTTOM = 32;
 const TOP = 44;
+/** On the board: the gap between the stack and what it sits next to. */
+const GAP = 8;
 let stack = $state<HTMLElement>();
 /**
  * The stack moves to the top while, at the bottom, it would cover what has
@@ -178,23 +180,54 @@ let stack = $state<HTMLElement>();
  */
 let atTop = $state(false);
 
+/**
+ * On the board the stack lies over column 1, just above the Coordinator
+ * field: the decisions sit at the bottom of the sheet (columns 2 and 3), and
+ * the field is where the person types. With the board hidden, column 1 is
+ * under the sheet: the stack goes to the top there.
+ */
+let spot = $state<{ left: number; width: number; bottom: number; top: number; hidden: boolean } | null>(null);
+
+function boardSpot(): typeof spot {
+  const column = document.querySelector<HTMLElement>('[data-column="needs"]');
+  if (!column) return null;
+  const box = column.getBoundingClientRect();
+  const field = column.querySelector<HTMLElement>("[data-testid=coordinator-field]")?.getBoundingClientRect();
+  const bar = document.querySelector<HTMLElement>("[data-testid=top-bar]")?.getBoundingClientRect();
+  return {
+    left: box.left,
+    width: Math.min(380, box.width),
+    bottom: window.innerHeight - (field?.top ?? box.bottom) + GAP,
+    top: (bar?.bottom ?? TOP) + GAP,
+    hidden: column.hasAttribute("inert"),
+  };
+}
+
 function place(): void {
   const focus = document.activeElement;
   if (!stack) return;
+  if (board) spot = boardSpot();
   if (stack.contains(focus)) {
     // Focus on a toast: it stays where it is, except off Reviews' decision.
-    if (reviewsOpen) atTop = true;
+    if (reviewsOpen && !board) atTop = true;
+    return;
+  }
+  if (spot?.hidden) {
+    atTop = true;
     return;
   }
   const box = stack.getBoundingClientRect();
-  const bottom = window.innerHeight - BOTTOM;
-  const low = { left: box.left, right: box.right, top: bottom - box.height, bottom };
-  const high = { left: box.left, right: box.right, top: TOP, bottom: TOP + box.height };
+  const bottom = window.innerHeight - (spot?.bottom ?? BOTTOM);
+  const top = spot?.top ?? TOP;
+  const left = spot?.left ?? box.left;
+  const right = spot ? spot.left + spot.width : box.right;
+  const low = { left, right, top: bottom - box.height, bottom };
+  const high = { left, right, top, bottom: top + box.height };
   // The focused control with its own row (a task box's Send, a card's Allow): the stack covers none of it.
   const around =
     focus instanceof HTMLElement && focus !== document.body ? (focus.closest("form, [role=group]") ?? focus) : null;
   const focused = around?.getBoundingClientRect() ?? null;
-  atTop = reviewsOpen ? !(focused && overlaps(high, focused)) : !!focused && overlaps(low, focused);
+  atTop = reviewsOpen && !board ? !(focused && overlaps(high, focused)) : !!focused && overlaps(low, focused);
 }
 
 // Shown again: look once the cards are back on the page.
@@ -202,11 +235,42 @@ $effect(() => {
   if (!approvals.hidden) void tick().then(look);
 });
 
+// On the board: again when the Coordinator field opens or closes and when the sheet hides the board.
+$effect(() => {
+  if (!board) return;
+  void workspace.project;
+  void workspace.place.sheet;
+  let gone = false;
+  let resized: ResizeObserver | null = null;
+  let hidden: MutationObserver | null = null;
+  const again = () => untrack(place);
+  void tick().then(() => {
+    if (gone) return;
+    const column = document.querySelector('[data-column="needs"]');
+    const field = column?.querySelector("[data-testid=coordinator-field]");
+    // Not in every test DOM.
+    if (field && typeof ResizeObserver !== "undefined") {
+      resized = new ResizeObserver(again);
+      resized.observe(field);
+    }
+    if (column) {
+      hidden = new MutationObserver(again);
+      hidden.observe(column, { attributes: true, attributeFilter: ["inert"] });
+    }
+    again();
+  });
+  return () => {
+    gone = true;
+    resized?.disconnect();
+    hidden?.disconnect();
+  };
+});
+
 // Again whenever the stack changes size, focus moves or the window resizes.
 $effect(() => {
   void shown.length;
   void reviewsOpen;
-  place();
+  untrack(place);
 });
 
 $effect(() => {
@@ -257,7 +321,17 @@ $effect(() => {
     <button type="button" class="act" onclick={showApprovals}>Show</button>
   </div>
 {/if}
-<div class="notifications" class:top={atTop} data-testid="notifications" bind:this={stack}>
+<div
+  class="notifications"
+  class:top={atTop}
+  data-testid="notifications"
+  style:left={spot ? `${spot.left}px` : undefined}
+  style:right={spot ? "auto" : undefined}
+  style:width={spot ? `${spot.width}px` : undefined}
+  style:bottom={spot && !atTop ? `${spot.bottom}px` : undefined}
+  style:top={spot && atTop ? `${spot.top}px` : undefined}
+  bind:this={stack}
+>
   <div aria-live="assertive">
     {#each urgent as item (item.id)}{@render toast(item)}{/each}
   </div>

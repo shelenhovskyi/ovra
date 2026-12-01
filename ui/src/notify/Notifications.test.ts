@@ -320,6 +320,31 @@ describe("Notifications", () => {
     expect(stack.classList.contains("top")).toBe(true);
   });
 
+  it("on the board sits over column 1 above the Coordinator field, and at the top while the board is hidden", async () => {
+    const column = document.createElement("section");
+    column.dataset.column = "needs";
+    column.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: 48, width: 420, height: 700 });
+    const field = document.createElement("div");
+    field.dataset.testid = "coordinator-field";
+    field.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: window.innerHeight - 64, width: 420, height: 56 });
+    column.append(field);
+    target.append(column);
+    app = mount(TestHost, {
+      target,
+      props: { transport: new FakeAgentCore(), workspace: new Workspace(), board: true },
+    });
+    await settle();
+    const stack = target.querySelector<HTMLElement>("[data-testid=notifications]");
+    expect([stack?.style.left, stack?.style.width, stack?.style.bottom]).toEqual(["16px", "380px", "72px"]);
+    expect(stack?.classList.contains("top")).toBe(false);
+
+    column.setAttribute("inert", "");
+    window.dispatchEvent(new Event("resize"));
+    flushSync();
+    expect(stack?.classList.contains("top")).toBe(true);
+    expect(stack?.style.bottom).toBe("");
+  });
+
   it("counts waiting requests in the window title", async () => {
     const core = new FakeAgentCore();
     app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
