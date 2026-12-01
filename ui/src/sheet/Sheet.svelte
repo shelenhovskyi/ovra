@@ -94,14 +94,17 @@ $effect(() => {
     </h2>
     <span class="actions">
       {@render actions?.()}
-      <button
-        type="button"
-        class="btn quiet icon"
-        aria-label={`Close ${label}`}
-        title="Close (Escape)"
-        aria-keyshortcuts="Escape"
-        onclick={close}><Icon name="close" small /></button
-      >
+      <!-- The project's Code is put away by Board in the top bar (or Escape). -->
+      {#if target?.kind !== "code"}
+        <button
+          type="button"
+          class="btn quiet icon"
+          aria-label={`Close ${label}`}
+          title="Close (Escape)"
+          aria-keyshortcuts="Escape"
+          onclick={close}><Icon name="close" small /></button
+        >
+      {/if}
     </span>
   </div>
   {#if tabs}<div class="tabs">{@render tabs()}</div>{/if}

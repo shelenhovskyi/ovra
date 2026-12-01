@@ -1,21 +1,26 @@
 import { afterEach, expect, it } from "vitest";
 import { sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import { Workspace } from "../shell/workspace.svelte";
-import { showBoard, showCode } from "./show";
+import { showBoard, showCode, shownView } from "./show";
 
 afterEach(() => {
   sheetMemory.set(sheetKey({ kind: "code" }), { wide: false });
   sheetMemory.set("task:s1", { wide: false });
 });
 
-it("shows Code as a page over the whole window, and Board puts it away", () => {
+it("shows Code beside the board or over the whole window, keeps the last choice, and Board puts it away", () => {
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
-  showCode(workspace);
-  expect(workspace.place.sheet?.kind).toBe("code");
-  expect(sheetMemory.of(sheetKey({ kind: "code" })).wide).toBe(true);
+  expect(shownView(workspace)).toBe("board");
+  showCode(workspace, undefined, false);
+  expect(shownView(workspace)).toBe("both");
+  showCode(workspace, undefined, true);
+  expect(shownView(workspace)).toBe("code");
   showBoard(workspace);
   expect(workspace.place.sheet).toBeNull();
+  // A command that shows files opens Code as last chosen.
+  showCode(workspace, "search");
+  expect(shownView(workspace)).toBe("code");
 });
 
 it("Board shows the board beside a task that hid it, and keeps the task open", () => {

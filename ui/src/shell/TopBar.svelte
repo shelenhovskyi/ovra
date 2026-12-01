@@ -7,7 +7,7 @@
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
 import NewTasksChip from "../access/NewTasksChip.svelte";
-import { showBoard, showCode } from "../code/show";
+import { showBoard, showCode, shownView } from "../code/show";
 import { registerBoardCommand } from "../keys/board-commands";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
@@ -33,11 +33,12 @@ $effect(() => {
   searchKeys = keys ? liveKeys(keys, inBrowserTab()) : undefined;
 });
 
-/** Code is the page over the board: Board | Code says which one shows. */
-const code = $derived(workspace.place.sheet?.kind === "code");
+/** Board | Both | Code: the board, Code beside it, or Code over the whole window. */
+const view = $derived(shownView(workspace));
 const boardKeys = formatShortcut(liveKeys("Mod+B", inBrowserTab()), isApple());
 $effect(() =>
   registerBoardCommand("view.board_or_code", () => {
+    // Between the board and Code as last chosen (beside it or the whole window).
     if (workspace.place.sheet?.kind === "code") showBoard(workspace);
     else showCode(workspace);
   }),
@@ -73,20 +74,26 @@ function search(): void {
     {#if workspace.project}<NewTasksChip project={workspace.project} />{/if}
     <PairingPrompt />
     {#if workspace.project}
-      <!-- One place, one key (Mod+B): the board, or the project's Code as a page. -->
+      <!-- One place, one key (Mod+B): the board, Code beside it, or Code as a page. -->
       <span class="switch" role="group" aria-label="Board or Code" title="Board or Code ({boardKeys})">
         <button
           type="button"
           class="btn quiet sm"
-          aria-pressed={!code}
+          aria-pressed={view === "board"}
           data-testid="show-board"
           onclick={() => showBoard(workspace)}>Board</button
         ><button
           type="button"
           class="btn quiet sm"
-          aria-pressed={code}
+          aria-pressed={view === "both"}
+          data-testid="show-both"
+          onclick={() => showCode(workspace, undefined, false)}>Both</button
+        ><button
+          type="button"
+          class="btn quiet sm"
+          aria-pressed={view === "code"}
           data-testid="open-code"
-          onclick={() => showCode(workspace)}>Code</button
+          onclick={() => showCode(workspace, undefined, true)}>Code</button
         >
       </span>
     {/if}
