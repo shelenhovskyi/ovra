@@ -12,6 +12,8 @@ let target: HTMLElement;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // Sessions other tests closed in this shared module stay closed in storage.
+  localStorage.clear();
   target = document.createElement("div");
   document.body.append(target);
 });

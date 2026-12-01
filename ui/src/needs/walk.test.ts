@@ -1,9 +1,14 @@
 import { flushSync } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { needsWalk } from "./walk.svelte";
+
+beforeEach(() => {
+  // Sessions other tests closed in this shared module stay closed in storage.
+  localStorage.clear();
+});
 
 afterEach(() => {
   document.body.replaceChildren();
