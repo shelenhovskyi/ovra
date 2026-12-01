@@ -24,11 +24,16 @@ pub struct Entry {
 pub enum Said {
     /// The person's message: the prompt of the task it starts.
     You { text: String },
-    /// The Coordinator started a task for the message before it. Its title
-    /// is its session's name (`agents.rename` changes it).
-    Started { task: TaskId, session: SessionId },
-    /// The task could not start, in words for people.
-    NotStarted { message: String },
+    /// The Coordinator started a task for the person's line `reply_to`.
+    /// Its title is its session's name (`agents.rename` changes it).
+    Started {
+        reply_to: u64,
+        task: TaskId,
+        session: SessionId,
+    },
+    /// The task for the person's line `reply_to` could not start, in words
+    /// for people.
+    NotStarted { reply_to: u64, message: String },
 }
 
 impl Said {
@@ -98,6 +103,7 @@ mod tests {
             id: 2,
             at_ms: 1_200,
             said: Said::Started {
+                reply_to: 1,
                 task: TaskId("t1".into()),
                 session: SessionId("s1".into()),
             },
@@ -106,6 +112,7 @@ mod tests {
             id: 3,
             at_ms: 1_300,
             said: Said::NotStarted {
+                reply_to: 1,
                 message: "Split into parts needs a git repository".into(),
             },
         };

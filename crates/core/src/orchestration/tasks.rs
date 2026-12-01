@@ -124,13 +124,15 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             access,
             from_coordinator,
         } => {
-            if from_coordinator {
+            let message = if from_coordinator {
                 core.project_store().get(&project)?;
                 let said = Said::You {
                     text: prompt.clone(),
                 };
-                super::coordinator::say(core, &project, said);
-            }
+                Some(super::coordinator::say(core, &project, said))
+            } else {
+                None
+            };
             let in_project = project.clone();
             let task = async {
                 if let Some(level) = access {
@@ -182,8 +184,8 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                 }
             }
             .await;
-            if from_coordinator {
-                super::coordinator::started(core, &in_project, &task);
+            if let Some(message) = message {
+                super::coordinator::started(core, &in_project, message, &task);
             }
             Ok(Response::Orchestration(OrchestrationResponse::Task(task?)))
         }

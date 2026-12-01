@@ -62,6 +62,7 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
 
     let thread = history(&core).await;
     let started = Said::Started {
+        reply_to: 1,
         task: crate::protocol::orchestration::TaskId("t1".into()),
         session: sid("s1"),
     };
@@ -76,6 +77,7 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
                 text: "plan it".into()
             },
             Said::NotStarted {
+                reply_to: 3,
                 message: "plan first is for one agent in the project or in its own copy".into()
             },
         ]
@@ -110,4 +112,14 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
     ));
     let other = json!({"method": "coordinator.history", "params": {"project": "p9"}});
     assert_eq!(code(call(&core, other).await), ErrorCode::NotFound);
+
+    // A removed project's conversation is forgotten at the next start.
+    ok(
+        &core,
+        json!({"method": "projects.remove", "params": {"id": "p1"}}),
+    )
+    .await;
+    drop(core);
+    let core = build();
+    assert!(core.orchestration_state().lock().coordinator.is_empty());
 }

@@ -83,8 +83,8 @@ have no blue underline.
 **Core gap to check first (C0):** the Coordinator conversation must be a
 real, persisted thread in the core (today the Coordinator is a session per
 task plus the orchestration). If the core has no "coordinator thread" per
-project, C0 adds it: protocol `coordinator.*` (history, send, unread), kept
-in `SessionStore`. This is a cross-crate API change other areas depend on, so
+project, C0 adds it: protocol `coordinator.*` (history, read, unread; sent with
+`orchestration.start`), kept with the orchestration state in `SessionStore`. This is a cross-crate API change other areas depend on, so
 it lands first and goes through the reviewer if it touches policy.
 
 ## 4. Steps
@@ -99,7 +99,7 @@ rebase, screenshots dark and light in the thread's reply.
 | --- | --- | --- | --- |
 | C0-1 | Freeze board-only work | Coordinator stops threads that only polish the board layout (columns, cards, composer, sheet frame); fixes in kept areas go on | - |
 | C0-2 | This plan and the prototype in the repo | `docs/specs/redesign-list.md` from this file; `redesign-board.md` gets a first line "Layout superseded by redesign-list.md"; ADR 0020 (if it names the board) amended | S |
-| C0-3 | Coordinator thread in the core | Check what exists; if missing, `protocol/coordinator.rs` + `.ts` twin: `coordinator.history`, `coordinator.send`, event `coordinator.message`, unread; stored per project; fake in `fakes.rs`; insta snapshots | M |
+| C0-3 | Coordinator thread in the core | Done: `protocol/coordinator.rs` + `.ts` twin: `coordinator.history` (lines and unread), `coordinator.read`, event `coordinator.message`; a message is sent with `orchestration.start` and `from_coordinator`, which adds the person's line and a `started` or `not_started` line that names it (`reply_to`); kept per project in the orchestration state (no new store or fake); insta snapshots | M |
 | C0-4 | Workspace place | `workspace.svelte.ts`: `selected` = `"coordinator"` or a session id; `side` state per selection; `openTask`, `openCoordinator`, `toggleSide`; old `place`/sheet API kept until phase C3 | S |
 | C0-5 | Keys | `Mod+N` = quick box, `Mod+J` = next waiting, `Mod+K` palette, `Mod+,` Settings, `Esc` closes the innermost (box, side width, side); `sheet.hide_board` and `view.board_or_code` go with the board in phase C3, as it stays usable until then | S |
 

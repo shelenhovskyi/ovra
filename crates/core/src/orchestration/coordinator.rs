@@ -11,7 +11,7 @@ use crate::protocol::coordinator::{
 };
 use crate::protocol::orchestration::Task;
 use crate::protocol::projects::ProjectId;
-use crate::protocol::{OkResponse, Response};
+use crate::protocol::{ErrorCode, OkResponse, Response};
 
 /// How many lines a project keeps; older ones are dropped.
 const KEPT: usize = 500;
@@ -74,6 +74,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             {
                 log.read = log.made;
                 orchestration.save(&state);
+                drop(state);
                 core.emit(CoordinatorEvent::Message {
                     project,
                     entry: None,
@@ -85,46 +86,82 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
     }
 }
 
-/// Adds a line to `project`'s conversation and tells the front ends.
-pub(super) fn say(core: &Core, project: &ProjectId, said: Said) {
+/// Adds a line to `project`'s conversation, tells the front ends, and
+/// answers the line's id.
+pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
     let orchestration = core.orchestration_state();
     let mut state = orchestration.lock();
     let log = state.coordinator.entry(project.clone()).or_default();
     let entry = log.add(said, now_ms());
     let unread = log.unread();
     orchestration.save(&state);
+    drop(state);
+    let id = entry.id;
     core.emit(CoordinatorEvent::Message {
         project: project.clone(),
         entry: Some(entry),
         unread,
     });
+    id
 }
 
-/// The Coordinator's line for how starting the person's message went.
-pub(super) fn started(core: &Core, project: &ProjectId, result: &Result<Task>) {
-    let said = match result {
-        Ok(task) => {
-            // A solo task has no coordinator: its one worker is the task.
-            let Some(session) = task
-                .coordinator
-                .clone()
-                .or_else(|| task.workers.first().map(|w| w.session.clone()))
-            else {
-                return;
-            };
-            Said::Started {
-                task: task.id.clone(),
-                session,
-            }
-        }
+/// The Coordinator's answer to the person's line `reply_to`: how starting
+/// its task went.
+pub(super) fn started(core: &Core, project: &ProjectId, reply_to: u64, result: &Result<Task>) {
+    // A solo task has no coordinator: its one worker is the task.
+    let session = result.as_ref().map(|task| {
+        let session = task.coordinator.clone();
+        (
+            task,
+            session.or_else(|| task.workers.first().map(|w| w.session.clone())),
+        )
+    });
+    let said = match session {
+        Ok((task, Some(session))) => Said::Started {
+            reply_to,
+            task: task.id.clone(),
+            session,
+        },
+        Ok((_, None)) => Said::NotStarted {
+            reply_to,
+            message: "The task started without an agent".into(),
+        },
         Err(error) => Said::NotStarted {
+            reply_to,
             message: error.message.clone(),
         },
     };
     say(core, project, said);
 }
 
-/// Forgets the conversations of projects that are gone.
+/// Forgets the conversations of projects that were removed; a store that
+/// cannot answer now keeps them.
 pub(super) fn retain(core: &Core, logs: &mut std::collections::BTreeMap<ProjectId, Log>) {
-    logs.retain(|project, _| core.project_store().get(project).is_ok());
+    logs.retain(|project, _| {
+        !matches!(core.project_store().get(project), Err(e) if e.code == ErrorCode::NotFound)
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_lines_are_kept_and_unread_counts_replies_after_the_last_read() {
+        let mut log = Log::default();
+        let reply = |reply_to| Said::NotStarted {
+            reply_to,
+            message: "no".into(),
+        };
+        for n in 0..KEPT as u64 {
+            log.add(Said::You { text: "x".into() }, n);
+        }
+        log.add(reply(1), 0);
+        log.add(reply(2), 0);
+        assert_eq!((log.entries.len(), log.entries[0].id), (KEPT, 3));
+        assert_eq!(log.unread(), 2);
+        log.read = log.made;
+        log.add(reply(3), 0);
+        assert_eq!(log.unread(), 1);
+    }
 }

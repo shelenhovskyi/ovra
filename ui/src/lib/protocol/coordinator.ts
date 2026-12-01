@@ -8,10 +8,10 @@ import type { ProjectId } from "./projects";
 export type Said =
   /** The person's message: the prompt of the task it starts. */
   | { kind: "you"; text: string }
-  /** A task started for the message before it; its title is its session's name. */
-  | { kind: "started"; task: TaskId; session: SessionId }
-  /** The task could not start, in words for people. */
-  | { kind: "not_started"; message: string };
+  /** A task started for the person's line `reply_to`; its title is its session's name. */
+  | { kind: "started"; reply_to: number; task: TaskId; session: SessionId }
+  /** The task for the person's line `reply_to` could not start, in words for people. */
+  | { kind: "not_started"; reply_to: number; message: string };
 
 export type CoordinatorEntry = {
   /** 1, 2, ... in the order the project's lines were written. */
