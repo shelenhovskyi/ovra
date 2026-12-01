@@ -5,7 +5,7 @@ use serde_json::json;
 use super::{allows, shows};
 use crate::Core;
 use crate::fakes::{MemoryAudit, MemoryProjects, ScriptedAgent, Step};
-use crate::protocol::agents::{AgentStatus, AgentsEvent, SessionId};
+use crate::protocol::agents::{Activity, AgentStatus, AgentsEvent, SessionId, ToolCall, ToolKind};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::fs::FsEvent;
 use crate::protocol::permissions::PermissionsResponse;
@@ -101,6 +101,18 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
         access: None,
     });
     assert!(shows(&status));
+    // What a working session is doing: one line, without the call's input.
+    assert!(shows(&Event::from(AgentsEvent::Activity {
+        session: SessionId("s1".into()),
+        activity: Some(Box::new(Activity {
+            name: "Edit".into(),
+            call: ToolCall {
+                kind: ToolKind::Edit,
+                paths: vec!["src/a.rs".into()],
+                ..ToolCall::default()
+            },
+        })),
+    })));
     assert!(!shows(&Event::from(AgentsEvent::TextDelta {
         session: SessionId("s1".into()),
         text: "secret".into(),
