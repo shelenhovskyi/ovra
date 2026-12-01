@@ -1133,3 +1133,24 @@ fn claude_is_the_one_provider_and_can_do_everything() {
     );
     assert_eq!(providers[0].capabilities, CLAUDE);
 }
+
+#[test]
+fn full_access_runs_claude_outside_an_available_sandbox() {
+    let sandbox = ovra_core::fakes::FakeSandbox {
+        fails: true,
+        ..ovra_core::fakes::FakeSandbox::available()
+    };
+    let line = ovra_core::services::CommandLine {
+        program: "claude".into(),
+        args: Vec::new(),
+        env: Vec::new(),
+        cwd: "/work".into(),
+    };
+    let mut spec = crate::launch::tests::spec();
+    // In the sandbox, one that cannot wrap fails the session.
+    assert!(crate::contained(&sandbox, &spec, line.clone()).is_err());
+    spec.outside_sandbox = true;
+    let (bare, report) = crate::contained(&sandbox, &spec, line).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(report, None);
+    assert_eq!(bare.program, std::path::PathBuf::from("claude"));
+}

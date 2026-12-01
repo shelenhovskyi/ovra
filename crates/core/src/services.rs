@@ -318,6 +318,10 @@ pub struct AgentSpec {
     pub resume: Option<String>,
     /// What the session may touch if the runtime sandboxes it.
     pub sandbox: SandboxProfile,
+    /// Full access (ADR 0019): run as the person, outside the sandbox.
+    /// Only a runtime whose every call Ovra decides honours it; an agent
+    /// whose policy Ovra cannot enforce stays in its sandbox.
+    pub outside_sandbox: bool,
     /// A research session without `WebSearch` ([`SessionInfo::no_web`]).
     pub no_web: bool,
     /// The model to ask for ([`SessionInfo::model`]); `None` for the

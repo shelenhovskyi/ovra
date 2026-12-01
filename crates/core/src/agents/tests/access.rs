@@ -480,3 +480,21 @@ async fn full_access_runs_what_no_rule_decides_but_never_the_always_asks_list() 
     WebFetch {"url":"https://docs.rs/serde"}: runs
     "#);
 }
+
+#[tokio::test]
+async fn only_a_full_access_session_runs_outside_the_sandbox() {
+    let mut outside = Vec::new();
+    for level in ["ask_first", "work_alone", "full_access"] {
+        let agent = Arc::new(ScriptedAgent::default());
+        let core = Core::builder("test")
+            .projects(Arc::new(MemoryProjects::default()))
+            .agents(agent.clone())
+            .build();
+        project(&core).await;
+        let mut begin = start("x");
+        begin["params"]["access"] = json!(level);
+        ok(&core, begin).await;
+        outside.push(super::lock_started(&agent, 0).outside_sandbox);
+    }
+    assert_eq!(outside, [false, false, true]);
+}

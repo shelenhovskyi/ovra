@@ -1296,6 +1296,14 @@ async fn run(
     } else {
         None
     };
+    // Full access runs as the person (ADR 0019): only Claude, whose every
+    // call the core decides, never a terminal session (its hook knows only
+    // the policy) or a research session, and never on a remote machine.
+    let outside_sandbox = agent == AgentKind::Claude
+        && !target.terminal
+        && mode != SessionMode::Research
+        && core.as_ref().is_some_and(|c| !c.on_remote_machine())
+        && sessions.find(id, |s| s.info().access)? == Some(AccessLevel::FullAccess);
     let spec = AgentSpec {
         session: id.clone(),
         agent,
@@ -1316,6 +1324,7 @@ async fn run(
         trusted: target.trusted,
         resume,
         sandbox,
+        outside_sandbox,
         no_web,
         model,
         images,
@@ -1323,10 +1332,12 @@ async fn run(
         terminal: target.terminal,
         policy,
     };
-    // A side question branches from what this run started with.
+    // A side question branches from what this run started with, in the
+    // sandbox: it only answers.
     let base = AgentSpec {
         prompt: String::new(),
         images: Vec::new(),
+        outside_sandbox: false,
         ..spec.clone()
     };
     sessions.find(id, |s| s.set_spec(base))?;

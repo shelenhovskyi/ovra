@@ -36,15 +36,20 @@ three, and the owner approved them with its decisions D1, D2 and D10.
   trusted sandbox, or the person's opt-in). Keys and passwords always ask.
 - **Full access** is drawn apart from the ladder. Every call is allowed
   except the "Always asks" list. The session runs outside the sandbox, as
-  the person; where a sandbox is on, the agent's process restarts between
-  turns to leave it. Given per task or as the project's default for new
+  the person (see below for a level changed while it runs). Given per task or as the project's default for new
   tasks, by a second press under the risk sentence; per project only.
   Stored as `Policy.full_access` (on Work alone's switches), set only
   through `new_tasks`. The core decides it after the person's deny and ask
   rules, in a task's own copy and in a direct session alike, never across
-  repositories (`policy/full.rs`). Until AC5c lands, a session in a
-  sandbox stays in it at full access: the decisions loosen, the sandbox
-  does not.
+  repositories (`policy/full.rs`). A full-access Claude session starts (or
+  continues) outside the sandbox (`AgentSpec::outside_sandbox`); a
+  terminal session, a research session, a side question and an agent
+  whose policy Ovra cannot enforce stay in theirs. A level changed while
+  the agent's process runs changes its decisions at once and where the
+  process runs when the task next starts or continues: one raised to Full
+  access stays in its sandbox until then, one lowered from it is decided
+  as a session without a sandbox, which asks more. Restarting the process
+  between turns is a follow-up.
 - **"Always asks", at every level:** keys and passwords (key files, the
   keychain, the first use of a stored key); a push anywhere but the task's
   own branch, and any command that names a forced push (Ovra itself never

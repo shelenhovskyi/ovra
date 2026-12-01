@@ -368,13 +368,18 @@ async fn session(
 }
 
 /// `line` wrapped by the session's sandbox, with the report the session
-/// shows; without a sandbox, only the environment allowlist. An available
-/// sandbox that cannot wrap it fails: it never runs unsandboxed instead.
+/// shows; without a sandbox, or at full access (ADR 0019), only the
+/// environment allowlist. An available sandbox that cannot wrap it fails:
+/// it never runs unsandboxed instead.
 fn contained(
     sandbox: &dyn Sandbox,
     spec: &AgentSpec,
     line: CommandLine,
 ) -> std::result::Result<(CommandLine, Option<SandboxReport>), String> {
+    if spec.outside_sandbox {
+        let outer = std::env::vars_os().map(|(name, _)| name);
+        return Ok((env::unsandboxed(line, outer, cfg!(windows)), None));
+    }
     match sandbox.status() {
         SandboxStatus::Available { name, gaps } => sandbox
             .wrap(&launch::profile(spec), line)

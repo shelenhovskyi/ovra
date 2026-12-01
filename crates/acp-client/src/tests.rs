@@ -693,6 +693,7 @@ fn spec() -> AgentSpec {
         resume: None,
         terminal: false,
         policy: None,
+        outside_sandbox: false,
         sandbox: SandboxProfile {
             more_work_dirs: Vec::new(),
             work_dir: ROOT.into(),
