@@ -45,6 +45,7 @@ import {
   keptElsewhere,
   keptFirst,
   notCopiedHint,
+  othersOf,
   PROTECTED_MARKER,
   plainLog,
   protectedHint,
@@ -152,7 +153,12 @@ const file = $derived(item?.files.find((f) => f.path === selectedPath) ?? null);
 const stepView = $derived(item ? inbox.inLastStep(item) : false);
 /** The files listed: the last step's (undefined while they load), else all. */
 const listed = $derived(item ? inbox.filesOf(item) : []);
-const ordered = $derived(byRisk(listed ?? []));
+const others = $derived(new Set(item ? othersOf(item).map((f) => f.path) : []));
+const ordered = $derived(byRisk((listed ?? []).filter((f) => !others.has(f.path))));
+const otherFiles = $derived(byRisk((listed ?? []).filter((f) => others.has(f.path))));
+const othersLabel = $derived(
+  `${otherFiles.length === 1 ? "1 more file" : `${otherFiles.length} more files`} changed outside the agent's tools`,
+);
 /** The agent's calls that edited the selected file: each part of its diff names the one that wrote it. */
 const steps = $derived(
   item && selectedPath ? fileSteps(sessions.transcripts.get(item.session) ?? [], selectedPath) : [],
@@ -382,8 +388,7 @@ $effect(() => {
   const items = inbox.items;
   untrack(() => {
     if (!items.some((i) => i.id === selectedId)) select((inbox.waiting[0] ?? inbox.open[0] ?? items[0])?.id ?? null);
-    else if (item && !item.files.some((f) => f.path === selectedPath))
-      selectedPath = byRisk(item.files)[0]?.path ?? null;
+    else if (item && !item.files.some((f) => f.path === selectedPath)) selectedPath = firstFile(item);
   });
 });
 
@@ -448,7 +453,7 @@ function select(id: ReviewId | null): void {
   staleDiff = false;
   const next = inbox.items.find((i) => i.id === id);
   // The riskiest file first: its diff is what the person sees.
-  selectedPath = (next ? byRisk(next.files)[0] : undefined)?.path ?? null;
+  selectedPath = next ? firstFile(next) : null;
   looks.untick();
   commit = false;
   commitMessage = next ? defaultCommitMessage(next) : "";
@@ -530,6 +535,13 @@ function toggle(): void {
 
 function sessionLabel(review: ReviewItem): string {
   return itemTitle(review, sessions.name(review.session));
+}
+
+/** The file to show first: the riskiest the agent changed, else any. */
+function firstFile(review: ReviewItem): string | null {
+  const others = new Set(othersOf(review).map((f) => f.path));
+  const own = review.files.filter((f) => !others.has(f.path));
+  return byRisk(own.length > 0 ? own : review.files)[0]?.path ?? null;
 }
 
 /** Arrow keys move focus (and the choice) within a list of buttons. */
@@ -799,6 +811,43 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
 }
 </script>
+
+{#snippet fileEntry(item: ReviewItem, changed: FileChange)}
+  {@const markers = fileMarkers(
+    changed,
+    shared.has(changed.path),
+    item.not_copied.includes(changed.path) ? item.state : null,
+    keptFrom.get(changed.path) ?? null,
+    keptBefore.get(changed.path) ?? null,
+  )}
+  <li>
+    <button
+      type="button"
+      class="entry"
+      data-file={changed.path}
+      aria-current={changed.path === selectedPath}
+      tabindex={changed.path === selectedPath ? 0 : -1}
+      onclick={() => (selectedPath = changed.path)}
+      onkeydown={(e) =>
+        moveIn(e, "[data-file]", (el) => (selectedPath = el.dataset.file ?? null))}
+    >
+      <span class="name">{changed.path}</span>
+      <span class="meta">{fileSummary(changed)}</span>
+      {#each markers as marker}
+        <span
+          class="marker"
+          class:protected={marker === PROTECTED_MARKER}
+          data-testid="file-marker">{marker}</span
+        >
+      {/each}
+      {#if changed.protected}
+        <span class="meta" data-testid="file-reason">{protectedReason(changed)}</span>
+      {:else if riskReason(changed)}
+        <span class="meta" data-testid="file-risk">{riskReason(changed)}</span>
+      {/if}
+    </button>
+  </li>
+{/snippet}
 
 {#if opened}
   <ViewFrame name="reviews" testid="inbox">
@@ -1082,44 +1131,31 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                 {#if stepView && listed?.length === 0}
                   <p class="hint" data-testid="inbox-step-empty">The last step changed no files.</p>
                 {/if}
+                <!-- A kept item says it once, after the keep. -->
+                {#if item.mode !== "isolated" && ordered.length === 0 && otherFiles.length > 0 && item.state !== "approved" && item.state !== "partly_approved"}
+                  <p class="hint" data-testid="inbox-no-agent-files">The agent's tools changed none of these files.</p>
+                {/if}
+                {#if ordered.length > 0}
                 <ul class="files" aria-label="Changed files, those to look at most carefully first">
                   {#each ordered as changed (changed.path)}
-                    {@const markers = fileMarkers(
-                      changed,
-                      shared.has(changed.path),
-                      item.not_copied.includes(changed.path) ? item.state : null,
-                      keptFrom.get(changed.path) ?? null,
-                      keptBefore.get(changed.path) ?? null,
-                    )}
-                    <li>
-                      <button
-                        type="button"
-                        class="entry"
-                        data-file={changed.path}
-                        aria-current={changed.path === selectedPath}
-                        tabindex={changed.path === selectedPath ? 0 : -1}
-                        onclick={() => (selectedPath = changed.path)}
-                        onkeydown={(e) =>
-                          moveIn(e, "[data-file]", (el) => (selectedPath = el.dataset.file ?? null))}
-                      >
-                        <span class="name">{changed.path}</span>
-                        <span class="meta">{fileSummary(changed)}</span>
-                        {#each markers as marker}
-                          <span
-                            class="marker"
-                            class:protected={marker === PROTECTED_MARKER}
-                            data-testid="file-marker">{marker}</span
-                          >
-                        {/each}
-                        {#if changed.protected}
-                          <span class="meta" data-testid="file-reason">{protectedReason(changed)}</span>
-                        {:else if riskReason(changed)}
-                          <span class="meta" data-testid="file-risk">{riskReason(changed)}</span>
-                        {/if}
-                      </button>
-                    </li>
+                    {@render fileEntry(item, changed)}
                   {/each}
                 </ul>
+                {/if}
+                {#if otherFiles.length > 0}
+                  <!-- Open when nothing else is listed: these may still be the agent's (a program it left running). -->
+                  <details class="others" data-testid="inbox-others" open={ordered.length === 0}>
+                    <summary>{othersLabel}</summary>
+                    <p class="hint">
+                      By you, another app or a program the agent left running. Keep and Discard leave them as they are.
+                    </p>
+                    <ul class="files" aria-label="Files changed by others">
+                      {#each otherFiles as changed (changed.path)}
+                        {@render fileEntry(item, changed)}
+                      {/each}
+                    </ul>
+                  </details>
+                {/if}
               {#if item.state !== "approved"}
                 {#if asking || comment.trim() || lineComments.length > 0}
                   <form
@@ -1331,7 +1367,7 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
                   {#if !file}
                     <p class="empty">
                       {item.git_changes.length > 0
-                        ? "No file of the project changed, so there is no diff. Only git hooks or config changed: see the warning above."
+                        ? "No file of the project changed, so there is no diff. Only git's settings changed: see the warning above."
                         : "This review has no files."}
                     </p>
                   {:else if diff?.error}
@@ -1655,6 +1691,20 @@ function onCommentKeydown(event: KeyboardEvent, review: ReviewItem): void {
   }
   .scope-row {
     margin-top: 12px;
+  }
+  .others {
+    margin-top: var(--sp-3);
+  }
+  .others summary {
+    cursor: default;
+    color: var(--text-2);
+    font-size: var(--fs-ui);
+  }
+  .others .hint {
+    margin: var(--sp-2) 0 0;
+  }
+  .others .files {
+    margin-top: var(--sp-2);
   }
   .scope-row + .files,
   .scope-row + .hint {

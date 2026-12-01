@@ -75,10 +75,9 @@ export function fileMarkers(
           : "your version changed";
     markers.push(notCopied === "approved" ? `Not copied (${why}); marked done` : `Not copied: ${why}`);
   }
-  // A direct agent's commands write files too: "outside" says only that its
-  // file tools did not, not who did.
-  if (file.by === "outside") markers.push("Not changed by the agent's file tools");
-  if (file.by === "both") markers.push("Also changed outside the agent's file tools");
+  // Files changed only outside the agent are listed apart (`othersOf`), so
+  // they carry no marker of their own.
+  if (file.by === "both") markers.push("Also changed outside the agent");
   if (file.blocked && !notCopied) markers.push("Waits for the task in this folder");
   if (keptFirst) markers.push(`${keptFirst}'s version is already kept`);
   else if (shared) markers.push("Also changed in another open review");
@@ -219,17 +218,28 @@ export function fileSummary(file: FileChange): string {
  */
 export function itemSummary(item: ReviewItem): string {
   if (item.files.length === 0 && item.git_changes.length > 0) return "No changed files";
-  const files = item.files.length === 1 ? "1 file" : `${item.files.length} files`;
-  const outside = item.files.filter((f) => f.by !== "agent").length;
+  const others = othersOf(item).length;
+  const own = item.files.length - others;
+  if (own === 0 && others > 0) return "No changes by the agent's tools";
   const blocked = item.files.filter((f) => f.blocked).length;
-  const parts = [files];
-  if (item.files.length > 0 && item.files.every((f) => f.by === "outside"))
-    return [...parts, "none by the agent's file tools"].join(", ");
-  if (outside > 0) parts.push(`${outside} changed outside the agent's file tools`);
+  const parts = [own === 1 ? "1 file" : `${own} files`];
+  if (others > 0) parts.push(`${others} more changed outside the agent's tools`);
   if (blocked > 0) parts.push(`${blocked} waiting for the task in this folder`);
   if (item.not_copied.length > 0)
     parts.push(`${item.not_copied.length} not copied${item.state === "approved" ? ", marked done" : ""}`);
   return parts.join(", ");
+}
+
+/**
+ * A task in this folder's files that changed while none of the agent's
+ * tools ran (the person, another app, a program the agent left running,
+ * or anything Ovra could not attribute): Reviews lists them apart, under
+ * a heading that says so once. Protected files stay with the agent's,
+ * whoever changed them, so they are always in view.
+ */
+export function othersOf(item: ReviewItem): FileChange[] {
+  if (item.mode === "isolated") return [];
+  return item.files.filter((f) => f.by === "outside" && !f.protected);
 }
 
 /** The list's tag for an item with protected files, so it stands out; null without any. */
@@ -242,8 +252,20 @@ export function protectedTag(item: ReviewItem): string | null {
 /** The list's tag for an item whose git hooks or config changed, or could not be checked; null otherwise. */
 export function gitTag(item: ReviewItem): string | null {
   const count = item.git_changes.length;
-  if (count > 0) return `${count === 1 ? "1 git hook or config file" : `${count} git hooks or config files`} changed`;
-  return item.git_unchecked ? "Git hooks and config not checked" : null;
+  if (count > 0) {
+    const hooks = item.git_changes.filter((c) => isHook(c.path)).length;
+    if (hooks > 0) return hooks === 1 ? "1 git hook changed" : `${hooks} git hooks changed`;
+    return "Git config changed";
+  }
+  return item.git_unchecked ? "Git settings not checked" : null;
+}
+
+/** Git's config files, by name: anything else may be a hook (a program git runs). */
+const GIT_CONFIG = /(^|\/)(\.?gitconfig|config|config\.worktree|info\/attributes|info\/exclude)$/;
+
+/** Whether a changed git file may be a hook: whatever is not known to be config. */
+function isHook(path: string): boolean {
+  return !GIT_CONFIG.test(path);
 }
 
 /**
@@ -255,11 +277,17 @@ export function gitWarning(item: ReviewItem): string | null {
   const parts: string[] = [];
   if (item.git_changes.length > 0) {
     const listed = item.git_changes.map((c) => `${c.path} (${KIND_LABEL[c.kind]})`).join(", ");
+    // Git rewrites its own config for ordinary things (a new branch, a pull),
+    // so a config change alone says who usually did it. Git never adds or
+    // changes a hook by itself.
+    const why = item.git_changes.some((c) => isHook(c.path))
+      ? "Git hooks run programs when you commit or push"
+      : "It may have been you or git itself (a new branch, a pull), but git config can make git run programs";
     parts.push(
-      `Git hooks or config changed: ${listed}. They can make git run programs. Keep changes and Discard leave them as they are: check each one yourself before you use git here.`,
+      `Git's settings changed while this task ran: ${listed}. ${why}: check them before you use git here. Keep and Discard don't touch them.`,
     );
   }
-  if (item.git_unchecked) parts.push("Ovra could not check git hooks and config for this item: look at them yourself.");
+  if (item.git_unchecked) parts.push("Ovra could not check git's own settings for this task: look at them yourself.");
   return parts.length > 0 ? parts.join(" ") : null;
 }
 

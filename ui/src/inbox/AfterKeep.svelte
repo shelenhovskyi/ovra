@@ -36,7 +36,15 @@ const sessions = agentSessions(transport);
 const busy = $derived(inbox.busy.includes(item.id));
 let starting = $state(false);
 let error = $state<string | null>(null);
-const files = $derived(item.files.filter((f) => f.kind !== "deleted").map((f) => f.path));
+// A task in this folder lists files others changed too: those are not its to test.
+const files = $derived(item.files.filter((f) => f.kind !== "deleted" && f.by !== "outside").map((f) => f.path));
+const said = $derived(
+  item.mode !== "isolated" && item.files.every((f) => f.by === "outside")
+    ? item.files.length > 0
+      ? "The agent's tools changed none of these files."
+      : "No changes by the agent's tools."
+    : "The changes are in your folder.",
+);
 
 const undoHint = $derived(
   item.mode === "isolated"
@@ -63,7 +71,7 @@ async function writeTests(): Promise<void> {
 <div class="after" role="group" aria-label="After the keep" data-testid="after-keep">
   <div class="row">
     <!-- Reviews says "Kept" beside the title already. -->
-    <p data-testid="after-keep-said">{onnew ? "Kept. " : ""}The changes are in your folder.</p>
+    <p data-testid="after-keep-said">{onnew ? "Kept. " : ""}{said}</p>
     {#if item.can_undo_keep}
       <button
         class="btn quiet sm"
@@ -77,34 +85,36 @@ async function writeTests(): Promise<void> {
       >
     {/if}
   </div>
-  <div class="row">
-    <span class="next">What next?</span>
-    {#if onnew}
-      <button type="button" class="btn sm" data-testid="after-keep-new" onclick={onnew}>New task</button>
-    {/if}
-    {#if files.length > 0}
-      <button
-        type="button"
-        class="btn quiet sm"
-        data-testid="inbox-write-tests"
-        title="Starts an agent in the project that writes and runs tests for the kept files."
-        aria-disabled={starting}
-        onclick={() => void writeTests()}>Write tests</button
-      >
-    {/if}
-    {#if canOpenKeptPr(item)}
-      <button
-        type="button"
-        class="btn quiet sm"
-        data-open-pr
-        title="Pushes the kept changes to a new branch and opens a pull request with your gh."
-        aria-disabled={busy}
-        onclick={() => {
-          if (!busy) onpr();
-        }}>Open pull request…</button
-      >
-    {/if}
-  </div>
+  {#if onnew || files.length > 0 || canOpenKeptPr(item)}
+    <div class="row">
+      <span class="next">What next?</span>
+      {#if onnew}
+        <button type="button" class="btn sm" data-testid="after-keep-new" onclick={onnew}>New task</button>
+      {/if}
+      {#if files.length > 0}
+        <button
+          type="button"
+          class="btn quiet sm"
+          data-testid="inbox-write-tests"
+          title="Starts an agent in the project that writes and runs tests for the kept files."
+          aria-disabled={starting}
+          onclick={() => void writeTests()}>Write tests</button
+        >
+      {/if}
+      {#if canOpenKeptPr(item)}
+        <button
+          type="button"
+          class="btn quiet sm"
+          data-open-pr
+          title="Pushes the kept changes to a new branch and opens a pull request with your gh."
+          aria-disabled={busy}
+          onclick={() => {
+            if (!busy) onpr();
+          }}>Open pull request…</button
+        >
+      {/if}
+    </div>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 

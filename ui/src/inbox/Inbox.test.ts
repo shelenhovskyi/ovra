@@ -92,9 +92,10 @@ describe("Inbox", () => {
     expect($("[data-testid=inbox-diff]")?.textContent).toContain("the readme");
     // One part: no Keep, Discard or Comment of its own beside the review's.
     expect($("[data-testid=hunk-keep]")).toBeNull();
-    expect([...target.querySelectorAll("[data-testid=file-marker]")].map((m) => m.textContent)).toEqual([
-      "Not changed by the agent's file tools",
-    ]);
+    // What others changed is folded apart, with no marker on each file.
+    expect([...target.querySelectorAll("[data-testid=file-marker]")].map((m) => m.textContent)).toEqual([]);
+    expect($("[data-testid=inbox-others] summary")?.textContent).toBe("1 more file changed outside the agent's tools");
+    expect($("[data-testid=inbox-others] [data-file]")?.getAttribute("data-file")).toBe("notes.md");
 
     press("ArrowDown");
     await settle();
@@ -300,20 +301,20 @@ describe("Inbox", () => {
     ]);
     expect($("[data-testid=inbox-button]")?.getAttribute("aria-label")).toBe("Reviews, 1 waiting");
     await open();
-    expect($("[data-item=r1] [data-testid=item-git]")?.textContent).toBe("1 git hook or config file changed");
+    expect($("[data-item=r1] [data-testid=item-git]")?.textContent).toBe("1 git hook changed");
     expect($("[data-item=r1]")?.textContent).toContain("No changed files");
     expect($("[data-item=r1]")?.classList.contains("flagged")).toBe(true);
     expect($("[data-testid=inbox-git]")?.textContent).toContain(".git/hooks/pre-commit (added)");
-    expect($("[data-testid=inbox-git]")?.textContent).toContain("leave them as they are");
+    expect($("[data-testid=inbox-git]")?.textContent).toContain("Keep and Discard don't touch them");
     expect(button(/^Keep changes$/)?.getAttribute("aria-describedby")).toBe("inbox-git");
-    expect($("[data-testid=inbox-diff]")?.textContent).toContain("Only git hooks or config changed");
+    expect($("[data-testid=inbox-diff]")?.textContent).toContain("Only git's settings changed");
 
     // A decided item keeps the list it was decided with, and says what was not checked.
     $<HTMLButtonElement>("[data-item=r2]")?.click();
     await settle();
     expect($("[data-testid=inbox-git]")?.textContent).toContain("/home/me/.gitconfig (modified)");
     expect($("[data-testid=inbox-git]")?.textContent).toContain(
-      "Ovra could not check git hooks and config for this item",
+      "Ovra could not check git's own settings for this task",
     );
   });
 
@@ -571,6 +572,25 @@ describe("Inbox", () => {
     expect(start?.params.prompt).toContain("- src/a.ts");
     expect(start?.params.prompt).not.toContain("old.ts");
     expect(mainView.current).toBeNull();
+  });
+
+  it("says once that a kept task in this folder's files were not changed by the agent's tools", async () => {
+    await setup([
+      review("r1", {
+        state: "approved",
+        files: [change("App.swift", { by: "outside" }), change("Spec.md", { by: "outside" })],
+        git_changes: [{ path: ".git/config", kind: "modified" }],
+      }),
+    ]);
+    await open();
+    expect($("[data-item=r1]")?.textContent).toContain("No changes by the agent's tools");
+    expect($("[data-testid=after-keep-said]")?.textContent).toBe("The agent's tools changed none of these files.");
+    expect($("[data-testid=inbox-write-tests]")).toBeNull();
+    expect($("[data-testid=inbox-no-agent-files]")).toBeNull();
+    // Nothing else is listed, so they are in view: Ovra cannot be sure who changed them.
+    expect($<HTMLDetailsElement>("[data-testid=inbox-others]")?.open).toBe(true);
+    expect($("[data-testid=inbox-others] summary")?.textContent).toBe("2 more files changed outside the agent's tools");
+    expect($("[data-testid=inbox-git]")?.textContent).toContain(".git/config (modified)");
   });
 
   it("lists the files to look at most carefully first, and names the step that wrote each part", async () => {

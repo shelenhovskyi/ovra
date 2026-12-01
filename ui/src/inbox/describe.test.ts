@@ -30,9 +30,10 @@ import { change, review } from "./fake-review";
 describe("inbox wording", () => {
   it("marks files not changed by the agent's file tools and files waiting for the task in this folder", () => {
     expect(fileMarkers(change("a"))).toEqual([]);
-    expect(fileMarkers(change("a", { by: "outside" }))).toEqual(["Not changed by the agent's file tools"]);
+    // Listed apart, under "changed by others": no marker of their own.
+    expect(fileMarkers(change("a", { by: "outside" }))).toEqual([]);
     expect(fileMarkers(change("a", { by: "both", blocked: true }))).toEqual([
-      "Also changed outside the agent's file tools",
+      "Also changed outside the agent",
       "Waits for the task in this folder",
     ]);
     expect(fileSummary(change("b", { kind: "renamed", from: "a", additions: 0, deletions: 0 }))).toBe(
@@ -77,7 +78,6 @@ describe("inbox wording", () => {
     });
     expect(fileMarkers(change("a", { protected: true, by: "outside" }))).toEqual([
       "Can run code or change agent rules",
-      "Not changed by the agent's file tools",
     ]);
     expect(itemSummary(item)).toBe("4 files, 1 waiting for the task in this folder");
     expect(protectedTag(item)).toBe("3 files can run code or change agent rules");
@@ -86,9 +86,7 @@ describe("inbox wording", () => {
       "These can run code or change agent rules: .claude/settings.json (the agent's settings and permissions), docs/CLAUDE.md (from CLAUDE.md) (instructions every agent reads), .mcp.json (tools the agent can start). Keep changes leaves them out of your project folder unless you include them. Waiting for the task in this folder either way: .mcp.json.",
     );
     expect(protectedHint(review("r2"))).toBeNull();
-    expect(itemSummary(review("r3", { files: [change(".envrc", { by: "outside", protected: true })] }))).toBe(
-      "1 file, none by the agent's file tools",
-    );
+    expect(itemSummary(review("r3", { files: [change(".envrc", { by: "outside", protected: true })] }))).toBe("1 file");
   });
 
   it("says which of a direct session's protected files Discard restores and which it leaves", () => {
@@ -123,23 +121,35 @@ describe("inbox wording", () => {
         { path: "/home/me/.gitconfig", kind: "modified" },
       ],
     });
-    expect(gitTag(item)).toBe("2 git hooks or config files changed");
+    expect(gitTag(item)).toBe("1 git hook changed");
     expect(itemSummary(item)).toBe("No changed files");
     const warning = gitWarning(item) ?? "";
     expect(warning).toContain(".git/hooks/pre-commit (added), /home/me/.gitconfig (modified)");
-    expect(warning).toContain("Keep changes and Discard leave them as they are");
-    expect(warning).toContain("check each one yourself");
+    expect(warning).toContain("Git hooks run programs when you commit or push: check them before you use git here");
+    expect(warning).toContain("Keep and Discard don't touch them");
     expect(warning).not.toContain("could not check");
 
     const unchecked = review("r2", { git_unchecked: true });
-    expect(gitTag(unchecked)).toBe("Git hooks and config not checked");
-    expect(gitWarning(unchecked)).toBe(
-      "Ovra could not check git hooks and config for this item: look at them yourself.",
+    expect(gitTag(unchecked)).toBe("Git settings not checked");
+    expect(gitWarning(unchecked)).toBe("Ovra could not check git's own settings for this task: look at them yourself.");
+    // A config change alone is often git's own (a new branch, a pull).
+    expect(gitWarning(review("r5", { git_changes: [{ path: ".git/config", kind: "modified" }] }))).toBe(
+      "Git's settings changed while this task ran: .git/config (modified). It may have been you or git itself (a new branch, a pull), but git config can make git run programs: check them before you use git here. Keep and Discard don't touch them.",
     );
+    expect(gitTag(review("r5", { git_changes: [{ path: ".git/config", kind: "modified" }] }))).toBe(
+      "Git config changed",
+    );
+    expect(gitWarning(review("r6", { git_changes: [{ path: ".git/info/exclude", kind: "modified" }] }))).toContain(
+      "git config can make git run programs",
+    );
+    // A hooks folder of any name (core.hooksPath) is still hooks.
+    const custom = review("r7", { git_changes: [{ path: ".githooks/pre-commit", kind: "added" }] });
+    expect(gitTag(custom)).toBe("1 git hook changed");
+    expect(gitWarning(custom)).toContain("Git hooks run programs when you commit or push");
     expect(gitTag(review("r3"))).toBeNull();
     expect(gitWarning(review("r3"))).toBeNull();
     expect(gitTag(review("r4", { git_changes: [{ path: ".husky/_/pre-commit", kind: "deleted" }] }))).toBe(
-      "1 git hook or config file changed",
+      "1 git hook changed",
     );
   });
 
@@ -160,8 +170,12 @@ describe("inbox wording", () => {
       files: [change("a"), change("b", { blocked: true }), change("c", { by: "outside" })],
       summary: "Fix the typo\n\nDetails",
     });
-    expect(itemSummary(worker)).toBe(
-      "3 files, 1 changed outside the agent's file tools, 1 waiting for the task in this folder",
+    expect(itemSummary(worker)).toBe("3 files, 1 waiting for the task in this folder");
+    // A task in this folder: what others changed is counted apart.
+    const here = review("r5", { files: [change("a"), change("b", { by: "outside" })] });
+    expect(itemSummary(here)).toBe("1 file, 1 more changed outside the agent's tools");
+    expect(itemSummary(review("r6", { files: [change("b", { by: "outside" })] }))).toBe(
+      "No changes by the agent's tools",
     );
     expect(approveHint(worker)).toContain("except files that wait for the task in this folder");
     expect(approveDetail(worker)).toContain("A file you changed yourself since the copy was made is not copied");
@@ -229,7 +243,7 @@ describe("inbox wording", () => {
     expect(sharedHint(a, items, (o) => `${o.id} · task`)).toBe(
       "b also changed x. Only the version you keep first is copied; a later one that differs is left for you to choose, and one that is the same counts as copied.",
     );
-    expect(itemSummary(a)).toBe("3 files, 1 changed outside the agent's file tools");
+    expect(itemSummary(a)).toBe("3 files");
   });
 
   it("suggests keeping first the worker that changes the most lines in the shared files", () => {

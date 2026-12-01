@@ -593,11 +593,11 @@ test("a direct session's protected files and git hooks need a look before approv
   const entry = inbox.getByRole("navigation", { name: "Review items" }).getByRole("button");
   await expect(entry).toHaveCount(1);
   await expect(entry.getByTestId("item-protected")).toHaveText("2 files can run code or change agent rules");
-  await expect(entry.getByTestId("item-git")).toHaveText("1 git hook or config file changed");
+  await expect(entry.getByTestId("item-git")).toHaveText("1 git hook changed");
   await entry.click();
   const item = inbox.getByTestId("inbox-item");
   await expect(item.getByTestId("inbox-git")).toContainText("pre-commit (added)");
-  await expect(item.getByTestId("inbox-git")).toContainText("leave them as they are");
+  await expect(item.getByTestId("inbox-git")).toContainText("Git hooks run programs");
   await expect(item.getByTestId("inbox-protected")).toContainText("Discard leaves .envrc, .mcp.json as they are");
   await expect(item.getByTestId("inbox-protected")).not.toContainText("Discard restores");
 
