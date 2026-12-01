@@ -1,0 +1,128 @@
+// The Coordinator conversation of each project (docs/specs/redesign-list.md,
+// track P), kept current from `coordinator.message`: one per transport, read
+// by the Coordinator page, the list's pinned row ("2 new replies") and a
+// task's "From your message" link. The person's message goes out with
+// `orchestration.start` and `from_coordinator` (the box in `dock.svelte.ts`);
+// the core writes both the person's line and the one that says how it went.
+
+import { SvelteMap } from "svelte/reactivity";
+import type { CoordinatorEntry, CoreEvent, ProjectId, SessionId } from "../lib/protocol";
+import type { Transport } from "../lib/transport";
+import type { Workspace } from "../shell/workspace.svelte";
+
+type Log = { entries: CoordinatorEntry[]; unread: number };
+
+/** The row's quiet line: `fresh` while replies wait unread, drawn in the accent. */
+export type RowStatus = { text: string; fresh: boolean };
+
+/** The pinned row's line: replies the person has not seen first, then a kept draft. */
+export function rowStatus(unread: number, draft: string): RowStatus {
+  if (unread > 0) return { text: unread === 1 ? "1 new reply" : `${unread} new replies`, fresh: true };
+  return { text: draft.trim() ? "Draft kept" : "Tell it what to do", fresh: false };
+}
+
+/** The person's line that started the task led by `session`, for "From your message"; null without one. */
+export function startedBy(entries: readonly CoordinatorEntry[], session: SessionId): CoordinatorEntry | null {
+  const started = entries.find((e) => e.kind === "started" && e.session === session);
+  if (started?.kind !== "started") return null;
+  return entries.find((e) => e.id === started.reply_to) ?? null;
+}
+
+/** Adds `entry` unless it is there already (a reload and its event can both bring it), oldest first. */
+function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): CoordinatorEntry[] {
+  if (entries.some((e) => e.id === entry.id)) return [...entries];
+  return [...entries, entry].sort((a, b) => a.id - b.id);
+}
+
+export class CoordinatorThreads {
+  readonly #logs = new SvelteMap<ProjectId, Log>();
+  readonly #watched = new Set<ProjectId>();
+  /** The line the page should bring into view and focus next, until it has. */
+  shown = $state<number | null>(null);
+  /** Whether the Coordinator page is on screen: lines that arrive then are read at once. */
+  onScreen = $state<ProjectId | null>(null);
+  /** What the box holds for each project, so the row can say "Draft kept". */
+  readonly drafts = new SvelteMap<ProjectId, string>();
+
+  constructor(private readonly transport: Transport) {
+    transport.onEvent((event) => this.apply(event));
+    let wasOpen = false;
+    transport.onStatus?.((status) => {
+      if (status !== "open") return;
+      // After a reconnect events may have been missed: load again.
+      if (wasOpen) for (const project of this.#watched) void this.load(project);
+      wasOpen = true;
+    });
+  }
+
+  /** Loads `project`'s conversation once and keeps it up to date from then on. */
+  watch(project: ProjectId): void {
+    if (this.#watched.has(project)) return;
+    this.#watched.add(project);
+    void this.load(project);
+  }
+
+  entries(project: ProjectId): CoordinatorEntry[] {
+    return this.#logs.get(project)?.entries ?? [];
+  }
+
+  unread(project: ProjectId): number {
+    return this.#logs.get(project)?.unread ?? 0;
+  }
+
+  status(project: ProjectId): RowStatus {
+    return rowStatus(this.unread(project), this.drafts.get(project) ?? "");
+  }
+
+  /** The person saw every line: the row goes quiet here at once, and in other windows by the event. */
+  async read(project: ProjectId): Promise<void> {
+    const log = this.#logs.get(project);
+    if (!log || log.unread === 0) return;
+    this.#logs.set(project, { ...log, unread: 0 });
+    await this.transport.call({ method: "coordinator.read", params: { project } }).catch(() => {
+      // Read again next time the page shows it.
+    });
+  }
+
+  /** Shows the Coordinator page at line `id` (a task's "From your message"). */
+  show(workspace: Workspace, id: number): void {
+    this.shown = id;
+    workspace.openCoordinator();
+  }
+
+  private async load(project: ProjectId): Promise<void> {
+    try {
+      const { data } = await this.transport.call({ method: "coordinator.history", params: { project } });
+      // Events may come while it loads: keep any line the history lacks.
+      const extra = this.entries(project).filter((e) => !data.entries.some((d) => d.id === e.id));
+      this.#logs.set(project, { entries: extra.reduce(added, data.entries), unread: data.unread });
+    } catch {
+      // A core without the conversation: the page shows only its greeting.
+      this.#watched.delete(project);
+    }
+  }
+
+  private apply(event: CoreEvent): void {
+    if (event.type === "info.resync") {
+      for (const project of this.#watched) void this.load(project);
+      return;
+    }
+    if (event.type !== "coordinator.message") return;
+    const { project, entry, unread } = event.data;
+    if (!this.#watched.has(project)) return;
+    const log = this.#logs.get(project) ?? { entries: [], unread: 0 };
+    this.#logs.set(project, { entries: entry ? added(log.entries, entry) : log.entries, unread });
+    if (entry && unread > 0 && this.onScreen === project) void this.read(project);
+  }
+}
+
+const instances = new WeakMap<Transport, CoordinatorThreads>();
+
+export function coordinatorThread(transport: Transport): CoordinatorThreads {
+  let threads = instances.get(transport);
+  if (!threads) {
+    threads = new CoordinatorThreads(transport);
+    instances.set(transport, threads);
+  }
+  return threads;
+}
