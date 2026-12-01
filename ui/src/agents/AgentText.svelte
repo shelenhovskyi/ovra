@@ -185,10 +185,16 @@ function onclick(event: MouseEvent): void {
     border-collapse: collapse;
     font-size: var(--fs-ui);
   }
+  /* Cells break between words only; a table wider than the column scrolls sideways
+     instead of splitting "Before" into "Befo re". */
   .md :global(th),
   .md :global(td) {
     border: 1px solid var(--s4);
     padding: var(--sp-1) var(--sp-2);
+    overflow-wrap: normal;
+  }
+  .md :global(th) {
+    white-space: nowrap;
   }
   .md :global(hr) {
     margin: var(--sp-5) 0;
