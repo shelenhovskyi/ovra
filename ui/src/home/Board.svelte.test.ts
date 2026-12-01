@@ -79,7 +79,23 @@ it("draws three columns, opens a card, walks a column by keys and settles an ans
   // The menu of a working card offers Stop, not Archive.
   working[1]?.dispatchEvent(new KeyboardEvent("keydown", { code: "F10", shiftKey: true, bubbles: true }));
   flushSync();
-  expect(contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label))).toEqual(["Open", "Stop"]);
+  expect(contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label))).toEqual(["Open", "Rename", "Stop"]);
+
+  // Rename edits the name in the card's place; Enter saves it and goes back to the card.
+  const entry = contextMenu.open?.entries.find((e) => e !== "separator" && e.label === "Rename");
+  closeContextMenu();
+  if (entry && entry !== "separator") void entry.run();
+  flushSync();
+  const name = target.querySelector<HTMLInputElement>("input[aria-label='Task name']");
+  expect(document.activeElement).toBe(name);
+  if (!name) throw new Error("no name field");
+  name.value = "  Add a health check endpoint  ";
+  name.dispatchEvent(new Event("input", { bubbles: true }));
+  name.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+  await settle();
+  expect(core.sent("agents.rename").at(-1)?.params).toEqual({ session: "s2", title: "Add a health check endpoint" });
+  expect(names("working")).toEqual(["Fix the login form", "Add a health check endpoint"]);
+  expect(document.activeElement?.getAttribute("data-card")).toBe("s2");
 
   // Opening the waiting card: the sheet holds the board, so the answer settles it in place.
   target.querySelector<HTMLElement>('[data-column="needs"] [data-card]')?.click();
@@ -99,5 +115,5 @@ it("draws three columns, opens a card, walks a column by keys and settles an ans
   workspace.closeSheet();
   await settle();
   expect(names("needs")).toEqual([]);
-  expect(names("working")).toEqual(["Fix the login form", "Add a health check", "Bump the lockfile"]);
+  expect(names("working")).toEqual(["Fix the login form", "Add a health check endpoint", "Bump the lockfile"]);
 });

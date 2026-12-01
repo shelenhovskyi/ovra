@@ -29,6 +29,7 @@ import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf
 import { Columns } from "./columns.svelte";
 import { type HandOff, handOffs } from "./hand-off.svelte";
 import { Composer } from "./new-task.svelte";
+import Rename from "./Rename.svelte";
 import type { Notice } from "./Started.svelte";
 
 /** From this many cards on, every card is two lines. */
@@ -247,11 +248,29 @@ function key(event: KeyboardEvent, column: Column, card: CardData): void {
     ?.focus();
 }
 
+/** The card whose name is being edited in its place. */
+let renaming = $state<SessionId | null>(null);
+
+async function rename(card: CardData, title: string): Promise<void> {
+  try {
+    await sessions.rename(card.id, title);
+  } catch (err) {
+    notice = { text: `Could not rename "${card.title}": ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+/** The name field is gone: back to the card when the person stayed on the board. */
+function renamed(id: SessionId, back: boolean): void {
+  renaming = null;
+  if (back) void tick().then(() => document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus());
+}
+
 function menu(at: MenuAnchor, card: CardData): void {
   const info = sessions.byId.get(card.id);
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
   openContextMenu(at, [
     { label: "Open", run: () => openCard(card) },
+    { label: "Rename", run: () => (renaming = card.id) },
     busy && { label: "Stop", run: () => sessions.stop(card.id) },
     !busy && {
       label: "Archive",
@@ -294,6 +313,9 @@ function menu(at: MenuAnchor, card: CardData): void {
     </header>
     <div class="body" style:padding-bottom={i === 0 ? `calc(${composerHeight}px + var(--gap-island))` : undefined}>
       {#each drawn as card (card.id)}
+        {#if renaming === card.id}
+          <Rename title={card.title} onsave={(title) => rename(card, title)} ondone={(back) => renamed(card.id, back)} />
+        {:else}
         <Card
           {card}
           from={column.key}
@@ -305,6 +327,7 @@ function menu(at: MenuAnchor, card: CardData): void {
           onmenu={(event) => menu(event, card)}
           onkeydown={(event) => key(event, column.key, card)}
         />
+        {/if}
       {:else}
         <p class="empty">{column.empty}</p>
       {/each}
