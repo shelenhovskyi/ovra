@@ -23,7 +23,7 @@ import Board from "../board/Board.svelte";
 import { type WorkerChanges, whoChanges } from "../board/describe";
 import { taskBoards } from "../board/boards.svelte";
 import { Away } from "../focus/away.svelte";
-import { focusMode, leaveFocus } from "../focus/mode.svelte";
+import { focusMode, peekFrom } from "../focus/mode.svelte";
 import { focusSections } from "../focus/model";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { browserPicks, pickLabel } from "../browser/picks.svelte";
@@ -511,7 +511,7 @@ function saveReport(): Promise<void> {
         params: { project: at, path, text: reportFile(question, text), expected_mtime_ms: null },
       });
       savedReport = { session: id, report: text, path };
-      openInCode(path, "edit");
+      openFile(path, "edit");
       return;
     }
     throw new Error(`every name for this report in ${REPORT_DIR} is taken`);
@@ -896,11 +896,20 @@ $effect(() => {
   });
 });
 
-/** Shows the panel (Tasks, when Code hides the Agents column) and focuses the field `field` returns. */
+/**
+ * Shows the panel (Tasks, when Code hides the Agents column; the task, when
+ * something shows over it in Tasks) and focuses the field `field` returns.
+ */
 async function showBox(field: () => HTMLTextAreaElement | undefined): Promise<void> {
-  if (document.querySelector("[data-testid=agents][data-hidden]"))
+  const agents = document.querySelector("[data-testid=agents]");
+  const back = agents?.hasAttribute("data-hidden")
+    ? "view.switch"
+    : agents?.hasAttribute("data-covered")
+      ? "view.back"
+      : null;
+  if (back)
     await listCommands()
-      .find((c) => c.id === "view.switch")
+      .find((c) => c.id === back)
       ?.run();
   await tick();
   field()?.focus();
@@ -918,9 +927,9 @@ function open(id: SessionId | null): void {
   reply = "";
 }
 
-/** Files show in Code (docs/specs/tasks-window.md): from Tasks, the window switches first. */
-function openInCode(...args: Parameters<Workspace["openFile"]>): void {
-  leaveFocus();
+/** A file from a task: over the task in Tasks, with Back to task and Open in Code (docs/specs/tasks-window.md). */
+function openFile(...args: Parameters<Workspace["openFile"]>): void {
+  peekFrom("file");
   workspace.openFile(...args);
 }
 
@@ -928,9 +937,11 @@ function openInCode(...args: Parameters<Workspace["openFile"]>): void {
 function showChange(file: FileChange): void {
   const id = project?.id;
   if (!id) return;
-  leaveFocus();
-  if (file.kind === "added") workspace.openFile(file.path);
-  else workspace.gitDiff = { project: id, path: file.path, staged: false };
+  if (file.kind === "added") openFile(file.path);
+  else {
+    peekFrom("diff");
+    workspace.gitDiff = { project: id, path: file.path, staged: false };
+  }
 }
 
 function changeText(file: FileChange): string {
@@ -955,7 +966,7 @@ function openLink(id: SessionId, href: string): void {
   const link = chatLink(href, project?.root ?? null, folder(id));
   if (link?.kind === "web") void transport.call({ method: "open.url", params: { url: link.url } }).catch(() => {});
   else if (link?.kind === "file")
-    openInCode(link.path, "view", link.line ? { line: link.line, from: 0, to: 0 } : undefined);
+    openFile(link.path, "view", link.line ? { line: link.line, from: 0, to: 0 } : undefined);
 }
 
 /** What a working session does now: its newest tool call, in words. */
@@ -1610,7 +1621,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <span class="line">{saved ? `Saved as ${saved}` : "Research changes no files."}</span>
             <div class="row">
               {#if saved}
-                <button type="button" class="btn sm" onclick={() => saved && openInCode(saved, "edit")}
+                <button type="button" class="btn sm" onclick={() => saved && openFile(saved, "edit")}
                   >Open</button
                 >
               {:else}

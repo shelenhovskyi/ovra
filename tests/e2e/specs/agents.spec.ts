@@ -800,6 +800,18 @@ async function focusFlow(page: Page, url: string): Promise<void> {
   await expect(page.getByTestId("toast").filter({ hasText: /needs? you/ })).toHaveCount(0);
   await expectAccessible(page, "in Tasks");
 
+  // Reviews comes over the task instead of taking the window to Code; the request floats meanwhile.
+  await page
+    .locator("header.title")
+    .getByRole("button", { name: /^Reviews/ })
+    .click();
+  const layer = page.getByTestId("layer-bar");
+  await expect(page.getByRole("heading", { name: "Reviews", exact: true })).toBeVisible();
+  await expect(page.locator("header.title[data-view=tasks]")).toBeVisible();
+  await expect(page.getByTestId("request-float").getByRole("group", { name: "Run ls -la" })).toBeVisible();
+  await layer.getByRole("button", { name: "Back to task" }).click();
+  await expect(page.getByTestId("approval-slot").getByRole("group", { name: "Run ls -la" })).toBeVisible();
+
   await page.keyboard.press("Alt+Shift+A");
   await expect(run).toBeFocused();
   await arm(page);
