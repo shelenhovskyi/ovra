@@ -1328,11 +1328,14 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
   .card {
     padding: 12px 14px;
     border-radius: var(--r-lg);
-    background: var(--s2);
+    /* Tinted and outlined in the warning colour, so it stands out from the
+       transcript around it in both themes; flat, as a shadow gets clipped. */
+    --card-fill: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--s2);
+    background: var(--card-fill);
     /* A warning bar on the leading edge marks what waits for a decision. */
     box-shadow:
       inset 3px 0 0 var(--warn),
-      0 0 0 1px var(--separator);
+      0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent);
     /* Its top shows below the group head that sticks over the list. */
     scroll-margin-top: 56px;
   }
@@ -1583,7 +1586,8 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
     z-index: 1;
     margin-inline: -4px;
     padding: 8px 4px 0;
-    background: var(--s2);
+    /* Opaque, as a tall request scrolls under it: the card's own fill. */
+    background: var(--card-fill, var(--s2));
   }
   /* One row: the quiet answers on the left, Deny and Allow trailing; a
      narrow card puts the answers on a line of their own. */
