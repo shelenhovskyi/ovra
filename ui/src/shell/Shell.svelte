@@ -935,9 +935,9 @@ async function showApprovals(): Promise<void> {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: var(--gap-ctl);
     min-width: 0;
-    padding: 6px 12px;
+    padding: var(--sp-1) var(--sp-3);
     border-bottom: 1px solid var(--separator);
   }
   .layer-bar .spacer {
