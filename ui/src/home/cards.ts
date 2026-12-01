@@ -22,6 +22,7 @@ import type {
   SessionInfo,
   TaskId,
 } from "../lib/protocol";
+import { type Need, needsOf } from "../needs/queue";
 
 /** The board's three columns, left to right. */
 export type Column = "needs" | "working" | "finished";
@@ -51,6 +52,8 @@ export type Card = {
   repos: ProjectId[];
   /** The column its state belongs in. */
   column: Column;
+  /** It runs with full access: the card says so (ROUND-2 rule 1). */
+  full: boolean;
 };
 
 /** What the cards are read from; `AgentSessions` and its neighbours give it (`factsOf`). */
@@ -69,6 +72,8 @@ export type Facts = {
   setupFailed: (id: SessionId) => boolean;
   /** What a session does now, in words (`AgentSessions.status`). */
   label: (id: SessionId) => string;
+  /** What of a task waits, as the one "needs you" list says (`needs/queue.ts` `needsOf`); left out, the card works it out. */
+  waits?: (lead: SessionId) => Needs | null;
 };
 
 /** Where in the list of waiting things each kind comes: the order of the "needs you" list (ADR 0022). */
@@ -80,6 +85,8 @@ export function factsOf(
   approvals: ApprovalQueue,
   boards: TaskBoards,
   project: ProjectId,
+  /** The one "needs you" list (`needs/live.svelte.ts`). */
+  list: readonly Need[],
 ): Facts {
   return {
     sessions: sessions.shown(project),
@@ -90,6 +97,7 @@ export function factsOf(
     waitsForReview: (id) => sessions.waitsForReview(id),
     setupFailed: (id) => sessions.setupFailed(id),
     label: (id) => sessions.status(id),
+    waits: (lead) => needsOf(list, lead),
   };
 }
 
@@ -138,27 +146,34 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   const reviews = all.flatMap((s) => facts.reviews.get(s.id) ?? []);
   const waiting = all.filter((s) => facts.waitsForReview(s.id));
 
-  let needs: Needs | null = null;
+  const own: Needs | null =
+    approvals.length > 0
+      ? "approval"
+      : questions.length > 0 || plan
+        ? "question"
+        : failed
+          ? "failed"
+          : waiting.length > 0
+            ? "review"
+            : null;
+  // The one list's verdict wins where it is given, so the card and the count agree.
+  const needs = facts.waits ? facts.waits(head.id) : own;
   let line = "";
   let since: number | null = null;
-  if (approvals.length > 0) {
-    needs = "approval";
-    const first = approvals[0] as PermissionRequest;
-    line = first.title ?? describeTool(first.tool, first.input, first.call).action;
+  if (needs === "approval") {
+    const first = approvals[0];
+    line = first ? (first.title ?? describeTool(first.tool, first.input, first.call).action) : "Wants approval";
     since = earliest(approvals.map((a) => a.asked_ms));
-  } else if (questions.length > 0 || plan) {
-    needs = "question";
+  } else if (needs === "question") {
     const first = questions[0];
     line = first?.body.kind === "question" ? first.body.text : "Its plan is ready for you to approve";
     since = first ? (first.at_ms ?? null) : (plan?.status_since_ms ?? null);
-  } else if (failed) {
-    needs = "failed";
-    line = failure(facts, failed) ?? "";
-    const check = facts.reviews.get(failed.id)?.check;
-    since =
-      check?.state === "failed" ? (facts.reviews.get(failed.id)?.ready_ms ?? null) : (failed.status_since_ms ?? null);
-  } else if (waiting.length > 0) {
-    needs = "review";
+  } else if (needs === "failed") {
+    const why = failed ?? head;
+    line = failure(facts, why) ?? facts.label(head.id);
+    const check = facts.reviews.get(why.id)?.check;
+    since = check?.state === "failed" ? (facts.reviews.get(why.id)?.ready_ms ?? null) : (why.status_since_ms ?? null);
+  } else if (needs === "review") {
     const items = waiting.flatMap((s) => facts.reviews.get(s.id) ?? []);
     line = items.length === 1 ? itemSummary(items[0] as ReviewItem) : `${items.length} parts to review`;
     since = earliest(items.map((i) => i.ready_ms));
@@ -186,6 +201,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     parts: parts.map((p) => part(facts, p)),
     repos: reviews.find((r) => r.task_repos)?.task_repos ?? [],
     column,
+    full: head.access === "full_access",
   };
 }
 

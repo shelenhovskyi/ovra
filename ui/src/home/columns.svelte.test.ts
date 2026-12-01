@@ -6,7 +6,18 @@ import { Columns, FINISHED_SHOWN } from "./columns.svelte";
 const WORDS: Record<Column, Word> = { needs: "wants-approval", working: "working", finished: "kept" };
 
 function card(id: string, column: Column, needs: Needs | null = column === "needs" ? "approval" : null): Card {
-  return { id, title: id, word: WORDS[column], needs, line: "", since: null, parts: [], repos: [], column };
+  return {
+    id,
+    title: id,
+    word: WORDS[column],
+    needs,
+    line: "",
+    since: null,
+    parts: [],
+    repos: [],
+    column,
+    full: false,
+  };
 }
 
 const ids = (board: Columns, column: Column) => board.drawn(column).map((c) => c.id);

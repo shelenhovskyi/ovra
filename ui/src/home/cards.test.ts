@@ -269,6 +269,11 @@ it("a working card says what its agent does now, and a schedule's run is named b
   expect([c?.title, c?.line]).toEqual(["Scheduled · Nightly deps", "Editing src/a.rs"]);
 });
 
+it("marks a task with full access", () => {
+  const s = session("a", { state: "working" }, { access: "full_access" });
+  expect(cards(facts({ sessions: [s] }))[0]?.full).toBe(true);
+});
+
 it("a task across repositories names them", () => {
   const s = session("a", { state: "idle" });
   const reviews = new Map([["a", review("a", "open", { task_repos: ["p1", "p2"] })]]);
@@ -292,6 +297,7 @@ it("words since when a card waits or works, and where a settled card goes", () =
     parts: [],
     repos: [],
     column: "needs",
+    full: false,
   };
   expect(sinceText(base, 9 * 60_000 + 5_000)).toBe("waiting 9 min");
   expect(sinceText({ ...base, column: "working", word: "working" }, 65 * 60_000)).toBe("1 h 5 min");
@@ -308,4 +314,12 @@ it("words since when a card waits or works, and where a settled card goes", () =
   expect(settledLine({ ...base, column: "working", word: "working" }, "finished")).toBe(
     "Resumed · moves to Working when you leave",
   );
+});
+
+it("takes what waits from the one list where it is given, so the card and the count agree", () => {
+  const s = session("a", { state: "idle" });
+  const reviews = new Map([["a", review("a", "open")]]);
+  expect(cards(facts({ sessions: [s], reviews, waits: () => null }))[0]?.column).toBe("finished");
+  const [c] = cards(facts({ sessions: [s], waits: () => "failed", label: () => "Failed: signed out" }));
+  expect([c?.word, c?.column, c?.line]).toEqual(["stopped", "needs", "Failed: signed out"]);
 });

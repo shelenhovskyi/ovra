@@ -36,6 +36,8 @@ const names = (column: string) =>
   [...target.querySelectorAll(`[data-column="${column}"] [data-card] .title`)].map((e) => e.textContent);
 
 it("draws three columns, opens a card, walks a column by keys and settles an answered card in place", async () => {
+  // Other files may leave sessions of p1 archived in this browser.
+  localStorage.clear();
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the login form", { state: "working" });
   core.addSession("p1", "Add a health check", { state: "working" });
@@ -60,6 +62,9 @@ it("draws three columns, opens a card, walks a column by keys and settles an ans
   ]);
   expect(names("needs")).toEqual(["Bump the lockfile"]);
   expect(names("working")).toEqual(["Fix the login form", "Add a health check"]);
+  // Next finds the waiting card; the count is the one list's.
+  expect(target.querySelector('[data-need-lead="s3"]')?.textContent).toContain("Bump the lockfile");
+  expect(target.querySelector('[data-column="needs"] .count')?.textContent).toBe("1");
   expect(target.querySelector('[data-column="working"] .agents')?.textContent).toBe("0 of 3 agents");
 
   // Arrows move inside a column; one card per column is in the Tab order.

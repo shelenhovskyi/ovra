@@ -32,6 +32,8 @@ async function settle() {
 }
 
 it("opens from Mod+N in its place, starts on Enter, then is empty with the focus kept, and the card is in Working", async () => {
+  // Other files may leave sessions of p1 archived in this browser.
+  localStorage.clear();
   const core = new FakeAgentCore();
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };

@@ -39,7 +39,11 @@ const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
 const line = $derived(settled ? settledLine(card, from) : card.line);
 const repos = $derived(card.repos.length > 1 ? `${card.repos.length} repositories` : "");
-const partsNote = $derived(compact && card.parts.length > 0 ? `${card.parts.length} parts` : "");
+const where = $derived(
+  [card.full ? "Full access" : "", compact && card.parts.length > 0 ? `${card.parts.length} parts` : "", repos]
+    .filter(Boolean)
+    .join(" · "),
+);
 </script>
 
 <button
@@ -49,6 +53,7 @@ const partsNote = $derived(compact && card.parts.length > 0 ? `${card.parts.leng
   class:settled
   class:waits={card.column === "needs" && !settled}
   data-card={card.id}
+  data-need-lead={card.column === "needs" && !settled ? card.id : undefined}
   aria-current={current ? "true" : undefined}
   {tabindex}
   onclick={onopen}
@@ -73,7 +78,7 @@ const partsNote = $derived(compact && card.parts.length > 0 ? `${card.parts.leng
       <StatusGlyph kind={glyph.kind} still={glyph.still} />
       <span class="word">{WORD[card.word]}{time ? ` · ${time}` : ""}</span>
     </span>
-    {#if repos || partsNote}<span class="where"><Cut text={[partsNote, repos].filter(Boolean).join(" · ")} /></span>{/if}
+    {#if where}<span class="where"><Cut text={where} /></span>{/if}
   </span>
 </button>
 

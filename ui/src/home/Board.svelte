@@ -19,6 +19,7 @@ import { registerCommand } from "../keys/commands";
 import { announce } from "../kit/announce.svelte";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
+import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Card from "./Card.svelte";
 import ComposerField from "./Composer.svelte";
@@ -46,7 +47,10 @@ let field = $state<ReturnType<typeof ComposerField>>();
 let composerHeight = $state(0);
 
 const project = $derived(workspace.project);
-const all = $derived(project ? cards(factsOf(sessions, approvals, boards, project.id)) : []);
+const waiting = liveNeeds(transport);
+const all = $derived(project ? cards(factsOf(sessions, approvals, boards, project.id, waiting.list)) : []);
+/** The Needs you count is the one list's, for this project's tasks. */
+const needsCount = $derived(waiting.list.filter((n) => all.some((c) => c.id === n.lead)).length);
 const capacity = $derived(project ? sessions.capacity.get(project.id) : undefined);
 const compact = $derived(columns.size >= COMPACT_FROM);
 const open = $derived(workspace.place.sheet?.kind === "task" ? workspace.place.sheet.session : null);
@@ -234,7 +238,7 @@ function menu(at: MenuAnchor, card: CardData): void {
 
 {#each COLUMNS as column, i (column.key)}
   {@const drawn = columns.drawn(column.key)}
-  {@const count = columns.count(column.key)}
+  {@const count = column.key === "needs" ? needsCount : columns.count(column.key)}
   <section
     class="column"
     class:first={i === 0}
