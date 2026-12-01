@@ -13,7 +13,7 @@ use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionId, PermissionRequest, PermissionsEvent,
 };
 use crate::protocol::policy::{
-    Policy, PolicyAction, PolicyEvent, PolicyRequest, PolicyResponse, PolicyRule,
+    AccessLevel, Policy, PolicyAction, PolicyEvent, PolicyRequest, PolicyResponse, PolicyRule,
 };
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError, Response};
@@ -237,11 +237,12 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
                 policy: policy.clone(),
             };
             crate::audit::record(core, &project, None, event);
-            let level = crate::protocol::policy::AccessLevel::from_switches(
-                policy.quiet,
-                policy.ask_commands,
-            );
-            crate::agents::access::clamp(&core.agents_ctx(), core, &project, level);
+            // Only a stricter level reaches running tasks: a task the person
+            // set looser keeps it through other changes.
+            let level = |p: &Policy| AccessLevel::from_switches(p.quiet, p.ask_commands);
+            if level(&policy) < level(&stored) {
+                crate::agents::access::clamp(&core.agents_ctx(), core, &project, level(&policy));
+            }
             core.emit(PolicyEvent::Changed { project });
             Ok(Response::Policy(PolicyResponse::Policy(access::shown(
                 policy,

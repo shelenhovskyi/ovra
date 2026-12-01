@@ -424,3 +424,29 @@ async fn without_a_sandbox_a_level_counts_only_with_the_persons_opt_in() {
     WebFetch {"url":"https://docs.rs/serde"}: asks
     "#);
 }
+
+#[tokio::test]
+async fn only_a_stricter_project_lowers_a_level_the_person_raised() {
+    let (core, audit) = running("edit_files").await;
+    ok(&core, set_access("work_alone", &[])).await;
+    let set = |policy: serde_json::Value| json!({"method": "policy.set", "params": {"project": "p1", "policy": policy}});
+    // A rule added at the project's same level leaves the task as it is.
+    let rule = |command: &str| {
+        json!({"rules": [{"tool": "Bash", "match": command, "action": "auto"}],
+        "quiet": true, "ask_commands": true})
+    };
+    ok(&core, set(rule("npm test"))).await;
+    ok(&core, set(rule("npm run lint"))).await;
+    assert_eq!(
+        sessions(&core).await[0].access,
+        Some(AccessLevel::WorkAlone)
+    );
+    ok(&core, set(json!({"rules": []}))).await;
+    assert_eq!(sessions(&core).await[0].access, Some(AccessLevel::AskFirst));
+    let lowered = (
+        "s1".to_owned(),
+        Some(AccessLevel::WorkAlone),
+        AccessLevel::AskFirst,
+    );
+    assert_eq!(levels_changed(&audit).last(), Some(&lowered));
+}

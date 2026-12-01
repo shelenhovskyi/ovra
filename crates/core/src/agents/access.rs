@@ -76,12 +76,13 @@ pub(super) fn set(
     Ok(())
 }
 
-/// Lowers every running session of `project` whose level is looser than
-/// `level` to it: a project made stricter reaches its running tasks at
-/// their next call; one made looser never does (ADR 0019).
+/// Lowers every session of `project` whose level is looser than `level`
+/// to it, ended ones too (one may resume): a project made stricter reaches
+/// its running tasks at their next call; one made looser never does (ADR
+/// 0019).
 pub(crate) fn clamp(ctx: &Ctx<'_>, core: &crate::Core, project: &ProjectId, level: AccessLevel) {
     for info in ctx.sessions.list(project) {
-        if info.status.is_ended() || info.access.is_none_or(|l| l <= level) {
+        if info.access.is_none_or(|l| l <= level) {
             continue;
         }
         let set = ctx.sessions.find(&info.id, |s| {
