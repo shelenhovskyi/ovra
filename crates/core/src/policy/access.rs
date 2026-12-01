@@ -112,6 +112,9 @@ pub(super) fn still_suggested(mut policy: Policy, stored: &Policy) -> Policy {
 pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolError> {
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));
     let mut policy = plain(asked.clone());
+    // Commands without a sandbox come only with the level opt-in: one
+    // stored without it could come back on without the second press.
+    policy.unsandboxed_commands &= policy.unsandboxed;
     let switched = (policy.quiet, policy.ask_commands) != (stored.quiet, stored.ask_commands);
     // Full access is set only by naming it: a client that does not know
     // the field keeps it, unless it changed the switches itself.

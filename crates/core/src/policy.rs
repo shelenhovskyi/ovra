@@ -1015,6 +1015,14 @@ fn segments(pattern: &[&str], path: &[&str]) -> bool {
     }
 }
 
+/// Whether the shell may expand the glob segment `glob` to `name`: `*`
+/// and `?` match no leading dot unless the glob starts with one, `[` and
+/// `{` are taken to match anything.
+pub(crate) fn may_match(glob: &str, name: &str) -> bool {
+    glob.contains(['[', '{'])
+        || ((glob.starts_with('.') || !name.starts_with('.')) && segment(glob, name))
+}
+
 pub(crate) fn segment(pattern: &str, name: &str) -> bool {
     let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
     fn go(p: &[char], n: &[char]) -> bool {

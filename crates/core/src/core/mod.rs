@@ -39,6 +39,7 @@ pub struct CoreBuilder {
     sessions: Arc<dyn SessionStore>,
     worktrees: Arc<dyn Worktrees>,
     worktrees_dir: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
     git: Arc<dyn GitService>,
     ide_tools: Arc<dyn IdeTools>,
     secrets: Arc<dyn Secrets>,
@@ -98,6 +99,14 @@ impl CoreBuilder {
     /// workers.
     pub fn worktrees_dir(mut self, dir: PathBuf) -> Self {
         self.worktrees_dir = Some(dir);
+        self
+    }
+
+    /// Ovra's own data directory: the project list, rules, sessions and
+    /// workers' copies. Full access still asks before an agent touches it
+    /// outside its own copy (ADR 0019).
+    pub fn data_dir(mut self, dir: PathBuf) -> Self {
+        self.data_dir = Some(dir);
         self
     }
 
@@ -194,6 +203,7 @@ impl CoreBuilder {
         let core = Core {
             inner: Arc::new(Inner {
                 mode: self.mode,
+                data_dir: self.data_dir,
                 projects: self.projects,
                 fs: self.fs,
                 opener: self.opener,
@@ -249,6 +259,7 @@ pub struct Core {
 #[derive(Debug)]
 struct Inner {
     mode: String,
+    data_dir: Option<PathBuf>,
     projects: Arc<dyn ProjectStore>,
     fs: Arc<dyn FsService>,
     opener: Arc<dyn Opener>,
@@ -378,6 +389,7 @@ impl Core {
             sessions: Arc::new(Unavailable("keeping sessions")),
             worktrees: Arc::new(Unavailable("worktrees")),
             worktrees_dir: None,
+            data_dir: None,
             git: Arc::new(Unavailable("git")),
             ide_tools: Arc::new(Unavailable("IDE tools")),
             secrets: Arc::new(Unavailable("keeping secrets")),
@@ -597,6 +609,10 @@ impl Core {
 
     /// Whether this core is a remote machine's side (ADR 0016), where full
     /// access is never given (ADR 0019).
+    pub(crate) fn data_dir(&self) -> Option<&Path> {
+        self.inner.data_dir.as_deref()
+    }
+
     pub(crate) fn on_remote_machine(&self) -> bool {
         self.inner.mode == "remote"
     }

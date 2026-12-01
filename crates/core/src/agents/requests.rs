@@ -734,9 +734,11 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         None => {
             let level = crate::policy::access::level(&ctx.projects.policy(&new.project)?);
             // A project's full access never reaches a remote machine.
+            // Nor one nobody watches start: a scheduled run gets at most
+            // Work alone.
             match crate::policy::access::check(ctx.sessions.core().as_ref(), level) {
-                Ok(()) => level,
-                Err(_) => AccessLevel::WorkAlone,
+                Ok(()) if new.schedule.is_none() => level,
+                _ => level.min(AccessLevel::WorkAlone),
             }
         }
     };

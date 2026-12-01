@@ -147,7 +147,23 @@ fn is_marked(path: &str) -> bool {
     is_protected(path) || matches(&MARKED_IN_REVIEW, path)
 }
 
+/// [`changes`] for a shell word that may hold wildcards (`*`, `?`, `[`,
+/// `{`): whether the shell may expand it to a marked path.
+pub(crate) fn may_change(word: &str) -> bool {
+    if !word.contains(['*', '?', '[', '{']) {
+        return changes(word, None);
+    }
+    matches_with(&PROTECTED_IN_WORK_DIR, word, crate::policy::may_match)
+        || matches_with(&MARKED_IN_REVIEW, word, crate::policy::may_match)
+}
+
 fn matches(patterns: &[&str], path: &str) -> bool {
+    matches_with(patterns, path, |segment, name| segment == name)
+}
+
+/// Whether `path` is one of `patterns` or inside one, each of its
+/// segments compared with a pattern's name by `fits(segment, name)`.
+fn matches_with(patterns: &[&str], path: &str, fits: fn(&str, &str) -> bool) -> bool {
     let name = |s: &str| s.to_lowercase();
     let path: Vec<String> = path
         .split('/')
@@ -163,7 +179,7 @@ fn matches(patterns: &[&str], path: &str) -> bool {
         let starts = if deep { 0..path.len() } else { 0..1 };
         starts
             .into_iter()
-            .any(|start| prefix(&pattern, &path[start..]))
+            .any(|start| prefix(&pattern, &path[start..], fits))
     })
 }
 
@@ -204,8 +220,12 @@ pub(crate) fn is_placeholder(delta: &crate::services::Delta) -> bool {
 }
 
 /// Whether `path` starts with the segments of `pattern` (`*`: any one name).
-fn prefix(pattern: &[String], path: &[String]) -> bool {
-    pattern.len() <= path.len() && pattern.iter().zip(path).all(|(p, s)| p == "*" || p == s)
+fn prefix(pattern: &[String], path: &[String], fits: fn(&str, &str) -> bool) -> bool {
+    pattern.len() <= path.len()
+        && pattern
+            .iter()
+            .zip(path)
+            .all(|(p, s)| p == "*" || fits(s, p))
 }
 
 #[cfg(test)]

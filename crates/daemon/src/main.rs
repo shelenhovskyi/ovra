@@ -276,6 +276,7 @@ fn services(
         .worktrees(Arc::new(GitWorktrees::new()))
         .git(Arc::new(GitRepo::new()))
         .worktrees_dir(args.data_dir.join("worktrees"))
+        .data_dir(args.data_dir.clone())
         .ide_tools(Arc::new(IdeServer::new()))
         .terminals(Arc::new(Pty::new()))
         .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))

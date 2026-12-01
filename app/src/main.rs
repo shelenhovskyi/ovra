@@ -404,6 +404,7 @@ fn main() {
                 .resources(Arc::new(SysResources::new()))
                 .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
                 .worktrees_dir(data_dir.join("worktrees"))
+                .data_dir(data_dir.clone())
                 .ide_tools(Arc::new(IdeServer::new()))
                 .terminals(Arc::new(Pty::new()))
                 .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))

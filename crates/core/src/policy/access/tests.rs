@@ -451,3 +451,21 @@ async fn a_change_built_from_a_suggested_policy_is_kept_with_or_without_the_mark
         assert!(call(set).await.is_ok(), "{keep_mark}");
     }
 }
+
+#[test]
+fn commands_without_a_sandbox_are_kept_only_with_the_level_opt_in() {
+    let stored = Policy {
+        quiet: true,
+        unsandboxed: true,
+        unsandboxed_commands: true,
+        ..Policy::default()
+    };
+    for (unsandboxed, kept_on) in [(true, true), (false, false)] {
+        let asked = Policy {
+            unsandboxed,
+            ..stored.clone()
+        };
+        let policy = kept(asked, &stored).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(policy.unsandboxed_commands, kept_on, "{unsandboxed}");
+    }
+}

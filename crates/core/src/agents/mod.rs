@@ -1064,7 +1064,15 @@ impl AgentHost {
             && !across
             && access == Some(crate::protocol::policy::AccessLevel::FullAccess)
             && !core.on_remote_machine()
-            && crate::policy::full::allows(&tool.name, &tool.call, &cwd);
+            && crate::policy::full::allows(
+                &crate::policy::full::Guard {
+                    policy: &policy,
+                    data_dir: core.data_dir(),
+                },
+                &tool.name,
+                &tool.call,
+                &cwd,
+            );
         if full {
             return Ok(Some((
                 PolicyAction::Auto,
