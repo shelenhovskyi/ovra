@@ -1,3 +1,7 @@
+> Layout superseded by `redesign-list.md` (owner, 2026-12-01 23:19 UTC):
+> the window is a list and one task, not a board. The core, access,
+> review, Settings, test and phase rules below still hold.
+
 # Rebuilding Ovra's UI as the "Calm board" (implementation plan)
 
 Status: approved by the owner 2026-12-01. The owner chose concept B, "Calm

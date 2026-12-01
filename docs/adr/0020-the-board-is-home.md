@@ -1,7 +1,8 @@
 # 0020. The board is home: three places
 
 - Status: accepted (owner, 2026-12-01; details in
-  `docs/specs/redesign-board.md`)
+  `docs/specs/redesign-board.md`); layout amended the same day, see
+  "Amendment: the list is home" below and `docs/specs/redesign-list.md`
 - Date: 2026-12-01
 
 ## Context
@@ -65,3 +66,29 @@ approved its implementation plan.
   change must keep both working.
 - Extensions are a later phase with their own spec (D13). They never add a
   fourth place, a top-bar item, a column or a count of their own.
+
+## Amendment: the list is home (owner, 2026-12-01 23:19 UTC)
+
+After trying the board prototypes the owner switched the layout to concept
+C, "List and one task" (`docs/specs/redesign-list.md`). The Coordinator does
+most of the work, so it must be the main thing, not a field; a Finished
+column added little. What changes in the decision above:
+
+- The three places are now: **the list** on the left (a pinned Coordinator
+  row, a warm Needs you group, other tasks in a stable order, Earlier tasks,
+  Settings); **the centre**, showing exactly one thing, the Coordinator page
+  or one task (header, conversation, a dock with the one next thing); and
+  **the Settings window**. A side panel (Changes, Files, Terminal, Preview,
+  Activity) opens beside the centre on request and is closed by default.
+- There are no columns, cards or sheets. `Mod+N` opens a small "Tell the
+  Coordinator" box over the current task; the app opens on the Coordinator.
+- The Coordinator conversation is one persisted thread per project in the
+  core (protocol `coordinator.*`).
+- Still true: no Tasks | Code switch, no Reviews screen, nothing moves under
+  the pointer (a decided task settles in place), the Coordinator as the
+  default way to start a task with the same options under More, the
+  temporary old/new switch, and the consequences above. Code lives in the
+  side panel's Files tab and its "whole project" view instead of a sheet.
+- The new layout lives in `ui/src/list/`, `ui/src/coordinator/`,
+  `ui/src/centre/` and `ui/src/side/`; `ui/src/home/` keeps only its models
+  that are not layout until phase 4 deletes the board.
