@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { PermissionRequest } from "../lib/protocol";
-import { allowLabel, boxText, identical, resultText } from "./box";
+import { allowLabel, alwaysOffer, boxText, identical, refusedLine, resultText, sameRule, savedText } from "./box";
 import { claudeCall } from "./claude-calls";
 import { KEY_TOOL } from "./describe";
 
@@ -66,4 +66,33 @@ it("counts the requests that would do exactly the same", () => {
   const { request } = tool("Bash", { command: "ls" });
   const other = { ...request, id: "q2", input: { command: "pwd" } };
   expect(identical([request, { ...request, id: "q3" }, other], request)).toBe(2);
+});
+
+it("offers Always allow only as the core built it, with the prefix rule named a prefix rule", () => {
+  const always = { tool: "Bash", match: "cargo test -p core", action: "auto" as const, exact: true as const };
+  const prefix = { tool: "Bash", match: "cargo test", action: "auto" as const };
+  const asked = tool("Bash", { command: "cargo test -p core" }, { always, always_prefix: prefix });
+  const offer = alwaysOffer(asked.request, "spark-api");
+  expect(offer).toEqual({ label: "Always allow exactly this command in spark-api", rule: always, prefix, note: "" });
+  if (!offer) throw new Error("no offer");
+  expect(savedText(offer, false, "spark-api")).toBe(
+    "Allowed and saved: exactly this command now runs in spark-api without asking.",
+  );
+  expect(savedText(offer, true, "spark-api")).toBe(
+    'Allowed and saved as a prefix rule: anything that starts with "cargo test" now runs in spark-api without asking.',
+  );
+  expect(sameRule({ ...always, from_approval: true, added_ms: 5 }, always)).toBe(true);
+  expect(sameRule(prefix, always)).toBe(false);
+
+  // Refused by the core: no offer, and the line says why.
+  const refused = tool("Bash", { command: "npm install" }, { always, always_refused: "installs" });
+  expect(alwaysOffer(refused.request, "")).toBeNull();
+  expect(refusedLine(refused.request)).toBe("Always allow is not offered for commands that install or change data.");
+  // A file outside the agent's folder is never offered, whatever the rule says.
+  const outside = tool(
+    "Edit",
+    { file_path: "/etc/hosts", old_string: "a", new_string: "b" },
+    { cwd: "/demo", always: { tool: "Edit", match: "/etc/hosts", action: "auto" } },
+  );
+  expect(alwaysOffer(outside.request, "")).toBeNull();
 });

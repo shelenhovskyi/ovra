@@ -21,11 +21,24 @@ registerContextKeys(
 import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
+import Popover from "../kit/Popover.svelte";
 import type { Decision } from "../lib/protocol";
 import { siteKey, toolKey } from "../needs/queue";
+import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
-import { allowLabel, type Asked, boxText, identical, resultText } from "./box";
+import {
+  allowLabel,
+  alwaysOffer,
+  type Asked,
+  boxText,
+  identical,
+  refusedLine,
+  resultText,
+  sameRule,
+  savedText,
+} from "./box";
 import { ARM_MS, approvalQueue } from "./queue.svelte";
 
 let {
@@ -70,13 +83,40 @@ const waits = $derived(
     : browsers.asks.some((a) => siteKey(a) === siteKey(asked.ask)),
 );
 const gone = $derived(answered === null && !sending && !waits);
+const sessions = agentSessions(transport);
+/** "Always allow" as the core offers it; not in the Needs you list, where the box is small. */
+const offer = $derived(asked.kind === "tool" && !compact ? alwaysOffer(asked.request, where) : null);
+const refused = $derived(asked.kind === "tool" ? refusedLine(asked.request) : null);
+/** Always allow for an agent no sandbox contains: the rule lets it run with the person's access. */
+const uncontained = $derived.by(() => {
+  const info = asked.kind === "tool" ? sessions.byId.get(asked.request.session) : undefined;
+  return offer !== null && info !== undefined && info.sandbox_reported && info.sandbox === null;
+});
+/** The reserved line: what Always allow means, why it is not offered, or why the agent's rules ask. */
+const slot = $derived.by(() => {
+  if (answered) return "";
+  if (offer?.note) return offer.note;
+  if (uncontained) return "Not contained: it runs with your access.";
+  return refused ?? (text.why ? `Why it asks: ${text.why}` : "");
+});
+/** The rule an "Always allow" saved: `prefix` for the prefix rule. */
+let saved = $state<{ prefix: boolean } | null>(null);
+let undone = $state(false);
+let menu = $state(false);
+const result = $derived.by(() => {
+  if (!answered) return "";
+  if (undone) return "Allowed once. The rule is removed: next time it asks again.";
+  if (saved && offer) return savedText(offer, saved.prefix, where);
+  return resultText(answered, asked);
+});
+
 /** "× 3": the same call asked three times, answered one at a time. */
 const same = $derived(asked.kind === "tool" && waits ? identical(queue.pending, asked.request) : 0);
 
 /** Sends the answer; true once the core took it. */
-async function send(decision: Decision): Promise<boolean> {
+async function send(decision: Decision, always: boolean, prefix: boolean): Promise<boolean> {
   if (asked.kind === "tool") {
-    if (await queue.answer(asked.request.id, decision)) return true;
+    if (await queue.answer(asked.request.id, decision, undefined, always, prefix)) return true;
     failed = queue.error;
     return false;
   }
@@ -89,15 +129,35 @@ async function send(decision: Decision): Promise<boolean> {
   }
 }
 
-async function answer(decision: Decision): Promise<void> {
+async function answer(decision: Decision, always = false, prefix = false): Promise<void> {
+  menu = false;
   if (!armed || answered !== null || sending || gone) return;
   failed = null;
   sending = true;
-  const sent = await send(decision);
+  const sent = await send(decision, always, prefix);
   sending = false;
   if (sent) {
+    if (always) saved = { prefix };
     answered = decision;
     onanswer?.(decision);
+  }
+}
+
+/** Takes the saved rule out of the project's policy again; the command that ran stays run. */
+async function undoRule(): Promise<void> {
+  if (!saved || !offer || asked.kind !== "tool") return;
+  const rule = saved.prefix && offer.prefix ? offer.prefix : offer.rule;
+  const policy = new ProjectPolicy(transport);
+  try {
+    await policy.show(asked.request.project);
+    const rules = policy.rules ?? [];
+    const kept = rules.filter((r) => !(r.from_approval && sameRule(r, rule)));
+    if (kept.length < rules.length) await policy.save(kept, rules);
+    undone = true;
+  } catch (err) {
+    failed = `Could not remove the rule: ${reason(err)}`;
+  } finally {
+    policy.dispose();
   }
 }
 
@@ -132,6 +192,12 @@ function keydown(event: KeyboardEvent): void {
     <span class="head" class:waits={answered === null && !gone}>{answered === null && !gone ? text.head : text.past}</span>
     {#if same > 1}<span class="where" title="{same} identical requests, answered one at a time">× {same}</span>{/if}
     {#if where}<span class="where"><Cut text="in {where}" /></span>{/if}
+    {#if saved && !undone}
+      <span class="grow"></span>
+      <button type="button" class="btn quiet sm" data-testid="approval-undo-rule" onclick={() => void undoRule()}
+        >Undo the rule</button
+      >
+    {/if}
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre class="code" tabindex="0" aria-label="What it wants to do">{text.code}</pre>
@@ -139,14 +205,57 @@ function keydown(event: KeyboardEvent): void {
     <p class="line" class:wrap={compact}>{#if compact}The agent says: {text.says}{:else}<Cut text="The agent says: {text.says}" />{/if}</p>
   {/if}
   <p class="line slot" class:error={failed !== null}>
-    {#if failed}{failed}{:else if text.why}<Cut text="Why it asks: {text.why}" />{/if}
+    {#if failed}{failed}{:else if slot}<Cut text={slot} />{/if}
   </p>
   <div class="acts">
     {#if answered}
-      <ResultLine text={resultText(answered, asked)} />
+      <ResultLine text={result} />
     {:else if gone}
       <p class="line" role="status">No longer waits: it was answered elsewhere.</p>
     {:else}
+      {#if offer}
+        <span class="always">
+          <button
+            type="button"
+            class="btn quiet"
+            data-testid="approval-always"
+            aria-disabled={!armed}
+            onclick={() => void answer("allow", true)}><Cut text={offer.label} /></button
+          >
+          {#if offer.prefix}
+            <button
+              type="button"
+              class="btn quiet icon"
+              data-testid="approval-always-more"
+              aria-label="Other ways to always allow"
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              onclick={() => (menu = !menu)}>▾</button
+            >
+            {#if menu}
+              <div class="menu">
+                <Popover label="Always allow" onclose={() => (menu = false)}>
+                  <div role="menu">
+                    <button type="button" role="menuitem" class="item" onclick={() => void answer("allow", true)}
+                      >Exactly this command</button
+                    >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="item"
+                      data-testid="approval-always-prefix"
+                      onclick={() => void answer("allow", true, true)}
+                      ><span class="cut">Prefix rule: anything that starts with <code>{offer.prefix.match}</code></span><span
+                        class="hint">Wider than this one command.</span
+                      ></button
+                    >
+                  </div>
+                </Popover>
+              </div>
+            {/if}
+          {/if}
+        </span>
+      {/if}
       <span class="grow"></span>
       <button
         type="button"
@@ -245,6 +354,49 @@ function keydown(event: KeyboardEvent): void {
   }
   .grow {
     flex: 1;
+  }
+  .always {
+    position: relative;
+    display: flex;
+    min-width: 0;
+  }
+  .always > .btn:first-child {
+    min-width: 0;
+    margin-left: calc(-1 * var(--sp-4));
+  }
+  .menu {
+    position: absolute;
+    z-index: 10;
+    bottom: calc(100% + var(--sp-1));
+    left: 0;
+    width: calc(var(--sp-12) * 8);
+  }
+  .item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    width: 100%;
+    padding: var(--sp-2) var(--sp-3);
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+  }
+  .item:hover,
+  .item:focus-visible {
+    background: var(--s3);
+  }
+  .item code {
+    font-family: var(--mono);
+  }
+  .cut {
+    overflow-wrap: anywhere;
+  }
+  .hint {
+    color: var(--text-2);
+    font: var(--t-caption);
   }
   kbd {
     color: inherit;

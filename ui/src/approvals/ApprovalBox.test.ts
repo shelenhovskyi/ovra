@@ -73,3 +73,50 @@ it("answers only when meant: armed, from its own buttons or keys while it has fo
   expect(first?.querySelectorAll(".acts button")).toHaveLength(0);
   expect(first?.textContent).toContain("Wanted to run a command");
 });
+
+it("saves the prefix rule only from its menu, and takes the rule out again with Undo", async () => {
+  const core = new FakeAgentCore();
+  const rule = { tool: "Bash", match: "cargo test", action: "auto" as const };
+  let rules = [{ ...rule, from_approval: true as const, added_ms: 1 }];
+  const call = core.call.bind(core);
+  core.call = (async (request: Parameters<typeof call>[0]) => {
+    if (request.method === "policy.get") return { type: "policy.policy", data: { rules } };
+    if (request.method === "policy.set") {
+      rules = request.params.policy.rules as typeof rules;
+      return { type: "policy.policy", data: { rules } };
+    }
+    return call(request);
+  }) as typeof core.call;
+  app = mount(BoxHost, { target, props: { transport: core } });
+  await settle();
+  core.ask({
+    id: "q1",
+    session: "s1",
+    project: "p1",
+    tool: "Bash",
+    input: { command: "cargo test -p core" },
+    title: null,
+    always: { tool: "Bash", match: "cargo test -p core", action: "auto", exact: true },
+    always_prefix: rule,
+  });
+  await settle(ARM_MS);
+  const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
+  expect(box?.querySelector("[data-testid=approval-always]")?.textContent).toBe(
+    "Always allow exactly this command in demo",
+  );
+  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always-more]")?.click();
+  await settle();
+  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always-prefix]")?.click();
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([
+    { id: "q1", decision: "allow", always: true, prefix: true },
+  ]);
+  expect(box?.querySelector("[role=status]")?.textContent).toContain("Allowed and saved as a prefix rule");
+
+  box?.querySelector<HTMLButtonElement>("[data-testid=approval-undo-rule]")?.click();
+  await settle();
+  expect(rules).toEqual([]);
+  expect(box?.querySelector("[role=status]")?.textContent).toBe(
+    "Allowed once. The rule is removed: next time it asks again.",
+  );
+});

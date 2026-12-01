@@ -3,9 +3,11 @@
 // its claim ("The agent says: ..."), and why the agent's rules ask. Pure.
 
 import type { NavigationAsk } from "../browser/browser.svelte";
-import type { Decision, PermissionRequest } from "../lib/protocol";
+import type { AlwaysRefused, Decision, PermissionRequest, PolicyRule } from "../lib/protocol";
+import { READ_FOLDER } from "../policy/folders";
 import { cardBody, type Part } from "./body";
-import { describeTool, KEY_TOOL, PUSH_TOOL } from "./describe";
+import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope } from "./describe";
+import { pathScopes } from "./scope";
 
 /** What a box asks about: a permission request, or a site the agent's browser wants to open. */
 export type Asked = { kind: "tool"; request: PermissionRequest } | { kind: "site"; ask: NavigationAsk };
@@ -102,4 +104,79 @@ export function identical(pending: readonly PermissionRequest[], request: Permis
       r.cwd === request.cwd &&
       JSON.stringify(r.input) === input,
   ).length;
+}
+
+/** "Always allow" as a box offers it: the rule the core built, its words, and the wider prefix rule for a command. */
+export type AlwaysOffer = {
+  label: string;
+  rule: PolicyRule;
+  /** The core's prefix rule for a command: a second choice in the menu, always named a prefix rule. */
+  prefix: PolicyRule | null;
+  /** One line beside it on what it means, or empty. */
+  note: string;
+};
+
+/** Beside "Always allow" for a key: what it means, and where it is undone. */
+const KEY_NOTE = "Every agent in this project will use this key without asking. You can turn this off in Settings.";
+
+/**
+ * What "Always allow" offers for `request`, as the core built it (ADR 0019); null when it offers
+ * nothing, or for a file the box cannot place inside the agent's folder (the core checks it too).
+ * `where`: the repository the rule is saved in.
+ */
+export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOffer | null {
+  const rule = request.always;
+  if (!rule || request.always_refused) return null;
+  const place = where || "this project";
+  if (rule.tool === READ_FOLDER && rule.match)
+    return { label: `Always allow reading ${rule.match}`, rule, prefix: null, note: "" };
+  if (request.tool === KEY_TOOL) return { label: "Always allow", rule, prefix: null, note: KEY_NOTE };
+  const push = request.tool === PUSH_TOOL && rule.match ? pushScope(rule.match) : null;
+  if (push) return { label: `Always allow pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "" };
+  if (request.call?.kind === "execute")
+    return {
+      label: `Always allow exactly this command in ${place}`,
+      rule,
+      prefix: request.always_prefix?.match ? request.always_prefix : null,
+      note: "",
+    };
+  if (!rule.match || pathScopes(request.input, request.cwd ?? null).some((scope) => scope.scope !== "inside"))
+    return null;
+  return { label: `Always allow ${rule.match} in ${place}`, rule, prefix: null, note: "" };
+}
+
+const REFUSED: Record<AlwaysRefused, string> = {
+  installs: "install or change data",
+  changes_data: "install or change data",
+  deletes: "delete files",
+  network: "use the network",
+  interpreter: "run a script or an interpreter",
+  git_write: "change git history or branches",
+  secret: "name a secret file or a password",
+};
+
+/** Why the box offers no "Always allow", from the core's reason; null when it gave none. */
+export function refusedLine(request: PermissionRequest): string | null {
+  const why = request.always_refused;
+  return why ? `Always allow is not offered for commands that ${REFUSED[why]}.` : null;
+}
+
+/** The result line after "Always allow": what now runs without asking, and where. */
+export function savedText(offer: AlwaysOffer, prefix: boolean, where: string): string {
+  const place = where || "this project";
+  if (prefix && offer.prefix)
+    return `Allowed and saved as a prefix rule: anything that starts with "${offer.prefix.match}" now runs in ${place} without asking.`;
+  if (offer.rule.tool === "Bash" && offer.rule.exact)
+    return `Allowed and saved: exactly this command now runs in ${place} without asking.`;
+  return "Allowed and saved: this now runs without asking.";
+}
+
+/** Whether `rule` is the one an "Always allow" saved as `offered` (the core adds its date and mark). */
+export function sameRule(rule: PolicyRule, offered: PolicyRule): boolean {
+  return (
+    rule.tool === offered.tool &&
+    rule.match === offered.match &&
+    rule.action === offered.action &&
+    !!rule.exact === !!offered.exact
+  );
 }
