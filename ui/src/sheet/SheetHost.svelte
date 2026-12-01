@@ -6,7 +6,9 @@
 // landed yet shows an empty sheet with its name.
 import AuditLog from "../audit/AuditLog.svelte";
 import Catalog from "../catalog/Catalog.svelte";
+import Earlier from "../home/Earlier.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
+import { useOvra } from "../shell/context";
 import type { SheetTarget } from "../shell/workspace.svelte";
 import Sheet from "./Sheet.svelte";
 import { provideInSheet, VIEW_SHEETS } from "./views";
@@ -14,12 +16,16 @@ import { provideInSheet, VIEW_SHEETS } from "./views";
 let { target }: { target: Exclude<SheetTarget, { kind: "code" }> } = $props();
 
 provideInSheet();
+const { workspace } = useOvra();
 
 const label = $derived(
   target.kind === "task" ? "Task" : target.kind === "earlier" ? "Earlier tasks" : VIEW_SHEETS[target.name].title,
 );
 </script>
 
+{#if target.kind === "earlier" && workspace.project}
+  <Earlier project={workspace.project.id} />
+{:else}
 <Sheet {label}>
   {#snippet body()}
     {#if target.kind === "view"}
@@ -27,3 +33,4 @@ const label = $derived(
     {/if}
   {/snippet}
 </Sheet>
+{/if}

@@ -1,5 +1,6 @@
 import { flushSync, mount, tick, unmount } from "svelte";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
 import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
 import { FrameRouter, type Transport } from "../lib/transport";
@@ -16,6 +17,17 @@ function fakeTransport(): Transport {
         : Promise.reject(new Error(`unexpected ${request.method}`))) as Transport["call"],
     onEvent: () => () => {},
   };
+}
+
+/** The fake agent core, which also says who it is. */
+function fakeCore(): FakeAgentCore {
+  const core = new FakeAgentCore();
+  const call = core.call.bind(core);
+  core.call = ((request: Request) =>
+    request.method === "info.get"
+      ? Promise.resolve({ type: "info", data: { name: "ovra", version: "0.0.0", mode: "test" } })
+      : call(request)) as Transport["call"];
+  return core;
 }
 
 // The project's Code mounts with the window; jsdom has no ResizeObserver.
@@ -40,15 +52,18 @@ describe("BoardShell", () => {
   it("lays a sheet over columns 2 and 3, hides the board on request, and closes on Escape back to the card", async () => {
     const target = document.createElement("div");
     document.body.append(target);
+    localStorage.clear();
+    const core = fakeCore();
+    core.addSession("p1", "Fix it", { state: "working" });
     const workspace = new Workspace();
-    const app = mount(BoardShell, { target, props: { transport: fakeTransport(), workspace } });
+    const app = mount(BoardShell, { target, props: { transport: core, workspace } });
     flushSync();
     const board = target.querySelector<HTMLElement>("main[aria-label=Board]");
     if (!board) throw new Error("no board");
-    // Three columns as the board draws them, with a card in column 2.
-    board.innerHTML = '<section></section><section><button data-card="s1">Fix it</button></section><section></section>';
     workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
-    flushSync();
+    // The board draws its three columns, with the working task's card in column 2.
+    await vi.waitFor(() => expect(board.querySelector("[data-column=working] [data-card=s1]")).not.toBeNull());
+    expect([...board.children].map((c) => c.getAttribute("data-column"))).toEqual(["needs", "working", "finished"]);
     const card = board.querySelector<HTMLElement>("[data-card=s1]");
     card?.focus();
     workspace.openSheet({ kind: "task", session: "s1", tab: "conversation" });

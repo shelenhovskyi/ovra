@@ -9,6 +9,7 @@ import { tick, untrack } from "svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import CodeSheet from "../code/CodeSheet.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
+import Board from "../home/Board.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import Keybindings from "../keys/Keybindings.svelte";
 import type { Transport } from "../lib/transport";
@@ -152,7 +153,9 @@ $effect(() => {
   <TopBar />
   <div class="places" inert={!!whole}>
     <!-- The board (track H) draws its three columns straight into this grid. -->
-    <main class="board" aria-label="Board" data-testid="board" tabindex="-1" bind:this={board}></main>
+    <main class="board" aria-label="Board" data-testid="board" tabindex="-1" bind:this={board}>
+      {#if workspace.project}<Board />{/if}
+    </main>
     {#if workspace.project}
       <!-- The project's Code stays mounted while hidden: its tabs, terminals and keys live on (track K). -->
       <div class="sheet-place" class:wide hidden={sheet?.kind !== "code"} data-sheet-key="code">
