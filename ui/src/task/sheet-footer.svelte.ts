@@ -44,8 +44,9 @@ export class SheetFooter {
     if (!current) return { kind: "composer" };
     const own = this.#own;
     const { approvals, boards, inbox } = this.#s;
-    // A part's changes are decided in the part's own sheet.
+    // A part's changes are decided in the part's own sheet: the task's says which wait there.
     const first = inbox.waiting.find((i) => i.session === current.id);
+    const parts = inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
     const answered = this.#answered?.session === current.id ? this.#answered : null;
     return footerBox({
       status: current.status,
@@ -57,6 +58,7 @@ export class SheetFooter {
       setupFailed: task.setupFailed,
       planReady: task.planReady,
       decision: first ?? null,
+      partsReview: parts,
       turnFailed: task.turnFailed,
       report: task.report !== null,
       answered,

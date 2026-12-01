@@ -5,6 +5,7 @@
 // nothing that can be pressed lands where a decision button was (ROUND-3
 // rule 1). The composer stays under the boxes that still take a message.
 import PlanBar from "../agents/PlanBar.svelte";
+import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { signInCommand } from "../agents/setup/claude-texts";
@@ -12,6 +13,7 @@ import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import { resultText } from "../approvals/box";
 import { taskBoards } from "../board/boards.svelte";
+import { handOff } from "../home/hand-off.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
@@ -69,6 +71,38 @@ const failedSetup = $derived(
     })
     .find((part) => part.setup?.failed),
 );
+
+/** A part's name as its row in Parts says it. */
+function partName(id: string): string {
+  const role = sessions.roles.get(id);
+  return role?.kind === "worker" ? role.name : (sessions.byId.get(id)?.title ?? "A part");
+}
+
+/** Turn into task: the Coordinator field opens with the findings quoted; the person says what to do. */
+function toTask(): void {
+  if (task.report) handOff({ text: taskPrompt(task.question, task.report), how: "coordinator" });
+}
+
+/** Starts this task again with a signed-in account, in place of this one. */
+function again(account: string): void {
+  const first = task.messages?.find((m) => m.kind === "user_text" && m.from === "person");
+  const role = sessions.roles.get(session.id)?.kind;
+  handOff({
+    text: first?.kind === "user_text" ? first.text : session.title,
+    how:
+      role === "coordinator"
+        ? "coordinator"
+        : role === "worker"
+          ? "solo"
+          : session.mode === "research"
+            ? "research"
+            : "folder",
+    agent: session.agent,
+    account,
+    model: session.model ?? null,
+    replaces: session.id,
+  });
+}
 
 export function focus(): void {
   composer?.focus();
@@ -133,7 +167,15 @@ function copy(value: string): void {
       {@const command = signInCommand(accounts.state(session.account)?.account.config_dir ?? null)}
       <div class="card" role="alert" data-testid="task-signed-out">
         <p class="ask">{accounts.name(session.account)} account signed out</p>
-        <p class="line">Sign in from a terminal, then send your message again:</p>
+        {#if task.fallback}
+          {@const use = task.fallback.account}
+          <span class="buttons">
+            <button type="button" class="btn primary" disabled={task.busy} onclick={() => again(use.id)}
+              >Use {use.name}</button
+            >
+          </span>
+        {/if}
+        <p class="line">{task.fallback ? "Or sign in" : "Sign in"} from a terminal, then send your message again:</p>
         <p class="command">
           <code>{command}</code>
           <button type="button" class="btn quiet sm" onclick={() => copy(command)}>Copy</button>
@@ -143,6 +185,22 @@ function copy(value: string): void {
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
     {:else if box.kind === "decision" && review}
       <DecisionBar {review} {sessions} />
+    {:else if box.kind === "parts-review"}
+      {@const first = box.reviews[0]?.session ?? ""}
+      {@const name = partName(first)}
+      <div class="card" data-testid="task-parts-review">
+        <span class="buttons spread">
+          <p class="line">
+            {box.reviews.length === 1 ? `${name} waits for review.` : `${box.reviews.length} parts wait for review.`}
+          </p>
+          <button
+            type="button"
+            class="btn primary sm"
+            onclick={() => workspace.openSheet({ kind: "task", session: session.id, tab: "review", part: first })}
+            >Review {name}</button
+          >
+        </span>
+      </div>
     {:else if box.kind === "plan"}
       <PlanBar working={false} disabled={task.busy} onapprove={() => void task.approvePlan()} />
     {:else if box.kind === "resume"}
@@ -188,6 +246,7 @@ function copy(value: string): void {
               >Save as doc</button
             >
           {/if}
+          <button type="button" class="btn sm" data-testid="report-task" onclick={toTask}>Turn into task</button>
         </span>
       </div>
     {:else if box.kind === "error"}

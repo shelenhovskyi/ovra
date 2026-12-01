@@ -142,6 +142,8 @@ export async function focus(): Promise<void> {
   composer.open = true;
   await Promise.resolve();
   field?.focus();
+  // A draft or a handed-over text goes on where it ends.
+  field?.setSelectionRange(composer.text.length, composer.text.length);
 }
 </script>
 

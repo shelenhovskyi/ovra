@@ -10,6 +10,7 @@ import type { Accounts } from "../agents/setup/claude-accounts.svelte";
 import { attemptAgents } from "../agents/task-mode";
 import type { AgentKind, AgentModel, ProjectId, SessionId } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
+import type { HandOff } from "./hand-off.svelte";
 
 /**
  * How a task runs: through the Coordinator (the default), as one agent in
@@ -53,6 +54,19 @@ export class Composer {
       startable: () => AgentKind[];
     },
   ) {}
+
+  /** Takes what another place handed over: its text and how it runs, nothing else carried from before. */
+  take(what: HandOff): void {
+    this.text = what.text;
+    this.how = what.how;
+    this.agent = what.agent ?? "claude";
+    this.account = what.account ?? null;
+    this.model = what.model ?? null;
+    this.plan = false;
+    this.tries = 1;
+    this.repos = [];
+    this.error = null;
+  }
 
   /** Plan first is on in Extras and fits how it runs. */
   get offersPlan(): boolean {

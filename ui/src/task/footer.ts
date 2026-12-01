@@ -26,8 +26,10 @@ export type FooterState = {
   setupFailed: boolean;
   /** The task planned first and waits for its plan to be approved. */
   planReady: boolean;
-  /** A review of the task (or of a part) that waits for Keep or Discard. */
+  /** A review of the open session that waits for Keep or Discard. */
   decision: ReviewItem | null;
+  /** Parts whose reviews wait: they are decided in each part's own sheet. */
+  partsReview: ReviewItem[];
   /** The last turn ended in an error that Retry can ask again. */
   turnFailed: boolean;
   /** A research answer waits to be saved or handed on. */
@@ -46,6 +48,7 @@ export type FooterBox =
   | { kind: "signed-out"; message: string }
   | { kind: "setup-failed" }
   | { kind: "decision"; review: ReviewItem }
+  | { kind: "parts-review"; reviews: ReviewItem[] }
   | { kind: "plan" }
   | { kind: "resume"; interrupted: boolean }
   | { kind: "ended" }
@@ -62,7 +65,13 @@ export const RESULT_MS = 600;
  * The boxes that keep the composer under them: the person can still write
  * to the agent (change the plan, ask about the answer, say what to try).
  */
-export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set(["plan", "research", "error", "composer"]);
+export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set([
+  "plan",
+  "research",
+  "error",
+  "parts-review",
+  "composer",
+]);
 
 /**
  * The boxes whose buttons decide something. A result line that replaces one
@@ -82,7 +91,7 @@ const ENDED: ReadonlySet<AgentStatus["state"]> = new Set(["stopped", "failed"]);
 /** The one box the footer shows for `state`. */
 export function footerBox(state: FooterState): FooterBox {
   // The result line stays until the task moves on or something else waits, and at least RESULT_MS.
-  const waits = state.approval ?? state.question ?? state.decision;
+  const waits = state.approval ?? state.question ?? state.decision ?? state.partsReview[0];
   const { answered } = state;
   if (answered && (state.now - answered.at < RESULT_MS || (!waits && !state.moved)))
     return { kind: "result", text: answered.text };
@@ -91,6 +100,7 @@ export function footerBox(state: FooterState): FooterBox {
   if (state.signedOut) return { kind: "signed-out", message: state.signedOut };
   if (state.setupFailed) return { kind: "setup-failed" };
   if (state.decision) return { kind: "decision", review: state.decision };
+  if (state.partsReview.length > 0) return { kind: "parts-review", reviews: state.partsReview };
   const ended = ENDED.has(state.status.state);
   if (ended) return state.resumable ? { kind: "resume", interrupted: state.interrupted } : { kind: "ended" };
   const idle = state.status.state === "idle";

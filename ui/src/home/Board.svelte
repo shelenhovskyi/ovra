@@ -5,7 +5,7 @@
 // over columns 2 and 3. Cards stay where they are drawn while the board is
 // in use (columns.svelte.ts). Keys: Up and Down move inside a column, Tab
 // goes to the next column, Enter opens, Shift+F10 opens a card's menu.
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
 import { contextDrafts } from "../agents/context.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -15,17 +15,19 @@ import { isBusy } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { Away, BREAK_MS } from "../focus/away.svelte";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce } from "../kit/announce.svelte";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
-import { openTask } from "../sheet/memory.svelte";
+import { openTask, sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import { useOvra } from "../shell/context";
 import Card from "./Card.svelte";
 import ComposerField from "./Composer.svelte";
 import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf } from "./cards";
 import { Columns } from "./columns.svelte";
+import { type HandOff, handOffs } from "./hand-off.svelte";
 import { Composer } from "./new-task.svelte";
 import type { Notice } from "./Started.svelte";
 
@@ -36,6 +38,7 @@ const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
 const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
+const inbox = reviewInbox(transport);
 const columns = new Columns();
 const accounts = claudeAccounts(transport);
 const agents = providers(transport);
@@ -69,10 +72,40 @@ $effect(() => {
   accounts.load(project.id).catch(() => {});
 });
 
-// Mod+N opens the Coordinator field from anywhere, the same one as a press.
-$effect(() =>
-  registerCommand({ id: "agents.new_session", title: "New task", keys: "Mod+N", run: () => field?.focus() }),
-);
+// Mod+N opens the Coordinator field from anywhere, the same one as a press;
+// a sheet that hides the board gives column 1 back first (plan section 8, item 2).
+$effect(() => registerCommand({ id: "agents.new_session", title: "New task", keys: "Mod+N", run: () => openField() }));
+
+async function openField(): Promise<void> {
+  const sheet = workspace.place.sheet;
+  if (sheet && sheetMemory.of(sheetKey(sheet)).wide) {
+    sheetMemory.set(sheetKey(sheet), { wide: false });
+    await tick();
+  }
+  await field?.focus();
+}
+
+// What a task's sheet handed over: "Turn into task" fills the field for the
+// person to finish; "Use <account>" starts the task again at once, opens it
+// where the old one was, and archives the old one.
+$effect(() => {
+  const what = handOffs.waiting;
+  if (!what) return;
+  untrack(() => {
+    handOffs.waiting = null;
+    void take(what);
+  });
+});
+
+async function take(what: HandOff): Promise<void> {
+  composer.take(what);
+  if (!what.replaces) return openField();
+  const id = await composer.start();
+  if (id === null) return openField();
+  composer.started = null;
+  openTask(workspace, id);
+  await sessions.close(what.replaces).catch(() => {});
+}
 
 $effect(() => {
   for (const role of sessions.roles.values()) if (role.kind === "coordinator") boards.watch(role.task);
@@ -175,9 +208,12 @@ function focusOut(event: FocusEvent): void {
 
 function openCard(card: CardData): void {
   // A result to decide on opens on its review; anything else where the person left it.
-  if (card.needs === "review" || card.word === "check-failed")
-    workspace.openSheet({ kind: "task", session: card.id, tab: "review" });
-  else openTask(workspace, card.id);
+  // A task whose parts did the work opens on the first part's review: that is where it is decided.
+  if (card.needs === "review" || card.word === "check-failed") {
+    const own = inbox.waiting.some((i) => i.session === card.id);
+    const part = own ? undefined : inbox.waiting.find((i) => sessions.workers(card.id).includes(i.session))?.session;
+    workspace.openSheet({ kind: "task", session: card.id, tab: "review", part });
+  } else openTask(workspace, card.id);
 }
 
 function tabbable(column: Column, card: CardData, drawn: CardData[]): 0 | -1 {

@@ -30,6 +30,22 @@ describe("the Coordinator field", () => {
     expect(composer.started).toEqual({ id, title: "Add a health check endpoint" });
   });
 
+  it("takes a handed-over text and how it runs, and drops what was chosen before", () => {
+    const { composer } = setup();
+    composer.agent = "gemini";
+    composer.tries = 3;
+    composer.repos = ["p2"];
+    composer.take({ text: "Research found:\n\nTask: ", how: "coordinator", account: "work" });
+    expect([composer.text, composer.runs, composer.agent, composer.account, composer.tries, composer.repos]).toEqual([
+      "Research found:\n\nTask: ",
+      "coordinator",
+      "claude",
+      "work",
+      1,
+      [],
+    ]);
+  });
+
   it("runs another agent alone in a copy, since only Claude coordinates", async () => {
     const { core, composer } = setup();
     composer.agent = "gemini";
