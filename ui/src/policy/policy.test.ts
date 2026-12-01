@@ -24,6 +24,21 @@ describe("ProjectPolicy", () => {
     policy.dispose();
   });
 
+  it("says yes or no to levels without a sandbox and keeps saved answers as they meant", async () => {
+    const core = new FakePolicyCore();
+    core.unsandboxed.add("p1");
+    const policy = new ProjectPolicy(core);
+    await policy.show("p1");
+    // Absent saved answers followed the old switch: they stay on when levels go off.
+    await policy.setLevelsWithoutSandbox(false);
+    expect([core.unsandboxed.has("p1"), core.savedAnswers.get("p1")]).toEqual([false, true]);
+    await policy.setSavedAnswers(false);
+    await policy.setNewTasks("work_alone", true);
+    expect([core.quiet.has("p1"), core.askCommands.has("p1"), core.unsandboxed.has("p1")]).toEqual([true, false, true]);
+    expect(core.savedAnswers.get("p1")).toBe(false);
+    policy.dispose();
+  });
+
   it("saves through policy.set and passes the core's refusal on in its own words", async () => {
     const core = new FakePolicyCore();
     core.refuse.set("Grep", "Grep(x): only Bash and file tools take a match");

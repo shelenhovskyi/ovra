@@ -70,7 +70,7 @@ async function setLevel(folder: string, select: HTMLSelectElement): Promise<void
 <div class="folders" data-testid="safety-folders">
   <p class="hint" id="safety-folders-hint">
     Agents ask before each file outside the project, unless you name its folder here.{blocked && !policy.savedAnswersOn
-      ? " Without a sandbox, reading and writing there count only with saved answers on (Settings > Access)."
+      ? " Without a sandbox, reading and writing there count only with saved answers on."
       : ""}
   </p>
   {#if !workspace.project}

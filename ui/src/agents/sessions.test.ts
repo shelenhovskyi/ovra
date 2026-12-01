@@ -71,6 +71,20 @@ it("keeps since when a session is in its state and what it does now, as the core
   expect([sessions.byId.get("s1")?.status_since_ms, sessions.byId.get("s1")?.activity]).toEqual([9, undefined]);
 });
 
+it("keeps a task's access level as each state brings it, absent as the project's", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "idle" });
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  core.emit({
+    type: "agents.status",
+    data: { session: "s1", project: "p1", status: { state: "working" }, access: "work_alone" },
+  });
+  expect(sessions.byId.get("s1")?.access).toBe("work_alone");
+  core.emit({ type: "agents.status", data: { session: "s1", project: "p1", status: { state: "idle" } } });
+  expect(sessions.byId.get("s1")?.access).toBeUndefined();
+});
+
 it("renames a task and shows the core's name for it", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix sync", { state: "idle" });

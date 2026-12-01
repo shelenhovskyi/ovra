@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { AuditEntry, DecidedBy, Policy, SessionInfo } from "../lib/protocol";
+import type { AuditEntry, DecidedBy, SessionInfo } from "../lib/protocol";
 import { didAlone } from "./did-alone";
 import {
-  accepted,
+  followers,
   hereOf,
   inForce,
   levelOfSwitches,
@@ -12,6 +12,7 @@ import {
   riskMark,
   savedAnswers,
   switchesOf,
+  taskHere,
   taskLevel,
 } from "./levels";
 import {
@@ -44,12 +45,6 @@ describe("levels", () => {
     expect(newTasksLevel({ rules: [] })).toBe("ask_first");
   });
 
-  it("offer only what the core accepts, Full access once it says so", () => {
-    expect(accepted(null)).toEqual(["ask_first", "edit_files", "work_alone"]);
-    const later = { rules: [], levels: ["full_access", "ask_first", "edit_files", "work_alone"] } as Policy;
-    expect(accepted(later)).toEqual(["ask_first", "edit_files", "work_alone", "full_access"]);
-  });
-
   it("offer Ask first and Full access in the person's own folder, nothing to a research task", () => {
     const all = ["ask_first", "edit_files", "work_alone", "full_access"] as const;
     expect(offered("isolated", [...all])).toEqual(all);
@@ -66,6 +61,30 @@ describe("levels", () => {
     expect(inForce("edit_files", true)).toBe("edit_files");
     expect(taskLevel({ access: "work_alone" }, "ask_first")).toBe("work_alone");
     expect(taskLevel({}, "edit_files")).toBe("edit_files");
+    // In the person's own folder edits and commands ask below Full access.
+    expect(inForce("work_alone", true, "direct")).toBe("ask_first");
+  });
+
+  it("judge a task by its own sandbox once it reported", () => {
+    const report = { name: "bubblewrap", gaps: [], network: "proxy" } as NonNullable<SessionInfo["sandbox"]>;
+    expect(taskHere(LINUX, { sandbox: null, sandbox_reported: false })).toEqual(LINUX);
+    expect(taskHere(LINUX, { sandbox: null, sandbox_reported: true }).sandbox).toBe(false);
+    expect(taskHere(LINUX, { sandbox: { ...report, network: "open" }, sandbox_reported: true }).sandbox).toBe(false);
+    expect(taskHere(LINUX, { sandbox: report, sandbox_reported: true }).sandbox).toBe(true);
+    expect(taskHere(MAC, { sandbox: report, sandbox_reported: true }).sandbox).toBe(false);
+  });
+
+  it("count the running tasks that follow the project's level", () => {
+    const task = (id: string, extra: object) =>
+      ({ id, mode: "isolated", status: { state: "working" }, ...extra }) as SessionInfo;
+    const list = [
+      task("a", {}),
+      task("b", { access: "edit_files" }),
+      task("c", { status: { state: "stopped" } }),
+      task("d", { mode: "research" }),
+      task("part", {}),
+    ];
+    expect(followers(list, (id) => id === "part")).toBe(1);
   });
 
   it("name the computer from the setup check", () => {
@@ -89,7 +108,7 @@ describe("words", () => {
     expect(sandboxSentence(MAC)).toMatch(/^This Mac has no sandbox yet .* cannot contain/);
     expect(suggested(MAC)).toBe("Suggested on this Mac");
     expect(levelLine("work_alone", LINUX)).toBe("Edits and runs commands in its own copy.");
-    expect(levelLine("work_alone", MAC)).toMatch(/Nothing keeps a command inside its copy/);
+    expect(levelLine("work_alone", MAC)).toMatch(/Other commands still ask\.$/);
   });
 
   it("ask for a second press only where a level loosens what nothing contains", () => {
@@ -117,7 +136,9 @@ describe("words", () => {
 
   it("say what saved answers do", () => {
     expect(savedAnswersSwitch(MAC, false, 0)).toMatch(/not offered until/);
-    expect(savedAnswersSwitch(MAC, false, 2)).toBe("Off. The 2 saved answers below ask again until you turn this on.");
+    expect(savedAnswersSwitch(MAC, false, 2)).toMatch(
+      /^Off\. The 2 saved answers below ask again until you turn this on\. Turned on, .* nothing on this Mac contains/,
+    );
     expect(savedAnswersSwitch(MAC, true, 2)).toMatch(/This Mac has no sandbox/);
   });
 });
@@ -171,9 +192,17 @@ describe("what it did without asking", () => {
     ]);
     expect(rows.map((r) => [r.seq, r.input, r.why])).toEqual([
       [5, "cargo test", "Your folder rule: /Users/me/docs."],
-      [4, "cargo test", "Your saved answer or rule: Bash(cargo test)."],
+      [4, "cargo test", "Your rule: Bash(cargo test)."],
       [1, "cargo test", "Its access level allows this."],
     ]);
-    expect(didAloneLead(rows.length)).toMatch(/3 steps\.$/);
+    const prefix = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true } as const;
+    expect(didAlone([call(4, true, { kind: "policy", rule: "Bash(cargo test)" })], [prefix])[0]?.why).toBe(
+      "Your prefix rule: anything that starts with cargo test.",
+    );
+    expect(
+      didAlone([call(4, true, { kind: "policy", rule: "Bash(cargo test)" })], [{ ...prefix, exact: true }])[0]?.why,
+    ).toBe("Your saved answer: cargo test.");
+    expect(didAloneLead(rows.length, false)).toMatch(/^Everything .* 3 steps\.$/);
+    expect(didAloneLead(rows.length, true)).toMatch(/^The latest .*older ones are in the activity log\.$/);
   });
 });

@@ -1,7 +1,7 @@
 // The open project's policy, kept current from `policy.changed`. Only the
 // person changes it, through `save`; the core checks every rule.
 
-import { accepted, newTasksLevel, switchesOf } from "../access/levels";
+import { newTasksLevel, switchesOf } from "../access/levels";
 import type { AccessLevel, CoreEvent, Policy, PolicyRule, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { type Level, levelOf, switchesFor } from "./levels";
@@ -22,8 +22,6 @@ export class ProjectPolicy {
   savedAnswersOn = $derived(this.savedAnswers ?? this.unsandboxed);
   /** The access level of new tasks (ADR 0019), as the core says. */
   newTasks = $state<AccessLevel>("ask_first");
-  /** The levels the core accepts on this computer. */
-  levels = $state<AccessLevel[]>(accepted(null));
   /** The Safety level these switches make (Settings > Safety). */
   level = $derived<Level>(levelOf(this.quiet, this.askCommands));
   loading = $state(false);
@@ -172,7 +170,6 @@ export class ProjectPolicy {
     this.unsandboxed = data.unsandboxed === true;
     this.savedAnswers = data.saved_answers;
     this.newTasks = newTasksLevel(data);
-    this.levels = accepted(data);
     this.error = null;
   }
 

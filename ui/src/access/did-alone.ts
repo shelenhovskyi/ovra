@@ -3,22 +3,31 @@
 // the activity log, each with why it did not ask. Prefix rules are named so.
 
 import { describe, when } from "../audit/describe";
-import type { AuditEntry } from "../lib/protocol";
+import type { AuditEntry, PolicyRule } from "../lib/protocol";
+import { ruleText } from "../policy/rules";
 
 export type DidAlone = { seq: number; at: string; what: string; input: string | null; why: string };
 
 /** The core's name for a call its access level allowed (`policy/quiet.rs`, `QUIET_RULE`). */
 const LEVEL_RULE = "quiet mode";
 
-/** Why a call did not ask, from the rule the core names: `Bash(cargo test)`, `ReadFolder(/x)`, the level. */
-function why(rule: string): string {
+/**
+ * Why a call did not ask, from the rule the core names (`Bash(cargo test)`,
+ * `ReadFolder(/x)`, the level), looked up in the project's `rules` to tell a
+ * prefix rule from an exact answer.
+ */
+function why(rule: string, rules: PolicyRule[]): string {
   if (rule === LEVEL_RULE) return "Its access level allows this.";
   if (/^(ReadFolder|WriteFolder)\(/.test(rule)) return `Your folder rule: ${rule.replace(/^\w+\((.*)\)$/, "$1")}.`;
-  return `Your saved answer or rule: ${rule}.`;
+  const named = rules.filter((r) => r.action === "auto" && ruleText(r) === rule);
+  const prefix = named.find((r) => r.tool === "Bash" && r.match !== undefined && r.exact !== true);
+  if (prefix && named.length === 1) return `Your prefix rule: anything that starts with ${prefix.match}.`;
+  if (named.length === 1 && named[0]?.from_approval) return `Your saved answer: ${named[0].match ?? rule}.`;
+  return `Your rule: ${rule}.`;
 }
 
 /** The entries a rule or the level allowed, newest first, once each. */
-export function didAlone(entries: AuditEntry[]): DidAlone[] {
+export function didAlone(entries: AuditEntry[], rules: PolicyRule[] = []): DidAlone[] {
   const seen = new Set<number>();
   return entries
     .filter((entry) => {
@@ -32,6 +41,6 @@ export function didAlone(entries: AuditEntry[]): DidAlone[] {
     .map((entry) => {
       const shown = describe(entry);
       const rule = entry.event.kind === "tool_decided" && entry.event.by.kind === "policy" ? entry.event.by.rule : "";
-      return { seq: entry.seq, at: when(entry.at_ms), what: shown.title, input: shown.input, why: why(rule) };
+      return { seq: entry.seq, at: when(entry.at_ms), what: shown.title, input: shown.input, why: why(rule, rules) };
     });
 }

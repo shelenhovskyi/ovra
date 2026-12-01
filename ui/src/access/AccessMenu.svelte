@@ -13,10 +13,10 @@ import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
 import {
   confirmLabel,
+  following,
   type Here,
   LEVEL_NAMES,
   levelLine,
-  RUNNING_KEEP,
   riskSentence,
   STILL_ASKS,
   sandboxSentence,
@@ -35,6 +35,9 @@ let {
   suggest = null,
   note = null,
   stay = [],
+  stored = null,
+  follow = 0,
+  reach = null,
   onchoose,
   children,
 }: {
@@ -56,6 +59,12 @@ let {
   note?: string | null;
   /** Folders whose stricter rules stay at Full access. */
   stay?: string[];
+  /** The level as stored, when it differs from the one in force (it counts once levels are on). */
+  stored?: AccessLevel | null;
+  /** For the project's new tasks: running tasks that follow its level. */
+  follow?: number;
+  /** What the yes to levels without a sandbox changes beyond this menu, said in the box. */
+  reach?: string | null;
   /** Throws the reason when the core refused; `optIn` also says yes to levels without a sandbox. */
   onchoose: (level: AccessLevel, how: { runWaiting: boolean; optIn: boolean }) => Promise<void>;
   children?: Snippet;
@@ -75,20 +84,40 @@ let group = $state<HTMLDivElement>();
 
 const ladder = $derived(levels.filter((level) => level !== "full_access"));
 const full = $derived(levels.includes("full_access"));
-const risk = $derived(pending ? riskSentence(pending, here, counts) : null);
+const box = $derived(pending ? boxLines(pending) : []);
+const headingId = $props.id();
+/** The radio Tab reaches: the level in force, or the first one when it is not offered. */
+const tabStop = $derived(levels.includes(current) ? current : levels[0]);
+
+const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access"];
+
+/** Without a sandbox a ladder level counts only with the person's yes, given in the box. */
+function optsIn(level: AccessLevel): boolean {
+  return !counts && level !== "ask_first" && level !== "full_access";
+}
+
+/** What the box says before the second press; none: one press is enough. */
+function boxLines(level: AccessLevel): string[] {
+  const lines: string[] = [];
+  const risk = riskSentence(level, here, counts);
+  if (risk) lines.push(risk);
+  if (reach && optsIn(level)) lines.push(reach);
+  // Running tasks that follow the project's level move with it: a looser one is said first.
+  if (follow > 0 && ORDER.indexOf(level) > ORDER.indexOf(current)) lines.push(following(follow, level));
+  return lines;
+}
 
 function press(level: AccessLevel): void {
-  if (busy || level === current) return;
+  if (busy || (level === current && (stored === null || level === stored))) return;
   error = null;
-  if (riskSentence(level, here, counts) === null) void choose(level, false);
+  if (boxLines(level).length === 0) void choose(level, false);
   else pending = level;
 }
 
 async function choose(level: AccessLevel, confirmed: boolean): Promise<void> {
   busy = true;
   try {
-    // Without a sandbox a ladder level counts only with the person's yes, given here.
-    const optIn = !counts && level !== "ask_first" && level !== "full_access";
+    const optIn = optsIn(level);
     await onchoose(level, { runWaiting: confirmed && waiting.count > 0, optIn });
     pending = null;
   } catch (err) {
@@ -140,7 +169,7 @@ function focusBox(node: HTMLElement): void {
     role="radio"
     class="level"
     aria-checked={current === id}
-    tabindex={current === id ? 0 : -1}
+    tabindex={tabStop === id ? 0 : -1}
     data-level={id}
     data-testid="access-level-{id}"
     onclick={() => press(id)}
@@ -149,6 +178,8 @@ function focusBox(node: HTMLElement): void {
     <span class="text">
       <span class="name"
         ><Icon name={ICON[id]} small />{LEVEL_NAMES[id]}{#if suggest === id}<span class="mark">{suggested(here)}</span
+          >{/if}{#if stored !== null && stored !== current && stored === id}<span class="mark"
+            >Counts once levels are on</span
           >{/if}</span
       >
       <span class="line">{levelLine(id, here)}</span>
@@ -157,12 +188,12 @@ function focusBox(node: HTMLElement): void {
 {/snippet}
 
 <div class="menu" data-testid="access-menu">
-  <p class="heading" id="access-heading">{heading}</p>
+  <p class="heading" id={headingId}>{heading}</p>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div
     class="levels"
     role="radiogroup"
-    aria-labelledby="access-heading"
+    aria-labelledby={headingId}
     inert={pending !== null}
     bind:this={group}
     onkeydown={arrows}
@@ -173,7 +204,7 @@ function focusBox(node: HTMLElement): void {
       {@render level("full_access")}
     {/if}
   </div>
-  {#if pending && risk}
+  {#if pending && box.length > 0}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       class="risk"
@@ -183,11 +214,10 @@ function focusBox(node: HTMLElement): void {
       onkeydown={boxKey}
       {@attach focusBox}
     >
-      <p>{risk}</p>
+      {#each box as line, i (i)}<p class={i > 0 ? "quiet" : ""}>{line}</p>{/each}
       {#if pending === "full_access"}
         <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` ${stay.length === 1 ? "1 folder rule stays" : `${stay.length} folder rules stay`}: ${stay.join(", ")}.` : ""}</p>
       {/if}
-      {#if project}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       <span class="buttons">
         <button type="button" class="btn quiet sm" disabled={busy} onclick={cancel}>Cancel</button>
         <button

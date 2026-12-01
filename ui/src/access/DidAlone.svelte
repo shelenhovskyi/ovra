@@ -2,9 +2,10 @@
 // A task's "What it did without asking" (docs/specs/redesign-board.md, A4):
 // one read of the activity log per session of the task (its coordinator and
 // every part), the calls a rule or its level let through, newest first.
+import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import type { AuditEntry, SessionInfo } from "../lib/protocol";
-import { reason } from "../policy/policy.svelte";
+import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
 import { didAlone } from "./did-alone";
 import { didAloneLead } from "./words";
@@ -13,21 +14,41 @@ let { session, onlog }: { session: SessionInfo; onlog: () => void } = $props();
 
 const { transport } = useOvra();
 const sessions = agentSessions(transport);
+const policy = new ProjectPolicy(transport);
+/** The most `audit.list` gives in one page (the core's `MAX_AUDIT_PAGE`). */
+const PAGE = 500;
+
+$effect(() => () => policy.dispose());
+$effect(() => {
+  const project = session.project;
+  untrack(() => void policy.show(project));
+});
 
 let entries = $state<AuditEntry[] | null>(null);
 let error = $state<string | null>(null);
+/** A session's page came back full: older entries were left out. */
+let cut = $state(false);
+/** Only the newest read is shown: an older one may answer last. */
+let latest = 0;
 
 $effect(() => {
   const ids = [session.id, ...sessions.workers(session.id)];
   const project = session.project;
+  const mine = ++latest;
   Promise.all(
     ids.map((id) => transport.call({ method: "audit.list", params: { project, session: id, order: "newest_first" } })),
   )
-    .then((replies) => (entries = replies.flatMap((reply) => reply.data)))
-    .catch((err: unknown) => (error = reason(err)));
+    .then((replies) => {
+      if (mine !== latest) return;
+      cut = replies.some((reply) => reply.data.length >= PAGE);
+      entries = replies.flatMap((reply) => reply.data);
+    })
+    .catch((err: unknown) => {
+      if (mine === latest) error = reason(err);
+    });
 });
 
-const rows = $derived(entries ? didAlone(entries) : []);
+const rows = $derived(entries ? didAlone(entries, policy.rules ?? []) : []);
 </script>
 
 <div class="did" data-testid="did-alone">
@@ -36,7 +57,7 @@ const rows = $derived(entries ? didAlone(entries) : []);
   {:else if entries === null}
     <p class="line">Reading the activity log…</p>
   {:else}
-    <p class="line">{didAloneLead(rows.length)}</p>
+    <p class="line">{didAloneLead(rows.length, cut)}</p>
     {#if rows.length > 0}
       <ul>
         {#each rows as row (row.seq)}

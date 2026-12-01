@@ -17,17 +17,22 @@ export const LEVEL_NAMES: Record<AccessLevel, string> = {
   full_access: "Full access",
 };
 
-/** The line under a level's name: what it does without asking, as far as Ovra can keep it true here. */
+/**
+ * The line under a level's name: what it does without asking, as far as the
+ * core does it today. Reads still ask at Ask first (AC2 not landed), and
+ * without a sandbox commands that change something still ask at Work alone
+ * (AC6 not landed): the lines say so instead of the target's words.
+ */
 export function levelLine(level: AccessLevel, here: Here): string {
   switch (level) {
     case "ask_first":
-      return "Reads freely. Asks before every change.";
+      return "Asks before every change.";
     case "edit_files":
       return "Edits files in its own copy. Asks before commands.";
     case "work_alone":
       return here.sandbox
         ? "Edits and runs commands in its own copy."
-        : "Edits and runs commands. Nothing keeps a command inside its copy.";
+        : "Edits in its own copy and runs commands that only read. Other commands still ask.";
     case "full_access":
       return "Asks only about 3 things. Works as you, on the whole computer.";
   }
@@ -87,8 +92,20 @@ function waitingText({ count, commands }: Waiting): string {
   return count === 1 ? `1 waiting ${what}` : `${count} waiting ${what}s`;
 }
 
-/** Under the project's risk box: a new default changes no running task. */
-export const RUNNING_KEEP = "Tasks that are already running keep their level.";
+/**
+ * Under the project's level menu: running tasks without a level of their
+ * own follow the project's, so a new one reaches them too (until the core
+ * pins a task's level at its start).
+ */
+export function following(count: number, level: AccessLevel): string {
+  const tasks = count === 1 ? "1 running task follows" : `${count} running tasks follow`;
+  return `${tasks} this level and ${count === 1 ? "moves" : "move"} to ${LEVEL_NAMES[level]} too.`;
+}
+
+/** In the risk box of a task: what the yes to levels without a sandbox changes beyond the task. */
+export function optInReach(here: Here, project: string, newTasks: AccessLevel): string {
+  return `Levels then count for every task in ${project} on ${here.computer}; new tasks start with ${LEVEL_NAMES[newTasks]}.`;
+}
 
 /** A task in the person's own folder: why it offers only Ask first and Full access. */
 export const OWN_FOLDER =
@@ -122,17 +139,28 @@ export function levelsSwitch(here: Here, on: boolean): string {
     : "Off. Every task asks as Ask first, whatever its level says.";
 }
 
+/** Under that switch while off: the level that starts to count with it, when it is looser than Ask first. */
+export function levelsWait(stored: AccessLevel): string | null {
+  return stored === "ask_first" ? null : `New tasks would then start with ${LEVEL_NAMES[stored]}.`;
+}
+
 export function savedAnswersSwitch(here: Here, on: boolean, count: number): string {
   if (on)
     return `On. These run without asking. ${capital(here.computer)} has no sandbox, so nothing contains what they then do.`;
   const rules = count === 1 ? "The 1 saved answer below asks" : `The ${count} saved answers below ask`;
+  // The risk is said before the press that turns it on (ADR 0019, D10).
+  const risk = `Turned on, a saved command runs without asking, and nothing on ${here.computer} contains what it then does.`;
   return count === 0
-    ? "Off. Always allow is not offered until you turn this on."
-    : `Off. ${rules} again until you turn this on.`;
+    ? `Off. Always allow is not offered until you turn this on. ${risk}`
+    : `Off. ${rules} again until you turn this on. ${risk}`;
 }
 
-/** Above the person's rules: who can change them. */
-export const ONLY_YOU = "Only you change these. No agent and no file in the project can.";
+/** Under the person's rules: who can change them; without a sandbox, only as far as Ovra's checks go. */
+export function onlyYou(here: Here): string {
+  return here.sandbox
+    ? "Only you change these. No agent and no file in the project can."
+    : `Only you change these in Ovra. On ${here.computer} this is a check on what the agent names.`;
+}
 
 /** The fixed last row of the folder list. */
 export const EVERYTHING_ELSE = {
@@ -141,9 +169,15 @@ export const EVERYTHING_ELSE = {
   level: "Asks first",
 };
 
-/** The top of a task's "What it did without asking". */
-export function didAloneLead(steps: number): string {
-  return `Everything this task did without asking you, and why it did not ask. ${steps === 1 ? "1 step" : `${steps} steps`}.`;
+/**
+ * The top of a task's "What it did without asking"; `cut` when the log gave
+ * only its latest page, so "everything" would not be true.
+ */
+export function didAloneLead(steps: number, cut: boolean): string {
+  const count = steps === 1 ? "1 step" : `${steps} steps`;
+  return cut
+    ? `The latest things this task did without asking you, and why it did not ask. ${count}; older ones are in the activity log.`
+    : `Everything this task did without asking you, and why it did not ask. ${count}.`;
 }
 
 function capital(text: string): string {

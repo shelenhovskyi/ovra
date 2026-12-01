@@ -16,12 +16,12 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { inForce, levelsCount, offered, riskMark, taskLevel } from "./levels";
-import { LEVEL_NAMES, OWN_FOLDER } from "./words";
+import { inForce, LADDER, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
+import { LEVEL_NAMES, OWN_FOLDER, optInReach } from "./words";
 
 let { session }: { session: SessionInfo } = $props();
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
 const computer = thisComputer(transport);
 const sessions = agentSessions(transport);
 const queue = approvalQueue(transport);
@@ -35,9 +35,12 @@ $effect(() => {
 
 let open = $state(false);
 
-const counts = $derived(levelsCount(computer.here, policy.unsandboxed));
-const level = $derived(inForce(taskLevel(session, policy.newTasks), counts));
-const levels = $derived(offered(session.mode, policy.levels));
+/** The task's own sandbox decides what holds for it, not only the computer's. */
+const here = $derived(taskHere(computer.here, session));
+const counts = $derived(levelsCount(here, policy.unsandboxed));
+const stored = $derived(taskLevel(session, policy.newTasks));
+const level = $derived(inForce(stored, counts, session.mode));
+const levels = $derived(offered(session.mode, LADDER));
 const mark = $derived(riskMark(session));
 /** The task's sessions: its coordinator and every part. */
 const task = $derived(new Set([session.id, ...sessions.workers(session.id)]));
@@ -48,11 +51,13 @@ const stay = $derived(
 
 async function choose(to: AccessLevel, how: { runWaiting: boolean; optIn: boolean }): Promise<void> {
   try {
-    if (how.optIn) await policy.setLevelsWithoutSandbox(true);
+    // The task's level first: harmless while levels do not count, so a refusal
+    // leaves the project's yes untouched.
     await transport.call({
       method: "agents.set_access",
       params: { session: session.id, level: to, ...(how.runWaiting ? { run_waiting: waiting.map((r) => r.id) } : {}) },
     });
+    if (how.optIn) await policy.setLevelsWithoutSandbox(true);
   } catch (err) {
     throw new Error(reason(err));
   }
@@ -83,8 +88,10 @@ async function choose(to: AccessLevel, how: { runWaiting: boolean; optIn: boolea
             heading="What this task may do without asking"
             {levels}
             current={level}
-            here={computer.here}
+            {here}
             {counts}
+            stored={session.mode === "direct" ? null : stored}
+            reach={optInReach(here, workspace.project?.name ?? "this project", policy.newTasks)}
             waiting={{ count: waiting.length, commands: waiting.every((r) => r.tool === "Bash") }}
             note={session.mode === "direct" ? OWN_FOLDER : null}
             {stay}

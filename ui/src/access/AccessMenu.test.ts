@@ -54,3 +54,35 @@ it("takes a second press for a level nothing contains, runs waiting work only wh
   unmount(menu);
   target.remove();
 });
+
+it("lets the person lower a stored level that does not count yet, and says when running tasks move with the project's level", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const onchoose = vi.fn(() => Promise.resolve());
+  const menu = mount(AccessMenu, {
+    target,
+    props: {
+      heading: "New tasks in spark start with",
+      levels: ["ask_first", "edit_files", "work_alone"],
+      current: "ask_first",
+      stored: "work_alone",
+      here: { sandbox: false, computer: "this Mac" },
+      counts: false,
+      project: "spark",
+      follow: 2,
+      onchoose,
+    },
+  });
+  const level = (id: string) => target.querySelector<HTMLButtonElement>(`[data-level="${id}"]`);
+  expect(level("work_alone")?.textContent).toContain("Counts once levels are on");
+  level("ask_first")?.click();
+  await tick();
+  expect(onchoose).toHaveBeenLastCalledWith("ask_first", { runWaiting: false, optIn: false });
+  level("edit_files")?.click();
+  flushSync();
+  expect(target.querySelector("[data-testid=access-risk]")?.textContent).toContain(
+    "2 running tasks follow this level and move to Edit files too.",
+  );
+  unmount(menu);
+  target.remove();
+});

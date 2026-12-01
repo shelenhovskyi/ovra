@@ -6,6 +6,7 @@
 // full access; the answers the person saved, removable; and the pages for
 // sites, keys, the project's own agent settings, all rules and the log.
 import { untrack } from "svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import { announce } from "../kit/announce.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { AccessLevel } from "../lib/protocol";
@@ -19,14 +20,15 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { inForce, levelsCount, type Saved, savedAnswers } from "./levels";
+import { followers, inForce, LADDER, levelsCount, type Saved, savedAnswers } from "./levels";
 import {
   ALWAYS_ASKS,
   checksOnly,
   EVERYTHING_ELSE,
   LEVEL_NAMES,
   levelsSwitch,
-  ONLY_YOU,
+  levelsWait,
+  onlyYou,
   savedAnswersSwitch,
 } from "./words";
 
@@ -51,6 +53,12 @@ const level = $derived(inForce(policy.newTasks, counts));
 const saved = $derived(policy.rules ? savedAnswers(policy.rules) : []);
 const stay = $derived(
   policy.rules ? foldersOf(policy.rules).flatMap((f) => (f.level === "write" ? [] : [f.folder])) : [],
+);
+const sessions = agentSessions(transport);
+const follow = $derived(
+  workspace.project
+    ? followers(sessions.inProject(workspace.project.id), (id) => sessions.roles.get(id)?.kind === "worker")
+    : 0,
 );
 const name = $derived(workspace.project?.name ?? "this project");
 
@@ -146,11 +154,13 @@ function log(): void {
       <div class="box">
         <AccessMenu
           heading="You can change it for one task from the task itself."
-          levels={policy.levels}
+          levels={LADDER}
           current={level}
           {here}
           {counts}
           project={name}
+          stored={policy.newTasks}
+          {follow}
           suggest={computer.known ? (here.sandbox ? "work_alone" : "edit_files") : null}
           {stay}
           onchoose={choose}
@@ -164,7 +174,9 @@ function log(): void {
         <div class="box">
           {@render toggle(
             `Levels on ${here.computer}`,
-            levelsSwitch(here, policy.unsandboxed),
+            [levelsSwitch(here, policy.unsandboxed), policy.unsandboxed ? null : levelsWait(policy.newTasks)]
+              .filter(Boolean)
+              .join(" "),
             () => policy.unsandboxed,
             (on) => policy.setLevelsWithoutSandbox(on),
             "access-levels-switch",
@@ -193,6 +205,7 @@ function log(): void {
           <span class="line">{EVERYTHING_ELSE.level}</span>
         </div>
       </div>
+      {#if checksOnly(here)}<p class="line after">{checksOnly(here)}</p>{/if}
     </section>
 
     <section>
@@ -236,7 +249,7 @@ function log(): void {
           </span>
         {/if}
       </div>
-      <p class="line after">{ONLY_YOU}</p>
+      <p class="line after">{onlyYou(here)}</p>
     </section>
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
