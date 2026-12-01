@@ -10,6 +10,8 @@ import ResultLine from "../kit/ResultLine.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, word } from "../kit/status";
 import type { HistoryEntry, ProjectId, SessionInfo } from "../lib/protocol";
+import { openTask } from "../sheet/memory.svelte";
+import Sheet from "../sheet/Sheet.svelte";
 import { useOvra } from "../shell/context";
 import { PAUSE_MS, PastTasks } from "./past.svelte";
 
@@ -50,7 +52,7 @@ function wordOf(s: SessionInfo) {
 
 function open(entry: HistoryEntry): void {
   sessions.reopen(entry.session.id);
-  workspace.openSheet({ kind: "task", session: entry.session.id, tab: "conversation" });
+  openTask(workspace, entry.session.id);
 }
 
 async function archive(s: SessionInfo): Promise<void> {
@@ -67,11 +69,11 @@ function undo(): void {
 }
 </script>
 
-<section class="earlier" aria-labelledby="earlier-title">
-  <header>
-    <h2 id="earlier-title">Earlier tasks</h2>
+<Sheet label="Earlier tasks">
+  {#snippet tabs()}
     <input type="search" placeholder="Search earlier tasks" aria-label="Search earlier tasks" bind:value={past.query} />
-  </header>
+  {/snippet}
+  {#snippet body()}
   {#if archived}
     <div class="done">
       <ResultLine text={`Archived "${archived.title}".`} />
@@ -111,29 +113,14 @@ function undo(): void {
       </ul>
     {/each}
   </div>
-</section>
+  {/snippet}
+</Sheet>
 
 <style>
-  .earlier {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap-group);
-    height: 100%;
-    min-height: 0;
-    padding: var(--pad-dialog);
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-group);
-  }
-  h2 {
-    margin: 0;
-    font: var(--t-title2);
-  }
   input {
-    flex: 1;
-    min-width: 0;
+    box-sizing: border-box;
+    width: 100%;
+    margin-bottom: var(--sp-2);
     height: var(--ctl);
     padding: 0 var(--sp-4);
     color: var(--text);
@@ -144,13 +131,12 @@ function undo(): void {
   }
   .done {
     display: flex;
+    padding: var(--sp-2) var(--pad-panel) 0;
     align-items: center;
     gap: var(--gap-ctl);
   }
   .list {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
+    padding: 0 var(--pad-panel) var(--pad-panel);
   }
   h3 {
     margin: var(--sp-4) 0 var(--sp-1);

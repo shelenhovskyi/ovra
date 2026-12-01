@@ -20,6 +20,7 @@ import { announce } from "../kit/announce.svelte";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
+import { openTask } from "../sheet/memory.svelte";
 import { useOvra } from "../shell/context";
 import Card from "./Card.svelte";
 import ComposerField from "./Composer.svelte";
@@ -133,7 +134,7 @@ function started(): void {
   if (!task || !id) return;
   notice = {
     text: `Started "${task.title}"`,
-    open: () => workspace.openSheet({ kind: "task", session: task.id, tab: "conversation" }),
+    open: () => openTask(workspace, task.id),
     undo: async () => {
       await sessions.stop(task.id).catch(() => {});
       sessions.hide(id, task.id);
@@ -173,8 +174,10 @@ function focusOut(event: FocusEvent): void {
 }
 
 function openCard(card: CardData): void {
-  const review = card.needs === "review" || card.word === "check-failed";
-  workspace.openSheet({ kind: "task", session: card.id, tab: review ? "review" : "conversation" });
+  // A result to decide on opens on its review; anything else where the person left it.
+  if (card.needs === "review" || card.word === "check-failed")
+    workspace.openSheet({ kind: "task", session: card.id, tab: "review" });
+  else openTask(workspace, card.id);
 }
 
 function tabbable(column: Column, card: CardData, drawn: CardData[]): 0 | -1 {
