@@ -21,6 +21,7 @@ registerContextKeys(
 import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
+import { sandboxState } from "../agents/sandbox";
 import { agentSessions } from "../agents/sessions.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import Popover from "../kit/Popover.svelte";
@@ -33,6 +34,7 @@ import {
   alwaysOffer,
   type Asked,
   boxText,
+  uncontainedLine,
   identical,
   refusedLine,
   resultText,
@@ -86,22 +88,23 @@ const gone = $derived(answered === null && !sending && !waits);
 const sessions = agentSessions(transport);
 /** "Always allow" as the core offers it; not in the Needs you list, where the box is small. */
 const offer = $derived(asked.kind === "tool" && !compact ? alwaysOffer(asked.request, where) : null);
-const refused = $derived(asked.kind === "tool" ? refusedLine(asked.request) : null);
+const refused = $derived(asked.kind === "tool" && !compact ? refusedLine(asked.request) : null);
 /** Always allow for an agent no sandbox contains: the rule lets it run with the person's access. */
 const uncontained = $derived.by(() => {
   const info = asked.kind === "tool" ? sessions.byId.get(asked.request.session) : undefined;
-  return offer !== null && info !== undefined && info.sandbox_reported && info.sandbox === null;
+  return offer !== null && info !== undefined ? uncontainedLine(sandboxState(info)) : null;
 });
 /** The reserved line: what Always allow means, why it is not offered, or why the agent's rules ask. */
 const slot = $derived.by(() => {
   if (answered) return "";
+  if (uncontained) return uncontained;
   if (offer?.note) return offer.note;
-  if (uncontained) return "Not contained: it runs with your access.";
   return refused ?? (text.why ? `Why it asks: ${text.why}` : "");
 });
 /** The rule an "Always allow" saved: `prefix` for the prefix rule. */
 let saved = $state<{ prefix: boolean } | null>(null);
 let undone = $state(false);
+let undoing = $state(false);
 let menu = $state(false);
 const result = $derived.by(() => {
   if (!answered) return "";
@@ -145,20 +148,34 @@ async function answer(decision: Decision, always = false, prefix = false): Promi
 
 /** Takes the saved rule out of the project's policy again; the command that ran stays run. */
 async function undoRule(): Promise<void> {
-  if (!saved || !offer || asked.kind !== "tool") return;
+  if (!saved || !offer || asked.kind !== "tool" || undoing) return;
   const rule = saved.prefix && offer.prefix ? offer.prefix : offer.rule;
   const policy = new ProjectPolicy(transport);
+  undoing = true;
+  failed = null;
   try {
     await policy.show(asked.request.project);
-    const rules = policy.rules ?? [];
+    const rules = policy.rules;
+    // A failed read keeps its reason instead of throwing: never claim a removal it could not see.
+    if (rules === null || policy.error) throw new Error(policy.error ?? "The rules could not be read.");
     const kept = rules.filter((r) => !(r.from_approval && sameRule(r, rule)));
-    if (kept.length < rules.length) await policy.save(kept, rules);
+    if (kept.length === rules.length) {
+      failed = "No saved rule to remove: it is not in this project's rules.";
+      return;
+    }
+    await policy.save(kept, rules);
     undone = true;
   } catch (err) {
     failed = `Could not remove the rule: ${reason(err)}`;
   } finally {
+    undoing = false;
     policy.dispose();
   }
+}
+
+/** A held key repeats onto whatever has focus next (the menu's first item): it never saves a rule. */
+function held(event: KeyboardEvent): void {
+  if (event.repeat) event.preventDefault();
 }
 
 function inField(target: EventTarget | null): boolean {
@@ -194,7 +211,7 @@ function keydown(event: KeyboardEvent): void {
     {#if where}<span class="where"><Cut text="in {where}" /></span>{/if}
     {#if saved && !undone}
       <span class="grow"></span>
-      <button type="button" class="btn quiet sm" data-testid="approval-undo-rule" onclick={() => void undoRule()}
+      <button type="button" class="btn quiet sm" data-testid="approval-undo-rule" disabled={undoing} onclick={() => void undoRule()}
         >Undo the rule</button
       >
     {/if}
@@ -220,6 +237,7 @@ function keydown(event: KeyboardEvent): void {
             class="btn quiet"
             data-testid="approval-always"
             aria-disabled={!armed}
+            onkeydown={held}
             onclick={() => void answer("allow", true)}><Cut text={offer.label} /></button
           >
           {#if offer.prefix}
@@ -236,7 +254,12 @@ function keydown(event: KeyboardEvent): void {
               <div class="menu">
                 <Popover label="Always allow" onclose={() => (menu = false)}>
                   <div role="menu">
-                    <button type="button" role="menuitem" class="item" onclick={() => void answer("allow", true)}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="item"
+                      onkeydown={held}
+                      onclick={() => void answer("allow", true)}
                       >Exactly this command</button
                     >
                     <button
@@ -244,9 +267,10 @@ function keydown(event: KeyboardEvent): void {
                       role="menuitem"
                       class="item"
                       data-testid="approval-always-prefix"
+                      onkeydown={held}
                       onclick={() => void answer("allow", true, true)}
                       ><span class="cut">Prefix rule: anything that starts with <code>{offer.prefix.match}</code></span><span
-                        class="hint">Wider than this one command.</span
+                        class="hint">Wider than this one command. Runs whatever this project's scripts say.</span
                       ></button
                     >
                   </div>

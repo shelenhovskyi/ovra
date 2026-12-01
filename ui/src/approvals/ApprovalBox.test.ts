@@ -74,13 +74,18 @@ it("answers only when meant: armed, from its own buttons or keys while it has fo
   expect(first?.textContent).toContain("Wanted to run a command");
 });
 
-it("saves the prefix rule only from its menu, and takes the rule out again with Undo", async () => {
+it("saves a rule only from a deliberate press, and says the truth about Undo", async () => {
   const core = new FakeAgentCore();
-  const rule = { tool: "Bash", match: "cargo test", action: "auto" as const };
-  let rules = [{ ...rule, from_approval: true as const, added_ms: 1 }];
+  const exact = { tool: "Bash", match: "cargo test -p core", action: "auto" as const, exact: true as const };
+  const prefix = { tool: "Bash", match: "cargo test", action: "auto" as const };
+  let rules: (typeof exact | typeof prefix)[] = [];
+  let readFails = false;
   const call = core.call.bind(core);
   core.call = (async (request: Parameters<typeof call>[0]) => {
-    if (request.method === "policy.get") return { type: "policy.policy", data: { rules } };
+    if (request.method === "policy.get") {
+      if (readFails) throw new Error("connection lost");
+      return { type: "policy.policy", data: { rules } };
+    }
     if (request.method === "policy.set") {
       rules = request.params.policy.rules as typeof rules;
       return { type: "policy.policy", data: { rules } };
@@ -89,34 +94,64 @@ it("saves the prefix rule only from its menu, and takes the rule out again with 
   }) as typeof core.call;
   app = mount(BoxHost, { target, props: { transport: core } });
   await settle();
-  core.ask({
-    id: "q1",
-    session: "s1",
-    project: "p1",
-    tool: "Bash",
-    input: { command: "cargo test -p core" },
-    title: null,
-    always: { tool: "Bash", match: "cargo test -p core", action: "auto", exact: true },
-    always_prefix: rule,
-  });
+  const ask = (id: string) =>
+    core.ask({
+      id,
+      session: "s1",
+      project: "p1",
+      tool: "Bash",
+      input: { command: `cargo test -p core ${id}` },
+      title: null,
+      always: exact,
+      always_prefix: prefix,
+    });
+  ask("q1");
+  ask("q2");
   await settle(ARM_MS);
-  const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
-  expect(box?.querySelector("[data-testid=approval-always]")?.textContent).toBe(
+  const [first, second] = [...target.querySelectorAll<HTMLElement>("[data-testid=approval-box]")];
+  const status = (box: HTMLElement | undefined) => box?.querySelector("[role=status]")?.textContent;
+  const slot = (box: HTMLElement | undefined) => box?.querySelector(".slot")?.textContent?.trim();
+  expect(first?.querySelector("[data-testid=approval-always]")?.textContent).toBe(
     "Always allow exactly this command in demo",
   );
-  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always-more]")?.click();
+
+  // A held Enter on the menu button repeats onto the menu's first item: nothing is saved.
+  first?.querySelector<HTMLButtonElement>("[data-testid=approval-always-more]")?.click();
   await settle();
-  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always-prefix]")?.click();
+  const item = first?.querySelector<HTMLButtonElement>("[role=menuitem]");
+  const repeat = new KeyboardEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    repeat: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  item?.dispatchEvent(repeat);
+  expect(repeat.defaultPrevented).toBe(true);
+  first?.querySelector<HTMLButtonElement>("[data-testid=approval-always-prefix]")?.click();
+  await settle();
+  expect(status(first)).toContain("Allowed and saved as a prefix rule");
+
+  // The exact rule is sent without the prefix flag.
+  second?.querySelector<HTMLButtonElement>("[data-testid=approval-always]")?.click();
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([
     { id: "q1", decision: "allow", always: true, prefix: true },
+    { id: "q2", decision: "allow", always: true },
   ]);
-  expect(box?.querySelector("[role=status]")?.textContent).toContain("Allowed and saved as a prefix rule");
 
-  box?.querySelector<HTMLButtonElement>("[data-testid=approval-undo-rule]")?.click();
+  // Undo: a failed read, then a rule that is not there, then the real removal.
+  rules = [{ ...prefix, from_approval: true, added_ms: 1 } as typeof prefix];
+  readFails = true;
+  first?.querySelector<HTMLButtonElement>("[data-testid=approval-undo-rule]")?.click();
+  await settle();
+  expect(slot(first)).toBe("Could not remove the rule: connection lost");
+  readFails = false;
+  second?.querySelector<HTMLButtonElement>("[data-testid=approval-undo-rule]")?.click();
+  await settle();
+  expect(slot(second)).toBe("No saved rule to remove: it is not in this project's rules.");
+  first?.querySelector<HTMLButtonElement>("[data-testid=approval-undo-rule]")?.click();
   await settle();
   expect(rules).toEqual([]);
-  expect(box?.querySelector("[role=status]")?.textContent).toBe(
-    "Allowed once. The rule is removed: next time it asks again.",
-  );
+  expect(status(first)).toBe("Allowed once. The rule is removed: next time it asks again.");
 });

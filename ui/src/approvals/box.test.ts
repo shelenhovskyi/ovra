@@ -1,6 +1,16 @@
 import { expect, it } from "vitest";
 import type { PermissionRequest } from "../lib/protocol";
-import { allowLabel, alwaysOffer, boxText, identical, refusedLine, resultText, sameRule, savedText } from "./box";
+import {
+  allowLabel,
+  alwaysOffer,
+  boxText,
+  identical,
+  refusedLine,
+  resultText,
+  sameRule,
+  savedText,
+  uncontainedLine,
+} from "./box";
 import { claudeCall } from "./claude-calls";
 import { KEY_TOOL } from "./describe";
 
@@ -73,7 +83,14 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
   const prefix = { tool: "Bash", match: "cargo test", action: "auto" as const };
   const asked = tool("Bash", { command: "cargo test -p core" }, { always, always_prefix: prefix });
   const offer = alwaysOffer(asked.request, "spark-api");
-  expect(offer).toEqual({ label: "Always allow exactly this command in spark-api", rule: always, prefix, note: "" });
+  expect(offer).toEqual({
+    label: "Always allow exactly this command in spark-api",
+    rule: always,
+    prefix,
+    note: "Runs whatever this project's scripts say.",
+  });
+  // A command rule that is not exact is never called "exactly this command".
+  expect(alwaysOffer({ ...asked.request, always: prefix }, "")).toBeNull();
   if (!offer) throw new Error("no offer");
   expect(savedText(offer, false, "spark-api")).toBe(
     "Allowed and saved: exactly this command now runs in spark-api without asking.",
@@ -95,4 +112,13 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
     { cwd: "/demo", always: { tool: "Edit", match: "/etc/hosts", action: "auto" } },
   );
   expect(alwaysOffer(outside.request, "")).toBeNull();
+});
+
+it("warns beside Always allow when no sandbox, or one with an open network, contains the agent", () => {
+  const report = (network: "proxy" | "open") => ({ kind: "sandboxed", report: { network } }) as never;
+  expect(uncontainedLine({ kind: "none" })).toBe("Not contained: a saved rule runs with your access.");
+  expect(uncontainedLine(report("open"))).toBe(
+    "Its sandbox does not limit the network: a saved rule may reach any site.",
+  );
+  expect(uncontainedLine(report("proxy"))).toBeNull();
 });

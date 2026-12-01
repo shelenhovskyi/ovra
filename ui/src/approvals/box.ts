@@ -2,6 +2,7 @@
 // the agent wants, the thing itself in mono, the agent's own words marked as
 // its claim ("The agent says: ..."), and why the agent's rules ask. Pure.
 
+import type { SandboxState } from "../agents/sandbox";
 import type { NavigationAsk } from "../browser/browser.svelte";
 import type { AlwaysRefused, Decision, PermissionRequest, PolicyRule } from "../lib/protocol";
 import { READ_FOLDER } from "../policy/folders";
@@ -117,7 +118,11 @@ export type AlwaysOffer = {
 };
 
 /** Beside "Always allow" for a key: what it means, and where it is undone. */
-const KEY_NOTE = "Every agent in this project will use this key without asking. You can turn this off in Settings.";
+const KEY_NOTE =
+  "Every agent in this project will use this key without asking. You can turn this off in Settings > Keys.";
+
+/** Beside "Always allow" for a command: the rule covers the command, not what it runs. */
+const COMMAND_NOTE = "Runs whatever this project's scripts say.";
 
 /**
  * What "Always allow" offers for `request`, as the core built it (ADR 0019); null when it offers
@@ -133,13 +138,16 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
   if (request.tool === KEY_TOOL) return { label: "Always allow", rule, prefix: null, note: KEY_NOTE };
   const push = request.tool === PUSH_TOOL && rule.match ? pushScope(rule.match) : null;
   if (push) return { label: `Always allow pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "" };
-  if (request.call?.kind === "execute")
+  if (request.call?.kind === "execute") {
+    // Only an exact rule may be called "exactly this command" (ROUND-3 rule 5).
+    if (rule.tool !== "Bash" || !rule.exact) return null;
     return {
       label: `Always allow exactly this command in ${place}`,
       rule,
-      prefix: request.always_prefix?.match ? request.always_prefix : null,
-      note: "",
+      prefix: request.always_prefix?.match && !request.always_prefix.exact ? request.always_prefix : null,
+      note: COMMAND_NOTE,
     };
+  }
   if (!rule.match || pathScopes(request.input, request.cwd ?? null).some((scope) => scope.scope !== "inside"))
     return null;
   return { label: `Always allow ${rule.match} in ${place}`, rule, prefix: null, note: "" };
@@ -179,4 +187,12 @@ export function sameRule(rule: PolicyRule, offered: PolicyRule): boolean {
     rule.action === offered.action &&
     !!rule.exact === !!offered.exact
   );
+}
+
+/** Beside "Always allow" for an agent nothing fully contains: what a saved rule then lets run; null when contained. */
+export function uncontainedLine(state: SandboxState): string | null {
+  if (state.kind === "none") return "Not contained: a saved rule runs with your access.";
+  if (state.kind === "sandboxed" && state.report.network === "open")
+    return "Its sandbox does not limit the network: a saved rule may reach any site.";
+  return null;
 }
