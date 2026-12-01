@@ -1,0 +1,64 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
+import { listCommands } from "../keys/commands";
+import { Workspace } from "../shell/workspace.svelte";
+import { quickBox } from "./quick.svelte";
+import TestHost from "./TestHost.svelte";
+
+let app: Record<string, unknown> | null = null;
+const target = document.body.appendChild(document.createElement("div"));
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+});
+
+async function settle() {
+  for (let i = 0; i < 3; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+}
+
+function type(field: HTMLTextAreaElement | null | undefined, text: string): void {
+  if (!field) throw new Error("no field");
+  field.value = text;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+}
+
+it("starts from the dock into the conversation, and Mod+N over a task tells it without leaving", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
+  await settle();
+  expect(core.sent("orchestration.start")[0]?.params.from_coordinator).toBe(true);
+  const lines = [...target.querySelectorAll("[data-entry]")].map((l) => l.textContent?.trim());
+  expect(lines[0]).toBe("Add a health check endpoint");
+  expect(lines[1]).toContain('Started "Add a health check endpoint"');
+  // On screen, the reply is read at once.
+  expect(core.sent("coordinator.read")).toHaveLength(1);
+
+  // Over a task, Mod+N opens the box there; the task stays selected.
+  const task = core.sessions[0]?.id ?? "";
+  workspace.openTask(task);
+  await settle();
+  await listCommands()
+    .find((c) => c.id === "agents.new_session")
+    ?.run();
+  await settle();
+  const quick = target.querySelector<HTMLTextAreaElement>("#coordinator-quick");
+  expect(document.activeElement).toBe(quick);
+  type(quick, "Rename the flag");
+  await settle();
+  expect(workspace.selected).toBe(task);
+  expect(target.querySelector('[role="status"]')?.textContent).toContain('Started "Rename the flag"');
+  expect(core.sent("orchestration.start")).toHaveLength(2);
+  expect(quickBox.close()).toBe(true);
+});

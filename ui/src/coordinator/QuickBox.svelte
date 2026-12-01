@@ -1,0 +1,138 @@
+<script lang="ts">
+// `Mod+N` anywhere (track P): over a task, a small "Tell the Coordinator"
+// box opens; the person stays where they are, the task starts, and its
+// answer lands in the Coordinator conversation ("1 new reply" on the row).
+// On the Coordinator page `Mod+N` puts the focus in the page's own box.
+// Mounted once by the window, it also keeps the conversation loaded for the
+// row, and takes what a task hands over (a report to turn into a task).
+import { untrack } from "svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { type HandOff, handOffs } from "../home/hand-off.svelte";
+import { registerCommand } from "../keys/commands";
+import Popover from "../kit/Popover.svelte";
+import { useOvra } from "../shell/context";
+import Box from "./Box.svelte";
+import { coordinatorBox } from "./dock.svelte";
+import { quickBox } from "./quick.svelte";
+import { coordinatorThread } from "./thread.svelte";
+
+const { transport, workspace } = useOvra();
+const threads = coordinatorThread(transport);
+const box = coordinatorBox(transport);
+const sessions = agentSessions(transport);
+const project = $derived(workspace.project);
+
+/** The task the box started last, until it closes. */
+let started = $state<string | null>(null);
+
+$effect(() => {
+  const id = project?.id ?? null;
+  untrack(() => {
+    box.project = id;
+    if (id) threads.watch(id);
+  });
+});
+
+// The row says "Draft kept" while the box holds text.
+$effect(() => {
+  const id = project?.id;
+  const text = box.composer.text;
+  if (id) untrack(() => threads.drafts.set(id, text));
+});
+
+/** Puts the focus in the Coordinator page's box. */
+function focusDock(): void {
+  const field = document.getElementById("coordinator-dock");
+  field?.focus();
+  if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length);
+}
+
+function tell(): void {
+  if (!project) return;
+  if (workspace.selected === "coordinator") {
+    quickBox.close();
+    focusDock();
+    return;
+  }
+  started = null;
+  quickBox.show();
+}
+
+$effect(() => registerCommand({ id: "agents.new_session", title: "Tell the Coordinator", keys: "Mod+N", run: tell }));
+
+// A task hands over a text: the Coordinator page shows it in its box, or,
+// to start again in place of a task, it starts at once.
+$effect(() => {
+  const what = handOffs.waiting;
+  if (!what) return;
+  untrack(() => {
+    handOffs.waiting = null;
+    void take(what);
+  });
+});
+
+async function take(what: HandOff): Promise<void> {
+  box.composer.take(what);
+  if (what.replaces) {
+    const id = await box.composer.start();
+    if (id !== null) {
+      workspace.openTask(id);
+      await sessions.close(what.replaces).catch(() => {});
+      return;
+    }
+  }
+  workspace.openCoordinator();
+  queueMicrotask(focusDock);
+}
+
+function close(): void {
+  quickBox.close();
+  started = null;
+}
+</script>
+
+{#if quickBox.open && project}
+  <div class="quick">
+    <Popover label="Tell the Coordinator" onclose={close}>
+      <div class="inner">
+        <div class="head">
+          <h2>Tell the Coordinator</h2>
+          <p>It starts a task for it, or splits a big job into parts. You stay where you are; its answer waits in the Coordinator.</p>
+        </div>
+        <Box {project} id="coordinator-quick" onstarted={(_, title) => (started = title)} onescape={close} />
+        <p class="note" role="status">
+          {started
+            ? `Started "${started}". Its answer waits in the Coordinator. Esc closes this box.`
+            : "Enter starts. Esc closes this box and keeps the draft."}
+        </p>
+      </div>
+    </Popover>
+  </div>
+{/if}
+
+<style>
+  .quick {
+    position: fixed;
+    top: calc(var(--sp-16) + var(--sp-4));
+    left: 50%;
+    z-index: 20;
+    width: min(calc(var(--sp-16) * 9), calc(100vw - var(--sp-8)));
+    transform: translateX(-50%);
+  }
+  .inner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding: var(--sp-2);
+  }
+  h2 {
+    margin: 0;
+    font: var(--t-headline);
+  }
+  .head p,
+  .note {
+    margin: var(--sp-1) 0 0;
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+</style>
