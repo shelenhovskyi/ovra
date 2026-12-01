@@ -6,8 +6,8 @@
 // the editor or a terminal never switches the project. With a project open,
 // a drop on the file tree copies into it (FileTree).
 import { tick, untrack } from "svelte";
+import { showCode } from "../code/show";
 import { forgetTabs, modeOf, renameTabs, tabs } from "../editor/open-files.svelte";
-import { leaveFocus } from "../focus/mode.svelte";
 import { registerCommand } from "../keys/commands";
 import { useOvra } from "../shell/context";
 import FileTree from "./FileTree.svelte";
@@ -34,8 +34,7 @@ $effect(() => {
     title: "Show files",
     keys: "Mod+Shift+E",
     run: async () => {
-      leaveFocus();
-      workspace.sidebar = "files";
+      showCode(workspace, "files");
       await tick();
       document.querySelector<HTMLElement>('[role="tree"]')?.focus();
     },
