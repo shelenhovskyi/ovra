@@ -42,7 +42,7 @@ it("opens from Mod+N in its place, starts on Enter, then is empty with the focus
   await settle();
 
   const column = target.querySelector('[data-column="needs"]');
-  expect(column?.querySelector(".closed")?.textContent).toContain("What should be done?");
+  expect(column?.querySelector(".closed")?.textContent).toContain("Tell the Coordinator what to do");
   await listCommands()
     .find((c) => c.id === "agents.new_session")
     ?.run();

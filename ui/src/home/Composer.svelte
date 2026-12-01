@@ -93,6 +93,8 @@ const ways = $derived(
       (h.id === "folder" && agents.info(composer.agent)?.capabilities.enforced_policy === true),
   ),
 );
+/** The ways other than the first one that fits, each a switch: on is that way, off the first again. */
+const switches = $derived(ways.slice(1));
 /** What More says beside its name when something other than the default is chosen. */
 const chosen = $derived(
   [
@@ -158,8 +160,8 @@ export async function focus(): Promise<void> {
       aria-label="New task{composer.text ? ': draft' : ''}"
       onclick={() => void focus()}
     >
-      <Icon name="plus" />
-      <span class="hint" class:draft={composer.text !== ""}>{composer.text || "What should be done?"}</span>
+      <Icon name="network" />
+      <span class="hint" class:draft={composer.text !== ""}>{composer.text || "Tell the Coordinator what to do"}</span>
       <kbd>{keys}</kbd>
     </button>
   {:else}
@@ -172,8 +174,8 @@ export async function focus(): Promise<void> {
       <textarea
         id="coordinator-field"
         aria-label="New task for the Coordinator"
-        rows="3"
-        placeholder="What should be done?"
+        rows="4"
+        placeholder="Tell the Coordinator what to do"
         title="The Coordinator splits the task and gives the parts to agents"
         bind:this={field}
         bind:value={composer.text}
@@ -225,7 +227,9 @@ export async function focus(): Promise<void> {
               aria-expanded={menu === "repos"}
               title="Other repositories this task changes too"
               onclick={() => (menu = menu === "repos" ? null : "repos")}
-              >{project.name}{composer.repos.length > 0 ? ` and ${composer.repos.length} more` : ""}</button
+              ><Icon name="folder" small /><span class="ell"
+                >{project.name}{composer.repos.length > 0 ? ` and ${composer.repos.length} more` : ""}</span
+              ><Icon name="chevron" small /></button
             >
             {#if menu === "repos"}
               <div class="up">
@@ -243,7 +247,7 @@ export async function focus(): Promise<void> {
             aria-haspopup="dialog"
             aria-expanded={menu === "more"}
             onclick={() => (menu = menu === "more" ? null : "more")}
-            ><Icon name="settings" small />More{chosen ? ` · ${chosen}` : ""}</button
+            ><Icon name="sliders" small /><span class="ell">More{chosen ? ` · ${chosen}` : ""}</span></button
           >
           {#if menu === "more"}
             <div class="up">
@@ -261,23 +265,28 @@ export async function focus(): Promise<void> {
                       >
                     {/each}
                   {/if}
-                  <p class="cap">How it works</p>
-                  {#each ways as way (way.id)}
+                  <p class="cap">For this task</p>
+                  {#if composer.offersPlan}
                     <button
                       type="button"
                       class="item"
-                      role="menuitemradio"
+                      role="menuitemcheckbox"
+                      aria-checked={composer.plan}
+                      onclick={() => (composer.plan = !composer.plan)}
+                      ><span class="grow">Show me a plan first</span><span class="sw" aria-hidden="true"></span></button
+                    >
+                  {/if}
+                  {#each switches as way (way.id)}
+                    <button
+                      type="button"
+                      class="item"
+                      role="menuitemcheckbox"
                       aria-checked={composer.how === way.id}
                       title={way.tip}
-                      onclick={() => (composer.how = way.id)}>{way.label}</button
+                      onclick={() => (composer.how = composer.how === way.id ? (ways[0]?.id ?? "solo") : way.id)}
+                      ><span class="grow">{way.label}</span><span class="sw" aria-hidden="true"></span></button
                     >
                   {/each}
-                  {#if composer.offersPlan}
-                    <label class="item check">
-                      <input type="checkbox" bind:checked={composer.plan} />
-                      Show me a plan first
-                    </label>
-                  {/if}
                   {#if composer.agent === "claude" && accounts.list.length > 1}
                     <p class="cap">Account</p>
                     {#each accounts.list as state (state.account.id)}
@@ -314,6 +323,20 @@ export async function focus(): Promise<void> {
                       >
                     {/each}
                   {/if}
+                  {#if composer.offInExtras.length > 0}
+                    <hr />
+                    <p class="cap">Turn on in Settings › Extras</p>
+                    {#each composer.offInExtras as name (name)}
+                      <button
+                        type="button"
+                        class="item quiet"
+                        onclick={() => {
+                          menu = null;
+                          workspace.place.settings = "extras";
+                        }}><span class="grow">{name}</span><Icon name="chevron-right" small /></button
+                      >
+                    {/each}
+                  {/if}
                 </div>
               </Popover>
             </div>
@@ -328,6 +351,8 @@ export async function focus(): Promise<void> {
 </div>
 
 <style>
+  /* Concept B's Coordinator bar: a capsule closed, a 24 px island open, the
+     whole bar ringed in the accent while it holds the focus. */
   .composer {
     position: absolute;
     right: 0;
@@ -338,23 +363,30 @@ export async function focus(): Promise<void> {
     border-radius: var(--r-xl);
     box-shadow: var(--card-shadow);
   }
+  .composer.open {
+    padding: var(--pad-panel);
+    border-radius: var(--r-lg);
+  }
+  .composer:focus-within {
+    box-shadow: 0 0 0 2px var(--accent), var(--card-shadow);
+  }
   .closed {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     width: 100%;
-    min-height: var(--ctl-lg);
-    padding: 0 var(--sp-3);
+    height: var(--ctl-lg);
+    padding: 0 var(--sp-3) 0 var(--sp-2);
     color: var(--text-2);
-    font: var(--t-body);
+    font: var(--t-small);
     text-align: start;
     background: transparent;
     border: 0;
     border-radius: var(--r-pill);
     cursor: text;
   }
-  .closed:hover {
-    background: var(--s3);
+  .closed:focus-visible {
+    outline: 0;
   }
   .hint {
     flex: 1;
@@ -377,18 +409,22 @@ export async function focus(): Promise<void> {
   form {
     display: flex;
     flex-direction: column;
-    gap: var(--gap-ctl);
+    gap: var(--sp-3);
   }
+  /* Four lines of 15 px text on the bar itself: no field inside the field. */
   textarea {
+    display: block;
     width: 100%;
-    min-height: calc(var(--sp-16) + var(--sp-6));
+    height: calc(var(--sp-6) * 4 - var(--sp-2));
     max-height: 40vh;
-    padding: var(--sp-3);
+    padding: 0;
     color: var(--text);
     font: var(--t-body);
     background: transparent;
     border: 0;
-    border-radius: var(--r-lg);
+    border-radius: 0;
+    outline: 0;
+    box-shadow: none;
     resize: none;
   }
   .note {
@@ -396,7 +432,7 @@ export async function focus(): Promise<void> {
     align-items: center;
     gap: var(--gap-ctl);
     margin: 0;
-    padding: 0 var(--sp-3);
+    padding: 0;
     color: var(--text-2);
     font: var(--t-small);
   }
@@ -406,8 +442,27 @@ export async function focus(): Promise<void> {
   }
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--btn-gap);
+  }
+  /* The options are quiet words with an icon; the first one's icon lines up
+     with the text above. */
+  .row .anchor .btn {
+    gap: var(--sp-2);
+    min-width: 0;
+    max-width: 100%;
+    padding: 0 var(--sp-2);
+  }
+  .row > .anchor:first-child {
+    margin-left: calc(-1 * var(--sp-2));
+    min-width: 0;
+  }
+  .ell {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .grow {
     flex: 1;
@@ -426,6 +481,7 @@ export async function focus(): Promise<void> {
   .menu {
     display: flex;
     flex-direction: column;
+    min-width: calc(var(--sp-16) * 4);
   }
   .cap {
     margin: var(--sp-2) var(--sp-3) var(--sp-1);
@@ -452,9 +508,54 @@ export async function focus(): Promise<void> {
   .item:hover {
     background: var(--s3);
   }
-  .item[aria-checked="true"] {
+  .item[role="menuitemradio"][aria-checked="true"] {
     color: var(--accent);
     font-weight: 600;
+  }
+  .item.quiet {
+    color: var(--text-2);
+  }
+  .item.quiet :global(.icon) {
+    margin-left: auto;
+  }
+  .item .grow {
+    min-width: 0;
+  }
+  hr {
+    margin: var(--sp-2);
+    border: 0;
+    border-top: 1px solid var(--separator);
+  }
+  /* A switch, as in Settings: on is the accent with the knob at the end. */
+  .sw {
+    position: relative;
+    flex: none;
+    width: var(--sp-10);
+    height: var(--sp-6);
+    margin-left: var(--sp-3);
+    background: var(--sel);
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 1px var(--text-3);
+    transition: background var(--dur-1) var(--ease-out);
+  }
+  .sw::after {
+    content: "";
+    position: absolute;
+    top: var(--sp-1);
+    left: var(--sp-1);
+    width: var(--sp-4);
+    height: var(--sp-4);
+    background: var(--text-2);
+    border-radius: var(--r-pill);
+    transition: transform var(--dur-1) var(--ease-out);
+  }
+  [aria-checked="true"] > .sw {
+    background: var(--accent);
+    box-shadow: none;
+  }
+  [aria-checked="true"] > .sw::after {
+    background: var(--accent-ink);
+    transform: translateX(var(--sp-4));
   }
   @media (forced-colors: active) {
     .composer {

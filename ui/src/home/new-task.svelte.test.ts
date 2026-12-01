@@ -17,6 +17,14 @@ function setup() {
 }
 
 describe("the Coordinator field", () => {
+  it("names the task options still off in Settings > Extras, and none once all are on", () => {
+    const { composer, prefs } = setup();
+    expect(composer.offInExtras).toEqual([]);
+    prefs.planFirst = false;
+    prefs.multiRepo = false;
+    expect(composer.offInExtras).toEqual(["Show me a plan first", "Change other repositories too"]);
+  });
+
   it("starts a task through the Coordinator by default, then is empty and remembers what it started", async () => {
     const { core, composer } = setup();
     composer.text = "Add a health check endpoint\nwith a test";
