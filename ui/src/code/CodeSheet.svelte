@@ -26,6 +26,7 @@ import type { SidebarView } from "../shell/workspace.svelte";
 import Terminals from "../terminal/Terminals.svelte";
 import Tree from "../tree/Tree.svelte";
 import { showCode } from "./show";
+import { addAsk, askInto } from "./task-asks.svelte";
 
 const { workspace } = useOvra();
 
@@ -58,6 +59,24 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
   showCode(workspace, pane);
   tabButtons[pane]?.focus();
 }
+
+/**
+ * While this sheet lies over a task, Ask in this task and Mention in this
+ * task go to that task: the sheet closes back to its conversation, where the
+ * composer takes them.
+ */
+const underTask = $derived(
+  workspace.place.sheet?.kind === "code" && workspace.back?.kind === "task" ? workspace.back : null,
+);
+$effect(() => {
+  const task = underTask;
+  if (!task) return;
+  return askInto((what) => {
+    addAsk(task.session, what);
+    workspace.back = { ...task, tab: "conversation" };
+    workspace.closeSheet();
+  });
+});
 
 /** The two editor groups' share of the width: the left one's. */
 let groups = $state(0.5);

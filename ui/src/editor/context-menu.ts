@@ -3,8 +3,9 @@
 
 import { selectAll } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
+import { askInThisTask, overTask } from "../code/task-asks.svelte";
 import { commandItem, type MenuEntry } from "../menu/context-menu.svelte";
-import { askAbout } from "./agent-context";
+import { askAbout, askedAbout } from "./agent-context";
 import { canRun } from "./lsp/actions";
 import { REPLACE_KEYS, runSearch } from "./search";
 
@@ -69,6 +70,8 @@ export function editorMenu(view: EditorView, root: string | null, path: string, 
     "separator",
     // The selection, else the problem at the cursor, else the file.
     { label: "Ask agent", run: () => askAbout(view, path) },
+    // In the Code sheet over a task: the same, to that task.
+    overTask() && { label: "Ask in this task", run: () => void askInThisTask(askedAbout(view, path)) },
     "separator",
     { label: "Find", keys: "Mod+F", run: search("find") },
     { label: "Replace", keys: REPLACE_KEYS, run: search("replace") },

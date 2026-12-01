@@ -4,6 +4,7 @@
 // or a row key; what a menu leaves out (Copy relative path without Alt,
 // New file… on a file) stays in the palette.
 
+import { askInThisTask, overTask } from "../code/task-asks.svelte";
 import type { MenuEntry, MenuItem } from "../menu/context-menu.svelte";
 import { findInFolder } from "../search/find-in";
 import { openTerminalIn } from "../terminal/open-in";
@@ -35,9 +36,20 @@ function copyPathItem(actions: FileActions, paths: string[]): MenuItem {
   };
 }
 
-/** Add to task for the rows at `paths`; `isDir` tells folders from files. */
+/**
+ * Add to task for the rows at `paths`; `isDir` tells folders from files. In
+ * the Code sheet over a task, they are mentioned in that task instead.
+ */
 function taskItem(paths: string[], isDir: (path: string) => boolean): MenuItem {
-  return { label: "Add to task", run: () => addToTask(paths.map((path) => ({ path, dir: isDir(path) }))) };
+  const rows = paths.map((path) => ({ path, dir: isDir(path) }));
+  if (overTask())
+    return {
+      label: "Mention in this task",
+      run: () => {
+        for (const { path, dir } of rows) askInThisTask(dir ? { kind: "folder", path } : { kind: "file", path });
+      },
+    };
+  return { label: "Add to task", run: () => addToTask(rows) };
 }
 
 /** Opens a terminal in `dir`. */

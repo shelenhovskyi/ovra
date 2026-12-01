@@ -14,6 +14,7 @@ import Icon from "../shell/Icon.svelte";
 import PatchView from "../viewers/PatchView.svelte";
 import { baseName, changedRepos, changeWord, shownFile } from "./changes";
 import { showCode } from "./show";
+import { taskFiles } from "./task-links";
 
 let { session }: { session: SessionId } = $props();
 
@@ -24,8 +25,8 @@ const inbox = reviewInbox(transport);
 const repos = $derived(changedRepos(inbox.items.filter((item) => item.session === session)));
 let wantedRepo = $state<ProjectId | null>(null);
 const repo = $derived(repos.find((r) => r.project === wantedRepo) ?? repos[0]);
-let wantedFile = $state<string | null>(null);
-const file = $derived(shownFile(repo, wantedFile));
+// The chosen file is kept per task, so a link in an answer can choose it and the tab finds it again.
+const file = $derived(shownFile(repo, taskFiles.get(session) ?? null));
 
 /** Names of the task's other repositories, asked for once there is more than one. */
 let names = $state<Record<ProjectId, string>>({});
@@ -73,7 +74,7 @@ $effect(() => {
 
 function chooseRepo(project: ProjectId): void {
   wantedRepo = project;
-  wantedFile = null;
+  taskFiles.delete(session);
 }
 </script>
 
@@ -103,7 +104,7 @@ function chooseRepo(project: ProjectId): void {
               class="row"
               aria-current={f.path === file?.path ? "true" : undefined}
               title={f.path}
-              onclick={() => (wantedFile = f.path)}
+              onclick={() => taskFiles.set(session, f.path)}
             >
               <Icon name="file" small />
               <span class="name"><Cut text={baseName(f.path)} /></span>

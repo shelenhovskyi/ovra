@@ -104,13 +104,18 @@ export function registerEditorContext(workspace: {
   });
 }
 
-/** Ask agent from the editor menu: the selection, else the problem at the cursor, else the file. */
-export function askAbout(view: EditorView, path: string): void {
-  askAgent(
+/** What the editor menu asks about: the selection, else the problem at the cursor, else the file. */
+export function askedAbout(view: EditorView, path: string): ContextWhat {
+  return (
     problemSelected(view, path) ??
-      selectionOf(view, path) ??
-      problemAt(view, path, view.state.selection.main.head) ?? { kind: "file", path },
+    selectionOf(view, path) ??
+    problemAt(view, path, view.state.selection.main.head) ?? { kind: "file", path }
   );
+}
+
+/** Ask agent from the editor menu: what `askedAbout` names goes to a new task. */
+export function askAbout(view: EditorView, path: string): void {
+  askAgent(askedAbout(view, path));
 }
 
 /** A problem whose range is the selection, as after F8 (next problem) selects it. */
