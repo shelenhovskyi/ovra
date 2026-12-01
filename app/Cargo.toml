@@ -48,5 +48,20 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tokio = { workspace = true, features = ["sync", "time"] }
 
-[lints]
-workspace = true
+[target.'cfg(target_os = "macos")'.dependencies]
+# Turns WebKit's 60 fps cap off on ProMotion displays (`src/frame_rate.rs`).
+objc2 = "0.6"
+
+# The workspace forbids `unsafe`; only `src/frame_rate.rs` allows it.
+[lints.rust]
+unreachable_pub = "warn"
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
+

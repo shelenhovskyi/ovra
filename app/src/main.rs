@@ -3,6 +3,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod frame_rate;
 mod mailbox;
 mod menu;
 mod remote;
@@ -362,6 +364,9 @@ fn main() {
     } else {
         builder
     };
+    // ProMotion displays scroll at 120 Hz, not WebKit's default 60 fps.
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(frame_rate::plugin());
     let result = builder
         // Provides window.Notification to the UI for system notifications.
         .plugin(tauri_plugin_notification::init())
