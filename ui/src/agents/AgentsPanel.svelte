@@ -1959,6 +1959,18 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             >
           </div>
         {/if}
+        {#if twoPane}
+          <!-- Where a new task is written, in the list like the tasks: picked while its box is open. -->
+          <button
+            type="button"
+            class="new-row"
+            data-testid="tasks-new"
+            aria-current={current ? undefined : "true"}
+            aria-keyshortcuts="Meta+N Control+N"
+            onclick={() => void newTask()}
+            ><span class="state-mark">{@render icon("M12 5v14M5 12h14")}</span><span class="title">New task</span></button
+          >
+        {/if}
         <div class="session-list">
         {#if focusMode.on}
           <!-- Tasks (docs/specs/tasks-window.md): the list in sections, in the order it has anyway. -->
@@ -2307,7 +2319,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           >{@render icon("M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2")}</button
         >
       {/if}
-      {#if current}
+      <!-- In Tasks' two panes the list's own New task row does it. -->
+      {#if current && !twoPane}
         <button
           type="button"
           class="quiet icon-only"
@@ -2558,6 +2571,30 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   }
   .sessions li:hover {
     background: var(--s2);
+  }
+  /* The open task, or the new-task box, is the picked row: the pane beside it shows it. */
+  .sessions li:has(> .row-button[aria-current="true"]),
+  .new-row[aria-current="true"] {
+    background: var(--sel);
+  }
+  .new-row {
+    display: grid;
+    grid-template-columns: 16px 1fr;
+    align-items: center;
+    column-gap: 10px;
+    width: 100%;
+    margin-bottom: 4px;
+    padding: 10px;
+    text-align: left;
+    font-weight: 500;
+    border-radius: var(--r-md);
+  }
+  .new-row:not([aria-current]):hover {
+    background: var(--s2);
+  }
+  .new-row .state-mark :global(svg) {
+    width: 14px;
+    height: 14px;
   }
   .sessions li.worker {
     margin-left: 20px;

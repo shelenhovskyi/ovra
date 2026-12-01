@@ -264,6 +264,35 @@ describe("AgentsPanel", () => {
     }
   });
 
+  it("in Tasks' two panes shows the new-task box as a picked New task row, and the open task as picked", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 1280;
+    try {
+      focusMode.set(true);
+      const core = new FakeAgentCore();
+      core.addSession("p1", "Fix the typo", { state: "idle" });
+      await setup(core);
+      const newRow = () => target.querySelector<HTMLButtonElement>("[data-testid=tasks-new]");
+      const task = () => target.querySelector<HTMLButtonElement>('.list-pane [data-session="s1"]');
+      expect(newRow()?.getAttribute("aria-current")).toBe("true");
+      expect(task()?.getAttribute("aria-current")).toBeNull();
+      task()?.click();
+      await settle();
+      expect(newRow()?.getAttribute("aria-current")).toBeNull();
+      expect(task()?.getAttribute("aria-current")).toBe("true");
+      // The row is the way to a new task here: no second + in the header.
+      expect(target.querySelector('.head [aria-label="New task"]')).toBeNull();
+      newRow()?.click();
+      await settle();
+      expect(target.querySelector("[data-testid=transcript]")).toBeNull();
+      expect(newRow()?.getAttribute("aria-current")).toBe("true");
+      expect(document.activeElement).toBe(target.querySelector("#agent-prompt"));
+    } finally {
+      focusMode.set(false);
+      window.innerWidth = width;
+    }
+  });
+
   it("never says Ready in the footer while Claude is not installed or signed out", async () => {
     const core = new FakeAgentCore();
     const missing = {
