@@ -78,7 +78,18 @@ test("every Settings page passes axe", async ({ page }) => {
   };
   const ids = await list.locator("[data-pane]").evaluateAll((rows) => rows.map((row) => row.dataset.pane ?? ""));
   expect(ids).toContain("safety");
-  for (const id of ids) await check(id, () => list.locator(`[data-pane="${id}"]`).click());
+  // The list's own pages in one call into the page; each is opened as a
+  // click on its row would.
+  await expectAccessible(
+    page,
+    "in Settings",
+    "[data-testid=settings] .pane",
+    ids.map((id) => ({
+      name: id,
+      click: `[data-testid=settings] [data-pane="${id}"]`,
+      ready: `[data-testid=settings-${id}]`,
+    })),
+  );
   for (const id of ["trust", "rules", "network", "keys"])
     await check(id, async () => {
       await list.locator('[data-pane="safety"]').click();

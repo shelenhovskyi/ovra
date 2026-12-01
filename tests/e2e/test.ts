@@ -177,6 +177,13 @@ export async function loadProject(page: Page, dir: string, url = daemonUrl()): P
   await expect(page.getByRole("button", { name: `Project ${basename(dir)}, switch project` })).toBeVisible();
 }
 
+/**
+ * One check of `expectAccessible`: `click` (a CSS selector) is clicked in
+ * the page, then the check waits for `ready` to match before axe runs. Steps
+ * run in one call into the page, without a round trip each.
+ */
+export type AxeStep = { name: string; click?: string; ready?: string };
+
 /** axe-core's script, put into a page the first time it is checked. */
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
@@ -189,7 +196,12 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * button that scrolls away with the content under it (pinned.ts): a cheap
  * look on every screen axe already visits.
  */
-export async function expectAccessible(page: Page, where: string, within?: string): Promise<void> {
+export async function expectAccessible(
+  page: Page,
+  where: string,
+  within?: string,
+  steps: AxeStep[] = [{ name: "" }],
+): Promise<void> {
   if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(axeSource);
   const options: RunOptions = {
     runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
@@ -199,7 +211,7 @@ export async function expectAccessible(page: Page, where: string, within?: strin
     resultTypes: ["violations"],
   };
   const violations = await page.evaluate(
-    async ({ given, within }) => {
+    async ({ given, within, steps }) => {
       const { axe } = window as unknown as {
         axe: { run: (context: Document | Element, options: RunOptions) => Promise<AxeResults> };
       };
@@ -219,18 +231,42 @@ export async function expectAccessible(page: Page, where: string, within?: strin
           channel.port2.postMessage(null);
           return 0;
         }) as typeof window.setTimeout;
-      const context = within ? document.querySelector(within) : document;
-      if (!context) throw new Error(`nothing matches ${within}`);
-      const { violations } = await axe.run(context, given).finally(() => {
+      const found: { step: string; id: string; impact: unknown; help: string; nodes: unknown[] }[] = [];
+      // The clock holds animation frames too; a message is not held.
+      const later = () =>
+        new Promise<void>((done) => {
+          if (!clocked) return requestAnimationFrame(() => done());
+          due.push(done);
+          channel.port2.postMessage(null);
+        });
+      try {
+        for (const step of steps) {
+          if (step.click) {
+            const target = document.querySelector<HTMLElement>(step.click);
+            if (!target) throw new Error(`nothing matches ${step.click}`);
+            target.click();
+          }
+          for (let tries = 0; step.ready && !document.querySelector(step.ready); tries++) {
+            if (tries > (clocked ? 100_000 : 600)) throw new Error(`${step.ready} did not show after ${step.click}`);
+            await later();
+          }
+          const context = within ? document.querySelector(within) : document;
+          if (!context) throw new Error(`nothing matches ${within}`);
+          const { violations } = await axe.run(context, given);
+          for (const { id, impact, help, nodes } of violations)
+            found.push({ step: step.name, id, impact, help, nodes: nodes.map((n) => n.target) });
+        }
+      } finally {
         window.setTimeout = timer;
         channel.port1.close();
-      });
-      return violations.map(({ id, impact, help, nodes }) => ({ id, impact, help, nodes: nodes.map((n) => n.target) }));
+      }
+      return found;
     },
-    { given: options, within },
+    { given: options, within, steps },
   );
   const found = violations.map(
-    (v) => `${v.id} (${v.impact}): ${v.help}\n${v.nodes.map((target) => `    ${target.join(" ")}`).join("\n")}`,
+    (v) =>
+      `${v.step ? `${v.step}: ` : ""}${v.id} (${v.impact}): ${v.help}\n${(v.nodes as string[][]).map((target) => `    ${target.join(" ")}`).join("\n")}`,
   );
   expect(found, `accessibility problems ${where}`).toEqual([]);
   const scrolling = await page.evaluate(scrollingHeaders, within ?? null);

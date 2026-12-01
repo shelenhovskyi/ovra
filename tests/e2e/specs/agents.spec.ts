@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -35,16 +35,15 @@ function readIfThere(path: string): string | null {
   return existsSync(path) ? readFileSync(path, "utf8") : null;
 }
 
-/** Opens a new git repository with README.md and `files` committed; returns its folder. */
-async function openGitProject(page: Page, prefix: string, files: Record<string, string> = {}): Promise<string> {
-  const url = process.env.OVRA_URL;
-  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+/**
+ * A repository with README.md committed, made once per worker and copied
+ * for each test: four git processes less per test.
+ */
+let template: string | undefined;
+function gitTemplate(): string {
+  if (template) return template;
+  const dir = mkdtempSync(join(tmpdir(), "ovra-agents-template-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(join(dir, path, ".."), { recursive: true });
-    writeFileSync(join(dir, path), text);
-  }
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
   git("init", "-q", "-b", "main");
   // In the repository, not on the command line: Ovra's own git commits a
@@ -53,6 +52,25 @@ async function openGitProject(page: Page, prefix: string, files: Record<string, 
   git("config", "user.email", "e2e@example.invalid");
   git("add", ".");
   git("commit", "-q", "-m", "start");
+  template = dir;
+  return dir;
+}
+
+/** Opens a new git repository with README.md and `files` committed; returns its folder. */
+async function openGitProject(page: Page, prefix: string, files: Record<string, string> = {}): Promise<string> {
+  const url = process.env.OVRA_URL;
+  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  cpSync(gitTemplate(), dir, { recursive: true });
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  if (Object.keys(files).length > 0) {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+    git("add", ".");
+    git("commit", "-q", "--amend", "--no-edit");
+  }
   await page.clock.install();
   await loadProject(page, dir, url);
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
