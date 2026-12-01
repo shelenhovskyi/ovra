@@ -140,8 +140,8 @@ async function measure(page: Page): Promise<{ check: string; what: string }[]> {
     };
     const shown = (el: Element): boolean => {
       if (el.closest("[inert], [hidden], [aria-hidden=true]")) return false;
-      const cs = getComputedStyle(el);
-      if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) === 0) return false;
+      if (!el.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }))
+        return false;
       const r = el.getBoundingClientRect();
       // Visually hidden text for screen readers is 1 px on purpose.
       return r.width > 1 && r.height > 1;
@@ -177,6 +177,24 @@ async function measure(page: Page): Promise<{ check: string; what: string }[]> {
       [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "");
 
     for (const el of all) {
+      // A control is never cut off by a box that clips without scrolling (pushed out of a header).
+      if (el.matches("button, input, textarea, select, [role=button], [role=tab]")) {
+        const r = el.getBoundingClientRect();
+        for (let a = el.parentElement; a; a = a.parentElement) {
+          const acs = getComputedStyle(a);
+          if (acs.overflowX === "visible" && acs.overflowY === "visible") continue;
+          // A list that scrolls shows the rest when scrolled.
+          if (/auto|scroll/.test(`${acs.overflowX} ${acs.overflowY}`)) break;
+          const ar = a.getBoundingClientRect();
+          const over = Math.max(ar.left - r.left, r.right - ar.right, ar.top - r.top, r.bottom - ar.bottom);
+          if (over > 1)
+            out.push({
+              check: "clipped-control",
+              what: `${name(el)} cut by ${name(a).slice(0, 40)} by ${Math.round(over)}px`,
+            });
+          break;
+        }
+      }
       const v = visible(el);
       if (!v) continue;
       const leaf = ownText(el) || el.matches("button, input, textarea, select, [role=button], [role=tab], svg");
@@ -199,12 +217,22 @@ async function measure(page: Page): Promise<{ check: string; what: string }[]> {
       // 3. Cut text: with an ellipsis and its whole text in a tooltip.
       const cs = getComputedStyle(el);
       if (ownText(el) && cs.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1) {
-        const tip = el.closest("[title]")?.getAttribute("title") ?? "";
+        const holder = el.closest("[title], [data-tip]");
+        const tip = holder?.getAttribute("title") ?? holder?.getAttribute("data-tip") ?? "";
         const text = (el.textContent ?? "").trim();
         if (cs.textOverflow !== "ellipsis") out.push({ check: "cut-no-ellipsis", what: name(el) });
         else if (!tip.replace(/\s+/g, " ").includes(text.slice(0, 20)))
           out.push({ check: "cut-no-tooltip", what: name(el) });
       }
+      // ...and text never runs out of a box that does not clip it (it would lie over its neighbours).
+      if (
+        ownText(el) &&
+        cs.overflowX === "visible" &&
+        cs.display !== "inline" &&
+        el.clientWidth > 0 &&
+        el.scrollWidth > el.clientWidth + 1
+      )
+        out.push({ check: "text-overflows", what: `${name(el)} by ${el.scrollWidth - el.clientWidth}px` });
       // 4. Short labels stay on one line.
       if (
         el.matches("button, [role=tab], .btn, [class*=word], [class*=chip], [class*=badge], .count") &&
@@ -240,6 +268,9 @@ async function measure(page: Page): Promise<{ check: string; what: string }[]> {
         for (let a: Element | null = top; a; a = a.parentElement)
           if (getComputedStyle(a).position === "sticky") sticky = true;
         if (sticky) continue;
+        // A toast has to lie over something for a few seconds: over text it may, never over a control.
+        const control = el.matches("button, input, textarea, [role=button], [role=tab], a[href]");
+        if (!control && top.closest("[data-testid=notifications]")) continue;
         out.push({ check: "covered", what: `${name(el)} under ${name(top)}` });
         break;
       }
