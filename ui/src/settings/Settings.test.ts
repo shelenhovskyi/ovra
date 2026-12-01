@@ -528,6 +528,11 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
   expect(general?.querySelector("[data-testid=notifications-state]")).not.toBeNull();
   expect(rows(general)).toEqual(["Editor", "Keyboard", "Accessibility", "About", "Servers", "Copies"]);
   expect(general?.textContent).toContain("This project · demo");
+  // The project's servers are a sheet over the board.
+  general?.querySelector<HTMLButtonElement>("[data-testid=open-servers]")?.click();
+  flushSync();
+  expect(workspace.place.sheet).toEqual({ kind: "view", name: "servers" });
+  expect(settingsWindow.open).toBe(false);
 
   const extras = await show("extras");
   for (const id of ["offer-plan-first", "offer-attempts", "show-resources"])

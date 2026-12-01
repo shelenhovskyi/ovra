@@ -97,7 +97,7 @@ export const PANES: Pane[] = [
     only: "board",
     title: "Extras",
     icon: "sparkles",
-    line: "Everything here is off until you want it.",
+    line: "Everything here is off until you want it. Each one adds one thing where you use it.",
     group: "general",
     keywords: [
       "attempts",

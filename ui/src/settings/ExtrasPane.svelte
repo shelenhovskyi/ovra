@@ -16,7 +16,6 @@ import TemplatesField from "./TemplatesField.svelte";
 import TerminalStartField from "./TerminalStartField.svelte";
 </script>
 
-<p class="lead">Each one adds one thing to the screen where you use it.</p>
 <section aria-labelledby="extras-tasks" class="group">
   <h3 id="extras-tasks">Starting tasks</h3>
   <div class="box">
@@ -43,10 +42,6 @@ import TerminalStartField from "./TerminalStartField.svelte";
 </section>
 
 <style>
-  .lead {
-    margin: 0 0 var(--sp-4);
-    color: var(--text-2);
-  }
   .group + .group {
     margin-top: var(--sp-5);
   }

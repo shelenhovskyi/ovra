@@ -92,10 +92,16 @@ const under = $derived(
   board && pane && !pane.parent && pane.id !== "access" ? panes.filter((p) => p.parent === pane.id) : [],
 );
 
-/** Skills and tools are a sheet over the board; Settings gives way to it. */
-function openSkills(): void {
+/** Skills and tools and the project's servers are sheets over the board; Settings gives way to them. */
+function openSheet(name: "catalog" | "servers"): void {
   settingsWindow.close(false);
-  workspace.openSheet({ kind: "view", name: "catalog" });
+  workspace.openSheet({ kind: "view", name });
+}
+
+/** A group page's row: its pane, or on the board the Servers sheet. */
+function openRow(id: PaneId): void {
+  if (id === "servers") openSheet("servers");
+  else choose(id);
 }
 
 // On the board the workspace says which group lies over it (spec 2.3).
@@ -371,7 +377,7 @@ function onListKeydown(event: KeyboardEvent): void {
             {#if workspace.project}
               <p class="field">
                 <span>Skills and tools</span>
-                <button type="button" class="btn sm" onclick={openSkills} data-testid="open-skills"
+                <button type="button" class="btn sm" onclick={() => openSheet("catalog")} data-testid="open-skills"
                   >Open for this project</button
                 >
               </p>
@@ -477,8 +483,8 @@ function onListKeydown(event: KeyboardEvent): void {
           <p class="note">Icons from Lucide, under the ISC license.</p>
           </div>
         {/if}
-        <PaneLinks panes={under.filter((p) => p.group !== "project")} onopen={choose} />
-        <PaneLinks panes={under.filter((p) => p.group === "project")} onopen={choose} label={projectLabel} />
+        <PaneLinks panes={under.filter((p) => p.group !== "project")} onopen={openRow} />
+        <PaneLinks panes={under.filter((p) => p.group === "project")} onopen={openRow} label={projectLabel} />
         </div>
       </section>
     {/if}
