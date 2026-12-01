@@ -12,7 +12,8 @@ import Icon from "../shell/Icon.svelte";
 import { type FolderOpener, folderError } from "./folder-opener.svelte";
 import { openedAgo, shortPath } from "./start";
 
-let { transport, opener }: { transport: Transport; opener: FolderOpener } = $props();
+/** `bare`: a step of the board's first run, which has its own title: no header, no outer padding. */
+let { transport, opener, bare = false }: { transport: Transport; opener: FolderOpener; bare?: boolean } = $props();
 
 let projects = $state<Project[] | null>(null);
 let loadError = $state<string | null>(null);
@@ -136,9 +137,9 @@ function move(e: KeyboardEvent): void {
 }
 </script>
 
-<section class="start" data-testid="project-list" aria-busy={projects === null}>
+<section class="start" class:bare data-testid="project-list" aria-busy={projects === null}>
   <!-- The title stays; what is under it scrolls in a short window. -->
-  <header>
+  <header hidden={bare}>
     <h2>Open a project</h2>
     <p class="lead">
       {projects?.length === 0
@@ -264,6 +265,15 @@ function move(e: KeyboardEvent): void {
   }
   header {
     flex: none;
+  }
+  .bare {
+    height: auto;
+    max-width: none;
+    padding: 0;
+  }
+  .bare .rest {
+    padding-bottom: 0;
+    overflow: visible;
   }
   .rest {
     flex: 1;
