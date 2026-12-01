@@ -139,12 +139,11 @@ pub(crate) fn allows(
     }
     // Reads inside the folder never ask, at any level (ADR 0019): with
     // quiet mode off only they run; the checks below still hold for them.
-    let reads_only = matches!(call.kind, ToolKind::Read | ToolKind::Search)
-        || (call.kind == ToolKind::Execute
-            && call
-                .command
-                .as_deref()
-                .is_some_and(|c| super::reads::read_paths(work_dir, c).is_some()));
+    // Until a search skips secret files one by one, a tool or command that
+    // may read a whole folder's contents still asks here: only named files
+    // are read, and file names listed.
+    let reads_only = call.kind == ToolKind::Read
+        || (call.kind == ToolKind::Search && matches!(tool, "Glob" | "LS"));
     if !policy.quiet && !reads_only {
         return false;
     }
@@ -157,7 +156,7 @@ pub(crate) fn allows(
         held_by_rule(policy, work_dir, paths)
             || paths.iter().any(|p| {
                 let path = relative(work_dir, p).unwrap_or_else(|| p.replace('\\', "/"));
-                crate::context::names_secret(&path)
+                crate::context::may_name_secret(&path)
             })
     };
     match call.kind {

@@ -974,7 +974,7 @@ fn segments(pattern: &[&str], path: &[&str]) -> bool {
     }
 }
 
-fn segment(pattern: &str, name: &str) -> bool {
+pub(crate) fn segment(pattern: &str, name: &str) -> bool {
     let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
     fn go(p: &[char], n: &[char]) -> bool {
         match p.split_first() {

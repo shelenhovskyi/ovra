@@ -91,6 +91,7 @@ fn reads_and_searches_stay_inside_the_folder_and_off_protected_paths() {
     assert!(allows("Grep", json!({"pattern": "x"})));
     assert!(allows("Grep", json!({"pattern": "x", "path": "/w"})));
     assert!(allows("Glob", json!({"pattern": "*.rs", "path": "src"})));
+    assert!(allows("Bash", json!({"command": "cat src/*.rs"})));
     assert!(allows("WebSearch", json!({"query": "rust"})));
     for (tool, input) in [
         ("Read", json!({"file_path": "/etc/passwd"})),
@@ -98,6 +99,12 @@ fn reads_and_searches_stay_inside_the_folder_and_off_protected_paths() {
         ("Read", json!({"file_path": ".env"})),
         ("Read", json!({"file_path": "config/.env.local"})),
         ("Bash", json!({"command": "cat secrets/db.yml"})),
+        // A glob that a secret's name can match.
+        ("Bash", json!({"command": "cat .e*"})),
+        ("Bash", json!({"command": "cat *.pem"})),
+        ("Bash", json!({"command": "head config/*.p?m"})),
+        ("Bash", json!({"command": "cat secrets*/x"})),
+        ("Bash", json!({"command": "cat .[e]nv"})),
         ("Read", json!({"file_path": ".git/config"})),
         ("Read", json!({"file_path": ".claude/settings.json"})),
         ("Grep", json!({"pattern": "x", "path": "/home"})),
@@ -168,11 +175,18 @@ fn with_the_switch_off_only_reads_inside_the_folder_are_quiet() {
     ));
     assert!(allows_under(
         &off,
-        "Bash",
-        json!({"command": "grep -rn x src"}),
+        "Glob",
+        json!({"pattern": "src/**/*.rs"}),
         SessionMode::Isolated
     ));
+    // What may read a folder's contents asks, keys and passwords too.
     for (tool, input) in [
+        ("Bash", json!({"command": "grep -rn x src"})),
+        ("Bash", json!({"command": "grep -rn API_KEY ."})),
+        ("Bash", json!({"command": "cat src/a.rs"})),
+        ("Grep", json!({"pattern": "token", "path": "."})),
+        ("Read", json!({"file_path": ".ENV"})),
+        ("Read", json!({"file_path": "config\\.env"})),
         ("Read", json!({"file_path": "/etc/passwd"})),
         ("Read", json!({"file_path": ".git/config"})),
         ("Edit", json!({"file_path": "src/a.rs"})),

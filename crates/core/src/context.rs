@@ -491,6 +491,48 @@ pub(crate) fn names_secret(path: &str) -> bool {
     secret_name || in_secrets
 }
 
+/// Whether `path`, which may hold shell globs, may name a secret file
+/// ([`names_secret`]): a glob that one of the secret names or folders can
+/// match. As the shell expands, `*` and `?` match no leading dot unless the
+/// glob starts with one; `[` and `{` are taken to match anything.
+pub(crate) fn may_name_secret(path: &str) -> bool {
+    let is_glob = |s: &str| s.contains(['*', '?', '[', '{']);
+    if !is_glob(path) {
+        return names_secret(path);
+    }
+    let lower = path.to_lowercase();
+    let segments: Vec<&str> = lower.split('/').collect();
+    let Some((file, folders)) = segments.split_last() else {
+        return false;
+    };
+    let fits = |glob: &str, name: &str| {
+        glob.contains(['[', '{'])
+            || ((glob.starts_with('.') || !name.starts_with('.'))
+                && crate::policy::segment(glob, name))
+    };
+    let in_secrets = folders.iter().any(|seg| {
+        *seg == "**"
+            || SECRET_FOLDERS
+                .iter()
+                .any(|f| if is_glob(seg) { fits(seg, f) } else { seg == f })
+    });
+    if !is_glob(file) {
+        return in_secrets || names_secret(file);
+    }
+    in_secrets
+        || SECRET_FOLDERS.iter().any(|f| fits(file, f))
+        || SECRET_NAMES.iter().any(|pattern| {
+            let samples = if let Some(start) = pattern.strip_suffix('*') {
+                vec![start.to_owned(), format!("{start}.x"), format!("{start}-x")]
+            } else if let Some(end) = pattern.strip_prefix('*') {
+                vec![format!("x{end}")]
+            } else {
+                vec![(*pattern).to_owned()]
+            };
+            samples.iter().any(|name| fits(file, name))
+        })
+}
+
 fn holds_secret(text: &str, known: &[SecretValue]) -> bool {
     let lower = text.to_lowercase();
     crate::audit::holds_secret(text, known)
