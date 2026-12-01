@@ -1,0 +1,180 @@
+<script lang="ts">
+// "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
+// (who pays, how it runs, what it used), the task's Terminal and Preview
+// tabs while it has them, "Upload and open a pull request" once its changes
+// were kept, and Archive. Archive asks first only when parts of the task
+// still work: stopping them is no step Undo takes back.
+
+import Passport from "../agents/Passport.svelte";
+import { latestPassport } from "../agents/passport";
+import { agentPrefs } from "../agents/prefs.svelte";
+import { sandboxGaps, sandboxLine, sandboxState } from "../agents/sandbox";
+import { agentSessions, usageText } from "../agents/sessions.svelte";
+import { billedShort, paidText } from "../agents/setup/claude-texts";
+import { isBusy, isEnded } from "../agents/status";
+import PrDialog from "../inbox/PrDialog.svelte";
+import { canOpenKeptPr } from "../inbox/pull-request";
+import { reviewInbox } from "../inbox/reviews.svelte";
+import Popover from "../kit/Popover.svelte";
+import type { AgentMessage, SessionInfo } from "../lib/protocol";
+import type { ReviewItem } from "../lib/protocol/review";
+import { openContextMenu } from "../menu/context-menu.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import type { TaskTab } from "../shell/workspace.svelte";
+
+let {
+  session,
+  messages,
+  agent,
+  kept,
+  tabs,
+  onarchived,
+}: {
+  session: SessionInfo;
+  messages: AgentMessage[];
+  /** The agent's display name. */
+  agent: string;
+  /** The task's review once its changes were kept, for the pull request. */
+  kept: ReviewItem | null;
+  /** The tabs the task has besides its conversation, review and code. */
+  tabs: TaskTab[];
+  /** The task went to the archive: the sheet closes. */
+  onarchived: () => void;
+} = $props();
+
+const { transport, workspace } = useOvra();
+const sessions = agentSessions(transport);
+const inbox = reviewInbox(transport);
+
+let button = $state<HTMLButtonElement>();
+let open = $state<"details" | "archive" | "pr" | null>(null);
+let error = $state<string | null>(null);
+
+const sandbox = $derived(sandboxLine(sandboxState(session), isEnded(session.status)));
+const gaps = $derived(sandboxGaps(sandboxState(session), isEnded(session.status)));
+const passport = $derived(agentPrefs.showPassport ? latestPassport(messages) : null);
+const used = $derived(session.usage.input_tokens + session.usage.output_tokens > 0);
+/** Parts of the task still work: archiving stops them, so it asks first. */
+const stopsWork = $derived(
+  sessions.roles.get(session.id)?.kind === "coordinator" &&
+    sessions.workers(session.id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null)),
+);
+const archivable = $derived(!isBusy(session.status) && session.status.state !== "queued");
+
+function show(tab: TaskTab): void {
+  workspace.openSheet({ kind: "task", session: session.id, tab });
+}
+
+async function archive(): Promise<void> {
+  open = null;
+  error = null;
+  try {
+    await sessions.close(session.id);
+    if (sessions.closed.has(session.id)) onarchived();
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+}
+
+function menu(): void {
+  const box = button?.getBoundingClientRect();
+  openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, [
+    { label: "Details", run: () => (open = "details") },
+    tabs.includes("terminal") && { label: "Terminal", run: () => show("terminal") },
+    tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
+    kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: () => (open = "pr") },
+    "separator",
+    archivable && {
+      label: stopsWork ? "Archive…" : "Archive",
+      danger: true,
+      run: () => {
+        if (stopsWork) open = "archive";
+        else void archive();
+      },
+    },
+  ]);
+}
+</script>
+
+<span class="more">
+  <button
+    type="button"
+    class="btn quiet icon"
+    aria-label="More"
+    aria-haspopup="menu"
+    title="More"
+    bind:this={button}
+    onclick={menu}><Icon name="more" /></button
+  >
+  {#if open === "details"}
+    <div class="place">
+      <Popover label="Details" onclose={() => (open = null)}>
+        <div class="details" data-testid="task-details">
+          {#if session.billing}
+            <p>{billedShort(session.billing)}. {paidText(session.billing)}</p>
+          {/if}
+          {#if sandbox}<p>{sandbox.text}{sandbox.more ? ` ${sandbox.more}` : ""}</p>{/if}
+          {#if gaps}<p>{gaps}</p>{/if}
+          {#if used}<p>Total: {usageText(session.usage, session.billing)}</p>{/if}
+          {#if passport}<Passport passport={passport.passport} changed={passport.changed} {agent} />{/if}
+          {#if !session.billing && !sandbox && !used && !passport}<p>{agent} has not said more yet.</p>{/if}
+        </div>
+      </Popover>
+    </div>
+  {:else if open === "archive"}
+    {@const parts = sessions.workers(session.id).length}
+    <div class="place">
+      <Popover label="Archive this task?" onclose={() => (open = null)}>
+        <div class="details">
+          <p>Archive this task and its {parts === 1 ? "part" : `${parts} parts`}? Working ones stop.</p>
+          <span class="buttons">
+            <button type="button" class="btn quiet sm" onclick={() => (open = null)}>Cancel</button>
+            <button type="button" class="btn danger sm" onclick={() => void archive()}>Archive</button>
+          </span>
+        </div>
+      </Popover>
+    </div>
+  {:else if open === "pr" && kept}
+    <PrDialog {inbox} item={kept} onclose={() => (open = null)} />
+  {/if}
+  {#if error}<span class="error" role="alert">{error}</span>{/if}
+</span>
+
+<style>
+  .more {
+    position: relative;
+    display: inline-flex;
+  }
+  .place {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 3;
+    width: min(360px, 80vw);
+    margin-top: var(--sp-1);
+  }
+  .details {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+    font: var(--t-small);
+  }
+  .details p {
+    margin: 0;
+  }
+  .buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--btn-gap);
+  }
+  .error {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    font: var(--t-small);
+    color: var(--danger);
+    white-space: nowrap;
+  }
+</style>

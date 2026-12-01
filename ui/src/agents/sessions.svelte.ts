@@ -57,6 +57,8 @@ export type SessionRole =
       waiting: string | null;
       /** Paths copied into its worktree through `.worktreeinclude`. */
       included: string[];
+      /** The other projects it changes too (`docs/specs/multi-repo.md`); empty for one. */
+      repos: ProjectId[];
       /** `null` for one agent in its own copy, which has no coordinator. */
       coordinator: SessionId | null;
       /** One of several attempts at one prompt: the first attempt's task and its place, from 1. */
@@ -287,6 +289,7 @@ export class AgentSessions {
             setup: w.setup ?? null,
             waiting: w.waiting ?? null,
             included: w.included ?? [],
+            repos: (w.repos ?? []).map((r) => r.project),
             coordinator: task.coordinator,
             attempt: attemptOf(task.id),
           });
