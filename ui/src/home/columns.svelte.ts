@@ -59,14 +59,17 @@ export class Columns {
     return this.shown[card.column].includes(id) ? null : card.column;
   }
 
-  /** Something starts or stops keeping the board in use; letting go of the last thing that held a card tidies. */
-  hold(what: Hold, on: boolean): void {
-    if (this.holds.has(what) === on) return;
+  /**
+   * Something starts or stops keeping the board in use. Letting go tidies
+   * (unless the pointer is still over the board); returns the cards that moved.
+   */
+  hold(what: Hold, on: boolean): Card[] {
+    if (this.holds.has(what) === on) return [];
     const holds = new Set(this.holds);
     if (on) holds.add(what);
     else holds.delete(what);
     this.holds = holds;
-    if (!on) this.tidy();
+    return on ? [] : this.tidy();
   }
 
   /**

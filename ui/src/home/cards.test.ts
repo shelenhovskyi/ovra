@@ -9,7 +9,7 @@ import type {
   SessionId,
   SessionInfo,
 } from "../lib/protocol";
-import { agentsLine, type Card, cards, type Facts } from "./cards";
+import { agentsLine, type Card, cards, duration, type Facts, settledLine, sinceText } from "./cards";
 
 const session = (id: SessionId, status: AgentStatus, more: Partial<SessionInfo> = {}): SessionInfo => ({
   id,
@@ -279,4 +279,33 @@ it("counts agents up to the limit, never past it", () => {
   const capacity = { working: 3, limit: 3, queued: 2, research_working: 0, research_limit: 2, waiting: [] };
   expect(agentsLine(capacity)).toBe("3 of 3 agents");
   expect(agentsLine({ ...capacity, working: 5 })).toBe("3 of 3 agents");
+});
+
+it("words since when a card waits or works, and where a settled card goes", () => {
+  const base: Card = {
+    id: "a",
+    title: "a",
+    word: "wants-approval",
+    needs: "approval",
+    line: "",
+    since: 0,
+    parts: [],
+    repos: [],
+    column: "needs",
+  };
+  expect(sinceText(base, 9 * 60_000 + 5_000)).toBe("waiting 9 min");
+  expect(sinceText({ ...base, column: "working", word: "working" }, 65 * 60_000)).toBe("1 h 5 min");
+  expect(sinceText({ ...base, column: "working", word: "queued" }, 65 * 60_000)).toBe("");
+  expect(sinceText({ ...base, column: "finished", word: "kept" }, 120 * 60_000)).toBe("");
+  expect(duration(0, 10_000)).toBe("1 min");
+  expect(settledLine({ ...base, column: "working", word: "working" }, "needs")).toBe(
+    "Answered · moves to Working when you leave",
+  );
+  expect(settledLine({ ...base, column: "finished", word: "kept" }, "needs")).toBe(
+    "Kept · moves to Finished when you leave",
+  );
+  expect(settledLine(base, "working")).toBe("Waits for you · moves to Needs you when you leave");
+  expect(settledLine({ ...base, column: "working", word: "working" }, "finished")).toBe(
+    "Resumed · moves to Working when you leave",
+  );
 });

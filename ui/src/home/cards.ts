@@ -9,7 +9,7 @@ import { describeTool } from "../approvals/describe";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import { itemSummary } from "../inbox/describe";
-import { type Needs, type Word, word } from "../kit/status";
+import { type Needs, WORD, type Word, word } from "../kit/status";
 import type {
   AgentCapacity,
   AgentStatus,
@@ -256,4 +256,34 @@ function finishedLine(facts: Facts, head: SessionInfo, reviews: ReviewItem[]): s
 function earliest(times: (number | undefined)[]): number | null {
   const known = times.filter((t): t is number => typeof t === "number" && t > 0);
   return known.length > 0 ? Math.min(...known) : null;
+}
+
+/** `9 min`, `1 h 5 min`: how long since `since`, at least a minute. */
+export function duration(since: number, now: number): string {
+  const minutes = Math.max(1, Math.floor((now - since) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return rest === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
+}
+
+/** The state line's time: `waiting 9 min` under Needs you, `12 min` of work under Working, nothing else. */
+export function sinceText(card: Card, now: number): string {
+  if (card.since === null) return "";
+  if (card.column === "needs") return `waiting ${duration(card.since, now)}`;
+  if (card.column === "working" && card.word === "working") return duration(card.since, now);
+  return "";
+}
+
+/** The second line of a card drawn outside its true column: what happened and where it goes. */
+export function settledLine(card: Card, from: Column): string {
+  const to = COLUMNS.find((c) => c.key === card.column)?.name ?? "";
+  const what =
+    card.column === "needs"
+      ? "Waits for you"
+      : card.column === "finished"
+        ? WORD[card.word]
+        : from === "needs"
+          ? "Answered"
+          : "Resumed";
+  return `${what} · moves to ${to} when you leave`;
 }

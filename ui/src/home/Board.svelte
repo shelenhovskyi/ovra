@@ -1,0 +1,243 @@
+<script lang="ts">
+// The board (docs/specs/redesign-board.md, 2.2): three columns, Needs you,
+// Working and Finished, each scrolling on its own. It draws exactly three
+// elements, the columns, so the shell's grid places them and lays a sheet
+// over columns 2 and 3. Cards stay where they are drawn while the board is
+// in use (columns.svelte.ts). Keys: Up and Down move inside a column, Tab
+// goes to the next column, Enter opens, Shift+F10 opens a card's menu.
+import { untrack } from "svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { isBusy } from "../agents/status";
+import { approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
+import { announce } from "../kit/announce.svelte";
+import type { SessionId } from "../lib/protocol";
+import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
+import { useOvra } from "../shell/context";
+import Card from "./Card.svelte";
+import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf } from "./cards";
+import { Columns } from "./columns.svelte";
+
+/** From this many cards on, every card is two lines. */
+const COMPACT_FROM = 12;
+
+const { transport, workspace } = useOvra();
+const sessions = agentSessions(transport);
+const approvals = approvalQueue(transport);
+const boards = taskBoards(transport);
+const columns = new Columns();
+
+const project = $derived(workspace.project);
+const all = $derived(project ? cards(factsOf(sessions, approvals, boards, project.id)) : []);
+const capacity = $derived(project ? sessions.capacity.get(project.id) : undefined);
+const compact = $derived(columns.size >= COMPACT_FROM);
+const open = $derived(workspace.place.sheet?.kind === "task" ? workspace.place.sheet.session : null);
+
+/** The card of each column the keyboard comes back to. */
+const active = $state<Record<Column, SessionId | null>>({ needs: null, working: null, finished: null });
+let now = $state(Date.now());
+
+$effect(() => {
+  if (project) sessions.show(project.id).catch(() => {});
+});
+
+$effect(() => {
+  for (const role of sessions.roles.values()) if (role.kind === "coordinator") boards.watch(role.task);
+});
+
+$effect(() => {
+  const next = all;
+  untrack(() => columns.update(next));
+});
+
+// While a sheet is open the cards under it stay put; closing it tidies.
+$effect(() => {
+  const sheet = workspace.place.sheet !== null;
+  untrack(() => tidied(columns.hold("sheet", sheet)));
+});
+
+$effect(() => {
+  const timer = setInterval(() => (now = Date.now()), 30_000);
+  return () => clearInterval(timer);
+});
+
+/** Says which cards a tidy moved, so a screen reader knows. */
+function tidied(moved: CardData[]): void {
+  if (moved.length === 1) announce(`"${moved[0]?.title}" moved to ${name(moved[0]?.column)}.`);
+  else if (moved.length > 1) announce(`${moved.length} tasks moved to their columns.`);
+}
+
+function name(column: Column | undefined): string {
+  return COLUMNS.find((c) => c.key === column)?.name ?? "";
+}
+
+function hold(what: "pointer" | "focus", on: boolean): void {
+  tidied(columns.hold(what, on));
+}
+
+// The pointer is over the board while it is over any of the three columns:
+// the shell's element that holds them tells when it leaves all of them.
+function board(node: HTMLElement) {
+  const holder = node.dataset.column === "needs" ? node.parentElement : null;
+  if (!holder) return;
+  const enter = () => hold("pointer", true);
+  const leave = () => hold("pointer", false);
+  holder.addEventListener("pointerenter", enter);
+  holder.addEventListener("pointerleave", leave);
+  return {
+    destroy() {
+      holder.removeEventListener("pointerenter", enter);
+      holder.removeEventListener("pointerleave", leave);
+    },
+  };
+}
+
+function focusOut(event: FocusEvent): void {
+  const column = event.currentTarget as HTMLElement;
+  if (!(event.relatedTarget instanceof Node && column.contains(event.relatedTarget))) hold("focus", false);
+}
+
+function openCard(card: CardData): void {
+  const review = card.needs === "review" || card.word === "check-failed";
+  workspace.openSheet({ kind: "task", session: card.id, tab: review ? "review" : "conversation" });
+}
+
+function tabbable(column: Column, card: CardData, drawn: CardData[]): 0 | -1 {
+  const current = active[column];
+  if (current && drawn.some((c) => c.id === current)) return current === card.id ? 0 : -1;
+  return drawn[0]?.id === card.id ? 0 : -1;
+}
+
+function key(event: KeyboardEvent, column: Column, card: CardData): void {
+  if (isMenuKey(event)) {
+    event.preventDefault();
+    menu(event, card);
+    return;
+  }
+  if (event.code !== "ArrowDown" && event.code !== "ArrowUp" && event.code !== "Home" && event.code !== "End") return;
+  const drawn = columns.drawn(column);
+  const at = drawn.findIndex((c) => c.id === card.id);
+  const to =
+    event.code === "Home"
+      ? 0
+      : event.code === "End"
+        ? drawn.length - 1
+        : Math.max(0, Math.min(drawn.length - 1, at + (event.code === "ArrowDown" ? 1 : -1)));
+  const next = drawn[to];
+  if (!next) return;
+  event.preventDefault();
+  active[column] = next.id;
+  (event.currentTarget as HTMLElement)
+    .closest("section")
+    ?.querySelector<HTMLElement>(`[data-card="${CSS.escape(next.id)}"]`)
+    ?.focus();
+}
+
+function menu(at: MenuAnchor, card: CardData): void {
+  const info = sessions.byId.get(card.id);
+  const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
+  openContextMenu(at, [
+    { label: "Open", run: () => openCard(card) },
+    busy && { label: "Stop", run: () => sessions.stop(card.id) },
+    !busy && {
+      label: "Archive",
+      run: async () => {
+        await sessions.close(card.id);
+        announce(`Archived "${card.title}". It is in Earlier tasks.`);
+      },
+    },
+  ]);
+}
+</script>
+
+{#each COLUMNS as column, i (column.key)}
+  {@const drawn = columns.drawn(column.key)}
+  {@const count = columns.count(column.key)}
+  <section
+    class="column"
+    class:first={i === 0}
+    aria-labelledby="column-{column.key}"
+    data-column={column.key}
+    use:board
+    onfocusin={() => hold("focus", true)}
+    onfocusout={focusOut}
+  >
+    <header class="head">
+      <h2 id="column-{column.key}">{column.name}</h2>
+      {#if count > 0}<span class="count">{count}</span>{/if}
+      {#if column.key === "working" && capacity}<span class="agents">{agentsLine(capacity)}</span>{/if}
+    </header>
+    <div class="body">
+      {#each drawn as card (card.id)}
+        <Card
+          {card}
+          from={column.key}
+          {compact}
+          current={open === card.id}
+          {now}
+          tabindex={tabbable(column.key, card, drawn)}
+          onopen={() => openCard(card)}
+          onmenu={(event) => menu(event, card)}
+          onkeydown={(event) => key(event, column.key, card)}
+        />
+      {:else}
+        <p class="empty">{column.empty}</p>
+      {/each}
+      {#if column.key === "finished"}
+        <button type="button" class="btn quiet sm earlier" onclick={() => workspace.openSheet({ kind: "earlier" })}>
+          Earlier tasks
+        </button>
+      {/if}
+    </div>
+  </section>
+{/each}
+
+<style>
+  .column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--ctl-lg);
+    padding: 0 var(--pad-panel);
+  }
+  h2 {
+    margin: 0;
+    font: var(--t-headline);
+  }
+  .count,
+  .agents {
+    color: var(--text-2);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
+  }
+  .agents {
+    margin-left: auto;
+  }
+  .body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--gap-island);
+    min-height: 0;
+    overflow-y: auto;
+    border-radius: var(--r-md);
+    scrollbar-width: none;
+  }
+  .empty {
+    margin: 0;
+    padding: var(--sp-2) var(--pad-panel);
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .earlier {
+    align-self: flex-start;
+    margin-left: var(--sp-1);
+  }
+</style>
