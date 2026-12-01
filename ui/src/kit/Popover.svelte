@@ -1,0 +1,85 @@
+<script lang="ts" module>
+/** The open popovers, the innermost last. */
+const open: HTMLElement[] = [];
+
+const TABBABLE =
+  "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Makes everything but `node` and what holds it inert; returns the way back.
+ * Live regions stay: what happens in a popover is still read out.
+ */
+function coverRest(node: HTMLElement): () => void {
+  const covered: Element[] = [];
+  for (let inside: Element = node; inside.parentElement && inside !== document.body; inside = inside.parentElement)
+    for (const beside of inside.parentElement.children) {
+      if (beside === inside || beside.hasAttribute("inert") || beside.hasAttribute("aria-live")) continue;
+      beside.toggleAttribute("inert", true);
+      covered.push(beside);
+    }
+  return () => {
+    for (const element of covered) element.removeAttribute("inert");
+  };
+}
+</script>
+
+<script lang="ts">
+// The surface and manners of everything that opens over the page for a
+// moment: a menu, the "Needs you" list, a risk box. While it is drawn it has
+// the focus and the rest of the window is inert; Escape or a press outside
+// asks to close the innermost one; closing gives the focus back to where it
+// came from. It does not place itself: the caller's own element does.
+import type { Snippet } from "svelte";
+
+let { label, onclose, children }: { label: string; onclose: () => void; children: Snippet } = $props();
+
+let node: HTMLDivElement;
+
+const innermost = () => open.at(-1) === node;
+
+/** On the popover and on the page, so it also works when the focus was lost with a removed button. */
+function escape(event: KeyboardEvent): void {
+  if (event.code !== "Escape" || event.defaultPrevented || !innermost()) return;
+  event.preventDefault();
+  onclose();
+}
+
+function pressOutside(event: PointerEvent): void {
+  if (innermost() && !(event.target instanceof Node && node.contains(event.target))) onclose();
+}
+
+$effect(() => {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const uncover = coverRest(node);
+  open.push(node);
+  (node.querySelector<HTMLElement>(TABBABLE) ?? node).focus();
+  document.addEventListener("keydown", escape);
+  document.addEventListener("pointerdown", pressOutside, true);
+  return () => {
+    document.removeEventListener("keydown", escape);
+    document.removeEventListener("pointerdown", pressOutside, true);
+    open.splice(open.indexOf(node), 1);
+    uncover();
+    // Not when the answer already put the focus somewhere of its own (a result line).
+    const focus = document.activeElement;
+    if (!focus || focus === document.body || node.contains(focus)) opener?.focus();
+  };
+});
+</script>
+
+<div class="popover" role="dialog" aria-label={label} tabindex="-1" bind:this={node} onkeydown={escape}>
+  {@render children()}
+</div>
+
+<style>
+  .popover {
+    padding: var(--sp-2);
+    border-radius: var(--r-md);
+    background: var(--menu);
+    backdrop-filter: var(--menu-blur);
+    box-shadow: var(--card-shadow);
+  }
+  .popover:focus {
+    outline: 0;
+  }
+</style>

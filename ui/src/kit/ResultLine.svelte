@@ -1,0 +1,24 @@
+<script lang="ts">
+// What an answer did, in the place of the buttons that gave it ("Kept just
+// now. Nothing else needs you."). Plain text that takes the focus when it
+// appears, so the keyboard is never left on the page with the buttons gone.
+let { text }: { text: string } = $props();
+
+let line: HTMLParagraphElement;
+$effect(() => line.focus());
+</script>
+
+<p class="result" role="status" tabindex="-1" bind:this={line}>{text}</p>
+
+<style>
+  .result {
+    margin: 0;
+    min-width: 0;
+    color: var(--text-2);
+    font: var(--t-small);
+    overflow-wrap: anywhere;
+  }
+  .result:focus {
+    outline: 0;
+  }
+</style>
