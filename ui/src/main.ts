@@ -1,7 +1,9 @@
 import { mount } from "svelte";
 import "./shell/theme.css";
 import { connect } from "./lib/transport";
+import BoardShell from "./shell/BoardShell.svelte";
 import Shell from "./shell/Shell.svelte";
+import { whichShell } from "./shell/which";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("#app element missing");
@@ -12,4 +14,5 @@ if (transport.remote) {
   document.documentElement.dataset.remote = "";
   document.title = `Ovra on ${transport.remote.machine.name}`;
 }
-mount(Shell, { target, props: { transport } });
+// The board grows beside the classic window behind a temporary switch (ADR 0020).
+mount(whichShell() === "board" ? BoardShell : Shell, { target, props: { transport } });

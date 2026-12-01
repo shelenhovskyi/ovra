@@ -55,6 +55,7 @@ import { mainView, VIEW_TITLES } from "./main-view.svelte";
 import Rail from "./Rail.svelte";
 import Splitter from "./Splitter.svelte";
 import TitleBar from "./TitleBar.svelte";
+import { registerShellSwitch } from "./which";
 import { type SidebarView, Workspace } from "./workspace.svelte";
 
 let { transport }: { transport: Transport } = $props();
@@ -216,6 +217,7 @@ const status = $derived.by((): { text: string; ok: boolean } => {
 $effect(() => {
   const offSettings = registerSettingsCommands();
   const offMachines = registerMachineCommands();
+  const offSwitch = registerShellSwitch("classic");
   const off = [
     registerCommand({
       id: "view.switch",
@@ -289,6 +291,7 @@ $effect(() => {
     for (const unregister of off) unregister();
     offSettings();
     offMachines();
+    offSwitch();
   };
 });
 
