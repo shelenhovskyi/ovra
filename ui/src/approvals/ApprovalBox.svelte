@@ -111,7 +111,14 @@ const lead = $derived.by(() => {
 });
 const computer = thisComputer(transport);
 /** The first press of an opt-in "Always allow": the risk shows and the second press turns saved answers on. */
-let confirming = $state<{ prefix: boolean } | null>(null);
+let confirming = $state<{ id: string; prefix: boolean } | null>(null);
+let armTimer: ReturnType<typeof setTimeout> | undefined;
+$effect(() => () => clearTimeout(armTimer));
+/** The request it was shown for: a box that now shows another request shows that one's buttons. */
+const requestId = $derived(asked.kind === "tool" ? asked.request.id : null);
+$effect(() => {
+  if (confirming && confirming.id !== requestId) stopOptIn();
+});
 /** The second press is not the first one repeated (a double click, a held key). */
 let confirmArmed = $state(false);
 let confirmButton = $state<HTMLButtonElement>();
@@ -130,7 +137,8 @@ let undoing = $state(false);
 let menu = $state(false);
 const result = $derived.by(() => {
   if (!answered) return "";
-  if (undone) return "Allowed once. The rule is removed: next time it asks again.";
+  if (undone)
+    return `Allowed once. The rule is removed: next time it asks again.${offer?.optIn ? " Saved answers stay on: turn them off in Settings > Access." : ""}`;
   if (saved && offer) return savedText(offer, saved.prefix, where);
   return resultText(answered, asked, explained);
 });
@@ -141,7 +149,7 @@ const same = $derived(asked.kind === "tool" && waits ? identical(queue.pending, 
 /** Sends the answer; true once the core took it. */
 async function send(decision: Decision, always: boolean, prefix: boolean, note?: string): Promise<boolean> {
   if (asked.kind === "tool") {
-    const optIn = always && confirming !== null;
+    const optIn = always && offer?.optIn === true && confirming?.id === asked.request.id;
     if (await queue.answer(asked.request.id, decision, note, always, prefix, optIn)) return true;
     failed = queue.error;
     return false;
@@ -195,17 +203,32 @@ function noteKeydown(event: KeyboardEvent): void {
 async function askOptIn(prefix: boolean): Promise<void> {
   menu = false;
   if (!armed || answered !== null || sending || gone) return;
-  confirming = { prefix };
-  confirmArmed = false;
-  setTimeout(() => (confirmArmed = true), ARM_MS);
+  if (asked.kind !== "tool") return;
+  stopOptIn();
+  confirming = { id: asked.request.id, prefix };
+  armTimer = setTimeout(() => (confirmArmed = true), ARM_MS);
   await tick();
   confirmButton?.focus();
 }
 
 async function cancelOptIn(): Promise<void> {
-  confirming = null;
+  stopOptIn();
   await tick();
   box?.focus();
+}
+
+function stopOptIn(): void {
+  clearTimeout(armTimer);
+  confirming = null;
+  confirmArmed = false;
+}
+
+function optInKeydown(event: KeyboardEvent): void {
+  held(event);
+  if (event.code !== "Escape") return;
+  event.preventDefault();
+  event.stopPropagation();
+  void cancelOptIn();
 }
 
 function pressAlways(prefix: boolean): void {
@@ -216,9 +239,9 @@ function pressAlways(prefix: boolean): void {
 async function answer(decision: Decision, always = false, prefix = false, reasonText?: string): Promise<void> {
   menu = false;
   if (!armed || answered !== null || sending || gone) return;
-  if (always && offer?.optIn && (!confirming || !confirmArmed)) return;
+  if (always && offer?.optIn && (confirming?.id !== requestId || !confirmArmed)) return;
   // Allow once or Deny while the opt-in shows: saved answers stay off.
-  if (!always) confirming = null;
+  if (!always) stopOptIn();
   failed = null;
   sending = true;
   const sent = await send(decision, always, prefix, reasonText);
@@ -351,9 +374,11 @@ function keydown(event: KeyboardEvent): void {
           data-testid="approval-saved-answers"
           aria-disabled={!confirmArmed}
           bind:this={confirmButton}
-          onkeydown={held}
+          onkeydown={optInKeydown}
           onclick={() => void answer("allow", true, confirming?.prefix ?? false)}
-          ><Cut text={optInLabel(computer.here.computer)} /></button
+          ><Cut
+            text={optInLabel(computer.here.computer, confirming.prefix ? (offer?.prefix?.match ?? null) : null)}
+          /></button
         >
         <button type="button" class="btn quiet" data-testid="approval-saved-answers-cancel" onclick={() => void cancelOptIn()}
           >Cancel</button

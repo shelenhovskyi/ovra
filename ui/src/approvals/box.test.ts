@@ -113,9 +113,12 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
   const optIn = alwaysOffer(needs.request, "spark-api");
   expect(optIn?.optIn).toBe(true);
   expect(optInLine("this Mac")).toBe(
-    "Nothing contains it on this Mac. Saved answers also let this project's other saved rules run here without asking.",
+    "Nothing contains it on this Mac. Saved answers also let this project's other auto and folder rules count here, for every task, without asking.",
   );
   expect(optInLabel("this Mac")).toBe("Turn on saved answers on this Mac and allow");
+  expect(optInLabel("this Mac", "cargo test")).toBe(
+    'Turn on saved answers on this Mac and allow the prefix rule "cargo test"',
+  );
   if (!optIn) throw new Error("no offer");
   expect(savedText(optIn, false, "spark-api")).toBe(
     "Allowed and saved: exactly this command now runs in spark-api without asking. Saved answers are on: turn them off in Settings > Access.",

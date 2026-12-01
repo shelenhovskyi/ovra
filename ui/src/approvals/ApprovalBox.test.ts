@@ -204,47 +204,69 @@ it("Change access opens the task's access menu, whose keys never answer; Deny an
   );
 });
 
-it("where saved answers are off, Always allow first shows the risk, and a second, separate press turns them on", async () => {
+it("where saved answers are off, Always allow first shows the risk, and only a second, separate press turns them on", async () => {
   const core = new FakeAgentCore();
   app = mount(BoxHost, { target, props: { transport: core } });
   await settle();
-  const always = { tool: "Bash", match: "cargo test", action: "auto" as const, exact: true as const };
-  core.ask({
-    id: "q1",
-    session: "s1",
-    project: "p1",
-    tool: "Bash",
-    input: { command: "cargo test" },
-    title: null,
-    always,
-    always_needs_saved_answers: true,
-  });
+  const always = { tool: "Bash", match: "cargo test -p core", action: "auto" as const, exact: true as const };
+  const prefix = { tool: "Bash", match: "cargo test", action: "auto" as const };
+  for (const id of ["q1", "q2"])
+    core.ask({
+      id,
+      session: "s1",
+      project: "p1",
+      tool: "Bash",
+      input: { command: `cargo test -p core ${id}` },
+      title: null,
+      always,
+      always_prefix: prefix,
+      always_needs_saved_answers: true,
+    });
   await settle(ARM_MS);
-  const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
-  const turnOn = () => box?.querySelector<HTMLButtonElement>("[data-testid=approval-saved-answers]");
+  const [first, second] = [...target.querySelectorAll<HTMLElement>("[data-testid=approval-box]")];
+  const press = (box: HTMLElement | undefined, id: string) =>
+    box?.querySelector<HTMLButtonElement>(`[data-testid=${id}]`)?.click();
+  const turnOn = () => first?.querySelector<HTMLButtonElement>("[data-testid=approval-saved-answers]");
 
-  // Cancel goes back to the plain buttons; nothing is sent.
-  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always]")?.click();
+  press(first, "approval-always");
   await settle();
-  box?.querySelector<HTMLButtonElement>("[data-testid=approval-saved-answers-cancel]")?.click();
-  await settle();
-  expect(turnOn()).toBeNull();
-
-  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always]")?.click();
-  await settle();
-  expect(box?.querySelector(".slot")?.textContent?.trim()).toBe(
-    "Nothing contains it on this computer. Saved answers also let this project's other saved rules run here without asking.",
+  expect(first?.querySelector(".slot")?.textContent?.trim()).toBe(
+    "Nothing contains it on this computer. Saved answers also let this project's other auto and folder rules count here, for every task, without asking.",
   );
   expect(document.activeElement).toBe(turnOn());
-  // The second click of a double click lands on the new button: it does nothing.
+  // Cancel, then press again: the first press's timer does not arm the new button early.
+  press(first, "approval-saved-answers-cancel");
+  await settle(ARM_MS - 100);
+  press(first, "approval-always");
+  await settle(150);
+  turnOn()?.click();
+  // A held Enter repeats onto it: nothing.
+  const repeat = new KeyboardEvent("keydown", { code: "Enter", repeat: true, bubbles: true, cancelable: true });
+  turnOn()?.dispatchEvent(repeat);
+  expect(repeat.defaultPrevented).toBe(true);
+  // Escape goes back to the plain buttons.
+  key(turnOn() as Element, "Escape", { ctrlKey: false });
+  await settle();
+  expect(turnOn()).toBeNull();
+  expect(core.sent("permissions.answer")).toEqual([]);
+
+  // The prefix rule is named on the button, and sent with it.
+  press(first, "approval-always-more");
+  await settle();
+  press(first, "approval-always-prefix");
+  await settle(ARM_MS);
+  expect(turnOn()?.textContent).toBe('Turn on saved answers on this computer and allow the prefix rule "cargo test"');
   turnOn()?.click();
   await settle();
-  expect(core.sent("permissions.answer")).toEqual([]);
+
+  // Allow once by key while the opt-in shows: saved answers stay off.
+  press(second, "approval-always");
   await settle(ARM_MS);
-  turnOn()?.click();
+  key(second as Element, "Enter");
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([
-    { id: "q1", decision: "allow", always: true, saved_answers: true },
+    { id: "q1", decision: "allow", always: true, prefix: true, saved_answers: true },
+    { id: "q2", decision: "allow" },
   ]);
-  expect(box?.querySelector("[role=status]")?.textContent).toContain("Saved answers are on");
+  expect(first?.querySelector("[role=status]")?.textContent).toContain("Saved answers are on");
 });

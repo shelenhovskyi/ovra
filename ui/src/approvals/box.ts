@@ -183,12 +183,13 @@ export function refusedLine(request: PermissionRequest): string | null {
 
 /** The risk the first press of an opt-in "Always allow" shows (`computer`: "this Mac"). */
 export function optInLine(computer: string): string {
-  return `Nothing contains it on ${computer}. Saved answers also let this project's other saved rules run here without asking.`;
+  return `Nothing contains it on ${computer}. Saved answers also let this project's other auto and folder rules count here, for every task, without asking.`;
 }
 
-/** The second press of an opt-in "Always allow". */
-export function optInLabel(computer: string): string {
-  return `Turn on saved answers on ${computer} and allow`;
+/** The second press of an opt-in "Always allow"; `prefix`: the prefix rule's start when that rule was picked. */
+export function optInLabel(computer: string, prefix: string | null = null): string {
+  const what = prefix === null ? "allow" : `allow the prefix rule "${prefix}"`;
+  return `Turn on saved answers on ${computer} and ${what}`;
 }
 
 /** The result line after "Always allow": what now runs without asking, and where. */
