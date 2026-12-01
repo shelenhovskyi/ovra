@@ -170,7 +170,7 @@ $effect(() => {
     <div class="whole"><WindowState kind={whole} {transport} {workspace} wasOpen={connection.wasOpen} /></div>
   {/if}
   {#if settingsWindow.open}<Settings />{/if}
-  <Notifications />
+  <Notifications board />
   <ContextMenu />
   {#if workspace.paletteOpen}<Palette />{/if}
 </div>

@@ -9,6 +9,7 @@
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import RemoteChip from "../machines/RemoteChip.svelte";
+import NeedsButton from "../needs/NeedsButton.svelte";
 import PairingPrompt from "../remote/PairingPrompt.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "./context";
@@ -48,7 +49,8 @@ function code(): void {
     <h1 class="visually-hidden">Ovra</h1>
     {#if transport.remote}<RemoteChip remote={transport.remote} />{/if}
     {#if workspace.project}<ProjectSwitcher project={workspace.project} />{/if}
-    <!-- Track N: the "Needs you" count goes here. -->
+    <!-- Early in Tab order: what waits is at most a few stops from the top. -->
+    <NeedsButton />
   </div>
   {#if workspace.project}
     <button type="button" class="search" data-testid="search-field" aria-keyshortcuts={searchKeys} onclick={search}>
