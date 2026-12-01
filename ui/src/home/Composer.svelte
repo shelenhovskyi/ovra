@@ -450,4 +450,9 @@ export async function focus(): Promise<void> {
     color: var(--accent);
     font-weight: 600;
   }
+  @media (forced-colors: active) {
+    .composer {
+      border: 1px solid CanvasText;
+    }
+  }
 </style>

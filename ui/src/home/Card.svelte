@@ -188,4 +188,17 @@ const where = $derived(
     justify-content: flex-end;
     font: var(--t-caption);
   }
+  /* Forced colours drop fills and shadows: an edge shows the card, a thick one the open task. */
+  @media (forced-colors: active) {
+    .card {
+      border: 1px solid CanvasText;
+    }
+    .card.settled {
+      border-style: dashed;
+    }
+    .card[aria-current="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
 </style>
