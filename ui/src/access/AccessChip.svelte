@@ -16,7 +16,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { inForce, LADDER, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
+import { followers, inForce, LADDER, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
 import { LEVEL_NAMES, OWN_FOLDER, optInReach } from "./words";
 
 let { session }: { session: SessionInfo } = $props();
@@ -41,6 +41,13 @@ const counts = $derived(levelsCount(here, policy.unsandboxed));
 const stored = $derived(taskLevel(session, policy.newTasks));
 const level = $derived(inForce(stored, counts, session.mode));
 const levels = $derived(offered(session.mode, LADDER));
+/** Other running tasks that follow the project's level and would start to count with the yes. */
+const follow = $derived(
+  followers(
+    sessions.inProject(session.project).filter((s) => s.id !== session.id),
+    (id) => sessions.roles.get(id)?.kind === "worker",
+  ),
+);
 const mark = $derived(riskMark(session));
 /** The task's sessions: its coordinator and every part. */
 const task = $derived(new Set([session.id, ...sessions.workers(session.id)]));
@@ -91,7 +98,7 @@ async function choose(to: AccessLevel, how: { runWaiting: boolean; optIn: boolea
             {here}
             {counts}
             stored={session.mode === "direct" ? null : stored}
-            reach={optInReach(here, workspace.project?.name ?? "this project", policy.newTasks)}
+            reach={optInReach(here, workspace.project?.name ?? "this project", policy.newTasks, follow)}
             waiting={{ count: waiting.length, commands: waiting.every((r) => r.tool === "Bash") }}
             note={session.mode === "direct" ? OWN_FOLDER : null}
             {stay}

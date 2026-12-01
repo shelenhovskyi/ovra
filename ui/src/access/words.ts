@@ -103,8 +103,12 @@ export function following(count: number, level: AccessLevel): string {
 }
 
 /** In the risk box of a task: what the yes to levels without a sandbox changes beyond the task. */
-export function optInReach(here: Here, project: string, newTasks: AccessLevel): string {
-  return `Levels then count for every task in ${project} on ${here.computer}; new tasks start with ${LEVEL_NAMES[newTasks]}.`;
+export function optInReach(here: Here, project: string, newTasks: AccessLevel, follow: number): string {
+  const others =
+    follow > 0
+      ? `; tasks without a level of their own (${follow} running) and new tasks run at`
+      : "; new tasks start with";
+  return `Levels then count for every task in ${project} on ${here.computer}${others} ${LEVEL_NAMES[newTasks]}.`;
 }
 
 /** A task in the person's own folder: why it offers only Ask first and Full access. */
