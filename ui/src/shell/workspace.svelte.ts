@@ -1,7 +1,7 @@
 // Workspace state shared by panels. Changing the shape of this class is a
 // shared hot spot (see CLAUDE.md, "Parallel work"): do it in its own commit.
 
-import type { Project, ProjectId } from "../lib/protocol";
+import type { Project, ProjectId, SessionId } from "../lib/protocol";
 
 export type MainMode = "view" | "edit";
 
@@ -19,6 +19,42 @@ export type GroupIndex = 0 | 1;
 
 /** What an editor group shows. */
 export type GroupShown = { openPath: string | null; mode: MainMode };
+
+/** The tabs of a task's sheet. */
+export type TaskTab = "conversation" | "review" | "code" | "preview" | "terminal";
+
+/**
+ * The kinds of sheet and what each needs to open (docs/specs/redesign-board.md,
+ * 2.3). A sheet is one of these and nothing else: a new kind is a new entry
+ * here and in `SHEET_KINDS`, and the sheet host draws by `kind`.
+ */
+type SheetKinds = {
+  /** A task; `part` is the part of it in view, for a task with several. */
+  task: { session: SessionId; tab: TaskTab; part?: SessionId };
+  /** The whole project's code. */
+  code: object;
+  /** Earlier tasks. */
+  earlier: object;
+  /** One of the small views. */
+  view: { name: "audit" | "catalog" | "servers" };
+};
+
+/** What a sheet shows. */
+export type SheetTarget = { [K in keyof SheetKinds]: { kind: K } & SheetKinds[K] }[keyof SheetKinds];
+
+/** `overTask`: opened from a task's sheet it lies over that task, and closing it goes back there. */
+const SHEET_KINDS: Record<keyof SheetKinds, { overTask: boolean }> = {
+  task: { overTask: false },
+  code: { overTask: true },
+  earlier: { overTask: false },
+  view: { overTask: false },
+};
+
+/** The groups of the Settings window. */
+export type SettingsGroup = "general" | "access" | "agents" | "extras" | "devices";
+
+/** What lies over the board: a sheet, the Settings window, both or neither. */
+export type Place = { sheet: SheetTarget | null; settings: SettingsGroup | null };
 
 export class Workspace {
   /** The project shown in the window, or null on the start screen. */
@@ -42,6 +78,24 @@ export class Workspace {
    * true here, and in `groupView` true only for the focused group.
    */
   readonly focused: boolean = true;
+  /** Where the person is, beside the board itself. */
+  place = $state<Place>({ sheet: null, settings: null });
+  /** The task under the open sheet, which `closeSheet` returns to; null when closing shows the board. */
+  back = $state<SheetTarget | null>(null);
+
+  /** Shows `target` in the sheet. Over a task's sheet, a kind that lies over tasks keeps the task to go back to. */
+  openSheet(target: SheetTarget): void {
+    const under = this.place.sheet;
+    if (!SHEET_KINDS[target.kind].overTask) this.back = null;
+    else if (under?.kind === "task") this.back = under;
+    this.place.sheet = target;
+  }
+
+  /** Closes the sheet: back to the task under it, or to the board. */
+  closeSheet(): void {
+    this.place.sheet = this.back;
+    this.back = null;
+  }
 
   /** Opens `path` in the focused group; with `at`, in the editor with that spot selected. */
   openFile(path: string, mode: MainMode = "view", at?: TextSpot): void {

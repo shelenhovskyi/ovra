@@ -43,3 +43,41 @@ describe("editor groups in the workspace", () => {
     expect(workspace.sidebar).toBe("git");
   });
 });
+
+describe("the sheet over the board", () => {
+  test("a sheet opens, replaces another and closes to the board", () => {
+    const workspace = new Workspace();
+    expect([workspace.place, workspace.back]).toEqual([{ sheet: null, settings: null }, null]);
+    workspace.openSheet({ kind: "task", session: "s1", tab: "conversation" });
+    workspace.openSheet({ kind: "task", session: "s2", tab: "review", part: "s3" });
+    expect(workspace.place.sheet).toEqual({ kind: "task", session: "s2", tab: "review", part: "s3" });
+    workspace.openSheet({ kind: "view", name: "audit" });
+    expect([workspace.place.sheet, workspace.back]).toEqual([{ kind: "view", name: "audit" }, null]);
+    // Settings lies over a sheet without closing it.
+    workspace.place.settings = "access";
+    workspace.closeSheet();
+    expect(workspace.place).toEqual({ sheet: null, settings: "access" });
+  });
+
+  test("Code opened from a task goes back to that task, once", () => {
+    const workspace = new Workspace();
+    const task = { kind: "task", session: "s1", tab: "review" } as const;
+    workspace.openSheet(task);
+    workspace.openSheet({ kind: "code" });
+    workspace.openSheet({ kind: "code" });
+    expect([workspace.place.sheet, workspace.back]).toEqual([{ kind: "code" }, task]);
+    workspace.closeSheet();
+    expect([workspace.place.sheet, workspace.back]).toEqual([task, null]);
+    workspace.closeSheet();
+    expect(workspace.place.sheet).toBeNull();
+    // From the board, Code closes to the board; another sheet over Code drops the way back.
+    workspace.openSheet({ kind: "code" });
+    workspace.closeSheet();
+    expect(workspace.place.sheet).toBeNull();
+    workspace.openSheet(task);
+    workspace.openSheet({ kind: "code" });
+    groupView(workspace, 0).openSheet({ kind: "earlier" });
+    workspace.closeSheet();
+    expect([workspace.place.sheet, workspace.back]).toEqual([null, null]);
+  });
+});
