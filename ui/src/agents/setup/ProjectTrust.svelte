@@ -7,9 +7,12 @@
 // with one plain sentence and the warning lines (short, counted, never
 // hidden); "Check and trust…" opens the full lists, and Trust sits at their
 // bottom, so nobody trusts what they did not see listed. Once trusted, the
-// card folds to one line with the warning count; its toggle stays in the
-// heading row, open or not. Settings that changed since (a git pull, say)
-// do not load until the user trusts them again.
+// card folds to one line with a ⚠ mark; opened, it is one sentence and the
+// settings by kind, each folded, raw lines only on demand. "Got it" takes
+// the line off the Tasks screen for these settings (trust-seen); the command
+// and Settings > Safety > Trust still show them. Settings that changed since
+// (a git pull, say) do not load until the user trusts them again, and ask
+// again whatever was seen. The heading row stays put while the body scrolls.
 import { tick, untrack } from "svelte";
 import { registerCommand } from "../../keys/commands";
 import type { ProjectConfigReview } from "../../lib/protocol";
@@ -24,11 +27,12 @@ import {
   KIND_LABELS,
   type Row,
   runsCode,
+  sectionTitle,
   TRUST_ARM_MS,
   touchesConfig,
   warnings,
-  weight,
 } from "./texts";
+import { trustSeen } from "./trust-seen.svelte";
 import { trustWaiting } from "./trust-state.svelte";
 
 let {
@@ -122,6 +126,8 @@ const lead = $derived(
 const sandbox = $derived(lsp.status?.sandbox);
 /** Trusted and unchanged: nothing to decide, so one quiet line until Details opens. */
 const settled = $derived(project?.trusted === true && review !== null && !changed && !empty && !details);
+/** The person said "Got it" to exactly these trusted settings: the quiet line goes too. */
+const seen = $derived(!!project && !!review && trustSeen.has(project.id, review.current.fingerprint));
 /** A decision is pending: the lists lead to a Trust button. */
 const deciding = $derived(changed || project?.trusted !== true);
 /**
@@ -264,6 +270,7 @@ function trust(trusted: boolean): Promise<void> {
         params: trusted ? { id, trusted, fingerprint } : { id, trusted },
       });
       if (workspace.project?.id === id) workspace.project = updated.data;
+      if (!trusted) trustSeen.forget(id);
       details = false;
       lists = false;
     } catch (err) {
@@ -277,6 +284,15 @@ function trust(trusted: boolean): Promise<void> {
     await tick();
     focusHeading();
   })();
+}
+
+/** Takes the line off the Tasks screen until these settings change; focus goes to the task box. */
+async function gotIt(): Promise<void> {
+  if (!project || !review) return;
+  trustSeen.mark(project.id, review.current.fingerprint);
+  details = false;
+  await tick();
+  document.getElementById("agent-prompt")?.focus();
 }
 
 function focusHeading(): void {
@@ -298,7 +314,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   {#if warningCount > 0}
     {@const words = warningCount === 1 ? " warning" : " warnings"}
     <span class="chip" title={`${warningCount}${words}: see Details`} data-testid="trust-warning-count"
-      ><span aria-hidden="true">⚠</span> {warningCount}<span class="visually-hidden">{words}</span></span
+      ><span aria-hidden="true">⚠</span><span class="visually-hidden">{warningCount}{words}</span></span
     >
   {/if}
 {/snippet}
@@ -314,7 +330,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     </p>
   {/if}
   <!-- No settings of its own: nothing to trust here until someone asks (the command). -->
-{:else if project && (review || error) && !(empty && !details) && !folded}
+{:else if project && (review || error) && !(empty && !details) && !folded && !(settled && seen && !error)}
   <!-- Escape from any of its controls folds the details. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <section
@@ -357,7 +373,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
         </p>
       {/if}
     {:else}
-      <div class="row">
+      <div class="row head">
         <h3 id="trust-heading" tabindex="-1">{heading}</h3>
         {#if project.trusted && !changed}
           <!-- Open or folded, the toggle stays here, where the eye left it. -->
@@ -387,12 +403,71 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
       </div>
       {#if !settled}
         <div id="trust-body" class="body">
-          <p class="detail">{lead}</p>
-          {#if changed}
-            <!-- Only file contents changed (a skill's script, say): nothing below names it, so it warns. -->
-            <p class:warning={diff.length === 0} data-testid="trust-summary">
-              {diff.length === 0 ? "⚠ " : ""}{counts}
+          {#if !deciding}
+            <!-- Trusted, nothing to decide: one sentence, then the settings by kind, each folded. -->
+            <p class="detail">{lead}</p>
+            {#if risk.env}
+              <p class="warning" role="note" data-testid="trust-risky-env">⚠ {risk.env}</p>
+            {/if}
+            {#if risk.unreadable}
+              <p class="warning" role="note" data-testid="trust-unreadable">⚠ {risk.unreadable}</p>
+            {/if}
+            <div id="trust-details" class="sections" data-testid="trust-details">
+              {#each shownGroups as group (group.kind)}
+                {@const risky = runsCode(group.kind) || group.kind === "broad_allow_rules"}
+                <details class="group" data-kind={group.kind}>
+                  <summary
+                    ><span class="chevron"><Icon name="chevron-right" small /></span><span class="title"
+                      >{sectionTitle(group)}</span
+                    >{#if risky}<span class="mark" title="Skips your approval or runs commands on your computer"
+                        ><span aria-hidden="true">⚠</span><span class="visually-hidden">, skips your approval or runs commands</span
+                        ></span
+                      >{/if}</summary
+                  >
+                  {#each group.files as file (file.path)}
+                    {@const key = `${group.kind}\u0000${file.path}`}
+                    {@const rows = more[key] ? file.rows : file.rows.slice(0, SHOWN)}
+                    <div class="file">
+                      <span class="path">{file.path}</span>
+                      <ul>
+                        {#each rows as row, n (n)}
+                          <li><code>{row.text}</code></li>
+                        {/each}
+                      </ul>
+                      {#if rows.length < file.rows.length}
+                        <button type="button" class="btn quiet sm link" onclick={() => (more[key] = true)}
+                          >+{file.rows.length - rows.length} more</button
+                        >
+                      {/if}
+                    </div>
+                  {/each}
+                </details>
+              {/each}
+            </div>
+            <p class="detail note" data-testid="trust-language-servers">
+              Code help (language servers) runs the project's code{#if sandbox}{" "}in the <span title={sandbox}
+                  >sandbox</span
+                >{:else}{" "}without a sandbox on this computer{/if}.
             </p>
+            <div class="row actions">
+              {#if !seen}
+                <button
+                  type="button"
+                  class="btn sm"
+                  title="Hides this until the settings change. Settings › Safety › Trust shows them any time."
+                  data-testid="trust-got-it"
+                  onclick={gotIt}>Got it</button
+                >
+              {/if}
+              <button class="btn danger sm link" type="button" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
+            </div>
+          {:else}
+            <p class="detail">{lead}</p>
+            {#if changed}
+              <!-- Only file contents changed (a skill's script, say): nothing below names it, so it warns. -->
+              <p class:warning={diff.length === 0} data-testid="trust-summary">
+                {diff.length === 0 ? "⚠ " : ""}{counts}
+              </p>
           {/if}
           <!-- "⚠" marks warnings by shape, not only by colour. -->
           {#if risk.broad}
@@ -419,10 +494,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
               aria-expanded={lists}
               aria-controls="trust-details"
               onclick={toggleLists}
-              ><span class="chevron"><Icon name={lists ? "chevron" : "chevron-right"} small /></span>{project.trusted &&
-              !changed
-                ? "What's included"
-                : "Check and trust…"}</button
+              ><span class="chevron"><Icon name={lists ? "chevron" : "chevron-right"} small /></span>Check and trust…</button
             >
             {#if project.trusted}
               <button class="btn danger sm link" type="button" disabled={busy} onclick={() => trust(false)}>Stop trusting</button>
@@ -434,8 +506,8 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
                 <p class="detail">Lines with + load once you trust them; lines with − no longer load.</p>
               {/if}
               {#each shownGroups as group (group.kind)}
-                <!-- Deciding: every group open, so Trust comes after all of it. -->
-                <details class="group" data-kind={group.kind} open={deciding || weight(group.kind) > 0}>
+                <!-- Every group open, so Trust comes after all of it. -->
+                <details class="group" data-kind={group.kind} open>
                   <summary>
                     {KIND_LABELS[group.kind]} <span class="count">{group.count}</span>
                     {#if runsCode(group.kind)}<strong>· runs code</strong>{/if}
@@ -471,23 +543,22 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
                   >, kept to the project and without network{:else}{" "}without a sandbox on this computer{/if}. Stop trusting stops it.
                 Changes apply to sessions started afterwards.
               </p>
-              {#if changed || !project.trusted}
-                <!-- Trust at the bottom of the lists: what it loads was in front of the person first. -->
-                <div class="row end">
-                  <button
-                    type="button"
-                    class="btn primary"
-                    disabled={busy}
-                    aria-disabled={!armed}
-                    title={armed ? undefined : EARLY}
-                    onkeydown={noRepeat}
-                    onclick={trustPress}>{changed ? "Trust the new settings" : "Trust project"}</button
-                  >
-                </div>
-                <!-- Says why an early press did nothing; goes once the buttons are ready. -->
-                <p class="wait" aria-live="polite" data-testid="trust-wait">{early && !armed ? EARLY : ""}</p>
-              {/if}
+              <!-- Trust at the bottom of the lists: what it loads was in front of the person first. -->
+              <div class="row end">
+                <button
+                  type="button"
+                  class="btn primary"
+                  disabled={busy}
+                  aria-disabled={!armed}
+                  title={armed ? undefined : EARLY}
+                  onkeydown={noRepeat}
+                  onclick={trustPress}>{changed ? "Trust the new settings" : "Trust project"}</button
+                >
+              </div>
+              <!-- Says why an early press did nothing; goes once the buttons are ready. -->
+              <p class="wait" aria-live="polite" data-testid="trust-wait">{early && !armed ? EARLY : ""}</p>
             </div>
+          {/if}
           {/if}
         </div>
       {/if}
@@ -532,6 +603,57 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+  }
+  /* Open, the heading row with Hide stays at the top while the rest scrolls under it. */
+  .trust:not(.quiet) .row.head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: -10px -12px 0;
+    padding: 10px 12px 2px;
+    background: var(--s2);
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .details,
+  .sections {
+    scroll-margin-top: 40px;
+  }
+  .sections {
+    display: flex;
+    flex-direction: column;
+  }
+  .sections summary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    list-style: none;
+  }
+  .sections summary::-webkit-details-marker {
+    display: none;
+  }
+  .sections details[open] > summary .chevron {
+    transform: rotate(90deg);
+  }
+  .sections .title {
+    min-width: 0;
+  }
+  .mark {
+    color: var(--warn);
+    font-size: 12px;
+  }
+  .sections .file {
+    padding: 0 0 6px 22px;
+  }
+  .sections .path {
+    font-size: 12px;
+  }
+  .row.actions {
+    justify-content: flex-start;
+    margin-top: 2px;
+  }
+  .row.actions .danger {
+    margin-left: auto;
   }
   .row.end {
     justify-content: flex-end;

@@ -1,10 +1,12 @@
 <script lang="ts">
 // Settings > Trust: whether the open project's own Claude settings load,
-// and the full list of what they bring (hooks, rules, skills, ...). It only
-// reads; trusting stays on the trust card in the Agents column ("Review and
-// trust…"), where Trust sits under the same list, armed after a moment.
+// and the full list of what they bring (hooks, rules, skills, ...). Trusting
+// stays on the trust card in the Agents column ("Check and trust…"), where
+// Trust sits under the same list, armed after a moment; Stop trusting is
+// here too, since "Got it" takes the trusted card off the Tasks screen.
 import { tick, untrack } from "svelte";
 import { changes, groups, KIND_LABELS, runsCode, summary, touchesConfig } from "../agents/setup/texts";
+import { trustSeen } from "../agents/setup/trust-seen.svelte";
 import { listCommands } from "../keys/commands";
 import type { ProjectConfigReview } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -14,6 +16,9 @@ const { transport, workspace } = useOvra();
 
 let review = $state<ProjectConfigReview | null>(null);
 let error = $state<string | null>(null);
+let busy = $state(false);
+/** Stop trusting failed: said beside the button, the list stays. */
+let stopError = $state<string | null>(null);
 // Answers can come back out of order: only the latest request's counts.
 let latest = 0;
 /** The project whose list `review` holds. */
@@ -90,6 +95,23 @@ async function load(id: string): Promise<void> {
   }
 }
 
+/** Takes trust back: the project's own settings stop loading for new tasks. */
+async function stopTrusting(): Promise<void> {
+  const id = project?.id;
+  if (!id || busy) return;
+  busy = true;
+  stopError = null;
+  try {
+    const updated = await transport.call({ method: "projects.trust", params: { id, trusted: false } });
+    if (workspace.project?.id === id) workspace.project = updated.data;
+    trustSeen.forget(id);
+  } catch (err) {
+    stopError = err instanceof CoreError ? err.error.message : String(err);
+  } finally {
+    busy = false;
+  }
+}
+
 async function reviewAndTrust(): Promise<void> {
   const run = (id: string) =>
     listCommands()
@@ -113,6 +135,12 @@ async function reviewAndTrust(): Promise<void> {
       <p class="muted">{summary(items)}</p>
       {#if !project?.trusted || changed}
         <button type="button" class="btn" onclick={() => void reviewAndTrust()}>Check and trust…</button>
+      {/if}
+      {#if project?.trusted}
+        <button type="button" class="btn danger" disabled={busy} onclick={() => void stopTrusting()}>Stop trusting</button>
+      {/if}
+      {#if stopError}
+        <p class="error" role="alert">{stopError}</p>
       {/if}
       {#each listed as group (group.kind)}
         <section aria-label={KIND_LABELS[group.kind]}>

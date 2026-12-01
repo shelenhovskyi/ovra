@@ -33,7 +33,7 @@ export function runsCode(kind: ConfigKind): boolean {
 }
 
 /** Display order: rules that skip approvals, then what runs code or could not be checked, then the rest. */
-export function weight(kind: ConfigKind): number {
+function weight(kind: ConfigKind): number {
   if (kind === "broad_allow_rules") return 2;
   return runsCode(kind) || kind === "unreadable" ? 1 : 0;
 }
@@ -278,4 +278,15 @@ export function groups(items: { path: string; kind: ConfigKind; rows: Row[] }[])
     );
   }
   return [...byKind.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+}
+
+/** A trusted project's section, in plain words: "39 actions Claude takes without asking". */
+export function sectionTitle(group: Group): string {
+  const n = group.count;
+  if (group.kind === "broad_allow_rules") {
+    const any = group.files.some((file) => file.rows.some((row) => ANY_COMMAND.test(row.text.trim())));
+    return `${plural(n, "action", "actions")} Claude takes without asking${any ? ", any shell command too" : ""}`;
+  }
+  if (group.kind === "allow_rules") return `${plural(n, "smaller action", "smaller actions")} allowed without asking`;
+  return countText(group.kind, n);
 }

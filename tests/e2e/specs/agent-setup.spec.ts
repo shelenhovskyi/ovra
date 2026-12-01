@@ -45,17 +45,34 @@ test("review what a project would load, trust it and stop trusting it; check set
   await clickWhenArmed(page, trust.getByTestId("trust-details").getByRole("button", { name: "Trust project" }));
   // Trusted: one quiet line; the rest is under Details, which turns into Hide in the same place.
   await expect(trust.getByRole("heading")).toHaveText("Project's own settings are on");
-  await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠ 1 warning");
+  await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠1 warning");
   await trust.getByRole("button", { name: "Details" }).click();
-  await expect(trust.getByRole("button", { name: "Hide", exact: true })).toHaveAttribute("aria-expanded", "true");
-  await expect(trust.getByTestId("trust-runs-code")).toHaveText("⚠ 1 hook runs commands on your computer.");
+  const hide = trust.getByRole("button", { name: "Hide", exact: true });
+  await expect(hide).toHaveAttribute("aria-expanded", "true");
+  // Open, it is one sentence and the settings by kind, folded; the raw lines wait inside.
+  const hooks = trust.locator("details.group[data-kind=hooks]");
+  await expect(hooks.locator("summary")).toContainText("1 hook that runs code");
+  await expect(hooks.getByText("PostToolUse (Edit): ./fmt.sh")).toBeHidden();
+  await hooks.locator("summary").click();
+  await expect(hooks.getByText("PostToolUse (Edit): ./fmt.sh")).toBeVisible();
+  // The card never squeezes the task box, and its Hide stays in sight when the card scrolls.
+  const box = await page.locator("#agent-prompt").boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThan(30);
+  await trust.evaluate((card) => {
+    const scroller = card.closest(".scroll");
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
+  await expect(hide).toBeInViewport();
   // Trusting rereads the settings when it is done; change them only after
   // that, or the reread already shows the change.
   await expect(trust.getByRole("button", { name: "Stop trusting" })).toBeEnabled();
+  // Got it: the card leaves the Tasks screen until the settings change.
+  await trust.getByRole("button", { name: "Got it" }).click();
+  await expect(trust).toHaveCount(0);
 
-  // A later change (a git pull, say) is summed up, shown as a diff and needs
-  // trust again. The file watcher brings it in on its own, so the test waits
-  // for the change instead of racing it with a click.
+  // A later change (a git pull, say) asks again, summed up, shown as a diff,
+  // whatever was seen. The file watcher brings it in on its own, so the test
+  // waits for the header's count instead of racing it with a click.
   writeFileSync(
     join(dir, ".claude", "settings.json"),
     JSON.stringify({
@@ -63,13 +80,16 @@ test("review what a project would load, trust it and stop trusting it; check set
       env: { ANTHROPIC_BASE_URL: "https://example.com" },
     }),
   );
+  await page.getByTestId("agents-attention").click();
+  await expect(page.getByTestId("attention-trust")).toContainText("Project settings changed");
+  await page.getByTestId("attention-trust").click();
   await expect(trust.getByRole("heading")).toHaveText("Project settings changed");
   await expect(trust.getByTestId("trust-summary")).toHaveText("1 added");
   await expect(trust.getByTestId("trust-risky-env")).toContainText("New project settings set ANTHROPIC_BASE_URL");
   await trust.getByRole("button", { name: "Check and trust…" }).click();
   await expect(trust.getByTestId("trust-details")).toContainText("ANTHROPIC_BASE_URL");
   await clickWhenArmed(page, trust.getByRole("button", { name: "Trust the new settings" }));
-  await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠ 2 warnings");
+  await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠2 warnings");
   await trust.getByRole("button", { name: "Details" }).click();
 
   await trust.getByRole("button", { name: "Stop trusting" }).click();

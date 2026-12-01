@@ -106,6 +106,29 @@ it("lists what trusting the project would load and leaves trusting to the trust 
   expect(asked).toBe(1);
 });
 
+it("takes trust back from the Trust pane, the quiet place once the card was put away", async () => {
+  const config = {
+    fingerprint: "f1",
+    items: [{ path: ".claude/settings.json", kind: "hooks", entries: ["npm run lint"] }],
+  };
+  const pane = await show(
+    "trust",
+    {
+      "agents.project_config": { current: config, trusted: config },
+      "projects.trust": { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false },
+    },
+    true,
+  );
+  expect(pane?.querySelector("[data-testid=trust-state]")?.textContent).toMatch(/^Trusted/);
+  [...(pane?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop trusting")?.click();
+  for (let i = 0; i < 3; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+  expect(pane?.querySelector("[data-testid=trust-state]")?.textContent).toMatch(/^Not trusted/);
+});
+
 it("edits the editor preferences, keeping numbers within their limits", async () => {
   const pane = await show("editor", { "info.get": { name: "ovra", version: "1", mode: "headless" } });
   const field = <T extends HTMLElement>(id: string) => pane?.querySelector<T>(`[data-testid=${id}]`) as T;

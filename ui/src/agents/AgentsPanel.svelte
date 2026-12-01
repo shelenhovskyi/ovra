@@ -2864,10 +2864,16 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .task-pane.start {
     justify-content: center;
     padding-bottom: 12vh;
+    overflow-y: auto;
   }
+  /* Only what is above the box gives way (and scrolls): the box keeps its height, and in a
+     very short window the pane scrolls as one. */
   .task-pane.start > .scroll {
     flex: 0 1 auto;
     min-height: 0;
+  }
+  .task-pane.start > .compose.new {
+    flex-shrink: 0;
   }
   .info {
     flex: 0 1 auto;

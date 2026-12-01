@@ -40,7 +40,9 @@ Under the levels, Settings > Safety has four more pages:
 - **Keys**: tokens (an npm token, say) that agents use without seeing
   them. Ovra asks you before an agent uses one.
 - **Trust**: whether Claude loads the project's own Claude settings (its
-  hooks, rules, commands and skills). Trust only projects you know.
+  hooks, rules, commands and skills), and **Stop trusting**. Trust only
+  projects you know. Once you press **Got it** on the trusted card in
+  Tasks, it stays here only, until the settings change and Ovra asks again.
 
 ## The sandbox on each system
 
