@@ -48,7 +48,7 @@ function project(): Workspace {
   return workspace;
 }
 
-it("shows one pane at a time, keeps the editor beside it, and a changed file's diff in its place", async () => {
+it("shows one pane at a time, the editor beside it, a changed file's diff in its place and a terminal drawer", async () => {
   const workspace = project();
   const target = document.createElement("div");
   document.body.replaceChildren(target);
@@ -92,6 +92,23 @@ it("shows one pane at a time, keeps the editor beside it, and a changed file's d
   expect(workspace.sidebar).toBe("search");
   workspace.closeSheet();
   expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "conversation" });
+
+  // The footer's Terminal shows and hides the drawer's terminals (without a
+  // project here, so no shell starts), and says whether they show.
+  workspace.project = null;
+  flushSync();
+  const terminal = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=code-footer] button")].find(
+    (b) => b.textContent === "Terminal",
+  );
+  expect(terminal?.getAttribute("aria-pressed")).toBe("false");
+  expect($("[data-testid=terminals]")?.hidden).toBe(true);
+  terminal?.click();
+  flushSync();
+  expect(terminal?.getAttribute("aria-pressed")).toBe("true");
+  expect($("[data-testid=terminals]")?.hidden).toBe(false);
+  terminal?.click();
+  flushSync();
+  expect($("[data-testid=terminals]")?.hidden).toBe(true);
 });
 
 it("opens Code only for an open project, and not again over itself", () => {

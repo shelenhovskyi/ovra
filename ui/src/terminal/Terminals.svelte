@@ -34,7 +34,8 @@ const sessions = new TerminalSessions(transport, savedTabs);
 const TOGGLE_KEYS = "Ctrl+`";
 const NEW_KEYS = "Ctrl+Shift+`";
 
-let open = $state(false);
+/** Whether the panel shows; a container may bind it to draw its own Terminal button. */
+let { open = $bindable(false) }: { open?: boolean } = $props();
 /** Whether the panel was shown before the page reloaded; it shows again once tabs come back. */
 const wasOpen = loadOpen();
 let screenReader = $state(loadScreenReader());
@@ -120,14 +121,16 @@ function setOpen(value: boolean): void {
   saveOpen(value);
 }
 
-async function show(): Promise<void> {
+/** Shows the panel, with a first shell if the project has none, and focuses the active one. */
+export async function show(): Promise<void> {
   rememberFocus();
   setOpen(true);
   if (project && tabs.length === 0) sessions.add(project.id);
   await focusActive();
 }
 
-function hide(): void {
+/** Hides the panel; the shells keep running. Focus inside goes back to where it was before. */
+export function hide(): void {
   const hadFocus = focusInPanel();
   setOpen(false);
   if (hadFocus && returnFocus?.isConnected) returnFocus.focus();

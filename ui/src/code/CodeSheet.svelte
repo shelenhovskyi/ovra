@@ -2,21 +2,28 @@
 // The project's Code sheet (docs/specs/redesign-board.md, K1a and D8): the
 // whole project as it is on disk. On the left Files, Search and Git (the
 // existing panels, one shown at a time); on the right the editor area with
-// today's tabs and split, or the diff of a changed file. The sheet's frame
-// draws the header and Close; this is its body.
+// today's tabs and split, or the diff of a changed file (K1a). Under the
+// editor a drawer with the terminals and the problems, and a footer with the
+// Terminal button, the file's facts, the problem count and the language
+// servers (K1b). The sheet's frame draws the header and Close; this is its body.
 //
 // Mount it once per window and hide it while another sheet shows: it holds
 // the panels' state and their commands (Mod+Shift+F, Ctrl+Shift+G and the
 // like), which open the sheet through `showCode`.
-
+import FileStatus from "../editor/FileStatus.svelte";
+import ProblemCounts from "../editor/ProblemCounts.svelte";
+import ProblemsDock from "../editor/ProblemsDock.svelte";
 import Git from "../git/Git.svelte";
 import GitDiff from "../git/GitDiff.svelte";
+import LanguageServers from "../lsp/LanguageServers.svelte";
 import Search from "../search/Search.svelte";
 import { useOvra } from "../shell/context";
 import EditorGroup from "../shell/EditorGroup.svelte";
-import { MIN_WIDTH } from "../shell/layout.svelte";
+import Icon from "../shell/Icon.svelte";
+import { MIN_DOCK, MIN_WIDTH } from "../shell/layout.svelte";
 import Splitter from "../shell/Splitter.svelte";
 import type { SidebarView } from "../shell/workspace.svelte";
+import Terminals from "../terminal/Terminals.svelte";
 import Tree from "../tree/Tree.svelte";
 import { showCode } from "./show";
 
@@ -45,9 +52,9 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
         : step
           ? (index + step + PANES.length) % PANES.length
           : null;
-  if (to === null) return;
+  const pane = to === null ? undefined : PANES[to]?.id;
+  if (!pane) return;
   event.preventDefault();
-  const pane = PANES[to].id;
   showCode(workspace, pane);
   tabButtons[pane]?.focus();
 }
@@ -58,6 +65,20 @@ const GROUP_HANDLE = 8;
 let groupsWidth = $state(0);
 const groupsRoom = $derived(Math.max(0, groupsWidth - GROUP_HANDLE));
 const groupColumns = $derived(`minmax(0, ${groups}fr) ${GROUP_HANDLE}px minmax(0, ${1 - groups}fr)`);
+
+/** The terminals show in the drawer; their panel owns the shells and its keys (Ctrl+`). */
+let terminalOpen = $state(false);
+let terminals = $state<ReturnType<typeof Terminals>>();
+/** The drawer's height once the person dragged it; null: its share of the editor's height. */
+let drawer = $state<number | null>(null);
+let editorHeight = $state(0);
+/** Room left for the file above the drawer, at least. */
+const ABOVE_DRAWER = 120;
+const drawerMax = $derived(Math.max(MIN_DOCK, editorHeight - ABOVE_DRAWER));
+
+function resizeDrawer(height: number | null): void {
+  drawer = height === null ? null : Math.round(Math.min(drawerMax, Math.max(MIN_DOCK, height)));
+}
 
 function resizeGroups(width: number): void {
   if (groupsRoom <= 0) return;
@@ -99,7 +120,7 @@ function resizeGroups(width: number): void {
       </div>
     {/each}
   </section>
-  <section class="editor" aria-label="Editor">
+  <section class="editor" aria-label="Editor" bind:clientHeight={editorHeight}>
     <div class="tab-row" class:split={!!workspace.other} style:--groups={groupColumns}>
       <div class="tab-strip"><EditorGroup group={0} part="tabs" /></div>
       {#if workspace.other}
@@ -142,11 +163,43 @@ function resizeGroups(width: number): void {
         {/if}
       </div>
     </div>
+    <!-- The drawer: the terminals and, beside them, the problems; it takes no room while both are hidden. -->
+    <div class="drawer" style:flex-basis={drawer === null ? undefined : `${Math.min(drawer, drawerMax)}px`}>
+      <div class="drawer-handle">
+        <Splitter
+          label="Resize the terminal drawer"
+          width={drawer ?? MIN_DOCK}
+          min={MIN_DOCK}
+          max={drawerMax}
+          edge="bottom"
+          onresize={resizeDrawer}
+          onreset={() => resizeDrawer(null)}
+        />
+      </div>
+      <Terminals bind:this={terminals} bind:open={terminalOpen} />
+      <ProblemsDock />
+    </div>
+    <footer class="foot" data-testid="code-footer">
+      <button
+        type="button"
+        class="btn quiet sm"
+        aria-pressed={terminalOpen}
+        title="Show or hide the terminal (Ctrl+`)"
+        onclick={() => (terminalOpen ? terminals?.hide() : void terminals?.show())}
+        ><Icon name="terminal" small />Terminal</button
+      >
+      <span class="spacer"></span>
+      <ProblemCounts />
+      <!-- The open file's facts, while it is what the editor shows. -->
+      {#if !gitDiff}<FileStatus />{/if}
+      <LanguageServers />
+    </footer>
   </section>
 </div>
 
 <style>
   .code {
+    flex: 1;
     display: grid;
     grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
     height: 100%;
@@ -237,5 +290,42 @@ function resizeGroups(width: number): void {
   }
   .group-handle {
     background: var(--s2);
+  }
+  .drawer {
+    position: relative;
+    display: flex;
+    flex: 0 0 40%;
+    min-height: 120px;
+    background: var(--s1);
+    border-top: 1px solid var(--separator);
+  }
+  .drawer > :global(section:not([hidden]) ~ section:not([hidden])) {
+    border-left: 1px solid var(--separator);
+  }
+  .drawer:not(:has(> section:not([hidden]))) {
+    display: none;
+  }
+  /* Centred on the drawer's top hairline. */
+  .drawer-handle {
+    position: absolute;
+    inset: calc(-1 * var(--sp-1)) 0 auto;
+    z-index: 1;
+    height: var(--sp-2);
+  }
+  .foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--gap-ctl);
+    min-width: 0;
+    height: var(--ctl-lg);
+    padding: 0 var(--sp-2);
+    font-size: var(--fs-ui);
+    color: var(--text-2);
+    background: var(--s1);
+    border-top: 1px solid var(--separator);
+  }
+  .spacer {
+    flex: 1;
   }
 </style>
