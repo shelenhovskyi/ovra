@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import type { BoardEntry, PermissionRequest, ReviewItem, SessionInfo, Task } from "../lib/protocol";
+import { frozen, type Need, type NeedsSource, needs, needsOf, next } from "./queue";
+
+type State = SessionInfo["status"]["state"];
+
+const session = (id: string, state: State = "working", extra: Partial<SessionInfo> = {}): SessionInfo =>
+  ({
+    id,
+    project: "p1",
+    status: state === "failed" ? { state, message: "no space left" } : { state },
+    title: `Title ${id}`,
+    ...extra,
+  }) as SessionInfo;
+
+const task = (id: string, coordinator: string | null, workers: string[], setupFailed: string[] = []): Task =>
+  ({
+    id,
+    project: "p1",
+    coordinator,
+    workers: workers.map((s) => ({
+      session: s,
+      name: `worker ${s}`,
+      setup: setupFailed.includes(s) ? { step: 0, steps: 1, command: "npm ci", log: [], failed: "exit 1" } : null,
+    })),
+  }) as unknown as Task;
+
+const review = (on: string, ready: number, extra: Partial<ReviewItem> = {}): ReviewItem =>
+  ({
+    id: `r-${on}`,
+    session: on,
+    project: "p1",
+    state: "open",
+    ready_ms: ready,
+    git_changes: [],
+    files: [{ path: "a", by: "agent" }],
+    ...extra,
+  }) as unknown as ReviewItem;
+
+const ask = (on: string, asked: number, id = `q-${on}`): PermissionRequest => ({
+  id,
+  session: on,
+  project: "p1",
+  tool: "Bash",
+  input: { command: "ls" },
+  title: null,
+  asked_ms: asked,
+});
+
+const question = (id: string, at: number): BoardEntry => ({
+  id,
+  author: { kind: "worker", name: "w" },
+  body: { kind: "question", to: { kind: "person" }, text: "Which one?" },
+  at_ms: at,
+});
+
+const source = (parts: Partial<NeedsSource>): NeedsSource => ({
+  sessions: [],
+  tasks: [],
+  reviews: [],
+  approvals: [],
+  ...parts,
+});
+
+const keys = (list: Need[]) => list.map((n) => n.key);
+
+describe("needs", () => {
+  it("walks approvals, questions, failed things and reviews, oldest first in each kind", () => {
+    const list = needs(
+      source({
+        sessions: [
+          session("c"),
+          session("w1", "waiting_for_approval"),
+          session("w2", "preparing"),
+          session("s", "idle", { planning: true, status_since_ms: 50 }),
+          session("f", "failed", { status_since_ms: 5 }),
+          session("r", "idle"),
+        ],
+        tasks: [task("t", "c", ["w1", "w2"], ["w2"])],
+        approvals: [ask("w1", 30), ask("s", 10, "q-old")],
+        sites: [{ page: "pg", session: "w1", origin: "https://a.test" }],
+        questions: new Map([["t", [question("b3", 40)]]]),
+        reviews: [review("r", 2), review("w1", 1, { check: { state: "failed", command: "just check" } })],
+      }),
+    );
+    expect(keys(list)).toEqual([
+      "tool:q-old",
+      "tool:q-w1",
+      "site:pg:https://a.test",
+      "question:t:b3",
+      "plan:s",
+      "check:r-w1",
+      "failed:f",
+      "setup:w2",
+      "review:r-r",
+    ]);
+    // A part's entry opens its task's sheet.
+    expect(list[1]).toMatchObject({ kind: "approval", lead: "c", session: "w1", task: "t", since: 30 });
+    expect(list.find((n) => n.key === "question:t:b3")).toMatchObject({ lead: "c", session: "c" });
+  });
+
+  it("leaves out what the person does not see and what does not wait", () => {
+    const list = needs(
+      source({
+        sessions: [
+          session("c"),
+          session("w", "failed"),
+          session("planning", "working", { planning: true }),
+          session("kept", "idle"),
+        ],
+        tasks: [task("t", "c", ["w"])],
+        // Its session was closed by the person.
+        hidden: new Set(["gone"]),
+        approvals: [ask("gone", 1)],
+        reviews: [
+          review("kept", 1, { state: "approved" }),
+          review("w", 1, { files: [{ path: "a", by: "outside" }] as ReviewItem["files"] }),
+          review("c", 1, { check: { state: "failed", command: "x", stale: true } }),
+        ],
+      }),
+    );
+    // A coordinator's failed part is the coordinator's; a stale failed check is not a failure yet.
+    expect(keys(list)).toEqual(["review:r-c"]);
+  });
+
+  it("says a signed out session once, before its failure", () => {
+    const list = needs(
+      source({ sessions: [session("a", "failed")], signedOut: new Map([["a", "Please run /login"]]) }),
+    );
+    expect(list).toMatchObject([
+      { key: "signed-out:a", kind: "failed", what: "signed-out", message: "Please run /login" },
+    ]);
+  });
+
+  it("counts a pull request whose check failed, and takes the window's time for a request without one", () => {
+    const pr = { status: { checks: [{ name: "ci", state: "failed" }] } } as ReviewItem["pull_request"];
+    const list = needs(
+      source({
+        sessions: [session("a"), session("b")],
+        approvals: [{ ...ask("a", 0), asked_ms: undefined }],
+        arrived: new Map([["q-a", 77]]),
+        reviews: [review("b", 3, { state: "published", pull_request: pr })],
+      }),
+    );
+    expect(list.map((n) => [n.key, n.since])).toEqual([
+      ["tool:q-a", 77],
+      ["pr-check:r-b", 3],
+    ]);
+    expect(needsOf(list, "b")).toBe("failed");
+    expect(needsOf(list, "x")).toBeNull();
+  });
+});
+
+describe("next", () => {
+  it("visits each entry once and then ends, also when new ones arrive on the way", () => {
+    const src = source({ sessions: [session("a"), session("b"), session("c")], approvals: [ask("a", 1), ask("b", 2)] });
+    const seen = new Set<string>();
+    const visit = (list: Need[]) => {
+      const n = next(list, seen);
+      if (n) seen.add(n.key);
+      return n?.key ?? null;
+    };
+    let list = needs(src);
+    expect(visit(list)).toBe("tool:q-a");
+    // The first was answered and a new one came.
+    list = needs({ ...src, approvals: [ask("b", 2), ask("c", 3)] });
+    expect([visit(list), visit(list), visit(list)]).toEqual(["tool:q-b", "tool:q-c", null]);
+  });
+});
+
+describe("frozen", () => {
+  it("keeps every row in its place after an answer and adds new ones at the end", () => {
+    const src = source({ sessions: [session("a"), session("b"), session("c")], approvals: [ask("a", 1), ask("b", 2)] });
+    const opened = needs(src);
+    const live = needs({ ...src, approvals: [ask("b", 2), ask("c", 3)] });
+    expect(frozen(opened, live).map((r) => [r.need.key, r.settled])).toEqual([
+      ["tool:q-a", true],
+      ["tool:q-b", false],
+      ["tool:q-c", false],
+    ]);
+  });
+});
