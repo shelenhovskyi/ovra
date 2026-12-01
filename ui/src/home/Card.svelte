@@ -156,10 +156,11 @@ const where = $derived(
   .name {
     flex: 1;
   }
-  /* The glyphs of the parts and of the state line share one x. */
+  /* The parts' glyphs share one x: room for the longest word ("Ready for review") on one line. */
   .part-word {
     flex: none;
-    width: calc(var(--sp-12) * 2);
+    width: 8.5em;
+    white-space: nowrap;
   }
   .foot {
     display: flex;
