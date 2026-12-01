@@ -267,6 +267,7 @@ function onListKeydown(event: KeyboardEvent): void {
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="window"
+  class:board
   role="dialog"
   aria-modal="true"
   aria-label="Settings"
@@ -277,14 +278,16 @@ function onListKeydown(event: KeyboardEvent): void {
   onkeydown={onWindowKeydown}
 >
   <aside>
-    <button
-      type="button"
-      class="close"
-      aria-label="Close settings"
-      title="Close (Escape)"
-      aria-keyshortcuts="Escape"
-      onclick={() => settingsWindow.close()}><Icon name="close" small /></button
-    >
+    {#if !board}
+      <button
+        type="button"
+        class="close"
+        aria-label="Close settings"
+        title="Close (Escape)"
+        aria-keyshortcuts="Escape"
+        onclick={() => settingsWindow.close()}><Icon name="close" small /></button
+      >
+    {/if}
     <div class="find"><Icon name="search" small /><input
       type="search"
       class="search"
@@ -348,7 +351,18 @@ function onListKeydown(event: KeyboardEvent): void {
             >
           {/if}
           <h2 id="settings-pane-title" class="title">{pane.title}</h2>
-          <p class="line">{pane.line}</p>
+          {#if board}
+            <button
+              type="button"
+              class="close"
+              aria-label="Close settings"
+              title="Close (Escape)"
+              aria-keyshortcuts="Escape"
+              onclick={() => settingsWindow.close()}><Icon name="close" /></button
+            >
+          {:else}
+            <p class="line">{pane.line}</p>
+          {/if}
         </header>
         <div class="body" bind:this={body} onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
         {#if pane.id === "safety"}
@@ -816,6 +830,73 @@ function onListKeydown(event: KeyboardEvent): void {
     font: var(--t-caption);
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
+  }
+  /* The board's Settings: concept B's window (docs/specs/redesign-board.md),
+     960 by 720, the groups on --s0, the page on --s1, the cards on --s2. */
+  .window.board {
+    grid-template-columns: calc(var(--sp-12) * 4 + var(--sp-4)) minmax(0, 1fr);
+    width: min(calc(var(--sp-12) * 20), calc(100vw - var(--sp-8)));
+    height: min(calc(var(--sp-12) * 15), calc(100vh - var(--sp-8)));
+    background: var(--s1);
+    border-radius: var(--r-lg);
+  }
+  .board aside {
+    gap: var(--sp-1);
+    padding: var(--pad-dialog) var(--sp-2);
+    background: var(--s0);
+    border-right: 0;
+  }
+  .board .find {
+    margin: 0 var(--sp-1) var(--sp-3);
+  }
+  .board nav button {
+    gap: var(--sp-3);
+    height: var(--sp-10);
+    padding: 0 var(--sp-3);
+    font: var(--t-small);
+    border-radius: var(--r-xs);
+  }
+  .board nav button[aria-current="page"] {
+    background: var(--sel);
+  }
+  .board nav button[aria-current="page"] .tile {
+    color: var(--text);
+  }
+  .board .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    min-height: calc(var(--ctl) + 2 * var(--pad-dialog));
+    padding: 0 var(--sp-3) 0 var(--pad-dialog);
+  }
+  .board .head .back {
+    flex-basis: 100%;
+    margin: var(--sp-3) 0 0 calc(-1 * var(--sp-1));
+    justify-content: flex-start;
+  }
+  .board .head .back + .title {
+    margin-bottom: var(--sp-3);
+  }
+  .board .head .close {
+    width: var(--ctl);
+    height: var(--ctl);
+  }
+  .board .body {
+    padding: 0 var(--pad-dialog) var(--pad-dialog);
+  }
+  .board .body > :global(*) {
+    max-width: none;
+  }
+  .board .body :global(.box) {
+    padding: var(--sp-4);
+    background: var(--s2);
+    border-radius: var(--r-md);
+    box-shadow: none;
+  }
+  .board .body :global(.box + .box) {
+    margin-top: var(--sp-6);
   }
   @media (forced-colors: active) {
     .window {
