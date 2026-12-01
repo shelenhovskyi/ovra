@@ -7,6 +7,7 @@
 // and one column of fields. Arrow keys move in the list; Escape or a click
 // outside closes the window.
 import { untrack } from "svelte";
+import AccessPane from "../access/AccessPane.svelte";
 import { providers } from "../agents/providers.svelte";
 import { listCommands } from "../keys/commands";
 import { listContextKeys } from "../keys/context-keys";
@@ -350,9 +351,10 @@ function onListKeydown(event: KeyboardEvent): void {
           <p class="line">{pane.line}</p>
         </header>
         <div class="body" bind:this={body} onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
-        {#if pane.id === "safety" || pane.id === "access"}
-          <!-- Track A replaces it on the board with Settings > Access (A3a, A3b). -->
+        {#if pane.id === "safety"}
           <SafetyPane />
+        {:else if pane.id === "access"}
+          <AccessPane />
         {:else if pane.id === "trust"}
           <TrustPane />
         {:else if pane.id === "editor"}

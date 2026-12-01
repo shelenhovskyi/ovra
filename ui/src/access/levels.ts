@@ -2,7 +2,7 @@
 // what the task's chip says (docs/specs/redesign-board.md, A1 and A2; ADR
 // 0019). Pure: the chip, the menu and Settings > Access only draw this.
 
-import type { AccessLevel, Policy, SandboxCheck, SessionInfo } from "../lib/protocol";
+import type { AccessLevel, Policy, PolicyRule, SandboxCheck, SessionInfo } from "../lib/protocol";
 import type { Here } from "./words";
 
 /** From the strictest; Full access is drawn apart, under a divider. */
@@ -72,4 +72,33 @@ export function hereOf(check: SandboxCheck): Here {
 export function riskMark(session: Pick<SessionInfo, "sandbox" | "sandbox_reported">): string | null {
   if (session.sandbox) return session.sandbox.network === "open" ? "Network open" : null;
   return session.sandbox_reported ? "No sandbox" : null;
+}
+
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+
+/** A saved answer as "Never asks about" lists it: exact unless a prefix rule, with its date. */
+export type Saved = { rule: PolicyRule; index: number; text: string; prefix: boolean; since: string | null };
+
+/**
+ * The answers the person saved with "Always allow" (`from_approval` auto
+ * rules), newest first. A Bash rule without `exact` is a prefix rule and is
+ * named so everywhere (ROUND-3 rule 5).
+ */
+export function savedAnswers(rules: PolicyRule[]): Saved[] {
+  return rules
+    .flatMap((rule, index) =>
+      rule.from_approval && rule.action === "auto"
+        ? [
+            {
+              rule,
+              index,
+              text: rule.match ?? rule.tool,
+              prefix: rule.tool === "Bash" && rule.match !== undefined && rule.exact !== true,
+              // English only, as the whole UI: never the system's language.
+              since: rule.added_ms === undefined ? null : DAY.format(rule.added_ms),
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => (b.rule.added_ms ?? 0) - (a.rule.added_ms ?? 0));
 }

@@ -9,6 +9,7 @@ import {
   newTasksLevel,
   offered,
   riskMark,
+  savedAnswers,
   switchesOf,
   taskLevel,
 } from "./levels";
@@ -116,5 +117,29 @@ describe("words", () => {
     expect(savedAnswersSwitch(MAC, false, 0)).toMatch(/not offered until/);
     expect(savedAnswersSwitch(MAC, false, 2)).toBe("Off. The 2 saved answers below ask again until you turn this on.");
     expect(savedAnswersSwitch(MAC, true, 2)).toMatch(/This Mac has no sandbox/);
+  });
+});
+
+describe("saved answers", () => {
+  it("list Always allow rules newest first, prefix rules named", () => {
+    const rules = [
+      { tool: "Bash", match: "cargo test", action: "auto", from_approval: true, added_ms: Date.UTC(2026, 10, 20, 12) },
+      {
+        tool: "Bash",
+        match: "npm run lint",
+        action: "auto",
+        exact: true,
+        from_approval: true,
+        added_ms: Date.UTC(2026, 10, 28, 12),
+      },
+      { tool: "Bash", match: "rm", action: "deny" },
+      { tool: "Edit", match: "docs/**", action: "auto" },
+    ] as const;
+    const saved = savedAnswers([...rules]);
+    expect(saved.map((s) => [s.text, s.prefix, s.index])).toEqual([
+      ["npm run lint", false, 1],
+      ["cargo test", true, 0],
+    ]);
+    expect(saved[0]?.since).toBe("28 November");
   });
 });

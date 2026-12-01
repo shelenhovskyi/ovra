@@ -1,0 +1,78 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import type { Request } from "../lib/protocol";
+import type { Transport } from "../lib/transport";
+import { FakePolicyCore } from "../policy/fake-policy";
+import { openSettings } from "../settings/commands";
+import TestHost from "../settings/TestHost.svelte";
+import { settingsWindow } from "../settings/window.svelte";
+import { Workspace } from "../shell/workspace.svelte";
+
+let cleanup: (() => void)[] = [];
+
+afterEach(() => {
+  settingsWindow.close(false);
+  for (const off of cleanup) off();
+  cleanup = [];
+});
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+}
+
+it("on a Mac without a sandbox: says so, asks for the yes to levels apart from saved answers, and removes a saved answer with Undo", async () => {
+  const core = new FakePolicyCore();
+  const saved = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true, added_ms: 1 } as const;
+  core.rules.set("p1", [saved]);
+  const sandbox = { state: "unavailable", reason: "The macOS sandbox has not been tested yet." };
+  const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox };
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> =>
+      request.method.startsWith("policy.")
+        ? core.call(request)
+        : request.method === "setup.check"
+          ? Promise.resolve({ type: "setup.report", data: report })
+          : new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: (listener) => core.onEvent(listener),
+    onStatus: (listener) => core.onStatus(listener),
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "spark", root: "/spark", last_opened_ms: null, trusted: true };
+  const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  openSettings("access");
+  await settle();
+  const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
+
+  expect($("access-sandbox")?.textContent).toMatch(/^This Mac has no sandbox yet/);
+  expect($("access-everything-else")?.textContent).toContain("Everything else on this computer");
+  expect($("access-saved-row")?.textContent).toMatch(/Prefix rule.*anything that starts with cargo test/);
+  expect($("access-saved-switch")?.getAttribute("aria-describedby")).toBeTruthy();
+
+  // Edit files counts here only with the person's yes, which leaves saved answers off.
+  $("access-level-edit_files")?.click();
+  await settle();
+  expect($("access-risk")?.textContent).toContain("levels count only once you say so");
+  $("access-confirm")?.click();
+  await settle();
+  expect([core.quiet.has("p1"), core.askCommands.has("p1"), core.unsandboxed.has("p1")]).toEqual([true, true, true]);
+  expect(core.savedAnswers.get("p1")).toBe(false);
+  expect($("access-level-edit_files")?.getAttribute("aria-checked")).toBe("true");
+
+  target.querySelector<HTMLButtonElement>("[aria-label='Remove the answer for cargo test']")?.click();
+  await settle();
+  expect(core.rules.get("p1")).toEqual([]);
+  expect(target.textContent).toContain("The prefix rule for cargo test is removed.");
+  [...target.querySelectorAll("button")].find((b) => b.textContent === "Undo")?.click();
+  await settle();
+  expect(core.rules.get("p1")).toEqual([saved]);
+});
