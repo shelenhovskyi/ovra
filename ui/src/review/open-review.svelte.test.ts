@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import { change, FakeReviewCore, review } from "../inbox/fake-review";
+import { ReviewInbox } from "../inbox/reviews.svelte";
+import type { AgentMessage, ReviewItem } from "../lib/protocol";
+import { OpenReview } from "./open-review.svelte";
+import { ReviewReads } from "./read.svelte";
+import { checksRun, reviewSummary } from "./summary";
+
+async function open(items: ReviewItem[], transcript: AgentMessage[] = []) {
+  const core = new FakeReviewCore();
+  core.items = items;
+  core.projects = [
+    { id: "p1", name: "spark-api", root: "/a", last_opened_ms: null, trusted: false },
+    { id: "p2", name: "spark-web", root: "/w", last_opened_ms: null, trusted: false },
+  ];
+  const inbox = new ReviewInbox(core);
+  await inbox.show("p1");
+  const task = new OpenReview(inbox, "s1", () => transcript, new ReviewReads());
+  return { core, inbox, task };
+}
+
+describe("the open task's review", () => {
+  it("walks from the summary through the files and back, and marks the file in view read", async () => {
+    const { task } = await open([review("r1", { files: [change("a.ts"), change("b.ts")] })]);
+    expect(task.file).toBeNull();
+    task.step(1);
+    expect(task.file?.file.path).toBe("a.ts");
+    task.toggleRead();
+    task.step(1);
+    expect(task.file?.file.path).toBe("b.ts");
+    task.step(1);
+    expect(task.file?.file.path).toBe("b.ts");
+    task.step(-1);
+    task.step(-1);
+    expect(task.file).toBeNull();
+    expect(task.read.size).toBe(1);
+  });
+
+  it("keeps at once and says where Undo and the upload are; Undo opens it again", async () => {
+    const { core, task } = await open([review("r1")]);
+    expect(await task.keep()).toBe(true);
+    expect(core.sent("review.approve")[0]?.params).toMatchObject({ id: "r1", commit: null });
+    expect(task.said).toBe("Kept. Undo is beside “Kept” at the top; to upload it, use More.");
+    expect(task.undoable.map((i) => i.id)).toEqual(["r1"]);
+    expect(await task.undo()).toBe(true);
+    expect(task.open.map((i) => i.id)).toEqual(["r1"]);
+    expect(task.said).toBeNull();
+  });
+
+  it("discards a task in the person's folder with Undo, a copy's without", async () => {
+    const direct = await open([review("r1", { mode: "direct" })]);
+    expect(direct.task.discardUndoes).toBe(true);
+    await direct.task.discard();
+    expect(direct.task.said).toBe("Discarded. Undo is beside “Discarded” at the top.");
+    const copy = await open([review("r1", { mode: "isolated" })]);
+    expect(copy.task.discardUndoes).toBe(false);
+  });
+
+  it("sends Ask for changes with the line comments and leaves the person where they were", async () => {
+    const { core, task } = await open([review("r1", { files: [change("a.ts")] })]);
+    task.step(1);
+    const item = task.items[0] as ReviewItem;
+    task.comment(item, { path: "a.ts", line: 3, text: "Log the account id" });
+    task.comment(item, { path: "a.ts", line: 4, text: "dropped" });
+    task.uncomment(item, { path: "a.ts", line: 4, text: "" });
+    expect(task.commentsOn(item, "a.ts")).toHaveLength(1);
+    expect(await task.ask("  ")).toBe(true);
+    expect(core.sent("review.comment")[0]?.params).toEqual({
+      id: "r1",
+      text: "",
+      lines: [{ path: "a.ts", line: 3, text: "Log the account id" }],
+    });
+    expect(task.comments).toEqual([]);
+    expect(task.file?.file.path).toBe("a.ts");
+    expect(task.said).toBe("Sent to the agent.");
+    expect(await task.ask("")).toBe(false);
+  });
+
+  it("asks the agent to fix a failed check with its last lines", async () => {
+    const failed = review("r1", { check: { state: "failed", command: "pnpm test" } });
+    const { core, task } = await open([failed]);
+    core.checkLogs.set("r1", ["\u001b[31mFAIL\u001b[0m a.test.ts"]);
+    await task.fix();
+    expect(core.sent("review.comment")[0]?.params.text).toBe(
+      "The check `pnpm test` failed. Fix it, then run it again.\n\nIts last lines:\n\n```\nFAIL a.test.ts\n```",
+    );
+  });
+
+  it("keeps every repository together, or only the one in view when one needs its own decision", async () => {
+    const repos = ["p1", "p2"];
+    const items = [
+      review("api", { project: "p1", task_repos: repos }),
+      review("web", { project: "p2", task_repos: repos, files: [change("x.ts")] }),
+    ];
+    const both = await open(structuredClone(items));
+    await both.task.loadNames(both.core);
+    expect(both.task.keepAllWaits).toBeNull();
+    expect(both.task.keeps.map((i) => i.id)).toEqual(["api", "web"]);
+
+    const guarded = structuredClone(items);
+    (guarded[1] as ReviewItem).check = { state: "failed", command: "pnpm test" };
+    const one = await open(guarded);
+    await one.task.loadNames(one.core);
+    expect(one.task.keepAllWaits).toBe("The check failed in spark-web: keep each repository on its own.");
+    one.task.show(one.task.list.files.find((f) => f.item.id === "web")?.key ?? null);
+    expect(one.task.keeps.map((i) => i.id)).toEqual(["web"]);
+    await one.task.keep();
+    expect(one.task.said).toBe("Kept spark-web. 1 repository waits.");
+  });
+
+  it("keeps a copy's protected files only once seen and ticked; a folder's waits until seen", async () => {
+    const copy = await open([
+      review("r1", {
+        mode: "isolated",
+        fingerprint: "f1",
+        files: [change(".claude/settings.json", { protected: true })],
+      }),
+    ]);
+    const item = copy.task.items[0] as ReviewItem;
+    expect(copy.task.protectedWaits(item)).toBe(true);
+    const looks = copy.task.looksAt(item);
+    expect(looks.tick(item, true)).toBe(false);
+    looks.saw(item, item.files[0] as never, "f1");
+    expect(looks.tick(item, true)).toBe(true);
+    expect(copy.task.protectedWaits(item)).toBe(false);
+    await copy.task.keep();
+    expect(copy.core.sent("review.approve")[0]?.params).toMatchObject({ include_protected: true, fingerprint: "f1" });
+
+    const folder = await open([review("r1", { files: [change(".mcp.json", { protected: true })] })]);
+    expect(await folder.task.keep()).toBe(false);
+    expect(folder.core.sent("review.approve")).toHaveLength(0);
+  });
+});
+
+describe("the summary", () => {
+  const run = (id: string, command: string): AgentMessage => ({
+    kind: "tool_use",
+    id,
+    name: "Bash",
+    input: {},
+    call: { kind: "execute", command },
+  });
+  const result = (id: string, is_error: boolean): AgentMessage => ({
+    kind: "tool_result",
+    tool_use_id: id,
+    output: "",
+    is_error,
+  });
+
+  it("lists the check commands the agent ran with the result of their last run", () => {
+    const messages = [
+      run("1", "cargo test --workspace"),
+      result("1", true),
+      run("2", "ls src"),
+      result("2", false),
+      run("3", "pnpm --filter dashboard test"),
+      run("4", "cargo test --workspace"),
+      result("4", false),
+    ];
+    expect(checksRun(messages).map((c) => [c.command, c.text])).toEqual([
+      ["pnpm --filter dashboard test", "Running"],
+      ["cargo test --workspace", "Passed"],
+    ]);
+  });
+
+  it("puts the project's check first and reads Done and Left from the agent's words", () => {
+    const item = review("r1", {
+      summary: "Done: tokens expire after 15 minutes\nChecked: tests\nLeft: set the secret",
+      check: { state: "failed", command: "just test", detail: "2 tests", stale: true },
+    });
+    const summary = reviewSummary([item], [run("1", "just test"), result("1", false)]);
+    expect(summary).toEqual({
+      done: "tokens expire after 15 minutes",
+      checks: [{ command: "just test", result: "failed", text: "Failed: 2 tests, on earlier files", project: true }],
+      checked: "tests",
+      left: "set the secret",
+    });
+    expect(reviewSummary([review("r2", { summary: "Renamed it." })], [])).toEqual({
+      done: "Renamed it.",
+      checks: [],
+      checked: null,
+      left: null,
+    });
+  });
+});
