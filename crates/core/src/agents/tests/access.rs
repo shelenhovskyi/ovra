@@ -190,14 +190,27 @@ async fn a_tasks_level_decides_in_place_of_the_projects_switches() {
 }
 
 #[tokio::test]
-async fn a_running_task_keeps_its_level_when_the_project_changes() {
+async fn a_running_task_never_follows_a_looser_project_but_a_stricter_one_lowers_it() {
     let quiet = json!({"rules": [], "quiet": true});
     let strict = json!({"rules": []});
-    let kept = decided_after(Some("work_alone"), quiet.clone(), Some(strict.clone())).await;
-    assert_eq!(kept, decided(Some("work_alone"), quiet.clone()).await);
-    // Started without one, it keeps the project's level it started with.
-    let kept = decided_after(None, quiet.clone(), Some(strict)).await;
-    assert_eq!(kept, decided(None, quiet).await);
+    // Looser: the level it started with, named or the project's, holds.
+    for level in [Some("ask_first"), None] {
+        let kept = decided_after(level, strict.clone(), Some(quiet.clone())).await;
+        assert_eq!(
+            kept,
+            decided(Some("ask_first"), strict.clone()).await,
+            "{level:?}"
+        );
+    }
+    // Stricter: it is lowered to the project's level at its next call.
+    for level in [Some("work_alone"), None] {
+        let lowered = decided_after(level, quiet.clone(), Some(strict.clone())).await;
+        assert_eq!(
+            lowered,
+            decided(Some("ask_first"), strict.clone()).await,
+            "{level:?}"
+        );
+    }
 }
 
 #[tokio::test]

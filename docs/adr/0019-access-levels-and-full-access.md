@@ -20,7 +20,9 @@ three, and the owner approved them with its decisions D1, D2 and D10.
   `work_alone` or `full_access` (in the UI: Ask first, Edit files, Work
   alone, Full access). A call is decided by its task's level; a coordinator
   and all its parts share one. The project keeps only the default for new
-  tasks (`Policy.new_tasks`); changing it never changes a running task. The
+  tasks (`Policy.new_tasks`); making it looser never changes a running
+  task, making it stricter lowers running tasks above it to it (a task
+  started without a level takes the project's as it starts). The
   first three are stored as today's switches (off; `quiet` with
   `ask_commands`; `quiet`), so old data reads the same. Until AC1 and AC5
   give levels their meaning, a task cannot be started with `full_access`.

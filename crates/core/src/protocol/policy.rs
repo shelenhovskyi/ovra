@@ -49,7 +49,8 @@ pub struct PolicyRule {
 /// How much a task's agent does without asking (ADR 0019), from the
 /// strictest. A session's level decides its calls as the two switches of
 /// [`Policy`] it stands for would; without one, the project's switches do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Ordered from the strictest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessLevel {
     /// Every call no rule decides asks.

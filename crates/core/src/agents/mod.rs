@@ -2,7 +2,7 @@
 //! runtimes report through. Runtimes themselves live behind
 //! [`AgentRuntime`](crate::services::AgentRuntime).
 
-mod access;
+pub(crate) mod access;
 mod accounts;
 mod aside;
 mod history;

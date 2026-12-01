@@ -1,12 +1,14 @@
 //! `agents.set_access`: the person sets a task's access level (ADR 0019).
 //! The level decides the task's next calls; a request already waiting
-//! stays waiting unless the person named it.
+//! stays waiting unless the person named it. A project made stricter
+//! lowers its running tasks to its level ([`clamp`]).
 
 use super::requests::Ctx;
 use crate::protocol::agents::SessionId;
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::permissions::{Decision, PermissionAnswer, PermissionId, PermissionsEvent};
 use crate::protocol::policy::AccessLevel;
+use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError};
 
 /// Sets `level` on every session of `session`'s task, then allows the
@@ -72,6 +74,26 @@ pub(super) fn set(
         }
     }
     Ok(())
+}
+
+/// Lowers every running session of `project` whose level is looser than
+/// `level` to it: a project made stricter reaches its running tasks at
+/// their next call; one made looser never does (ADR 0019).
+pub(crate) fn clamp(ctx: &Ctx<'_>, core: &crate::Core, project: &ProjectId, level: AccessLevel) {
+    for info in ctx.sessions.list(project) {
+        if info.status.is_ended() || info.access.is_none_or(|l| l <= level) {
+            continue;
+        }
+        let set = ctx.sessions.find(&info.id, |s| {
+            s.set_access(level)
+                .map(|from| (from, s.told(s.status().clone())))
+        });
+        if let Ok(Some((from, told))) = set {
+            ctx.sink.emit(told);
+            let event = AuditEvent::AccessChanged { from, level };
+            crate::audit::record(core, project, Some(&info.id), event);
+        }
+    }
 }
 
 fn bad(why: String) -> ProtocolError {

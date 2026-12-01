@@ -237,6 +237,11 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
                 policy: policy.clone(),
             };
             crate::audit::record(core, &project, None, event);
+            let level = crate::protocol::policy::AccessLevel::from_switches(
+                policy.quiet,
+                policy.ask_commands,
+            );
+            crate::agents::access::clamp(&core.agents_ctx(), core, &project, level);
             core.emit(PolicyEvent::Changed { project });
             Ok(Response::Policy(PolicyResponse::Policy(access::shown(
                 policy,
