@@ -25,6 +25,12 @@ export type PolicyRule = {
   from_approval?: true;
 };
 
+/**
+ * How much a task's agent does without asking (ADR 0019, a draft), from the strictest. Kept and echoed
+ * only: no decision reads a level yet, a call is still decided by the project's `quiet` and `ask_commands`.
+ */
+export type AccessLevel = "ask_first" | "edit_files" | "work_alone" | "full_access";
+
 /** A project's rules; the empty policy asks about everything. */
 export type Policy = {
   rules: PolicyRule[];
@@ -34,6 +40,14 @@ export type Policy = {
   ask_commands?: true;
   /** Rules, "Always allow" and quiet reads count without a sandbox too: the person's opt-in. */
   unsandboxed?: true;
+  /**
+   * The access level of the project's new tasks: another name for `quiet` and `ask_commands`
+   * (`ask_first`: no quiet; `edit_files`: both; `work_alone`: quiet alone), which is all that is stored.
+   * The core always sends it (absent from older cores). In `policy.set` it sets the two switches when it
+   * differs from the stored level; when the switches changed instead, they hold. `bad_request` when
+   * both changed and disagree, and for `full_access`.
+   */
+  new_tasks?: AccessLevel;
 };
 
 export type PolicyRequest =
@@ -41,7 +55,7 @@ export type PolicyRequest =
   /**
    * Replaces the policy; `bad_request` for rules that cannot mean what they say.
    * With `expected` (the policy the change was built from), `conflict` and nothing
-   * kept when the stored policy differs.
+   * kept when the stored policy differs (its `new_tasks` is not compared).
    */
   | { method: "policy.set"; params: { project: ProjectId; policy: Policy; expected?: Policy } };
 

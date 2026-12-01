@@ -52,6 +52,7 @@ fn policy() -> Policy {
             rule("Edit", Some("docs/secret.md"), PolicyAction::Deny),
             rule("WebFetch", None, PolicyAction::Deny),
         ],
+        new_tasks: None,
     }
 }
 
@@ -126,6 +127,7 @@ fn auto_allows_only_the_kind_its_tool_is_for() {
             rule("Read", None, PolicyAction::Auto),
             rule("Edit", Some("docs/**"), PolicyAction::Deny),
         ],
+        new_tasks: None,
     };
     let call = |kind, path: &str| ToolCall {
         kind,
@@ -218,6 +220,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
         ask_commands: false,
         unsandboxed: false,
         rules: vec![exact(PolicyAction::Auto)],
+        new_tasks: None,
     };
     assert_eq!(decided(&auto, "npm test"), Some(PolicyAction::Auto));
     assert_eq!(decided(&auto, "  npm   test "), Some(PolicyAction::Auto));
@@ -239,6 +242,7 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
             ask_commands: false,
             unsandboxed: false,
             rules: vec![exact(action)],
+            new_tasks: None,
         };
         assert_eq!(decided(&stored, "npm test -- -u"), Some(action));
     }
@@ -320,6 +324,7 @@ fn webfetch_matches_the_urls_host_exactly() {
         ask_commands: false,
         unsandboxed: false,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
+        new_tasks: None,
     };
     let proxy = sandboxed(SandboxNetwork::Proxy);
     let decided = |url: &str| {
@@ -356,6 +361,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
             ask_commands: false,
             unsandboxed: false,
             rules: vec![rule("WebFetch", Some("evil.com"), action)],
+            new_tasks: None,
         };
         let decided = |input: serde_json::Value| {
             decide(&policy, "WebFetch", &input, Path::new(WORK), Some(&proxy)).map(|(a, _)| a)
@@ -397,6 +403,7 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
         ask_commands: false,
         unsandboxed: false,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
+        new_tasks: None,
     };
     for url in [
         "https://api.docs.rs/",
@@ -419,6 +426,7 @@ fn an_ask_rule_wins_over_an_auto_rule() {
             rule("Bash", Some("npm test"), PolicyAction::Auto),
             rule("Bash", Some("npm test -- --update"), PolicyAction::Ask),
         ],
+        new_tasks: None,
     };
     let sandbox = SandboxReport {
         name: "test".into(),
@@ -484,9 +492,12 @@ async fn the_person_sets_a_projects_policy_and_bad_rules_are_refused() {
     assert!(added.is_ok(), "{added:?}");
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let empty = call(get.clone()).await;
+    // With the level its switches mean, which is not stored.
     assert_eq!(
         empty.ok(),
-        Some(Response::Policy(PolicyResponse::Policy(Policy::default())))
+        Some(Response::Policy(PolicyResponse::Policy(
+            super::access::shown(Policy::default())
+        )))
     );
 
     let mut rx = core.subscribe();
@@ -1121,6 +1132,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
             push_rule(Some("origin team"), PolicyAction::Ask),
             push_rule(None, PolicyAction::Auto),
         ],
+        new_tasks: None,
     };
     let judge = |remote: &str, branch: &str, sandbox: Option<&SandboxReport>| {
         let target = PushTarget {
@@ -1163,6 +1175,7 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         ask_commands: false,
         unsandboxed: false,
         rules: vec![push_rule(Some("origin main"), PolicyAction::Auto)],
+        new_tasks: None,
     };
     let main = PushTarget {
         remote: "origin",
@@ -1225,6 +1238,7 @@ fn use_key_rules_name_one_key_and_never_match_an_agents_tool() {
             rule("UseKey", Some("github"), PolicyAction::Auto),
             rule("UseKey", Some("stripe"), PolicyAction::Deny),
         ],
+        new_tasks: None,
     };
     let contained = sandboxed(SandboxNetwork::Proxy);
     let decided = |name: &str, sandbox| {
@@ -1274,6 +1288,7 @@ fn a_linked_repositorys_rules_decide_paths_in_its_copy() {
             quiet: false,
             ask_commands: false,
             unsandboxed: false,
+            new_tasks: None,
         },
         Path::new(api).to_path_buf(),
     )];

@@ -1,0 +1,285 @@
+//! The access level is inert: it is another name for the two switches and
+//! nothing that decides a call reads it.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use serde_json::json;
+
+use super::{kept, plain, shown};
+use crate::Core;
+use crate::fakes::{MemoryAudit, MemoryProjects};
+use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionMode};
+use crate::protocol::audit::AuditEvent;
+use crate::protocol::policy::{AccessLevel, Policy, PolicyAction, PolicyResponse, PolicyRule};
+use crate::protocol::{ErrorCode, Request, Response};
+use crate::services::{AuditLog, ProjectStore};
+
+const LEVELS: [AccessLevel; 4] = [
+    AccessLevel::AskFirst,
+    AccessLevel::EditFiles,
+    AccessLevel::WorkAlone,
+    AccessLevel::FullAccess,
+];
+const SWITCHES: [(bool, bool); 4] = [(false, false), (false, true), (true, true), (true, false)];
+
+fn switched((quiet, ask_commands): (bool, bool), new_tasks: Option<AccessLevel>) -> Policy {
+    Policy {
+        quiet,
+        ask_commands,
+        new_tasks,
+        ..Policy::default()
+    }
+}
+
+#[test]
+fn levels_and_switches_name_each_other() {
+    let lines: Vec<String> = SWITCHES
+        .iter()
+        .map(|&(quiet, ask)| {
+            let level = AccessLevel::from_switches(quiet, ask);
+            // What a level writes reads back as that level.
+            let back = level
+                .switches()
+                .map(|(q, a)| AccessLevel::from_switches(q, a));
+            assert_eq!(back, Some(level));
+            format!("quiet {quiet}, ask_commands {ask}: {level:?}")
+        })
+        .chain(LEVELS.iter().map(|l| format!("{l:?}: {:?}", l.switches())))
+        .collect();
+    insta::assert_snapshot!(lines.join("\n"), @"
+    quiet false, ask_commands false: AskFirst
+    quiet false, ask_commands true: AskFirst
+    quiet true, ask_commands true: EditFiles
+    quiet true, ask_commands false: WorkAlone
+    AskFirst: Some((false, false))
+    EditFiles: Some((true, true))
+    WorkAlone: Some((true, false))
+    FullAccess: None
+    ");
+    assert_eq!(
+        serde_json::to_value(LEVELS).unwrap_or_default(),
+        json!(["ask_first", "edit_files", "work_alone", "full_access"])
+    );
+}
+
+#[test]
+fn a_level_only_ever_becomes_switches_the_same_request_could_send() {
+    for stored in SWITCHES {
+        let stored = switched(stored, None);
+        let before = AccessLevel::from_switches(stored.quiet, stored.ask_commands);
+        for sent in SWITCHES {
+            // A client from before levels: exactly what it sent.
+            let old = switched(sent, None);
+            assert_eq!(kept(old.clone(), &stored).ok(), Some(old.clone()));
+            // One that sends back the level it read: the same.
+            assert_eq!(kept(switched(sent, Some(before)), &stored).ok(), Some(old));
+            for level in LEVELS {
+                let Ok(policy) = kept(switched(sent, Some(level)), &stored) else {
+                    continue;
+                };
+                // Never kept, so nothing that decides can see one.
+                assert_eq!(policy.new_tasks, None);
+                let pair = (policy.quiet, policy.ask_commands);
+                assert!(pair == sent || Some(pair) == level.switches());
+                // Full access becomes no switch at all.
+                assert!(level != AccessLevel::FullAccess || pair == sent && level == before);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_new_level_sets_the_switches_and_full_access_is_refused() {
+    let mut lines = Vec::new();
+    for stored in SWITCHES {
+        for level in LEVELS {
+            // The switches as the client read them, with another level.
+            let kept = kept(switched(stored, Some(level)), &switched(stored, None));
+            let kept = match kept {
+                Ok(p) => format!("quiet {}, ask_commands {}", p.quiet, p.ask_commands),
+                Err(e) => format!("{:?}", e.code),
+            };
+            lines.push(format!("{stored:?} + {level:?} -> {kept}"));
+        }
+    }
+    insta::assert_snapshot!(lines.join("\n"), @"
+    (false, false) + AskFirst -> quiet false, ask_commands false
+    (false, false) + EditFiles -> quiet true, ask_commands true
+    (false, false) + WorkAlone -> quiet true, ask_commands false
+    (false, false) + FullAccess -> BadRequest
+    (false, true) + AskFirst -> quiet false, ask_commands true
+    (false, true) + EditFiles -> quiet true, ask_commands true
+    (false, true) + WorkAlone -> quiet true, ask_commands false
+    (false, true) + FullAccess -> BadRequest
+    (true, true) + AskFirst -> quiet false, ask_commands false
+    (true, true) + EditFiles -> quiet true, ask_commands true
+    (true, true) + WorkAlone -> quiet true, ask_commands false
+    (true, true) + FullAccess -> BadRequest
+    (true, false) + AskFirst -> quiet false, ask_commands false
+    (true, false) + EditFiles -> quiet true, ask_commands true
+    (true, false) + WorkAlone -> quiet true, ask_commands false
+    (true, false) + FullAccess -> BadRequest
+    ");
+    // Both changed, and to different levels: refused, not guessed.
+    let both = switched((true, false), Some(AccessLevel::EditFiles));
+    let code = kept(both, &Policy::default()).err().map(|e| e.code);
+    assert_eq!(code, Some(ErrorCode::BadRequest));
+    // Both changed to the same level: kept.
+    let both = switched((true, true), Some(AccessLevel::EditFiles));
+    assert_eq!(
+        kept(both, &Policy::default()).ok(),
+        Some(switched((true, true), None))
+    );
+}
+
+fn sandboxes() -> [Option<SandboxReport>; 3] {
+    let report = |name: &str, network| SandboxReport {
+        name: name.into(),
+        network,
+        gaps: Vec::new(),
+    };
+    [
+        None,
+        Some(report("bubblewrap", SandboxNetwork::Proxy)),
+        Some(report("other", SandboxNetwork::Open)),
+    ]
+}
+
+/// Everything the policy code answers about `calls` under `policy`.
+fn decisions(policy: &Policy) -> Vec<String> {
+    let work = Path::new(crate::test_path!("/w"));
+    let calls = [
+        ("Read", json!({"file_path": "src/a.rs"})),
+        ("Read", json!({"file_path": "/etc/passwd"})),
+        ("Grep", json!({"pattern": "x", "path": "src"})),
+        ("Edit", json!({"file_path": "src/a.rs"})),
+        ("Edit", json!({"file_path": "package.json"})),
+        ("Bash", json!({"command": "npm test"})),
+        ("Bash", json!({"command": "git status"})),
+        ("Bash", json!({"command": "git push"})),
+        ("Bash", json!({"command": "rm -rf /"})),
+        ("WebFetch", json!({"url": "https://docs.rs/serde"})),
+        ("mcp__x__y", json!({})),
+    ];
+    let modes = [
+        SessionMode::Direct,
+        SessionMode::Isolated,
+        SessionMode::Research,
+    ];
+    let mut lines = Vec::new();
+    for sandbox in sandboxes() {
+        let sandbox = sandbox.as_ref();
+        lines.push(format!("{:?}", crate::policy::counts_auto(policy, sandbox)));
+        for (tool, input) in &calls {
+            let call = crate::fakes::tool(tool, input.clone()).call;
+            let rule = crate::policy::decide(policy, tool, &call, work, sandbox);
+            let always = crate::policy::always_rule(policy, tool, &call, work, sandbox);
+            let quiet = modes
+                .map(|mode| crate::policy::quiet::allows(policy, tool, &call, work, sandbox, mode));
+            lines.push(format!("{tool} {input}: {rule:?} {always:?} {quiet:?}"));
+        }
+    }
+    lines
+}
+
+#[test]
+fn no_decision_differs_by_the_level() {
+    let rule = |pattern: &str, action| PolicyRule {
+        tool: "Bash".into(),
+        pattern: Some(pattern.into()),
+        action,
+        exact: false,
+        from_approval: false,
+    };
+    let mut allowed = 0;
+    for switches in SWITCHES {
+        for unsandboxed in [false, true] {
+            let policy = Policy {
+                rules: vec![
+                    rule("git status", PolicyAction::Auto),
+                    rule("git push", PolicyAction::Deny),
+                ],
+                unsandboxed,
+                ..switched(switches, None)
+            };
+            let plain = decisions(&policy);
+            allowed += plain.iter().filter(|l| l.contains("true")).count();
+            for level in LEVELS {
+                let with = Policy {
+                    new_tasks: Some(level),
+                    ..policy.clone()
+                };
+                assert_eq!(decisions(&with), plain, "{switches:?} {level:?}");
+            }
+        }
+    }
+    // The table is not all "ask": the switches do decide.
+    assert!(allowed > 50, "{allowed}");
+}
+
+#[tokio::test]
+async fn the_core_shows_the_level_and_keeps_only_the_switches() {
+    let audit = Arc::new(MemoryAudit::default());
+    let projects = Arc::new(MemoryProjects::default());
+    let core = Core::builder("test")
+        .projects(projects.clone())
+        .audit(audit.clone())
+        .build();
+    let call = |json: serde_json::Value| {
+        let core = core.clone();
+        async move {
+            let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+            match core.handle(request).await {
+                Ok(Response::Policy(PolicyResponse::Policy(policy))) => Ok(policy),
+                Ok(other) => panic!("unexpected {other:?}"),
+                Err(e) => Err(e.code),
+            }
+        }
+    };
+    let root = crate::test_path!("/w");
+    let add = json!({"method": "projects.add", "params": {"root": root}});
+    let request: Request = serde_json::from_value(add).unwrap_or_else(|e| panic!("{e}"));
+    assert!(core.handle(request).await.is_ok());
+    let project = crate::protocol::projects::ProjectId("p1".into());
+    let stored = || projects.policy(&project).unwrap_or_else(|e| panic!("{e}"));
+    let set = |policy: serde_json::Value, expected: &Policy| {
+        json!({"method": "policy.set", "params": {
+            "project": "p1", "policy": policy, "expected": expected}})
+    };
+
+    let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+    let first = call(get).await.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(first, shown(Policy::default()));
+    assert_eq!(first.new_tasks, Some(AccessLevel::AskFirst));
+
+    // A new client names a level; what it read is what it expects.
+    let edit = set(json!({"rules": [], "new_tasks": "edit_files"}), &first);
+    let second = call(edit).await.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(second.new_tasks, Some(AccessLevel::EditFiles));
+    assert_eq!(stored(), switched((true, true), None));
+
+    // Full access is refused and nothing is kept.
+    let full = set(json!({"rules": [], "new_tasks": "full_access"}), &second);
+    assert_eq!(call(full).await.err(), Some(ErrorCode::BadRequest));
+    assert_eq!(stored(), switched((true, true), None));
+
+    // A newer client copies the old policy, with the level it read, and
+    // turns the switches off: the echoed level does not turn them on again.
+    let off = set(json!({"rules": [], "new_tasks": "edit_files"}), &second);
+    let third = call(off).await.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(third.new_tasks, Some(AccessLevel::AskFirst));
+    assert_eq!(stored(), Policy::default());
+
+    // The audit log records what was kept, as before levels.
+    let recorded: Vec<Policy> = audit
+        .list(&project, Default::default(), 10)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| match e.event {
+            AuditEvent::PolicyChanged { policy } => Some(policy),
+            _ => None,
+        })
+        .collect();
+    assert!(recorded.len() == 2 && recorded.iter().all(|p| *p == plain(p.clone())));
+}

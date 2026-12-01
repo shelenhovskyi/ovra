@@ -474,6 +474,7 @@ fn a_projects_policy_is_kept_across_opens() {
             exact: false,
             from_approval: true,
         }],
+        new_tasks: None,
     };
     store.set_policy(&a.id, &policy).expect("set");
     drop(store);

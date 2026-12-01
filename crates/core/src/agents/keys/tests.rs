@@ -113,6 +113,7 @@ impl World {
                     quiet: false,
                     ask_commands: false,
                     unsandboxed: false,
+                    new_tasks: None,
                 },
             )
             .unwrap_or_else(|e| panic!("{e}"));

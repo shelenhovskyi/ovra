@@ -21,6 +21,7 @@ fn quiet(rules: Vec<PolicyRule>) -> Policy {
         quiet: true,
         ask_commands: false,
         unsandboxed: false,
+        new_tasks: None,
     }
 }
 

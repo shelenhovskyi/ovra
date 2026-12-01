@@ -42,6 +42,46 @@ pub struct PolicyRule {
     pub from_approval: bool,
 }
 
+/// How much a task's agent does without asking (ADR 0019, a draft), from
+/// the strictest. Kept and echoed only: no decision reads a level yet, a
+/// call is still decided by the project's `quiet` and `ask_commands`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessLevel {
+    /// Every call no rule decides asks.
+    AskFirst,
+    /// Reads, searches and edits in the task's own copy run; commands and
+    /// web requests ask.
+    EditFiles,
+    /// Commands run too, where a sandbox contains them.
+    WorkAlone,
+    /// Outside the sandbox, as the person. Nothing grants it yet.
+    FullAccess,
+}
+
+impl AccessLevel {
+    /// The level today's two switches of a [`Policy`] mean. `ask_commands`
+    /// only narrows `quiet`, so without `quiet` it changes nothing.
+    pub fn from_switches(quiet: bool, ask_commands: bool) -> Self {
+        match (quiet, ask_commands) {
+            (false, _) => Self::AskFirst,
+            (true, true) => Self::EditFiles,
+            (true, false) => Self::WorkAlone,
+        }
+    }
+
+    /// The level as `(quiet, ask_commands)`; `None` for full access, which
+    /// no switch means.
+    pub fn switches(self) -> Option<(bool, bool)> {
+        match self {
+            Self::AskFirst => Some((false, false)),
+            Self::EditFiles => Some((true, true)),
+            Self::WorkAlone => Some((true, false)),
+            Self::FullAccess => None,
+        }
+    }
+}
+
 /// A project's rules. The empty policy asks about everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Policy {
@@ -61,6 +101,14 @@ pub struct Policy {
     /// `docs/specs/unsandboxed-rules.md`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsandboxed: bool,
+    /// The access level of the project's new tasks: another name for
+    /// `quiet` and `ask_commands`, which is all that is stored and all a
+    /// decision reads. The core always sends it. In `policy.set` it sets
+    /// the two switches when it differs from the stored level; when a
+    /// client changed the switches instead, they hold and it is ignored.
+    /// `bad_request` when both changed and disagree, and for `full_access`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_tasks: Option<AccessLevel>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,14 +119,16 @@ pub enum PolicyRequest {
     Get { project: ProjectId },
     /// Replaces the project's policy. `bad_request` for an empty tool name,
     /// an empty pattern or a path glob that cannot match inside the
-    /// project. Answers `policy.policy` with what was kept.
+    /// project, and for a `new_tasks` that cannot be kept
+    /// ([`Policy::new_tasks`]). Answers `policy.policy` with what was kept.
     #[serde(rename = "policy.set")]
     Set {
         project: ProjectId,
         policy: Policy,
         /// The policy the change was built from. When it is given and the
         /// stored policy differs, the core refuses with `conflict` and
-        /// keeps nothing, so a change made elsewhere is never lost.
+        /// keeps nothing, so a change made elsewhere is never lost. Its
+        /// `new_tasks` is not compared: the switches say the same.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected: Option<Policy>,
     },

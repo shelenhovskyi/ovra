@@ -205,7 +205,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
     let store = core.project_store();
     match request {
         PolicyRequest::Get { project } => Ok(Response::Policy(PolicyResponse::Policy(
-            store.policy(&project)?,
+            access::shown(store.policy(&project)?),
         ))),
         PolicyRequest::Set {
             project,
@@ -220,21 +220,26 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
             let _setting = SETTING
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let stored = access::plain(store.policy(&project)?);
             if let Some(expected) = expected
-                && store.policy(&project)? != expected
+                && stored != access::plain(expected)
             {
                 return Err(ProtocolError::new(
                     ErrorCode::Conflict,
                     "The policy changed since this change was made; nothing was kept.",
                 ));
             }
+            // Without a level from here on: the switches say it.
+            let policy = access::kept(policy, &stored)?;
             store.set_policy(&project, &policy)?;
             let event = AuditEvent::PolicyChanged {
                 policy: policy.clone(),
             };
             crate::audit::record(core, &project, None, event);
             core.emit(PolicyEvent::Changed { project });
-            Ok(Response::Policy(PolicyResponse::Policy(policy)))
+            Ok(Response::Policy(PolicyResponse::Policy(access::shown(
+                policy,
+            ))))
         }
     }
 }
@@ -931,6 +936,7 @@ fn segment(pattern: &str, name: &str) -> bool {
     go(&p, &n)
 }
 
+mod access;
 pub(crate) mod folders;
 pub(crate) mod keys;
 pub(crate) mod quiet;
