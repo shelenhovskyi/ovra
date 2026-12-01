@@ -1,7 +1,7 @@
 import { webcrypto } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../test";
 
@@ -89,7 +89,14 @@ async function fakeListener(page: Page): Promise<{ signed: string[] }> {
   return { signed };
 }
 
+// Without bubblewrap the Linux core runs the agent unsandboxed and decides
+// its first command differently, so the phone never sees "Run ls -la".
+const noSandbox =
+  process.platform === "linux" &&
+  !(process.env.PATH ?? "").split(delimiter).some((dir) => existsSync(join(dir, "bwrap")));
+
 test("pair a phone, answer an agent's requests, reply and stop it", async ({ page }) => {
+  test.skip(noSandbox, "needs bubblewrap (bwrap) on PATH, as CI has: install it to run this test");
   const call = await desktop();
   const dir = mkdtempSync(join(tmpdir(), "ovra-phone-app-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
