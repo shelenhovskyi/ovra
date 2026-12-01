@@ -22,6 +22,7 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
+import { glide, measure, type Place } from "../kit/motion";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
@@ -187,6 +188,34 @@ $effect(() => {
 $effect(() => {
   const next = all;
   untrack(() => columns.update(next));
+});
+
+// A card that moves (to another column, or up when one above goes) glides
+// there from where it was, and a new one rises in; nothing jumps. Measured
+// before Svelte redraws the columns, moved after; not on the first draw.
+const cardNodes = () =>
+  new Map(
+    [...document.querySelectorAll<HTMLElement>("section[data-column] [data-card]")].map((node) => [
+      node.dataset.card ?? "",
+      node,
+    ]),
+  );
+const drawnNow = () => COLUMNS.map((column) => columns.drawn(column.key));
+let drawnOnce = false;
+let before: Map<string, Place> | null = null;
+$effect.pre(() => {
+  drawnNow();
+  untrack(() => {
+    before = drawnOnce ? measure(cardNodes()) : null;
+    drawnOnce = true;
+  });
+});
+$effect(() => {
+  drawnNow();
+  untrack(() => {
+    if (before) glide(cardNodes(), before);
+    before = null;
+  });
 });
 
 // While a sheet is open the cards under it stay put; closing it tidies.

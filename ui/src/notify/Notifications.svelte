@@ -397,6 +397,13 @@ $effect(() => {
     background: var(--s4);
     border-radius: 10px;
     box-shadow: var(--card-shadow);
+    animation: toast-in var(--dur-3) var(--ease-out);
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--sp-2));
+    }
   }
   .dot {
     flex: none;

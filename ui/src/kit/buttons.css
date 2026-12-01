@@ -37,6 +37,16 @@
   border: 1px solid var(--separator);
   border-radius: var(--r-control);
 }
+/* Hover fades the colour, only where motion is welcome: a theme or contrast
+   change must not pass through colours in between. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, #kit) {
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out);
+  }
+}
 :is(.btn, #kit):hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--s4);
 }

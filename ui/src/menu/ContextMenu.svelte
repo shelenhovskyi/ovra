@@ -140,6 +140,14 @@ function shown(keys: string): string {
     background: var(--s4);
     border-radius: var(--radius-lg);
     box-shadow: var(--card-shadow);
+    animation: menu-in var(--dur-2) var(--ease-out);
+    transform-origin: top left;
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
   }
   .menu:focus {
     outline: none;
