@@ -137,7 +137,7 @@ function chooseRepo(project: ProjectId): void {
       {/if}
     </div>
   </section>
-  <footer class="foot">
+  <div class="foot">
     <span class="say" title="A list to read. These changes reach your project only through Keep on the Review tab."
       >A list to read. These changes reach your project only through Keep.</span
     >
@@ -146,7 +146,7 @@ function chooseRepo(project: ProjectId): void {
       class="btn sm"
       onclick={() => workspace.openSheet({ kind: "task", session, tab: "review" })}>Open review</button
     >
-  </footer>
+  </div>
 </div>
 
 <style>

@@ -22,7 +22,16 @@ import { decidedLine, failedCheck, keepLine, keepWaits, protectedTick } from "./
 import type { OpenReview } from "./open-review.svelte";
 import ReviewMore from "./ReviewMore.svelte";
 
-let { review, sessions }: { review: OpenReview; sessions?: AgentSessions } = $props();
+let {
+  review,
+  sessions,
+  ondecided,
+}: {
+  review: OpenReview;
+  sessions?: AgentSessions;
+  /** Keep or Discard went through: the place around the bar shows `text` once the bar is gone. */
+  ondecided?: (text: string) => void;
+} = $props();
 
 const { transport } = useOvra();
 $effect(() => {
@@ -68,20 +77,25 @@ function tickText(t: { item: ReviewItem; label: string; waits: string | null }):
 
 async function keep(): Promise<void> {
   if (busy || waits !== null || keeps.length === 0) return;
-  await review.keep();
+  if (await review.keep()) decided();
+}
+
+/** Nothing is left to decide: the bar goes, and its result line with it, so the footer says it. */
+function decided(): void {
+  if (review.said && review.open.length === 0) ondecided?.(review.said);
 }
 
 /** Discard acts at once where Undo can take it back; a copy's asks once, in the middle of the bar. */
 async function discard(): Promise<void> {
   if (busy || confirming) return;
-  if (review.discardUndoes) await review.discard();
-  else confirming = true;
+  if (!review.discardUndoes) confirming = true;
+  else if (await review.discard()) decided();
 }
 
 async function discardForGood(): Promise<void> {
   if (busy) return;
   confirming = false;
-  await review.discard();
+  if (await review.discard()) decided();
 }
 
 async function ask(): Promise<void> {

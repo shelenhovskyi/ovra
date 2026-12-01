@@ -68,11 +68,15 @@ it("shows one pane at a time, the editor beside it, a changed file's diff in its
   expect(shown()).toEqual(["code-pane-search"]);
   expect(workspace.place.sheet).toEqual({ kind: "code" });
   // Arrows move along the tabs as a tab list does, and wrap.
-  $("#code-pane-tab-search")?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  $("#code-pane-tab-search")?.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true }),
+  );
   flushSync();
   expect(selected()).toBe("Git");
   expect(document.activeElement?.id).toBe("code-pane-tab-git");
-  $("#code-pane-tab-git")?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  $("#code-pane-tab-git")?.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true }),
+  );
   flushSync();
   expect(selected()).toBe("Files");
 

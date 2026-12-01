@@ -129,6 +129,35 @@ function choose(next: TaskTab): void {
   workspace.openSheet({ ...target, tab: next });
 }
 
+/** The tab buttons, so the arrows can move the focus along them. */
+const tabButtons: Partial<Record<TaskTab, HTMLButtonElement>> = {};
+/** Each sheet has its own ids: the project's Code sheet stays mounted beside it. */
+const tabsId = $derived(`task-tabs-${target.session}`);
+
+/** Left and Right (and Home, End) move between the tabs and show each, as a tab list does. */
+function tabKey(event: KeyboardEvent, index: number): void {
+  const last = shownTabs.length - 1;
+  const to =
+    event.code === "ArrowRight"
+      ? index === last
+        ? 0
+        : index + 1
+      : event.code === "ArrowLeft"
+        ? index === 0
+          ? last
+          : index - 1
+        : event.code === "Home"
+          ? 0
+          : event.code === "End"
+            ? last
+            : null;
+  const next = to === null ? undefined : shownTabs[to];
+  if (!next) return;
+  event.preventDefault();
+  choose(next);
+  tabButtons[next]?.focus();
+}
+
 function openPart(part: string | undefined): void {
   workspace.openSheet({ kind: "task", session: target.session, tab: "conversation", part });
 }
@@ -163,6 +192,7 @@ const TAB_LABEL: Record<TaskTab, string> = {
 
 <Sheet
   label={info?.title ?? parent?.title ?? "Task"}
+  panel={{ id: `${tabsId}-panel`, tab: `${tabsId}-${tab}` }}
   side={railShown && (parts.length > 0 || steps.length > 0) ? rail : undefined}
 >
   {#snippet title()}
@@ -190,20 +220,27 @@ const TAB_LABEL: Record<TaskTab, string> = {
     {/if}
   {/snippet}
   {#snippet tabs()}
-    <div class="tabs" role="tablist" aria-label="Task">
+    <div class="tabs">
       {#if target.part && parent}
         <button type="button" class="btn quiet sm" onclick={() => openPart(undefined)}>Whole task</button>
       {/if}
-      {#each shownTabs as each (each)}
-        <button
-          type="button"
-          role="tab"
-          class="tab"
-          aria-selected={each === tab}
-          data-testid="task-tab-{each}"
-          onclick={() => choose(each)}>{TAB_LABEL[each]}</button
-        >
-      {/each}
+      <div class="tablist" role="tablist" aria-label="Task">
+        {#each shownTabs as each, index (each)}
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            id="{tabsId}-{each}"
+            aria-selected={each === tab}
+            aria-controls="{tabsId}-panel"
+            tabindex={each === tab ? 0 : -1}
+            data-testid="task-tab-{each}"
+            bind:this={tabButtons[each]}
+            onkeydown={(event) => tabKey(event, index)}
+            onclick={() => choose(each)}>{TAB_LABEL[each]}</button
+          >
+        {/each}
+      </div>
     </div>
   {/snippet}
   {#snippet body()}
@@ -237,10 +274,13 @@ const TAB_LABEL: Record<TaskTab, string> = {
 </Sheet>
 
 <style>
-  .tabs {
+  .tabs,
+  .tablist {
     display: flex;
     align-items: center;
     gap: var(--sp-1);
+  }
+  .tabs {
     overflow-x: auto;
   }
   .tab {
@@ -254,6 +294,15 @@ const TAB_LABEL: Record<TaskTab, string> = {
   .tab[aria-selected="true"] {
     border-bottom-color: var(--accent);
     color: var(--text);
+  }
+  /* Forced colours draw the transparent line under every tab: only the chosen one keeps it. */
+  @media (forced-colors: active) {
+    .tab {
+      border-bottom-color: Canvas;
+    }
+    .tab[aria-selected="true"] {
+      border-bottom-color: Highlight;
+    }
   }
   .fill {
     display: flex;

@@ -44,11 +44,11 @@ const tabButtons: Partial<Record<SidebarView, HTMLButtonElement>> = {};
 
 /** Arrows move between the pane tabs and show the pane, as a tab list does. */
 function onTabKeydown(event: KeyboardEvent, index: number): void {
-  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[event.code];
   const to =
-    event.key === "Home"
+    event.code === "Home"
       ? 0
-      : event.key === "End"
+      : event.code === "End"
         ? PANES.length - 1
         : step
           ? (index + step + PANES.length) % PANES.length
@@ -198,7 +198,7 @@ function resizeGroups(width: number): void {
       <Terminals bind:this={terminals} bind:open={terminalOpen} />
       <ProblemsDock />
     </div>
-    <footer class="foot" data-testid="code-footer">
+    <div class="foot" data-testid="code-footer">
       <button
         type="button"
         class="btn quiet sm"
@@ -212,7 +212,7 @@ function resizeGroups(width: number): void {
       <!-- The open file's facts, while it is what the editor shows. -->
       {#if !gitDiff}<FileStatus />{/if}
       <LanguageServers />
-    </footer>
+    </div>
   </section>
 </div>
 

@@ -234,8 +234,10 @@ function keydown(event: KeyboardEvent): void {
 </script>
 
 <!-- The keys belong to the box only while focus is inside it (ROUND-3 rule 2). -->
+<!-- A group, not a region (section): several boxes in the Needs you list would be landmarks with one name. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<section
+<div
+  role="group"
   class="box"
   class:compact
   data-testid="approval-box"
@@ -363,7 +365,7 @@ function keydown(event: KeyboardEvent): void {
       >
     {/if}
   </div>
-</section>
+</div>
 
 <style>
   .box {

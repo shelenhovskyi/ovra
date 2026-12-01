@@ -4,6 +4,7 @@
 // holds a result line that takes the focus and keeps the box's height, so
 // nothing that can be pressed lands where a decision button was (ROUND-3
 // rule 1). The composer stays under the boxes that still take a message.
+import { tick } from "svelte";
 import PlanBar from "../agents/PlanBar.svelte";
 import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -58,9 +59,23 @@ let drawn: FooterKind | null = null;
 const box = $derived(footer.box);
 $effect.pre(() => {
   const kind = box.kind;
-  if (boxEl && drawn !== null && drawn !== kind && DECIDES.has(drawn)) decided = boxEl.offsetHeight;
+  if (boxEl && drawn !== null && drawn !== kind) {
+    if (DECIDES.has(drawn)) decided = boxEl.offsetHeight;
+    // The focus was in the box that goes: it lands in the next one, never on the page (plan 6.4).
+    if (boxEl.contains(document.activeElement)) void tick().then(land);
+  }
   drawn = kind;
 });
+
+/** Where the focus goes when the box that held it is replaced: never a button that decides. */
+function land(): void {
+  const now = document.activeElement;
+  if (!boxEl?.isConnected || (now && now !== document.body)) return;
+  const waiting = boxEl.querySelector<HTMLElement>("[data-testid=approval-box], .result [tabindex='-1']");
+  if (waiting) waiting.focus();
+  else if (WITH_COMPOSER.has(box.kind) && composer) composer.focus();
+  else boxEl.focus();
+}
 
 /** The part whose copy could not be prepared, with its setup. */
 const failedSetup = $derived(
@@ -123,8 +138,8 @@ function copy(value: string): void {
 }
 </script>
 
-<footer class="footer" data-testid="task-footer" data-box={box.kind}>
-  <div class="box" bind:this={boxEl}>
+<div class="footer" data-testid="task-footer" data-box={box.kind}>
+  <div class="box" tabindex="-1" bind:this={boxEl}>
     {#if box.kind === "result"}
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
@@ -184,7 +199,7 @@ function copy(value: string): void {
     {:else if box.kind === "setup-failed" && failedSetup}
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
     {:else if box.kind === "decision" && review}
-      <DecisionBar {review} {sessions} />
+      <DecisionBar {review} {sessions} ondecided={(text) => footer.answer(text)} />
     {:else if box.kind === "parts-review"}
       {@const first = box.reviews[0]?.session ?? ""}
       {@const name = partName(first)}
@@ -263,7 +278,7 @@ function copy(value: string): void {
   {:else if task.error}
     <p class="error" role="alert">{task.error}</p>
   {/if}
-</footer>
+</div>
 
 <style>
   .footer {

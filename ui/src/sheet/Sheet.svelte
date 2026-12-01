@@ -26,6 +26,7 @@ let {
   body,
   side,
   footer,
+  panel,
 }: {
   /** The sheet's name, for screen readers and for the header when there is no `title`. */
   label: string;
@@ -37,6 +38,8 @@ let {
   body: Snippet;
   side?: Snippet;
   footer?: Snippet;
+  /** With `tabs`: the body is the tab panel `id`, named by the selected tab's id `tab`. */
+  panel?: { id: string; tab: string };
 } = $props();
 
 const { workspace } = useOvra();
@@ -81,7 +84,8 @@ $effect(() => {
 </script>
 
 <div class="sheet" role="dialog" aria-labelledby={headingId} data-testid="sheet" bind:this={node}>
-  <header class="head">
+  <!-- Not <header>/<footer>: inside the sheet they would read as a second banner and contentinfo of the window. -->
+  <div class="head">
     <h2 id={headingId} class="title" tabindex="-1" bind:this={heading}>
       {#if title}{@render title()}{:else}{label}{/if}
     </h2>
@@ -99,13 +103,21 @@ $effect(() => {
         onclick={close}><Icon name="close" small /></button
       >
     </span>
-  </header>
+  </div>
   {#if tabs}<div class="tabs">{@render tabs()}</div>{/if}
   <div class="middle">
-    <div class="body" use:keepScroll={scrollName}>{@render body()}</div>
-    {#if side}<aside class="side">{@render side()}</aside>{/if}
+    <div
+      class="body"
+      id={panel?.id}
+      role={panel ? "tabpanel" : undefined}
+      aria-labelledby={panel?.tab}
+      use:keepScroll={scrollName}
+    >
+      {@render body()}
+    </div>
+    {#if side}<div class="side">{@render side()}</div>{/if}
   </div>
-  {#if footer}<footer class="foot">{@render footer()}</footer>{/if}
+  {#if footer}<div class="foot">{@render footer()}</div>{/if}
 </div>
 
 <style>
@@ -171,5 +183,11 @@ $effect(() => {
     flex: none;
     min-width: 0;
     padding: var(--sp-2) var(--pad-panel);
+  }
+  /* Forced colours drop the shadow that lifts the sheet off the board. */
+  @media (forced-colors: active) {
+    .sheet {
+      border: 1px solid CanvasText;
+    }
   }
 </style>
