@@ -930,8 +930,31 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
     ])
     .writes_files(|path, text| std::fs::write(path, text))
     .runs_hooks();
+    // Tasks that start with "Harsh" bring the data that breaks layouts
+    // (tests/e2e/ux/harsh.ts): a long message with a wide code block and a
+    // table, a 400-character command without spaces, then a file to review.
+    let harsh = ScriptedAgent::new(vec![vec![
+        Step::Say(HARSH_MESSAGE),
+        Step::Use {
+            tool: "Bash",
+            input: serde_json::json!({
+                "command": harsh_command(),
+                "description": "Fetch the build artifacts for every platform and check them",
+            }),
+        },
+        Step::Use {
+            tool: "Write",
+            input: serde_json::json!({ "file_path": "HARSH.md", "content": "Harsh data.\n" }),
+        },
+        Step::Use {
+            tool: "mcp__ovra__request_review",
+            input: serde_json::json!({ "summary": "Wrote HARSH.md and the other files." }),
+        },
+    ]])
+    .writes_files(|path, text| std::fs::write(path, text));
     Arc::new(FakeAgent {
         script,
+        harsh,
         git_actions,
         browsing,
         sandboxed,
@@ -940,6 +963,34 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         claude: ClaudeCli::new(None, services_sandbox(args)),
     })
 }
+
+/// A 400-character command without a space to break it.
+#[cfg(feature = "fake-agent")]
+fn harsh_command() -> String {
+    let mut command = String::from("curl --fail https://artifacts.example.invalid/");
+    while command.len() < 400 {
+        command.push_str("builds/release-candidate-x86_64-unknown-linux-gnu/");
+    }
+    command.truncate(400);
+    command
+}
+
+/// An agent message as long and wide as real ones get.
+#[cfg(feature = "fake-agent")]
+const HARSH_MESSAGE: &str = concat!(
+    "I read `crates/very-long-crate-name-for-the-integration-layer/src/orchestration/review/snapshots/mod.rs` first.\n\n",
+    "The build reads its settings from three places, and the order matters when two of them disagree. ",
+    "I will fetch the artifacts for every platform, compare them with the ones from last night, and write down what differs.\n\n",
+    "```text\n",
+    "target/release-candidate/x86_64-unknown-linux-gnu/ovra-daemon-with-a-very-long-name-and-more  4 821 337 bytes  sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\n",
+    "target/release-candidate/aarch64-apple-darwin/ovra-daemon-with-a-very-long-name-and-even-more  4 790 112 bytes  sha256:60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752\n",
+    "```\n\n",
+    "| Platform | Size | Before | After | Change | Time | Cache | Notes |\n",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |\n",
+    "| x86_64-unknown-linux-gnu | 4.8 MB | 4.7 MB | 4.8 MB | +2.1% | 41 s | warm | new feature flags for the sandbox helper |\n",
+    "| aarch64-apple-darwin | 4.7 MB | 4.7 MB | 4.7 MB | 0.0% | 39 s | cold | nothing changed |\n\n",
+    "Next I run the command below.",
+);
 
 /// A grey page with a dark bar, 64x40 (a 1280x800 viewport scaled down).
 #[cfg(feature = "fake-agent")]
@@ -978,6 +1029,8 @@ struct FakeAgent {
     git_actions: Vec<(&'static str, ovra_core::fakes::ScriptedAgent)>,
     /// For tasks that start with "Checkpoint".
     checkpoints: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Harsh".
+    harsh: ovra_core::fakes::ScriptedAgent,
     claude: ClaudeCli,
 }
 
@@ -1010,6 +1063,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Checkpoint") {
             return self.checkpoints.start(spec, host);
+        }
+        if spec.prompt.starts_with("Harsh") {
+            return self.harsh.start(spec, host);
         }
         self.script.start(spec, host)
     }
