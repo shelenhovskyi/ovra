@@ -33,6 +33,8 @@ const BROWSER_SAFE: Record<string, string> = {
   "Mod+Shift+R": "Alt+Shift+R",
   "Ctrl+Shift+G": "Alt+Shift+G",
   "Mod+N": "Alt+N",
+  // Ctrl+J opens the browser's downloads.
+  "Mod+J": "Alt+J",
   "Mod+Shift+T": "Alt+Shift+T",
   // Ctrl+H is the browser's history; Replace in file keeps its other key.
   "Mod+H": "Mod+Alt+F",
@@ -96,15 +98,17 @@ type KeyEventLike = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" |
  * layouts put other characters there (an apostrophe on the Ukrainian Backquote
  * key, Shift's `~`, Option's quote marks), and shortcuts name the US key.
  * Other characters fall back to the physical letter or digit, so `Mod+P`
- * works whatever the input language.
+ * works whatever the input language; so does a dead key (Option+N on a Mac
+ * starts a tilde), which has no character of its own.
  */
 function pressedKey(event: KeyEventLike): string {
   const key = event.key.toLowerCase();
-  if (key.length !== 1) return key;
-  if (key >= "a" && key <= "z") return key;
+  const typed = key === "dead" ? "" : key;
+  if (typed.length > 1) return typed;
+  if (typed >= "a" && typed <= "z") return typed;
   const punctuation = PUNCTUATION[event.code];
   if (punctuation) return punctuation;
-  if (key >= " " && key <= "~") return key;
+  if (typed >= " " && typed <= "~") return typed;
   const physical = /^(?:Key([A-Z])|Digit(\d))$/.exec(event.code);
   if (physical) return (physical[1] ?? physical[2] ?? "").toLowerCase();
   return key;
