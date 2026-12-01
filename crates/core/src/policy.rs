@@ -230,7 +230,8 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
                 ));
             }
             // Without a level from here on: the switches say it.
-            let policy = dated(access::kept(policy, &stored)?, &stored);
+            let kept = access::still_suggested(access::kept(policy, &stored)?, &stored);
+            let policy = dated(kept, &stored);
             store.set_policy(&project, &policy)?;
             let event = AuditEvent::PolicyChanged {
                 policy: policy.clone(),

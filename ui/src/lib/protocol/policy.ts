@@ -55,6 +55,13 @@ export type Policy = {
    * both changed and disagree, and for `full_access`.
    */
   new_tasks?: AccessLevel;
+  /**
+   * The core chose `new_tasks` (and `unsandboxed`) for this computer when the project was added
+   * ("Suggested on this computer"). Cleared once either changes; a client cannot set it.
+   */
+  suggested?: boolean;
+  /** The levels a task of this project may be given here, in order; ignored in `policy.set`. */
+  levels?: AccessLevel[];
 };
 
 export type PolicyRequest =

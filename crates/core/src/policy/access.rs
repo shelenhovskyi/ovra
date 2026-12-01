@@ -7,6 +7,7 @@
 
 use crate::protocol::policy::{AccessLevel, Policy};
 use crate::protocol::{ErrorCode, ProtocolError};
+use crate::services::SandboxStatus;
 
 fn level(policy: &Policy) -> AccessLevel {
     AccessLevel::from_switches(policy.quiet, policy.ask_commands)
@@ -23,15 +24,55 @@ pub(crate) fn for_task(mut policy: Policy, level: Option<AccessLevel>) -> Policy
     policy
 }
 
+/// The levels a task may be given: full access not yet (AC5).
+const LEVELS: [AccessLevel; 3] = [
+    AccessLevel::AskFirst,
+    AccessLevel::EditFiles,
+    AccessLevel::WorkAlone,
+];
+
 /// `policy` as clients see it: with the level its switches mean.
 pub(super) fn shown(mut policy: Policy) -> Policy {
     policy.new_tasks = Some(level(&policy));
+    policy.levels = LEVELS.to_vec();
     policy
 }
 
 /// `policy` as it is stored and compared: the switches alone.
 pub(super) fn plain(mut policy: Policy) -> Policy {
     policy.new_tasks = None;
+    policy.levels = Vec::new();
+    policy
+}
+
+/// The policy of a project added now (ADR 0019, D1): Work alone where a
+/// sandbox quiet mode trusts is on, else Edit files with the level opt-in
+/// on and saved answers off. Marked as suggested.
+pub(crate) fn suggested(sandbox: Option<&SandboxStatus>) -> Policy {
+    let trusted = matches!(sandbox, Some(SandboxStatus::Available { name, .. })
+        if super::quiet::trusts_sandbox(name));
+    let level = if trusted {
+        AccessLevel::WorkAlone
+    } else {
+        AccessLevel::EditFiles
+    };
+    let (quiet, ask_commands) = level.switches().unwrap_or_default();
+    Policy {
+        quiet,
+        ask_commands,
+        unsandboxed: !trusted,
+        saved_answers: (!trusted).then_some(false),
+        suggested: true,
+        ..Policy::default()
+    }
+}
+
+/// `policy` with `suggested` as kept over `stored`: only while the level
+/// and the opt-in stay as the core chose them.
+pub(super) fn still_suggested(mut policy: Policy, stored: &Policy) -> Policy {
+    policy.suggested = stored.suggested
+        && level(&policy) == level(stored)
+        && policy.unsandboxed == stored.unsandboxed;
     policy
 }
 

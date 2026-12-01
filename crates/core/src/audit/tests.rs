@@ -664,7 +664,7 @@ mod recording {
             .list(&project("p1"), Default::default(), 100)
             .unwrap_or_else(|e| panic!("{e}"));
         // Every entry after subscribing was shown live, in order.
-        assert_eq!(shown, entries[2..entries.len() - 1]);
+        assert_eq!(shown, entries[3..entries.len() - 1]);
         // A new rule is dated by the core, now.
         insta::assert_json_snapshot!(entries, {".**.added_ms" => "[now]"});
     }

@@ -209,6 +209,8 @@ fn no_decision_differs_by_the_level() {
             for level in LEVELS {
                 let with = Policy {
                     new_tasks: Some(level),
+                    suggested: false,
+                    levels: Vec::new(),
                     ..policy.clone()
                 };
                 assert_eq!(decisions(&with), plain, "{switches:?} {level:?}");
@@ -243,6 +245,10 @@ async fn the_core_shows_the_level_and_keeps_only_the_switches() {
     let request: Request = serde_json::from_value(add).unwrap_or_else(|e| panic!("{e}"));
     assert!(core.handle(request).await.is_ok());
     let project = crate::protocol::projects::ProjectId("p1".into());
+    // From the policy before levels.
+    projects
+        .set_policy(&project, &Policy::default())
+        .unwrap_or_else(|e| panic!("{e}"));
     let stored = || projects.policy(&project).unwrap_or_else(|e| panic!("{e}"));
     let set = |policy: serde_json::Value, expected: &Policy| {
         json!({"method": "policy.set", "params": {
@@ -282,5 +288,98 @@ async fn the_core_shows_the_level_and_keeps_only_the_switches() {
             _ => None,
         })
         .collect();
-    assert!(recorded.len() == 2 && recorded.iter().all(|p| *p == plain(p.clone())));
+    // The suggested policy, then the two changes kept.
+    assert!(recorded.len() == 3 && recorded.iter().all(|p| *p == plain(p.clone())));
+}
+
+#[test]
+fn a_new_project_works_alone_only_in_a_trusted_sandbox() {
+    use crate::services::SandboxStatus;
+    let sandbox = |name: &str| SandboxStatus::Available {
+        name: name.into(),
+        gaps: Vec::new(),
+    };
+    let none = SandboxStatus::Unavailable {
+        reason: "off".into(),
+    };
+    let lines: Vec<String> = [
+        Some(sandbox("bubblewrap, seccomp")),
+        Some(sandbox("seatbelt")),
+        Some(none),
+        None,
+    ]
+    .iter()
+    .map(|status| {
+        let p = super::suggested(status.as_ref());
+        format!(
+            "{:?}: {:?} unsandboxed={} saved_answers={:?} suggested={}",
+            status.as_ref().map(|s| match s {
+                SandboxStatus::Available { name, .. } => name.as_str(),
+                SandboxStatus::Unavailable { .. } => "unavailable",
+            }),
+            AccessLevel::from_switches(p.quiet, p.ask_commands),
+            p.unsandboxed,
+            p.saved_answers,
+            p.suggested
+        )
+    })
+    .collect();
+    insta::assert_snapshot!(lines.join("\n"), @r#"
+    Some("bubblewrap, seccomp"): WorkAlone unsandboxed=false saved_answers=None suggested=true
+    Some("seatbelt"): EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
+    Some("unavailable"): EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
+    None: EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
+    "#);
+}
+
+#[tokio::test]
+async fn the_suggestion_holds_until_the_person_changes_the_level_or_opt_in() {
+    let projects = Arc::new(MemoryProjects::default());
+    let core = Core::builder("test").projects(projects.clone()).build();
+    let call = |json: serde_json::Value| {
+        let core = core.clone();
+        async move {
+            let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+            match core.handle(request).await {
+                Ok(Response::Policy(PolicyResponse::Policy(policy))) => policy,
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+    };
+    let root = crate::test_path!("/w");
+    let add = json!({"method": "projects.add", "params": {"root": root}});
+    let request: Request = serde_json::from_value(add.clone()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(core.handle(request).await.is_ok());
+    let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+    let shown_now = call(get.clone()).await;
+    assert!(shown_now.suggested);
+    assert_eq!(shown_now.levels.len(), 3);
+    // Sending back what it read, with a rule, keeps the suggestion; the
+    // levels a client sends are not stored.
+    let mut with_rule = shown_now.clone();
+    with_rule.rules.push(PolicyRule {
+        tool: "Bash".into(),
+        pattern: Some("npm test".into()),
+        action: PolicyAction::Auto,
+        exact: false,
+        from_approval: false,
+        added_ms: None,
+    });
+    let set = |policy: &Policy| json!({"method": "policy.set", "params": {"project": "p1", "policy": policy}});
+    assert!(call(set(&with_rule)).await.suggested);
+    let project = crate::protocol::projects::ProjectId("p1".into());
+    let stored = || projects.policy(&project).unwrap_or_else(|e| panic!("{e}"));
+    assert!(stored().levels.is_empty());
+    // Adding the same folder again keeps the person's policy.
+    let request: Request = serde_json::from_value(add).unwrap_or_else(|e| panic!("{e}"));
+    assert!(core.handle(request).await.is_ok());
+    assert_eq!(stored().rules.len(), 1);
+    // A new level is the person's: no longer suggested, nor set again.
+    let mut alone = call(get.clone()).await;
+    alone.new_tasks = Some(AccessLevel::WorkAlone);
+    assert!(!call(set(&alone)).await.suggested);
+    let mut back = call(get).await;
+    back.new_tasks = Some(AccessLevel::EditFiles);
+    back.suggested = true;
+    assert!(!call(set(&back)).await.suggested);
 }

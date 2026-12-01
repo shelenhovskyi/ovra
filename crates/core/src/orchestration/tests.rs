@@ -1417,7 +1417,7 @@ async fn a_worker_loads_project_settings_only_if_its_copy_is_the_trusted_one() {
 async fn work_is_approved_only_once_its_agent_stopped_changing_it() {
     let bash = Step::Use {
         tool: "Bash",
-        input: json!({"command": "ls"}),
+        input: json!({"command": "npm test"}),
     };
     let f = fx(vec![vec![bash]]).await;
     let mut rx = f.core.subscribe();

@@ -4,6 +4,17 @@ expression: events
 ---
 [
   {
+    "kind": "policy_changed",
+    "policy": {
+      "rules": [],
+      "quiet": true,
+      "ask_commands": true,
+      "unsandboxed": true,
+      "saved_answers": false,
+      "suggested": true
+    }
+  },
+  {
     "kind": "language_server_started",
     "server": "l1",
     "name": "fake-ls",

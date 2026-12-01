@@ -121,6 +121,15 @@ pub struct Policy {
     /// `bad_request` when both changed and disagree, and for `full_access`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_tasks: Option<AccessLevel>,
+    /// The core chose `new_tasks` (and `unsandboxed`) for this computer when
+    /// the project was added (ADR 0019, D1): the UI says "Suggested on
+    /// this computer". Cleared once either changes; a client cannot set it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suggested: bool,
+    /// The levels a task of this project may be given here, in order; the
+    /// core always sends it and ignores it in `policy.set`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<AccessLevel>,
 }
 
 impl Policy {

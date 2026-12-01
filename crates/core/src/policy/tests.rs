@@ -55,6 +55,8 @@ fn policy() -> Policy {
             rule("WebFetch", None, PolicyAction::Deny),
         ],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     }
 }
 
@@ -131,6 +133,8 @@ fn auto_allows_only_the_kind_its_tool_is_for() {
             rule("Edit", Some("docs/**"), PolicyAction::Deny),
         ],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     let call = |kind, path: &str| ToolCall {
         kind,
@@ -225,6 +229,8 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
         saved_answers: None,
         rules: vec![exact(PolicyAction::Auto)],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     assert_eq!(decided(&auto, "npm test"), Some(PolicyAction::Auto));
     assert_eq!(decided(&auto, "  npm   test "), Some(PolicyAction::Auto));
@@ -248,6 +254,8 @@ fn an_exact_bash_rule_matches_only_the_whole_command() {
             saved_answers: None,
             rules: vec![exact(action)],
             new_tasks: None,
+            suggested: false,
+            levels: Vec::new(),
         };
         assert_eq!(decided(&stored, "npm test -- -u"), Some(action));
     }
@@ -331,6 +339,8 @@ fn webfetch_matches_the_urls_host_exactly() {
         saved_answers: None,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     let proxy = sandboxed(SandboxNetwork::Proxy);
     let decided = |url: &str| {
@@ -369,6 +379,8 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
             saved_answers: None,
             rules: vec![rule("WebFetch", Some("evil.com"), action)],
             new_tasks: None,
+            suggested: false,
+            levels: Vec::new(),
         };
         let decided = |input: serde_json::Value| {
             decide(&policy, "WebFetch", &input, Path::new(WORK), Some(&proxy)).map(|(a, _)| a)
@@ -412,6 +424,8 @@ fn a_webfetch_deny_covers_subdomains_and_holds_for_unreadable_urls() {
         saved_answers: None,
         rules: vec![rule("WebFetch", Some("docs.rs"), PolicyAction::Auto)],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     for url in [
         "https://api.docs.rs/",
@@ -436,6 +450,8 @@ fn an_ask_rule_wins_over_an_auto_rule() {
             rule("Bash", Some("npm test -- --update"), PolicyAction::Ask),
         ],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     let sandbox = SandboxReport {
         name: "test".into(),
@@ -501,12 +517,13 @@ async fn the_person_sets_a_projects_policy_and_bad_rules_are_refused() {
     let added = call(json!({"method": "projects.add", "params": {"root": root}})).await;
     assert!(added.is_ok(), "{added:?}");
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
-    let empty = call(get.clone()).await;
-    // With the level its switches mean, which is not stored.
+    let suggested = call(get.clone()).await;
+    // A new project starts at the level suggested for this computer, shown
+    // with the level its switches mean, which is not stored.
     assert_eq!(
-        empty.ok(),
+        suggested.ok(),
         Some(Response::Policy(PolicyResponse::Policy(
-            super::access::shown(Policy::default())
+            super::access::shown(super::access::suggested(None))
         )))
     );
 
@@ -901,11 +918,11 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
     );
     unsandboxed.abort();
     // With "Also without a sandbox" on, it is offered there too.
-    let set = |on: bool, was: bool| {
+    let set = |on: bool| {
         json!({"method": "policy.set", "params": {"project": "p1",
-            "policy": {"rules": [], "unsandboxed": on}, "expected": {"rules": [], "unsandboxed": was}}})
+            "policy": {"rules": [], "unsandboxed": on}}})
     };
-    assert!(call(set(true, false)).await.is_ok());
+    assert!(call(set(true)).await.is_ok());
     let waiting = requested(&mut rx);
     let opted_in = asking(boxed.clone());
     let request = waiting.await;
@@ -914,7 +931,7 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
         Some("Bash(npm test)")
     );
     opted_in.abort();
-    assert!(call(set(false, true)).await.is_ok());
+    assert!(call(set(false)).await.is_ok());
     boxed.sandboxed(Some(sandboxed(SandboxNetwork::Proxy)));
 
     let waiting = requested(&mut rx);
@@ -1221,6 +1238,8 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
             push_rule(None, PolicyAction::Auto),
         ],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     let judge = |remote: &str, branch: &str, sandbox: Option<&SandboxReport>| {
         let target = PushTarget {
@@ -1265,6 +1284,8 @@ fn push_rules_decide_pushes_and_never_a_tool_of_that_name() {
         saved_answers: None,
         rules: vec![push_rule(Some("origin main"), PolicyAction::Auto)],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     let main = PushTarget {
         remote: "origin",
@@ -1329,6 +1350,8 @@ fn use_key_rules_name_one_key_and_never_match_an_agents_tool() {
             rule("UseKey", Some("stripe"), PolicyAction::Deny),
         ],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     let contained = sandboxed(SandboxNetwork::Proxy);
     let decided = |name: &str, sandbox| {
@@ -1380,6 +1403,8 @@ fn a_linked_repositorys_rules_decide_paths_in_its_copy() {
             unsandboxed: false,
             saved_answers: None,
             new_tasks: None,
+            suggested: false,
+            levels: Vec::new(),
         },
         Path::new(api).to_path_buf(),
     )];
@@ -1533,7 +1558,7 @@ async fn without_a_sandbox_quiet_reads_ask_when_a_link_leads_out() {
             .is_ok()
     );
     let set = json!({"method": "policy.set", "params": {"project": "p1",
-        "policy": {"rules": [], "quiet": true, "unsandboxed": true}, "expected": {"rules": []}}});
+        "policy": {"rules": [], "quiet": true, "unsandboxed": true}}});
     assert!(call(set).await.is_ok());
     let start = json!({"method": "agents.start", "params": {
         "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}});
@@ -1600,7 +1625,7 @@ async fn a_folder_rule_reads_outside_without_asking_unless_a_link_leads_out() {
             .is_ok()
     );
     let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": {"unsandboxed": true,
-        "rules": [{"tool": "ReadFolder", "match": docs, "action": "auto"}]}, "expected": {"rules": []}}});
+        "rules": [{"tool": "ReadFolder", "match": docs, "action": "auto"}]}}});
     assert!(call(set).await.is_ok());
     let start = json!({"method": "agents.start", "params": {
         "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}});

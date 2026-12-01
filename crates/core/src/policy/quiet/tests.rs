@@ -23,6 +23,8 @@ fn quiet(rules: Vec<PolicyRule>) -> Policy {
         unsandboxed: false,
         saved_answers: None,
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     }
 }
 

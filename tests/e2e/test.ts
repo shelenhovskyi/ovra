@@ -126,7 +126,11 @@ export async function openByPath(page: Page, dir: string): Promise<void> {
 /** Adds `root` to the daemon's projects over its WebSocket; resolves with the project's id. */
 export async function addProject(url: string, root: string): Promise<string> {
   const [project] = await callCore(url, [{ method: "projects.add", params: { root } }]);
-  return (project as { id: string }).id;
+  const id = (project as { id: string }).id;
+  // Tests start from the strictest policy, not the level the core suggests
+  // for this computer (core tests cover the suggestion).
+  await callCore(url, [{ method: "policy.set", params: { project: id, policy: { rules: [] } } }]);
+  return id;
 }
 
 /**

@@ -364,7 +364,8 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   await page.keyboard.press("Enter");
   const audit = page.getByRole("region", { name: "Audit log" });
   const entries = audit.getByTestId("audit-entry");
-  await expect(entries).toHaveCount(4);
+  // The last two: the level the core suggested, then the test's own policy.
+  await expect(entries).toHaveCount(6);
   await expect(entries.nth(0)).toContainText("Refused Bash");
   await expect(entries.nth(0)).toContainText("because the agent stopped or finished");
   await expect(entries.nth(1)).toContainText("Allowed Edit");

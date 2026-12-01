@@ -116,6 +116,8 @@ impl World {
                     unsandboxed: false,
                     saved_answers: None,
                     new_tasks: None,
+                    suggested: false,
+                    levels: Vec::new(),
                 },
             )
             .unwrap_or_else(|e| panic!("{e}"));

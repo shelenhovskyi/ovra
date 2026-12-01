@@ -755,7 +755,7 @@ impl Core {
                         "project root must be an absolute path",
                     ));
                 }
-                let project = store.add(&root)?;
+                let project = self.add_project(&root)?;
                 self.emit_projects_changed();
                 Ok(ProjectsResponse::Project(project))
             }
@@ -844,12 +844,31 @@ impl Core {
                 // Should adding fail, the empty folder stays and the same
                 // name then answers `conflict`; Choose folder opens it.
                 let root = self.inner.fs.create_folder(parent, name).await?;
-                let project = store.add(&root)?;
+                let project = self.add_project(&root)?;
                 self.emit_projects_changed();
                 Ok(ProjectsResponse::Project(project))
             }
         };
         response.map(Response::Projects)
+    }
+
+    /// Adds the project at `root`. One that is new gets the access level
+    /// suggested for this computer (ADR 0019, D1); a known one keeps its own.
+    fn add_project(
+        &self,
+        root: &std::path::Path,
+    ) -> Result<crate::protocol::projects::Project, ProtocolError> {
+        let store = &self.inner.projects;
+        let known: Vec<_> = store.list()?.into_iter().map(|p| p.id).collect();
+        let project = store.add(root)?;
+        if !known.contains(&project.id) {
+            let status = self.inner.sandbox.as_ref().map(|s| s.status());
+            let policy = crate::policy::access::suggested(status.as_ref());
+            store.set_policy(&project.id, &policy)?;
+            let event = AuditEvent::PolicyChanged { policy };
+            crate::audit::record(self, &project.id, None, event);
+        }
+        Ok(project)
     }
 
     fn emit_projects_changed(&self) {

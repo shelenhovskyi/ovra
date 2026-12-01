@@ -477,6 +477,8 @@ fn a_projects_policy_is_kept_across_opens() {
             added_ms: None,
         }],
         new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
     };
     store.set_policy(&a.id, &policy).expect("set");
     drop(store);
