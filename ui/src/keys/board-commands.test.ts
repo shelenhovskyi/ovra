@@ -22,6 +22,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
     ["review.next_file", "Alt+ArrowDown"],
     ["needs.next", "Mod+J"],
     ["review.prev_file", "Alt+ArrowUp"],
+    ["view.board_or_code", "Mod+B"],
   ]);
 
   // The desktop window on a Mac, Ukrainian layout: the letters are not Latin.
@@ -30,10 +31,17 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   keydown({ key: "\u041b", code: "KeyK", metaKey: true, shiftKey: true });
   keydown({ key: "ArrowDown", code: "ArrowDown", altKey: true });
   keydown({ key: "ArrowUp", code: "ArrowUp", altKey: true });
+  keydown({ key: "\u0438", code: "KeyB", metaKey: true });
   // Not Keep: no bare letters, and Mod+K is the palette's.
   keydown({ key: "k", code: "KeyK" });
   keydown({ key: "k", code: "KeyK", metaKey: true });
-  expect(ran.mock.calls.flat()).toEqual(["needs.next", "review.keep", "review.next_file", "review.prev_file"]);
+  expect(ran.mock.calls.flat()).toEqual([
+    "needs.next",
+    "review.keep",
+    "review.next_file",
+    "review.prev_file",
+    "view.board_or_code",
+  ]);
   uninstall();
 
   // A browser tab keeps Ctrl+J; on a Mac, Option+J types a character and Option+N is a dead key.

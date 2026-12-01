@@ -79,8 +79,9 @@ describe("BoardShell", () => {
     // The sheet takes the focus.
     expect(document.activeElement?.tagName).toBe("H2");
 
-    const hide = [...target.querySelectorAll("button")].find((b) => b.textContent === "Hide board");
-    hide?.click();
+    listCommands()
+      .find((c) => c.id === "sheet.hide_board")
+      ?.run();
     flushSync();
     expect(place?.classList.contains("wide")).toBe(true);
     expect([...board.children].map((c) => c.hasAttribute("inert"))).toEqual([true, true, true]);

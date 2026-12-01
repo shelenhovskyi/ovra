@@ -7,7 +7,8 @@
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
 import NewTasksChip from "../access/NewTasksChip.svelte";
-import { showCode } from "../code/show";
+import { showBoard, showCode } from "../code/show";
+import { registerBoardCommand } from "../keys/board-commands";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import RemoteChip from "../machines/RemoteChip.svelte";
@@ -31,6 +32,16 @@ $effect(() => {
   const keys = listCommands().find((c) => c.id === SEARCH)?.keys;
   searchKeys = keys ? liveKeys(keys, inBrowserTab()) : undefined;
 });
+
+/** Code is the page over the board: Board | Code says which one shows. */
+const code = $derived(workspace.place.sheet?.kind === "code");
+const boardKeys = formatShortcut(liveKeys("Mod+B", inBrowserTab()), isApple());
+$effect(() =>
+  registerBoardCommand("view.board_or_code", () => {
+    if (workspace.place.sheet?.kind === "code") showBoard(workspace);
+    else showCode(workspace);
+  }),
+);
 
 function search(): void {
   void listCommands()
@@ -62,13 +73,22 @@ function search(): void {
     {#if workspace.project}<NewTasksChip project={workspace.project} />{/if}
     <PairingPrompt />
     {#if workspace.project}
-      <button
-        type="button"
-        class="btn quiet sm"
-        aria-pressed={workspace.place.sheet?.kind === "code"}
-        data-testid="open-code"
-        onclick={() => showCode(workspace)}><Icon name="files" small />Code</button
-      >
+      <!-- One place, one key (Mod+B): the board, or the project's Code as a page. -->
+      <span class="switch" role="group" aria-label="Board or Code" title="Board or Code ({boardKeys})">
+        <button
+          type="button"
+          class="btn quiet sm"
+          aria-pressed={!code}
+          data-testid="show-board"
+          onclick={() => showBoard(workspace)}>Board</button
+        ><button
+          type="button"
+          class="btn quiet sm"
+          aria-pressed={code}
+          data-testid="open-code"
+          onclick={() => showCode(workspace)}>Code</button
+        >
+      </span>
     {/if}
     <button
       type="button"
@@ -121,6 +141,17 @@ function search(): void {
   .trail {
     justify-content: flex-end;
     gap: var(--btn-gap);
+  }
+  /* Board | Code: two quiet words on one track, the shown one pressed. */
+  .switch {
+    display: inline-flex;
+    gap: var(--sp-1);
+    padding: 2px;
+    background: var(--s1);
+    border-radius: var(--r-pill);
+  }
+  .switch .btn {
+    height: calc(var(--ctl-sm) - 4px);
   }
   .search {
     display: flex;

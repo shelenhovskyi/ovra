@@ -14,6 +14,7 @@ export const BOARD_COMMANDS = {
   "review.next_file": { title: "Next file", keys: "Alt+ArrowDown", where: "Review", category: "Review" },
   "review.prev_file": { title: "Previous file", keys: "Alt+ArrowUp", where: "Review", category: "Review" },
   "sheet.hide_board": { title: "Hide or show the board", category: "View" },
+  "view.board_or_code": { title: "Switch between Board and Code", keys: "Mod+B", category: "View" },
   "sheet.close": { title: "Close task or view", category: "View" },
 } as const satisfies Record<string, Omit<Command, "id" | "run">>;
 

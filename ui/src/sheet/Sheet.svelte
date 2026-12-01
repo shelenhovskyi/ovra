@@ -6,7 +6,8 @@ let sheets = 0;
 // The sheet's frame (docs/specs/redesign-board.md, 2.2): a header and a
 // footer that never scroll, a row of tabs, the body that scrolls, and a rail
 // beside it where there is room. Everything the person must act on goes in
-// the footer. The frame owns "Hide board", Close, Escape and focus: it takes
+// the footer. The frame owns Close, Escape, focus and the "Hide or show the
+// board" command (its button is the top bar's Board | Code): it takes
 // the focus when it opens, Escape closes it unless something over it is
 // open, and the window gives the focus back on close. Where it lies is the
 // window's (`BoardShell`); what it shows is the caller's snippets.
@@ -93,9 +94,6 @@ $effect(() => {
     </h2>
     <span class="actions">
       {@render actions?.()}
-      <button type="button" class="btn quiet sm" aria-pressed={wide} onclick={hideBoard}
-        >{wide ? "Show board" : "Hide board"}</button
-      >
       <button
         type="button"
         class="btn quiet icon"
