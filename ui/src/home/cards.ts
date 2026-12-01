@@ -34,7 +34,7 @@ export const COLUMNS: { key: Column; name: string; empty: string }[] = [
 ];
 
 /** One part of a task: a worker of its Coordinator, or one of several attempts. */
-export type Part = { id: SessionId; name: string; word: Word };
+type Part = { id: SessionId; name: string; word: Word };
 
 export type Card = {
   /** The task's session: its Coordinator, or the one agent that does it. */
