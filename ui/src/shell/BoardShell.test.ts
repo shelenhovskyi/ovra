@@ -1,9 +1,11 @@
-import { flushSync, mount, unmount } from "svelte";
+import { flushSync, mount, tick, unmount } from "svelte";
 import { describe, expect, it } from "vitest";
 import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import { sheetMemory } from "../sheet/memory.svelte";
 import BoardShell from "./BoardShell.svelte";
+import { Workspace } from "./workspace.svelte";
 
 /** A transport that answers info.get and nothing else. */
 function fakeTransport(): Transport {
@@ -26,5 +28,49 @@ describe("BoardShell", () => {
     expect(listCommands().find((c) => c.id === "view.switch_window")?.title).toBe("Use the classic window");
     unmount(app);
     expect(listCommands().find((c) => c.id === "view.switch_window")).toBeUndefined();
+  });
+
+  it("lays a sheet over columns 2 and 3, hides the board on request, and closes on Escape back to the card", async () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(BoardShell, { target, props: { transport: fakeTransport(), workspace } });
+    flushSync();
+    const board = target.querySelector<HTMLElement>("main[aria-label=Board]");
+    if (!board) throw new Error("no board");
+    // Three columns as the board draws them, with a card in column 2.
+    board.innerHTML = '<section></section><section><button data-card="s1">Fix it</button></section><section></section>';
+    const card = board.querySelector<HTMLElement>("[data-card=s1]");
+    card?.focus();
+    workspace.openSheet({ kind: "task", session: "s1", tab: "conversation" });
+    flushSync();
+    const place = target.querySelector<HTMLElement>(".sheet-place:not([hidden])");
+    expect(place?.dataset.sheetKey).toBe("task:s1");
+    expect([...board.children].map((c) => c.hasAttribute("inert"))).toEqual([false, true, true]);
+    // The sheet takes the focus.
+    expect(document.activeElement?.tagName).toBe("H2");
+
+    const hide = [...target.querySelectorAll("button")].find((b) => b.textContent === "Hide board");
+    hide?.click();
+    flushSync();
+    expect(place?.classList.contains("wide")).toBe(true);
+    expect([...board.children].map((c) => c.hasAttribute("inert"))).toEqual([true, true, true]);
+    expect(sheetMemory.of("task:s1").wide).toBe(true);
+    sheetMemory.set("task:s1", { wide: false });
+    flushSync();
+
+    // Escape under something open over the sheet belongs to that thing.
+    place?.setAttribute("inert", "");
+    document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", cancelable: true }));
+    expect(workspace.place.sheet).not.toBeNull();
+    place?.removeAttribute("inert");
+    document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", cancelable: true }));
+    flushSync();
+    await tick();
+    expect(workspace.place.sheet).toBeNull();
+    expect([...board.children].some((c) => c.hasAttribute("inert"))).toBe(false);
+    expect(document.activeElement).toBe(card);
+    unmount(app);
+    target.remove();
   });
 });

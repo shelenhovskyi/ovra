@@ -1,0 +1,174 @@
+<script lang="ts" module>
+let sheets = 0;
+</script>
+
+<script lang="ts">
+// The sheet's frame (docs/specs/redesign-board.md, 2.2): a header and a
+// footer that never scroll, a row of tabs, the body that scrolls, and a rail
+// beside it where there is room. Everything the person must act on goes in
+// the footer. The frame owns "Hide board", Close, Escape and focus: it takes
+// the focus when it opens, Escape closes it unless something over it is
+// open, and the window gives the focus back on close. Where it lies is the
+// window's (`BoardShell`); what it shows is the caller's snippets.
+import type { Snippet } from "svelte";
+import { registerBoardCommand } from "../keys/board-commands";
+import { settingsWindow } from "../settings/window.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import { keepScroll, sheetKey, sheetMemory } from "./memory.svelte";
+
+let {
+  label,
+  active = true,
+  title,
+  actions,
+  tabs,
+  body,
+  side,
+  footer,
+}: {
+  /** The sheet's name, for screen readers and for the header when there is no `title`. */
+  label: string;
+  /** False while the sheet stays mounted but hidden (the project's Code): then it has no keys and takes no focus. */
+  active?: boolean;
+  title?: Snippet;
+  actions?: Snippet;
+  tabs?: Snippet;
+  body: Snippet;
+  side?: Snippet;
+  footer?: Snippet;
+} = $props();
+
+const { workspace } = useOvra();
+const target = $derived(workspace.place.sheet);
+const key = $derived(target ? sheetKey(target) : "");
+const wide = $derived(sheetMemory.of(key).wide);
+/** The body keeps a scroll position per tab. */
+const scrollName = $derived(target?.kind === "task" ? `body:${target.tab}` : "body");
+
+/** A sheet stays mounted under another one (the project's Code), so each has its own heading id. */
+const headingId = `sheet-title-${++sheets}`;
+let node: HTMLElement;
+let heading: HTMLElement;
+
+function hideBoard(): void {
+  sheetMemory.set(key, { wide: !wide });
+}
+
+function close(): void {
+  workspace.closeSheet();
+}
+
+/** Escape closes the sheet when it is the innermost thing: not under a popover, Settings or the palette. */
+function escape(event: KeyboardEvent): void {
+  if (event.code !== "Escape" || event.defaultPrevented) return;
+  if (settingsWindow.open || workspace.paletteOpen || node.closest("[inert]")) return;
+  event.preventDefault();
+  close();
+}
+
+$effect(() => {
+  if (!active) return;
+  // A newly opened sheet takes the focus, unless what opened it already moved it inside.
+  if (!node.contains(document.activeElement)) heading.focus();
+  document.addEventListener("keydown", escape);
+  const off = [registerBoardCommand("sheet.close", close), registerBoardCommand("sheet.hide_board", hideBoard)];
+  return () => {
+    document.removeEventListener("keydown", escape);
+    for (const unregister of off) unregister();
+  };
+});
+</script>
+
+<div class="sheet" role="dialog" aria-labelledby={headingId} data-testid="sheet" bind:this={node}>
+  <header class="head">
+    <h2 id={headingId} class="title" tabindex="-1" bind:this={heading}>
+      {#if title}{@render title()}{:else}{label}{/if}
+    </h2>
+    <span class="actions">
+      {@render actions?.()}
+      <button type="button" class="btn quiet sm" aria-pressed={wide} onclick={hideBoard}
+        >{wide ? "Show board" : "Hide board"}</button
+      >
+      <button
+        type="button"
+        class="btn quiet icon"
+        aria-label={`Close ${label}`}
+        title="Close (Escape)"
+        aria-keyshortcuts="Escape"
+        onclick={close}><Icon name="close" small /></button
+      >
+    </span>
+  </header>
+  {#if tabs}<div class="tabs">{@render tabs()}</div>{/if}
+  <div class="middle">
+    <div class="body" use:keepScroll={scrollName}>{@render body()}</div>
+    {#if side}<aside class="side">{@render side()}</aside>{/if}
+  </div>
+  {#if footer}<footer class="foot">{@render footer()}</footer>{/if}
+</div>
+
+<style>
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    overflow: clip;
+    border-radius: var(--r-lg);
+    background: var(--s1);
+    box-shadow: var(--card-shadow);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-ctl);
+    min-width: 0;
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--pad-panel);
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .title:focus:not(:focus-visible) {
+    outline: 0;
+  }
+  .actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--gap-ctl);
+  }
+  .tabs {
+    min-width: 0;
+    padding-inline: var(--pad-panel);
+  }
+  .middle {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow: auto;
+  }
+  .side {
+    flex: none;
+    min-height: 0;
+    overflow: auto;
+  }
+  .foot {
+    flex: none;
+    min-width: 0;
+    padding: var(--sp-2) var(--pad-panel);
+  }
+</style>

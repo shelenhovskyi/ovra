@@ -5,7 +5,7 @@
 // prompts as the classic `Shell`, so both run from one build until the
 // switch (`which.ts`) goes. The window never scrolls: the columns and the
 // sheet scroll on their own.
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
@@ -20,14 +20,16 @@ import PairingPrompt from "../remote/PairingPrompt.svelte";
 import { registerSettingsCommands } from "../settings/commands";
 import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
+import { sheetKey, sheetMemory } from "../sheet/memory.svelte";
+import Sheet from "../sheet/Sheet.svelte";
+import SheetHost from "../sheet/SheetHost.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
 import { registerShellSwitch } from "./which";
-import { Workspace } from "./workspace.svelte";
+import { type SheetTarget, Workspace } from "./workspace.svelte";
 
-let { transport }: { transport: Transport } = $props();
+let { transport, workspace = new Workspace() }: { transport: Transport; workspace?: Workspace } = $props();
 
-const workspace = new Workspace();
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 // The stores the classic window mounts, one per transport: the areas read the same ones.
@@ -54,6 +56,65 @@ $effect(() => {
   });
 });
 
+const sheet = $derived(workspace.place.sheet);
+/** "Hide board": the sheet covers column 1 too. */
+const wide = $derived(sheet ? sheetMemory.of(sheetKey(sheet)).wide : false);
+let board: HTMLElement;
+
+// Each project opens on the sheet it showed last; a task's tab is what it opens on next time.
+$effect(() => {
+  const project = workspace.project?.id ?? null;
+  untrack(() => {
+    workspace.place.sheet = project ? sheetMemory.openIn(project) : null;
+    workspace.back = null;
+  });
+});
+$effect(() => {
+  const shown = sheet ? $state.snapshot(sheet) : null;
+  untrack(() => {
+    const project = workspace.project?.id;
+    if (project) sheetMemory.setOpen(project, shown);
+    if (shown?.kind === "task" && sheetMemory.of(sheetKey(shown)).tab !== shown.tab)
+      sheetMemory.set(sheetKey(shown), { tab: shown.tab });
+  });
+});
+
+// The columns under the sheet are covered: the board's children are its three columns.
+$effect(() => {
+  const covered = sheet ? (wide ? 3 : 2) : 0;
+  [...board.children].forEach((column, index) => {
+    column.toggleAttribute("inert", index >= 3 - covered);
+  });
+});
+
+/** What had the focus when a sheet opened: it gets it back when the sheet closes. */
+let opener: HTMLElement | null = null;
+let lastOpen: SheetTarget | null = null;
+$effect.pre(() => {
+  const now = sheet;
+  untrack(() => {
+    const before = lastOpen;
+    lastOpen = now;
+    if (now && !before) {
+      const active = document.activeElement;
+      opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    } else if (!now && before) {
+      const to = opener;
+      opener = null;
+      void tick().then(() => focusBack(to, before));
+    }
+  });
+});
+
+/** Back to what opened the sheet, else to the task's card, else to the board. */
+function focusBack(to: HTMLElement | null, closed: SheetTarget): void {
+  if (workspace.place.sheet) return;
+  const card =
+    closed.kind === "task" ? board.querySelector<HTMLElement>(`[data-card="${CSS.escape(closed.session)}"]`) : null;
+  const target = [to, card].find((element) => element?.isConnected && !element.closest("[inert]")) ?? board;
+  target.focus();
+}
+
 $effect(() => {
   const off = [registerSettingsCommands(), registerMachineCommands(), registerShellSwitch("board")];
   return () => {
@@ -70,7 +131,21 @@ $effect(() => {
     <span class="end"><PairingPrompt /></span>
   </header>
   <div class="places">
-    <main class="board" aria-label="Board" data-testid="board"></main>
+    <!-- The board (track H) draws its three columns straight into this grid. -->
+    <main class="board" aria-label="Board" data-testid="board" tabindex="-1" bind:this={board}></main>
+    {#if workspace.project}
+      <!-- The project's Code stays mounted while hidden: its tabs, terminals and keys live on (track K). -->
+      <div class="sheet-place" class:wide hidden={sheet?.kind !== "code"} data-sheet-key="code">
+        <Sheet label="Code" active={sheet?.kind === "code"}>
+          {#snippet body()}{/snippet}
+        </Sheet>
+      </div>
+    {/if}
+    {#if sheet && sheet.kind !== "code"}
+      {#key sheetKey(sheet)}
+        <div class="sheet-place" class:wide data-sheet-key={sheetKey(sheet)}><SheetHost target={sheet} /></div>
+      {/key}
+    {/if}
   </div>
   {#if settingsWindow.open}<Settings />{/if}
   <Notifications />
@@ -117,5 +192,21 @@ $effect(() => {
     display: grid;
     grid-template-columns: subgrid;
     min-height: 0;
+  }
+  .board:focus {
+    outline: 0;
+  }
+  /* Over columns 2 and 3 exactly; column 1 stays where it is. */
+  .sheet-place {
+    z-index: 1;
+    grid-area: 1 / 2 / 2 / 4;
+    min-width: 0;
+    min-height: 0;
+  }
+  .sheet-place.wide {
+    grid-column: 1 / 4;
+  }
+  .sheet-place[hidden] {
+    display: none;
   }
 </style>
