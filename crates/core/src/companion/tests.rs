@@ -96,6 +96,7 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
         session: SessionId("s1".into()),
         project: ProjectId("p1".into()),
         status: AgentStatus::Working,
+        since_ms: None,
     });
     assert!(shows(&status));
     assert!(!shows(&Event::from(AgentsEvent::TextDelta {

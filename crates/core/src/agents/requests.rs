@@ -7,7 +7,7 @@ use super::accounts;
 use super::transcript::MAX_TEXT_BYTES;
 use super::{AgentHost, Launch, Sessions};
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentModel, AgentStatus, AgentsEvent, AgentsRequest, AgentsResponse,
+    AgentKind, AgentMessage, AgentModel, AgentStatus, AgentsRequest, AgentsResponse,
     DEFAULT_ACCOUNT, MessageFrom, NotResumed, ProjectConfigReview, SessionId, SessionInfo,
     SessionMode, SessionTranscript, SetupState, TurnUsage,
 };
@@ -710,6 +710,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         model: new.model,
         started_ms: Some(super::now_ms()),
         active_ms: Some(super::now_ms()),
+        status_since_ms: Some(super::now_ms()),
         planning: new.plan_first,
         queue: Vec::new(),
         interrupted: false,
@@ -723,11 +724,9 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
     drop(place);
     if waits {
         // Told before anything can start it.
-        ctx.sink.emit(AgentsEvent::Status {
-            session: id.clone(),
-            project: new.project.clone(),
-            status,
-        });
+        if let Some(told) = ctx.sessions.told(&id, status) {
+            ctx.sink.emit(told);
+        }
         if let Some(core) = ctx.sessions.core() {
             crate::resources::wake(&core);
         }
@@ -1137,17 +1136,13 @@ async fn run(
     let sessions = ctx.sessions;
     let project = target.project.id.clone();
     // Its first message's images go with this run only, whatever happens to it.
-    let (run, images) = sessions.find(id, |s| {
+    let (run, images, told) = sessions.find(id, |s| {
         s.set_launch(launch.clone());
         s.set_trusted(target.trusted);
         s.set_terminal(target.terminal);
-        (s.run(), s.take_images())
+        (s.run(), s.take_images(), s.told(AgentStatus::Starting))
     })?;
-    ctx.sink.emit(AgentsEvent::Status {
-        session: id.clone(),
-        project: project.clone(),
-        status: AgentStatus::Starting,
-    });
+    ctx.sink.emit(told);
     if let Some(core) = sessions.core() {
         crate::resources::wake(&core);
         crate::orchestration::on_status(&core, id, &AgentStatus::Starting);

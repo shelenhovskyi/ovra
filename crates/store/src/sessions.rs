@@ -177,6 +177,7 @@ mod tests {
                 queue: Vec::new(),
                 started_ms: Some(1),
                 active_ms: Some(2),
+                status_since_ms: Some(2),
                 interrupted: false,
                 terminal: false,
                 stuck: None,

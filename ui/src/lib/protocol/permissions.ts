@@ -25,6 +25,8 @@ export type PermissionRequest = {
    * a project rule asks about.
    */
   always?: PolicyRule;
+  /** When the agent asked, ms since the Unix epoch, set by the core; absent or 0 from a core that did not keep it. */
+  asked_ms?: number;
 };
 
 /** Why an agent asks rather than deciding itself. */

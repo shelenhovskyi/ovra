@@ -582,6 +582,7 @@ fn wire_format_is_stable() {
                 session: SessionId("s1".into()),
                 project: ProjectId("p1".into()),
                 status: AgentStatus::Failed { message: "no model".into() },
+                since_ms: Some(1_700_000_000_000),
             }),
             Event::Agents(AgentsEvent::Message {
                 session: SessionId("s1".into()),
@@ -630,6 +631,7 @@ fn wire_format_is_stable() {
                     exact: true,
                     from_approval: true,
                 }),
+                asked_ms: 1_700_000_000_000,
             }))),
             Event::Terminals(TerminalsEvent::Output { id: TerminalId("t1".into()), data: "$ ".into(), seq: 1 }),
             Event::Terminals(TerminalsEvent::Exited { id: TerminalId("t1".into()), code: None }),

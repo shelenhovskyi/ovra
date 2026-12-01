@@ -113,6 +113,8 @@ export type SessionInfo = {
   started_ms?: number | null;
   /** Its latest message or change of status, ms since the Unix epoch; null for sessions saved before it was kept. */
   active_ms?: number | null;
+  /** Since when it has its `status`, ms since the Unix epoch; absent for sessions saved before it was kept. */
+  status_since_ms?: number;
   /** Plan first: Ovra refuses its file changes until the person approves its plan (`agents.approve_plan`). */
   planning?: boolean;
   /** What the person queued while a turn ran, oldest first; absent when empty. */
@@ -470,7 +472,11 @@ export type AgentsEvent =
   | { type: "agents.screen"; data: { session: SessionId; data: string; seq: number } }
   /** `seq`: the message's number in the session, from 1, counting every message ever added. */
   | { type: "agents.message"; data: { session: SessionId; message: AgentMessage; seq: number } }
-  | { type: "agents.status"; data: { session: SessionId; project: ProjectId; status: AgentStatus } }
+  /** `since_ms`: `SessionInfo.status_since_ms`. */
+  | {
+      type: "agents.status";
+      data: { session: SessionId; project: ProjectId; status: AgentStatus; since_ms?: number };
+    }
   /** The agent said who pays for the session (`SessionInfo.billing`). */
   | { type: "agents.billing"; data: { session: SessionId; billing: Billing } }
   /** The runtime said how it runs the session's process (`SessionInfo.sandbox`; null: without a sandbox). */

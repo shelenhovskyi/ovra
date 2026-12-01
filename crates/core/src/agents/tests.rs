@@ -2160,6 +2160,7 @@ async fn the_same_failing_call_three_times_is_hinted_until_the_turn_ends() {
 
 mod aside;
 mod plan_queue;
+mod times;
 
 #[test]
 fn an_acp_research_read_needs_nobody_only_inside_its_own_folder() {

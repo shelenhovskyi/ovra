@@ -236,6 +236,8 @@ impl Sessions {
                     AgentStatus::Starting | AgentStatus::Working | AgentStatus::WaitingForApproval
                 ) && session.agent_session.is_some();
                 session.info.status = AgentStatus::Stopped;
+                // It stopped with Ovra: the last sign of it is the nearest.
+                session.info.status_since_ms = session.info.active_ms;
                 let _ = store.save(&session.stored());
             }
             list.push(session);
@@ -467,6 +469,7 @@ impl Sessions {
             return false;
         }
         session.info.status = to;
+        session.info.status_since_ms = Some(now_ms());
         let _ = self.store.save(&session.stored());
         true
     }
@@ -480,6 +483,7 @@ impl Sessions {
                 && matches!(s.info.status, AgentStatus::Queued | AgentStatus::Preparing)
         })?;
         session.info.status = AgentStatus::Starting;
+        session.info.status_since_ms = Some(now_ms());
         let _ = self.store.save(&session.stored());
         Some(session.queued.take().unwrap_or_default())
     }
@@ -525,6 +529,12 @@ impl Sessions {
             next = Some(now + stuck::SILENT);
         }
         (changed, next)
+    }
+
+    /// `agents.status` for the session `id` moving to `status`
+    /// ([`SessionView::told`]); `None` if it is not kept.
+    pub(crate) fn told(&self, id: &SessionId, status: AgentStatus) -> Option<AgentsEvent> {
+        self.find(id, |s| s.told(status)).ok()
     }
 
     /// Sessions of `project` that have not ended.
@@ -704,6 +714,7 @@ impl SessionView<'_> {
         self.session.run += 1;
         self.session.info.status = AgentStatus::Starting;
         self.session.info.active_ms = Some(now_ms());
+        self.session.info.status_since_ms = self.session.info.active_ms;
         self.session.info.interrupted = false;
         self.session.watch.status(&AgentStatus::Starting);
         self.session.stopping = false;
@@ -728,8 +739,19 @@ impl SessionView<'_> {
         self.session.watch.status(&status);
         self.session.info.status = status;
         self.session.info.active_ms = Some(now_ms());
+        self.session.info.status_since_ms = self.session.info.active_ms;
         self.save();
         true
+    }
+    /// `agents.status` for this session moving to `status`, with what the
+    /// session knows next to it.
+    pub(crate) fn told(&self, status: AgentStatus) -> AgentsEvent {
+        AgentsEvent::Status {
+            session: self.session.info.id.clone(),
+            project: self.session.info.project.clone(),
+            status,
+            since_ms: self.session.info.status_since_ms,
+        }
     }
     /// The stuck hint, if it changed since clients were last told.
     fn stuck_changed(&mut self) -> Option<Option<crate::protocol::agents::Stuck>> {
@@ -1195,16 +1217,17 @@ impl AgentHost {
             if changed && status.is_ended() {
                 self.sessions.net_stop(&self.session);
             }
-            (changed, s.run(), s.stuck_changed())
+            (
+                changed.then(|| s.told(status.clone())),
+                s.run(),
+                s.stuck_changed(),
+            )
         });
         // The run that ended: a resume may have started the next one since.
-        let (changed, run, stuck) = changed.unwrap_or((false, 0, None));
-        if changed {
-            self.sink.emit(AgentsEvent::Status {
-                session: self.session.clone(),
-                project: self.project.clone(),
-                status: status.clone(),
-            });
+        let (told, run, stuck) = changed.unwrap_or((None, 0, None));
+        let changed = told.is_some();
+        if let Some(told) = told {
+            self.sink.emit(told);
             if let Some(stuck) = stuck {
                 self.stuck(stuck);
             }
@@ -1406,6 +1429,7 @@ impl AgentHost {
                     title,
                     reason,
                     always,
+                    asked_ms: now_ms(),
                 },
                 !idle,
             ))

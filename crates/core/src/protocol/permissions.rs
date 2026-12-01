@@ -40,6 +40,10 @@ pub struct PermissionRequest {
     /// rule asks about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub always: Option<PolicyRule>,
+    /// When the agent asked, in ms since the Unix epoch, for "waiting
+    /// 9 min"; set by the core. 0 from a core that did not keep it.
+    #[serde(default)]
+    pub asked_ms: u64,
 }
 
 /// Why an agent asks rather than deciding itself.

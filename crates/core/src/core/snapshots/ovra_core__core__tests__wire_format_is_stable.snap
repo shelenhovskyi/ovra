@@ -43,6 +43,7 @@ expression: samples
       "data": {
         "project": "p1",
         "session": "s1",
+        "since_ms": 1700000000000,
         "status": {
           "message": "no model",
           "state": "failed"
@@ -98,6 +99,7 @@ expression: samples
           "match": "ls",
           "tool": "Bash"
         },
+        "asked_ms": 1700000000000,
         "call": {
           "command": "ls",
           "kind": "execute"

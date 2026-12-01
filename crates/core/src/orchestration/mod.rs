@@ -200,6 +200,9 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         return;
     };
     check::on_status(core, session, status);
+    if *status == AgentStatus::Idle || status.is_ended() {
+        review::waits_from_now(core, session);
+    }
     let state = core.orchestration_state();
     if *status == AgentStatus::Starting {
         tasks::set_ended(core, session, false);

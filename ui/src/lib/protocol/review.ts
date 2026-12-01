@@ -39,6 +39,12 @@ export type ReviewItem = {
   state: ReviewState;
   /** The agent's own summary from `request_review`. */
   summary: string | null;
+  /**
+   * Since when it waits for the person, ms since the Unix epoch: its agent asked for a review, or its
+   * session's turn or the session itself ended, whichever came last. Absent while the session's first
+   * turn runs, and for items saved before it was kept.
+   */
+  ready_ms?: number;
   files: FileChange[];
   /** A direct session's last reject can be undone (`review.undo_reject`). */
   can_undo: boolean;

@@ -19,7 +19,7 @@ use crate::agents::{self, AgentHost};
 use crate::core::WeakCore;
 use crate::path::RelPath;
 use crate::protocol::ErrorCode;
-use crate::protocol::agents::{AgentStatus, AgentsEvent, MessageFrom, SessionId};
+use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId};
 use crate::protocol::fs::{DirListing, EntryKind, FileBody};
 use crate::protocol::orchestration::{Leftover, OrchestrationEvent, SetupProgress};
 use crate::protocol::projects::ProjectId;
@@ -298,15 +298,12 @@ async fn recheck_disk(core: &Core, session: &SessionId) {
 /// the background; the handle ends with [`launch`]'s result.
 pub(super) fn begin(core: &Core, state: &mut State, session: &SessionId) -> Option<Launching> {
     let sessions = core.sessions();
-    let project = sessions.find(session, |s| s.info().project).ok()?;
     if !sessions.wait(session, AgentStatus::Preparing) {
         return None;
     }
-    core.emit(AgentsEvent::Status {
-        session: session.clone(),
-        project,
-        status: AgentStatus::Preparing,
-    });
+    if let Some(told) = sessions.told(session, AgentStatus::Preparing) {
+        core.emit(told);
+    }
     Some(spawn_launch(core, state, session))
 }
 
@@ -637,11 +634,9 @@ pub(super) fn retry(core: &Core, session: &SessionId, skip: bool) -> Result<Opti
         Some(spawn_launch(core, &mut guard, session))
     } else {
         core.sessions().wait(session, AgentStatus::Queued);
-        core.emit(AgentsEvent::Status {
-            session: session.clone(),
-            project: project.clone(),
-            status: AgentStatus::Queued,
-        });
+        if let Some(told) = core.sessions().told(session, AgentStatus::Queued) {
+            core.emit(told);
+        }
         None
     };
     drop(guard);

@@ -100,6 +100,9 @@ pub(super) struct Entry {
     /// came before it: the last step compares from it (`super::step`).
     #[serde(default)]
     pub(super) step: Option<String>,
+    /// `ReviewItem::ready_ms`.
+    #[serde(default)]
+    ready_ms: Option<u64>,
 }
 
 /// Open, or published and so still the worker's live work.
@@ -212,8 +215,25 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         kept: None,
         kept_from: None,
         step: None,
+        ready_ms: None,
     });
     orchestration.save(&state);
+}
+
+/// `session`'s turn, or the session itself, ended: its open items wait for
+/// the person from now (`ReviewItem::ready_ms`).
+pub(super) fn waits_from_now(core: &Core, session: &SessionId) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    let mut any = false;
+    let mine = |r: &&mut Entry| &r.session == session && live(r.state);
+    for entry in state.reviews.iter_mut().filter(mine) {
+        entry.ready_ms = Some(agents::now_ms());
+        any = true;
+    }
+    if any {
+        orchestration.save(&state);
+    }
 }
 
 /// [`super::tasks::clean_up`] after a decision on an item of `project`:
@@ -730,6 +750,7 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
         mode: entry.mode,
         state: entry.state,
         summary: entry.summary.clone(),
+        ready_ms: entry.ready_ms,
         files,
         can_undo: entry.mode == SessionMode::Direct
             && entry.state == ReviewState::Rejected
@@ -1799,11 +1820,15 @@ pub(super) fn request(core: &Core, session: &SessionId, summary: String) -> Resu
         e.summary = Some(summary.clone());
         e.requested = true;
         e.state = state;
+        e.ready_ms = Some(agents::now_ms());
     })?;
     // Its open items in linked repositories carry the same summary.
     for repo in super::repos::task_repos(core, session).iter().skip(1) {
         if let Some(linked) = of_session_in(core, session, repo).filter(|e| live(e.state)) {
-            let _ = update(core, &linked.id, |e| e.summary = Some(summary.clone()));
+            let _ = update(core, &linked.id, |e| {
+                e.summary = Some(summary.clone());
+                e.ready_ms = Some(agents::now_ms());
+            });
         }
     }
     core.emit(ReviewEvent::Requested {
@@ -1874,6 +1899,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         updates: super::behind::Updates::default(),
         kept: None,
         kept_from: None,
+        ready_ms: Some(agents::now_ms()),
         ..decided.clone()
     };
     // New work ends the undo of the decided item's last replace, and of

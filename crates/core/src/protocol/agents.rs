@@ -205,6 +205,10 @@ pub struct SessionInfo {
     /// `None` for sessions saved before Ovra kept it.
     #[serde(default)]
     pub active_ms: Option<u64>,
+    /// Since when it has its `status`, in ms since the Unix epoch, for
+    /// "waiting 9 min"; `None` for sessions saved before Ovra kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_since_ms: Option<u64>,
     /// Plan first (`docs/specs/plan-first.md`): the agent proposes a plan,
     /// and Ovra refuses its file changes until the person approves it
     /// (`agents.approve_plan`).
@@ -1157,6 +1161,9 @@ pub enum AgentsEvent {
         session: SessionId,
         project: ProjectId,
         status: AgentStatus,
+        /// `SessionInfo::status_since_ms`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since_ms: Option<u64>,
     },
     /// The agent said who pays for the session (`SessionInfo::billing`).
     #[serde(rename = "agents.billing")]

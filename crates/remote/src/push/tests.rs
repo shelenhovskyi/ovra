@@ -150,6 +150,7 @@ fn failed() -> Event {
         status: AgentStatus::Failed {
             message: "secret failure".into(),
         },
+        since_ms: None,
     })
 }
 
@@ -294,6 +295,7 @@ fn review_changes_do_not_push() {
         session: SessionId("s".into()),
         project: ProjectId("p".into()),
         status: AgentStatus::Working,
+        since_ms: None,
     });
     assert_eq!(kind_of(&working), None);
 }
