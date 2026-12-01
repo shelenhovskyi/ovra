@@ -18,6 +18,11 @@ use crate::protocol::policy::{Policy, PolicyAction};
 /// The rule name full access decides by, in the activity log.
 pub(crate) const FULL_ACCESS_RULE: &str = "full access";
 
+/// Programs that delete or move what they name, and what it holds.
+const REMOVERS: [&str; 8] = [
+    "rm", "rmdir", "mv", "shred", "unlink", "trash", "srm", "rsync",
+];
+
 /// Programs that push or change a forge with the person's own login.
 const FORGE_PROGRAMS: [&str; 3] = ["gh", "hub", "glab"];
 
@@ -46,7 +51,8 @@ pub(crate) fn allows(guard: &Guard<'_>, tool: &str, call: &ToolCall, work_dir: &
             text: p,
             shell: false,
         };
-        !always_asks(guard, work_dir, &path, changes)
+        let removes = matches!(call.kind, ToolKind::Delete | ToolKind::Move);
+        !always_asks(guard, work_dir, &path, changes, removes)
     });
     match call.kind {
         ToolKind::Execute => call
@@ -99,19 +105,49 @@ impl Named<'_> {
                 rest.len() >= below.len() && below.iter().zip(&rest).all(|(n, w)| self.fits(w, n))
             });
         }
-        let full = work_dir.join(&unix);
-        let mut parts: Vec<String> = Vec::new();
-        for part in full.components() {
-            match part {
-                Component::Normal(name) => parts.push(name.to_string_lossy().into_owned()),
-                Component::ParentDir => {
-                    parts.pop();
-                }
-                _ => {}
-            }
-        }
+        let parts = lexical(&work_dir.join(&unix));
         parts.len() >= target.len() && target.iter().zip(&parts).all(|(n, w)| self.fits(w, n))
     }
+}
+
+impl Named<'_> {
+    /// Whether this (a relative one from `work_dir`) may name `folder` or
+    /// a folder that holds it: what a delete or move of it takes along.
+    fn holds(&self, folder: &Path, work_dir: &Path) -> bool {
+        let unix = self.text.replace('\\', "/");
+        let target: Vec<String> = names(folder);
+        if unix.starts_with(['~', '$', '%']) {
+            let rest: Vec<&str> = unix
+                .split('/')
+                .skip(1)
+                .filter(|s| !s.is_empty() && *s != ".")
+                .collect();
+            if rest.contains(&"..") {
+                return true;
+            }
+            return (1..=target.len()).any(|skip| {
+                let below = &target[skip..];
+                rest.len() <= below.len() && rest.iter().zip(below).all(|(w, n)| self.fits(w, n))
+            });
+        }
+        let parts = lexical(&work_dir.join(&unix));
+        parts.len() <= target.len() && parts.iter().zip(&target).all(|(w, n)| self.fits(w, n))
+    }
+}
+
+/// The names of `path` with `..` taken away as written.
+fn lexical(path: &Path) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for part in path.components() {
+        match part {
+            Component::Normal(name) => parts.push(name.to_string_lossy().into_owned()),
+            Component::ParentDir => {
+                parts.pop();
+            }
+            _ => {}
+        }
+    }
+    parts
 }
 
 fn names(path: &Path) -> Vec<String> {
@@ -126,8 +162,15 @@ fn names(path: &Path) -> Vec<String> {
 /// A key or password file, an agent's own settings anywhere, Ovra's data
 /// outside the session's own folder, or (for a change) one of Ovra's or
 /// an agent's protected files in the folder, or a path in a folder whose
-/// rules let agents read but not write there.
-fn always_asks(guard: &Guard<'_>, work_dir: &Path, path: &Named<'_>, changes: bool) -> bool {
+/// rules let agents read but not write there; for a delete or move
+/// (`removes`), also a folder that holds Ovra's data or such a folder.
+fn always_asks(
+    guard: &Guard<'_>,
+    work_dir: &Path,
+    path: &Named<'_>,
+    changes: bool,
+    removes: bool,
+) -> bool {
     let unix = path.text.replace('\\', "/");
     let bare = unix.strip_prefix("./").unwrap_or(&unix);
     let inside = (!bare.starts_with(['~', '$', '%']))
@@ -151,6 +194,33 @@ fn always_asks(guard: &Guard<'_>, work_dir: &Path, path: &Named<'_>, changes: bo
                 .as_deref()
                 .is_some_and(|p| !p.is_empty() && protected(p))
                 || read_only_folder(guard.policy, work_dir, path)))
+        || (removes
+            && (guard
+                .data_dir
+                .is_some_and(|data| path.holds(data, work_dir))
+                || stricter(guard.policy)
+                    .iter()
+                    .any(|folder| path.holds(Path::new(folder), work_dir))))
+}
+
+/// The folders whose rules let agents read but not write there.
+fn stricter(policy: &Policy) -> Vec<&str> {
+    let rules = || {
+        policy.rules.iter().filter(|r| {
+            r.tool == super::folders::READ_FOLDER || r.tool == super::folders::WRITE_FOLDER
+        })
+    };
+    let write = |folder: &str, action: PolicyAction| {
+        rules().any(|r| {
+            r.tool == super::folders::WRITE_FOLDER
+                && r.action == action
+                && r.pattern.as_deref() == Some(folder)
+        })
+    };
+    rules()
+        .filter_map(|r| r.pattern.as_deref())
+        .filter(|folder| !write(folder, PolicyAction::Auto) || write(folder, PolicyAction::Deny))
+        .collect()
 }
 
 /// Whether `path` may name a folder (or a path in it) that a folder rule
@@ -237,16 +307,27 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> boo
     pushes
         || forge
         || parts.iter().any(|part| moves_away(part, &outside))
-        || words.iter().any(|w| {
-            let word = Named {
-                text: w,
-                shell: true,
-            };
-            always_asks(guard, work_dir, &word, true)
-                || guard
-                    .data_dir
-                    .is_some_and(|data| names_last(&word, data) && outside(w))
-        })
+        || parts
+            .iter()
+            .flat_map(|part| {
+                let removes = part
+                    .iter()
+                    .any(|w| programs(w).iter().any(|n| REMOVERS.contains(&n.as_str())))
+                    || part
+                        .iter()
+                        .any(|w| w == "-delete" || w.starts_with("--delete"));
+                part.iter().map(move |w| (w, removes))
+            })
+            .any(|(w, removes)| {
+                let word = Named {
+                    text: w,
+                    shell: true,
+                };
+                always_asks(guard, work_dir, &word, true, removes)
+                    || guard
+                        .data_dir
+                        .is_some_and(|data| names_last(&word, data) && outside(w))
+            })
 }
 
 /// Whether a word of `part`, one simple command, may name `folder`'s own
@@ -332,6 +413,9 @@ fn shell_words(command: &str) -> Vec<Vec<String>> {
                 while let Some(c) = chars.next() {
                     match c {
                         '"' => break,
+                        // Bash keeps a backslash before most characters
+                        // here; dropping it only names a file the shell
+                        // would not open.
                         '\\' => match chars.next() {
                             Some('\n') | None => {}
                             Some(c) => word.push(c),

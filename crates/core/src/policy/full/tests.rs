@@ -206,3 +206,53 @@ fn commands_split_as_the_shell_splits_them() {
         ]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn removing_a_folder_that_holds_ovras_data_or_a_stricter_folder_asks() {
+    use crate::policy::folders::{READ_FOLDER, WRITE_FOLDER};
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let policy = Policy {
+        rules: vec![
+            folder(
+                READ_FOLDER,
+                "/Users/me/Documents/spark-specs",
+                PolicyAction::Auto,
+            ),
+            folder(
+                WRITE_FOLDER,
+                "/Users/me/Documents/spark-specs",
+                PolicyAction::Deny,
+            ),
+        ],
+        ..Policy::default()
+    };
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+    };
+    let work = Path::new("/Users/me/code/app");
+    let runs = |tool: &str, input: serde_json::Value| {
+        let call = crate::fakes::tool(tool, input).call;
+        allows(&guard, tool, &call, work)
+    };
+    for command in [
+        "rm -rf build",
+        "mv src/a src/b",
+        "ls ~ && ls ~/Library/Application\\ Support",
+        "cp -r ~/Documents/notes .",
+    ] {
+        assert!(runs("Bash", bash(command)), "{command}");
+    }
+    for command in [
+        "rm -rf ~/Library/Application\\ Support",
+        "rm -rf ~/Library/Application*",
+        "mv ~/Documents ~/old",
+        "rm -rf ~/Documents/spark-specs/..",
+        "rm -rf /Users/me",
+        "rm -rf ~",
+        "cd .. && cd .. && rm -rf Documents",
+    ] {
+        assert!(!runs("Bash", bash(command)), "{command}");
+    }
+}
