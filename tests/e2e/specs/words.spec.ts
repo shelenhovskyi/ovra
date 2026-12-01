@@ -12,11 +12,12 @@ import { expect, loadProject, test } from "../test";
 // tests' agents reach every page of the shared daemon.
 // Set 2026-11-29 a little above what each screen said after the copy cut
 // (12, 100, 59, 23 words; before it 26, 190, 126, 23). Safety, new on
-// 2026-11-29, said 47; Rules lost its switch to it (44).
+// 2026-11-29, said 47; Rules lost its switch to it (44). Safety gained a
+// Folders row on 2026-12-01 (folders outside the project, 51).
 const BUDGET = {
   "project start": 14,
   "settings agents": 110,
-  "settings safety": 50,
+  "settings safety": 52,
   "settings rules": 50,
   "git panel": 25,
 };
