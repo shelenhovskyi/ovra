@@ -1,8 +1,8 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
-import { approvalQueue } from "../approvals/queue.svelte";
+import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -12,11 +12,12 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.replaceChildren();
+  vi.useRealTimers();
 });
 
-async function settle() {
+async function settle(ms = 0) {
   flushSync();
-  await new Promise((resolve) => setImmediate(resolve));
+  await vi.advanceTimersByTimeAsync(ms);
   flushSync();
 }
 
@@ -35,14 +36,16 @@ it("asks in the footer, then puts a focused result line where Allow was", async 
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   await agentSessions(core).show("p1");
   await approvalQueue(core).load();
+  vi.useFakeTimers();
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
   await settle();
 
-  const card = document.querySelector("[data-testid=task-approval]");
-  expect(card?.querySelector(".ask")?.textContent?.trim()).toBe("Claude wants to run cargo sqlx migrate run");
+  const card = document.querySelector("[data-testid=task-footer] .box");
+  expect(card?.textContent).toContain("cargo sqlx migrate run");
   // The composer waits until the request is answered.
   expect(document.querySelector("#task-message")).toBeNull();
-  const allow = [...(card?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Allow");
+  const allow = [...(card?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("Allow"));
+  await settle(ARM_MS);
   allow?.click();
   await settle();
 
@@ -50,6 +53,6 @@ it("asks in the footer, then puts a focused result line where Allow was", async 
   const box = document.querySelector("[data-testid=task-footer] .box");
   expect(box?.querySelector("button")).toBeNull();
   const result = box?.querySelector("[role=status]");
-  expect(result?.textContent).toBe("Allowed.");
+  expect(result?.textContent).toBe("Allowed once. A command that ran cannot be undone.");
   expect(document.activeElement).toBe(result);
 });

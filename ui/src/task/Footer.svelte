@@ -9,13 +9,13 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { signInCommand } from "../agents/setup/claude-texts";
 import WorkerSetup from "../agents/WorkerSetup.svelte";
-import { describeTool } from "../approvals/describe";
-import { approvalQueue } from "../approvals/queue.svelte";
+import ApprovalBox from "../approvals/ApprovalBox.svelte";
+import { resultText } from "../approvals/box";
 import { taskBoards } from "../board/boards.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import TaskDecision from "../inbox/TaskDecision.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
-import type { Decision, PermissionRequest, SessionInfo } from "../lib/protocol";
+import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import { useOvra } from "../shell/context";
 import Composer from "./Composer.svelte";
@@ -39,7 +39,6 @@ let {
 
 const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
-const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
 const inbox = reviewInbox(transport);
 const accounts = claudeAccounts(transport);
@@ -73,10 +72,6 @@ export function focus(): void {
   composer?.focus();
 }
 
-async function allow(request: PermissionRequest, decision: Decision): Promise<void> {
-  if (await approvals.answer(request.id, decision)) footer.answer(decision === "allow" ? "Allowed." : "Denied.");
-}
-
 async function reply(entry: BoardEntry, text: string): Promise<void> {
   const body = text.trim();
   if (!task.board || !body) return;
@@ -97,18 +92,8 @@ function copy(value: string): void {
     {#if box.kind === "result"}
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
-      {@const summary = describeTool(box.request.tool, box.request.input, box.request.call)}
-      <div class="card waits" role="group" aria-label="Wants approval" data-testid="task-approval">
-        <p class="ask">
-          {agent} wants to {summary.action.charAt(0).toLowerCase()}{summary.action.slice(1)}
-        </p>
-        {#if box.request.reason}<p class="line">{box.request.reason.text}</p>{/if}
-        <span class="buttons">
-          <button type="button" class="btn" onclick={() => void allow(box.request, "deny")}>Deny</button>
-          <button type="button" class="btn primary" onclick={() => void allow(box.request, "allow")}>Allow</button>
-        </span>
-        {#if approvals.error}<p class="error" role="alert">{approvals.error}</p>{/if}
-      </div>
+      {@const asked = { kind: "tool" as const, request: box.request }}
+      <ApprovalBox {asked} onanswer={(decision) => footer.answer(resultText(decision, asked))} />
     {:else if box.kind === "question"}
       {@const entry = box.entry}
       {@const body = entry.body.kind === "question" ? entry.body : null}
