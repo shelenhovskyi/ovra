@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { listCommands } from "../keys/commands";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -116,4 +117,10 @@ it("draws three columns, opens a card, walks a column by keys and settles an ans
   await settle();
   expect(names("needs")).toEqual([]);
   expect(names("working")).toEqual(["Fix the login form", "Add a health check endpoint", "Bump the lockfile"]);
+
+  // Earlier tasks from the palette, as Agent history was.
+  await listCommands()
+    .find((c) => c.id === "agents.history")
+    ?.run();
+  expect(workspace.place.sheet).toEqual({ kind: "earlier" });
 });

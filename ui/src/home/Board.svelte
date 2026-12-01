@@ -76,6 +76,16 @@ $effect(() => {
 // Mod+N opens the Coordinator field from anywhere, the same one as a press;
 // a sheet that hides the board gives column 1 back first (plan section 8, item 2).
 $effect(() => registerCommand({ id: "agents.new_session", title: "New task", keys: "Mod+N", run: () => openField() }));
+// The classic window's "Agent history": the board's Earlier tasks.
+$effect(() =>
+  registerCommand({
+    id: "agents.history",
+    title: "Earlier tasks",
+    category: "Agents",
+    keywords: ["history", "archived", "past tasks", "search", "resume", "continue"],
+    run: () => workspace.openSheet({ kind: "earlier" }),
+  }),
+);
 
 async function openField(): Promise<void> {
   const sheet = workspace.place.sheet;
