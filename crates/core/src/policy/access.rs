@@ -67,12 +67,13 @@ pub(crate) fn suggested(sandbox: Option<&SandboxStatus>) -> Policy {
     }
 }
 
-/// `policy` with `suggested` as kept over `stored`: only while the level
-/// and the opt-in stay as the core chose them.
+/// `policy` with `suggested` as kept over `stored`: only while the level,
+/// the opt-in and saved answers stay as the core chose them.
 pub(super) fn still_suggested(mut policy: Policy, stored: &Policy) -> Policy {
     policy.suggested = stored.suggested
         && level(&policy) == level(stored)
-        && policy.unsandboxed == stored.unsandboxed;
+        && policy.unsandboxed == stored.unsandboxed
+        && policy.saved_answers() == stored.saved_answers();
     policy
 }
 
@@ -83,7 +84,7 @@ pub(super) fn still_suggested(mut policy: Policy, stored: &Policy) -> Policy {
 pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolError> {
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));
     let Some(wanted) = asked.new_tasks else {
-        return Ok(asked);
+        return Ok(plain(asked));
     };
     let mut policy = plain(asked);
     if wanted == level(stored) {

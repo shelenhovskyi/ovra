@@ -370,10 +370,23 @@ async fn the_suggestion_holds_until_the_person_changes_the_level_or_opt_in() {
     let project = crate::protocol::projects::ProjectId("p1".into());
     let stored = || projects.policy(&project).unwrap_or_else(|e| panic!("{e}"));
     assert!(stored().levels.is_empty());
+    // Without a level too.
+    let mut bare = call(get.clone()).await;
+    bare.new_tasks = None;
+    assert!(call(set(&bare)).await.suggested);
+    assert!(stored().levels.is_empty());
     // Adding the same folder again keeps the person's policy.
     let request: Request = serde_json::from_value(add).unwrap_or_else(|e| panic!("{e}"));
     assert!(core.handle(request).await.is_ok());
     assert_eq!(stored().rules.len(), 1);
+    // Saved answers turned on: the person's choice now.
+    let mut saved = call(get.clone()).await;
+    saved.saved_answers = Some(true);
+    let saved = call(set(&saved)).await;
+    assert!(!saved.suggested);
+    let mut undo = saved.clone();
+    undo.saved_answers = Some(false);
+    assert!(!call(set(&undo)).await.suggested);
     // A new level is the person's: no longer suggested, nor set again.
     let mut alone = call(get.clone()).await;
     alone.new_tasks = Some(AccessLevel::WorkAlone);
