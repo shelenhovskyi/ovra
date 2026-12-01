@@ -133,8 +133,22 @@
   --sp-4: 16px;
   --sp-5: 20px;
   --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+  /* Layout rules on that scale (docs/design/tokens.md): islands sit
+     --gap-island apart and from the window's edges; a panel's or card's
+     content starts --pad-panel in (header titles, row text, buttons at the
+     end); dialogs and Settings panes take --pad-dialog; related controls
+     stand --gap-ctl apart, groups --gap-group. */
+  --gap-island: var(--sp-2);
+  --pad-panel: var(--sp-4);
+  --pad-dialog: var(--sp-5);
+  --gap-ctl: var(--sp-2);
+  --gap-group: var(--sp-4);
   /* Between capsule buttons in one row (Stop · End task, Keep · Discard). */
-  --btn-gap: var(--sp-2);
+  --btn-gap: var(--gap-ctl);
   --ctl-sm: 28px;
   --ctl: 34px;
   --ctl-lg: 38px;

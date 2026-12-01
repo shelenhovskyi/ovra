@@ -49,8 +49,37 @@ Fonts:
 --icon-sm: 16px; --icon: 18px;
 ```
 
-- Panel content padding 16 px; dialogs and settings panes 20 px.
-- 8 px between related controls, 16-20 px between groups.
+```css
+--sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px;
+--gap-island: var(--sp-2); /* between islands, and from the window's edges */
+--pad-panel:  var(--sp-4); /* a panel's or card's content inset */
+--pad-dialog: var(--sp-5); /* dialogs, sheets, Settings panes */
+--gap-ctl:    var(--sp-2); /* between related controls */
+--gap-group:  var(--sp-4); /* between groups */
+```
+
+Rules (owner, 2026-12-01: "not symmetric, extra space in many places"):
+
+- Every padding, margin, gap and inset is a token. Only hairlines (1-2 px)
+  and 0 are written as numbers. `scripts/check_spacing.py` (in `just
+  check`) counts the other px values per file; `scripts/spacing-baseline.json`
+  holds today's counts and only goes down (`--update` after a cleanup).
+- One value per relation, both sides alike: what is 8 px on the left is 8 px
+  on the right; a card's top and bottom insets match.
+- Islands stand `--gap-island` apart and from the window's left, right and
+  bottom edges. The title bar and status bar put their first and last items
+  on the islands' content line (`--gap-island` + `--pad-panel` from the edge).
+- Inside an island or card, text starts `--pad-panel` from the edge: header
+  titles, row text, section labels. A round icon button at the end of a
+  header or row stands `--sp-2` from the edge, so its icon lands near the
+  same line.
+- Rows are `--row` tall; the selection pill is inset `--sp-1` from the panel
+  edge, so the row's own padding is `--sp-3`.
+- Related controls stand `--gap-ctl` apart, groups `--gap-group`. A card's
+  actions end on its `--pad-panel` line, never in a strip of their own.
+- Dialogs and Settings panes take `--pad-dialog`.
+- Icons in one column share one axis: the rail's top and bottom buttons, a
+  tree's folder and file icons, a menu's items.
 - Every target is at least 24 px (WCAG 2.5.8).
 
 ## Radii (concentric)
