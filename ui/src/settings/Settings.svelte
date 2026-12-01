@@ -278,6 +278,20 @@ function onListKeydown(event: KeyboardEvent): void {
   bind:this={windowBox}
   onkeydown={onWindowKeydown}
 >
+  {#if board}
+    <!-- As in the Claude app: the window's own title bar, its close at the end. -->
+    <div class="top">
+      <span class="top-title">Settings</span>
+      <button
+        type="button"
+        class="close"
+        aria-label="Close settings"
+        title="Close (Escape)"
+        aria-keyshortcuts="Escape"
+        onclick={() => settingsWindow.close()}><Icon name="close" /></button
+      >
+    </div>
+  {/if}
   <aside>
     {#if !board}
       <button
@@ -319,7 +333,10 @@ function onListKeydown(event: KeyboardEvent): void {
       {/snippet}
       {#if board && !found}
         <ul>
-          {#each listed as item (item.id)}{@render row(item)}{/each}
+          {#each listed as item (item.id)}{@render row(item)}{#if item.id === "access" || item.id === "extras"}<li
+                class="rule"
+                role="separator"
+              ></li>{/if}{/each}
         </ul>
       {:else if found}
         {#if found.length > 0}
@@ -352,18 +369,7 @@ function onListKeydown(event: KeyboardEvent): void {
             >
           {/if}
           <h2 id="settings-pane-title" class="title">{pane.title}</h2>
-          {#if board}
-            <button
-              type="button"
-              class="close"
-              aria-label="Close settings"
-              title="Close (Escape)"
-              aria-keyshortcuts="Escape"
-              onclick={() => settingsWindow.close()}><Icon name="close" /></button
-            >
-          {:else}
-            <p class="line">{pane.line}</p>
-          {/if}
+          {#if !board}<p class="line">{pane.line}</p>{/if}
         </header>
         <div class="body" bind:this={body} onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
         {#if pane.id === "safety"}
@@ -833,72 +839,154 @@ function onListKeydown(event: KeyboardEvent): void {
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
   }
-  /* The board's Settings: concept B's window (docs/specs/redesign-board.md),
-     960 by 720, the groups on --s0, the page on --s1, the cards on --s2. */
+  /* The board's Settings, laid out as the Claude app's: a title bar across
+     the window with the close at its end, the sections on the left in
+     groups split by a rule, and on the right plain rows (a name and a grey
+     line on the left, the control on the right) split by hairlines, with
+     no cards inside the window. */
   .window.board {
-    grid-template-columns: calc(var(--sp-12) * 4 + var(--sp-4)) minmax(0, 1fr);
-    width: min(calc(var(--sp-12) * 20), calc(100vw - var(--sp-8)));
+    grid-template-columns: calc(var(--sp-16) * 4 - var(--sp-4)) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    width: min(calc(var(--sp-16) * 15), calc(100vw - var(--sp-8)));
     height: min(calc(var(--sp-12) * 15), calc(100vh - var(--sp-8)));
     background: var(--s1);
     border-radius: var(--r-lg);
   }
+  .top {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: space-between;
+    min-height: calc(var(--sp-12) + var(--sp-2));
+    padding: 0 var(--sp-3) 0 var(--pad-dialog);
+    border-bottom: 1px solid var(--separator);
+  }
+  .top-title {
+    font: var(--t-title3);
+  }
+  .top .close {
+    width: var(--ctl);
+    height: var(--ctl);
+  }
   .board aside {
     gap: var(--sp-1);
-    padding: var(--pad-dialog) var(--sp-2);
-    background: var(--s0);
-    border-right: 0;
+    padding: var(--pad-dialog) var(--sp-3);
+    background: var(--s1);
+    border-right: 1px solid var(--separator);
   }
   .board .find {
-    margin: 0 var(--sp-1) var(--sp-3);
+    margin: 0 0 var(--sp-3);
   }
   .board nav button {
     gap: var(--sp-3);
     height: var(--sp-10);
     padding: 0 var(--sp-3);
-    font: var(--t-small);
-    border-radius: var(--r-xs);
+    font: var(--t-body);
+    border-radius: var(--r-sm);
   }
   .board nav button[aria-current="page"] {
-    background: var(--sel);
+    font-weight: 400;
+    background: var(--s3);
   }
   .board nav button[aria-current="page"] .tile {
     color: var(--text);
+  }
+  .rule {
+    height: 1px;
+    margin: var(--sp-3) var(--sp-3);
+    background: var(--separator);
   }
   .board .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--sp-2);
-    min-height: calc(var(--ctl) + 2 * var(--pad-dialog));
-    padding: 0 var(--sp-3) 0 var(--pad-dialog);
+    padding: var(--pad-dialog) var(--pad-dialog) var(--sp-2);
   }
   .board .head .back {
     flex-basis: 100%;
-    margin: var(--sp-3) 0 0 calc(-1 * var(--sp-1));
+    margin: 0 0 0 calc(-1 * var(--sp-1));
     justify-content: flex-start;
   }
-  .board .head .back + .title {
-    margin-bottom: var(--sp-3);
-  }
-  .board .head .close {
-    width: var(--ctl);
-    height: var(--ctl);
+  .board .title {
+    font: var(--t-title3);
+    letter-spacing: 0;
   }
   .board .body {
     padding: 0 var(--pad-dialog) var(--pad-dialog);
+    font: var(--t-body);
   }
   .board .body > :global(*) {
     max-width: none;
   }
+  /* A group of fields is a run of rows, not a card. */
   .board .body :global(.box) {
-    padding: var(--sp-4);
-    background: var(--s2);
-    border-radius: var(--r-md);
+    gap: var(--sp-2);
+    padding: var(--sp-4) 0;
+    font: var(--t-body);
+    background: transparent;
+    border-radius: 0;
     box-shadow: none;
+    border-bottom: 1px solid var(--separator);
   }
   .board .body :global(.box + .box) {
-    margin-top: var(--sp-6);
+    margin-top: 0;
+  }
+  .board .body :global(h3) {
+    margin: var(--sp-4) 0 0;
+    font: var(--t-small);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  /* A row: its name on the left in the text colour, its value or control at the end. */
+  .board .body :global(.field) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    max-width: none;
+    min-height: var(--ctl);
+  }
+  .board .body :global(.field > span:first-child) {
+    min-width: 0;
+    color: var(--text);
+  }
+  .board .body :global(*) {
+    max-width: none;
+  }
+  /* An on/off setting: its name on the left, a switch at the end of the row. */
+  .board .body :global(label:has(> input[role="switch"])) {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    min-height: var(--ctl);
+  }
+  .board .body :global(input[type="checkbox"][role="switch"]) {
+    flex: none;
+    width: var(--sp-10);
+    height: var(--sp-6);
+    margin: 0;
+    appearance: none;
+    background: var(--sel) radial-gradient(circle at 12px 50%, var(--text-2) 7px, transparent 7.5px) no-repeat;
+    border-radius: var(--r-pill);
+    box-shadow: inset 0 0 0 1px var(--text-3);
+    cursor: default;
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      background-position var(--dur-1) var(--ease-out);
+  }
+  .board .body :global(input[type="checkbox"][role="switch"]:checked) {
+    background: var(--accent) radial-gradient(circle at 28px 50%, var(--accent-ink) 7px, transparent 7.5px) no-repeat;
+    box-shadow: none;
+  }
+  .board .body :global(input[type="checkbox"][role="switch"]:disabled) {
+    opacity: 0.5;
+  }
+  .board .body :global(.note) {
+    color: var(--text-2);
+    font: var(--t-small);
   }
   @media (forced-colors: active) {
     .window {
