@@ -9,6 +9,7 @@
 import { message, reviewInbox } from "../inbox/reviews.svelte";
 import Cut from "../kit/Cut.svelte";
 import type { ProjectId, SessionId } from "../lib/protocol";
+import { taskItems } from "../review/model";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import PatchView from "../viewers/PatchView.svelte";
@@ -22,7 +23,7 @@ const { transport, workspace } = useOvra();
 // svelte-ignore state_referenced_locally
 const inbox = reviewInbox(transport);
 
-const repos = $derived(changedRepos(inbox.items.filter((item) => item.session === session)));
+const repos = $derived(changedRepos(taskItems(session, inbox.items)));
 let wantedRepo = $state<ProjectId | null>(null);
 const repo = $derived(repos.find((r) => r.project === wantedRepo) ?? repos[0]);
 // The chosen file is kept per task, so a link in an answer can choose it and the tab finds it again.

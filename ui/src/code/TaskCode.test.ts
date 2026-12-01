@@ -4,18 +4,25 @@ import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import type { Request } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import { taskItems } from "../review/model";
 import { Workspace } from "../shell/workspace.svelte";
 import { baseName, changedRepos, changeWord, shownFile } from "./changes";
 import TaskCodeHost from "./TaskCodeHost.svelte";
 
 it("lists a task's repositories main first, its files by path, and keeps the chosen file while it is changed", () => {
-  const web = review("r2", { project: "web", files: [change("b.ts"), change("a.ts")], task_repos: ["api", "web"] });
+  const web = review("r2", {
+    project: "web",
+    session: "t",
+    files: [change("b.ts"), change("a.ts")],
+    task_repos: ["api", "web"],
+  });
   const api = review("r1", {
     project: "api",
+    session: "t",
     files: [change("z/x.rs", { kind: "added" })],
     task_repos: ["api", "web"],
   });
-  const repos = changedRepos([web, api]);
+  const repos = changedRepos(taskItems("t", [web, api]));
   expect(repos.map((r) => r.project)).toEqual(["api", "web"]);
   expect(repos[1]?.files.map((f) => f.path)).toEqual(["a.ts", "b.ts"]);
   expect(shownFile(repos[1], "b.ts")?.path).toBe("b.ts");

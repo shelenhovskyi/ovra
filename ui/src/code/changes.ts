@@ -1,26 +1,18 @@
 // What a task's Code tab lists (docs/specs/redesign-board.md, K2): the
-// task's changed files per repository, read-only. A task across several
-// repositories has one review item per repository; the main one comes first.
+// task's changed files per repository, read-only.
 
 import type { FileChange, ProjectId, ReviewItem } from "../lib/protocol";
 
 /** One repository of the task, with its changed files in path order. */
 export type ChangedRepo = { item: ReviewItem; project: ProjectId; files: FileChange[] };
 
-/** The task's repositories in the order `task_repos` gives (the main one first), else as listed. */
+/** The task's repositories as `items` lists them (`taskItems` gives one per repository, main first), files by path. */
 export function changedRepos(items: readonly ReviewItem[]): ChangedRepo[] {
-  const order = items.find((item) => item.task_repos)?.task_repos ?? [];
-  const rank = (project: ProjectId) => {
-    const at = order.indexOf(project);
-    return at === -1 ? order.length : at;
-  };
-  return [...items]
-    .sort((a, b) => rank(a.project) - rank(b.project))
-    .map((item) => ({
-      item,
-      project: item.project,
-      files: [...item.files].sort((a, b) => a.path.localeCompare(b.path)),
-    }));
+  return items.map((item) => ({
+    item,
+    project: item.project,
+    files: [...item.files].sort((a, b) => a.path.localeCompare(b.path)),
+  }));
 }
 
 /** The file to show: `wanted` while it is still changed, else the first. */
