@@ -58,4 +58,27 @@ it("opens from Mod+N in its place, starts on Enter, then is empty with the focus
   expect([...target.querySelectorAll('[data-column="working"] [data-card] .title')].map((e) => e.textContent)).toEqual([
     "Add a health check endpoint",
   ]);
+
+  // The line over the field names the whole task and stays; the focus stays in the field.
+  const notice = column?.querySelector(".notice");
+  expect(notice?.querySelector("p")?.textContent).toBe('Started "Add a health check endpoint"');
+  expect(document.activeElement).toBe(field);
+
+  // Back after a break: one line says what ended meanwhile.
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start + 11 * 60_000);
+  core.status("s1", { state: "stopped" });
+  await settle();
+  window.dispatchEvent(new PointerEvent("pointerdown"));
+  await settle();
+  expect(column?.querySelector(".notice p")?.textContent).toBe(
+    "While you were away, Add a health check endpoint stopped.",
+  );
+  clock.mockRestore();
+
+  [...(column?.querySelectorAll<HTMLElement>(".notice button") ?? [])]
+    .find((b) => b.textContent === "Dismiss")
+    ?.click();
+  flushSync();
+  expect(column?.querySelector(".notice")).toBeNull();
 });

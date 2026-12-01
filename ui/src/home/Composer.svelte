@@ -15,6 +15,7 @@ import type { AgentKind, AgentModel, ProjectId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { Composer, How } from "./new-task.svelte";
+import Started, { type Notice } from "./Started.svelte";
 
 let {
   composer,
@@ -22,6 +23,8 @@ let {
   height = $bindable(0),
   field = $bindable(),
   onstarted,
+  notice = null,
+  ondismiss = () => {},
 }: {
   composer: Composer;
   project: { id: ProjectId; name: string };
@@ -29,6 +32,9 @@ let {
   height?: number;
   field?: HTMLTextAreaElement;
   onstarted?: () => void;
+  /** The line over the field: a task started or archived, or what changed while the person was away. */
+  notice?: Notice | null;
+  ondismiss?: () => void;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -122,6 +128,7 @@ export async function focus(): Promise<void> {
 </script>
 
 <div class="composer" class:open={composer.open} bind:clientHeight={height}>
+  {#if notice}<Started {notice} {ondismiss} />{/if}
   {#if !composer.open}
     <button
       type="button"

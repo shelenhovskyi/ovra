@@ -14,6 +14,7 @@ import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { isBusy } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { Away, BREAK_MS } from "../focus/away.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce } from "../kit/announce.svelte";
 import type { SessionId } from "../lib/protocol";
@@ -24,6 +25,7 @@ import ComposerField from "./Composer.svelte";
 import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf } from "./cards";
 import { Columns } from "./columns.svelte";
 import { Composer } from "./new-task.svelte";
+import type { Notice } from "./Started.svelte";
 
 /** From this many cards on, every card is two lines. */
 const COMPACT_FROM = 12;
@@ -48,6 +50,9 @@ const all = $derived(project ? cards(factsOf(sessions, approvals, boards, projec
 const capacity = $derived(project ? sessions.capacity.get(project.id) : undefined);
 const compact = $derived(columns.size >= COMPACT_FROM);
 const open = $derived(workspace.place.sheet?.kind === "task" ? workspace.place.sheet.session : null);
+
+/** The line over the Coordinator field, until dismissed. */
+let notice = $state<Notice | null>(null);
 
 /** The card of each column the keyboard comes back to. */
 const active = $state<Record<Column, SessionId | null>>({ needs: null, working: null, finished: null });
@@ -88,6 +93,49 @@ $effect(() => {
 function tidied(moved: CardData[]): void {
   if (moved.length === 1) announce(`"${moved[0]?.title}" moved to ${name(moved[0]?.column)}.`);
   else if (moved.length > 1) announce(`${moved.length} tasks moved to their columns.`);
+}
+
+// "While you were away" (H5): after ten minutes without the person, one
+// line says what ended and what waits, and the board tidies.
+const away = new Away();
+let seen = Date.now();
+const STATUS: Partial<Record<CardData["word"], string>> = { kept: "Done", discarded: "Done", stopped: "Stopped" };
+const moment = () => ({
+  done: all
+    .filter((c) => c.column === "finished")
+    .map((c) => ({ id: c.id, name: c.title, status: STATUS[c.word] ?? "Done" })),
+  waiting: all.filter((c) => c.column === "needs").length,
+});
+
+function here(): void {
+  const at = Date.now();
+  const back = at - seen >= BREAK_MS;
+  seen = at;
+  away.here(at, moment());
+  if (!back) return;
+  if (away.line) notice = { text: away.line };
+  away.dismiss();
+  tidied(columns.tidy());
+}
+
+function left(): void {
+  seen = Date.now();
+  away.left(seen, moment());
+}
+
+function started(): void {
+  const task = composer.started;
+  const id = project?.id;
+  if (!task || !id) return;
+  notice = {
+    text: `Started "${task.title}"`,
+    open: () => workspace.openSheet({ kind: "task", session: task.id, tab: "conversation" }),
+    undo: async () => {
+      await sessions.stop(task.id).catch(() => {});
+      sessions.hide(id, task.id);
+      notice = { text: `Stopped "${task.title}" and took it off the board.` };
+    },
+  };
 }
 
 function name(column: Column | undefined): string {
@@ -166,12 +214,23 @@ function menu(at: MenuAnchor, card: CardData): void {
       label: "Archive",
       run: async () => {
         await sessions.close(card.id);
-        announce(`Archived "${card.title}". It is in Earlier tasks.`);
+        const text = `Archived "${card.title}". It is in Earlier tasks.`;
+        notice = {
+          text,
+          undo: () => {
+            sessions.reopen(card.id);
+            notice = null;
+          },
+        };
+        announce(text);
       },
     },
   ]);
 }
 </script>
+
+<svelte:window onkeydown={here} onpointerdown={here} onfocus={here} onblur={left} />
+<svelte:document onvisibilitychange={() => (document.visibilityState === "hidden" ? left() : here())} />
 
 {#each COLUMNS as column, i (column.key)}
   {@const drawn = columns.drawn(column.key)}
@@ -213,7 +272,15 @@ function menu(at: MenuAnchor, card: CardData): void {
       {/if}
     </div>
     {#if i === 0 && project}
-      <ComposerField bind:this={field} {composer} {project} bind:height={composerHeight} />
+      <ComposerField
+        bind:this={field}
+        {composer}
+        {project}
+        bind:height={composerHeight}
+        {notice}
+        onstarted={started}
+        ondismiss={() => (notice = null)}
+      />
     {/if}
   </section>
 {/each}
