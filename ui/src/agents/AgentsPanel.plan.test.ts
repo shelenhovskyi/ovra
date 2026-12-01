@@ -48,49 +48,6 @@ function type(id: string, text: string) {
   flushSync();
 }
 
-it("queues a reply while the agent works, then edits, removes and sends it now", async () => {
-  const core = new FakeAgentCore();
-  core.addSession("p1", "Fix it", { state: "working" });
-  await open(core);
-  // An empty box: the button is there but off.
-  expect(button("Send after this step")?.disabled).toBe(true);
-  type("agent-reply", "also the tests");
-  expect(button("Send after this step")?.disabled).toBe(false);
-  expect(button("Send after this step")?.title).toMatch(/finishes this step, then sends$/);
-  button("Send after this step")?.click();
-  await settle();
-  expect(target.querySelector("[data-testid=queued-messages] .head")?.textContent).toContain("Sends after this step");
-  expect(core.sent("agents.queue").map((c) => c.params)).toEqual([{ session: "s1", text: "also the tests" }]);
-  expect(field("agent-reply")?.value).toBe("");
-  const rows = () =>
-    [...target.querySelectorAll("[data-testid=queued-message]")].map((r) => r.querySelector(".text")?.textContent);
-  expect(rows()).toEqual(["also the tests"]);
-
-  // Edit takes it back into the box.
-  target.querySelector<HTMLButtonElement>('[aria-label="Edit \\"also the tests\\""]')?.click();
-  await settle();
-  expect(core.sent("agents.unqueue").map((c) => c.params)).toEqual([{ session: "s1", id: 1 }]);
-  expect(field("agent-reply")?.value).toBe("also the tests");
-  expect(rows()).toEqual([]);
-
-  button("Send after this step")?.click();
-  await settle();
-  button("Send now")?.click();
-  await settle();
-  expect(core.sent("agents.interrupt")).toHaveLength(1);
-  target.querySelector<HTMLButtonElement>('[aria-label="Remove \\"also the tests\\""]')?.click();
-  await settle();
-  expect(rows()).toEqual([]);
-
-  // Idle again: the reply goes at once.
-  core.status("s1", { state: "idle" });
-  await settle();
-  type("agent-reply", "thanks");
-  button("Send")?.click();
-  await settle();
-  expect(core.sent("agents.send").map((c) => c.params.text)).toEqual(["thanks"]);
-});
-
 it("offers Plan first only once turned on, and approves the plan when it is ready", async () => {
   const core = new FakeAgentCore();
   await open(core, false);

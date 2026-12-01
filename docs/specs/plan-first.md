@@ -84,5 +84,5 @@ enforced policy and is enforced by Ovra, not by the agent.
 
 Core: `agents/tests/plan_queue.rs` (queue order, limits, unqueue, idle send,
 stop; plan first refusals, asks, no Always allow, approve), solo task tests in
-`orchestration/tests/solo.rs`. UI: `AgentsPanel.plan-queue.test.ts`,
+`orchestration/tests/solo.rs`. UI: `AgentsPanel.plan.test.ts`, `task/open-task.svelte.test.ts`,
 `prefs.test.ts`. e2e: the plan-first test in `agents.spec.ts`.

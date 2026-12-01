@@ -38,8 +38,8 @@ import type {
   SessionId,
   SessionInfo,
 } from "../lib/protocol";
-import { MAX_QUEUED, type QueuedMessage } from "../lib/protocol/agents";
 import { CoreError } from "../lib/transport";
+import { errorText as text, OpenTask } from "../task/open-task.svelte";
 import { isMenuKey, type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
 import { projectSandbox } from "../settings/sandbox";
 import { useOvra } from "../shell/context";
@@ -90,7 +90,6 @@ import PlanBar from "./PlanBar.svelte";
 import QueuedMessages from "./QueuedMessages.svelte";
 import SideAnswers from "./SideAnswers.svelte";
 import { asides as sideQuestions } from "./asides.svelte";
-import { asideQuestion } from "./slash";
 import WorkerSetup from "./WorkerSetup.svelte";
 import { secretLooking } from "./worktrees";
 import { REPORT_DIR, reportFile, reportOf, reportPath, taskPrompt } from "./report";
@@ -124,6 +123,19 @@ const drafts = contextDrafts(transport);
 const browsers = sessionBrowsers(transport);
 const boards = taskBoards(transport);
 const rows = new TaskRows(sessions, boards);
+/** The open task's replies and actions (ui/src/task); the panel draws them. */
+const task = new OpenTask({
+  sessions,
+  picks,
+  asides,
+  drafts,
+  names,
+  session: () => current,
+  focusReply: async () => {
+    await tick();
+    replyField?.focus();
+  },
+});
 
 /** `more`: what choosing it means, in the menu; the hint under the box adds the sandbox. */
 const MODES: { id: TaskMode; label: string; more: string }[] = (["here", "own", "split", "research"] as const).map(
@@ -133,9 +145,6 @@ const MODES: { id: TaskMode; label: string; more: string }[] = (["here", "own", 
 /** The session whose transcript is open; null shows the list. */
 let selected = $state<SessionId | null>(null);
 let prompt = $state("");
-let reply = $state("");
-let busy = $state(false);
-let error = $state<string | null>(null);
 /** Why the last start failed; `setup` points to the agent's setup card. */
 let startError = $state<{ text: string; setup: boolean } | null>(null);
 /** Started from the form and not yet past starting: its failure is a start error. */
@@ -730,10 +739,10 @@ $effect(() => {
     mode = rememberedMode(id);
     picked = rememberedAgent(id);
     pickedModel = rememberedModel(id);
-    error = null;
+    task.error = null;
     startError = null;
     launched = null;
-    sessions.show(id).catch((err: unknown) => (error = `Could not list sessions: ${text(err)}`));
+    sessions.show(id).catch((err: unknown) => (task.error = `Could not list sessions: ${text(err)}`));
   });
 });
 
@@ -848,7 +857,7 @@ $effect(() => {
       id: "agents.interrupt",
       title: "Interrupt the agent's turn",
       run: () => {
-        if (current && busyAgent) void interrupt(current.id);
+        if (current && task.busyAgent) void interrupt(current.id);
       },
     }),
     registerCommand({
@@ -890,7 +899,7 @@ $effect(() => {
     if (!replying) selected = null;
     for (const what of waiting)
       drafts.add(id, target, what).catch((err: unknown) => {
-        error = `Could not add it: ${text(err)}`;
+        task.error = `Could not add it: ${text(err)}`;
       });
     void showBox(target === newBox ? () => promptField : () => replyField);
   });
@@ -923,8 +932,8 @@ async function newTask(): Promise<void> {
 
 function open(id: SessionId | null): void {
   selected = id;
-  error = null;
-  reply = "";
+  task.error = null;
+  task.reply = "";
 }
 
 /** A file from a task: over the task in Tasks, with Back to task and Open in Code (docs/specs/tasks-window.md). */
@@ -996,22 +1005,8 @@ function closable(s: SessionInfo): boolean {
 }
 
 
-function text(err: unknown): string {
-  if (err instanceof CoreError) return err.error.message;
-  return err instanceof Error ? err.message : String(err);
-}
-
-async function run(action: () => Promise<void>): Promise<void> {
-  if (busy) return;
-  busy = true;
-  error = null;
-  try {
-    await action();
-  } catch (err) {
-    error = text(err);
-  } finally {
-    busy = false;
-  }
+function run(action: () => Promise<void>): Promise<void> {
+  return task.run(action);
 }
 
 /** Picks the agent for the next task in this project. */
@@ -1054,12 +1049,12 @@ async function begin(
 
 async function start(): Promise<void> {
   const body = prompt.trim();
-  if (!project || !body || busy || blocked || heldHere) return;
+  if (!project || !body || task.busy || blocked || heldHere) return;
   if (drafts.unconfirmed(newBox).length > 0) {
     startError = { text: "Choose Send anyway or remove the marked item first.", setup: false };
     return;
   }
-  busy = true;
+  task.busy = true;
   startError = null;
   try {
     const plan = offersPlan && planFirst;
@@ -1083,7 +1078,7 @@ async function start(): Promise<void> {
     const setup = !(err instanceof CoreError && err.error.code === "conflict");
     startError = { text: `Could not start: ${text(err)}`, setup };
   } finally {
-    busy = false;
+    task.busy = false;
   }
 }
 
@@ -1100,60 +1095,13 @@ function retry(old: SessionInfo, use: AccountState): Promise<void> {
   });
 }
 
-function send(): Promise<void> {
-  const id = current?.id;
-  const body = reply.trim();
-  if (!id || !body) return Promise.resolve();
-  if (sideQuestion) {
-    const question = asideQuestion(body) ?? "";
-    // One at a time; @-context does not go with it.
-    if (!question || asides.answering(id)) return Promise.resolve();
-    // Answered beside the turn, which goes on; the session never sees it.
-    reply = "";
-    void asides.ask(id, question);
-    return Promise.resolve();
-  }
-  if (drafts.unconfirmed(id).length > 0) {
-    error = "Choose Send anyway or remove the marked item first.";
-    return Promise.resolve();
-  }
-  return run(async () => {
-    if (canQueue) {
-      // It waits for the turn to end; picks go with the next message sent.
-      await sessions.queue(id, body, drafts.items(id));
-    } else {
-      // The session's next message carries the picks.
-      await picks.attach(id);
-      await sessions.send(id, body, drafts.items(id));
-    }
-    reply = "";
-    drafts.clear(id);
-  });
-}
-
-/** A queued message back in the reply box, out of the queue. */
-function editQueued(message: QueuedMessage): Promise<void> {
-  const id = current?.id;
-  if (!id) return Promise.resolve();
-  return run(async () => {
-    await sessions.unqueue(id, message.id);
-    reply = reply.trim() ? `${reply.trimEnd()}\n\n${message.text}` : message.text;
-    await tick();
-    replyField?.focus();
-  });
-}
-
-function approvePlan(id: SessionId): Promise<void> {
-  return run(() => sessions.approvePlan(id));
-}
-
 function resume(): Promise<void> {
   const id = current?.id;
-  const body = reply.trim();
+  const body = task.reply.trim();
   if (!id || !body) return Promise.resolve();
   return run(async () => {
     await sessions.resume(id, body);
-    reply = "";
+    task.reply = "";
   });
 }
 
@@ -1167,7 +1115,7 @@ function resumeCutOff(id?: SessionId): Promise<void> {
   return run(async () => {
     const left = await sessions.resumeInterrupted(at, id);
     if (left.length > 0)
-      error = left.map((l) => `${sessions.name(l.session)}: ${l.reason}`).join("\n");
+      task.error = left.map((l) => `${sessions.name(l.session)}: ${l.reason}`).join("\n");
   });
 }
 
@@ -1181,8 +1129,8 @@ const lastAsk = $derived.by(() => {
 const retryTurn = $derived.by(() => {
   const id = current?.id;
   const body = lastAsk;
-  if (!id || !body || signedOut || busy) return undefined;
-  if (canReply) return () => void run(() => sessions.send(id, body));
+  if (!id || !body || signedOut || task.busy) return undefined;
+  if (task.canReply) return () => void run(() => sessions.send(id, body));
   if (current?.resumable) return () => void run(() => sessions.resume(id, body));
   return undefined;
 });
@@ -1313,7 +1261,7 @@ function onRowKey(event: KeyboardEvent, s: SessionInfo): void {
     rowMenu(event, s);
   } else if (event.code === "Delete" && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault();
-    if (closable(s) && !busy) void closeRow(row, s.id);
+    if (closable(s) && !task.busy) void closeRow(row, s.id);
   } else if (ROW_MOVES.has(event.code)) {
     event.preventDefault();
     const rows = rowButtons(row.closest(".session-list"));
@@ -1331,23 +1279,6 @@ function submitOnEnter(event: KeyboardEvent, submit: () => Promise<void>): void 
     void submit();
   }
 }
-
-/** Working or waiting for an approval: a turn is in progress. */
-const busyAgent = $derived(
-  current !== null && (current.status.state === "working" || current.status.state === "waiting_for_approval"),
-);
-const canReply = $derived(current !== null && current.status.state === "idle");
-/** A turn runs, or the agent waits to start: a reply waits in its queue. */
-const canQueue = $derived(current !== null && !isEnded(current.status) && current.status.state !== "idle");
-/** `/btw` is offered: the agent works and can answer from a branch of its conversation. */
-const canAside = $derived(
-  current !== null &&
-    (current.status.state === "working" || current.status.state === "waiting_for_approval") &&
-    names.info(current.agent)?.capabilities.fork === true,
-);
-/** The reply is a side question (`/btw …`), answered without stopping the agent. */
-const sideQuestion = $derived(canAside && asideQuestion(reply) !== null);
-const queueFull = $derived((current?.queue?.length ?? 0) >= MAX_QUEUED);
 
 /**
  * Going back to an earlier turn (`docs/specs/checkpoints.md`): for direct
@@ -1390,7 +1321,7 @@ function goBack(turn: number, text: string): Promise<void> {
     const { restored, conflicts } = await sessions.goBack(id, turn);
     wentBack = { session: id, text: resultText(restored, conflicts, false), at: messages?.length ?? 0 };
     // The message comes back to be edited and sent again, or cleared; a draft stays.
-    if (!reply.trim()) reply = text;
+    if (!task.reply.trim()) task.reply = text;
     await tick();
     replyField?.focus();
   });
@@ -1434,7 +1365,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     </p>
     <span class="buttons">
       <button type="button" class="btn quiet sm" onclick={() => (confirming = null)}>Cancel</button>
-      <button type="button" class="btn sm" disabled={busy} onclick={() => close(id)}>Archive</button>
+      <button type="button" class="btn sm" disabled={task.busy} onclick={() => close(id)}>Archive</button>
     </span>
   </div>
 {/snippet}
@@ -1448,11 +1379,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           >{@render icon("M15 18l-6-6 6-6")}All tasks</button
         >
         <span class="buttons">
-          {#if busyAgent}
+          {#if task.busyAgent}
             <button
               type="button"
               class="btn sm"
-              disabled={busy}
+              disabled={task.busy}
               title="Stops this step; you can reply"
               onclick={() => interrupt(current.id)}>Stop</button
             >
@@ -1461,7 +1392,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <button
               type="button"
               class="btn sm"
-              disabled={busy}
+              disabled={task.busy}
               title={sessions.roles.get(current.id)?.kind === "coordinator"
                 ? "Ends the task and its parts"
                 : current.status.state === "queued"
@@ -1474,7 +1405,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             <button
               type="button"
               class="btn sm"
-              disabled={busy}
+              disabled={task.busy}
               aria-label="Archive {sessions.name(current.id)}"
               title="Hides it from the list and frees its folder; its record stays on this computer"
               onclick={() => close(current.id)}>Archive</button
@@ -1533,7 +1464,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <div class="card signed-out" role="alert" data-testid="agent-signed-out">
             <p class="title">{name} account signed out</p>
             {#if fallback}
-              <button type="button" class="btn primary" disabled={busy} onclick={() => current && retry(current, fallback)}
+              <button type="button" class="btn primary" disabled={task.busy} onclick={() => current && retry(current, fallback)}
                 >Use {fallback.account.name}</button
               >
             {/if}
@@ -1548,8 +1479,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             </details>
           </div>
         {/if}
-        {#if error}
-          <p class="error" role="alert">{error}</p>
+        {#if task.error}
+          <p class="error" role="alert">{task.error}</p>
         {/if}
         {#if outcome || decision || kept || undoneReview}
           <!-- The task's result and the decision on it, in one place (docs/specs/task-view.md). -->
@@ -1719,7 +1650,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         <div class="went-back" data-testid="go-back-result">
           {#if wentBackLine}<p>{wentBackLine}</p>{/if}
           {#if goesBack && current.can_undo_go_back}
-            <button type="button" class="btn sm" disabled={busy || isBusy(current.status)} onclick={() => void undoGoBack()}
+            <button type="button" class="btn sm" disabled={task.busy || isBusy(current.status)} onclick={() => void undoGoBack()}
               >Undo go back</button
             >
           {/if}
@@ -1729,14 +1660,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       <div class="approval-slot" data-testid="approval-slot" bind:this={approvalPlace.slot}></div>
       {#if !isEnded(current.status) && !signedOut}
         {#if current.planning}
-          <PlanBar working={!canReply} disabled={busy || !canReply} onapprove={() => void approvePlan(current.id)} />
+          <PlanBar working={!task.canReply} disabled={task.busy || !task.canReply} onapprove={() => void task.approvePlan()} />
         {/if}
         <QueuedMessages
           queue={current.queue ?? []}
-          working={busyAgent}
-          disabled={busy}
-          onedit={(m) => void editQueued(m)}
-          onremove={(m) => void run(() => sessions.unqueue(current.id, m.id))}
+          working={task.busyAgent}
+          disabled={task.busy}
+          onedit={(m) => void task.editQueued(m)}
+          onremove={(m) => void task.removeQueued(m)}
           onsendnow={() => void interrupt(current.id)}
         />
         <SideAnswers {asides} session={current.id} onlink={(href) => openLink(current.id, href)} />
@@ -1744,16 +1675,16 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           class="compose"
           onsubmit={(event) => {
             event.preventDefault();
-            void send();
+            void task.send();
           }}
         >
           <label for="agent-reply" class="visually-hidden">Reply</label>
           <textarea
             id="agent-reply"
             rows="2"
-            placeholder={canReply ? "Ask a follow-up" : "Write what to send after this step"}
+            placeholder={task.canReply ? "Ask a follow-up" : "Write what to send after this step"}
             bind:this={replyField}
-            bind:value={reply}
+            bind:value={task.reply}
             oninput={() => {
               replySlash?.refresh();
               replyContext?.refresh();
@@ -1763,22 +1694,22 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               replyContext?.refresh();
             }}
             onkeydown={(event) => {
-              if (!replySlash?.keydown(event) && !replyContext?.keydown(event)) submitOnEnter(event, send);
+              if (!replySlash?.keydown(event) && !replyContext?.keydown(event)) submitOnEnter(event, () => task.send());
             }}
           ></textarea>
           <SlashMenu
             bind:this={replySlash}
             field={replyField}
-            bind:value={reply}
+            bind:value={task.reply}
             project={current.project}
             commands={current.agent === "claude"}
-            aside={canAside}
+            aside={task.canAside}
             id="agent-reply-slash"
           />
           <ContextInput
             bind:this={replyContext}
             field={replyField}
-            bind:value={reply}
+            bind:value={task.reply}
             project={current.project}
             target={current.id}
             extra={pageSuggestions}
@@ -1800,22 +1731,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {/if}
           <div class="row">
             {@render addContext(() => replyContext?.start())}
-            <span class="line">{!canReply && queueFull ? `${MAX_QUEUED} messages wait already` : ""}</span>
-            <button
-              type="submit"
-              class="btn primary lg"
-              title={sideQuestion
-                ? `${names.name(current.agent)} answers without stopping`
-                : canQueue
-                  ? `Waits until ${names.name(current.agent)} finishes this step, then sends`
-                  : undefined}
-              disabled={sideQuestion
-                ? !asideQuestion(reply) || asides.answering(current.id)
-                : busy ||
-                  !(canReply || (canQueue && !queueFull)) ||
-                  !reply.trim() ||
-                  drafts.unconfirmed(current.id).length > 0}
-              >{sideQuestion ? "Ask now" : canQueue ? "Send after this step" : "Send"}</button
+            <span class="line">{task.queueLine}</span>
+            <button type="submit" class="btn primary lg" title={task.sendTitle} disabled={!task.canSend}
+              >{task.sendLabel}</button
             >
           </div>
         </form>
@@ -1823,7 +1741,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if current.interrupted}
           <div class="cut-off" data-testid="agent-cut-off">
             <p>Stopped when Ovra closed, in the middle of a turn.</p>
-            <button type="button" class="btn primary" disabled={busy} onclick={() => void resumeCutOff(current.id)}
+            <button type="button" class="btn primary" disabled={task.busy} onclick={() => void resumeCutOff(current.id)}
               >Continue</button
             >
           </div>
@@ -1840,12 +1758,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             id="agent-resume"
             rows="2"
             placeholder="Resume with a message"
-            bind:value={reply}
+            bind:value={task.reply}
             onkeydown={(event) => submitOnEnter(event, resume)}
           ></textarea>
           <div class="row">
             <span class="line"></span>
-            <button type="submit" class="btn primary" disabled={busy || !reply.trim()}>Resume</button>
+            <button type="submit" class="btn primary" disabled={task.busy || !task.reply.trim()}>Resume</button>
           </div>
         </form>
       {/if}
@@ -1923,7 +1841,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                   aria-label={`Archive ${sessions.name(session.id)}`}
                   title="Archive"
                   tabindex={-1}
-                  disabled={busy}
+                  disabled={task.busy}
                   onclick={() => close(session.id)}>{@render icon("M6 6l12 12M18 6L6 18")}</button
                 >
               {:else}
@@ -1967,7 +1885,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {#if cutOff.length > 0}
           <div class="cut-off" data-testid="agents-cut-off">
             <p>{interruptedLine(cutOff.length)}</p>
-            <button type="button" class="btn sm" disabled={busy || blocked} onclick={() => void resumeCutOff()}
+            <button type="button" class="btn sm" disabled={task.busy || blocked} onclick={() => void resumeCutOff()}
               >Continue all</button
             >
           </div>
@@ -2027,8 +1945,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
       {#if reviewHint}
         <p class="line hint" data-testid="agents-review-hint">Changes wait in Reviews.</p>
       {/if}
-      {#if error}
-        <p class="error" role="alert">{error}</p>
+      {#if task.error}
+        <p class="error" role="alert">{task.error}</p>
       {/if}
       <!-- Its first two steps are the task box and the footer: it shows once a task has started. -->
       {#if list.length > 0 || hints.has("started")}
@@ -2218,7 +2136,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               : atCap
                 ? "Starts when an agent finishes"
                 : "Enter starts · Shift+Enter: new line")}
-          disabled={busy || startBlock !== null || !prompt.trim() || drafts.unconfirmed(newBox).length > 0}>Start</button
+          disabled={task.busy || startBlock !== null || !prompt.trim() || drafts.unconfirmed(newBox).length > 0}>Start</button
         >
       </div>
       <!-- Said once a task is being written (and read out with the field); idle, the box stays short.
