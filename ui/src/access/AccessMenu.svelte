@@ -1,0 +1,316 @@
+<script lang="ts">
+// The access levels as a menu (docs/specs/redesign-board.md, A1 and A2), for
+// one task or for the project's new tasks: the ladder, Full access apart
+// under a divider, the grey sandbox line that never goes away. A level that
+// loosens what nothing contains takes a second press in a risk box drawn in
+// place of nothing (the levels stay where they are, inert); Escape there
+// closes only the box and gives the focus back to the level that opened it.
+// Choosing a level never answers a waiting request unless the button says
+// so ("...and run the 1 waiting command").
+import type { Snippet } from "svelte";
+import type { AccessLevel } from "../lib/protocol";
+import Icon from "../shell/Icon.svelte";
+import type { IconName } from "../shell/icons";
+import {
+  confirmLabel,
+  type Here,
+  LEVEL_NAMES,
+  levelLine,
+  RUNNING_KEEP,
+  riskSentence,
+  STILL_ASKS,
+  sandboxSentence,
+  suggested,
+  type Waiting,
+} from "./words";
+
+let {
+  heading,
+  levels,
+  current,
+  here,
+  counts,
+  waiting = { count: 0, commands: true },
+  project = null,
+  suggest = null,
+  note = null,
+  stay = [],
+  onchoose,
+  children,
+}: {
+  heading: string;
+  /** The levels offered, from the strictest. */
+  levels: AccessLevel[];
+  /** The level in force. */
+  current: AccessLevel;
+  here: Here;
+  /** Whether levels above Ask first count here (a sandbox, or the person's yes). */
+  counts: boolean;
+  /** The task's requests that wait; none for the project's new tasks. */
+  waiting?: Waiting;
+  /** For the project's new tasks: its name, said on the button. */
+  project?: string | null;
+  /** The level marked as suggested. */
+  suggest?: AccessLevel | null;
+  /** Why fewer levels are offered. */
+  note?: string | null;
+  /** Folders whose stricter rules stay at Full access. */
+  stay?: string[];
+  /** Throws the reason when the core refused; `optIn` also says yes to levels without a sandbox. */
+  onchoose: (level: AccessLevel, how: { runWaiting: boolean; optIn: boolean }) => Promise<void>;
+  children?: Snippet;
+} = $props();
+
+const ICON: Record<AccessLevel, IconName> = {
+  ask_first: "shield",
+  edit_files: "text",
+  work_alone: "shield-check",
+  full_access: "shield-alert",
+};
+
+let pending = $state<AccessLevel | null>(null);
+let busy = $state(false);
+let error = $state<string | null>(null);
+let group = $state<HTMLDivElement>();
+
+const ladder = $derived(levels.filter((level) => level !== "full_access"));
+const full = $derived(levels.includes("full_access"));
+const risk = $derived(pending ? riskSentence(pending, here, counts) : null);
+
+function press(level: AccessLevel): void {
+  if (busy || level === current) return;
+  error = null;
+  if (riskSentence(level, here, counts) === null) void choose(level, false);
+  else pending = level;
+}
+
+async function choose(level: AccessLevel, confirmed: boolean): Promise<void> {
+  busy = true;
+  try {
+    // Without a sandbox a ladder level counts only with the person's yes, given here.
+    const optIn = !counts && level !== "ask_first" && level !== "full_access";
+    await onchoose(level, { runWaiting: confirmed && waiting.count > 0, optIn });
+    pending = null;
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy = false;
+  }
+}
+
+function cancel(): void {
+  const level = pending;
+  pending = null;
+  error = null;
+  // Back to the level that opened the box, once the group is not inert.
+  queueMicrotask(() => group?.querySelector<HTMLElement>(`[data-level="${level}"]`)?.focus());
+}
+
+function boxKey(event: KeyboardEvent): void {
+  if (event.code !== "Escape") return;
+  // Only the box: the menu around it stays open.
+  event.preventDefault();
+  event.stopPropagation();
+  cancel();
+}
+
+/** Arrows move between the levels; Space, Enter or a click chooses. */
+function arrows(event: KeyboardEvent): void {
+  const step =
+    event.code === "ArrowDown" || event.code === "ArrowRight"
+      ? 1
+      : event.code === "ArrowUp" || event.code === "ArrowLeft"
+        ? -1
+        : 0;
+  if (step === 0 || !group) return;
+  event.preventDefault();
+  const radios = [...group.querySelectorAll<HTMLElement>("[role=radio]")];
+  const at = radios.indexOf(document.activeElement as HTMLElement);
+  radios[(at + step + radios.length) % radios.length]?.focus();
+}
+
+function focusBox(node: HTMLElement): void {
+  node.querySelector<HTMLElement>("button.primary")?.focus();
+}
+</script>
+
+{#snippet level(id: AccessLevel)}
+  <button
+    type="button"
+    role="radio"
+    class="level"
+    aria-checked={current === id}
+    tabindex={current === id ? 0 : -1}
+    data-level={id}
+    data-testid="access-level-{id}"
+    onclick={() => press(id)}
+  >
+    <span class="dot" aria-hidden="true"></span>
+    <span class="text">
+      <span class="name"
+        ><Icon name={ICON[id]} small />{LEVEL_NAMES[id]}{#if suggest === id}<span class="mark">{suggested(here)}</span
+          >{/if}</span
+      >
+      <span class="line">{levelLine(id, here)}</span>
+    </span>
+  </button>
+{/snippet}
+
+<div class="menu" data-testid="access-menu">
+  <p class="heading" id="access-heading">{heading}</p>
+  <!-- svelte-ignore a11y_interactive_supports_focus -->
+  <div
+    class="levels"
+    role="radiogroup"
+    aria-labelledby="access-heading"
+    inert={pending !== null}
+    bind:this={group}
+    onkeydown={arrows}
+  >
+    {#each ladder as id (id)}{@render level(id)}{/each}
+    {#if full}
+      <hr />
+      {@render level("full_access")}
+    {/if}
+  </div>
+  {#if pending && risk}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      class="risk"
+      role="group"
+      aria-label={LEVEL_NAMES[pending]}
+      data-testid="access-risk"
+      onkeydown={boxKey}
+      {@attach focusBox}
+    >
+      <p>{risk}</p>
+      {#if pending === "full_access"}
+        <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` ${stay.length === 1 ? "1 folder rule stays" : `${stay.length} folder rules stay`}: ${stay.join(", ")}.` : ""}</p>
+      {/if}
+      {#if project}<p class="quiet">{RUNNING_KEEP}</p>{/if}
+      <span class="buttons">
+        <button type="button" class="btn quiet sm" disabled={busy} onclick={cancel}>Cancel</button>
+        <button
+          type="button"
+          class="btn primary sm"
+          disabled={busy}
+          data-testid="access-confirm"
+          onclick={() => pending && void choose(pending, true)}>{confirmLabel(pending, waiting, project)}</button
+        >
+      </span>
+    </div>
+  {/if}
+  {#if note}<p class="quiet">{note}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <p class="quiet sandbox" data-testid="access-sandbox">{sandboxSentence(here)}</p>
+  {@render children?.()}
+</div>
+
+<style>
+  .menu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .heading {
+    margin: 0;
+    padding: 0 var(--sp-2);
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .levels {
+    display: flex;
+    flex-direction: column;
+  }
+  .level {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+    border: 0;
+    border-radius: var(--r-control);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .level:hover {
+    background: var(--s3);
+  }
+  .dot {
+    flex: none;
+    width: var(--sp-3);
+    height: var(--sp-3);
+    margin-top: var(--sp-1);
+    border: 1px solid var(--text-2);
+    border-radius: 50%;
+  }
+  .level[aria-checked="true"] .dot {
+    border: var(--sp-1) solid var(--accent);
+  }
+  .level[aria-checked="true"] .name {
+    font-weight: 600;
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .mark {
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-pill);
+    color: var(--text-2);
+    font: var(--t-small);
+    font-weight: 400;
+  }
+  .line,
+  .quiet {
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .quiet {
+    margin: 0;
+    padding: 0 var(--sp-2);
+  }
+  hr {
+    width: 100%;
+    margin: var(--sp-1) 0;
+    border: 0;
+    border-top: 1px solid var(--separator);
+  }
+  .risk {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+    border-radius: var(--r-control);
+    background: var(--warn-soft);
+  }
+  .risk p {
+    margin: 0;
+  }
+  .risk .quiet {
+    padding: 0;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--btn-gap);
+  }
+  .error {
+    margin: 0;
+    padding: 0 var(--sp-2);
+    color: var(--danger);
+    font: var(--t-small);
+  }
+</style>
