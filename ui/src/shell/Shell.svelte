@@ -754,7 +754,7 @@ async function showApprovals(): Promise<void> {
 <style>
   .shell {
     /* The title bar's height. The desktop app's overlay title bar on macOS is
-       taller: the traffic lights sit 20 px from the window's top (see
+       taller: the traffic lights sit 26 px from the window's top (see
        TitleBar), so the bar's middle lines up with theirs. */
     --title-h: 36px;
     position: relative;
@@ -774,7 +774,7 @@ async function showApprovals(): Promise<void> {
       "footer footer footer footer footer footer";
   }
   :global([data-chrome="overlay"]) .shell {
-    --title-h: 40px;
+    --title-h: 52px;
   }
   /* A hairline under the title bar and above the status bar, like the ones
      the splitters draw between the panels: a border, which forced colours

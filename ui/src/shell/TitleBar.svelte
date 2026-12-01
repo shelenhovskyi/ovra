@@ -210,9 +210,10 @@ function tip(): string {
   /* The desktop app's overlay title bar: room for the window's traffic lights.
      Their position is in app/tauri.conf.json. tao moves only the buttons'
      container, so y is not their centre: measured on a Retina Mac, y = 22
-     puts the buttons' middle 19.75 pt from the window's top. The bar is
-     40 px tall there (Shell's --title-h), so its middle is 20 px down and the
-     lights, icons and names share one line. Change both together. */
+     put the buttons' middle 19.75 pt from the window's top, so y = 28 puts
+     it near 26. The bar is 52 px tall there (Shell's --title-h, as the
+     board's top bar), so its middle is 26 px down and the lights, icons and
+     names share one line. Change both together. */
   :global([data-chrome="overlay"]) .title {
     padding-left: 80px;
   }
