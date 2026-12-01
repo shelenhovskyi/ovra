@@ -91,7 +91,8 @@ fn reads_and_searches_stay_inside_the_folder_and_off_protected_paths() {
     assert!(allows("Grep", json!({"pattern": "x"})));
     assert!(allows("Grep", json!({"pattern": "x", "path": "/w"})));
     assert!(allows("Glob", json!({"pattern": "*.rs", "path": "src"})));
-    assert!(allows("Bash", json!({"command": "cat src/*.rs"})));
+    assert!(allows("Bash", json!({"command": "cat src/main*.rs"})));
+    assert!(allows("Bash", json!({"command": "cat docs/guide-*.md"})));
     assert!(allows("WebSearch", json!({"query": "rust"})));
     for (tool, input) in [
         ("Read", json!({"file_path": "/etc/passwd"})),
@@ -105,6 +106,15 @@ fn reads_and_searches_stay_inside_the_folder_and_off_protected_paths() {
         ("Bash", json!({"command": "head config/*.p?m"})),
         ("Bash", json!({"command": "cat secrets*/x"})),
         ("Bash", json!({"command": "cat .[e]nv"})),
+        ("Bash", json!({"command": "cat .env.l*"})),
+        ("Bash", json!({"command": "cat .env_*"})),
+        ("Bash", json!({"command": "cat server*.pem"})),
+        ("Bash", json!({"command": "cat cert.p*"})),
+        ("Bash", json!({"command": "cat prod*.tfvars"})),
+        // `credentials.rs` is a secret's name too.
+        ("Bash", json!({"command": "cat src/*.rs"})),
+        // A shell option cannot make `*` match hidden names first.
+        ("Bash", json!({"command": "shopt -s dotglob; cat *.md"})),
         ("Read", json!({"file_path": ".git/config"})),
         ("Read", json!({"file_path": ".claude/settings.json"})),
         ("Grep", json!({"pattern": "x", "path": "/home"})),

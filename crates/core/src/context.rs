@@ -522,14 +522,22 @@ pub(crate) fn may_name_secret(path: &str) -> bool {
     in_secrets
         || SECRET_FOLDERS.iter().any(|f| fits(file, f))
         || SECRET_NAMES.iter().any(|pattern| {
-            let samples = if let Some(start) = pattern.strip_suffix('*') {
-                vec![start.to_owned(), format!("{start}.x"), format!("{start}-x")]
+            // The glob's fixed text before its first and after its last
+            // wildcard: a name the pattern takes may fit it when that text
+            // and the pattern's own fixed part can be one another's start
+            // (or end).
+            let wild = |c: char| matches!(c, '*' | '?' | '[' | '{');
+            let head = &file[..file.find(wild).unwrap_or(file.len())];
+            let tail = &file[file.rfind(wild).map_or(0, |i| i + 1)..];
+            let hidden_ok = |name_dot: bool| file.starts_with('.') || !name_dot;
+            if let Some(start) = pattern.strip_suffix('*') {
+                hidden_ok(start.starts_with('.'))
+                    && (head.starts_with(start) || start.starts_with(head))
             } else if let Some(end) = pattern.strip_prefix('*') {
-                vec![format!("x{end}")]
+                tail.ends_with(end) || end.ends_with(tail)
             } else {
-                vec![(*pattern).to_owned()]
-            };
-            samples.iter().any(|name| fits(file, name))
+                fits(file, pattern)
+            }
         })
 }
 
