@@ -16,7 +16,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
     Offer several attempts
   </label>
   <p class="hint" id="agent-attempts-why">
-    Up to 3 separate copies try the same task. You keep the best in Reviews.
+    Up to 3 separate copies try the same task. You keep the best one when you review.
   </p>
 </div>
 

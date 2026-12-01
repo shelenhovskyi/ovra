@@ -14,7 +14,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
       aria-describedby="agent-second-opinion-why"
       data-testid="offer-second-opinion"
     />
-    Second opinion in Reviews
+    Second opinion when you review
   </label>
   <p class="hint" id="agent-second-opinion-why">
     Another agent reads the changes and lists problems. It changes nothing.
