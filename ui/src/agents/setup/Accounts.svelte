@@ -31,6 +31,8 @@ let renaming = $state<string | null>(null);
 let newName = $state("");
 
 const list = $derived(accounts.list);
+/** The open project: its new tasks start with the default account. */
+const project = $derived(workspace.project);
 const found = $derived(accounts.overview?.found ?? []);
 /** Folded to one line until the person manages them or adds one. */
 const open = $derived(managing || adding);
@@ -119,10 +121,12 @@ function startRename(state: AccountState): void {
   <div class="row">
     <h4 id="claude-accounts-heading">Claude accounts</h4>
     <span class="buttons">
-      <button class="btn{sm}" type="button" disabled={busy} onclick={() => void run(() => accounts.load())}>Check again</button>
       <button class="btn quiet{sm}" type="button" onclick={() => ((managing = false), (adding = false))}>Done</button>
     </span>
   </div>
+  {#if project && list.length > 1}
+    <p class="detail">New tasks in {project.name} start with the default account. A task can pick another under More.</p>
+  {/if}
   <ul aria-labelledby="claude-accounts-heading">
     {#each list as state (state.account.id)}
       {@const status = accountStatus(state)}
@@ -142,8 +146,23 @@ function startRename(state: AccountState): void {
           </form>
         {:else}
           <div class="row">
-            <strong>{state.account.name}</strong>
+            <strong
+              >{state.account.name}{#if project && state.account.id === accounts.projectAccount}<span
+                  class="badge"
+                  data-testid="claude-account-default">Default</span
+                >{/if}</strong
+            >
             <span class="buttons">
+              {#if project && state.account.id !== accounts.projectAccount}
+                <button
+                  type="button"
+                  class="btn{sm} link"
+                  disabled={busy}
+                  title="New tasks in {project.name} start with this account"
+                  onclick={() => void run(() => accounts.setProject(project.id, state.account.id))}
+                  >Make default</button
+                >
+              {/if}
               <button type="button" class="btn{sm} link" onclick={() => startRename(state)}>Rename</button>
               {#if state.account.id !== DEFAULT_ACCOUNT}
                 <button
@@ -236,6 +255,14 @@ function startRename(state: AccountState): void {
     padding: var(--sp-2);
     background: var(--s3);
     border-radius: var(--radius-sm);
+  }
+  .badge {
+    margin-left: var(--sp-2);
+    padding: 0 var(--sp-2);
+    font: var(--t-caption);
+    color: var(--accent);
+    border: 1px solid currentColor;
+    border-radius: var(--r-pill);
   }
   strong {
     font-weight: 500;

@@ -91,6 +91,27 @@ describe("the Coordinator field", () => {
     expect(core.sent("orchestration.start")).toEqual([]);
   });
 
+  it("offers the signed-in account when the default one is signed out, and makes it the default", async () => {
+    const { core, accounts, composer } = setup();
+    const out = { ...core.setup, state: { state: "signed_out" as const } };
+    core.accounts = [
+      { account: { provider: "claude", id: "default", name: "Default", config_dir: null }, setup: out },
+      {
+        account: { provider: "claude", id: "work", name: "Work", config_dir: "/home/me/.claude-work" },
+        setup: core.setup,
+      },
+    ];
+    await accounts.load("p1");
+    composer.text = "Anything";
+    expect(composer.blocker).toEqual({
+      text: "Default is signed out. Work is signed in.",
+      action: { label: "Use Work", account: "work" },
+    });
+    await composer.useAccount("work");
+    expect([composer.blocker, accounts.projectAccount, core.projectAccounts.get("p1")]).toEqual([null, "work", "work"]);
+    expect(composer.canStart).toBe(true);
+  });
+
   it("keeps the text and says why when the core refuses", async () => {
     const { core, composer } = setup();
     const call = core.call.bind(core);

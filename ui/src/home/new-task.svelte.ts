@@ -19,10 +19,17 @@ import type { HandOff } from "./hand-off.svelte";
  */
 export type How = "coordinator" | "solo" | "folder" | "research";
 
-/** Why Start cannot work now, and the one thing that helps: a Settings page, or the task in the way. */
+/**
+ * Why Start cannot work now, and the one thing that helps: a Settings page,
+ * the task in the way, or a signed-in account to switch to.
+ */
 export type Blocker = {
   text: string;
-  action: { label: string; settings: "agents" | "extras" } | { label: string; open: SessionId } | null;
+  action:
+    | { label: string; settings: "agents" | "extras" }
+    | { label: string; open: SessionId }
+    | { label: string; account: string }
+    | null;
 };
 
 export type Started = { id: SessionId; title: string };
@@ -124,8 +131,16 @@ export class Composer {
     const account = this.account ?? this.accounts.projectAccount;
     const state = this.accounts.state(account)?.setup.state.state;
     const settings = { label: "Open Settings", settings: "agents" as const };
-    if (state === "signed_out")
+    if (state === "signed_out") {
+      // Another account is signed in: one click switches to it and makes it the project's default.
+      const other = this.accounts.signedIn;
+      if (other)
+        return {
+          text: `${this.accounts.name(account)} is signed out. ${other.account.name} is signed in.`,
+          action: { label: `Use ${other.account.name}`, account: other.account.id },
+        };
       return { text: "Claude is signed out. Sign in from a terminal, then try again.", action: settings };
+    }
     if (state === "not_found") return { text: "Install Claude to give it tasks.", action: settings };
     if (state && state !== "ready")
       return { text: "Claude needs setting up before it can take tasks.", action: settings };
@@ -154,6 +169,19 @@ export class Composer {
         ? { text: "Research is off in Settings.", action: { label: "Open Settings", settings: "extras" } }
         : { text: `All ${capacity.research_limit} research agents are busy.`, action: null };
     return null;
+  }
+
+  /** Starts new tasks with `id` from now on: this task, and the project's default. */
+  async useAccount(id: string): Promise<void> {
+    const project = this.project();
+    this.account = id;
+    this.error = null;
+    if (!project) return;
+    try {
+      await this.accounts.setProject(project, id);
+    } catch (err) {
+      this.error = `Could not make it the default: ${err instanceof CoreError ? err.error.message : String(err)}`;
+    }
   }
 
   get canStart(): boolean {

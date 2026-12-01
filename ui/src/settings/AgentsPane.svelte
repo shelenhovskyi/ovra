@@ -9,6 +9,7 @@ import { untrack } from "svelte";
 import { providers } from "../agents/providers.svelte";
 import Accounts from "../agents/setup/Accounts.svelte";
 import SetupCard from "../agents/setup/AgentSetup.svelte";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { advice, billingText } from "../agents/setup/claude-texts";
 import type { AgentSetup } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -16,6 +17,7 @@ import { useOvra } from "../shell/context";
 
 const { transport } = useOvra();
 const names = providers(transport);
+const accounts = claudeAccounts(transport);
 
 let setup = $state<AgentSetup | null>(null);
 let error = $state<string | null>(null);
@@ -24,8 +26,12 @@ let editing = $state(false);
 let path = $state("");
 let pathError = $state<string | null>(null);
 
-const ready = $derived(setup?.state.state === "ready");
-const billing = $derived(setup ? billingText(setup) : null);
+/** With several accounts, ready when the account new tasks start with is signed in. */
+const chosen = $derived(accounts.list.length > 1 ? accounts.state(accounts.projectAccount) : undefined);
+const ready = $derived(
+  chosen ? chosen.setup.state.state === "ready" && setup !== null : setup?.state.state === "ready",
+);
+const billing = $derived(setup ? billingText(chosen?.setup ?? setup) : null);
 
 $effect(() => untrack(() => void check()));
 
@@ -38,7 +44,11 @@ async function check(): Promise<void> {
   if (busy) return;
   busy = true;
   try {
-    setup = (await transport.call({ method: "agents.setup", params: { agent: "claude" } })).data;
+    const [reply] = await Promise.all([
+      transport.call({ method: "agents.setup", params: { agent: "claude" } }),
+      accounts.list.length > 0 ? accounts.load().catch(() => undefined) : undefined,
+    ]);
+    setup = reply.data;
     path = setup.path ?? "";
     error = null;
   } catch (err) {
@@ -71,7 +81,13 @@ async function savePath(value: string | null): Promise<void> {
   {#if setup === null && !error}
     <p class="muted">Checking {names.name()}…</p>
   {:else if setup && ready}
-    <p class="ready"><strong>{advice(setup, names.name()).title}</strong></p>
+    <p class="ready">
+      <strong
+        >{chosen
+          ? `${names.name()} is ready with the ${chosen.account.name} account`
+          : advice(setup, names.name()).title}</strong
+      >
+    </p>
     <dl>
       {#if billing?.paid}<dt>Billing</dt><dd data-testid="claude-billing">{billing.paid}</dd>{/if}
       <dt>Program</dt>

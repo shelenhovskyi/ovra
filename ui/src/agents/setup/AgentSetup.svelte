@@ -121,7 +121,8 @@ let said = $state("");
 async function checkAgain(): Promise<void> {
   if (busy) return;
   said = "";
-  await check();
+  // One Check again for the card and its accounts.
+  await Promise.all([check(), accounts.load().catch(() => undefined)]);
   said = error ? `Could not check ${names.name()}` : (tip?.title ?? "");
 }
 

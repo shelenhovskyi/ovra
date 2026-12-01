@@ -8,10 +8,13 @@ import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
+import { accountStatus } from "../agents/setup/account-texts";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import Popover from "../kit/Popover.svelte";
 import type { AgentKind, AgentModel, ProjectId } from "../lib/protocol";
+import { settings as settingsPane } from "../settings/panes.svelte";
+import { settingsWindow } from "../settings/window.svelte";
 import { openTask } from "../sheet/memory.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -100,10 +103,20 @@ const chosen = $derived(
   [
     composer.how !== "coordinator" ? HOW.find((h) => h.id === composer.how)?.label.split(",")[0] : "",
     composer.agent !== "claude" ? agents.name(composer.agent) : "",
+    // With several accounts, which one runs it is always in sight.
+    composer.agent === "claude" && accounts.list.length > 1
+      ? accounts.name(composer.account ?? accounts.projectAccount)
+      : "",
   ]
     .filter(Boolean)
     .join(" · "),
 );
+
+/** Opens Settings on the page that fixes it. */
+function openSettings(group: "agents" | "extras"): void {
+  settingsPane.pane = group;
+  settingsWindow.show();
+}
 
 function pickAgent(agent: AgentKind): void {
   composer.agent = agent;
@@ -207,11 +220,14 @@ export async function focus(): Promise<void> {
             <button type="button" class="btn sm" onclick={() => openTask(workspace, session)}
               >{blocker.action.label}</button
             >
-          {:else if blocker.action}
-            {@const settings = blocker.action.settings}
-            <button type="button" class="btn sm" onclick={() => (workspace.place.settings = settings)}
+          {:else if blocker.action && "account" in blocker.action}
+            {@const id = blocker.action.account}
+            <button type="button" class="btn sm" onclick={() => void composer.useAccount(id)}
               >{blocker.action.label}</button
             >
+          {:else if blocker.action}
+            {@const group = blocker.action.settings}
+            <button type="button" class="btn sm" onclick={() => openSettings(group)}>{blocker.action.label}</button>
           {/if}
         </p>
       {:else if composer.error}
@@ -288,14 +304,20 @@ export async function focus(): Promise<void> {
                     >
                   {/each}
                   {#if composer.agent === "claude" && accounts.list.length > 1}
-                    <p class="cap">Account</p>
+                    <p class="cap">Claude account</p>
                     {#each accounts.list as state (state.account.id)}
+                      {@const ok = accountStatus(state).ok}
                       <button
                         type="button"
                         class="item"
                         role="menuitemradio"
                         aria-checked={(composer.account ?? accounts.projectAccount) === state.account.id}
-                        onclick={() => (composer.account = state.account.id)}>{state.account.name}</button
+                        onclick={() => (composer.account = state.account.id)}
+                        >{state.account.name}{#if state.account.id === accounts.projectAccount}<span class="aside"
+                            >default</span
+                          >{/if}{#if !ok}<span class="aside"
+                            >{state.setup.state.state === "signed_out" ? "signed out" : "not ready"}</span
+                          >{/if}</button
                       >
                     {/each}
                   {/if}
@@ -504,6 +526,10 @@ export async function focus(): Promise<void> {
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
+  }
+  .aside {
+    color: var(--text-2);
+    font-weight: 400;
   }
   .item:hover {
     background: var(--s3);

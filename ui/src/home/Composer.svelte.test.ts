@@ -109,3 +109,23 @@ it("offers other repositories only when Extras turns them on and there is anothe
   expect(chip()?.textContent).toBe("demo");
   agentPrefs.multiRepo = false;
 });
+
+it("opens Settings on Agents from the signed-out line under the field", async () => {
+  const { settingsWindow } = await import("../settings/window.svelte");
+  const { settings } = await import("../settings/panes.svelte");
+  const core = new FakeAgentCore();
+  core.setup = { ...core.setup, state: { state: "signed_out" } };
+  core.accounts = core.accounts.map((a) => ({ ...a, setup: core.setup }));
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  await listCommands()
+    .find((c) => c.id === "agents.new_session")
+    ?.run();
+  await settle();
+  settings.pane = "general";
+  [...target.querySelectorAll("button")].find((b) => b.textContent === "Open Settings")?.click();
+  expect([settingsWindow.open, settings.pane]).toEqual([true, "agents"]);
+  settingsWindow.close(false);
+});

@@ -181,6 +181,14 @@ describe("accounts in the agents panel", () => {
     await settle();
     const status = [...target.querySelectorAll("[data-testid=claude-account-status]")].map((s) => s.textContent);
     expect(status[1]).toContain("Not signed in");
+    // The project's default is marked; another account becomes it in one click.
+    const marked = () =>
+      target.querySelector("[data-testid=claude-account-default]")?.closest("li")?.querySelector("strong")?.textContent;
+    expect(marked()).toBe("WorkDefault");
+    button("Make default")?.click();
+    await settle();
+    expect(core.sent("agents.set_project_account").at(-1)?.params).toEqual({ project: "p1", account: null });
+    expect(marked()).toBe("DefaultDefault");
     expect(accounts()?.querySelector("code")?.textContent).toBe(
       "CLAUDE_CONFIG_DIR=/Users/me/.claude-work claude auth login",
     );
