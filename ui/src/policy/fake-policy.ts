@@ -3,6 +3,7 @@
 // from an older policy with `conflict`, can hold a reply back, and lets a
 // test push `policy.changed` and connection changes.
 
+import { levelOfSwitches, switchesOf } from "../access/levels";
 import type { CoreEvent, PolicyRule, Request, ResponseFor } from "../lib/protocol";
 import { type ConnectionStatus, CoreError, type Transport } from "../lib/transport";
 
@@ -18,6 +19,8 @@ export class FakePolicyCore implements Transport {
   savedAnswers = new Map<string, boolean>();
   /** Projects with the second press for commands at Work alone (`unsandboxed_commands`). */
   unsandboxedCommands = new Set<string>();
+  /** Projects whose new tasks get full access (`full_access`, on Work alone's switches). */
+  fullAccess = new Set<string>();
   /** Projects whose level of new tasks the core suggested (`Policy.suggested`). */
   suggested = new Set<string>();
   /** A `policy.set` with a rule whose tool is named here is refused with the message. */
@@ -72,12 +75,14 @@ export class FakePolicyCore implements Transport {
           unsandboxed: this.unsandboxed.has(project),
           saved_answers: this.savedAnswers.get(project),
           unsandboxed_commands: this.unsandboxedCommands.has(project),
+          full_access: this.fullAccess.has(project),
         });
         if (this.suggested.has(project)) Object.assign(rules.data, { suggested: true });
         return () => rules as ResponseFor<R>;
       }
       case "policy.set": {
-        const { project, policy, expected } = request.params;
+        const { project, expected } = request.params;
+        let policy = request.params.policy;
         for (const rule of policy.rules) {
           const message = this.refuse.get(rule.tool);
           if (message) return fail({ code: "bad_request", message });
@@ -89,10 +94,30 @@ export class FakePolicyCore implements Transport {
           (expected?.ask_commands === true) !== this.askCommands.has(project) ||
           (expected?.unsandboxed === true) !== this.unsandboxed.has(project) ||
           expected?.saved_answers !== this.savedAnswers.get(project) ||
-          (expected?.unsandboxed_commands === true) !== this.unsandboxedCommands.has(project);
+          (expected?.unsandboxed_commands === true) !== this.unsandboxedCommands.has(project) ||
+          (expected?.full_access === true) !== this.fullAccess.has(project);
         if (expected && (changed || switches)) {
           return fail({ code: "conflict", message: "the policy changed since this change was built" });
         }
+        // As the core (`access::kept`): a `full_access` sent is ignored; only a named level sets it.
+        const was = this.fullAccess.has(project);
+        const before = was ? "full_access" : levelOfSwitches(this.quiet.has(project), this.askCommands.has(project));
+        const sent = levelOfSwitches(policy.quiet === true, policy.ask_commands === true);
+        const switched =
+          (policy.quiet === true) !== this.quiet.has(project) ||
+          (policy.ask_commands === true) !== this.askCommands.has(project);
+        let full = was && !switched;
+        const wanted = policy.new_tasks;
+        if (wanted === before) full = was;
+        else if (wanted !== undefined) {
+          if (switched && sent !== wanted) {
+            return fail({ code: "bad_request", message: "new_tasks and the switches name different levels" });
+          }
+          const { quiet, askCommands } = switchesOf(wanted === "full_access" ? "work_alone" : wanted);
+          policy = { ...policy, quiet: quiet ? true : undefined, ask_commands: askCommands ? true : undefined };
+          full = wanted === "full_access";
+        }
+        policy = { ...policy, full_access: full ? true : undefined };
         this.rules.set(project, policy.rules);
         if (policy.quiet) this.quiet.add(project);
         else this.quiet.delete(project);
@@ -104,6 +129,8 @@ export class FakePolicyCore implements Transport {
         else this.unsandboxedCommands.delete(project);
         if (policy.saved_answers === undefined) this.savedAnswers.delete(project);
         else this.savedAnswers.set(project, policy.saved_answers);
+        if (full) this.fullAccess.add(project);
+        else this.fullAccess.delete(project);
         this.emit({ type: "policy.changed", data: { project } });
         return () => this.reply(policy.rules, policy) as ResponseFor<R>;
       }
@@ -120,6 +147,7 @@ export class FakePolicyCore implements Transport {
       unsandboxed?: boolean;
       saved_answers?: boolean;
       unsandboxed_commands?: boolean;
+      full_access?: boolean;
     },
   ) {
     return {
@@ -131,6 +159,7 @@ export class FakePolicyCore implements Transport {
         ...(on.unsandboxed ? { unsandboxed: true } : {}),
         ...(on.saved_answers === undefined ? {} : { saved_answers: on.saved_answers }),
         ...(on.unsandboxed_commands ? { unsandboxed_commands: true } : {}),
+        ...(on.full_access ? { full_access: true } : {}),
       },
     };
   }

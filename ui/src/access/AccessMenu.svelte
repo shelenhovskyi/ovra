@@ -19,6 +19,7 @@ import {
   levelLine,
   RUNNING_KEEP,
   riskSentence,
+  SCHEDULED,
   STILL_ASKS,
   sandboxSentence,
   suggested,
@@ -242,6 +243,7 @@ function focusBox(node: HTMLElement): void {
       <!-- Running tasks keep their level, but not their commands: the box says so above instead. -->
       {#if project && !turnsOnCommands(pending)}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       {#if pending === "full_access"}
+        {#if project}<p class="quiet">{SCHEDULED}</p>{/if}
         <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` ${stay.length === 1 ? "1 folder rule stays" : `${stay.length} folder rules stay`}: ${stay.join(", ")}.` : ""}</p>
       {/if}
       <span class="buttons">

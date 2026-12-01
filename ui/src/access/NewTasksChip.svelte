@@ -3,7 +3,8 @@
 // visible with no task open, it says what new tasks of the project start
 // with ("New tasks: Edit files"). Its menu sets that level for the project
 // (running tasks keep theirs), leads to Settings > Access and stops every
-// agent of the project at once.
+// agent of the project at once. Beside it, while any task has full access,
+// the loosened line (A5).
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
@@ -16,6 +17,7 @@ import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
+import FullAccessTasks from "./FullAccessTasks.svelte";
 import { thisComputer } from "./here.svelte";
 import { type Choice, inForce, levelsCount } from "./levels";
 import { commandsReach, LEVEL_NAMES } from "./words";
@@ -74,6 +76,7 @@ function folders(): void {
 }
 </script>
 
+<FullAccessTasks {project} level={policy.newTasks} />
 <span class="access">
   <button
     type="button"

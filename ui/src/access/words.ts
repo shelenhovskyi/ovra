@@ -37,7 +37,10 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
         ? "Edits and runs plain commands in its own copy. Installs, network and deletes still ask."
         : "Edits in its own copy and runs commands that only read. Other commands still ask.";
     case "full_access":
-      return "Asks only about 3 things. Works as you, on the whole computer.";
+      // A full-access task starts outside the sandbox (AC5c); one raised while it runs leaves at its next start.
+      return here.sandbox
+        ? "Asks only about 3 things. Works as you, outside the sandbox."
+        : "Asks only about 3 things. Works as you, on the whole computer.";
   }
 }
 
@@ -71,13 +74,16 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
         ? null
         : `On ${here.computer} nothing contains a command once it runs. A wrong or tricked command can reach beyond these folders.`;
     case "full_access":
-      return `The agent can change or delete anything your account can and use the network, without asking. Discard cannot undo what it changes outside its copy.${here.sandbox ? " This task leaves the sandbox." : ""}`;
+      return `The agent can change or delete anything your account can and use the network, without asking. Discard cannot undo what it changes outside its copy.${here.sandbox ? " A task leaves the sandbox from its next start, and the project's tools and hooks then run as you too." : ""}`;
   }
 }
 
 /** What still asks at Full access, said in the risk box. */
 export const STILL_ASKS =
-  "3 things still ask: keys and passwords, uploading beyond the task's own branch, Ovra's own rules.";
+  "3 things still ask: keys and passwords, a git push or gh command, Ovra's own rules and folders you made stricter.";
+
+/** In the project's Full access box: a schedule never starts a task above Work alone (AC5). */
+export const SCHEDULED = "Scheduled tasks run at Work alone.";
 
 /** The risk box's button: "Use Work alone and run the 1 waiting command for every new task in spark". */
 export function confirmLabel(level: AccessLevel, waiting: Waiting, project: string | null): string {
@@ -122,12 +128,12 @@ export const ALWAYS_ASKS: { title: string; line: string }[] = [
     line: "Files like .env, *.pem, ~/.ssh, the keychain, and the first use of a key you gave Ovra.",
   },
   {
-    title: "Uploading beyond the task's own branch",
-    line: "Ovra never force-uploads. A command that names a forced upload always asks.",
+    title: "Pushes and pull requests",
+    line: "A git push command and any gh, hub or glab command.",
   },
   {
     title: "Ovra's own rules and the agent's own settings",
-    line: "These settings, the activity log, .ovra/, the agent's settings and hooks. No agent tool can change these. A command that names these files always asks.",
+    line: "These settings, the activity log, .ovra/, the agent's settings and hooks, and folders you made stricter. No agent tool can change these. A command that names them, or moves or deletes a folder that holds them, always asks.",
   },
 ];
 

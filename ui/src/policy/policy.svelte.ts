@@ -20,6 +20,8 @@ export class ProjectPolicy {
   savedAnswers: boolean | undefined = $state(undefined);
   /** Work alone runs plain commands without a sandbox (`Policy.unsandboxed_commands`): the second press. */
   unsandboxedCommands = $state(false);
+  /** New tasks get full access (`Policy.full_access`); kept through every change, set only by naming the level. */
+  fullAccess = $state(false);
   /** Whether saved answers and `auto` rules count without a sandbox: absent, as `unsandboxed`. */
   savedAnswersOn = $derived(this.savedAnswers ?? this.unsandboxed);
   /** The levels a task of the project may be given here, as the core says. */
@@ -61,6 +63,7 @@ export class ProjectPolicy {
       this.unsandboxed = false;
       this.savedAnswers = undefined;
       this.unsandboxedCommands = false;
+      this.fullAccess = false;
       this.newTasks = "ask_first";
     }
     this.project = project;
@@ -106,7 +109,9 @@ export class ProjectPolicy {
   }
 
   /**
-   * Sets the level of new tasks, below Full access, keeping the rules; with
+   * Sets the level of new tasks, keeping the rules. The level is named
+   * (`new_tasks`): only that sets or ends full access, and full access keeps
+   * the switches as they are, the core then stores Work alone's. With
    * `unsandboxed`, also the person's yes to levels without a sandbox, and with
    * `commands` the second press for commands at Work alone. Throws as `save`.
    */
@@ -120,10 +125,17 @@ export class ProjectPolicy {
     const now = this.switches();
     // Saved answers keep what they mean now: absent, they follow `unsandboxed` (ADR 0019).
     const savedAnswers = now.savedAnswers ?? now.unsandboxed;
-    await this.replace(
-      policy(rules, { ...now, ...switchesOf(level), unsandboxed, savedAnswers, commands: unsandboxed && commands }),
-      policy(rules, now),
-    );
+    const full = level === "full_access";
+    const switches = full ? {} : switchesOf(level);
+    const next = policy(rules, {
+      ...now,
+      ...switches,
+      unsandboxed,
+      savedAnswers,
+      commands: unsandboxed && commands,
+      fullAccess: full,
+    });
+    await this.replace({ ...next, new_tasks: level }, policy(rules, now));
   }
 
   /**
@@ -177,6 +189,7 @@ export class ProjectPolicy {
       unsandboxed: this.unsandboxed,
       savedAnswers: this.savedAnswers,
       commands: this.unsandboxedCommands,
+      fullAccess: this.fullAccess,
     };
   }
 
@@ -205,6 +218,7 @@ export class ProjectPolicy {
     this.unsandboxed = data.unsandboxed === true;
     this.savedAnswers = data.saved_answers;
     this.unsandboxedCommands = data.unsandboxed_commands === true;
+    this.fullAccess = data.full_access === true;
     this.newTasks = newTasksLevel(data);
     this.levels = data.levels ?? LADDER;
     this.suggested = data.suggested === true;
@@ -227,6 +241,8 @@ type Switches = {
   savedAnswers: boolean | undefined;
   /** `Policy.unsandboxed_commands`. */
   commands: boolean;
+  /** `Policy.full_access`: sent as stored, so `expected` matches; only `new_tasks` changes it. */
+  fullAccess: boolean;
 };
 
 /** A policy as the core keeps it: each switch only when on. */
@@ -238,6 +254,7 @@ function policy(rules: PolicyRule[], on: Switches): Policy {
     ...(on.unsandboxed ? { unsandboxed: true } : {}),
     ...(on.savedAnswers === undefined ? {} : { saved_answers: on.savedAnswers }),
     ...(on.commands ? { unsandboxed_commands: true } : {}),
+    ...(on.fullAccess ? { full_access: true } : {}),
   };
 }
 

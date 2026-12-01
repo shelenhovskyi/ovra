@@ -1,15 +1,22 @@
 <script lang="ts">
-// Test-only host: a task's access chip with the shell's context.
-import type { SessionInfo } from "../lib/protocol";
+// Test-only host: a task's access chip, or the top bar's full-access line, with the shell's context.
+import type { Project, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
 import AccessChip from "./AccessChip.svelte";
+import FullAccessTasks from "./FullAccessTasks.svelte";
 
-let { transport, workspace, session }: { transport: Transport; workspace: Workspace; session: SessionInfo } = $props();
+let {
+  transport,
+  workspace,
+  session,
+  project,
+}: { transport: Transport; workspace: Workspace; session?: SessionInfo; project?: Project } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-<AccessChip {session} />
+{#if session}<AccessChip {session} />{/if}
+{#if project}<FullAccessTasks {project} level="edit_files" />{/if}

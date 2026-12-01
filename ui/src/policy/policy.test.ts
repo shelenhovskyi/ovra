@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Policy } from "../lib/protocol";
 import { FakePolicyCore } from "./fake-policy";
 import { ChangedElsewhere, ProjectPolicy } from "./policy.svelte";
 
@@ -44,6 +45,39 @@ describe("ProjectPolicy", () => {
     await policy.setLevelsWithoutSandbox(true, true);
     await policy.stopCommandsWithoutSandbox();
     expect([core.unsandboxed.has("p1"), core.unsandboxedCommands.has("p1")]).toEqual([true, false]);
+    policy.dispose();
+  });
+
+  it("gives new tasks full access only by naming it, keeps it through other changes and ends it with a lower level", async () => {
+    const core = new FakePolicyCore();
+    core.quiet.add("p1");
+    core.askCommands.add("p1");
+    const policy = new ProjectPolicy(core);
+    await policy.show("p1");
+    await policy.setNewTasks("full_access");
+    // The switches go as they are with the named level; the core stores Work alone's.
+    expect(core.calls.filter((c) => c.method === "policy.set").at(-1)).toMatchObject({
+      params: { policy: { new_tasks: "full_access", ask_commands: true } },
+    });
+    expect([policy.newTasks, core.fullAccess.has("p1"), core.askCommands.has("p1")]).toEqual([
+      "full_access",
+      true,
+      false,
+    ]);
+    await policy.setSavedAnswers(true);
+    expect(core.fullAccess.has("p1")).toBe(true);
+    // Changing the switches without naming a level ends it, whatever full_access says.
+    const bare: Policy = { rules: [], quiet: true, ask_commands: true, full_access: true };
+    await core.call({ method: "policy.set", params: { project: "p1", policy: bare } });
+    await settle();
+    expect(core.fullAccess.has("p1")).toBe(false);
+    // And on a project without it, saying full_access without naming the level sets nothing.
+    await core.call({ method: "policy.set", params: { project: "p1", policy: bare } });
+    await settle();
+    expect(core.fullAccess.has("p1")).toBe(false);
+    await policy.setNewTasks("full_access");
+    await policy.setNewTasks("work_alone");
+    expect([policy.newTasks, core.fullAccess.has("p1")]).toEqual(["work_alone", false]);
     policy.dispose();
   });
 

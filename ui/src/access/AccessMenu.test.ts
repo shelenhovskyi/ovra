@@ -1,5 +1,6 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { expect, it, vi } from "vitest";
+import type { AccessLevel } from "../lib/protocol";
 import AccessMenu from "./AccessMenu.svelte";
 
 it("takes a second press for a level nothing contains, runs waiting work only when the button says so, and Escape closes only the box", async () => {
@@ -125,6 +126,60 @@ it("lets the person lower a stored level that does not count yet, and says runni
   expect(target.querySelector("[data-testid=access-risk]")?.textContent).toContain(
     "Tasks that are already running keep their level.",
   );
+  unmount(menu);
+  target.remove();
+});
+
+it("gives Full access only from the second press, says what still asks, and offers it only where the core lists it", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const onchoose = vi.fn(() => Promise.resolve());
+  const open = (project: string | null, levels: AccessLevel[]) =>
+    mount(AccessMenu, {
+      target,
+      props: {
+        heading: "New tasks start with",
+        levels,
+        current: "edit_files",
+        here: { sandbox: true, computer: "this computer" },
+        counts: true,
+        project,
+        stay: ["/data"],
+        onchoose,
+      },
+    });
+  const $ = (id: string) => target.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
+  const all: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access"];
+  let menu = open("spark", all);
+  $("access-level-full_access")?.click();
+  flushSync();
+  const box = $("access-risk")?.textContent ?? "";
+  expect(box).toContain("anything your account can");
+  expect(box).toContain("3 things still ask");
+  expect(box).toContain("1 folder rule stays: /data.");
+  expect(box).toContain("Scheduled tasks run at Work alone.");
+  expect(onchoose).not.toHaveBeenCalled();
+  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
+    .find((b) => b.textContent === "Cancel")
+    ?.click();
+  flushSync();
+  expect(onchoose).not.toHaveBeenCalled();
+  $("access-level-full_access")?.click();
+  flushSync();
+  expect($("access-confirm")?.textContent).toBe("Give full access for every new task in spark");
+  $("access-confirm")?.click();
+  await tick();
+  expect(onchoose).toHaveBeenLastCalledWith("full_access", { runWaiting: false, optIn: false, commands: false });
+  unmount(menu);
+
+  // A task's box: no schedule line; a core that does not list it (a remote machine): no row at all.
+  menu = open(null, all);
+  $("access-level-full_access")?.click();
+  flushSync();
+  expect($("access-risk")?.textContent).not.toContain("Scheduled");
+  unmount(menu);
+  menu = open(null, all.slice(0, 3));
+  expect($("access-level-full_access")).toBeNull();
   unmount(menu);
   target.remove();
 });
