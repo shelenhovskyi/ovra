@@ -1,0 +1,87 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it, vi } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
+import { agentSessions } from "../agents/sessions.svelte";
+import type { HistoryEntry, Request } from "../lib/protocol";
+import { Workspace } from "../shell/workspace.svelte";
+import { PAUSE_MS, PastTasks } from "./past.svelte";
+import TestHost from "./TestHost.svelte";
+
+let app: Record<string, unknown> | null = null;
+const target = document.body.appendChild(document.createElement("div"));
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  localStorage.clear();
+  vi.useRealTimers();
+});
+
+async function settle() {
+  for (let i = 0; i < 3; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+}
+
+/** The fake core, answering `agents.history` with the project's sessions that have every word. */
+class HistoryCore extends FakeAgentCore {
+  override async call(request: Request): Promise<never> {
+    if (request.method !== "agents.history") return super.call(request) as Promise<never>;
+    const words = request.params.query.toLowerCase().split(/\s+/).filter(Boolean);
+    const data: HistoryEntry[] = this.sessions
+      .filter((s) => words.every((w) => s.title.toLowerCase().includes(w)))
+      .map((session) => ({ session: { ...session }, snippet: null }));
+    return { type: "agents.history", data } as never;
+  }
+}
+
+it("drops the reply of an older search", async () => {
+  const core = new HistoryCore();
+  core.addSession("p1", "Fix sync", { state: "idle" });
+  const past = new PastTasks(core, "p1");
+  const first = past.search("nothing");
+  await past.search("sync");
+  await first;
+  expect(past.entries.map((e) => e.session.title)).toEqual(["Fix sync"]);
+});
+
+it("lists, finds and opens earlier tasks, and archives one at once with Undo", async () => {
+  const core = new HistoryCore();
+  core.addSession("p1", "Fix sync", { state: "idle" });
+  core.addSession("p1", "Add export", { state: "stopped" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const sessions = agentSessions(core);
+  await sessions.load("p1");
+  app = mount(TestHost, { target, props: { transport: core, workspace, view: "earlier" } });
+  await settle();
+  const titles = () => [...target.querySelectorAll(".row .title")].map((e) => e.textContent);
+  expect(titles()).toEqual(["Fix sync", "Add export"]);
+
+  const archive = [...target.querySelectorAll<HTMLElement>("li")]
+    .find((li) => li.textContent?.includes("Fix sync"))
+    ?.querySelector<HTMLElement>(".btn");
+  archive?.click();
+  await settle();
+  expect(sessions.closed.has("s1")).toBe(true);
+  expect(document.activeElement?.textContent).toBe('Archived "Fix sync".');
+  [...target.querySelectorAll<HTMLElement>(".done .btn")].find((b) => b.textContent === "Undo")?.click();
+  await settle();
+  expect(sessions.closed.has("s1")).toBe(false);
+
+  const search = target.querySelector<HTMLInputElement>('input[type="search"]');
+  if (!search) throw new Error("no search");
+  search.value = "export";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  vi.advanceTimersByTime(PAUSE_MS);
+  await settle();
+  expect(titles()).toEqual(["Add export"]);
+
+  target.querySelector<HTMLElement>(".row")?.click();
+  flushSync();
+  expect(workspace.place.sheet).toEqual({ kind: "task", session: "s2", tab: "conversation" });
+});
