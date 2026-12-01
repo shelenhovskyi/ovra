@@ -155,3 +155,35 @@ it("saves a rule only from a deliberate press, and says the truth about Undo", a
   expect(rules).toEqual([]);
   expect(status(first)).toBe("Allowed once. The rule is removed: next time it asks again.");
 });
+
+it("Deny and explain sends the reason with the Deny from a field in the buttons' row; Escape goes back", async () => {
+  const core = new FakeAgentCore();
+  app = mount(BoxHost, { target, props: { transport: core } });
+  await settle();
+  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "rm -rf build" }, title: null });
+  await settle(ARM_MS);
+  const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
+  const explain = () => box?.querySelector<HTMLButtonElement>("[data-testid=approval-explain]")?.click();
+  explain();
+  await settle();
+  const field = box?.querySelector<HTMLInputElement>("input.note");
+  expect(document.activeElement).toBe(field);
+  key(field as Element, "Escape", { ctrlKey: false });
+  await settle();
+  expect(box?.querySelector("input.note")).toBeNull();
+  expect(document.activeElement).toBe(box);
+
+  explain();
+  await settle();
+  const again = box?.querySelector<HTMLInputElement>("input.note") as HTMLInputElement;
+  again.value = "Keep the build folder";
+  again.dispatchEvent(new Event("input", { bubbles: true }));
+  key(again, "Enter", { ctrlKey: false });
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([
+    { id: "q1", decision: "deny", message: "Keep the build folder" },
+  ]);
+  expect(box?.querySelector("[role=status]")?.textContent).toBe(
+    "Denied with your reason. The agent looks for another way.",
+  );
+});

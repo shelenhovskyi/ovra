@@ -86,8 +86,11 @@ export function allowLabel(asked: Asked): string {
 }
 
 /** The line in the buttons' place after an answer. */
-export function resultText(decision: Decision, asked: Asked): string {
-  if (decision === "deny") return "Denied. The agent looks for another way.";
+export function resultText(decision: Decision, asked: Asked, explained = false): string {
+  if (decision === "deny")
+    return explained
+      ? "Denied with your reason. The agent looks for another way."
+      : "Denied. The agent looks for another way.";
   if (asked.kind === "site") return `Allowed: the agent may open ${asked.ask.origin}.`;
   if (asked.request.tool === KEY_TOOL) return "Allowed for this task.";
   return asked.request.call?.kind === "execute"

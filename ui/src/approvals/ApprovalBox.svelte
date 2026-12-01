@@ -6,6 +6,7 @@ registerContextKeys(
   [
     { keys: "Mod+Enter", title: "Allow once" },
     { keys: "Mod+Backspace", title: "Deny" },
+    { keys: "Enter", title: "Deny and send the reason (in its field)" },
   ].map((key) => ({ ...key, where: "Approval box (while it has focus)" })),
 );
 </script>
@@ -18,6 +19,7 @@ registerContextKeys(
 // so a second click lands on text (ROUND-3 rule 1). Cmd/Ctrl+Enter and
 // Cmd/Ctrl+Backspace act only while the focus is inside the box and not in
 // a text field (rule 2). Nothing here answers on its own.
+import { tick } from "svelte";
 import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys/shortcut";
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
@@ -110,16 +112,16 @@ const result = $derived.by(() => {
   if (!answered) return "";
   if (undone) return "Allowed once. The rule is removed: next time it asks again.";
   if (saved && offer) return savedText(offer, saved.prefix, where);
-  return resultText(answered, asked);
+  return resultText(answered, asked, explained);
 });
 
 /** "× 3": the same call asked three times, answered one at a time. */
 const same = $derived(asked.kind === "tool" && waits ? identical(queue.pending, asked.request) : 0);
 
 /** Sends the answer; true once the core took it. */
-async function send(decision: Decision, always: boolean, prefix: boolean): Promise<boolean> {
+async function send(decision: Decision, always: boolean, prefix: boolean, note?: string): Promise<boolean> {
   if (asked.kind === "tool") {
-    if (await queue.answer(asked.request.id, decision, undefined, always, prefix)) return true;
+    if (await queue.answer(asked.request.id, decision, note, always, prefix)) return true;
     failed = queue.error;
     return false;
   }
@@ -132,15 +134,52 @@ async function send(decision: Decision, always: boolean, prefix: boolean): Promi
   }
 }
 
-async function answer(decision: Decision, always = false, prefix = false): Promise<void> {
+/** "Deny and explain…" is open: one field for the reason holds the buttons' row. */
+let explaining = $state(false);
+let note = $state("");
+let noteField = $state<HTMLInputElement>();
+let box = $state<HTMLElement>();
+/** The Deny carried the person's reason, for the result line. */
+let explained = $state(false);
+
+async function explain(): Promise<void> {
+  menu = false;
+  explaining = true;
+  await tick();
+  noteField?.focus();
+}
+
+/** Back to the buttons, the focus on the box (its keys work again). */
+async function unexplain(): Promise<void> {
+  explaining = false;
+  note = "";
+  await tick();
+  box?.focus();
+}
+
+function noteKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  if (event.code === "Escape") {
+    // The field's, not the sheet's: the Escape only leaves the field.
+    event.preventDefault();
+    event.stopPropagation();
+    void unexplain();
+  } else if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.repeat) {
+    event.preventDefault();
+    void answer("deny", false, false, note.trim() || undefined);
+  }
+}
+
+async function answer(decision: Decision, always = false, prefix = false, reasonText?: string): Promise<void> {
   menu = false;
   if (!armed || answered !== null || sending || gone) return;
   failed = null;
   sending = true;
-  const sent = await send(decision, always, prefix);
+  const sent = await send(decision, always, prefix, reasonText);
   sending = false;
   if (sent) {
     if (always) saved = { prefix };
+    explained = reasonText !== undefined;
     answered = decision;
     onanswer?.(decision);
   }
@@ -202,6 +241,7 @@ function keydown(event: KeyboardEvent): void {
   data-testid="approval-box"
   data-need={key}
   tabindex="-1"
+  bind:this={box}
   aria-label="Approval: {text.head}"
   onkeydown={keydown}
 >
@@ -209,6 +249,12 @@ function keydown(event: KeyboardEvent): void {
     <span class="head" class:waits={answered === null && !gone}>{answered === null && !gone ? text.head : text.past}</span>
     {#if same > 1}<span class="where" title="{same} identical requests, answered one at a time">× {same}</span>{/if}
     {#if where}<span class="where"><Cut text="in {where}" /></span>{/if}
+    {#if asked.kind === "tool" && answered === null && !gone && !explaining}
+      <span class="grow"></span>
+      <button type="button" class="btn quiet sm" data-testid="approval-explain" aria-disabled={!armed} onclick={() => void explain()}
+        >Deny and explain…</button
+      >
+    {/if}
     {#if saved && !undone}
       <span class="grow"></span>
       <button type="button" class="btn quiet sm" data-testid="approval-undo-rule" disabled={undoing} onclick={() => void undoRule()}
@@ -229,6 +275,23 @@ function keydown(event: KeyboardEvent): void {
       <ResultLine text={result} />
     {:else if gone}
       <p class="line" role="status">No longer waits: it was answered elsewhere.</p>
+    {:else if explaining}
+      <input
+        class="note"
+        type="text"
+        aria-label="Why not: sent to the agent with the Deny"
+        placeholder="Why not? The agent reads it."
+        bind:this={noteField}
+        bind:value={note}
+        onkeydown={noteKeydown}
+      />
+      <button type="button" class="btn quiet" onclick={() => void unexplain()}>Cancel</button>
+      <button
+        type="button"
+        class="btn"
+        aria-disabled={!armed}
+        onclick={() => void answer("deny", false, false, note.trim() || undefined)}>Deny</button
+      >
     {:else}
       {#if offer}
         <span class="always">
@@ -378,6 +441,18 @@ function keydown(event: KeyboardEvent): void {
   }
   .grow {
     flex: 1;
+  }
+  .note {
+    box-sizing: border-box;
+    flex: 1;
+    min-width: 0;
+    height: var(--ctl);
+    padding: 0 var(--sp-3);
+    color: var(--text);
+    font: var(--t-body);
+    background: var(--s0);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-control);
   }
   .always {
     position: relative;
