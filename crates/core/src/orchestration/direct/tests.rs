@@ -1141,6 +1141,13 @@ mod through_the_core {
     }
 
     impl crate::services::FsService for EditorFs {
+        fn stay_inside(
+            &self,
+            _: PathBuf,
+            _: Vec<crate::path::RelPath>,
+        ) -> crate::services::BoxFuture<'_, Result<bool>> {
+            no()
+        }
         fn create_folder(
             &self,
             _: PathBuf,

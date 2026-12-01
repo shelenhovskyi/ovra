@@ -171,6 +171,11 @@ pub trait FsService: Send + Sync + Debug {
     /// checked by the core) inside the existing folder `parent`; answers
     /// its full path. `conflict` when something by that name is there.
     fn create_folder(&self, parent: PathBuf, name: String) -> BoxFuture<'_, Result<PathBuf>>;
+    /// Whether every one of `paths`, followed through links, stays inside
+    /// `root` (for one that does not exist yet: its deepest existing
+    /// folder). Quiet calls without a sandbox ask when it does not
+    /// (`docs/specs/unsandboxed-rules.md`).
+    fn stay_inside(&self, root: PathBuf, paths: Vec<RelPath>) -> BoxFuture<'_, Result<bool>>;
 }
 
 /// Set by the core when a client cancels a search; the search stops soon
@@ -1934,6 +1939,9 @@ impl ProjectStore for Unavailable {
 }
 
 impl FsService for Unavailable {
+    fn stay_inside(&self, _: PathBuf, _: Vec<RelPath>) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move { self.err() })
+    }
     fn list_folders(&self, _: Option<PathBuf>) -> BoxFuture<'_, Result<FolderListing>> {
         Box::pin(async move { self.err() })
     }

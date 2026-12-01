@@ -300,6 +300,29 @@ async fn symlinks_do_not_leave_the_root() {
     assert_eq!(alias.body, FileBody::Text { text: "i".into() });
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn stay_inside_follows_links_and_missing_parts() {
+    use std::os::unix::fs::symlink;
+    let outside = dir();
+    let tmp = dir();
+    let root = tmp.path();
+    put(root, "src/a.rs", "a");
+    symlink(outside.path(), root.join("out")).expect("symlink");
+    symlink("src", root.join("alias")).expect("symlink");
+    let fs = FsIndex::new();
+    let check =
+        |paths: &[&str]| fs.stay_inside(root.to_path_buf(), paths.iter().map(|p| rel(p)).collect());
+    assert!(
+        check(&["", "src/a.rs", "alias/a.rs", "src/new/b.rs"])
+            .await
+            .expect("check")
+    );
+    for path in ["out", "out/x", "out/deep/x"] {
+        assert!(!check(&["src/a.rs", path]).await.expect("check"), "{path}");
+    }
+}
+
 #[tokio::test]
 async fn reads_text_binary_and_large_files() {
     let tmp = dir();

@@ -248,6 +248,8 @@ pub struct MemoryFs {
     pub watched: Mutex<Vec<(ProjectId, EventSink)>>,
     /// The cancel flag of every search started, for tests that cancel.
     pub searches: Mutex<Vec<SearchCancel>>,
+    /// Paths under a root that are links leading out of it.
+    pub links_out: Mutex<BTreeSet<(PathBuf, String)>>,
 }
 
 impl MemoryFs {
@@ -342,6 +344,18 @@ impl MemoryFs {
 }
 
 impl FsService for MemoryFs {
+    /// A path leaves `root` when it is, or is below, one of `links_out`.
+    fn stay_inside(&self, root: PathBuf, paths: Vec<RelPath>) -> BoxFuture<'_, Result<bool>> {
+        Box::pin(async move {
+            let links = lock(&self.links_out);
+            Ok(paths.iter().all(|path| {
+                !links.iter().any(|(r, link)| {
+                    *r == root
+                        && (path.as_str() == link || path.as_str().starts_with(&format!("{link}/")))
+                })
+            }))
+        })
+    }
     /// The new folder counts as created under `parent` as its root, so
     /// `list_folders(parent)` finds it.
     fn create_folder(&self, parent: PathBuf, name: String) -> BoxFuture<'_, Result<PathBuf>> {

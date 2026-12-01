@@ -132,6 +132,14 @@ impl FsService for FsIndex {
         })
     }
 
+    fn stay_inside(&self, root: PathBuf, paths: Vec<RelPath>) -> BoxFuture<'_, Result<bool>> {
+        blocking(move || {
+            Ok(paths
+                .iter()
+                .all(|path| resolve::for_write(&root, path).is_ok()))
+        })
+    }
+
     fn read_file(&self, root: PathBuf, path: RelPath) -> BoxFuture<'_, Result<FileContent>> {
         blocking(move || files::read(&root, &path))
     }
