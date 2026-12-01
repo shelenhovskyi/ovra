@@ -6,6 +6,7 @@
 // Discard never touch git's own settings, so the person checks them.
 
 import AgentShots from "../inbox/AgentShots.svelte";
+import BehindNotice from "../inbox/BehindNotice.svelte";
 import { gitWarning } from "../inbox/describe";
 import ExplainCard from "../inbox/ExplainCard.svelte";
 import LookCloser from "../inbox/LookCloser.svelte";
@@ -19,6 +20,10 @@ import type { CheckResult } from "./summary";
 let { review, task = "this task" }: { review: OpenReview; task?: string } = $props();
 
 const summary = $derived(review.summary);
+// The project moved on: a banner on top (concept B), its button in the decision bar when files clash.
+const behind = $derived(
+  review.items.filter((i) => review.open.includes(i) && (i.behind || review.inbox.updated?.id === i.id)),
+);
 const warnings = $derived(review.items.map(gitWarning).filter((w): w is string => w !== null));
 const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
   passed: "check",
@@ -29,6 +34,18 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
 </script>
 
 <div class="summary" data-testid="review-summary">
+  {#each behind as item (item.id)}
+    <div class="moved" role="note">
+      <h3><Icon name="warning" small />Your project changed</h3>
+      <BehindNotice
+        inbox={review.inbox}
+        {item}
+        inBar
+        onsaid={(said) => (review.said = said)}
+        onask={(text) => (review.toAsk = text)}
+      />
+    </div>
+  {/each}
   {#each warnings as warning (warning)}
     <p class="git" role="note"><Icon name="warning" small />{warning}</p>
   {/each}
@@ -43,7 +60,7 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
         {#each summary.checks as check (check.command)}
           <li data-result={check.result}>
             <Icon name={GLYPH[check.result]} small />
-            <code>{check.command}</code>
+            <code title={check.command}>{check.command}</code>
             <span class="result">{check.text}</span>
           </li>
         {/each}
@@ -53,10 +70,12 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     {/if}
     {#if summary.checked}<p class="said">The agent says: {summary.checked}</p>{/if}
   </section>
-  <section aria-labelledby="review-left">
-    <h3 id="review-left"><Icon name="person" small />Left for you</h3>
-    <p class:unsaid={summary.left === null}>{summary.left ?? "The agent did not say."}</p>
-  </section>
+  {#if summary.left !== null}
+    <section aria-labelledby="review-left">
+      <h3 id="review-left"><Icon name="person" small />Left for you</h3>
+      <p>{summary.left}</p>
+    </section>
+  {/if}
   {#each review.items as item (item.id)}
     {#if item.pull_request}<PrPanel inbox={review.inbox} {item} pr={item.pull_request} onsaid={(said) => (review.said = said)} />{/if}
     {#if review.readers?.explain.state(item.id)}
@@ -86,6 +105,7 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     padding: var(--pad-panel);
   }
   section,
+  .moved,
   .git {
     padding: var(--pad-panel);
     background: var(--s1);
@@ -126,16 +146,22 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     padding: 0;
     list-style: none;
   }
+  .moved {
+    background: var(--warn-soft);
+  }
   .checks li {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: baseline;
     gap: var(--sp-2);
   }
+  /* A long command stays on one line, the whole of it in its tooltip. */
   code {
+    overflow: hidden;
     font-family: var(--mono);
     font-size: var(--fs-ui-sm);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .result {
     color: var(--text-2);

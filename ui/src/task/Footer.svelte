@@ -288,6 +288,10 @@ function copy(value: string): void {
     width: min(100%, 720px);
     margin-inline: auto;
   }
+  /* The decision bar spans the sheet (concept B): Discard on the left, Keep on the right. */
+  .footer[data-box="decision"] {
+    width: 100%;
+  }
   .box:empty {
     display: none;
   }

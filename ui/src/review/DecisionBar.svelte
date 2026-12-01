@@ -10,7 +10,7 @@
 // undone, so it asks once in the middle of the bar, never under the pointer.
 import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
-import BehindNotice from "../inbox/BehindNotice.svelte";
+import { updatedText } from "../inbox/behind";
 import { notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
@@ -59,6 +59,12 @@ const ticks = $derived(
   }),
 );
 const partly = $derived(review.items.filter((i) => i.state === "partly_approved"));
+/** A copy whose files your project changed too: Keep would leave those out, so the main button brings them in. */
+const clash = $derived(
+  open.find((i) => (i.behind?.clashes.length ?? 0) > 0 && !(inbox.updated?.id === i.id && !inbox.updated.written)) ??
+    null,
+);
+const keepTitle = $derived(keepLine(keeps, review.branch));
 const keepKeys = formatShortcut("Mod+Shift+K", isApple());
 
 let asking = $state(false);
@@ -96,6 +102,13 @@ async function discardForGood(): Promise<void> {
   if (busy) return;
   confirming = false;
   if (await review.discard()) decided();
+}
+
+async function bringIn(): Promise<void> {
+  if (busy || !clash) return;
+  if (await inbox.update(clash.id, false)) {
+    if (inbox.updated) review.said = updatedText(inbox.updated);
+  }
 }
 
 async function ask(): Promise<void> {
@@ -162,13 +175,6 @@ $effect(() => {
       {#if review.said}<ResultLine text={review.said} />{:else}<p class="line">{decidedLine(review.items)}</p>{/if}
     </div>
   {:else}
-    {#each open as item (item.id)}
-      {#if item.behind || inbox.updated?.id === item.id}
-        <div class="case">
-          <BehindNotice {inbox} {item} onsaid={(said) => (review.said = said)} onask={(text) => { draft = text; void ask(); }} />
-        </div>
-      {/if}
-    {/each}
     {#each ticks as t (t.item.id)}
       <label class="case tick">
         <input
@@ -214,11 +220,21 @@ $effect(() => {
             <button type="button" class="btn sm quiet" onclick={() => (confirming = false)}>Cancel</button>
           {:else if review.said}
             <ResultLine text={review.said} />
+          {:else if clash && !failed}
+            <span class="say">Bring in adds your project's newest changes to the agent's copy first.</span>
           {:else}
-            <span>{keepLine(keeps, review.branch)}</span>
+            <span class="say" title={keepTitle}>{keepLine(keeps, null)}</span>
           {/if}
         </div>
-        {#if failed}
+        {#if clash && !failed}
+          <button type="button" class="btn lg quiet right" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
+          <button type="button" class="btn lg" aria-disabled={busy} onclick={() => void ask()}
+            >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
+          >
+          <button type="button" class="btn lg primary" data-testid="review-bring-in" aria-disabled={busy} onclick={() => void bringIn()}
+            >Bring in project changes</button
+          >
+        {:else if failed}
           <button type="button" class="btn lg quiet right" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
           <button type="button" class="btn lg primary" aria-disabled={busy || fixedFor === failedKey} onclick={() => void fix()}
             >Ask the agent to fix it</button
@@ -256,6 +272,13 @@ $effect(() => {
     margin: 0;
     color: var(--text-2);
     font: var(--t-small);
+  }
+  /* One line beside the buttons; the whole sentence is in its tooltip. */
+  .say {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .line {
     display: flex;

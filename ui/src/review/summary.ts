@@ -5,6 +5,7 @@
 // R3 later has the core keep them). Commands come from the agent: shown as
 // plain text, never as markup.
 
+import { reportOf } from "../agents/report";
 import { sessionSummary } from "../agents/summary";
 import type { AgentMessage, ReviewItem } from "../lib/protocol";
 
@@ -20,7 +21,7 @@ export type CheckRow = {
 };
 
 export type ReviewSummary = {
-  /** What the agent says it did; null when it did not say. */
+  /** What the agent says it did (its summary line, else its last words); null when it said nothing. */
   done: string | null;
   checks: CheckRow[];
   /** How the agent says it checked its work, in its own words; null when it did not say. */
@@ -31,7 +32,57 @@ export type ReviewSummary = {
 
 /** Words in a command that make it a check: tests, linters, type checks, builds. */
 const CHECK =
-  /(^|[\s/:'"-])(test|tests|check|lint|clippy|nextest|vitest|jest|pytest|mocha|tsc|typecheck|eslint|biome|mypy|ruff|vet|e2e|build)($|[\s:'"])/i;
+  /(^|[\s/:'"-])(test|tests|check|lint|clippy|nextest|vitest|jest|pytest|mocha|tsc|typecheck|eslint|biome|mypy|ruff|vet|e2e|build|xcodebuild|swiftlint)($|[\s:'"])/i;
+
+/** Programs that only look around: a check word in their arguments ("grep -v Tests") is not a check. */
+const LOOKS = new Set([
+  "cd",
+  "ls",
+  "cat",
+  "head",
+  "tail",
+  "grep",
+  "rg",
+  "find",
+  "fd",
+  "echo",
+  "printf",
+  "sed",
+  "awk",
+  "wc",
+  "sort",
+  "uniq",
+  "less",
+  "pwd",
+  "which",
+  "tree",
+  "xargs",
+]);
+
+/** Whether a shell command runs a check: one of its steps starts with a check word in its first words. */
+export function isCheck(command: string): boolean {
+  return command.split(/&&|\|\||;|\||\n/).some((step) => {
+    const words = step
+      .trim()
+      .split(/\s+/)
+      .filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const program = (words[0] ?? "").split("/").pop() ?? "";
+    if (!program || LOOKS.has(program)) return false;
+    return CHECK.test(words.slice(0, 4).join(" "));
+  });
+}
+
+/** The agent's last words as a short plain paragraph, when it wrote no summary lines. */
+function lastWords(messages: readonly AgentMessage[]): string | null {
+  const text = reportOf(messages)?.trim();
+  if (!text) return null;
+  const first =
+    text
+      .split(/\n\s*\n/)[0]
+      ?.replace(/\s+/g, " ")
+      .trim() ?? "";
+  return first.length > 400 ? `${first.slice(0, 399).trimEnd()}…` : first || null;
+}
 
 /** At most this many of the agent's own commands, the latest ones. */
 const MAX_RUN = 6;
@@ -60,7 +111,7 @@ export function checksRun(messages: readonly AgentMessage[]): CheckRow[] {
   for (const m of messages) {
     if (m.kind !== "tool_use" || m.call?.kind !== "execute") continue;
     const command = m.call.command?.trim();
-    if (!command || !CHECK.test(command)) continue;
+    if (!command || !isCheck(command)) continue;
     const failed = results.get(m.id);
     const result: CheckResult = failed === undefined ? "running" : failed ? "failed" : "passed";
     // The latest run of a command is the one that counts; it moves to the end.
@@ -77,7 +128,7 @@ export function reviewSummary(items: readonly ReviewItem[], messages: readonly A
   const ran = checksRun(messages).filter((c) => !own.some((o) => o.command === c.command));
   const plain = items.map((i) => i.summary?.trim()).find((s) => s);
   return {
-    done: said?.done ?? plain ?? null,
+    done: said?.done ?? plain ?? lastWords(messages),
     checks: [...own, ...ran],
     checked: said?.checked ?? null,
     left: said?.left ?? null,

@@ -121,4 +121,18 @@ describe("a task's Review tab", () => {
     expect(core.sent("review.reject")).toHaveLength(1);
     expect(text("review-decision")).toContain("Discarded.");
   });
+
+  it("shows a moved project as a banner on the summary and makes Bring in the main button while files clash", async () => {
+    const { core } = await setup(
+      review("r1", { mode: "isolated", behind: { files: 3, clashes: ["a.ts"] }, files: [change("a.ts")] }),
+    );
+    expect(text("review-summary")).toContain("Your project changed");
+    expect(target.querySelector("[data-testid=inbox-update]")).toBeNull();
+    expect(named("Keep anyway")).toBeTruthy();
+    target.querySelector<HTMLButtonElement>("[data-testid=review-bring-in]")?.click();
+    await settle();
+    expect(core.sent("review.update")).toHaveLength(1);
+    expect(target.querySelector("[data-testid=inbox-update-conflicts]")).toBeTruthy();
+    expect(named("Keep changes")).toBeTruthy();
+  });
 });

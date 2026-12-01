@@ -4,7 +4,7 @@ import { ReviewInbox } from "../inbox/reviews.svelte";
 import type { AgentMessage, ReviewItem } from "../lib/protocol";
 import { OpenReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
-import { checksRun, reviewSummary } from "./summary";
+import { checksRun, isCheck, reviewSummary } from "./summary";
 
 async function open(items: ReviewItem[], transcript: AgentMessage[] = []) {
   const core = new FakeReviewCore();
@@ -181,5 +181,17 @@ describe("the summary", () => {
       checked: null,
       left: null,
     });
+  });
+
+  it("counts a step as a check by its program, not by a word in a search", () => {
+    expect(isCheck("cd app && CI=1 cargo test -p core")).toBe(true);
+    expect(isCheck("xcodebuild -scheme Spark build")).toBe(true);
+    expect(isCheck('grep -rn "func render" Modules | grep -v Tests | head -20')).toBe(false);
+    expect(isCheck("ls src/tests")).toBe(false);
+  });
+
+  it("falls back to the agent's last words when it wrote no summary lines", () => {
+    const said: AgentMessage = { kind: "assistant_text", text: "Exported videos now keep sound.\n\nMore detail." };
+    expect(reviewSummary([review("r3")], [said]).done).toBe("Exported videos now keep sound.");
   });
 });

@@ -11,12 +11,15 @@ let {
   item,
   onsaid,
   onask,
+  inBar = false,
 }: {
   inbox: ReviewInbox;
   item: ReviewItem;
   onsaid: (text: string) => void;
   /** Puts a comment for the agent in the comment box, for the person to send. */
   onask: (text: string) => void;
+  /** The decision bar offers "Bring in project changes" when files clash: the notice leaves it out then. */
+  inBar?: boolean;
 } = $props();
 
 const busy = $derived(inbox.busy.includes(item.id));
@@ -49,7 +52,7 @@ async function update(conflicts: boolean): Promise<void> {
           >Bring in and mark conflicts</button
         >
         <button type="button" class="btn quiet sm" onclick={() => (inbox.updated = null)}>Cancel</button>
-      {:else if item.behind}
+      {:else if item.behind && !(inBar && item.behind.clashes.length > 0)}
         <button
           type="button"
           class={item.behind.clashes.length > 0 ? "btn sm" : "btn quiet sm"}
