@@ -640,7 +640,7 @@ function choose(option: Row): void {
     max-height: 320px;
     overflow-y: auto;
     margin: 0;
-    padding: 6px;
+    padding: var(--sp-2);
     list-style: none;
     background: var(--s4);
     border-radius: var(--radius-lg);
@@ -649,9 +649,9 @@ function choose(option: Row): void {
   .at-menu li {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-width: 0;
-    padding: 5px 8px;
+    padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius);
     cursor: default;
   }
@@ -682,7 +682,7 @@ function choose(option: Row): void {
   .ctx-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -690,10 +690,10 @@ function choose(option: Row): void {
   .ctx-chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
     max-width: 100%;
     height: var(--ctl-sm);
-    padding: 0 2px 0 6px;
+    padding: 0 2px 0 var(--sp-2);
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
     background: var(--s3);
@@ -701,7 +701,7 @@ function choose(option: Row): void {
   }
   .ctx-chip.image {
     height: 40px;
-    padding-left: 3px;
+    padding-left: var(--sp-1);
   }
   .ctx-chip .thumb {
     width: 34px;
@@ -734,7 +734,7 @@ function choose(option: Row): void {
     border: 0;
     border-radius: var(--radius);
     height: 20px;
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
     font-size: var(--fs-ui-sm);
   }
   .ctx-chip button:hover {
@@ -763,14 +763,14 @@ function choose(option: Row): void {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     margin: 0;
     font-size: var(--fs-ui-sm);
     color: var(--warn);
   }
   .ctx-ask button {
     height: 22px;
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
     font-size: var(--fs-ui-sm);
     color: var(--text);
     background: var(--s3);

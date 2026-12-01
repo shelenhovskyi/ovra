@@ -487,26 +487,26 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   .search {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
     height: 100%;
     min-height: 0;
-    padding: 12px 10px 8px;
+    padding: var(--sp-3) var(--sp-1) var(--sp-2);
     box-sizing: border-box;
     background: var(--s1);
   }
-  /* One grid: rows 8 px apart, fields and buttons --ctl high, text inside
-     the fields and the empty state's text on one line, 15 px in (1 px edge
-     plus 14 px padding). */
+  /* One grid (docs/design/tokens.md): rows 8 px apart, fields and buttons
+     --ctl high; fields and result pills start --sp-1 from the panel's edge
+     and their text --pad-panel, under the header's title. */
   .query {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   input {
     width: 100%;
     height: var(--ctl);
     box-sizing: border-box;
-    padding: 0 14px;
+    padding: 0 calc(var(--pad-panel) - var(--sp-1) - 1px);
     font: inherit;
     color: inherit;
     background: var(--s3);
@@ -515,7 +515,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   }
   .toggles {
     display: flex;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   /* Secondary chrome: muted until hovered or focused. */
   .toggles button {
@@ -546,20 +546,20 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   .replace {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .replace input {
     flex: 1 1 100px;
     min-width: 0;
   }
   .confirm {
-    padding: 10px 12px;
+    padding: var(--sp-3) var(--sp-3);
     border-radius: var(--radius-sm);
     background: var(--s4);
     box-shadow: var(--card-shadow);
   }
   .confirm p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--sp-2);
   }
   .buttons {
     display: flex;
@@ -594,17 +594,17 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     right: 4px;
   }
   .search :global(.empty) {
-    padding: 8px 15px 0;
+    padding: var(--sp-2) calc(var(--pad-panel) - var(--sp-1)) 0;
   }
   label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
   label > span {
-    padding-left: 15px;
+    padding-left: calc(var(--pad-panel) - var(--sp-1));
   }
   .summary,
   /* Read out with the field; the keys are the usual ones. */
@@ -631,16 +631,16 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     list-style: none;
   }
   .results ul {
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
     padding: 0;
     list-style: none;
   }
   .file-name {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     align-items: center;
     min-height: var(--ctl);
-    padding: 0 4px;
+    padding: 0 calc(var(--pad-panel) - var(--sp-1));
     white-space: nowrap;
     overflow: hidden;
   }
@@ -657,7 +657,7 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     color: var(--text-2);
   }
   .count {
-    padding: 0 7px;
+    padding: 0 var(--sp-2);
     font-size: var(--fs-ui-sm);
     border-radius: var(--radius-lg);
     color: var(--text-2);
@@ -667,10 +667,10 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
   .line {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     width: 100%;
     min-height: var(--ctl);
-    padding: 0 4px 0 8px;
+    padding: 0 var(--sp-1) 0 calc(var(--pad-panel) - var(--sp-1));
     font: 13px var(--mono);
     text-align: left;
     color: var(--text-2);

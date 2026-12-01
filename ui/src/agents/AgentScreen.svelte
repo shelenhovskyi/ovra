@@ -101,7 +101,7 @@ $effect(() => {
   }
   .host {
     height: 320px;
-    padding: 6px 0 0 10px;
+    padding: var(--sp-2) 0 0 var(--sp-3);
     background: var(--s1);
     border-radius: var(--r-md);
     overflow: hidden;

@@ -213,7 +213,7 @@ function startRename(state: AccountState): void {
   .accounts {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
   }
   h4 {
@@ -227,13 +227,13 @@ function startRename(state: AccountState): void {
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   li {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 8px;
+    padding: var(--sp-2);
     background: var(--s3);
     border-radius: var(--radius-sm);
   }
@@ -244,7 +244,7 @@ function startRename(state: AccountState): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .row.end {
     justify-content: flex-end;
@@ -260,8 +260,8 @@ function startRename(state: AccountState): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     background: var(--s2);
     border-radius: var(--radius);
   }
@@ -281,7 +281,7 @@ function startRename(state: AccountState): void {
   form {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   form.inline {
     flex-direction: row;
@@ -310,7 +310,7 @@ function startRename(state: AccountState): void {
   }
   button {
     height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--sp-3);
     font: inherit;
     color: var(--text-2);
     background: none;
@@ -329,7 +329,7 @@ function startRename(state: AccountState): void {
   }
   button.link {
     align-self: flex-start;
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
   }
   button:not(.btn):disabled {
     opacity: 0.5;

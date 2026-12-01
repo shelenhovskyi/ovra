@@ -451,9 +451,9 @@ const lastError = $derived.by(() => {
   /* New messages below: the count in words, on a pill that grows from the circle. */
   .jump.fresh {
     width: auto;
-    padding: 0 8px 0 10px;
+    padding: 0 var(--sp-2) 0 var(--sp-3);
     display: flex;
-    gap: 4px;
+    gap: var(--sp-1);
     align-items: center;
     font: var(--t-small);
     color: var(--accent);
@@ -462,7 +462,7 @@ const lastError = $derived.by(() => {
   .divider {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
   }
@@ -474,7 +474,7 @@ const lastError = $derived.by(() => {
     background: var(--s3);
   }
   .back {
-    margin-top: 4px;
+    margin-top: var(--sp-1);
     opacity: 0;
   }
   .user_text:hover .back,
@@ -517,9 +517,9 @@ const lastError = $derived.by(() => {
     font-variant-numeric: tabular-nums;
   }
   .retry {
-    margin-top: 8px;
+    margin-top: var(--sp-2);
     height: var(--ctl);
-    padding: 0 12px;
+    padding: 0 var(--sp-3);
     font: inherit;
     font-size: var(--fs-ui);
     color: var(--text);
@@ -529,10 +529,10 @@ const lastError = $derived.by(() => {
   }
   .transcript {
     margin: 0;
-    padding: 4px 16px 16px;
+    padding: var(--sp-1) var(--sp-4) var(--sp-4);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--sp-4);
     overflow: auto;
     flex: 1;
     /* The panel keeps the reply box in sight: the transcript gives way. */
@@ -573,12 +573,12 @@ const lastError = $derived.by(() => {
   }
   /* What the person wrote stands apart by tone, and each new turn by room above it. */
   .user_text {
-    padding: 10px 14px;
+    padding: var(--sp-3) var(--sp-4);
     background: var(--s3);
     border-radius: var(--r-lg);
   }
   .user_text:not(:first-child) {
-    margin-top: 12px;
+    margin-top: var(--sp-3);
   }
   /* Steps are quiet one-liners: what Claude says is the text to read. */
   .steps,
@@ -593,7 +593,7 @@ const lastError = $derived.by(() => {
   .group > summary {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-height: var(--ctl-sm);
     min-width: 0;
     list-style: none;
@@ -621,8 +621,8 @@ const lastError = $derived.by(() => {
   .cards {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin: 4px 0 0 12px;
+    gap: var(--sp-1);
+    margin: var(--sp-1) 0 0 var(--sp-3);
   }
   .flag {
     flex: none;
@@ -635,7 +635,7 @@ const lastError = $derived.by(() => {
     width: fit-content;
   }
   .body {
-    margin: 4px 0 4px 23px;
+    margin: var(--sp-1) 0 var(--sp-1) var(--sp-6);
   }
   .action {
     color: var(--text);
@@ -648,11 +648,11 @@ const lastError = $derived.by(() => {
     color: var(--text);
   }
   .sub {
-    padding-left: 12px;
+    padding-left: var(--sp-3);
     box-shadow: inset 2px 0 var(--s4);
   }
   .error {
-    padding: 8px 12px;
+    padding: var(--sp-2) var(--sp-3);
     background: var(--s2);
     border-radius: var(--radius);
   }
@@ -665,7 +665,7 @@ const lastError = $derived.by(() => {
     overflow: auto;
     font-size: var(--fs-ui);
     background: var(--s2);
-    padding: 6px 8px;
+    padding: var(--sp-2) var(--sp-2);
     border-radius: var(--radius-sm);
   }
 </style>

@@ -74,10 +74,10 @@ const line = $derived(
 <style>
   /* Under the answer it comes from, as a card of the conversation. */
   .items {
-    padding: 14px 16px;
+    padding: var(--sp-4) var(--sp-4);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--sp-2);
     background: var(--s2);
     border-radius: var(--r-lg);
   }
@@ -88,7 +88,7 @@ const line = $derived(
   }
   ul {
     list-style: none;
-    margin: 0 -8px;
+    margin: 0 calc(-1 * var(--sp-2));
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -98,9 +98,9 @@ const line = $derived(
   label {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--sp-2);
     min-width: 0;
-    padding: 6px 8px;
+    padding: var(--sp-2) var(--sp-2);
     line-height: 20px;
     border-radius: var(--r-control);
     cursor: pointer;
@@ -110,7 +110,7 @@ const line = $derived(
   }
   input {
     flex: none;
-    margin: 3px 0 0;
+    margin: var(--sp-1) 0 0;
   }
   .n {
     flex: none;
@@ -131,7 +131,7 @@ const line = $derived(
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 8px 12px;
+    gap: var(--sp-2) var(--sp-3);
   }
   .line {
     flex: 1 1 240px;

@@ -17,7 +17,7 @@ const rows = $derived(passportRows(passport, agent));
 
 <style>
   .passport {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
     display: grid;
     gap: 2px;
     font-size: var(--fs-ui);
@@ -25,7 +25,7 @@ const rows = $derived(passportRows(passport, agent));
   }
   .passport div {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     min-width: 0;
   }
   dt {
@@ -39,7 +39,7 @@ const rows = $derived(passportRows(passport, agent));
     overflow-wrap: anywhere;
   }
   .changed {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
     font-size: var(--fs-ui);
     color: var(--text-2);
   }

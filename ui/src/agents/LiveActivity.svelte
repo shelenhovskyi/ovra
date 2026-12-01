@@ -79,7 +79,7 @@ const time = $derived(now - since >= 1000 ? elapsed(now - since) : "");
   .live {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
     min-width: 0;
@@ -93,7 +93,7 @@ const time = $derived(now - since >= 1000 ? elapsed(now - since) : "");
     font-size: var(--fs-ui);
     color: var(--text-2);
     border-left: 2px solid var(--warn);
-    padding-left: 8px;
+    padding-left: var(--sp-2);
   }
   .time {
     flex: none;
@@ -101,7 +101,7 @@ const time = $derived(now - since >= 1000 ? elapsed(now - since) : "");
   }
   .dots {
     display: inline-flex;
-    gap: 3px;
+    gap: var(--sp-1);
     flex: none;
   }
   .dots i {

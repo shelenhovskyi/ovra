@@ -497,7 +497,7 @@ function onListKeydown(event: KeyboardEvent): void {
     box-sizing: border-box;
     width: 100%;
     height: var(--ctl);
-    padding: 0 var(--sp-2) 0 calc(var(--sp-2) * 2 + 16px);
+    padding: 0 var(--sp-2) 0 calc(var(--sp-2) * 2 + var(--sp-4));
     font: inherit;
     color: var(--text);
     background: var(--s3);

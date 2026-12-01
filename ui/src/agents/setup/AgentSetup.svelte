@@ -291,10 +291,10 @@ function openDocs(): void {
     white-space: nowrap;
   }
   .setup {
-    padding: 12px;
+    padding: var(--sp-3);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
     background: var(--s2);
     border-radius: var(--radius);
@@ -324,7 +324,7 @@ function openDocs(): void {
   }
   /* Ready: one quiet line, no card. */
   .setup:not(.problem) {
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
     background: none;
   }
   h3 {
@@ -349,7 +349,7 @@ function openDocs(): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .row.start {
     justify-content: flex-start;
@@ -378,7 +378,7 @@ function openDocs(): void {
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .install li {
     display: flex;
@@ -386,25 +386,25 @@ function openDocs(): void {
   }
   .steps {
     margin: 0;
-    padding-left: 20px;
+    padding-left: var(--sp-5);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .steps .install {
-    margin-top: 6px;
+    margin-top: var(--sp-2);
   }
   .copyable {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .copyable code {
     flex: 1;
     min-width: 0;
   }
   code {
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
     font: 13px / 20px var(--mono);
     background: var(--s3);
     border-radius: var(--radius-sm);
@@ -414,7 +414,7 @@ function openDocs(): void {
   form {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   input {
     height: var(--ctl);
@@ -430,7 +430,7 @@ function openDocs(): void {
   }
   button {
     height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--sp-3);
     font: inherit;
     color: var(--text-2);
     background: none;
@@ -440,7 +440,7 @@ function openDocs(): void {
   }
   button.link {
     align-self: flex-start;
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
   }
   button:not(.btn):disabled {
     opacity: 0.5;
@@ -451,7 +451,7 @@ function openDocs(): void {
   }
   .warning.alone {
     margin: 0;
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
     font-size: 13px;
   }
   .warning {

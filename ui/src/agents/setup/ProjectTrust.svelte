@@ -571,17 +571,17 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
 
 <style>
   .trust {
-    padding: 10px 12px;
+    padding: var(--sp-3) var(--sp-3);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
     font-size: 13px;
     background: var(--s2);
     border-radius: var(--radius);
   }
   /* Nothing to decide: one quiet line, no card. */
   .trust.quiet {
-    padding: 4px 12px;
+    padding: var(--sp-1) var(--sp-3);
     background: none;
     color: var(--text-2);
   }
@@ -602,21 +602,21 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   /* Open, the heading row with Hide stays at the top while the rest scrolls under it. */
   .trust:not(.quiet) .row.head {
     position: sticky;
     top: 0;
     z-index: 1;
-    margin: -10px -12px 0;
-    padding: 10px 12px 2px;
+    margin: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)) 0;
+    padding: var(--sp-3) var(--sp-3) 2px;
     background: var(--s2);
     border-radius: var(--radius) var(--radius) 0 0;
   }
   .details,
   .sections {
-    scroll-margin-top: 40px;
+    scroll-margin-top: var(--sp-10);
   }
   .sections {
     display: flex;
@@ -625,7 +625,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   .sections summary {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
     min-height: 28px;
     list-style: none;
   }
@@ -643,7 +643,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     font-size: 12px;
   }
   .sections .file {
-    padding: 0 0 6px 22px;
+    padding: 0 0 var(--sp-2) var(--sp-6);
   }
   .sections .path {
     font-size: 12px;
@@ -657,12 +657,12 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   }
   .row.end {
     justify-content: flex-end;
-    margin-top: 4px;
+    margin-top: var(--sp-1);
   }
   .body {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   p,
   ul {
@@ -691,25 +691,25 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     color: var(--warn);
   }
   strong {
-    margin-left: 4px;
+    margin-left: var(--sp-1);
   }
   /* No scroll box of its own: only the panel scrolls, so nothing passes by unseen. */
   .details {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   summary {
     cursor: pointer;
   }
   .file {
-    padding-left: 14px;
+    padding-left: var(--sp-4);
     display: flex;
     flex-direction: column;
   }
   .file ul {
     list-style: none;
-    padding-left: 8px;
+    padding-left: var(--sp-2);
   }
   code {
     font-size: 12px;
@@ -717,7 +717,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   }
   button {
     height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--sp-3);
     font: inherit;
     color: var(--text-2);
     background: none;
@@ -727,7 +727,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   }
   button.link {
     align-self: flex-start;
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
   }
   .quiet button.link,
   button.toggle {
@@ -738,15 +738,15 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   button.toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     height: 24px;
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
   }
   button.disclose {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 0 6px 0 0;
+    padding: 0 var(--sp-2) 0 0;
   }
   .chevron {
     display: inline-flex;
@@ -761,7 +761,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   /* Quiet, with an edge so it can be found. */
   .quiet button.link.edge {
     height: 24px;
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     box-shadow: inset 0 0 0 1px var(--s4);
   }
   button:not(.btn):disabled,
@@ -776,7 +776,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     display: inline-flex;
     align-items: center;
     height: 20px;
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
     font-size: 12px;
     font-weight: 500;
     color: var(--warn);
@@ -808,7 +808,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
   .trust-line {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     margin: 0;
     font-size: 12px;
     color: var(--text-2);

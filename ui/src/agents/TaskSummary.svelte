@@ -39,7 +39,7 @@ const rows = $derived([
     margin: 0;
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: 4px 12px;
+    gap: var(--sp-1) var(--sp-3);
     font: var(--t-small);
   }
   .row {

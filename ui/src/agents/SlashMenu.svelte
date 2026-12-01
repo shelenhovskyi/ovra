@@ -233,7 +233,7 @@ function choose(row: Row): void {
     max-height: 320px;
     overflow-y: auto;
     margin: 0;
-    padding: 6px;
+    padding: var(--sp-2);
     list-style: none;
     background: var(--s4);
     border-radius: var(--radius-lg);
@@ -242,9 +242,9 @@ function choose(row: Row): void {
   .slash-menu li {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-width: 0;
-    padding: 5px 8px;
+    padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius);
     cursor: default;
   }

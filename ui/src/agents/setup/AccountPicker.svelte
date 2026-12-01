@@ -71,7 +71,7 @@ function choose(id: string): void {
   select {
     max-width: 100%;
     height: 32px;
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font: inherit;
     font-size: 13px;
     color: var(--text-2);

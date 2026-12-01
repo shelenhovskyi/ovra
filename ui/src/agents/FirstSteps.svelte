@@ -105,10 +105,10 @@ const next = $derived(steps.findIndex((s) => !s.done));
 
 <style>
   .steps {
-    padding: 10px 12px;
+    padding: var(--sp-3) var(--sp-3);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
     background: var(--s2);
     border-radius: var(--radius);
   }
@@ -123,7 +123,7 @@ const next = $derived(steps.findIndex((s) => !s.done));
     font-weight: 600;
   }
   .count {
-    margin-left: 4px;
+    margin-left: var(--sp-1);
     font-weight: 400;
     color: var(--text-2);
   }
@@ -133,12 +133,12 @@ const next = $derived(steps.findIndex((s) => !s.done));
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   li {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--sp-2);
     font: var(--t-small);
     color: var(--text-2);
   }

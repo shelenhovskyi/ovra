@@ -76,8 +76,8 @@ async function retry(skip: boolean): Promise<void> {
   .setup {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 0 8px 6px 28px;
+    gap: var(--sp-1);
+    padding: 0 var(--sp-2) var(--sp-2) calc(var(--sp-6) + var(--sp-1));
   }
   .why {
     margin: 0;
@@ -103,7 +103,7 @@ async function retry(skip: boolean): Promise<void> {
   .actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .end {
     display: flex;
@@ -114,7 +114,7 @@ async function retry(skip: boolean): Promise<void> {
     margin: 0;
     max-height: 160px;
     overflow: auto;
-    padding: 6px 8px;
+    padding: var(--sp-2) var(--sp-2);
     border-radius: var(--radius-sm);
     background: var(--s3);
     font-family: var(--mono);

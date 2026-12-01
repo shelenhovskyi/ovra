@@ -92,7 +92,7 @@ function onkeydown(event: KeyboardEvent): void {
 
 <style>
   .leftovers {
-    margin: 12px 8px 0;
+    margin: var(--sp-3) var(--sp-2) 0;
   }
   h3 {
     margin: 0;
@@ -101,7 +101,7 @@ function onkeydown(event: KeyboardEvent): void {
     color: var(--text-2);
   }
   .note {
-    margin: 2px 0 4px;
+    margin: 2px 0 var(--sp-1);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -113,7 +113,7 @@ function onkeydown(event: KeyboardEvent): void {
   li {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-height: var(--row);
   }
   .name {
@@ -133,12 +133,12 @@ function onkeydown(event: KeyboardEvent): void {
   }
   .confirm {
     flex: 1;
-    padding: 8px;
+    padding: var(--sp-2);
     border-radius: var(--radius-sm);
     background: var(--s3);
   }
   .confirm p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
     font-size: var(--fs-ui);
   }
   .buttons {
@@ -147,7 +147,7 @@ function onkeydown(event: KeyboardEvent): void {
     gap: var(--btn-gap);
   }
   .error {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
     font-size: var(--fs-ui);
     color: var(--danger);
   }

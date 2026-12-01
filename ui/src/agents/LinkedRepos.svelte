@@ -89,7 +89,7 @@ function remove(id: ProjectId): void {
     align-items: center;
     gap: 2px;
     height: var(--ctl-lg);
-    padding: 0 4px 0 8px;
+    padding: 0 var(--sp-1) 0 var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text);
     background: var(--s3);
@@ -111,7 +111,7 @@ function remove(id: ProjectId): void {
   .agent-picker select {
     max-width: 100%;
     height: var(--ctl-lg);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font: inherit;
     font-size: var(--fs-ui);
     color: var(--text-2);

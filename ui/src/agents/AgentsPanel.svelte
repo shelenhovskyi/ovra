@@ -2407,9 +2407,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-height: 44px;
-    padding: 8px 8px 4px 16px;
+    padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-4);
   }
   h2 {
     margin: 0;
@@ -2437,7 +2437,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     flex: 0 1000 auto;
     min-width: 0;
     overflow: hidden;
-    gap: 3px;
+    gap: var(--sp-1);
   }
   .slots i {
     flex: none;
@@ -2466,7 +2466,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     margin: 0;
   }
   .intro {
-    padding: 8px 16px;
+    padding: var(--sp-2) var(--sp-4);
     color: var(--text-2);
   }
   .archived {
@@ -2491,7 +2491,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     color: var(--warn);
   }
   .error {
-    margin: 0 16px 8px;
+    margin: 0 var(--sp-4) var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--danger);
   }
@@ -2526,9 +2526,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .quiet {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     height: var(--ctl);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -2537,14 +2537,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .tabs {
     display: flex;
     gap: 2px;
-    padding: 0 16px 6px;
+    padding: 0 var(--sp-4) var(--sp-2);
   }
   .overlap-mark {
     color: var(--warn);
   }
   .tabs button {
     height: var(--ctl-sm);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font-size: var(--fs-ui);
   }
   /* The conversation keeps the detail's own layout. */
@@ -2563,10 +2563,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     flex: 1;
     min-height: 72px;
     overflow-y: auto;
-    padding: 0 8px 8px;
+    padding: 0 var(--sp-2) var(--sp-2);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .sessions {
     list-style: none;
@@ -2594,10 +2594,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     display: grid;
     grid-template-columns: 16px 1fr;
     align-items: center;
-    column-gap: 10px;
+    column-gap: var(--sp-2);
     width: 100%;
-    margin-bottom: 4px;
-    padding: 10px;
+    margin-bottom: var(--sp-1);
+    padding: var(--sp-3);
     text-align: left;
     font-weight: 500;
     border-radius: var(--r-md);
@@ -2610,12 +2610,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     height: 14px;
   }
   .sessions li.worker {
-    margin-left: 20px;
+    margin-left: var(--sp-5);
   }
   /* A preparing worker's setup sits under its row, indented like it. */
   .sessions li.setup-row {
     display: block;
-    margin: -2px 0 0 20px;
+    margin: -2px 0 0 var(--sp-5);
   }
   .sessions li.setup-row:hover {
     background: none;
@@ -2626,8 +2626,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     display: grid;
     grid-template-columns: 16px 1fr auto;
     align-items: start;
-    column-gap: 10px;
-    padding: 10px;
+    column-gap: var(--sp-2);
+    padding: var(--sp-3);
     text-align: left;
     border-radius: var(--r-md);
   }
@@ -2671,7 +2671,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     display: inline-flex;
     align-items: center;
     height: 22px;
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     border-radius: var(--radius-sm);
     font-size: var(--fs-ui-sm);
     font-weight: 500;
@@ -2686,11 +2686,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     background: var(--ok-soft);
   }
   .hint {
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
   }
   .no-sandbox {
     flex: none;
-    padding: 0 16px 6px;
+    padding: 0 var(--sp-4) var(--sp-2);
     font-size: var(--fs-ui);
   }
   /* A security fact: full-strength text with a shield, apart from the
@@ -2698,7 +2698,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .security {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     color: var(--text);
     font-weight: 500;
   }
@@ -2713,7 +2713,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .progress {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     margin-top: 2px;
     font-size: var(--fs-ui);
     color: var(--text-2);
@@ -2737,7 +2737,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .close-space {
     flex: none;
     width: 28px;
-    margin: 8px 4px 0 0;
+    margin: var(--sp-2) var(--sp-1) 0 0;
   }
   .close {
     padding: 0;
@@ -2754,11 +2754,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     }
   }
   .confirm {
-    margin: 0 8px 8px;
-    padding: 10px 12px;
+    margin: 0 var(--sp-2) var(--sp-2);
+    padding: var(--sp-3) var(--sp-3);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
     background: var(--s2);
     border-radius: var(--radius);
@@ -2771,10 +2771,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     justify-content: flex-end;
   }
   .cut-off {
-    margin: 0 16px 8px;
+    margin: 0 var(--sp-4) var(--sp-2);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -2782,7 +2782,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     margin: var(--sp-2) var(--sp-3) 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -2797,10 +2797,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     margin: 0;
   }
   .went-back {
-    margin: 0 16px 4px;
+    margin: 0 var(--sp-4) var(--sp-1);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -2829,11 +2829,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     grid-template-columns: minmax(240px, 340px) minmax(0, 1fr) minmax(220px, 280px);
   }
   .changes-pane {
-    padding-top: 4px;
+    padding-top: var(--sp-1);
     border-left: 1px solid var(--separator);
   }
   .step-scope {
-    padding: 0 8px 6px;
+    padding: 0 var(--sp-2) var(--sp-2);
   }
   .changes-pane ul {
     list-style: none;
@@ -2842,10 +2842,10 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   }
   .changes-pane .file {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     width: 100%;
     min-height: var(--ctl-sm);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font: inherit;
     color: var(--text);
     text-align: left;
@@ -2872,8 +2872,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   }
   .section-head {
     display: flex;
-    gap: 8px;
-    margin: 10px 8px 2px;
+    gap: var(--sp-2);
+    margin: var(--sp-3) var(--sp-2) 2px;
     font-size: var(--fs-ui-sm);
     font-weight: 600;
     color: var(--text-2);
@@ -2885,15 +2885,15 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     font-weight: 400;
   }
   .list-pane {
-    padding-top: 4px;
+    padding-top: var(--sp-1);
     border-right: 1px solid var(--separator);
   }
   .away {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     margin: 0;
-    padding: 8px 8px 8px 12px;
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
     border-radius: var(--r-lg);
     background: var(--s2);
   }
@@ -2957,14 +2957,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     flex: none;
     align-items: center;
     justify-content: space-between;
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
   }
   .buttons {
     display: flex;
     gap: var(--btn-gap);
   }
   .facts {
-    padding: 2px 16px 6px;
+    padding: 2px var(--sp-4) var(--sp-2);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -2972,7 +2972,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .title-row {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--sp-2);
     min-width: 0;
   }
   .title-row h3 {
@@ -2987,7 +2987,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: 12px;
+    column-gap: var(--sp-3);
     row-gap: 2px;
     min-width: 0;
   }
@@ -3026,12 +3026,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     color: var(--text-2);
   }
   .card {
-    margin: 0 8px 8px;
-    padding: 12px;
+    margin: 0 var(--sp-2) var(--sp-2);
+    padding: var(--sp-3);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--sp-2);
     background: var(--s2);
     border-radius: var(--radius);
   }
@@ -3049,12 +3049,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .command {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     max-width: 100%;
   }
   code {
     min-width: 0;
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
     font-size: var(--fs-ui);
     background: var(--s3);
     border-radius: var(--radius-sm);
@@ -3078,7 +3078,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .outcome li {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .file {
     padding: 0;
@@ -3090,18 +3090,18 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-2);
     width: 100%;
   }
 
   /* Text boxes: the start box and the reply box */
   .compose {
     flex: none;
-    margin: 8px;
-    padding: 12px;
+    margin: var(--sp-2);
+    padding: var(--sp-3);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
     background: var(--s2);
     border-radius: var(--r-lg);
   }
@@ -3114,7 +3114,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     border: none;
     border-radius: var(--radius-sm);
     resize: none;
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
   }
   textarea:focus-visible {
     outline: none;
@@ -3141,7 +3141,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     overflow-y: auto;
   }
   .compose.new.folded {
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
   }
   .compose:focus-within {
     box-shadow: 0 0 0 2px var(--accent-soft);
@@ -3187,7 +3187,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     z-index: 20;
     width: max-content;
     max-width: 280px;
-    padding: 6px;
+    padding: var(--sp-2);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -3201,9 +3201,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .menu button {
     display: grid;
     grid-template-columns: 16px 1fr;
-    column-gap: 8px;
+    column-gap: var(--sp-2);
     row-gap: 2px;
-    padding: 6px 12px 6px 8px;
+    padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
     text-align: left;
     color: var(--text);
     background: transparent;
@@ -3242,7 +3242,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   /* Its text starts where the start box's content does (8 px margin + 10 px padding). */
   .foot {
     flex: none;
-    margin: -4px 8px 6px;
+    margin: calc(-1 * var(--sp-1)) var(--sp-2) var(--sp-2);
   }
   .foot .warn {
     color: var(--warn);
@@ -3251,7 +3251,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--warn);
   }
@@ -3270,7 +3270,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -3278,9 +3278,9 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .chip {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
     max-width: 100%;
-    padding: 0 0 0 8px;
+    padding: 0 0 0 var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--ok);
     background: var(--ok-soft);
@@ -3292,7 +3292,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     white-space: nowrap;
   }
   .chip button {
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
     color: inherit;
   }
   .visually-hidden {
@@ -3332,7 +3332,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
   .agent-picker select {
     max-width: 100%;
     height: var(--ctl-lg);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font: inherit;
     font-size: var(--fs-ui);
     color: var(--text-2);

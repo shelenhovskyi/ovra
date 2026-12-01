@@ -150,7 +150,7 @@ function onkeydown(event: KeyboardEvent): void {
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
     height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     font: var(--t-caption);
@@ -169,7 +169,7 @@ function onkeydown(event: KeyboardEvent): void {
     z-index: 20;
     width: max-content;
     max-width: 280px;
-    padding: 6px;
+    padding: var(--sp-2);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -181,7 +181,7 @@ function onkeydown(event: KeyboardEvent): void {
     display: flex;
     align-items: flex-start;
     gap: var(--sp-2);
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     font: var(--t-small);
     color: var(--text);
     text-align: left;

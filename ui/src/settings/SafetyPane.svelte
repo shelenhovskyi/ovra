@@ -212,7 +212,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
     padding: var(--sp-2) var(--sp-4);
   }
   .level input {
-    margin: 3px 0 0;
+    margin: var(--sp-1) 0 0;
   }
   .text {
     display: flex;
