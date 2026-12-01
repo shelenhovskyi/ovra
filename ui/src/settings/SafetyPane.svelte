@@ -159,7 +159,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
   </fieldset>
   {#if blocked}
     <!-- The person's opt-in (docs/specs/unsandboxed-rules.md): off by default, the risk said beside it. -->
-    <label class="unsandboxed">
+    <label class="unsandboxed" data-testid="safety-unsandboxed-row">
       <input
         type="checkbox"
         checked={policy.unsandboxed}
@@ -170,8 +170,7 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
       />
       <span class="text"
         ><strong>Also without a sandbox</strong><span id="safety-unsandboxed-risk"
-          >Agents here are not contained: what you allow runs with your access to this computer. Commands and web
-          requests still ask unless you allow them.</span
+          >Agents are not contained: what you allow runs as you. Commands and web requests still ask.</span
         ></span
       >
     </label>

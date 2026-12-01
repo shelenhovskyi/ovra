@@ -107,8 +107,12 @@ test("the project start, the git panel and Settings > Agents, Safety and Rules s
   await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Safety" }).click();
   const safety = settings.getByRole("region", { name: "Safety" });
   await expect(safety.getByTestId("safety-open-rules")).toContainText("None");
-  // Without a sandbox (a container, a Mac for now) Safety says so in one more line.
-  await expectWords("settings safety", [safety], [safety.getByTestId("safety-no-sandbox")]);
+  // Without a sandbox (a container, a Mac for now) Safety says so in one more line, and offers its opt-in.
+  await expectWords(
+    "settings safety",
+    [safety],
+    [safety.getByTestId("safety-no-sandbox"), safety.getByTestId("safety-unsandboxed-row")],
+  );
   await safety.getByTestId("safety-open-rules").click();
   const rules = settings.getByRole("region", { name: "Rules" });
   await expect(rules).toBeVisible();
