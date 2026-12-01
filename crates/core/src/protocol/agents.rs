@@ -237,6 +237,21 @@ pub struct SessionInfo {
     /// size limit for the responses that carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<Box<str>>,
+    /// What it is doing now, while it works: the latest tool call of its
+    /// turn that has no result yet. `None` between calls, once the turn
+    /// ended, and for a session that does not work; never stored
+    /// (`agents.activity` sends changes, `agents.status` carries it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<Box<Activity>>,
+}
+
+/// The tool call a session is on now (`SessionInfo::activity`): enough for
+/// one line such as "Editing src/a.rs", without the call's input.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activity {
+    /// The agent's own tool name.
+    pub name: String,
+    pub call: ToolCall,
 }
 
 /// Why a working session may be stuck (`docs/specs/stuck-and-resume.md`).
@@ -1164,6 +1179,16 @@ pub enum AgentsEvent {
         /// `SessionInfo::status_since_ms`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         since_ms: Option<u64>,
+        /// `SessionInfo::activity` in the new state.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        activity: Option<Box<Activity>>,
+    },
+    /// What a working session is doing changed while its status stayed
+    /// (`SessionInfo::activity`; `None`: between tool calls).
+    #[serde(rename = "agents.activity")]
+    Activity {
+        session: SessionId,
+        activity: Option<Box<Activity>>,
     },
     /// The agent said who pays for the session (`SessionInfo::billing`).
     #[serde(rename = "agents.billing")]

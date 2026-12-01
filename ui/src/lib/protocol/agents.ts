@@ -127,6 +127,19 @@ export type SessionInfo = {
   stuck?: Stuck | null;
   /** The name of the schedule that started it (ADR 0017); absent for a person's start. */
   schedule?: string;
+  /**
+   * What it is doing now, while it works: the latest tool call of its turn that has no result yet.
+   * Absent between calls, once the turn ended and for a session that does not work
+   * (`agents.activity` sends changes, `agents.status` carries it).
+   */
+  activity?: Activity;
+};
+
+/** The tool call a session is on now: enough for one line such as "Editing src/a.rs", without the call's input. */
+export type Activity = {
+  /** The agent's own tool name. */
+  name: string;
+  call: ToolCall;
 };
 
 /** A message that waits for the running turn to end (`agents.queue`). */
@@ -472,11 +485,13 @@ export type AgentsEvent =
   | { type: "agents.screen"; data: { session: SessionId; data: string; seq: number } }
   /** `seq`: the message's number in the session, from 1, counting every message ever added. */
   | { type: "agents.message"; data: { session: SessionId; message: AgentMessage; seq: number } }
-  /** `since_ms`: `SessionInfo.status_since_ms`. */
+  /** `since_ms`: `SessionInfo.status_since_ms`; `activity`: `SessionInfo.activity` in the new state. */
   | {
       type: "agents.status";
-      data: { session: SessionId; project: ProjectId; status: AgentStatus; since_ms?: number };
+      data: { session: SessionId; project: ProjectId; status: AgentStatus; since_ms?: number; activity?: Activity };
     }
+  /** What a working session is doing changed while its status stayed (`null`: between tool calls). */
+  | { type: "agents.activity"; data: { session: SessionId; activity: Activity | null } }
   /** The agent said who pays for the session (`SessionInfo.billing`). */
   | { type: "agents.billing"; data: { session: SessionId; billing: Billing } }
   /** The runtime said how it runs the session's process (`SessionInfo.sandbox`; null: without a sandbox). */

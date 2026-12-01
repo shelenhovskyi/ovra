@@ -4,8 +4,8 @@ use std::sync::Arc;
 use super::*;
 use crate::fakes::{MemoryFs, MemoryProjects, RecordingOpener};
 use crate::protocol::agents::{
-    AgentMessage, AgentSetup, AgentStatus, AgentsEvent, AgentsResponse, Billing, ConfigItem,
-    ConfigKind, InstallHint, InstallTerminal, ProjectAgentConfig, ProjectConfigReview,
+    Activity, AgentMessage, AgentSetup, AgentStatus, AgentsEvent, AgentsResponse, Billing,
+    ConfigItem, ConfigKind, InstallHint, InstallTerminal, ProjectAgentConfig, ProjectConfigReview,
     SandboxNetwork, SandboxReport, SessionId, SetupState, ToolCall, ToolKind,
 };
 use crate::protocol::fs::{FileBody, FsEvent};
@@ -583,6 +583,18 @@ fn wire_format_is_stable() {
                 project: ProjectId("p1".into()),
                 status: AgentStatus::Failed { message: "no model".into() },
                 since_ms: Some(1_700_000_000_000),
+                activity: None,
+            }),
+            Event::Agents(AgentsEvent::Activity {
+                session: SessionId("s1".into()),
+                activity: Some(Box::new(Activity {
+                    name: "Bash".into(),
+                    call: ToolCall {
+                        kind: ToolKind::Execute,
+                        command: Some("ls".into()),
+                        ..ToolCall::default()
+                    },
+                })),
             }),
             Event::Agents(AgentsEvent::Message {
                 session: SessionId("s1".into()),

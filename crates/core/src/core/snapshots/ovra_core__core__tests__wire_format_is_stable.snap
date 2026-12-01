@@ -53,6 +53,19 @@ expression: samples
     },
     {
       "data": {
+        "activity": {
+          "call": {
+            "command": "ls",
+            "kind": "execute"
+          },
+          "name": "Bash"
+        },
+        "session": "s1"
+      },
+      "type": "agents.activity"
+    },
+    {
+      "data": {
         "message": {
           "call": {
             "kind": "subagent"

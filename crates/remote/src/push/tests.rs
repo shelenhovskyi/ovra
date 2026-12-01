@@ -151,6 +151,7 @@ fn failed() -> Event {
             message: "secret failure".into(),
         },
         since_ms: None,
+        activity: None,
     })
 }
 
@@ -296,6 +297,7 @@ fn review_changes_do_not_push() {
         project: ProjectId("p".into()),
         status: AgentStatus::Working,
         since_ms: None,
+        activity: None,
     });
     assert_eq!(kind_of(&working), None);
 }

@@ -114,6 +114,8 @@ struct Session {
     later: queue::Later,
     /// Whether its current turn looks stuck.
     watch: stuck::Watch,
+    /// What it is doing now.
+    doing: state::Doing,
     /// What this run's agent was started with, without its first message:
     /// a side question branches from it (`docs/specs/side-questions.md`).
     spec: Option<AgentSpec>,
@@ -221,6 +223,7 @@ impl Sessions {
                 keys: Default::default(),
                 later: queue::Later::default(),
                 watch: stuck::Watch::default(),
+                doing: state::Doing::default(),
                 spec: None,
                 aside: None,
                 screen: screen::Screen::default(),
@@ -302,6 +305,7 @@ impl Sessions {
             keys: Default::default(),
             later: queue::Later::default(),
             watch: stuck::Watch::default(),
+            doing: state::Doing::default(),
             spec: None,
             aside: None,
             screen: screen::Screen::default(),
@@ -559,6 +563,7 @@ impl Session {
             } else {
                 self.watch.hint().map(Box::new)
             },
+            activity: self.doing.now(&self.info.status),
             ..self.info.clone()
         }
     }
@@ -568,6 +573,7 @@ impl Session {
             // The queue is not kept across restarts.
             info: SessionInfo {
                 queue: Vec::new(),
+                activity: None,
                 ..self.info()
             },
             agent_session: self.agent_session.clone(),
@@ -601,6 +607,7 @@ impl SessionView<'_> {
     pub(crate) fn push(&mut self, message: AgentMessage) -> (AgentMessage, u64) {
         let kept = self.session.transcript.push(message);
         self.session.watch.see(&kept);
+        self.session.doing.see(&kept);
         // Kept with the session's next save: not a write per message.
         self.session.info.active_ms = Some(now_ms());
         let _ = self.store.append(&self.session.info.id, &kept);
@@ -717,6 +724,7 @@ impl SessionView<'_> {
         self.session.info.status_since_ms = self.session.info.active_ms;
         self.session.info.interrupted = false;
         self.session.watch.status(&AgentStatus::Starting);
+        self.session.doing.status(&AgentStatus::Starting);
         self.session.stopping = false;
         // The new process reports its own sandbox; until it does, none.
         self.session.info.sandbox = None;
@@ -737,6 +745,7 @@ impl SessionView<'_> {
             self.session.pid = None;
         }
         self.session.watch.status(&status);
+        self.session.doing.status(&status);
         self.session.info.status = status;
         self.session.info.active_ms = Some(now_ms());
         self.session.info.status_since_ms = self.session.info.active_ms;
@@ -749,9 +758,19 @@ impl SessionView<'_> {
         AgentsEvent::Status {
             session: self.session.info.id.clone(),
             project: self.session.info.project.clone(),
-            status,
             since_ms: self.session.info.status_since_ms,
+            activity: self.session.doing.now(&status),
+            status,
         }
+    }
+    /// What the session is doing, if it changed since clients were last
+    /// told (`agents.activity`).
+    fn activity_changed(&mut self) -> Option<AgentsEvent> {
+        let doing = &mut self.session.doing;
+        doing.take_changed().then(|| AgentsEvent::Activity {
+            session: self.session.info.id.clone(),
+            activity: doing.now(&self.session.info.status),
+        })
     }
     /// The stuck hint, if it changed since clients were last told.
     fn stuck_changed(&mut self) -> Option<Option<crate::protocol::agents::Stuck>> {
@@ -1134,15 +1153,17 @@ impl AgentHost {
         if let AgentMessage::ToolResult { tool_use_id, .. } = &message {
             self.sessions.direct.tool_ended(&self.session, tool_use_id);
         }
-        if let Ok(((message, seq), stuck)) = self
-            .sessions
-            .find(&self.session, |s| (s.push(message), s.stuck_changed()))
-        {
+        if let Ok(((message, seq), stuck, activity)) = self.sessions.find(&self.session, |s| {
+            (s.push(message), s.stuck_changed(), s.activity_changed())
+        }) {
             self.sink.emit(AgentsEvent::Message {
                 session: self.session.clone(),
                 message,
                 seq,
             });
+            if let Some(activity) = activity {
+                self.sink.emit(activity);
+            }
             if let Some(stuck) = stuck {
                 self.stuck(stuck);
             }

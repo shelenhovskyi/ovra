@@ -717,6 +717,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         terminal: target.terminal,
         stuck: None,
         schedule: new.schedule.as_deref().map(Into::into),
+        activity: None,
     };
     // With its folder and role from the start, so that it counts in its
     // role, and its first message if it waits.

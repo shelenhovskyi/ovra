@@ -147,6 +147,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             AgentsEvent::LimitChanged(_)
             | AgentsEvent::Message { .. }
             | AgentsEvent::Status { .. }
+            | AgentsEvent::Activity { .. }
             | AgentsEvent::Billing { .. }
             | AgentsEvent::Sandbox { .. }
             | AgentsEvent::Queue { .. }
