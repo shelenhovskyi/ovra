@@ -496,7 +496,8 @@ impl Core {
                 id,
                 answer,
                 always: true,
-            }) => crate::policy::answer_always(self, &id, answer)
+                prefix,
+            }) => crate::policy::answer_always(self, &id, answer, prefix)
                 .map(|()| Response::Ok(OkResponse::Ok)),
             Request::Permissions(r) => agents::handle_permissions(&self.agents_ctx(), r, by),
             Request::Review(r) => orchestration::review(self, r).await,

@@ -474,6 +474,7 @@ fn a_projects_policy_is_kept_across_opens() {
             action: PolicyAction::Auto,
             exact: false,
             from_approval: true,
+            added_ms: None,
         }],
         new_tasks: None,
     };

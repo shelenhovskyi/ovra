@@ -465,8 +465,16 @@ fn path_warning(path: &str) -> Option<ContextWarning> {
     if crate::protected::is_protected(path) {
         return Some(ContextWarning::Protected);
     }
+    names_secret(path).then_some(ContextWarning::SecretFile)
+}
+
+/// Whether `path` (`/` separators) names a file that usually holds a
+/// secret, or one in a folder of such files: what always asks (ADR 0019).
+pub(crate) fn names_secret(path: &str) -> bool {
     let names: Vec<String> = path.split('/').map(str::to_lowercase).collect();
-    let (file, folders) = names.split_last()?;
+    let Some((file, folders)) = names.split_last() else {
+        return false;
+    };
     let secret_name = SECRET_NAMES.iter().any(|pattern| {
         if let Some(start) = pattern.strip_suffix('*') {
             file.starts_with(start)
@@ -480,7 +488,7 @@ fn path_warning(path: &str) -> Option<ContextWarning> {
         .iter()
         .take(folders.len() + 1)
         .any(|n| SECRET_FOLDERS.contains(&n.as_str()));
-    (secret_name || in_secrets).then_some(ContextWarning::SecretFile)
+    secret_name || in_secrets
 }
 
 fn holds_secret(text: &str, known: &[SecretValue]) -> bool {

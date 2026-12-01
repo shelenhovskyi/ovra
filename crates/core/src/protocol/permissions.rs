@@ -40,10 +40,38 @@ pub struct PermissionRequest {
     /// rule asks about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub always: Option<PolicyRule>,
+    /// With `always`, a command's prefix rule (`Bash(cargo test)` for
+    /// `cargo test -p core`), which runs whatever starts so: built by the
+    /// core, offered as a second choice and always named a prefix rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub always_prefix: Option<PolicyRule>,
+    /// Why "Always allow" is not offered for this command, in either form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub always_refused: Option<AlwaysRefused>,
     /// When the agent asked, in ms since the Unix epoch, for "waiting
     /// 9 min"; set by the core. 0 from a core that did not keep it.
     #[serde(default)]
     pub asked_ms: u64,
+}
+
+/// The kinds of command "Always allow" is never offered for (ADR 0019).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlwaysRefused {
+    /// Installs, updates or removes packages.
+    Installs,
+    /// Migrations, databases, infrastructure and containers.
+    ChangesData,
+    /// Reaches the network, or names a URL.
+    Network,
+    /// Runs code it is given: interpreters, shells, runners.
+    Interpreter,
+    /// git that changes git state or reaches a remote.
+    GitWrite,
+    /// Deletes files.
+    Deletes,
+    /// Names a password, token or other secret.
+    Secret,
 }
 
 /// Why an agent asks rather than deciding itself.
@@ -106,6 +134,9 @@ pub enum PermissionsRequest {
         answer: PermissionAnswer,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         always: bool,
+        /// With `always`: adds the request's `always_prefix` rule instead.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        prefix: bool,
     },
 }
 

@@ -267,6 +267,7 @@ pub(crate) fn offered(call: &ToolCall, work_dir: &Path) -> Option<PolicyRule> {
         action: PolicyAction::Auto,
         exact: false,
         from_approval: true,
+        added_ms: None,
     };
     if refused(&rule).is_some() {
         return None;

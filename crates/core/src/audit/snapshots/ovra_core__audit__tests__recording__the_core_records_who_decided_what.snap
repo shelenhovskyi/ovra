@@ -14,7 +14,8 @@ expression: entries
         "rules": [
           {
             "tool": "WebFetch",
-            "action": "deny"
+            "action": "deny",
+            "added_ms": "[now]"
           }
         ]
       }

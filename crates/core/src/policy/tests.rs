@@ -37,6 +37,7 @@ fn rule(tool: &str, pattern: Option<&str>, action: PolicyAction) -> PolicyRule {
         action,
         exact: false,
         from_approval: false,
+        added_ms: None,
     }
 }
 
@@ -943,7 +944,13 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
     else {
         panic!("no policy");
     };
-    assert_eq!(kept.rules, vec![rule.clone()]);
+    // Dated by the core when it was added.
+    assert!(kept.rules[0].added_ms.is_some_and(|ms| ms > 0));
+    let undated = PolicyRule {
+        added_ms: None,
+        ..kept.rules[0].clone()
+    };
+    assert_eq!(undated, rule);
     assert!(kept.rules[0].from_approval);
 
     // The next identical call is decided by the rule, without a request.
@@ -965,9 +972,14 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
     let added: Vec<_> = entries
         .iter()
         .filter_map(|e| match &e.event {
-            AuditEvent::RuleAdded { rule, by } => {
-                Some((e.session.clone(), rule.clone(), by.clone()))
-            }
+            AuditEvent::RuleAdded { rule, by } => Some((
+                e.session.clone(),
+                PolicyRule {
+                    added_ms: None,
+                    ..rule.clone()
+                },
+                by.clone(),
+            )),
             _ => None,
         })
         .collect();
@@ -980,6 +992,41 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
             if rule == "Bash(npm test)")
     });
     assert!(by_rule, "the second call was not decided by the rule");
+
+    // A longer command offers its prefix rule, which the person may pick.
+    let waiting = requested(&mut rx);
+    let longer_call = tokio::spawn({
+        let host = boxed.clone();
+        let longer = longer.clone();
+        async move {
+            host.ask(crate::fakes::tool("Bash", longer), None, None)
+                .await
+        }
+    });
+    let request = waiting.await;
+    let prefix = request
+        .always_prefix
+        .clone()
+        .unwrap_or_else(|| panic!("no prefix offered"));
+    assert_eq!(
+        (text(&prefix).as_str(), prefix.exact),
+        ("Bash(npm test)", false)
+    );
+    let pick = json!({"method": "permissions.answer", "params": {
+        "id": request.id.0, "decision": "allow", "always": true, "prefix": true}});
+    assert!(call(pick).await.is_ok());
+    let answered = longer_call.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answered.decision, Decision::Allow);
+    let Ok(Response::Policy(PolicyResponse::Policy(kept))) =
+        call(json!({"method": "policy.get", "params": {"project": "p1"}})).await
+    else {
+        panic!("no policy");
+    };
+    assert!(
+        kept.rules
+            .iter()
+            .any(|r| text(r) == "Bash(npm test)" && !r.exact)
+    );
 }
 
 #[tokio::test]
@@ -1118,6 +1165,7 @@ fn push_rule(pattern: Option<&str>, action: PolicyAction) -> PolicyRule {
         action,
         exact: false,
         from_approval: false,
+        added_ms: None,
     }
 }
 
@@ -1583,4 +1631,51 @@ async fn a_folder_rule_reads_outside_without_asking_unless_a_link_leads_out() {
     // Asked, with no rule to add: a rule would not see the link.
     assert_eq!(request.always, None);
     asking.abort();
+}
+
+#[tokio::test]
+async fn the_core_dates_new_rules_and_keeps_the_dates_of_kept_ones() {
+    use std::sync::Arc;
+
+    use crate::Core;
+    use crate::fakes::MemoryProjects;
+    use crate::protocol::policy::PolicyResponse;
+    use crate::protocol::{Request, Response};
+
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .build();
+    let call = |json: serde_json::Value| {
+        let core = core.clone();
+        async move {
+            let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+            match core.handle(request).await {
+                Ok(Response::Policy(PolicyResponse::Policy(p))) => p.rules,
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+    };
+    let root = crate::test_path!("/w");
+    let add = json!({"method": "projects.add", "params": {"root": root}});
+    let request: crate::protocol::Request =
+        serde_json::from_value(add).unwrap_or_else(|e| panic!("{e}"));
+    assert!(core.handle(request).await.is_ok());
+    // A client's own date is not kept.
+    let first = call(
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
+        {"tool": "WebFetch", "action": "deny", "added_ms": 5}]}}}),
+    )
+    .await;
+    let dated = first[0].added_ms.unwrap_or_default();
+    assert!(dated > 5);
+    // A client that drops dates still matches `expected`; the kept rule
+    // keeps its date, the new one is dated.
+    let second = call(json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [
+            {"tool": "WebFetch", "action": "deny"},
+            {"tool": "Bash", "match": "npm test", "action": "auto"}]},
+        "expected": {"rules": [{"tool": "WebFetch", "action": "deny"}]}}}))
+    .await;
+    assert_eq!(second[0].added_ms, Some(dated));
+    assert!(second[1].added_ms.is_some_and(|ms| ms >= dated));
 }

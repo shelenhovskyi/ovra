@@ -191,6 +191,7 @@ fn no_decision_differs_by_the_level() {
         action,
         exact: false,
         from_approval: false,
+        added_ms: None,
     };
     let mut allowed = 0;
     for switches in SWITCHES {

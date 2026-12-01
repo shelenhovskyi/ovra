@@ -391,8 +391,9 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         core.sink(),
     );
     let title = format!("Push to {}/{}", plan.remote, plan.branch);
-    let always =
-        |_: Option<&std::path::Path>, sandbox: Option<&_>| policy::always_push(&target, sandbox);
+    let always = |_: Option<&std::path::Path>, sandbox: Option<&_>| {
+        policy::always_push(&target, sandbox).into()
+    };
     let answer = host.ask_person(&tool, Some(title), None, always).await;
     if answer.decision == Decision::Allow {
         return Ok(());

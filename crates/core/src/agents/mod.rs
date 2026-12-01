@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::orchestration::direct::Direct;
+use crate::policy::offer::Offer;
 use crate::protocol::agents::SandboxReport;
 use crate::protocol::agents::{
     AgentKind, AgentMessage, AgentStatus, AgentsEvent, Billing, SessionId, SessionInfo,
@@ -31,7 +32,7 @@ use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionId, PermissionReason, PermissionRequest, PermissionsEvent,
 };
-use crate::protocol::policy::{AccessLevel, PolicyAction, PolicyRule};
+use crate::protocol::policy::{AccessLevel, PolicyAction};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretInfo;
 use crate::protocol::{ErrorCode, ProtocolError};
@@ -1408,10 +1409,10 @@ impl AgentHost {
             .core()
             .and_then(|core| core.project_store().policy(&self.project).ok());
         let always = |cwd: Option<&Path>, sandbox: Option<&SandboxReport>| {
-            let policy = policy.as_ref()?;
-            cwd.filter(|_| open).and_then(|cwd| {
-                crate::policy::always_rule(policy, &tool.name, &tool.call, cwd, sandbox)
-            })
+            let (Some(policy), Some(cwd)) = (policy.as_ref(), cwd.filter(|_| open)) else {
+                return Offer::default();
+            };
+            crate::policy::offer::offer(policy, &tool.name, &tool.call, cwd, sandbox)
         };
         let reason = match hold {
             plan::Hold::Ask => Some(PermissionReason {
@@ -1431,7 +1432,7 @@ impl AgentHost {
         tool: &ToolRequest,
         title: Option<String>,
         reason: Option<PermissionReason>,
-        always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Option<PolicyRule>,
+        always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Offer,
     ) -> PermissionAnswer {
         self.ask_person_by(tool, title, reason, always, false)
             .await
@@ -1445,7 +1446,7 @@ impl AgentHost {
         tool: &ToolRequest,
         title: Option<String>,
         reason: Option<PermissionReason>,
-        always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Option<PolicyRule>,
+        always: impl FnOnce(Option<&Path>, Option<&SandboxReport>) -> Offer,
         keep_idle: bool,
     ) -> (PermissionAnswer, DecidedBy) {
         let tool = tool.clone();
@@ -1460,7 +1461,7 @@ impl AgentHost {
             idle = keep_idle && *s.status() == AgentStatus::Idle;
             let cwd = s.launch().map(|l| l.cwd);
             let sandbox = s.info().sandbox;
-            let always = always(cwd.as_deref(), sandbox.as_ref());
+            let offer = always(cwd.as_deref(), sandbox.as_ref());
             Ok(s.permissions.register(
                 PermissionRequest {
                     id: PermissionId(String::new()),
@@ -1472,7 +1473,9 @@ impl AgentHost {
                     call: tool.call.clone(),
                     title,
                     reason,
-                    always,
+                    always: offer.exact,
+                    always_prefix: offer.prefix,
+                    always_refused: offer.refused,
                     asked_ms: now_ms(),
                 },
                 !idle,

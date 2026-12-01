@@ -25,6 +25,13 @@ export type PermissionRequest = {
    * a project rule asks about.
    */
   always?: PolicyRule;
+  /**
+   * With `always`, a command's prefix rule (`Bash(cargo test)` for `cargo test -p core`), built by the
+   * core: a second choice, always named a prefix rule.
+   */
+  always_prefix?: PolicyRule;
+  /** Why "Always allow" is not offered for this command, in either form. */
+  always_refused?: AlwaysRefused;
   /** When the agent asked, ms since the Unix epoch, set by the core; absent or 0 from a core that did not keep it. */
   asked_ms?: number;
 };
@@ -47,7 +54,8 @@ export type PermissionsRequest =
    */
   | {
       method: "permissions.answer";
-      params: { id: PermissionId; decision: Decision; message?: string; always?: boolean };
+      /** `prefix` with `always`: adds the request's `always_prefix` rule instead. */
+      params: { id: PermissionId; decision: Decision; message?: string; always?: boolean; prefix?: boolean };
     };
 
 export type PermissionsResponse = { type: "permissions.pending"; data: PermissionRequest[] };
@@ -56,3 +64,13 @@ export type PermissionsEvent =
   | { type: "permissions.requested"; data: PermissionRequest }
   /** Answered, or dropped as `deny` because its session ended. */
   | { type: "permissions.resolved"; data: { id: PermissionId; decision: Decision } };
+
+/** The kinds of command "Always allow" is never offered for (ADR 0019). */
+export type AlwaysRefused =
+  | "installs"
+  | "changes_data"
+  | "network"
+  | "interpreter"
+  | "git_write"
+  | "deletes"
+  | "secret";

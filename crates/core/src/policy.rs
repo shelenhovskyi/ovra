@@ -222,7 +222,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let stored = access::plain(store.policy(&project)?);
             if let Some(expected) = expected
-                && stored != access::plain(expected)
+                && undated(stored.clone()) != undated(access::plain(expected))
             {
                 return Err(ProtocolError::new(
                     ErrorCode::Conflict,
@@ -230,7 +230,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
                 ));
             }
             // Without a level from here on: the switches say it.
-            let policy = access::kept(policy, &stored)?;
+            let policy = dated(access::kept(policy, &stored)?, &stored);
             store.set_policy(&project, &policy)?;
             let event = AuditEvent::PolicyChanged {
                 policy: policy.clone(),
@@ -242,6 +242,36 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
             ))))
         }
     }
+}
+
+/// `policy` without the rules' dates, which clients may drop: compared so.
+fn undated(mut policy: Policy) -> Policy {
+    for rule in &mut policy.rules {
+        rule.added_ms = None;
+    }
+    policy
+}
+
+/// `policy`'s rules dated by the core: one that `stored` has keeps its
+/// date (or none, from before dates were kept); a new one is dated now.
+/// A client's own date is never kept.
+fn dated(mut policy: Policy, stored: &Policy) -> Policy {
+    let mut old: Vec<&PolicyRule> = stored.rules.iter().collect();
+    let now = crate::agents::now_ms();
+    for rule in &mut policy.rules {
+        rule.added_ms = None;
+        let same = old.iter().position(|r| {
+            PolicyRule {
+                added_ms: None,
+                ..(*r).clone()
+            } == *rule
+        });
+        rule.added_ms = match same {
+            Some(i) => old.remove(i).added_ms,
+            None => Some(now),
+        };
+    }
+    policy
 }
 
 fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
@@ -376,6 +406,7 @@ pub(crate) fn always_rule(
         // The command offered, not every command it starts.
         exact: *kind == ToolKind::Execute,
         from_approval: true,
+        added_ms: None,
     };
     let fits = check(&rule).is_ok() && matches(&rule, call, work_dir, PolicyAction::Auto);
     fits.then_some(rule)
@@ -396,6 +427,8 @@ fn command_scope(command: &str) -> Option<String> {
                 || bare.contains("..")
                 || bare.as_bytes().get(1) == Some(&b':')
                 || crate::protected::changes(bare, None)
+                // Keys and passwords always ask (ADR 0019).
+                || crate::context::names_secret(bare)
         })
     };
     // Globs, braces and variables expand past that check, into names it
@@ -483,6 +516,7 @@ pub(crate) fn answer_always(
     core: &Core,
     id: &PermissionId,
     answer: PermissionAnswer,
+    prefix: bool,
 ) -> Result<(), ProtocolError> {
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));
     if answer.decision != Decision::Allow {
@@ -507,7 +541,12 @@ pub(crate) fn answer_always(
         return gone();
     };
     let request = &taken.request;
-    let refused = match (&request.always, &request.cwd) {
+    let offered = if prefix {
+        &request.always_prefix
+    } else {
+        &request.always
+    };
+    let refused = match (offered, &request.cwd) {
         (Some(rule), Some(cwd)) => added(core, request, rule, Path::new(cwd)).err(),
         _ => Some(ProtocolError::new(
             ErrorCode::BadRequest,
@@ -604,10 +643,14 @@ fn added(
     if policy.rules.iter().any(same) {
         return Ok(());
     }
+    let rule = PolicyRule {
+        added_ms: Some(crate::agents::now_ms()),
+        ..rule.clone()
+    };
     policy.rules.push(rule.clone());
     store.set_policy(&request.project, &policy)?;
     let event = AuditEvent::RuleAdded {
-        rule: rule.clone(),
+        rule,
         by: DecidedBy::Person,
     };
     crate::audit::record(core, &request.project, Some(&request.session), event);
@@ -784,7 +827,15 @@ fn matches(rule: &PolicyRule, call: &ToolCall, work_dir: &Path, action: PolicyAc
             }
         };
         return if action == PolicyAction::Auto {
-            !SHELL_JOINS.iter().any(|j| command.contains(j)) && fits(command)
+            // A prefix allows only commands as narrow as "Always allow"
+            // would offer: nothing outside the folder, no protected path,
+            // runner or expansion past what the prefix names.
+            // nor a kind "Always allow" never offers (`Bash(npm run)`
+            // does not cover `npm run x; npm install`, nor `Bash(cargo)`
+            // a written `cargo install`).
+            let narrow = rule.exact
+                || (command_scope(command).is_some() && offer::refused(command).is_none());
+            !SHELL_JOINS.iter().any(|j| command.contains(j)) && narrow && fits(command)
         } else {
             // A deny looks at every part of a joined command.
             command.split(['\n', ';', '&', '|']).any(fits)
@@ -939,6 +990,7 @@ fn segment(pattern: &str, name: &str) -> bool {
 pub(crate) mod access;
 pub(crate) mod folders;
 pub(crate) mod keys;
+pub(crate) mod offer;
 pub(crate) mod quiet;
 pub(crate) mod reads;
 #[cfg(test)]
@@ -1057,6 +1109,7 @@ pub(crate) fn always_push(
         action: PolicyAction::Auto,
         exact: false,
         from_approval: true,
+        added_ms: None,
     };
     let fits = check(&rule).is_ok() && push_matches(&rule, target, PolicyAction::Auto);
     fits.then_some(rule)

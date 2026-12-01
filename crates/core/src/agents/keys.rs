@@ -110,7 +110,7 @@ impl AgentHost {
         };
         let title = format!("Use your {name} key on {}", secret.host);
         let always =
-            |_: Option<&std::path::Path>, sandbox: Option<&_>| rules::always(name, sandbox);
+            |_: Option<&std::path::Path>, sandbox: Option<&_>| rules::always(name, sandbox).into();
         let asked = tokio::time::timeout(
             ASK_TIMEOUT,
             self.ask_person_by(&tool, Some(title), None, always, true),

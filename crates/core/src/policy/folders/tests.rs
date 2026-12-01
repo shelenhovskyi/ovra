@@ -15,6 +15,7 @@ fn rule(tool: &str, folder: &str, action: PolicyAction) -> PolicyRule {
         action,
         exact: false,
         from_approval: false,
+        added_ms: None,
     }
 }
 
@@ -219,6 +220,7 @@ fn the_persons_rules_come_before_a_folder_and_a_deny_holds_across_repositories()
                 action: PolicyAction::Ask,
                 exact: false,
                 from_approval: false,
+                added_ms: None,
             },
         ],
         unsandboxed: true,

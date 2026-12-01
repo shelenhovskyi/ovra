@@ -40,6 +40,10 @@ pub struct PolicyRule {
     /// Added by a person's "Always allow" on an approval, not in Settings.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_approval: bool,
+    /// When the rule was added, in ms since the Unix epoch; set by the
+    /// core, kept across changes. `None` for rules from before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_ms: Option<u64>,
 }
 
 /// How much a task's agent does without asking (ADR 0019), from the

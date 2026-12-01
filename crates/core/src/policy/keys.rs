@@ -61,6 +61,7 @@ pub(crate) fn always(name: &str, sandbox: Option<&SandboxReport>) -> Option<Poli
         action: PolicyAction::Auto,
         exact: false,
         from_approval: true,
+        added_ms: None,
     };
     (contained(sandbox) && refused(&rule).is_none()).then_some(rule)
 }

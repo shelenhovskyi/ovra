@@ -178,6 +178,7 @@ fn deny_and_ask_rules_on_files_hold_for_every_tool_that_names_them() {
         action,
         exact: false,
         from_approval: false,
+        added_ms: None,
     };
     let policy = quiet(vec![
         rule("Read", Some(".env"), PolicyAction::Deny),
@@ -401,6 +402,7 @@ fn commands_that_only_read_are_quiet_in_every_mode() {
             action: PolicyAction::Deny,
             exact: false,
             from_approval: false,
+            added_ms: None,
         }]);
         assert!(!allows_under(&rules, "Bash", cat, mode), "{mode:?}");
     }
@@ -452,6 +454,7 @@ fn file_rules_hold_for_what_a_reading_command_resolves() {
         action: PolicyAction::Deny,
         exact: false,
         from_approval: false,
+        added_ms: None,
     };
     let env = quiet(vec![rule(".env")]);
     let secrets = quiet(vec![rule("secrets/**")]);

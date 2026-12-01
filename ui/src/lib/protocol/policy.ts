@@ -23,6 +23,8 @@ export type PolicyRule = {
   exact?: true;
   /** Added by a person's "Always allow" on an approval, not in Settings. */
   from_approval?: true;
+  /** When it was added, ms since the Unix epoch; set by the core, absent for rules from before. */
+  added_ms?: number;
 };
 
 /**
