@@ -100,7 +100,14 @@ const where = $derived(
     cursor: pointer;
   }
   @media (prefers-reduced-motion: no-preference) {
+    /* The ring fades in on the card that opens, and leaves the card before
+       it at once: two lit cards would read as two open tasks. */
     .card {
+      transition:
+        background-color var(--dur-1) var(--ease-out),
+        scale var(--dur-1) var(--ease-out);
+    }
+    .card[aria-current="true"] {
       transition:
         background-color var(--dur-1) var(--ease-out),
         box-shadow var(--dur-1) var(--ease-out),
