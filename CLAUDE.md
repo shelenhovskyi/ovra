@@ -20,6 +20,8 @@ Use `just`; do not invent other commands.
 - `just e2e` - builds headless mode and runs Playwright against it.
 - `just e2e-budget` - the e2e time budget, on one worker (~65 s); run it in
   test-speed work and when adding many e2e tests.
+- `just ui-budget` - the UI test budget, each test's median of three runs;
+  run it in test-speed work and when adding many UI tests.
 - `just lint` - everything CI lints, including cargo-deny and knip.
 - `just dev-headless` - core + UI in a browser, no Tauri.
 
@@ -185,10 +187,11 @@ The suite must stay fast; slow tests are bugs.
 - Budgets per suite and per test are in `scripts/test-budgets.json` (run time,
   compilation excluded; Rust and UI count CPU time, so other agents' load on
   the machine does not fail them; e2e counts wall time on one Playwright
-  worker, so tests do not slow each other down). `just test` and
-  `just e2e-budget` fail when one is exceeded; `just e2e` runs in parallel
-  and only warns, as its sum depends on the machine. Each prints the five
-  slowest tests. Raising a budget needs a human.
+  worker, so tests do not slow each other down). `just test` fails on the
+  Rust budget; `just ui-budget` and `just e2e-budget` fail on theirs.
+  `just test` (UI) and `just e2e` only warn, as one run's sum depends on
+  the machine. Each prints the five slowest tests. Raising a budget needs a
+  human.
 - Hard limits: Rust tests are killed after 3 s (`.config/nextest.toml`),
   Vitest after 1 s, Playwright after 10 s.
 - No `sleep` or fixed waits: use fake clocks (`tokio::time::pause`,

@@ -54,6 +54,49 @@ class UiSuite(unittest.TestCase):
         self.assertIn("unmeasured has no meta.cpuMs", str(stop.exception.code))
 
 
+class UiBudget(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.addCleanup(setattr, budgets, "ROOT", budgets.ROOT)
+        self.addCleanup(setattr, budgets, "BUDGETS", budgets.BUDGETS)
+        budgets.ROOT = pathlib.Path(self.dir.name)
+        budgets.BUDGETS = {
+            "ui": {"report": "1/vitest.json", "total_ms": 100, "per_test_ms": 80, "warn_only": True, "strict": "ui-budget"},
+            "ui-budget": {"reports": ["1/vitest.json", "2/vitest.json", "3/vitest.json"], "total_ms": 100, "per_test_ms": 80},
+        }
+
+    def runs(self, *cpu):
+        for n, (a, b) in enumerate(cpu, 1):
+            (pathlib.Path(self.dir.name) / str(n)).mkdir()
+            vitest_report(pathlib.Path(self.dir.name) / str(n), ("a", 1, {"cpuMs": a}), ("b", 1, {"cpuMs": b}))
+
+    def check(self, suite):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            ok = budgets.check(suite)
+        return ok, out.getvalue(), err.getvalue()
+
+    def test_one_slow_run_only_warns(self):
+        self.runs((70, 60))
+        ok, _, err = self.check("ui")
+        self.assertTrue(ok)
+        self.assertIn("warning: ui suite took 130 ms", err)
+        self.assertIn("run `just ui-budget`", err)
+
+    def test_the_budget_takes_each_tests_median_of_the_runs(self):
+        self.runs((70, 60), (40, 30), (45, 35))
+        ok, out, err = self.check("ui-budget")
+        self.assertTrue(ok, err)
+        self.assertIn("2 tests, 80 ms CPU time, median of 3 runs of 100 ms budget", out)
+
+    def test_the_budget_fails_when_the_median_is_over(self):
+        self.runs((70, 60), (60, 50), (20, 10))
+        ok, _, err = self.check("ui-budget")
+        self.assertFalse(ok)
+        self.assertIn("error: ui-budget suite took 110 ms", err)
+
+
 def nextest_report(dir, cpu, *cases):
     """cases: (binary, test, wall_s, child_xml); cpu: lines of the wrapper's file."""
     report = pathlib.Path(dir) / "junit.xml"

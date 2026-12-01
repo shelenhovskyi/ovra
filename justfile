@@ -36,6 +36,13 @@ e2e: build-headless
     pnpm --filter @ovra/e2e test
     python3 scripts/check_test_budgets.py e2e-parallel
 
+# The UI test budget: each test's median CPU time over three runs, as one
+# run's sum moves by a tenth on the same code. Run it in test-speed work and
+# when adding many UI tests; `just test` only warns.
+ui-budget:
+    for n in 1 2 3; do pnpm --filter @ovra/ui test && cp ui/test-results/vitest.json ui/test-results/vitest-$n.json || exit 1; done
+    python3 scripts/check_test_budgets.py ui-budget
+
 # The e2e time budget, on one worker so tests do not slow each other down
 # (~65 s). Run it in test-speed work and when adding many e2e tests.
 e2e-budget: build-headless

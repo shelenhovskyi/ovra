@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Fail when a test suite, or a single test, is slower than its budget.
 
-Usage: check_test_budgets.py SUITE [SUITE...]   (suites: rust, ui, e2e, e2e-parallel)
+Usage: check_test_budgets.py SUITE [SUITE...]   (suites: rust, ui, ui-budget, e2e, e2e-parallel)
 Budgets live in scripts/test-budgets.json. Always prints the slowest tests so
 growth is visible before it becomes a failure. The rust and ui suites are
 measured in CPU time per test, so load from other work on the machine does not
 fail them: rust from target/nextest/default/cpu/<run>.tsv (written by
 scripts/test-cpu.sh, a nextest wrapper script), ui from `meta.cpuMs` (written
-by ui/src/test-setup.ts). The e2e suite is measured in wall time.
+by ui/src/test-setup.ts). The e2e suite is measured in wall time. A budget
+with `reports` takes each test's median over several runs (ui-budget), and a
+`warn_only` budget only warns (ui, e2e-parallel): `strict` names the recipe
+that checks it for real.
 """
 
 import json
 import pathlib
+import statistics
 import sys
 import xml.etree.ElementTree as ET
 
@@ -80,26 +84,32 @@ def e2e(report):
     return tests
 
 
-PARSERS = {"rust": rust, "ui": ui, "e2e": e2e, "e2e-parallel": e2e}
-CLOCKS = {"rust": "CPU time", "ui": "CPU time"}
+PARSERS = {"rust": rust, "ui": ui, "ui-budget": ui, "e2e": e2e, "e2e-parallel": e2e}
+CLOCKS = {"rust": "CPU time", "ui": "CPU time", "ui-budget": "CPU time"}
 
 
 def check(suite):
     budget = BUDGETS[suite]
-    report = ROOT / budget["report"]
-    if not report.exists():
-        print(f"test-budget[{suite}]: report {budget['report']} missing", file=sys.stderr)
-        return False
-    tests = PARSERS[suite](report)
+    runs = []
+    for name in budget.get("reports") or [budget["report"]]:
+        report = ROOT / name
+        if not report.exists():
+            print(f"test-budget[{suite}]: report {name} missing", file=sys.stderr)
+            return False
+        runs.append(dict(PARSERS[suite](report)))
+    # Each test's median over the runs: one run's noise (another process
+    # warming the CPU's caches, a slower core) moves a median little.
+    tests = [(name, statistics.median(run.get(name, 0) for run in runs)) for name in runs[0]]
+    many = f", median of {len(runs)} runs" if len(runs) > 1 else ""
     total = sum(ms for _, ms in tests)
     clock = CLOCKS.get(suite, "wall time")
     ok = True
-    print(f"test-budget[{suite}]: {len(tests)} tests, {total:.0f} ms {clock} of {budget['total_ms']} ms budget")
+    print(f"test-budget[{suite}]: {len(tests)} tests, {total:.0f} ms {clock}{many} of {budget['total_ms']} ms budget")
     print(f"  slowest ({clock}):")
     for name, ms in sorted(tests, key=lambda t: -t[1])[:5]:
         print(f"  {ms:8.0f} ms  {name}")
-    # A warn-only budget (e2e-parallel) says so and fails nothing: its sum
-    # depends on the machine; the strict one is checked elsewhere.
+    # A warn-only budget (ui, e2e-parallel) says so and fails nothing: one
+    # run's sum depends on the machine; `strict` names the recipe that checks.
     level = "warning" if budget.get("warn_only") else "error"
     if total > budget["total_ms"]:
         print(f"{level}: {suite} suite took {total:.0f} ms {clock}, budget {budget['total_ms']} ms", file=sys.stderr)
@@ -109,7 +119,7 @@ def check(suite):
             print(f"{level}: {name} took {ms:.0f} ms {clock}, per-test budget {budget['per_test_ms']} ms", file=sys.stderr)
             ok = False
     if not ok and budget.get("warn_only"):
-        print(f"{level}: run `just e2e-budget` to check the budget on one worker", file=sys.stderr)
+        print(f"{level}: run `just {budget.get('strict', 'e2e-budget')}` to check the budget", file=sys.stderr)
         return True
     return ok
 
