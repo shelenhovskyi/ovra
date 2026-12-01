@@ -152,6 +152,8 @@ export type OrchestrationRequest =
         repos?: ProjectId[];
         /** The task's access level, `SessionInfo.access` of each of its sessions; left out takes the project's as it starts. */
         access?: AccessLevel;
+        /** The person told the Coordinator: the prompt and how starting went join the project's conversation (`coordinator.*`). */
+        from_coordinator?: boolean;
       };
     }
   | { method: "orchestration.list"; params: { project: ProjectId } }

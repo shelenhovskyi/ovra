@@ -8,6 +8,7 @@ use crate::agents::{self, NewSession};
 use crate::protocol::agents::{
     AgentKind, AgentModel, AgentStatus, MessageFrom, SessionId, SessionMode,
 };
+use crate::protocol::coordinator::Said;
 use crate::protocol::orchestration::{
     FailedWorker, OrchestrationEvent, OrchestrationRequest, OrchestrationResponse, Task, TaskId,
     TaskLimits, Worker,
@@ -121,55 +122,70 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             plan_first,
             repos,
             access,
+            from_coordinator,
         } => {
-            if let Some(level) = access {
-                crate::policy::access::check(Some(core), level)?;
+            if from_coordinator {
+                core.project_store().get(&project)?;
+                let said = Said::You {
+                    text: prompt.clone(),
+                };
+                super::coordinator::say(core, &project, said);
             }
-            if plan_first && !solo {
-                return Err(ProtocolError::new(
-                    ErrorCode::BadRequest,
-                    "plan first is for one agent in the project or in its own copy",
-                ));
-            }
-            if !repos.is_empty() {
-                if !solo || attempt_of.is_some() {
+            let in_project = project.clone();
+            let task = async {
+                if let Some(level) = access {
+                    crate::policy::access::check(Some(core), level)?;
+                }
+                if plan_first && !solo {
                     return Err(ProtocolError::new(
                         ErrorCode::BadRequest,
-                        "only one agent in its own copy, as a first attempt, works across \
-                         repositories",
+                        "plan first is for one agent in the project or in its own copy",
                     ));
                 }
-                super::repos::check(core, &project, &repos, agent).await?;
+                if !repos.is_empty() {
+                    if !solo || attempt_of.is_some() {
+                        return Err(ProtocolError::new(
+                            ErrorCode::BadRequest,
+                            "only one agent in its own copy, as a first attempt, works across \
+                             repositories",
+                        ));
+                    }
+                    super::repos::check(core, &project, &repos, agent).await?;
+                }
+                if attempt_of.is_some() && !solo {
+                    return Err(ProtocolError::new(
+                        ErrorCode::BadRequest,
+                        "only one agent in its own copy can be another attempt",
+                    ));
+                }
+                agents::check_model(agent, model)?;
+                let sees = agents::sees_images(&core.agents_ctx(), agent);
+                let context = crate::context::message(core, &project, None, &context, sees).await?;
+                if solo {
+                    let solo = Solo {
+                        agent,
+                        attempt_of,
+                        model,
+                        plan_first,
+                        schedule: None,
+                        repos,
+                        access,
+                    };
+                    start_solo(core, project, prompt, context, solo).await
+                } else {
+                    let with = Coordinator {
+                        agent,
+                        model,
+                        access,
+                    };
+                    start(core, project, prompt, context, limits, with).await
+                }
             }
-            if attempt_of.is_some() && !solo {
-                return Err(ProtocolError::new(
-                    ErrorCode::BadRequest,
-                    "only one agent in its own copy can be another attempt",
-                ));
+            .await;
+            if from_coordinator {
+                super::coordinator::started(core, &in_project, &task);
             }
-            agents::check_model(agent, model)?;
-            let sees = agents::sees_images(&core.agents_ctx(), agent);
-            let context = crate::context::message(core, &project, None, &context, sees).await?;
-            let task = if solo {
-                let solo = Solo {
-                    agent,
-                    attempt_of,
-                    model,
-                    plan_first,
-                    schedule: None,
-                    repos,
-                    access,
-                };
-                start_solo(core, project, prompt, context, solo).await?
-            } else {
-                let with = Coordinator {
-                    agent,
-                    model,
-                    access,
-                };
-                start(core, project, prompt, context, limits, with).await?
-            };
-            Ok(Response::Orchestration(OrchestrationResponse::Task(task)))
+            Ok(Response::Orchestration(OrchestrationResponse::Task(task?)))
         }
         OrchestrationRequest::List { project } => {
             core.project_store().get(&project)?;

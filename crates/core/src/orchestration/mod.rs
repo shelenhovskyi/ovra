@@ -11,6 +11,7 @@
 mod behind;
 mod board;
 mod check;
+mod coordinator;
 pub(crate) mod direct;
 mod hunks;
 mod ide;
@@ -99,6 +100,8 @@ struct State {
     watches: BTreeSet<SessionId>,
     /// Each task's board ([`board`]).
     boards: BTreeMap<crate::protocol::orchestration::TaskId, board::Board>,
+    /// Each project's Coordinator conversation ([`coordinator`]).
+    coordinator: BTreeMap<ProjectId, coordinator::Log>,
     /// Each worker's changed paths as [`overlap`] last saw them; not saved.
     changed: BTreeMap<SessionId, BTreeSet<String>>,
     /// Worker pairs [`overlap`] already told of; not saved.
@@ -154,6 +157,13 @@ impl Orchestration {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+pub(crate) fn coordinator(
+    core: &Core,
+    request: crate::protocol::coordinator::CoordinatorRequest,
+) -> Result<Response> {
+    coordinator::handle(core, request)
 }
 
 pub(crate) async fn review(core: &Core, request: ReviewRequest) -> Result<Response> {

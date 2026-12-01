@@ -7,11 +7,12 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{State, board, review, tasks};
+use super::{State, board, coordinator, review, tasks};
 use crate::Core;
 use crate::agents::Launch;
 use crate::protocol::agents::SessionId;
 use crate::protocol::orchestration::TaskId;
+use crate::protocol::projects::ProjectId;
 use crate::services::{SessionStore, ToolRole};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -22,6 +23,7 @@ struct Saved {
     reviews: Vec<review::Entry>,
     reviews_made: u64,
     boards: BTreeMap<TaskId, board::Board>,
+    coordinator: BTreeMap<ProjectId, coordinator::Log>,
 }
 
 /// What was saved; nothing if it is missing or cannot be read.
@@ -38,6 +40,7 @@ pub(super) fn load(store: &dyn SessionStore) -> State {
         reviews: saved.reviews,
         reviews_made: saved.reviews_made,
         boards: saved.boards,
+        coordinator: saved.coordinator,
         ..State::default()
     }
 }
@@ -50,6 +53,7 @@ pub(super) fn save(store: &dyn SessionStore, state: &State) {
         reviews: &'a [review::Entry],
         reviews_made: u64,
         boards: &'a BTreeMap<TaskId, board::Board>,
+        coordinator: &'a BTreeMap<ProjectId, coordinator::Log>,
     }
     let saved = Ref {
         tasks: &state.tasks,
@@ -57,6 +61,7 @@ pub(super) fn save(store: &dyn SessionStore, state: &State) {
         reviews: &state.reviews,
         reviews_made: state.reviews_made,
         boards: &state.boards,
+        coordinator: &state.coordinator,
     };
     if let Ok(json) = serde_json::to_string(&saved) {
         let _ = store.save_orchestration(&json);
@@ -75,6 +80,7 @@ pub(crate) fn restore(core: &Core) {
     state.tasks.retain(|t| kept(&t.coordinator));
     let tasks: Vec<_> = state.tasks.iter().map(|t| t.id.clone()).collect();
     state.boards.retain(|task, _| tasks.contains(task));
+    coordinator::retain(core, &mut state.coordinator);
     for task in &mut state.tasks {
         task.workers.retain(|w| kept(&w.session));
     }

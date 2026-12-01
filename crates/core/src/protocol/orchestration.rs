@@ -233,6 +233,10 @@ pub enum OrchestrationRequest {
         /// `full_access`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,
+        /// The person told the Coordinator: the prompt and how starting
+        /// went are added to the project's conversation (`coordinator.*`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_coordinator: bool,
     },
     /// Tasks of a project, oldest first.
     #[serde(rename = "orchestration.list")]

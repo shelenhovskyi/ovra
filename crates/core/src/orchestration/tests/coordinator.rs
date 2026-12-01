@@ -1,0 +1,113 @@
+//! The Coordinator conversation (`coordinator.*`,
+//! `docs/specs/redesign-list.md`).
+
+use super::*;
+use crate::protocol::coordinator::{CoordinatorEvent, CoordinatorResponse, Said, Thread};
+
+async fn history(core: &Core) -> Thread {
+    match ok(
+        core,
+        json!({"method": "coordinator.history", "params": {"project": "p1"}}),
+    )
+    .await
+    {
+        Response::Coordinator(CoordinatorResponse::History(thread)) => thread,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+fn said(thread: &Thread) -> Vec<Said> {
+    thread.entries.iter().map(|e| e.said.clone()).collect()
+}
+
+#[tokio::test]
+async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read() {
+    let kept = Arc::new(crate::fakes::MemorySessions::default());
+    let projects = Arc::new(MemoryProjects::default());
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let build = || {
+        Core::builder("test")
+            .projects(projects.clone())
+            .sessions(kept.clone())
+            .agents(Arc::new(ScriptedAgent::new(say())))
+            .worktrees(wt.clone())
+            .worktrees_dir(PathBuf::from(WORKTREES))
+            .build()
+    };
+    let core = build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "orchestration.start", "params": {
+            "project": "p1", "prompt": "fix the login", "solo": true,
+            "from_coordinator": true}}),
+    )
+    .await;
+    // Without the flag nothing is said.
+    ok(
+        &core,
+        json!({"method": "orchestration.start", "params": {
+            "project": "p1", "prompt": "quiet", "solo": true}}),
+    )
+    .await;
+    let bad = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "plan it", "plan_first": true, "from_coordinator": true}});
+    assert_eq!(code(call(&core, bad).await), ErrorCode::BadRequest);
+
+    let thread = history(&core).await;
+    let started = Said::Started {
+        task: crate::protocol::orchestration::TaskId("t1".into()),
+        session: sid("s1"),
+    };
+    assert_eq!(
+        said(&thread),
+        [
+            Said::You {
+                text: "fix the login".into()
+            },
+            started.clone(),
+            Said::You {
+                text: "plan it".into()
+            },
+            Said::NotStarted {
+                message: "plan first is for one agent in the project or in its own copy".into()
+            },
+        ]
+    );
+    assert_eq!(thread.unread, 2);
+    let mut unread = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let Event::Coordinator(CoordinatorEvent::Message { unread: n, .. }) = event {
+            unread.push(n);
+        }
+    }
+    assert_eq!(unread, [0, 1, 1, 2]);
+
+    // Kept across a restart; reading it clears the count everywhere.
+    drop(core);
+    let core = build();
+    assert_eq!(history(&core).await, thread);
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.read", "params": {"project": "p1"}}),
+    )
+    .await;
+    assert_eq!(history(&core).await.unread, 0);
+    assert!(matches!(
+        events.try_recv(),
+        Ok(Event::Coordinator(CoordinatorEvent::Message {
+            entry: None,
+            unread: 0,
+            ..
+        }))
+    ));
+    let other = json!({"method": "coordinator.history", "params": {"project": "p9"}});
+    assert_eq!(code(call(&core, other).await), ErrorCode::NotFound);
+}

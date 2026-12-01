@@ -6,6 +6,7 @@ import type { BoardEvent, BoardRequest, BoardResponse, BoardResponseFor } from "
 import type { BrowserEvent, BrowserRequest, BrowserResponse, BrowserResponseFor } from "./browser";
 import type { CatalogRequest, CatalogResponse } from "./catalog";
 import type { ContextRequest, ContextResponse, ContextResponseFor } from "./context";
+import type { CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, CoordinatorResponseFor } from "./coordinator";
 import type { FsEvent, FsRequest, FsResponse } from "./fs";
 import type { GitRequest, GitResponse, GitResponseFor } from "./git";
 import type { InfoEvent, InfoRequest, InfoResponse } from "./info";
@@ -35,6 +36,7 @@ export type * from "./board";
 export type * from "./browser";
 export type * from "./catalog";
 export type * from "./context";
+export type * from "./coordinator";
 export type * from "./fs";
 export type * from "./git";
 // `review.ts` has its own `GitChange` (a review item's changed git file); the
@@ -92,7 +94,8 @@ export type Request =
   | SetupRequest
   | CatalogRequest
   | SshRequest
-  | SchedulesRequest;
+  | SchedulesRequest
+  | CoordinatorRequest;
 
 export type Response =
   | InfoResponse
@@ -121,6 +124,7 @@ export type Response =
   | CatalogResponse
   | SshResponse
   | SchedulesResponse
+  | CoordinatorResponse
   | { type: "ok" };
 
 export type CoreEvent =
@@ -146,7 +150,8 @@ export type CoreEvent =
   | BoardEvent
   | RemoteEvent
   | SshEvent
-  | SchedulesEvent;
+  | SchedulesEvent
+  | CoordinatorEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
 
@@ -337,4 +342,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                           ? Extract<Response, { type: "agents.aside" }>
                           : R extends SchedulesRequest
                             ? SchedulesResponseFor<R["method"]>
-                            : never;
+                            : R extends CoordinatorRequest
+                              ? CoordinatorResponseFor<R["method"]>
+                              : never;

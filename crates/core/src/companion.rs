@@ -136,7 +136,9 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Catalog(_)
         | Request::Ssh(_)
         // Only the person at the computer makes or runs schedules (ADR 0017).
-        | Request::Schedules(_) => false,
+        | Request::Schedules(_)
+        // The phone starts no tasks, so it has no Coordinator conversation.
+        | Request::Coordinator(_) => false,
     }
 }
 
@@ -184,7 +186,8 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Board(_)
         | Event::Remote(_)
         | Event::Ssh(_)
-        | Event::Schedules(_) => false,
+        | Event::Schedules(_)
+        | Event::Coordinator(_) => false,
     }
 }
 

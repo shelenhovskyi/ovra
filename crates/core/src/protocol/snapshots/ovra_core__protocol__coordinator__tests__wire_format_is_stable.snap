@@ -1,0 +1,72 @@
+---
+source: crates/core/src/protocol/coordinator.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    { entries: vec![you, started.clone(), failed], unread: 2, }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    { project: project.clone(), entry: Some(started), unread: 1, }),\n    Event::from(CoordinatorEvent::Message\n    { project, entry: None, unread: 0 }),],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "entry": {
+          "at_ms": 1200,
+          "id": 2,
+          "kind": "started",
+          "session": "s1",
+          "task": "t1"
+        },
+        "project": "p1",
+        "unread": 1
+      },
+      "type": "coordinator.message"
+    },
+    {
+      "data": {
+        "project": "p1",
+        "unread": 0
+      },
+      "type": "coordinator.message"
+    }
+  ],
+  "requests": [
+    {
+      "method": "coordinator.history",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "coordinator.read",
+      "params": {
+        "project": "p1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "entries": [
+          {
+            "at_ms": 1000,
+            "id": 1,
+            "kind": "you",
+            "text": "Add a dark theme"
+          },
+          {
+            "at_ms": 1200,
+            "id": 2,
+            "kind": "started",
+            "session": "s1",
+            "task": "t1"
+          },
+          {
+            "at_ms": 1300,
+            "id": 3,
+            "kind": "not_started",
+            "message": "Split into parts needs a git repository"
+          }
+        ],
+        "unread": 2
+      },
+      "type": "coordinator.history"
+    }
+  ]
+}

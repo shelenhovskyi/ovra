@@ -533,6 +533,7 @@ impl Core {
             Request::Catalog(r) => crate::catalog::handle(self, r).await,
             Request::Ssh(r) => crate::ssh::handle(self, r).await,
             Request::Schedules(r) => crate::schedules::handle(self, r).await,
+            Request::Coordinator(r) => crate::orchestration::coordinator(self, r),
         }
     }
 

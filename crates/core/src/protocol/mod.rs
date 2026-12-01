@@ -11,6 +11,7 @@ pub mod board;
 pub mod browser;
 pub mod catalog;
 pub mod context;
+pub mod coordinator;
 pub mod fs;
 pub mod git;
 pub mod info;
@@ -67,6 +68,7 @@ pub enum Request {
     Catalog(catalog::CatalogRequest),
     Ssh(ssh::SshRequest),
     Schedules(schedules::SchedulesRequest),
+    Coordinator(coordinator::CoordinatorRequest),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -99,6 +101,7 @@ pub enum Response {
     Catalog(catalog::CatalogResponse),
     Ssh(ssh::SshResponse),
     Schedules(schedules::SchedulesResponse),
+    Coordinator(coordinator::CoordinatorResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }
@@ -136,6 +139,7 @@ pub enum Event {
     Remote(remote::RemoteEvent),
     Ssh(ssh::SshEvent),
     Schedules(schedules::SchedulesEvent),
+    Coordinator(coordinator::CoordinatorEvent),
 }
 
 /// An error returned instead of a [`Response`].
@@ -224,6 +228,12 @@ impl From<review::ReviewEvent> for Event {
 impl From<board::BoardEvent> for Event {
     fn from(e: board::BoardEvent) -> Self {
         Self::Board(e)
+    }
+}
+
+impl From<coordinator::CoordinatorEvent> for Event {
+    fn from(e: coordinator::CoordinatorEvent) -> Self {
+        Self::Coordinator(e)
     }
 }
 
