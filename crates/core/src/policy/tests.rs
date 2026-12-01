@@ -1348,3 +1348,45 @@ fn a_hook_that_decides_alone_keeps_deny_and_ask_rules_only() {
     // An auto rule never skips the agent's own question there.
     assert_eq!(hook("Bash", json!({"command": "npm test"})), None);
 }
+
+#[test]
+fn pushes_and_keys_still_need_the_sandbox_and_linked_rules_their_own_choice() {
+    let on = Policy {
+        unsandboxed: true,
+        rules: vec![rule("Read", Some("**"), PolicyAction::Auto)],
+        ..Policy::default()
+    };
+    let off = Policy {
+        unsandboxed: false,
+        ..on.clone()
+    };
+    // A linked project that did not opt in: its auto rules do not count.
+    let linked = std::path::PathBuf::from(if cfg!(windows) { "C:\\l" } else { "/l" });
+    let read = crate::fakes::tool("Read", json!({"file_path": linked.join("a.md")})).call;
+    let main = Policy {
+        unsandboxed: true,
+        ..Policy::default()
+    };
+    let across = |linked_policy: &Policy| {
+        super::decide_across(
+            (&main, Path::new(WORK)),
+            &[(linked_policy.clone(), linked.clone())],
+            "Read",
+            &read,
+            None,
+        )
+    };
+    assert_eq!(across(&off), None);
+    assert_eq!(across(&on).map(|(a, _)| a), Some(PolicyAction::Auto));
+    // Keys: the switch does not make them count without a sandbox.
+    let key = Policy {
+        unsandboxed: true,
+        rules: vec![rule(
+            super::keys::KEY_TOOL,
+            Some("github"),
+            PolicyAction::Auto,
+        )],
+        ..Policy::default()
+    };
+    assert_eq!(super::keys::decide(&key, "github", None), None);
+}

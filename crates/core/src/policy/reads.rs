@@ -3,54 +3,141 @@
 //! a `Read`, so `grep -n x src | head` does not ask.
 //!
 //! The check is a small shell reader, not a shell: anything it does not
-//! understand is not a read. Relative paths are taken from the session's
-//! folder, where the agent's shell starts and where Claude puts it back
-//! when it leaves its folders.
+//! understand is not a read. Each program takes only the options listed
+//! here, spelled out in full (GNU and git accept shortened long options,
+//! so a refusal list would miss `--compress-prog`). Relative paths are
+//! taken from the session's folder, where the agent's shell starts and
+//! where Claude puts it back when it leaves its folders; `cd` may only
+//! name that folder.
 
 use std::path::Path;
 
-/// Programs that read and print, by bare name.
-const READERS: [&str; 31] = [
-    "cd", "cat", "head", "tail", "wc", "ls", "pwd", "echo", "file", "stat", "du", "tree", "which",
-    "basename", "dirname", "realpath", "readlink", "cut", "tr", "nl", "sort", "diff", "cmp",
-    "grep", "egrep", "fgrep", "rg", "find", "sed", "git", "true",
-];
+/// The options a program takes: single letters that take no value, single
+/// letters that take one (attached, `-A5`, or the next word), long options
+/// without and with a value (`--x=v` or `--x v`), and whether `-NUM` is a
+/// count.
+struct Options {
+    flags: &'static str,
+    valued: &'static str,
+    long: &'static [&'static str],
+    long_valued: &'static [&'static str],
+    count: bool,
+}
 
-/// Options that write a file or run a program, by program; an option
-/// matches itself and the same option with a value (`--output=x`, `-ox`).
-fn refused_options(program: &str) -> &'static [&'static str] {
-    match program {
-        "find" => &[
-            "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf",
-            "-fls",
-        ],
-        "sort" => &["-o", "--output", "--compress-program"],
-        "tree" => &["-o"],
-        "file" => &["-C", "--compile"],
-        "rg" => &[
-            "--pre",
-            "--pre-glob",
-            "-z",
-            "--search-zip",
-            "--hostname-bin",
-        ],
-        "git" => &[
-            "--output",
-            "-O",
-            "--open-files-in-pager",
-            "--ext-diff",
-            "-c",
-        ],
-        _ => &[],
+const fn opts(flags: &'static str, valued: &'static str) -> Options {
+    Options {
+        flags,
+        valued,
+        long: &[],
+        long_valued: &[],
+        count: false,
     }
 }
 
+/// The programs that read and print, by bare name, with what they take.
+/// `sed`, `git` and `find` have checks of their own.
+fn options(program: &str) -> Option<Options> {
+    Some(match program {
+        "cat" => opts("nbAvEsT", ""),
+        "head" | "tail" => Options {
+            count: true,
+            ..opts("qv", "nc")
+        },
+        "wc" => opts("lwcmL", ""),
+        "ls" => opts("lahrtRS1dFinogpQG", ""),
+        "pwd" | "true" | "basename" | "dirname" => opts("", ""),
+        "echo" => opts("neE", ""),
+        "file" => opts("biL", ""),
+        "stat" => opts("L", ""),
+        "du" => opts("shack", "d"),
+        "tree" => opts("adf", "LI"),
+        "which" => opts("a", ""),
+        "realpath" | "readlink" => opts("fem", ""),
+        "cut" => opts("s", "dfcb"),
+        "tr" => opts("dsc", ""),
+        "nl" => opts("", "b"),
+        "sort" => opts("nruhVfbs", "kt"),
+        "diff" => Options {
+            long: &["--brief", "--unified"],
+            ..opts("urqNwbi", "U")
+        },
+        "cmp" => opts("sl", ""),
+        "grep" | "egrep" | "fgrep" => Options {
+            long: &["--color", "--line-number", "--recursive", "--ignore-case"],
+            long_valued: &["--include", "--exclude", "--exclude-dir", "--color"],
+            count: true,
+            ..opts("rniIlLcvwxoqsEFHha", "emABC")
+        },
+        "rg" => Options {
+            long: &[
+                "--hidden",
+                "--files",
+                "--count",
+                "--no-heading",
+                "--line-number",
+            ],
+            long_valued: &["--type", "--glob"],
+            ..opts("niIlcvwxoqsFHu", "tgemABC")
+        },
+        "cd" | "sed" | "git" | "find" => opts("", ""),
+        _ => return None,
+    })
+}
+
+/// `find`'s tests that only look, and whether each takes a value. No
+/// actions but `-print`; no `-L` or `-H`, which follow links.
+const FIND_TESTS: [(&str, bool); 15] = [
+    ("-name", true),
+    ("-iname", true),
+    ("-path", true),
+    ("-ipath", true),
+    ("-type", true),
+    ("-maxdepth", true),
+    ("-mindepth", true),
+    ("-size", true),
+    ("-mtime", true),
+    ("-empty", false),
+    ("-print", false),
+    ("-not", false),
+    ("-o", false),
+    ("-a", false),
+    ("-prune", false),
+];
+
+/// Long options git must never see, in any shortened form: they write a
+/// file or run a program.
+const GIT_REFUSED: [&str; 5] = [
+    "--output",
+    "--open-files-in-pager",
+    "--ext-diff",
+    "--textconv",
+    "--exec",
+];
+
 /// Whether `command` only reads inside `work_dir`.
+#[cfg(test)]
 pub(crate) fn only_reads(work_dir: &Path, command: &str) -> bool {
-    let Some(parts) = parts(command) else {
-        return false;
-    };
-    !parts.is_empty() && parts.iter().all(|words| part_reads(work_dir, words))
+    read_paths(work_dir, command).is_some()
+}
+
+/// What `command` may read, as paths relative to `work_dir` (every word
+/// that is not an option, patterns included, so a deny or ask rule on a
+/// path holds), or `None` when it is not a command that only reads inside
+/// `work_dir`.
+pub(crate) fn read_paths(work_dir: &Path, command: &str) -> Option<Vec<String>> {
+    let parts = parts(command)?;
+    if parts.is_empty() {
+        return None;
+    }
+    let mut paths = Vec::new();
+    for words in &parts {
+        for word in part_words(words)? {
+            for part in word.split('=') {
+                paths.push(path_inside(work_dir, part)?);
+            }
+        }
+    }
+    Some(paths)
 }
 
 /// The command's parts (split at `;`, `&&`, `||`, `|` and new lines) as
@@ -176,35 +263,67 @@ fn pwd(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, word: &mut String) 
     Some(())
 }
 
-/// Whether one part of a command only reads inside `work_dir`.
-fn part_reads(work_dir: &Path, words: &[String]) -> bool {
-    let Some((program, args)) = words.split_first() else {
-        return false;
-    };
+/// The words of one part that may name a path (operands and option
+/// values), or `None` when the part is not one of the readers above as
+/// they are allowed to run.
+fn part_words(words: &[String]) -> Option<Vec<&str>> {
+    let (program, args) = words.split_first()?;
     // By bare name: a program at a path may be one the agent wrote.
-    if !READERS.contains(&program.as_str()) {
-        return false;
+    let options = options(program)?;
+    match program.as_str() {
+        // Only the folder itself: a bare `cd` goes home, `cd -` back,
+        // `cd sub` through `CDPATH` or a link.
+        "cd" => return (args.len() == 1 && args[0] == ".").then(Vec::new),
+        "sed" => return sed_prints(args).then(|| args.iter().map(String::as_str).collect()),
+        "git" => return git_words(args),
+        "find" => return find_words(args),
+        _ => {}
     }
-    let refused = refused_options(program);
-    let refuses = |arg: &String| {
-        refused.iter().any(|option| {
-            arg == option
-                || arg.starts_with(&format!("{option}="))
-                // `-ox`: a short option with its value attached.
-                || (option.len() == 2 && !option.starts_with("--") && arg.starts_with(option))
-        })
-    };
-    if args.iter().any(refuses) {
-        return false;
+    let mut kept = Vec::new();
+    let mut iter = args.iter();
+    let mut operands = false;
+    while let Some(arg) = iter.next() {
+        if operands || arg == "-" || !arg.starts_with('-') {
+            kept.push(arg.as_str());
+        } else if arg == "--" {
+            operands = true;
+        } else if let Some(long) = arg.strip_prefix("--") {
+            let (name, value) = match long.split_once('=') {
+                Some((name, value)) => (format!("--{name}"), Some(value)),
+                None => (arg.clone(), None),
+            };
+            if options.long_valued.contains(&name.as_str()) {
+                match value {
+                    Some(value) => kept.push(value),
+                    None if options.long.contains(&name.as_str()) => {}
+                    None => kept.push(iter.next()?),
+                }
+            } else if !(options.long.contains(&name.as_str()) && value.is_none()) {
+                return None;
+            }
+        } else {
+            let letters = &arg[1..];
+            if options.count && letters.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            for (i, c) in letters.char_indices() {
+                if options.flags.contains(c) {
+                    continue;
+                }
+                if !options.valued.contains(c) {
+                    return None;
+                }
+                let value = &letters[i + c.len_utf8()..];
+                kept.push(if value.is_empty() {
+                    iter.next()?
+                } else {
+                    value
+                });
+                break;
+            }
+        }
     }
-    let fits = match program.as_str() {
-        // To a folder inside only: a bare `cd` goes home.
-        "cd" => args.len() == 1,
-        "sed" => sed_prints(args),
-        "git" => git_reads(args),
-        _ => true,
-    };
-    fits && args.iter().all(|arg| arg_inside(work_dir, arg))
+    Some(kept)
 }
 
 /// Whether `sed`'s arguments only print lines: `-n`, `-E`, `-r` and
@@ -249,51 +368,93 @@ fn sed_prints(args: &[String]) -> bool {
     })
 }
 
-/// Whether `git`'s arguments run a reading subcommand, with only
-/// `--no-pager` or `-P` before it. `help` may open a browser.
-fn git_reads(args: &[String]) -> bool {
-    let sub = args.iter().find(|a| *a != "--no-pager" && *a != "-P");
-    sub.is_some_and(|sub| sub != "help" && super::quiet::GIT_READS.contains(&sub.as_str()))
-}
-
-/// Whether every path an argument may name stays inside `work_dir` and
-/// names nothing kept out of agents' reach.
-fn arg_inside(work_dir: &Path, arg: &str) -> bool {
-    arg.split('=').all(|part| {
-        // `-f/etc/x`: what follows a short option's letters may be a path.
-        let part = match part.strip_prefix('-') {
-            Some(rest) => rest
-                .trim_start_matches('-')
-                .trim_start_matches(|c: char| c.is_ascii_alphabetic()),
-            None => part,
-        };
-        path_inside(work_dir, part)
-    })
-}
-
-fn path_inside(work_dir: &Path, part: &str) -> bool {
-    if part.is_empty() {
-        return true;
+/// `git` with a reading subcommand (`--no-pager` or `-P` before it), and
+/// none of [`GIT_REFUSED`] or `-O` in any spelling; its other words.
+fn git_words(args: &[String]) -> Option<Vec<&str>> {
+    let mut rest = args.iter().skip_while(|a| *a == "--no-pager" || *a == "-P");
+    let sub = rest.next()?;
+    // `help` may open a browser.
+    if sub == "help" || !super::quiet::GIT_READS.contains(&sub.as_str()) {
+        return None;
     }
+    let mut kept = Vec::new();
+    for arg in rest {
+        if let Some(long) = arg.strip_prefix("--") {
+            let name = format!("--{}", long.split('=').next().unwrap_or_default());
+            // Git takes any unique start of a long option.
+            if name.len() > 2 && GIT_REFUSED.iter().any(|r| r.starts_with(&name)) {
+                return None;
+            }
+            if let Some((_, value)) = long.split_once('=') {
+                kept.push(value);
+            }
+        } else if let Some(short) = arg.strip_prefix('-') {
+            // `-O` opens files in a program; `-c` sets configuration.
+            if short.contains(['O', 'c']) && !short.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+        } else {
+            kept.push(arg);
+        }
+    }
+    Some(kept)
+}
+
+/// `find`'s paths and test values, when it takes only [`FIND_TESTS`].
+fn find_words(args: &[String]) -> Option<Vec<&str>> {
+    let mut kept = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        if arg.starts_with('-') {
+            let (_, valued) = FIND_TESTS.iter().find(|(name, _)| name == arg)?;
+            if *valued {
+                kept.push(iter.next()?.as_str());
+            }
+        } else {
+            kept.push(arg);
+        }
+    }
+    Some(kept)
+}
+
+/// `part` relative to `work_dir` if it stays inside and names nothing kept
+/// out of agents' reach; `None` otherwise.
+fn path_inside(work_dir: &Path, part: &str) -> Option<String> {
     // The home folder (`~` starts a word or follows `=`), a drive, a
     // Windows share: outside, or unknown.
     if part.starts_with('~') || part.starts_with('\\') || part.as_bytes().get(1) == Some(&b':') {
-        return false;
+        return None;
     }
-    let reaches = part.starts_with('/') || part.contains("..");
-    let relative = if reaches {
+    let glob = part.contains(['*', '?', '[']);
+    // A glob in a name that starts with `.` may match `..` (bash 5.1 and
+    // older, the Mac's own) or a hidden folder the check cannot see.
+    if glob
+        && part
+            .split('/')
+            .any(|seg| seg.starts_with('.') && seg.contains(['*', '?', '[']))
+    {
+        return None;
+    }
+    let relative = if part.starts_with('/') || part.contains("..") {
         // A glob there may match folders beside the work dir.
-        if part.contains(['*', '?', '[']) {
-            return false;
+        if glob {
+            return None;
         }
-        match super::inside(work_dir, &Path::new(part).join("x")) {
-            Some(below) => below.strip_suffix('x').unwrap_or_default().to_owned(),
-            None => return false,
-        }
+        let below = super::inside(work_dir, &Path::new(part).join("x"))?;
+        below
+            .strip_suffix('x')
+            .unwrap_or_default()
+            .trim_end_matches('/')
+            .to_owned()
+    } else if part == "." {
+        String::new()
     } else {
-        part.strip_prefix("./").unwrap_or(part).to_owned()
+        part.strip_prefix("./")
+            .unwrap_or(part)
+            .trim_end_matches('/')
+            .to_owned()
     };
-    !super::quiet::kept_out(&relative)
+    (!super::quiet::kept_out(&relative)).then_some(relative)
 }
 
 #[cfg(test)]

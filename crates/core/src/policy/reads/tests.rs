@@ -23,18 +23,16 @@ fn reading_commands_in_the_work_dir_are_reads() {
         "git status && git log --oneline -5",
         "git --no-pager diff HEAD~1",
         "rg -n todo src 2>/dev/null",
-        "grep x a.txt 2>&1 | sort | uniq",
+        "grep x a.txt 2>&1 | sort -u",
         "cat /work/app/src/lib.rs",
-        "cd src; ls",
+        "cd .; ls src",
+        "head -n 5 a.txt; tail -20 b.txt",
+        "git log --oneline -5 -- src",
+        "find . -name '*.rs' -type f -maxdepth 2",
         "echo 'a $HOME b'",
         "tail -n 20 build.log || true",
     ] {
-        if command.contains("uniq") {
-            // `uniq` may write its second file: not a reader.
-            assert!(!reads(command), "{command}");
-        } else {
-            assert!(reads(command), "{command}");
-        }
+        assert!(reads(command), "{command}");
     }
 }
 
@@ -61,6 +59,30 @@ fn anything_that_writes_runs_or_reaches_out_is_not() {
         "/tmp/cat x",
         "./cat x",
         "cd",
+        "cd src; cat x",
+        "cd -L && cat .ssh/id_rsa",
+        "cd -- && cat .config/gh/hosts.yml",
+        "cd -",
+        // Shortened long options and option groups (independent review).
+        "sort --compress-prog=sh -S 1 -T . data.txt",
+        "git grep --open-files=sh -l foo",
+        "git grep -lOsh foo",
+        "echo x | sort --out=build.sh",
+        "sort -ro Makefile in.txt",
+        "tree -ao out.txt",
+        "file -bC -m x",
+        "sort --files0-from=list.txt",
+        "wc --files0-from=-",
+        "find . -files0-from x",
+        "find -L . -name x",
+        "git diff --ou=x",
+        "git log --ext",
+        "cat .gi?/config",
+        "cat .cl*/.cred*",
+        "ls .?/",
+        "cat .*/x",
+        "uniq a b",
+        "tail -f log",
         "cd /",
         "cd ..",
         "find . -exec rm {} ;",

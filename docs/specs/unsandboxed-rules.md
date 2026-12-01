@@ -46,16 +46,21 @@ every sneeze".
    - no output redirection but `2>/dev/null`, `>/dev/null` and `2>&1`;
      no input redirection, background `&`, backquotes, `$(`, process
      substitution, and no `$` outside single quotes except `$PWD`;
-   - options that write or run something are refused: `find -exec`,
-     `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint*`, `-fls`; `sed -i`
-     and any script other than printing lines (`-n` with `N,Mp`, `Np`,
-     `$p`); `sort -o`, `--output`, `--compress-program`; `tree -o`;
-     `file -C`; `rg --pre`, `--pre-glob`, `-z`, `--search-zip`; `git`
-     `--output`, `-O`, `--open-files-in-pager`, `--ext-diff`, `-c`;
-   - every word that may be a path (absolute, with `~`, `..` or a
-     variable, also after `=`) must stay inside the work dir, and no word
-     may name a protected path, git's folder in a way that changes it, or
-     an agent login (quiet mode's existing check).
+   - each program takes only the options listed for it in `reads.rs`,
+     spelled out in full (GNU and git accept shortened long options, so a
+     list of refused ones would miss `--compress-prog`); `sed` only prints
+     lines (`-n` with `N,Mp`, `Np`, `$p`, or `Nq`); `find` takes only tests
+     that look (`-name`, `-type`, `-maxdepth`, ...), no actions but
+     `-print`, no `-L`; `git` refuses `-O`, `-c` and any start of
+     `--output`, `--open-files-in-pager`, `--ext-diff`, `--textconv`,
+     `--exec`; `cd` only to `.` (or `$PWD`);
+   - every word that may be a path (operands and option values, also after
+     `=`) must stay inside the work dir, and none may name a protected
+     path, git's folder or an agent login; a glob in a name that starts
+     with `.` is refused (older bash, the Mac's own, matches `..` with it);
+   - the person's deny and ask rules on files hold for every resolved word,
+     for a folder a command searches, and for any glob when such a rule
+     exists.
      Inside a trusted sandbox this adds reads the sandbox would contain
      anyway; it is a recognition improvement, not a new reach.
 4. **Quiet mode without a sandbox** (switch on) allows only what cannot
@@ -72,6 +77,16 @@ every sneeze".
    note "Not contained: it runs with your access."
 6. **Audit.** The policy change is recorded as today (`policy_changed`);
    its line names "also without a sandbox".
+
+## Known limit: links inside the project
+
+Paths are checked by their text. A link inside the project that points
+outside it (`x -> ../..`, in a cloned repository) is followed by a quiet
+read or a read-only command. Inside a trusted sandbox the sandbox still
+contains it; without one it does not. Claude's own `Read`, `Glob` and
+`Grep` already follow such links inside its folder without asking anyone.
+Checking real paths needs a new `FsService` method; it is left to the
+owner (see the thread's decision).
 
 ## Later (same thread)
 

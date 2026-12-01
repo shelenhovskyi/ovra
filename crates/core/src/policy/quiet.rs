@@ -107,12 +107,20 @@ pub(crate) fn allows(
                 && !((policy.ask_commands || unsandboxed) && changes_commands(work_dir, call))
         }
         ToolKind::Execute => call.command.as_deref().is_some_and(|c| {
-            let unheld = || !held(&words(c).iter().map(|w| bare(w)).collect::<Vec<_>>());
-            // A command that only reads is a read, in any mode and level.
-            if super::reads::only_reads(work_dir, c) {
-                return unheld();
+            // A command that only reads is a read, in any mode and level;
+            // the person's file rules hold for every path it may read, a
+            // folder it searches, or a glob they cannot follow.
+            if let Some(paths) = super::reads::read_paths(work_dir, c) {
+                let globbed = paths.iter().any(|p| p.contains(['*', '?', '[']));
+                return !held(&paths)
+                    && !searches_held(policy, work_dir, &paths)
+                    && !(globbed && has_file_rules(policy));
             }
-            own_copy && !policy.ask_commands && !unsandboxed && command(work_dir, c) && unheld()
+            own_copy
+                && !policy.ask_commands
+                && !unsandboxed
+                && command(work_dir, c)
+                && !held(&words(c).iter().map(|w| bare(w)).collect::<Vec<_>>())
         }),
         ToolKind::Fetch => {
             !policy.ask_commands && !unsandboxed && call.url.as_deref().is_some_and(fetch)
@@ -120,6 +128,14 @@ pub(crate) fn allows(
         ToolKind::Think | ToolKind::Subagent => true,
         ToolKind::Other => false,
     }
+}
+
+/// Whether any deny or ask rule of a file tool exists.
+fn has_file_rules(policy: &Policy) -> bool {
+    policy
+        .rules
+        .iter()
+        .any(|r| r.action != PolicyAction::Auto && PATH_TOOLS.contains(&r.tool.as_str()))
 }
 
 /// Whether a deny or ask rule of a file tool covers one of `paths` (or

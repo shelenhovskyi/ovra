@@ -439,3 +439,30 @@ fn without_a_sandbox_only_the_persons_opt_in_is_quiet_and_only_for_reads() {
         assert!(!call(&on, "Read", outside, SessionMode::Direct));
     }
 }
+
+#[test]
+fn file_rules_hold_for_what_a_reading_command_resolves() {
+    let rule = |pattern: &str| PolicyRule {
+        tool: "Read".into(),
+        pattern: Some(pattern.into()),
+        action: PolicyAction::Deny,
+        exact: false,
+        from_approval: false,
+    };
+    let env = quiet(vec![rule(".env")]);
+    let secrets = quiet(vec![rule("secrets/**")]);
+    let run = |policy: &Policy, command: &str| {
+        allows_under(
+            policy,
+            "Bash",
+            json!({ "command": command }),
+            SessionMode::Direct,
+        )
+    };
+    assert!(!run(&env, "cat \"$PWD/.env\""));
+    assert!(!run(&env, "cat .en?"));
+    assert!(!run(&secrets, "cd secrets && cat key.pem"));
+    assert!(!run(&secrets, "grep -rn key secrets"));
+    assert!(!run(&secrets, "cat secret*/key.pem"));
+    assert!(run(&secrets, "cat src/a.rs"));
+}

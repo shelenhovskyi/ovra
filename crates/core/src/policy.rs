@@ -723,6 +723,8 @@ pub(crate) fn decide_across(
     linked
         .iter()
         .filter(|_| file_tool)
+        // Each linked project's own choice counts for its own rules.
+        .filter(|(p, _)| counts_auto(p, sandbox))
         .filter(|(_, d)| call.paths.iter().all(|p| inside(d, Path::new(p)).is_some()))
         .find_map(|(p, d)| matching(p, d, PolicyAction::Auto))
 }
