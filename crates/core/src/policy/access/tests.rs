@@ -81,45 +81,52 @@ fn a_level_only_ever_becomes_switches_the_same_request_could_send() {
                 // Never kept, so nothing that decides can see one.
                 assert_eq!(policy.new_tasks, None);
                 let pair = (policy.quiet, policy.ask_commands);
-                assert!(pair == sent || Some(pair) == level.switches());
-                // Full access becomes no switch at all.
-                assert!(level != AccessLevel::FullAccess || pair == sent && level == before);
+                // Full access is Work alone's switches plus its own mark.
+                let wanted = level.switches().unwrap_or((true, false));
+                assert!(pair == sent || pair == wanted);
+                assert_eq!(
+                    policy.full_access,
+                    level == AccessLevel::FullAccess && level != before
+                );
             }
         }
     }
 }
 
 #[test]
-fn a_new_level_sets_the_switches_and_full_access_is_refused() {
+fn a_new_level_sets_the_switches_and_full_access_its_own_mark() {
     let mut lines = Vec::new();
     for stored in SWITCHES {
         for level in LEVELS {
             // The switches as the client read them, with another level.
             let kept = kept(switched(stored, Some(level)), &switched(stored, None));
             let kept = match kept {
-                Ok(p) => format!("quiet {}, ask_commands {}", p.quiet, p.ask_commands),
+                Ok(p) => format!(
+                    "quiet {}, ask_commands {}, full {}",
+                    p.quiet, p.ask_commands, p.full_access
+                ),
                 Err(e) => format!("{:?}", e.code),
             };
             lines.push(format!("{stored:?} + {level:?} -> {kept}"));
         }
     }
     insta::assert_snapshot!(lines.join("\n"), @"
-    (false, false) + AskFirst -> quiet false, ask_commands false
-    (false, false) + EditFiles -> quiet true, ask_commands true
-    (false, false) + WorkAlone -> quiet true, ask_commands false
-    (false, false) + FullAccess -> BadRequest
-    (false, true) + AskFirst -> quiet false, ask_commands true
-    (false, true) + EditFiles -> quiet true, ask_commands true
-    (false, true) + WorkAlone -> quiet true, ask_commands false
-    (false, true) + FullAccess -> BadRequest
-    (true, true) + AskFirst -> quiet false, ask_commands false
-    (true, true) + EditFiles -> quiet true, ask_commands true
-    (true, true) + WorkAlone -> quiet true, ask_commands false
-    (true, true) + FullAccess -> BadRequest
-    (true, false) + AskFirst -> quiet false, ask_commands false
-    (true, false) + EditFiles -> quiet true, ask_commands true
-    (true, false) + WorkAlone -> quiet true, ask_commands false
-    (true, false) + FullAccess -> BadRequest
+    (false, false) + AskFirst -> quiet false, ask_commands false, full false
+    (false, false) + EditFiles -> quiet true, ask_commands true, full false
+    (false, false) + WorkAlone -> quiet true, ask_commands false, full false
+    (false, false) + FullAccess -> quiet true, ask_commands false, full true
+    (false, true) + AskFirst -> quiet false, ask_commands true, full false
+    (false, true) + EditFiles -> quiet true, ask_commands true, full false
+    (false, true) + WorkAlone -> quiet true, ask_commands false, full false
+    (false, true) + FullAccess -> quiet true, ask_commands false, full true
+    (true, true) + AskFirst -> quiet false, ask_commands false, full false
+    (true, true) + EditFiles -> quiet true, ask_commands true, full false
+    (true, true) + WorkAlone -> quiet true, ask_commands false, full false
+    (true, true) + FullAccess -> quiet true, ask_commands false, full true
+    (true, false) + AskFirst -> quiet false, ask_commands false, full false
+    (true, false) + EditFiles -> quiet true, ask_commands true, full false
+    (true, false) + WorkAlone -> quiet true, ask_commands false, full false
+    (true, false) + FullAccess -> quiet true, ask_commands false, full true
     ");
     // Both changed, and to different levels: refused, not guessed.
     let both = switched((true, false), Some(AccessLevel::EditFiles));
@@ -257,7 +264,7 @@ async fn the_core_shows_the_level_and_keeps_only_the_switches() {
 
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let first = call(get).await.unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(first, shown(Policy::default()));
+    assert_eq!(first, shown(Policy::default(), false));
     assert_eq!(first.new_tasks, Some(AccessLevel::AskFirst));
 
     // A new client names a level; what it read is what it expects.
@@ -353,7 +360,7 @@ async fn the_suggestion_holds_until_the_person_changes_the_level_or_opt_in() {
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let shown_now = call(get.clone()).await;
     assert!(shown_now.suggested);
-    assert_eq!(shown_now.levels.len(), 3);
+    assert_eq!(shown_now.levels.len(), 4);
     // Sending back what it read, with a rule, keeps the suggestion; the
     // levels a client sends are not stored.
     let mut with_rule = shown_now.clone();

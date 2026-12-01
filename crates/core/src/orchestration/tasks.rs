@@ -122,11 +122,8 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             repos,
             access,
         } => {
-            if access == Some(AccessLevel::FullAccess) {
-                return Err(ProtocolError::new(
-                    ErrorCode::BadRequest,
-                    "full access cannot be a task's level yet",
-                ));
+            if let Some(level) = access {
+                crate::policy::access::check(Some(core), level)?;
             }
             if plan_first && !solo {
                 return Err(ProtocolError::new(

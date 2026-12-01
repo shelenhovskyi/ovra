@@ -159,11 +159,8 @@ pub(crate) async fn agents(
             review: reviewed,
             access,
         } => {
-            if access == Some(AccessLevel::FullAccess) {
-                return Err(ProtocolError::new(
-                    ErrorCode::BadRequest,
-                    "full access cannot be a task's level yet",
-                ));
+            if let Some(level) = access {
+                crate::policy::access::check(ctx.sessions.core().as_ref(), level)?;
             }
             if plan_first && mode != SessionMode::Direct {
                 return Err(ProtocolError::new(
@@ -735,8 +732,12 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
     let access = match new.access {
         Some(level) => level,
         None => {
-            let policy = ctx.projects.policy(&new.project)?;
-            AccessLevel::from_switches(policy.quiet, policy.ask_commands)
+            let level = crate::policy::access::level(&ctx.projects.policy(&new.project)?);
+            // A project's full access never reaches a remote machine.
+            match crate::policy::access::check(ctx.sessions.core().as_ref(), level) {
+                Ok(()) => level,
+                Err(_) => AccessLevel::WorkAlone,
+            }
         }
     };
     let info = SessionInfo {

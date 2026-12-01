@@ -1058,6 +1058,19 @@ impl AgentHost {
                 crate::policy::quiet::QUIET_RULE.to_owned(),
             )));
         }
+        // Full access runs what no rule decided, but the "Always asks" list
+        // (ADR 0019, AC5); never across repositories, as quiet mode.
+        let full = decided.is_none()
+            && !across
+            && access == Some(crate::protocol::policy::AccessLevel::FullAccess)
+            && !core.on_remote_machine()
+            && crate::policy::full::allows(&tool.name, &tool.call, &cwd);
+        if full {
+            return Ok(Some((
+                PolicyAction::Auto,
+                crate::policy::full::FULL_ACCESS_RULE.to_owned(),
+            )));
+        }
         Ok(decided)
     }
 

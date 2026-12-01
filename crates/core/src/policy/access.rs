@@ -9,32 +9,59 @@ use crate::protocol::policy::{AccessLevel, Policy};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::SandboxStatus;
 
-fn level(policy: &Policy) -> AccessLevel {
-    AccessLevel::from_switches(policy.quiet, policy.ask_commands)
+/// The level of the project's new tasks.
+pub(crate) fn level(policy: &Policy) -> AccessLevel {
+    if policy.full_access {
+        AccessLevel::FullAccess
+    } else {
+        AccessLevel::from_switches(policy.quiet, policy.ask_commands)
+    }
+}
+
+/// `bad_request` for a level this core never gives: full access on a
+/// remote machine (or a core shutting down).
+pub(crate) fn check(core: Option<&crate::Core>, level: AccessLevel) -> Result<(), ProtocolError> {
+    let remote = core.is_none_or(crate::Core::on_remote_machine);
+    if level == AccessLevel::FullAccess && remote {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "full access is never given on a remote machine",
+        ));
+    }
+    Ok(())
 }
 
 /// `policy` as it decides the calls of a session whose task has `level`:
 /// the level's switches instead of the project's; the project's own
 /// without one. Rules and the other switches are the project's. Full
-/// access, which nothing grants yet, decides as the strictest level.
+/// access decides on Work alone's switches and then by `policy::full`.
 pub(crate) fn for_task(mut policy: Policy, level: Option<AccessLevel>) -> Policy {
     if let Some(level) = level {
-        (policy.quiet, policy.ask_commands) = level.switches().unwrap_or((false, false));
+        // Full access decides on Work alone's switches, then on its own
+        // (`policy::full`).
+        (policy.quiet, policy.ask_commands) = level.switches().unwrap_or((true, false));
+        policy.full_access = level == AccessLevel::FullAccess;
     }
     policy
 }
 
-/// The levels a task may be given: full access not yet (AC5).
-const LEVELS: [AccessLevel; 3] = [
+/// The levels a task may be given, from the strictest.
+const LEVELS: [AccessLevel; 4] = [
     AccessLevel::AskFirst,
     AccessLevel::EditFiles,
     AccessLevel::WorkAlone,
+    AccessLevel::FullAccess,
 ];
 
-/// `policy` as clients see it: with the level its switches mean.
-pub(super) fn shown(mut policy: Policy) -> Policy {
+/// `policy` as clients see it: with the level it means and the levels
+/// this core gives (no full access on a remote machine).
+pub(super) fn shown(mut policy: Policy, remote: bool) -> Policy {
     policy.new_tasks = Some(level(&policy));
-    policy.levels = LEVELS.to_vec();
+    policy.levels = LEVELS
+        .iter()
+        .copied()
+        .filter(|l| !(remote && *l == AccessLevel::FullAccess))
+        .collect();
     policy
 }
 
@@ -84,21 +111,23 @@ pub(super) fn still_suggested(mut policy: Policy, stored: &Policy) -> Policy {
 /// from before levels that sends back what it got changes what it meant to.
 pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolError> {
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));
+    let mut policy = plain(asked.clone());
+    let switched = (policy.quiet, policy.ask_commands) != (stored.quiet, stored.ask_commands);
+    // Full access is set only by naming it: a client that does not know
+    // the field keeps it, unless it changed the switches itself.
+    policy.full_access = stored.full_access && !switched;
     let Some(wanted) = asked.new_tasks else {
-        return Ok(plain(asked));
+        return Ok(policy);
     };
-    let mut policy = plain(asked);
     if wanted == level(stored) {
+        policy.full_access = stored.full_access;
         return Ok(policy);
     }
-    let switched = (policy.quiet, policy.ask_commands) != (stored.quiet, stored.ask_commands);
-    if switched && level(&policy) != wanted {
+    if switched && AccessLevel::from_switches(policy.quiet, policy.ask_commands) != wanted {
         return bad("new_tasks and the quiet and ask_commands switches name different levels");
     }
-    let Some((quiet, ask_commands)) = wanted.switches() else {
-        return bad("full access cannot be the level of new tasks yet");
-    };
-    (policy.quiet, policy.ask_commands) = (quiet, ask_commands);
+    (policy.quiet, policy.ask_commands) = wanted.switches().unwrap_or((true, false));
+    policy.full_access = wanted == AccessLevel::FullAccess;
     Ok(policy)
 }
 

@@ -119,6 +119,11 @@ pub struct Policy {
     /// default; without it such commands ask, whatever the level.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsandboxed_commands: bool,
+    /// New tasks get full access (ADR 0019, AC5): set only through
+    /// `new_tasks`, after the person's second press; never on a remote
+    /// machine, never from the phone. The switches then hold Work alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full_access: bool,
     /// The access level of the project's new tasks: another name for
     /// `quiet` and `ask_commands`, which is all that is stored and all a
     /// decision reads. The core always sends it. In `policy.set` it sets

@@ -595,6 +595,12 @@ impl Core {
         &self.inner.lsp_servers
     }
 
+    /// Whether this core is a remote machine's side (ADR 0016), where full
+    /// access is never given (ADR 0019).
+    pub(crate) fn on_remote_machine(&self) -> bool {
+        self.inner.mode == "remote"
+    }
+
     pub(crate) fn remote(&self) -> &dyn RemoteAccess {
         self.inner.remote.as_ref()
     }

@@ -40,8 +40,6 @@ async fn a_solo_tasks_level_shows_on_its_worker_and_none_takes_the_projects() {
         }
         start
     };
-    let full = call(&f.core, solo(Some("full_access"))).await;
-    assert_eq!(code(full), ErrorCode::BadRequest);
     ok(&f.core, solo(Some("work_alone"))).await;
     ok(&f.core, solo(None)).await;
     assert_eq!(

@@ -39,6 +39,12 @@ three, and the owner approved them with its decisions D1, D2 and D10.
   the person; where a sandbox is on, the agent's process restarts between
   turns to leave it. Given per task or as the project's default for new
   tasks, by a second press under the risk sentence; per project only.
+  Stored as `Policy.full_access` (on Work alone's switches), set only
+  through `new_tasks`. The core decides it after the person's deny and ask
+  rules, in a task's own copy and in a direct session alike, never across
+  repositories (`policy/full.rs`). Until AC5c lands, a session in a
+  sandbox stays in it at full access: the decisions loosen, the sandbox
+  does not.
 - **"Always asks", at every level:** keys and passwords (key files, the
   keychain, the first use of a stored key); a push anywhere but the task's
   own branch, and any command that names a forced push (Ovra itself never

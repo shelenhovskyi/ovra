@@ -205,7 +205,7 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
     let store = core.project_store();
     match request {
         PolicyRequest::Get { project } => Ok(Response::Policy(PolicyResponse::Policy(
-            access::shown(store.policy(&project)?),
+            access::shown(store.policy(&project)?, core.on_remote_machine()),
         ))),
         PolicyRequest::Set {
             project,
@@ -214,6 +214,9 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
         } => {
             for rule in &policy.rules {
                 check(rule)?;
+            }
+            if policy.new_tasks == Some(AccessLevel::FullAccess) {
+                access::check(Some(core), AccessLevel::FullAccess)?;
             }
             // Comparing and storing under one lock: two changes built from
             // the same policy cannot both be kept.
@@ -239,13 +242,14 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
             crate::audit::record(core, &project, None, event);
             // Only a stricter level reaches running tasks: a task the person
             // set looser keeps it through other changes.
-            let level = |p: &Policy| AccessLevel::from_switches(p.quiet, p.ask_commands);
-            if level(&policy) < level(&stored) {
-                crate::agents::access::clamp(&core.agents_ctx(), core, &project, level(&policy));
+            let (now, was) = (access::level(&policy), access::level(&stored));
+            if now < was {
+                crate::agents::access::clamp(&core.agents_ctx(), core, &project, now);
             }
             core.emit(PolicyEvent::Changed { project });
             Ok(Response::Policy(PolicyResponse::Policy(access::shown(
                 policy,
+                core.on_remote_machine(),
             ))))
         }
     }
@@ -1026,6 +1030,7 @@ pub(crate) fn segment(pattern: &str, name: &str) -> bool {
 
 pub(crate) mod access;
 pub(crate) mod folders;
+pub(crate) mod full;
 pub(crate) mod keys;
 pub(crate) mod offer;
 pub(crate) mod quiet;

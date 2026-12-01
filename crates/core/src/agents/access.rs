@@ -21,9 +21,7 @@ pub(super) fn set(
     run_waiting: &[PermissionId],
     by: DecidedBy,
 ) -> Result<(), ProtocolError> {
-    if level == AccessLevel::FullAccess {
-        return Err(bad("full access cannot be a task's level yet".to_owned()));
-    }
+    crate::policy::access::check(ctx.sessions.core().as_ref(), level)?;
     let sessions = ctx.sessions;
     // Known, or `not_found`.
     let project = sessions.find(session, |s| s.info().project)?;

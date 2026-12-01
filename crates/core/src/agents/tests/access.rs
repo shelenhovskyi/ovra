@@ -6,7 +6,7 @@ use super::*;
 use crate::protocol::agents::{SandboxNetwork, SandboxReport};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::permissions::Decision;
-use crate::protocol::policy::AccessLevel;
+use crate::protocol::policy::{AccessLevel, PolicyResponse};
 use crate::protocol::projects::ProjectId;
 
 const LEVELS: [Option<&str>; 4] = [
@@ -225,13 +225,24 @@ async fn an_unknown_level_is_refused_before_anything_starts() {
 }
 
 #[tokio::test]
-async fn full_access_is_refused_before_anything_starts() {
-    let core = core_with(ScriptedAgent::default());
+async fn full_access_is_refused_on_a_remote_machine_before_anything_starts() {
+    let core = Core::builder("remote")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .build();
     project(&core).await;
     let mut begin = start("x");
     begin["params"]["access"] = json!("full_access");
     assert_eq!(code(&core, begin).await, ErrorCode::BadRequest);
     assert!(sessions(&core).await.is_empty());
+    let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+    let Response::Policy(PolicyResponse::Policy(policy)) = ok(&core, get).await else {
+        panic!("no policy");
+    };
+    assert!(!policy.levels.contains(&AccessLevel::FullAccess));
+    let set = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [], "new_tasks": "full_access"}}});
+    assert_eq!(code(&core, set).await, ErrorCode::BadRequest);
 }
 
 /// A session `s1` in a trusted sandbox, at `level`, in a core that keeps
@@ -335,7 +346,7 @@ async fn a_level_change_decides_the_next_call_and_answers_no_waiting_one() {
 async fn a_level_change_that_cannot_be_kept_changes_nothing() {
     let (core, audit) = running("ask_first").await;
     let refused = [
-        set_access("full_access", &[]),
+        set_access("full_access", &["r9"]),
         set_access("work_alone", &["r9"]),
         json!({"method": "agents.set_access", "params": {"session": "s9", "level": "work_alone"}}),
     ];
@@ -449,4 +460,23 @@ async fn only_a_stricter_project_lowers_a_level_the_person_raised() {
         AccessLevel::AskFirst,
     );
     assert_eq!(levels_changed(&audit).last(), Some(&lowered));
+}
+
+#[tokio::test]
+async fn full_access_runs_what_no_rule_decides_but_never_the_always_asks_list() {
+    let rules = json!({"rules": [
+        {"tool": "Bash", "match": "git push", "action": "deny"},
+        {"tool": "Edit", "match": "src/a.rs", "action": "ask"},
+    ]});
+    let lines = decided(Some("full_access"), rules).await;
+    // In the person's checkout too; the person's rules hold.
+    insta::assert_snapshot!(lines.join("\n"), @r#"
+    Read {"file_path":"src/a.rs"}: runs
+    Read {"file_path":"/etc/passwd"}: runs
+    Edit {"file_path":"src/a.rs"}: asks
+    Bash {"command":"git status"}: runs
+    Bash {"command":"npm test"}: runs
+    Bash {"command":"git push"}: refused
+    WebFetch {"url":"https://docs.rs/serde"}: runs
+    "#);
 }

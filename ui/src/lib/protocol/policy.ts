@@ -53,6 +53,11 @@ export type Policy = {
    */
   unsandboxed_commands?: boolean;
   /**
+   * New tasks get full access (ADR 0019): set only through `new_tasks`, after the person's second
+   * press; never on a remote machine (`levels` then leaves it out), never from the phone.
+   */
+  full_access?: boolean;
+  /**
    * The access level of the project's new tasks: another name for `quiet` and `ask_commands`
    * (`ask_first`: no quiet; `edit_files`: both; `work_alone`: quiet alone), which is all that is stored.
    * The core always sends it (absent from older cores). In `policy.set` it sets the two switches when it
