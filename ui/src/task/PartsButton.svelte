@@ -16,7 +16,7 @@ let open = $state(false);
 
 <span class="holder">
   <button type="button" class="btn quiet sm" aria-expanded={open} onclick={() => (open = !open)}
-    >{partsLabel(parts)}</button
+    ><span>Parts<span class="count">{partsLabel(parts).slice("Parts".length)}</span></span></button
   >
   {#if open}
     <div class="place">
@@ -35,6 +35,12 @@ let open = $state(false);
 </span>
 
 <style>
+  /* A sheet beside the board at 1100 px: the count gives way, so Hide board and Close stay in the header. */
+  @container sheet-head (max-width: 760px) {
+    .count {
+      display: none;
+    }
+  }
   .holder {
     position: relative;
     display: inline-flex;

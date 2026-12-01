@@ -18,13 +18,19 @@ const keys = formatShortcut(liveKeys("Mod+J", inBrowserTab()), isApple());
     class="btn quiet"
     data-testid="needs-next"
     title="The next thing that needs you ({keys})"
-    onclick={() => void walk.go(workspace)}>Next · {walk.left} left</button
+    onclick={() => void walk.go(workspace)}><span>Next<span class="left">{` · ${walk.left} left`}</span></span></button
   >
 {:else}
   <span class="done" data-testid="needs-next-done">Nothing else needs you.</span>
 {/if}
 
 <style>
+  /* A sheet beside the board at 1100 px: the count gives way, so Hide board and Close stay in the header. */
+  @container sheet-head (max-width: 760px) {
+    .left {
+      display: none;
+    }
+  }
   .done {
     display: inline-flex;
     align-items: center;
