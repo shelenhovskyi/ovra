@@ -1,9 +1,9 @@
 <script lang="ts">
-// One of the five status glyphs (./status.ts). Decorative: the word beside
+// One of the status glyphs (./status.ts). Decorative: the word beside
 // it says the state, so it is never told by colour or shape alone.
-import type { StatusKind } from "./status";
+import type { GlyphKind } from "./status";
 
-let { kind, still = false }: { kind: StatusKind; still?: boolean } = $props();
+let { kind, still = false }: { kind: GlyphKind; still?: boolean } = $props();
 </script>
 
 <span class="glyph {kind}" class:still data-status={kind} aria-hidden="true"></span>
@@ -35,8 +35,15 @@ let { kind, still = false }: { kind: StatusKind; still?: boolean } = $props();
   .ready {
     background: var(--accent);
   }
-  .done {
+  .done,
+  .discarded {
     border: 1.5px solid var(--text-3);
+  }
+  /* Stopped: the square of a stop button. */
+  .stopped {
+    border-radius: 3px;
+    border: 3px solid transparent;
+    background: var(--text-3) content-box;
   }
   .ready::after,
   .done::after {

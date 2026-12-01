@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { expect, it } from "vitest";
 import type { AgentStatus } from "../lib/protocol";
 import StatusGlyph from "./StatusGlyph.svelte";
-import { isStill, STATUS_WORD, statusKind } from "./status";
+import { isStill, STATUS_WORD, statusKind, WORD, WORD_GLYPH, word } from "./status";
 
 const at = (state: AgentStatus["state"]): AgentStatus =>
   (state === "failed" ? { state, message: "boom" } : { state }) as AgentStatus;
@@ -32,6 +32,42 @@ it("puts every agent state into one of the five kinds the person sees", () => {
   expect(isStill(at("queued"))).toBe(true);
   expect(isStill(at("working"))).toBe(false);
   expect(Object.values(STATUS_WORD)).toEqual(["Working", "Needs you", "Ready", "Done", "Failed"]);
+});
+
+it("gives a task one of the nine words, what waits for the person first", () => {
+  expect(Object.values(WORD)).toEqual([
+    "Working",
+    "Asks you",
+    "Wants approval",
+    "Ready for review",
+    "Check failed",
+    "Kept",
+    "Discarded",
+    "Stopped",
+    "Queued",
+  ]);
+  expect(Object.keys(WORD_GLYPH)).toEqual(Object.keys(WORD));
+  // What waits decides, whatever the agent's state says.
+  expect(word(at("waiting_for_approval"), null, "approval")).toBe("wants-approval");
+  expect(word(at("working"), null, "question")).toBe("asks-you");
+  expect(word(at("idle"), "open", "review")).toBe("ready-for-review");
+  expect(word(at("idle"), "open", "failed")).toBe("check-failed");
+  expect(word(at("idle"), "published", "failed")).toBe("check-failed");
+  expect(word(at("failed"), null, "failed")).toBe("stopped");
+  // Answered: the word changes before the agent's state does.
+  expect(word(at("waiting_for_approval"), null, null)).toBe("working");
+  expect(
+    ["queued", "preparing", "starting", "working"].map((s) => word(at(s as AgentStatus["state"]), null, null)),
+  ).toEqual(["queued", "working", "working", "working"]);
+  const ended = (review: Parameters<typeof word>[1]) => word(at("idle"), review, null);
+  expect([ended("approved"), ended("partly_approved"), ended("rejected"), ended(null), ended("open")]).toEqual([
+    "kept",
+    "kept",
+    "discarded",
+    "stopped",
+    "ready-for-review",
+  ]);
+  expect(word(at("stopped"), null, null)).toBe("stopped");
 });
 
 it("draws a decorative glyph that names its kind", () => {

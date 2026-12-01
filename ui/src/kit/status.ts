@@ -2,7 +2,7 @@
 // place that shows where a task is: the task list, Focus, Reviews and the
 // phone. Words follow docs/glossary.md ("Words in the UI").
 
-import type { AgentStatus } from "../lib/protocol";
+import type { AgentStatus, ReviewState } from "../lib/protocol";
 
 export type StatusKind = "working" | "needs-you" | "ready" | "done" | "failed";
 
@@ -40,4 +40,86 @@ export function statusKind(status: AgentStatus, waitsForReview = false): StatusK
 /** Whether a working glyph should stand still: the task has not begun. */
 export function isStill(status: AgentStatus): boolean {
   return status.state === "queued";
+}
+
+// The board's status words (docs/specs/redesign-board.md, P0-2): the one list
+// every card, sheet header and the phone take a task's word from. "Done" is
+// not one of them; `StatusKind` above stays for the old UI until phase 4.
+
+export type Word =
+  | "working"
+  | "asks-you"
+  | "wants-approval"
+  | "ready-for-review"
+  | "check-failed"
+  | "kept"
+  | "discarded"
+  | "stopped"
+  | "queued";
+
+export const WORD: Record<Word, string> = {
+  working: "Working",
+  "asks-you": "Asks you",
+  "wants-approval": "Wants approval",
+  "ready-for-review": "Ready for review",
+  "check-failed": "Check failed",
+  kept: "Kept",
+  discarded: "Discarded",
+  stopped: "Stopped",
+  queued: "Queued",
+};
+
+/** A shape `StatusGlyph` draws: the five kinds, and two more that only the board's words use. */
+export type GlyphKind = StatusKind | "discarded" | "stopped";
+
+/** Each word's glyph. Queued is the working ring standing still. */
+export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
+  working: { kind: "working" },
+  "asks-you": { kind: "needs-you" },
+  "wants-approval": { kind: "needs-you" },
+  "ready-for-review": { kind: "ready" },
+  "check-failed": { kind: "failed" },
+  kept: { kind: "done" },
+  discarded: { kind: "discarded" },
+  stopped: { kind: "stopped" },
+  queued: { kind: "working", still: true },
+};
+
+/** What of a task waits in the "needs you" list, by the list's kinds; null when nothing does. */
+export type Needs = "approval" | "question" | "failed" | "review";
+
+/**
+ * A task's word. `needs` wins while something of the task waits for the
+ * person, so an answer changes the word at once, before the agent's state
+ * follows. `review`: the state of the task's review item, or null without
+ * one. A failure that is not a check's (the task or its setup failed) has no
+ * word of its own: the task is Stopped and its card's line says why.
+ */
+export function word(session: AgentStatus, review: ReviewState | null, needs: Needs | null): Word {
+  const reviewOpen = review === "open" || review === "published";
+  switch (needs) {
+    case "approval":
+      return "wants-approval";
+    case "question":
+      return "asks-you";
+    case "failed":
+      return reviewOpen ? "check-failed" : "stopped";
+    case "review":
+      return "ready-for-review";
+  }
+  switch (session.state) {
+    case "queued":
+      return "queued";
+    case "preparing":
+    case "starting":
+    case "working":
+    case "waiting_for_approval":
+      return "working";
+    case "idle":
+    case "stopped":
+    case "failed":
+      if (reviewOpen) return "ready-for-review";
+      if (review === "rejected") return "discarded";
+      return review ? "kept" : "stopped";
+  }
 }
