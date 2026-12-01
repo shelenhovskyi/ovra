@@ -638,6 +638,11 @@ export class AgentSessions {
     await this.transport.call({ method: "agents.approve_plan", params: { session } });
   }
 
+  /** Gives the task a new name; the core keeps the first line, at most 80 characters. */
+  async rename(session: SessionId, title: string): Promise<void> {
+    await this.transport.call({ method: "agents.rename", params: { session, title } });
+  }
+
   /** The turns of a direct session that can be gone back to; none when the core no longer tracks it. */
   async checkpoints(session: SessionId): Promise<Set<number>> {
     try {
@@ -789,6 +794,8 @@ export class AgentSessions {
       this.patch(event.data.session, { queue: event.data.queue });
     } else if (event.type === "agents.planning") {
       this.patch(event.data.session, { planning: event.data.planning });
+    } else if (event.type === "agents.renamed") {
+      this.patch(event.data.session, { title: event.data.title });
     } else if (event.type === "agents.sandbox") {
       const known = this.byId.get(event.data.session);
       if (known) this.byId.set(event.data.session, { ...known, sandbox: event.data.sandbox, sandbox_reported: true });

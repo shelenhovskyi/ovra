@@ -70,3 +70,13 @@ it("keeps since when a session is in its state and what it does now, as the core
   core.emit({ type: "agents.status", data: { session: "s1", project: "p1", status: { state: "idle" }, since_ms: 9 } });
   expect([sessions.byId.get("s1")?.status_since_ms, sessions.byId.get("s1")?.activity]).toEqual([9, undefined]);
 });
+
+it("renames a task and shows the core's name for it", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix sync", { state: "idle" });
+  const sessions = new AgentSessions(core);
+  await sessions.load("p1");
+  await sessions.rename("s1", "  Fix the login page\nand more");
+  expect(sessions.inProject("p1").map((s) => s.title)).toEqual(["Fix the login page"]);
+  await expect(sessions.rename("s1", "   ")).rejects.toThrow();
+});

@@ -2162,6 +2162,7 @@ mod access;
 mod activity;
 mod aside;
 mod plan_queue;
+mod rename;
 mod times;
 
 #[test]

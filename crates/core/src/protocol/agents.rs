@@ -1003,6 +1003,11 @@ pub enum AgentsRequest {
     /// while a turn runs. Answers `ok`.
     #[serde(rename = "agents.approve_plan")]
     ApprovePlan { session: SessionId },
+    /// Gives the task a new name: the first line of `title`, at most 80
+    /// characters, kept across restarts. Refused (`bad_request`) when that
+    /// line is blank. Answers `ok`; clients hear `agents.renamed`.
+    #[serde(rename = "agents.rename")]
+    Rename { session: SessionId, title: String },
     /// Continues an ended session, also one from before a restart, with a
     /// new prompt. Answers `agents.session`.
     #[serde(rename = "agents.resume")]
@@ -1231,6 +1236,9 @@ pub enum AgentsEvent {
     /// The session entered or left plan first (`SessionInfo::planning`).
     #[serde(rename = "agents.planning")]
     Planning { session: SessionId, planning: bool },
+    /// The person renamed the task (`SessionInfo::title`).
+    #[serde(rename = "agents.renamed")]
+    Renamed { session: SessionId, title: String },
     /// A working session may be stuck, or no longer looks so (`None`).
     #[serde(rename = "agents.stuck")]
     Stuck {

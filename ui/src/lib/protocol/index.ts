@@ -234,6 +234,7 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                                                             | "agents.queue"
                                                             | "agents.unqueue"
                                                             | "agents.approve_plan"
+                                                            | "agents.rename"
                                                             | "agents.interrupt"
                                                             | "agents.stop"
                                                             | "agents.set_project_account"

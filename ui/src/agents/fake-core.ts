@@ -303,6 +303,15 @@ export class FakeAgentCore implements Transport {
         this.emit({ type: "agents.planning", data: { session: info.id, planning: false } });
         return { type: "ok" };
       }
+      case "agents.rename": {
+        const info = this.sessions.find((s) => s.id === request.params.session);
+        const title = (request.params.title.trim().split("\n")[0] ?? "").trim().slice(0, 80);
+        if (!info) throw new CoreError({ code: "not_found", message: "no such task" });
+        if (!title) throw new CoreError({ code: "bad_request", message: "a task needs a name" });
+        info.title = title;
+        this.emit({ type: "agents.renamed", data: { session: info.id, title } });
+        return { type: "ok" };
+      }
       case "agents.send":
       case "browser.attach":
       case "agents.interrupt":

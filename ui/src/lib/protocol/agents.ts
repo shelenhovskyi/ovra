@@ -415,6 +415,7 @@ export type AgentsRequest =
   | { method: "agents.unqueue"; params: { session: SessionId; id: number } }
   /** Lets a planning session change files and tells it to go ahead; `conflict` while a turn runs. */
   | { method: "agents.approve_plan"; params: { session: SessionId } }
+  | { method: "agents.rename"; params: { session: SessionId; title: string } }
   | { method: "agents.resume"; params: { session: SessionId; prompt: string } }
   /** Continues the sessions Ovra's quit cut off: `session`, or all of `project`'s, coordinators first. Answers `agents.resumed`. */
   | { method: "agents.resume_interrupted"; params: { project: ProjectId; session?: SessionId } }
@@ -520,5 +521,6 @@ export type AgentsEvent =
   | { type: "agents.queue"; data: { session: SessionId; queue: QueuedMessage[] } }
   /** The session entered or left plan first (`SessionInfo.planning`). */
   | { type: "agents.planning"; data: { session: SessionId; planning: boolean } }
+  | { type: "agents.renamed"; data: { session: SessionId; title: string } }
   /** A working session may be stuck, or no longer looks so (`null`). */
   | { type: "agents.stuck"; data: { session: SessionId; stuck: Stuck | null } };

@@ -697,6 +697,10 @@ impl SessionView<'_> {
     pub(crate) fn run(&self) -> u64 {
         self.session.run
     }
+    fn set_title(&mut self, title: String) {
+        self.session.info.title = title;
+        self.save();
+    }
     /// Enters or leaves plan first (`docs/specs/plan-first.md`).
     fn set_planning(&mut self, planning: bool) {
         self.session.info.planning = planning;

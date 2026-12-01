@@ -289,6 +289,25 @@ pub(crate) async fn agents(
             super::plan::approve(ctx, &session)?;
             Ok(OK)
         }
+        AgentsRequest::Rename {
+            session,
+            title: text,
+        } => {
+            let text = title(&text);
+            if text.is_empty() {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "a task needs a name",
+                ));
+            }
+            sessions.find(&session, |s| s.set_title(text.clone()))?;
+            ctx.sink
+                .emit(crate::protocol::agents::AgentsEvent::Renamed {
+                    session,
+                    title: text,
+                });
+            Ok(OK)
+        }
         AgentsRequest::Interrupt { session } => {
             let (process, project, stopping) =
                 sessions.find(&session, |s| (s.process(), s.info().project, s.stopping()))?;

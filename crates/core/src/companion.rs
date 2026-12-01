@@ -56,6 +56,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             // Approving a plan lets the agent change files: like Keep, on
             // the computer only.
             | AgentsRequest::ApprovePlan { .. }
+            // The phone shows tasks and answers them; names are made on
+            // the computer.
+            | AgentsRequest::Rename { .. }
             // Side questions have no place in the phone's task view yet.
             | AgentsRequest::Aside { .. }
             | AgentsRequest::Resume { .. }
@@ -152,6 +155,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::Sandbox { .. }
             | AgentsEvent::Queue { .. }
             | AgentsEvent::Planning { .. }
+            | AgentsEvent::Renamed { .. }
             | AgentsEvent::Stuck { .. } => true,
             AgentsEvent::ResearchLimitChanged(_)
             | AgentsEvent::TerminalChanged { .. }
