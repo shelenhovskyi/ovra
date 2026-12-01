@@ -43,9 +43,67 @@ const ATTRS: Record<string, readonly string[]> = {
   input: ["type", "checked", "disabled"],
 };
 
+const FENCE = /^ {0,3}(```|~~~)/;
+const NUMBERED = /^ {0,3}(\d{1,3})([.)])[ \t]+\S/;
+/** A line that starts a block of its own, so the line after it is no paragraph's next line. */
+const BLOCK = /^ {0,3}(#|>|\||[-*+][ \t]|\d{1,9}[.)]([ \t]|$))/;
+
+/**
+ * Agents often start a numbered list right under a line of text, or in its
+ * middle ("Next: 1. Fix the race\n2. Fix the test"). Markdown lets only a
+ * list that starts at 1 break into a paragraph, so "2." and on would run
+ * into the text as one block. This puts such a list on lines of its own,
+ * its first item too, and leaves code blocks alone.
+ */
+export function tidyLists(text: string): string {
+  const out: string[] = [];
+  /** The lines of the paragraph being read, by their index in `out`; null outside one. */
+  let para: number[] | null = null;
+  /** A list item came since the last blank line: lines under it belong to it. */
+  let inList = false;
+  let fence: string | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const mark = FENCE.exec(line)?.[1];
+    if (fence !== null || mark) {
+      if (fence === null) fence = mark ?? null;
+      else if (mark === fence) fence = null;
+      para = null;
+      inList = false;
+      out.push(line);
+      continue;
+    }
+    const numbered = NUMBERED.exec(line);
+    if (numbered && numbered[1] !== "1" && para !== null) {
+      // The item before it may sit inside the paragraph: it moves to a line of its own.
+      const before = new RegExp(`(^|\\s)${Number(numbered[1]) - 1}\\${numbered[2]}[ \\t]+(?=\\S)`, "g");
+      const at = [...para].reverse().find((i) => (out[i] ?? "").search(before) >= 0);
+      if (at === undefined) out.push("");
+      else {
+        const text = out[at] ?? "";
+        const found = [...text.matchAll(before)].at(-1);
+        const cut = (found?.index ?? 0) + (found?.[1]?.length ?? 0);
+        const head = text.slice(0, cut).trimEnd();
+        out.splice(at, 1, ...(head ? [head, ""] : []), text.slice(cut));
+      }
+    }
+    if (!line.trim()) {
+      para = null;
+      inList = false;
+    } else if (BLOCK.test(line)) {
+      para = null;
+      inList = /^ {0,3}([-*+]|\d{1,9}[.)])/.test(line);
+    } else if (!inList) {
+      if (para === null) para = [];
+      para.push(out.length);
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 /** Renders an agent's Markdown `text` to sanitized HTML. */
 export function renderChat(text: string): string {
-  const html = micromark(text, {
+  const html = micromark(tidyLists(text), {
     extensions: [gfm()],
     htmlExtensions: [gfmHtml()],
   });

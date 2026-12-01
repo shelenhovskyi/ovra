@@ -26,6 +26,14 @@ describe("listItems", () => {
     ]);
   });
 
+  it("finds the first item inside a line of text, as the answer shows it", () => {
+    expect(listItems("Can do now: 1. **Race** in watch.rs\n2. Slow test\n3. Typo").map((i) => [i.n, i.title])).toEqual([
+      [1, "Race in watch.rs"],
+      [2, "Slow test"],
+      [3, "Typo"],
+    ]);
+  });
+
   it("needs two items, ignores code blocks and picks the longest list", () => {
     expect(listItems("1. Only one")).toEqual([]);
     expect(listItems("```\n1. a\n2. b\n```")).toEqual([]);

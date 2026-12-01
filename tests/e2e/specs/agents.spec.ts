@@ -360,7 +360,7 @@ test("an answer's numbered items each start their own agent in one press", async
   const items = agents.getByTestId("agent-items");
   await items.getByRole("checkbox", { name: /Race in watch\.rs/ }).check();
   await items.getByRole("checkbox", { name: /Typo in README\.md/ }).check();
-  await items.getByRole("button", { name: "Do 1 and 2" }).click();
+  await items.getByRole("button", { name: "Start 1 and 2" }).click();
   await expect(items.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
   await agents.getByRole("button", { name: "All tasks" }).click();
   await expect(agents.locator(".row-button", { hasText: "Item" })).toHaveCount(2);

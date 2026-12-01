@@ -5,7 +5,7 @@
 // full; each tool call is a one-line step that opens for its details, and
 // reads and searches in a row fold into one group (`steps.ts`). It follows
 // new messages only while scrolled to within 60 px of the end.
-import { untrack } from "svelte";
+import { type Snippet, untrack } from "svelte";
 import { describeTool } from "../approvals/describe";
 import type { AgentMessage, AgentStatus, Billing, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
@@ -47,6 +47,7 @@ import { ideResult } from "./tool-results";
  * (`docs/specs/checkpoints.md`); `goBackBlocked` says why it cannot now.
  * `undone`: the turns a go-back undid, shown greyed under a divider.
  * `onlink`: a link the person clicked in what the agent said.
+ * `tail`: what follows the last answer, such as its items to start as tasks.
  */
 let {
   messages,
@@ -64,6 +65,7 @@ let {
   undone = null,
   ongoback,
   onlink,
+  tail,
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -82,6 +84,7 @@ let {
   undone?: { from: number; to: number } | null;
   ongoback?: (turn: number, text: string) => void;
   onlink?: (href: string) => void;
+  tail?: Snippet;
 } = $props();
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
@@ -209,7 +212,7 @@ function jump(): void {
 // Follow new messages, and the text that streams in, unless scrolled away.
 // The person's own message always brings the view down: they want to see the answer.
 $effect(() => {
-  void [messages.length, partial, status];
+  void [messages.length, partial, status, tail];
   const last = messages[messages.length - 1];
   const sent = last?.kind === "user_text" && last.from === "person";
   if (!box || (!sent && untrack(() => detached))) return;
@@ -401,6 +404,7 @@ const lastError = $derived.by(() => {
     {/if}
   {/each}
   {#if status}<LiveActivity {agent} {status} {messages} {partial} {root} {stuck} {onlink} />{/if}
+  {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
 </div>
 {#if detached}
@@ -525,10 +529,10 @@ const lastError = $derived.by(() => {
   }
   .transcript {
     margin: 0;
-    padding: 4px 16px 12px;
+    padding: 4px 16px 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     overflow: auto;
     flex: 1;
     /* The panel keeps the reply box in sight: the transcript gives way. */
@@ -567,11 +571,14 @@ const lastError = $derived.by(() => {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  /* What the person wrote stands apart by tone. */
+  /* What the person wrote stands apart by tone, and each new turn by room above it. */
   .user_text {
-    padding: 8px 12px;
+    padding: 10px 14px;
     background: var(--s3);
-    border-radius: var(--radius);
+    border-radius: var(--r-lg);
+  }
+  .user_text:not(:first-child) {
+    margin-top: 12px;
   }
   /* Steps are quiet one-liners: what Claude says is the text to read. */
   .steps,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { plainChat, renderChat } from "./markdown";
+import { plainChat, renderChat, tidyLists } from "./markdown";
 
 it("shows lists, emphasis, code and headings", () => {
   const html = renderChat("## Plan\n\n- **one** and `two`\n- _three_\n\n```rust\nfn main() {}\n```");
@@ -50,4 +50,30 @@ it("gives screen readers the words without the Markdown marks", () => {
   const text =
     "# Summary\n\nFixed **two** bugs:\n\n- one\n- two\n\n| Step | Who |\n|---|---|\n| test | me |\n\n```rust\nfn main() {}\n```";
   expect(plainChat(text)).toBe("Summary Fixed two bugs: one two Step Who test me fn main() {}");
+});
+
+it("shows a numbered list as a list when the agent starts it under a line of text", () => {
+  // Markdown lets only a list from 1 break into a paragraph: "2." and on ran into the text.
+  expect(tidyLists("Next:\n2. Fix the race\n3. Fix the test")).toBe("Next:\n\n2. Fix the race\n3. Fix the test");
+  // The first item in the middle of the line moves to a line of its own.
+  expect(tidyLists("Can do now: 1. **Race** in it\n2. Slow test\n3. Typo")).toBe(
+    "Can do now:\n\n1. **Race** in it\n2. Slow test\n3. Typo",
+  );
+  const doc = new DOMParser().parseFromString(renderChat("Can do now: 1. Race\nmore of it\n2. Slow test"), "text/html");
+  expect([...doc.querySelectorAll("ol > li")].map((li) => li.textContent?.trim())).toEqual([
+    "Race\nmore of it",
+    "Slow test",
+  ]);
+});
+
+it("leaves lists, numbers in text and code blocks as they are", () => {
+  for (const text of [
+    "1. one\n2. two\n3. three",
+    "1. one\n   still one\n2. two",
+    "- a\n- b\n\nIn 2. place",
+    "```\nsteps:\n2. not a list\n```",
+    "# Title\n2. after a heading",
+  ]) {
+    expect(tidyLists(text)).toBe(text);
+  }
 });

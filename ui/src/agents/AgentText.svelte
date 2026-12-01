@@ -77,9 +77,10 @@ function onclick(event: MouseEvent): void {
 </div>
 
 <style>
+  /* Room to read: lines a little apart, blocks a clear step apart, quiet code. */
   .md {
-    margin-top: 2px;
-    line-height: 1.55;
+    margin-top: 4px;
+    line-height: 1.6;
     overflow-wrap: anywhere;
   }
   .md > :global(:first-child) {
@@ -94,11 +95,11 @@ function onclick(event: MouseEvent): void {
   .md :global(pre),
   .md :global(blockquote),
   .md :global(table) {
-    margin: 0 0 8px;
+    margin: 0 0 12px;
   }
   .md :global(ul),
   .md :global(ol) {
-    padding-left: 20px;
+    padding-left: 22px;
   }
   .md :global(ul) {
     list-style: disc;
@@ -106,12 +107,26 @@ function onclick(event: MouseEvent): void {
   .md :global(ul ul) {
     list-style: circle;
   }
+  .md :global(li::marker) {
+    color: var(--text-2);
+  }
+  .md :global(ol > li::marker) {
+    font-variant-numeric: tabular-nums;
+  }
   .md :global(li + li) {
-    margin-top: 2px;
+    margin-top: 6px;
+  }
+  /* A loose list (items apart by blank lines) keeps the same rhythm as a tight one. */
+  .md :global(li > p) {
+    margin-bottom: 0;
   }
   .md :global(li > ul),
-  .md :global(li > ol) {
-    margin: 2px 0 0;
+  .md :global(li > ol),
+  .md :global(li > p + p) {
+    margin: 6px 0 0;
+  }
+  .md :global(strong) {
+    font-weight: 600;
   }
   .md :global(h1),
   .md :global(h2),
@@ -119,9 +134,10 @@ function onclick(event: MouseEvent): void {
   .md :global(h4),
   .md :global(h5),
   .md :global(h6) {
-    margin: 12px 0 4px;
+    margin: 20px 0 8px;
     font-size: 14px;
     font-weight: 600;
+    line-height: 1.4;
   }
   .md :global(.md-h1) {
     font-size: 16px;
@@ -132,11 +148,13 @@ function onclick(event: MouseEvent): void {
   .md :global(a) {
     color: var(--accent);
   }
+  /* Inline code: a hint of a box, a size under the text, so a line full of names stays calm. */
   .md :global(code) {
     font-family: var(--mono);
-    font-size: 12.5px;
-    background: var(--s3);
-    padding: 1px 4px;
+    font-size: 0.88em;
+    background: var(--s2);
+    box-shadow: inset 0 0 0 1px var(--s3);
+    padding: 1px 5px;
     border-radius: var(--radius-xs);
   }
   /* --s1: comments in code keep 4.5:1 on it, as in the Markdown viewer. */
@@ -144,17 +162,20 @@ function onclick(event: MouseEvent): void {
     max-height: 360px;
     overflow: auto;
     background: var(--s1);
-    padding: 8px 10px;
+    padding: 10px 12px;
     border-radius: var(--radius-sm);
     white-space: pre;
     overflow-wrap: normal;
+    line-height: 1.5;
   }
   .md :global(pre code) {
+    font-size: 12.5px;
     background: none;
+    box-shadow: none;
     padding: 0;
   }
   .md :global(blockquote) {
-    padding-left: 10px;
+    padding-left: 12px;
     border-left: 3px solid var(--s4);
     color: var(--text-2);
   }
@@ -167,9 +188,10 @@ function onclick(event: MouseEvent): void {
   .md :global(th),
   .md :global(td) {
     border: 1px solid var(--s4);
-    padding: 3px 8px;
+    padding: 4px 8px;
   }
   .md :global(hr) {
+    margin: 20px 0;
     border: none;
     height: 1px;
     background: var(--s3);

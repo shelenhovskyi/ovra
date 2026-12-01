@@ -1634,11 +1634,6 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             >
           </div>
         {/if}
-        {#if items.length > 0}
-          {#key current.id}
-            <ItemTasks {items} free={freePlaces} why={itemsBlock} started={itemsStarted} onstart={(ns) => void startItems(ns)} />
-          {/key}
-        {/if}
       </div>
       {#if currentTask}
         {@const questions = boards.openForPerson(currentTask).length}
@@ -1696,7 +1691,14 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {undone}
         ongoback={goesBack ? (turn, text) => void goBack(turn, text) : undefined}
         onlink={(href) => openLink(current.id, href)}
+        tail={items.length > 0 ? itemTasks : undefined}
       />
+      {#snippet itemTasks()}
+        <!-- Under the answer that listed the items, where the person just read them. -->
+        {#key current?.id}
+          <ItemTasks {items} free={freePlaces} why={itemsBlock} started={itemsStarted} onstart={(ns) => void startItems(ns)} />
+        {/key}
+      {/snippet}
       {#if current.terminal}
         {#key current.id}
           <AgentScreen session={current.id} ended={isEnded(current.status)} agent={names.name(current.agent)} />
@@ -2894,7 +2896,8 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    width: min(100%, 760px);
+    /* About 80 characters a line in what the agent says: long lines tire the eye. */
+    width: min(100%, 720px);
     justify-self: center;
   }
   /* No task open: the box for a new one in the middle, with what it needs to say above it. */

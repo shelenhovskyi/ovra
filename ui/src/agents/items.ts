@@ -3,6 +3,8 @@
 // its own agent in its own copy. The answer is the agent's untrusted text;
 // it only becomes a prompt for a new agent through the person's press.
 
+import { tidyLists } from "./markdown";
+
 /** One top-level item of a numbered list in an answer. */
 export interface ListItem {
   /** The number the agent gave it. */
@@ -38,7 +40,8 @@ export function listItems(text: string): ListItem[] {
     list = null;
   };
 
-  for (const line of text.split(/\r?\n/)) {
+  // As the answer shows: a list that starts inside a line of text is a list too.
+  for (const line of tidyLists(text).split(/\r?\n/)) {
     const mark = FENCE.exec(line)?.[1];
     if (fence !== null) {
       // Inside a code block: nothing is a list item, and it ends only on its own mark.

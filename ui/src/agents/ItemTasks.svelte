@@ -36,12 +36,14 @@ const line = $derived(
     : (why ??
         (waits > 0
           ? `${ordered.length - waits} start now, ${waits} ${waits === 1 ? "waits" : "wait"} for a free agent.`
-          : "Each picked item gets its own agent and a separate copy of the project.")),
+          : ordered.length === 0
+            ? "Tick the items to start. Each gets its own agent and copy of the project."
+            : "Each picked item gets its own agent and a separate copy of the project.")),
 );
 </script>
 
 <section class="items" aria-labelledby="agent-items-heading" data-testid="agent-items">
-  <h4 id="agent-items-heading">Do items as separate tasks</h4>
+  <h4 id="agent-items-heading">Start items as separate tasks</h4>
   {#if !started}
     <ul aria-labelledby="agent-items-heading">
       {#each items as item (item.n)}
@@ -63,22 +65,21 @@ const line = $derived(
         type="button"
         data-testid="agent-items-start"
         disabled={ordered.length === 0 || why !== null}
-        onclick={() => onstart(ordered)}>{ordered.length === 0 ? "Pick items" : `Do ${numbersText(ordered)}`}</button
+        onclick={() => onstart(ordered)}>{ordered.length === 0 ? "Start" : `Start ${numbersText(ordered)}`}</button
       >
     {/if}
   </div>
 </section>
 
 <style>
-  /* As the agents panel's other outcome cards. */
+  /* Under the answer it comes from, as a card of the conversation. */
   .items {
-    margin: 0 8px 8px;
-    padding: 12px;
+    padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     background: var(--s2);
-    border-radius: var(--radius);
+    border-radius: var(--r-lg);
   }
   h4 {
     margin: 0;
@@ -87,36 +88,53 @@ const line = $derived(
   }
   ul {
     list-style: none;
-    margin: 0;
+    margin: 0 -8px;
     padding: 0;
-    max-height: 168px;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
+  /* The whole item is the target; its first lines show, the rest is in the answer above. */
   label {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    align-items: flex-start;
+    gap: 8px;
     min-width: 0;
-    padding: 2px 0;
+    padding: 6px 8px;
+    line-height: 20px;
+    border-radius: var(--r-control);
     cursor: pointer;
   }
+  label:hover {
+    background: var(--s3);
+  }
+  input {
+    flex: none;
+    margin: 3px 0 0;
+  }
   .n {
+    flex: none;
+    min-width: 2ch;
     color: var(--text-2);
     font-variant-numeric: tabular-nums;
   }
   .title {
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
   }
   .line {
+    flex: 1 1 240px;
     color: var(--text-2);
     font: var(--t-small);
   }

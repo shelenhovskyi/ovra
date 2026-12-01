@@ -64,7 +64,7 @@ describe("AgentsPanel numbered answer to tasks", () => {
     ]);
     expect(button()?.disabled).toBe(true);
     pick(3, 1);
-    expect(button()?.textContent).toBe("Do 1 and 3");
+    expect(button()?.textContent).toBe("Start 1 and 3");
     pick(2);
     expect(line()).toBe("2 start now, 1 waits for a free agent.");
     button()?.click();
