@@ -258,6 +258,12 @@ fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
             None => Ok(()),
         };
     }
+    if rule.tool == folders::READ_FOLDER || rule.tool == folders::WRITE_FOLDER {
+        return match folders::refused(rule) {
+            Some(why) => bad(why),
+            None => Ok(()),
+        };
+    }
     if rule.tool == PUSH_TOOL {
         return match &rule.pattern {
             Some(pattern) if rule.exact || push_pattern(pattern).is_none() => bad(
@@ -327,6 +333,10 @@ pub(crate) fn always_rule(
 ) -> Option<PolicyRule> {
     if !counts_auto(policy, sandbox) {
         return None;
+    }
+    // A read or search outside the folder: reading the folder it names.
+    if let Some(rule) = folders::offered(call, work_dir) {
+        return Some(rule);
     }
     let (_, kind, _) = MATCHED_TOOLS
         .iter()
@@ -636,15 +646,20 @@ pub(crate) fn decide(
     if let Some(denied) = matching(PolicyAction::Deny) {
         return Some(denied);
     }
+    // Skipping the question is safe only where the sandbox contains a
+    // mistake, and only if the runtime said it ran one; elsewhere only
+    // when the person chose so for the project.
+    let counts = counts_auto(policy, sandbox);
+    let folder = folders::decide(policy, call, work_dir, counts);
+    if let Some(denied) = folder.clone().filter(|(a, _)| *a == PolicyAction::Deny) {
+        return Some(denied);
+    }
     // An ask rule wins over an auto rule: the stricter one decides.
     if let Some(asked) = matching(PolicyAction::Ask) {
         return Some(asked);
     }
-    // Skipping the question is safe only where the sandbox contains a
-    // mistake, and only if the runtime said it ran one; elsewhere only
-    // when the person chose so for the project.
-    if counts_auto(policy, sandbox) {
-        return matching(PolicyAction::Auto);
+    if counts {
+        return matching(PolicyAction::Auto).or(folder);
     }
     None
 }
@@ -834,7 +849,7 @@ pub(crate) fn inside(work_dir: &Path, path: &Path) -> Option<String> {
 
 /// [`inside`], with the names as the path spells them: for rules shown to
 /// the person.
-fn as_written(work_dir: &Path, path: &Path) -> Option<String> {
+pub(crate) fn as_written(work_dir: &Path, path: &Path) -> Option<String> {
     let full = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -909,6 +924,7 @@ fn segment(pattern: &str, name: &str) -> bool {
     go(&p, &n)
 }
 
+pub(crate) mod folders;
 pub(crate) mod keys;
 pub(crate) mod quiet;
 pub(crate) mod reads;

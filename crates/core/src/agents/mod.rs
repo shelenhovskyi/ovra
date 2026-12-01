@@ -861,7 +861,7 @@ impl AgentHost {
     /// through links. Always so in a trusted sandbox, which contains it;
     /// elsewhere checked on disk (`docs/specs/unsandboxed-rules.md`), and
     /// `false` when it cannot be.
-    async fn stays_inside(&self, tool: &ToolRequest) -> bool {
+    async fn stays_inside(&self, tool: &ToolRequest, folder: Option<PathBuf>) -> bool {
         let Some(core) = self.sessions.core() else {
             return false;
         };
@@ -876,8 +876,28 @@ impl AgentHost {
         let Some(cwd) = cwd else {
             return false;
         };
-        let Some(paths) = crate::policy::quiet::reached(&cwd, &tool.call) else {
-            return false;
+        // A folder rule's paths, from that folder; a quiet call's, from the
+        // session's.
+        let (root, paths) = match folder {
+            Some(folder) => {
+                let climbs = tool.call.paths.iter().any(|p| {
+                    p.split(['/', '\\']).any(|seg| seg == "..") || p.contains(['*', '?', '['])
+                });
+                let paths = tool
+                    .call
+                    .paths
+                    .iter()
+                    .map(|p| crate::policy::folders::within(&folder, &cwd, p))
+                    .collect::<Option<Vec<_>>>();
+                match paths {
+                    Some(paths) if !climbs => (folder, paths),
+                    _ => return false,
+                }
+            }
+            None => match crate::policy::quiet::reached(&cwd, &tool.call) {
+                Some(paths) => (cwd, paths),
+                None => return false,
+            },
         };
         let Ok(paths) = paths
             .iter()
@@ -887,7 +907,7 @@ impl AgentHost {
             return false;
         };
         core.fs_service()
-            .stay_inside(cwd, paths)
+            .stay_inside(root, paths)
             .await
             .unwrap_or(false)
     }
@@ -1254,10 +1274,22 @@ impl AgentHost {
             };
         }
         let mut decided = self.policy(&tool);
-        // Quiet without a sandbox: only where links keep the call inside.
-        let quiet = matches!(&decided, Ok(Some((PolicyAction::Auto, rule)))
-            if rule == crate::policy::quiet::QUIET_RULE);
-        let leads_out = quiet && !self.stays_inside(&tool).await;
+        // Quiet, or a folder rule, without a sandbox: only where links keep
+        // the call inside.
+        let checked = match &decided {
+            Ok(Some((PolicyAction::Auto, rule))) => {
+                if rule == crate::policy::quiet::QUIET_RULE {
+                    Some(None)
+                } else {
+                    crate::policy::folders::folder_of(rule).map(|f| Some(PathBuf::from(f)))
+                }
+            }
+            _ => None,
+        };
+        let leads_out = match checked {
+            Some(folder) => !self.stays_inside(&tool, folder).await,
+            None => false,
+        };
         if leads_out {
             decided = Ok(None);
         }

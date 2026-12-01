@@ -1456,3 +1456,69 @@ async fn without_a_sandbox_quiet_reads_ask_when_a_link_leads_out() {
     assert_eq!(request.tool, "Bash");
     asking.abort();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_rule_reads_outside_without_asking_unless_a_link_leads_out() {
+    use std::sync::Arc;
+
+    use crate::Core;
+    use crate::agents::AgentHost;
+    use crate::fakes::{MemoryFs, MemoryProjects, ScriptedAgent, Step};
+    use crate::protocol::Request;
+    use crate::protocol::agents::SessionId;
+    use crate::protocol::permissions::Decision;
+    use crate::protocol::projects::ProjectId;
+
+    let fs = Arc::new(MemoryFs::default());
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]])))
+        .fs(fs.clone())
+        .build();
+    let call = |json: serde_json::Value| {
+        let core = core.clone();
+        async move {
+            let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+            core.handle(request).await
+        }
+    };
+    let docs = "/Users/me/Projects/docs";
+    assert!(
+        call(json!({"method": "projects.add", "params": {"root": "/Users/me/Projects/app"}}))
+            .await
+            .is_ok()
+    );
+    let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": {"unsandboxed": true,
+        "rules": [{"tool": "ReadFolder", "match": docs, "action": "auto"}]}, "expected": {"rules": []}}});
+    assert!(call(set).await.is_ok());
+    let start = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}});
+    assert!(call(start).await.is_ok());
+    let host = AgentHost::new(
+        SessionId("s1".into()),
+        ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    );
+    host.sandboxed(None);
+    let read = move || crate::fakes::tool("Read", json!({"file_path": format!("{docs}/out/a.md")}));
+    assert_eq!(host.ask(read(), None, None).await.decision, Decision::Allow);
+    fs.links_out
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((std::path::PathBuf::from(docs), "out".to_owned()));
+    let mut rx = core.subscribe();
+    let asking = tokio::spawn(async move { host.ask(read(), None, None).await });
+    let request = loop {
+        if let Some(crate::protocol::Event::Permissions(
+            crate::protocol::permissions::PermissionsEvent::Requested(r),
+        )) = Core::next_event(&mut rx).await
+        {
+            break r;
+        }
+    };
+    // Asked, with no rule to add: a rule would not see the link.
+    assert_eq!(request.always, None);
+    asking.abort();
+}

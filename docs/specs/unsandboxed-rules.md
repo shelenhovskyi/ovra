@@ -100,12 +100,38 @@ hold; a rule for a folder (`config/**`) or a name in any folder
 (`**/secrets.yml`) still does. Commands that only read never `cd` anywhere
 but `.`.
 
+## Folders outside the project
+
+The owner's agents read a sibling folder (`spark-docs`) and asked on every
+file. A project may name folders outside it, each at one of three levels
+(Settings > Safety > Folders), kept as rules of two pseudo-tools whose
+match is the folder's full path (`policy/folders.rs`):
+
+| Level                    | Rules                                 |
+| ------------------------ | ------------------------------------- |
+| Read only                | `ReadFolder` auto, `WriteFolder` deny |
+| Read, ask before writing | `ReadFolder` auto                     |
+| Read and write           | `ReadFolder` auto, `WriteFolder` auto |
+
+- Reads and searches whose every path is inside the folder are allowed;
+  edits where `WriteFolder` is auto too, but not protected files, git's
+  folder or files that say what commands run. `deny` always holds; `auto`
+  counts only where other `auto` rules do (a limited sandbox, or "Also
+  without a sandbox").
+- A folder rule names a plain folder by its full path, at least three
+  names deep (never `/`, a home folder or a hidden folder such as
+  `~/.ssh`), without patterns.
+- A read or search outside the project offers "Always allow reading
+  <folder>": the folder it names (a file's own folder, a search's folder
+  before any pattern).
+- Without a trusted sandbox, each such call is checked on disk through
+  links from the folder (`stay_inside`), and a path with `..` or a pattern
+  asks. In a sandbox the session's profile reads the folder (`read`), or
+  treats it as one more work dir for "Read and write".
+- Commands that read such a folder still ask (exact "Always allow" works).
+
 ## Later (same thread)
 
-- Folders outside the project (the owner's `spark-docs`): per-folder access
-  "Read only" / "Read, ask before writing" / "Read and write", and "Always
-  allow reading <folder>" on the card. Needs a policy field for folders and
-  sandbox profiles that take them read-only; its own small spec section.
 - The redesign's access levels (up to "full access, I only watch") map onto
   the level plus this switch; a "full access" level would be the switch
   plus quiet commands without a sandbox, which this spec does not allow.
