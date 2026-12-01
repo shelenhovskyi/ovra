@@ -11,6 +11,8 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
+import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
+import { trustWaiting } from "../agents/setup/trust-state.svelte";
 import { isBusy } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
@@ -322,6 +324,13 @@ function menu(at: MenuAnchor, card: CardData): void {
       {#if column.key === "working" && capacity}<span class="agents">{agentsLine(capacity)}</span>{/if}
     </header>
     <div class="body" style:padding-bottom={i === 0 ? `calc(${composerHeight}px + var(--gap-island))` : undefined}>
+      {#if i === 0}
+        <!-- The project's own Claude settings wait for a decision: one line leads to the card, which opens here. -->
+        {#if trustWaiting.waiting && !trustWaiting.shown}
+          <div class="trust-line"><ProjectTrust line onreview={() => trustWaiting.open?.()} /></div>
+        {/if}
+        <ProjectTrust />
+      {/if}
       {#each drawn as card (card.id)}
         {#if renaming === card.id}
           <Rename title={card.title} onsave={(title) => rename(card, title)} ondone={(back) => renamed(card.id, back)} />
@@ -399,6 +408,9 @@ function menu(at: MenuAnchor, card: CardData): void {
     overflow-y: auto;
     border-radius: var(--r-md);
     scrollbar-width: none;
+  }
+  .trust-line {
+    padding: var(--sp-2) var(--pad-panel);
   }
   .empty {
     margin: 0;

@@ -124,3 +124,20 @@ it("draws three columns, opens a card, walks a column by keys and settles an ans
     ?.run();
   expect(workspace.place.sheet).toEqual({ kind: "earlier" });
 });
+
+it("leads from one line in Needs you to the project's trust card, which opens there", async () => {
+  const core = new FakeAgentCore();
+  core.config = { fingerprint: "f1", items: [{ path: ".claude/settings.json", kind: "hooks", entries: ["echo hi"] }] };
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const needs = () => target.querySelector('[data-column="needs"]');
+  const line = needs()?.querySelector("[data-testid=project-trust-line]");
+  expect(line?.textContent).toContain("not trusted, so Claude runs without them");
+  expect(needs()?.querySelector("[data-testid=project-trust]")).toBeNull();
+  line?.querySelector("button")?.click();
+  await settle();
+  expect(needs()?.querySelector("[data-testid=project-trust]")).not.toBeNull();
+  expect(needs()?.querySelector("[data-testid=project-trust-line]")).toBeNull();
+});

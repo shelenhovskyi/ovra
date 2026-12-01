@@ -337,7 +337,7 @@ async function onkeydown(event: KeyboardEvent): Promise<void> {
     </p>
   {/if}
   <!-- No settings of its own: nothing to trust here until someone asks (the command). -->
-{:else if visible}
+{:else if project && visible}
   <!-- Escape from any of its controls folds the details. -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <section
