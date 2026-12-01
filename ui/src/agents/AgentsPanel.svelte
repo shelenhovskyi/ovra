@@ -1738,7 +1738,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <textarea
             id="agent-reply"
             rows="2"
-            placeholder={canReply ? "Ask a follow-up" : "Add a message for later"}
+            placeholder={canReply ? "Ask a follow-up" : "Write what to send after this step"}
             bind:this={replyField}
             bind:value={reply}
             oninput={() => {
@@ -1794,7 +1794,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               title={sideQuestion
                 ? `${names.name(current.agent)} answers without stopping`
                 : canQueue
-                  ? `Sends when ${names.name(current.agent)} finishes this step`
+                  ? `Waits until ${names.name(current.agent)} finishes this step, then sends`
                   : undefined}
               disabled={sideQuestion
                 ? !asideQuestion(reply) || asides.answering(current.id)
@@ -1802,7 +1802,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
                   !(canReply || (canQueue && !queueFull)) ||
                   !reply.trim() ||
                   drafts.unconfirmed(current.id).length > 0}
-              >{sideQuestion ? "Ask now" : canQueue ? "Send later" : "Send"}</button
+              >{sideQuestion ? "Ask now" : canQueue ? "Send after this step" : "Send"}</button
             >
           </div>
         </form>

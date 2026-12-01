@@ -106,5 +106,5 @@ it("offers no /btw for an agent that cannot branch its conversation", async () =
   await open(core);
   type("/btw why?");
   expect(button("Ask now")).toBeUndefined();
-  expect(button("Send later")).toBeDefined();
+  expect(button("Send after this step")).toBeDefined();
 });

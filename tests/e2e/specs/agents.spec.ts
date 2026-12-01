@@ -80,7 +80,7 @@ test("plan first holds the agent's changes, and a reply queued meanwhile goes wh
     "Planning. The agent changes no files until you approve its plan.",
   );
   await session.getByRole("textbox", { name: "Reply" }).fill("Also look at the docs");
-  await session.getByRole("button", { name: "Send later" }).click();
+  await session.getByRole("button", { name: "Send after this step" }).click();
   await expect(session.getByTestId("queued-message")).toHaveText(/Also look at the docs/);
   // A side question is answered beside the turn, which still waits on its request.
   await session.getByRole("textbox", { name: "Reply" }).fill("/btw what comes next?");
@@ -124,9 +124,9 @@ test("start an agent and answer its requests from the keyboard", async ({ page }
   // The task opens, ready for a reply; nothing moves focus to the request.
   await expect(page.getByRole("textbox", { name: "Reply" })).toBeFocused();
   // In a 1280x720 window the request, the header and the reply box all fit:
-  // Queue (Send once it is done) is not cut off, and the header is one line.
+  // "Send after this step" is not cut off, and the header is one line.
   const agents = page.getByTestId("agents");
-  await expect(agents.getByRole("button", { name: "Send later" })).toBeInViewport({ ratio: 1 });
+  await expect(agents.getByRole("button", { name: "Send after this step" })).toBeInViewport({ ratio: 1 });
   expect((await page.getByTestId("agents-capacity").boundingBox())?.height).toBeLessThan(24);
   // "1 of 3" shows whole: the bars beside it give way first.
   expect(await page.getByTestId("agents-capacity").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

@@ -60,6 +60,7 @@ word budget.
 | Allow / Deny                        | `Allow once`, Approve                                                     |
 | Keep changes / Discard…             | Approve, Reject, Accept                                                   |
 | Undo these changes (In this folder) | Discard, for changes already in the person's folder                       |
+| Send after this step                | `Send later`, Queue                                                       |
 | Stop (this step), End task, Archive | `Close task`                                                              |
 | Last step / All changes (Changes)   | `Last turn`, `This turn`                                                  |
 | Review (changes only)               | `Review and trust`, Review for settings (say Check)                       |

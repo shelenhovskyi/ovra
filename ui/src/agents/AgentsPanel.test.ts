@@ -917,7 +917,7 @@ describe("AgentsPanel", () => {
     await settle();
     expect(transcript()).toEqual(["Claude beta Looking."]);
     const reply = () => target.querySelector<HTMLTextAreaElement>("#agent-reply");
-    expect(reply()?.placeholder).toBe("Add a message for later");
+    expect(reply()?.placeholder).toBe("Write what to send after this step");
     expect(target.querySelector("label[for=agent-reply]")?.textContent).toBe("Reply");
     core.status("s1", { state: "idle" });
     await settle();
@@ -1214,7 +1214,7 @@ describe("AgentsPanel", () => {
     await settle();
     // While it works, a reply waits in its queue instead.
     expect(send()).toBeUndefined();
-    expect(button("Send later")?.disabled).toBe(false);
+    expect(button("Send after this step")?.disabled).toBe(false);
     core.status("s1", { state: "idle" });
     await settle();
     expect(send()?.disabled).toBe(false);

@@ -52,10 +52,14 @@ it("queues a reply while the agent works, then edits, removes and sends it now",
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix it", { state: "working" });
   await open(core);
+  // An empty box: the button is there but off.
+  expect(button("Send after this step")?.disabled).toBe(true);
   type("agent-reply", "also the tests");
-  expect(button("Send later")?.disabled).toBe(false);
-  button("Send later")?.click();
+  expect(button("Send after this step")?.disabled).toBe(false);
+  expect(button("Send after this step")?.title).toMatch(/finishes this step, then sends$/);
+  button("Send after this step")?.click();
   await settle();
+  expect(target.querySelector("[data-testid=queued-messages] .head")?.textContent).toContain("Sends after this step");
   expect(core.sent("agents.queue").map((c) => c.params)).toEqual([{ session: "s1", text: "also the tests" }]);
   expect(field("agent-reply")?.value).toBe("");
   const rows = () =>
@@ -69,7 +73,7 @@ it("queues a reply while the agent works, then edits, removes and sends it now",
   expect(field("agent-reply")?.value).toBe("also the tests");
   expect(rows()).toEqual([]);
 
-  button("Send later")?.click();
+  button("Send after this step")?.click();
   await settle();
   button("Send now")?.click();
   await settle();

@@ -25,7 +25,7 @@ let {
 {#if queue.length > 0}
   <section class="queued" aria-label="Queued messages" data-testid="queued-messages">
     <div class="head">
-      <span>{queue.length === 1 ? "Sends" : `${queue.length} messages send one by one`} when the agent finishes this step</span>
+      <span>{queue.length === 1 ? "Sends" : `${queue.length} messages send one by one`} after this step</span>
       {#if working}
         <button type="button" class="btn sm" {disabled} title="Stops the agent's current step" onclick={onsendnow}
           >Send now</button
