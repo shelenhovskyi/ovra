@@ -208,24 +208,15 @@ fn agent_state(path: &Named<'_>) -> bool {
 }
 
 /// A command that pushes, names a secret, an agent's settings, Ovra's
-/// rules or data or a folder agents may not write, or leaves the folder
-/// with `cd`: those still ask.
+/// rules or data or a folder agents may not write, or moves relative
+/// paths out of the folder (`cd`, `-C`): those still ask.
 fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> bool {
     if super::offer::refused(command) == Some(crate::protocol::permissions::AlwaysRefused::Secret) {
         return true;
     }
-    let words: Vec<String> = command
-        .split(|c: char| {
-            c.is_whitespace() || matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')' | '`' | '=')
-        })
-        .filter(|w| !w.is_empty())
-        .map(|w| {
-            w.chars()
-                .filter(|c| !matches!(c, '"' | '\'' | '\\'))
-                .collect()
-        })
-        .collect();
-    let programs = |w: &String| super::program(w);
+    let parts = shell_words(command);
+    let words: Vec<&String> = parts.iter().flatten().collect();
+    let programs = |w: &str| super::program(w);
     // Any git push: Ovra's own push asks beyond the task's branch. A
     // forge's own tool acts with the person's login.
     let git = words.iter().any(|w| programs(w).iter().any(|n| n == "git"));
@@ -238,38 +229,136 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> boo
             .iter()
             .any(|n| FORGE_PROGRAMS.contains(&n.as_str()))
     });
-    // Relative paths after a `cd` are read from the session's folder: a
-    // `cd` stays in it.
-    let leaves = command
-        .split([';', '&', '|', '(', ')', '`', '\n'])
-        .any(|part| {
-            let words: Vec<&str> = part.split_whitespace().collect();
-            words.iter().enumerate().any(|(i, w)| {
-                let w = w.trim_matches(['"', '\'']);
-                if w == "popd" {
-                    return true;
-                }
-                if !matches!(w, "cd" | "pushd" | "chdir") {
-                    return false;
-                }
-                let Some(to) = words.get(i + 1).map(|t| t.trim_matches(['"', '\''])) else {
-                    return true;
-                };
-                to.starts_with(['~', '$', '%', '-'])
-                    || to.contains(['*', '?', '[', '{', '\\'])
-                    || super::inside(work_dir, Path::new(to)).is_none()
-            })
-        });
+    let outside = |w: &str| {
+        w.starts_with(['~', '$', '%'])
+            || w.contains(['*', '?', '[', '{'])
+            || super::inside(work_dir, Path::new(w)).is_none()
+    };
     pushes
         || forge
-        || leaves
+        || parts.iter().any(|part| moves_away(part, &outside))
         || words.iter().any(|w| {
             let word = Named {
                 text: w,
                 shell: true,
             };
             always_asks(guard, work_dir, &word, true)
+                || guard
+                    .data_dir
+                    .is_some_and(|data| names_last(&word, data) && outside(w))
         })
+}
+
+/// Whether a word of `part`, one simple command, may name `folder`'s own
+/// name: a path with it that the checks could not place (a variable, a
+/// folder the shell is not in) may still be in it.
+fn names_last(word: &Named<'_>, folder: &Path) -> bool {
+    let Some(last) = names(folder).pop() else {
+        return false;
+    };
+    word.text
+        .replace('\\', "/")
+        .split('/')
+        .any(|seg| word.fits(seg, &last))
+}
+
+/// Whether `part`, one simple command, reads relative paths from another
+/// folder than the session's: a `cd` (or `pushd`, `chdir`, `popd`) or a
+/// folder option (`-C`, `--chdir`, `--directory`, `--cwd`, `--prefix`) to
+/// one `outside` it, or a `find` or `fd` that deletes or runs commands
+/// from a folder outside it.
+fn moves_away(part: &[String], outside: &dyn Fn(&str) -> bool) -> bool {
+    let to = |i: usize| part.get(i + 1).map(String::as_str);
+    let moves = part.iter().enumerate().any(|(i, w)| match w.as_str() {
+        "popd" => true,
+        "cd" | "pushd" | "chdir" => to(i).is_none_or(|t| t.starts_with('-') || outside(t)),
+        "-C" | "--chdir" | "--directory" | "--cwd" | "--prefix" => to(i).is_none_or(outside),
+        _ => false,
+    });
+    let finds = part.first().is_some_and(|w| {
+        super::program(w)
+            .iter()
+            .any(|n| n == "find" || n == "fd" || n == "fdfind")
+    });
+    let acts = part.iter().any(|w| {
+        matches!(
+            w.as_str(),
+            "-delete"
+                | "-exec"
+                | "-execdir"
+                | "-ok"
+                | "-okdir"
+                | "-x"
+                | "-X"
+                | "--exec"
+                | "--exec-batch"
+        )
+    });
+    // A folder `find` starts from names one; a pattern does not.
+    let folder = |w: &str| w.starts_with(['/', '~', '$', '%']) || w.contains("..");
+    moves || (finds && acts && part[1..].iter().any(|w| folder(w) && outside(w)))
+}
+
+/// `command` as the shell splits it: simple commands (between `;`, `&`,
+/// `|`, `(`, `)`, a backquote or a line end), each a list of words with
+/// quotes and backslashes taken away. A `=` ends a word too, so the value
+/// of `--file=x` is a word of its own; so do `<` and `>`.
+fn shell_words(command: &str) -> Vec<Vec<String>> {
+    let mut parts = vec![Vec::new()];
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut chars = command.chars().peekable();
+    let end_word = |parts: &mut Vec<Vec<String>>, word: &mut String, quoted: &mut bool| {
+        if (!word.is_empty() || *quoted)
+            && let Some(part) = parts.last_mut()
+        {
+            part.push(std::mem::take(word));
+        }
+        *quoted = false;
+    };
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                quoted = true;
+                for c in chars.by_ref() {
+                    if c == '\'' {
+                        break;
+                    }
+                    word.push(c);
+                }
+            }
+            '"' => {
+                quoted = true;
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => match chars.next() {
+                            Some('\n') | None => {}
+                            Some(c) => word.push(c),
+                        },
+                        c => word.push(c),
+                    }
+                }
+            }
+            '\\' => match chars.next() {
+                Some('\n') | None => {}
+                Some(c) => word.push(c),
+            },
+            ';' | '&' | '|' | '(' | ')' | '`' | '\n' => {
+                end_word(&mut parts, &mut word, &mut quoted);
+                if parts.last().is_some_and(|p| !p.is_empty()) {
+                    parts.push(Vec::new());
+                }
+            }
+            c if c.is_whitespace() || matches!(c, '=' | '<' | '>') => {
+                end_word(&mut parts, &mut word, &mut quoted);
+            }
+            c => word.push(c),
+        }
+    }
+    end_word(&mut parts, &mut word, &mut quoted);
+    parts.retain(|p| !p.is_empty());
+    parts
 }
 
 #[cfg(test)]

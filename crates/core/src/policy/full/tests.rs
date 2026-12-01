@@ -32,6 +32,8 @@ fn full_access_runs_everything_but_the_always_asks_list() {
         ("Bash", bash("rm -rf build")),
         ("Bash", bash("git commit -am wip")),
         ("Bash", bash("cd ui && pnpm test")),
+        ("Bash", bash("make -C ui && grep -C 3 todo src")),
+        ("Bash", bash("find build -type f -delete")),
         ("Bash", bash("ls src && cat /home/me/notes.txt")),
         ("Edit", json!({"file_path": "package.json"})),
         ("Edit", json!({"file_path": "/tmp/outside.txt"})),
@@ -71,6 +73,12 @@ fn full_access_runs_everything_but_the_always_asks_list() {
         ("Bash", bash("cd ~ && rm -rf .claude")),
         ("Bash", bash("cd .. && ls")),
         ("Bash", bash("cd; ls")),
+        // So do folder options and a find that acts outside it.
+        ("Bash", bash("env -C ~ rm -rf .claude")),
+        ("Bash", bash("git -C /home/me/other commit -am x")),
+        ("Bash", bash("make --directory=.. clean")),
+        ("Bash", bash("find ~ -name '*.db' -delete")),
+        ("Bash", bash("fd -e db . /home -x rm")),
         ("Push", json!({})),
         ("UseKey", json!({"key": "NPM_TOKEN"})),
     ] {
@@ -102,6 +110,7 @@ fn folders_the_person_made_stricter_hold_at_full_access() {
             folder(READ_FOLDER, "/data/ask", PolicyAction::Auto),
             folder(READ_FOLDER, "/data/ask/open", PolicyAction::Auto),
             folder(WRITE_FOLDER, "/data/ask/open", PolicyAction::Auto),
+            folder(READ_FOLDER, "/data/My Specs", PolicyAction::Auto),
         ],
         ..Policy::default()
     };
@@ -121,6 +130,9 @@ fn folders_the_person_made_stricter_hold_at_full_access() {
         ("Bash", bash("rm ../../data/ask/a.txt")),
         ("Bash", bash("rm /data/a*/a.txt")),
         ("Bash", bash("rm /data/ask/o*/../a.txt")),
+        ("Edit", json!({"file_path": "/data/My Specs/a.md"})),
+        ("Bash", bash("rm '/data/My Specs/a.md'")),
+        ("Bash", bash("rm /data/My\\ Specs/a.md")),
     ] {
         assert!(!runs_with(&policy, tool, input.clone()), "{tool} {input}");
     }
@@ -155,4 +167,42 @@ fn ovras_own_data_asks_but_the_sessions_own_copy_in_it_runs() {
     ] {
         assert!(!runs(tool, input.clone()), "{tool} {input}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_data_folder_with_a_space_asks_quoted_escaped_or_by_its_name() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+    };
+    let runs = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        allows(&guard, "Bash", &call, Path::new(WORK))
+    };
+    assert!(runs("ls -la && echo \"two words\""));
+    for command in [
+        "rm -rf \"$HOME/Library/Application Support/dev.ovra.app\"",
+        "cp x ~/Library/Application\\ Support/dev.ovra.app/ovra.db",
+        "sqlite3 '/Users/me/Library/Application Support/dev.ovra.app/ovra.db'",
+        "cd ~/Library && rm -rf */dev.ovra.app",
+        "sqlite3 $DATA/dev.ovra.*/ovra.db",
+    ] {
+        assert!(!runs(command), "{command}");
+    }
+}
+
+#[test]
+fn commands_split_as_the_shell_splits_them() {
+    let parts = super::shell_words("a 'b c' \"d\\\" e\" f\\ g --x=y; h|i\\\nj");
+    assert_eq!(
+        parts,
+        vec![
+            vec!["a", "b c", "d\" e", "f g", "--x", "y"],
+            vec!["h"],
+            vec!["ij"],
+        ]
+    );
 }
