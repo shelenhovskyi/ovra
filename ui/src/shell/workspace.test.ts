@@ -81,3 +81,34 @@ describe("the sheet over the board", () => {
     expect([workspace.place.sheet, workspace.back]).toEqual([null, null]);
   });
 });
+
+describe("the list layout's place", () => {
+  test("opens on the Coordinator with the side closed; each selection keeps its own side", () => {
+    const workspace = new Workspace();
+    expect([workspace.selected, workspace.side.open]).toEqual(["coordinator", false]);
+    workspace.openTask("s1");
+    workspace.toggleSide("files");
+    expect(workspace.side).toEqual({ open: true, tab: "files", scope: "task", width: "side" });
+    // Another tab on an open side moves to it; the same tab closes it.
+    workspace.toggleSide("changes");
+    expect([workspace.side.open, workspace.side.tab]).toEqual([true, "changes"]);
+    workspace.openTask("s2");
+    expect(workspace.side.open).toBe(false);
+    workspace.openTask("s1");
+    workspace.toggleSide("changes");
+    expect([workspace.side.open, workspace.side.tab]).toEqual([false, "changes"]);
+    workspace.openCoordinator();
+    expect(workspace.selected).toBe("coordinator");
+  });
+
+  test("Esc narrows a widened side first, then closes it", () => {
+    const workspace = new Workspace();
+    workspace.openTask("s1");
+    expect(workspace.stepBackSide()).toBe(false);
+    workspace.setSide({ open: true, width: "full" });
+    expect(workspace.stepBackSide()).toBe(true);
+    expect([workspace.side.open, workspace.side.width]).toEqual([true, "side"]);
+    workspace.stepBackSide();
+    expect(workspace.side.open).toBe(false);
+  });
+});

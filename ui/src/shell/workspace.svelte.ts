@@ -56,6 +56,21 @@ export type SettingsGroup = "general" | "access" | "agents" | "extras" | "device
 /** What lies over the board: a sheet, the Settings window, both or neither. */
 export type Place = { sheet: SheetTarget | null; settings: SettingsGroup | null };
 
+/** What the centre of the list layout shows (docs/specs/redesign-list.md): the Coordinator page or one task. */
+export type Selected = "coordinator" | SessionId;
+
+/** The side's tabs. */
+export type SideTab = "changes" | "files" | "terminal" | "preview" | "activity";
+
+/**
+ * The side beside the centre: closed until the person opens it, then kept per
+ * selection. `scope` is the task's copy or the whole project; `width` lies the
+ * side over the conversation (`half`) or over the list too (`full`).
+ */
+export type Side = { open: boolean; tab: SideTab; scope: "task" | "project"; width: "side" | "half" | "full" };
+
+const SIDE_CLOSED: Side = { open: false, tab: "changes", scope: "task", width: "side" };
+
 export class Workspace {
   /** The project shown in the window, or null on the start screen. */
   project = $state<Project | null>(null);
@@ -82,6 +97,45 @@ export class Workspace {
   place = $state<Place>({ sheet: null, settings: null });
   /** The task under the open sheet, which `closeSheet` returns to; null when closing shows the board. */
   back = $state<SheetTarget | null>(null);
+  /** The list layout's centre; the window opens on the Coordinator. */
+  selected = $state<Selected>("coordinator");
+  /** Each selection's side, once the person changed it. */
+  sides = $state<Record<Selected, Side>>({});
+
+  /** The side of what the centre shows. */
+  get side(): Side {
+    return this.sides[this.selected] ?? SIDE_CLOSED;
+  }
+
+  /** Shows the task whose session (its coordinator, or its one agent) is `session` in the centre. */
+  openTask(session: SessionId): void {
+    this.selected = session;
+  }
+
+  /** Shows the Coordinator page in the centre. */
+  openCoordinator(): void {
+    this.selected = "coordinator";
+  }
+
+  /** Changes the side of what the centre shows; it is kept for that selection. */
+  setSide(patch: Partial<Side>): void {
+    this.sides[this.selected] = { ...this.side, ...patch };
+  }
+
+  /** Opens or closes the side; with `tab`, an open side on another tab moves to it instead of closing. */
+  toggleSide(tab?: SideTab): void {
+    const side = this.side;
+    if (tab && side.open && side.tab !== tab) this.setSide({ tab });
+    else this.setSide({ open: !side.open, ...(tab ? { tab } : {}) });
+  }
+
+  /** `Esc` on the side: a widened side goes back to its place, else the side closes. False when it was closed. */
+  stepBackSide(): boolean {
+    const side = this.side;
+    if (!side.open) return false;
+    this.setSide(side.width === "side" ? { open: false } : { width: "side" });
+    return true;
+  }
 
   /** Shows `target` in the sheet. Over a task's sheet, a kind that lies over tasks keeps the task to go back to. */
   openSheet(target: SheetTarget): void {
