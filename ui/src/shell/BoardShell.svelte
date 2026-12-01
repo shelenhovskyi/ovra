@@ -103,11 +103,12 @@ $effect(() => {
   });
 });
 
-// The columns under the sheet are covered: the board's children are its three columns.
+// The columns under the sheet are covered: the board's first three children
+// are its columns; what follows (the new-task dialog over a sheet) never is.
 $effect(() => {
   const covered = sheet ? (wide ? 3 : 2) : 0;
   [...(board?.children ?? [])].forEach((column, index) => {
-    column.toggleAttribute("inert", index >= 3 - covered);
+    column.toggleAttribute("inert", index < 3 && index >= 3 - covered);
   });
 });
 

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { listCommands } from "../keys/commands";
 import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
+import { sheetKey, sheetMemory } from "../sheet/memory.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -140,4 +141,30 @@ it("leads from one line in Needs you to the project's trust card, which opens th
   await settle();
   expect(needs()?.querySelector("[data-testid=project-trust]")).not.toBeNull();
   expect(needs()?.querySelector("[data-testid=project-trust-line]")).toBeNull();
+});
+
+it("opens the new-task field as a dialog over a sheet that hides the board, and keeps the sheet", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  workspace.openSheet({ kind: "code" });
+  sheetMemory.set(sheetKey({ kind: "code" }), { wide: true });
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  listCommands()
+    .find((c) => c.id === "agents.new_session")
+    ?.run();
+  await settle();
+  const dialog = target.querySelector<HTMLElement>('[role="dialog"][aria-label="New task"]');
+  expect(dialog?.querySelector("textarea")).toBe(document.activeElement);
+  expect(sheetMemory.of(sheetKey({ kind: "code" })).wide).toBe(true);
+
+  dialog?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
+    if (b.textContent === "Close") b.click();
+  });
+  await settle();
+  expect(target.querySelector('[role="dialog"][aria-label="New task"]')).toBeNull();
+  sheetMemory.set(sheetKey({ kind: "code" }), { wide: false });
 });
