@@ -4,8 +4,10 @@
 // and keeps the focus; the new card appears at the end of Working.
 
 import type { ContextDrafts } from "../agents/context.svelte";
+import type { AgentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import type { Accounts } from "../agents/setup/claude-accounts.svelte";
+import { attemptAgents } from "../agents/task-mode";
 import type { AgentKind, AgentModel, ProjectId, SessionId } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 
@@ -33,6 +35,10 @@ export class Composer {
   model = $state<AgentModel | null>(null);
   /** A plan first, for one agent in a copy or in the folder. */
   plan = $state(false);
+  /** How many agents try it, each in its own copy (Settings > Extras). */
+  tries = $state(1);
+  /** Other projects it changes too, each in its own copy (Settings > Extras). */
+  repos = $state<ProjectId[]>([]);
   /** The task Start began last, until the person dismisses its line. */
   started = $state<Started | null>(null);
 
@@ -41,7 +47,31 @@ export class Composer {
     private readonly accounts: Accounts,
     private readonly drafts: ContextDrafts,
     private readonly project: () => ProjectId | null,
+    /** The opt-ins of Settings > Extras, and the other agents that can start now. */
+    private readonly extras: {
+      prefs: Pick<AgentPrefs, "planFirst" | "attempts" | "pickModel" | "multiRepo">;
+      startable: () => AgentKind[];
+    },
   ) {}
+
+  /** Plan first is on in Extras and fits how it runs. */
+  get offersPlan(): boolean {
+    return this.extras.prefs.planFirst && (this.runs === "solo" || this.runs === "folder");
+  }
+
+  /** Several attempts are on in Extras and it runs alone in a copy of one repository. */
+  get offersAttempts(): boolean {
+    return this.extras.prefs.attempts && this.runs === "solo" && this.repos.length === 0;
+  }
+
+  get offersModel(): boolean {
+    return this.extras.prefs.pickModel && this.agent === "claude";
+  }
+
+  /** Several repositories are on in Extras: Claude alone in a copy can change other projects too. */
+  get offersRepos(): boolean {
+    return this.extras.prefs.multiRepo && this.agent === "claude" && this.how !== "folder" && this.how !== "research";
+  }
 
   /** The `@` context's target: the project's new-task box. */
   get target(): `new:${string}` {
@@ -50,7 +80,9 @@ export class Composer {
 
   /** How it really runs: only Claude coordinates, so another agent works alone in a copy (D9). */
   get runs(): How {
-    return this.how === "coordinator" && this.agent !== "claude" ? "solo" : this.how;
+    // The core links other repositories to one agent in its own copy only (ADR 0018).
+    if (this.how === "coordinator" && (this.agent !== "claude" || this.repos.length > 0)) return "solo";
+    return this.how;
   }
 
   /** Why Start cannot work now; null when it can. */
@@ -83,7 +115,7 @@ export class Composer {
     this.busy = true;
     this.error = null;
     const context = this.drafts.items(this.target);
-    const model = this.agent === "claude" ? this.model : null;
+    const model = this.offersModel ? this.model : null;
     try {
       if (this.agent === "claude" && this.account && this.account !== this.accounts.projectAccount)
         await this.accounts.setProject(project, this.account);
@@ -91,6 +123,7 @@ export class Composer {
       this.started = { id, title: body.split("\n")[0] ?? body };
       this.text = "";
       this.drafts.clear(this.target);
+      this.repos = [];
       return id;
     } catch (err) {
       this.error = `Could not start: ${err instanceof CoreError ? err.error.message : String(err)}`;
@@ -106,12 +139,20 @@ export class Composer {
     context: ReturnType<ContextDrafts["items"]>,
     model: AgentModel | null,
   ): Promise<SessionId> {
-    const plan = this.plan && (this.runs === "solo" || this.runs === "folder");
+    const plan = this.plan && this.offersPlan;
     switch (this.runs) {
       case "coordinator":
         return this.sessions.startTask(project, body, context, this.agent, model);
       case "solo":
-        return this.sessions.startAttempts(project, body, [this.agent], context, model, plan);
+        return this.sessions.startAttempts(
+          project,
+          body,
+          this.offersAttempts ? attemptAgents(this.agent, this.extras.startable(), this.tries) : [this.agent],
+          context,
+          model,
+          plan,
+          this.offersRepos ? this.repos : [],
+        );
       case "folder":
       case "research":
         return this.sessions

@@ -5,12 +5,16 @@
 // dropped or pasted. Start leaves the field empty with the focus in it.
 // Why a task cannot start is one line with one button, before the press.
 import ContextInput from "../agents/ContextInput.svelte";
+import LinkedRepos from "../agents/LinkedRepos.svelte";
+import { providers } from "../agents/providers.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
-import type { ProjectId } from "../lib/protocol";
+import Popover from "../kit/Popover.svelte";
+import type { AgentKind, AgentModel, ProjectId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import type { Composer } from "./composer.svelte";
+import type { Composer, How } from "./new-task.svelte";
 
 let {
   composer,
@@ -20,14 +24,64 @@ let {
   onstarted,
 }: {
   composer: Composer;
-  project: ProjectId;
+  project: { id: ProjectId; name: string };
   /** How tall it is now, so the column can be scrolled clear of it. */
   height?: number;
   field?: HTMLTextAreaElement;
   onstarted?: () => void;
 } = $props();
 
-const { workspace } = useOvra();
+const { transport, workspace } = useOvra();
+const agents = providers(transport);
+const accounts = claudeAccounts(transport);
+
+/** Which of the composer's menus is open. */
+let menu = $state<"more" | "repos" | null>(null);
+
+const HOW: { id: How; label: string; tip: string }[] = [
+  {
+    id: "coordinator",
+    label: "Coordinator",
+    tip: "Splits the task and gives the parts to agents, each in its own copy",
+  },
+  { id: "solo", label: "One agent, no Coordinator", tip: "One agent works on it in its own copy" },
+  {
+    id: "folder",
+    label: "Work in my folder, not in a copy",
+    tip: "Changes your files directly; edits and commands ask first",
+  },
+  { id: "research", label: "Research only, change nothing", tip: "Reads the project and the web and reports back" },
+];
+const MODELS: { id: AgentModel | null; label: string }[] = [
+  { id: null, label: "Account's default" },
+  { id: "opus", label: "Opus" },
+  { id: "sonnet", label: "Sonnet" },
+  { id: "haiku", label: "Haiku" },
+];
+
+/** The ways the chosen agent can run: only Claude coordinates and researches. */
+const ways = $derived(
+  HOW.filter(
+    (h) =>
+      composer.agent === "claude" ||
+      h.id === "solo" ||
+      (h.id === "folder" && agents.info(composer.agent)?.capabilities.enforced_policy === true),
+  ),
+);
+/** What More says beside its name when something other than the default is chosen. */
+const chosen = $derived(
+  [
+    composer.how !== "coordinator" ? HOW.find((h) => h.id === composer.how)?.label.split(",")[0] : "",
+    composer.agent !== "claude" ? agents.name(composer.agent) : "",
+  ]
+    .filter(Boolean)
+    .join(" · "),
+);
+
+function pickAgent(agent: AgentKind): void {
+  composer.agent = agent;
+  if (!ways.some((h) => h.id === composer.how)) composer.how = ways[0]?.id ?? "solo";
+}
 const keys = formatShortcut(liveKeys("Mod+N", inBrowserTab()), isApple());
 
 let slash = $state<SlashMenu>();
@@ -103,7 +157,7 @@ export async function focus(): Promise<void> {
         bind:this={slash}
         {field}
         bind:value={composer.text}
-        {project}
+        project={project.id}
         commands={composer.agent === "claude"}
         id="coordinator-slash"
       />
@@ -111,7 +165,7 @@ export async function focus(): Promise<void> {
         bind:this={context}
         {field}
         bind:value={composer.text}
-        {project}
+        project={project.id}
         target={composer.target}
         id="coordinator-context"
       />
@@ -129,6 +183,109 @@ export async function focus(): Promise<void> {
         <p class="note" role="alert">{composer.error}</p>
       {/if}
       <div class="row">
+        {#if composer.offersRepos}
+          <span class="anchor">
+            <button
+              type="button"
+              class="btn quiet sm"
+              aria-haspopup="dialog"
+              aria-expanded={menu === "repos"}
+              title="Other repositories this task changes too"
+              onclick={() => (menu = menu === "repos" ? null : "repos")}
+              >{project.name}{composer.repos.length > 0 ? ` and ${composer.repos.length} more` : ""}</button
+            >
+            {#if menu === "repos"}
+              <div class="up">
+                <Popover label="Repositories for this task" onclose={() => (menu = null)}>
+                  <LinkedRepos project={project.id} bind:picked={composer.repos} />
+                </Popover>
+              </div>
+            {/if}
+          </span>
+        {/if}
+        <span class="anchor">
+          <button
+            type="button"
+            class="btn quiet sm"
+            aria-haspopup="dialog"
+            aria-expanded={menu === "more"}
+            onclick={() => (menu = menu === "more" ? null : "more")}
+            ><Icon name="settings" small />More{chosen ? ` · ${chosen}` : ""}</button
+          >
+          {#if menu === "more"}
+            <div class="up">
+              <Popover label="For this task" onclose={() => (menu = null)}>
+                <div class="menu">
+                  {#if agents.startable.length > 1}
+                    <p class="cap">Agent</p>
+                    {#each agents.startable as agent (agent)}
+                      <button
+                        type="button"
+                        class="item"
+                        role="menuitemradio"
+                        aria-checked={composer.agent === agent}
+                        onclick={() => pickAgent(agent)}>{agents.name(agent)}</button
+                      >
+                    {/each}
+                  {/if}
+                  <p class="cap">How it works</p>
+                  {#each ways as way (way.id)}
+                    <button
+                      type="button"
+                      class="item"
+                      role="menuitemradio"
+                      aria-checked={composer.how === way.id}
+                      title={way.tip}
+                      onclick={() => (composer.how = way.id)}>{way.label}</button
+                    >
+                  {/each}
+                  {#if composer.offersPlan}
+                    <label class="item check">
+                      <input type="checkbox" bind:checked={composer.plan} />
+                      Show me a plan first
+                    </label>
+                  {/if}
+                  {#if composer.agent === "claude" && accounts.list.length > 1}
+                    <p class="cap">Account</p>
+                    {#each accounts.list as state (state.account.id)}
+                      <button
+                        type="button"
+                        class="item"
+                        role="menuitemradio"
+                        aria-checked={(composer.account ?? accounts.projectAccount) === state.account.id}
+                        onclick={() => (composer.account = state.account.id)}>{state.account.name}</button
+                      >
+                    {/each}
+                  {/if}
+                  {#if composer.offersModel}
+                    <p class="cap">Model</p>
+                    {#each MODELS as model (model.label)}
+                      <button
+                        type="button"
+                        class="item"
+                        role="menuitemradio"
+                        aria-checked={composer.model === model.id}
+                        onclick={() => (composer.model = model.id)}>{model.label}</button
+                      >
+                    {/each}
+                  {/if}
+                  {#if composer.offersAttempts}
+                    <p class="cap">Attempts, each in its own copy</p>
+                    {#each [1, 2, 3] as tries (tries)}
+                      <button
+                        type="button"
+                        class="item"
+                        role="menuitemradio"
+                        aria-checked={composer.tries === tries}
+                        onclick={() => (composer.tries = tries)}>{tries === 1 ? "1 attempt" : `${tries} attempts`}</button
+                      >
+                    {/each}
+                  {/if}
+                </div>
+              </Popover>
+            </div>
+          {/if}
+        </span>
         <span class="grow"></span>
         <button type="button" class="btn quiet" onclick={() => (composer.open = false)}>Close</button>
         <button type="submit" class="btn primary" disabled={!composer.canStart}>Start task</button>
@@ -221,5 +378,49 @@ export async function focus(): Promise<void> {
   }
   .grow {
     flex: 1;
+  }
+  .anchor {
+    position: relative;
+  }
+  .up {
+    position: absolute;
+    bottom: calc(100% + var(--sp-2));
+    left: 0;
+    z-index: 2;
+    width: max-content;
+    max-width: calc(var(--sp-16) * 5);
+  }
+  .menu {
+    display: flex;
+    flex-direction: column;
+  }
+  .cap {
+    margin: var(--sp-2) var(--sp-3) var(--sp-1);
+    color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 600;
+  }
+  .cap:first-child {
+    margin-top: 0;
+  }
+  .item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--ctl-sm);
+    padding: 0 var(--sp-3);
+    color: var(--text);
+    font: var(--t-small);
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+  }
+  .item:hover {
+    background: var(--s3);
+  }
+  .item[aria-checked="true"] {
+    color: var(--accent);
+    font-weight: 600;
   }
 </style>

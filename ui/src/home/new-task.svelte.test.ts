@@ -4,13 +4,15 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { AgentSessions } from "../agents/sessions.svelte";
 import { Accounts } from "../agents/setup/claude-accounts.svelte";
 import { CoreError } from "../lib/transport";
-import { Composer } from "./composer.svelte";
+import { Composer } from "./new-task.svelte";
 
 function setup() {
   const core = new FakeAgentCore();
   const accounts = new Accounts(core);
-  const composer = new Composer(new AgentSessions(core), accounts, new ContextDrafts(core), () => "p1");
-  return { core, accounts, composer };
+  const prefs = { planFirst: true, attempts: true, pickModel: true, multiRepo: true };
+  const extras = { prefs, startable: () => ["gemini" as const] };
+  const composer = new Composer(new AgentSessions(core), accounts, new ContextDrafts(core), () => "p1", extras);
+  return { core, accounts, composer, prefs };
 }
 
 describe("the Coordinator field", () => {
@@ -79,5 +81,34 @@ describe("the Coordinator field", () => {
       "Could not start: the project has no git",
       false,
     ]);
+  });
+
+  it("offers the Extras only where they apply, and sends what was chosen", async () => {
+    const { core, composer, prefs } = setup();
+    expect([composer.offersPlan, composer.offersAttempts, composer.offersModel]).toEqual([false, false, true]);
+    composer.how = "solo";
+    composer.tries = 2;
+    composer.plan = true;
+    composer.model = "haiku";
+    composer.text = "Try it twice";
+    await composer.start();
+    expect(
+      core.sent("orchestration.start").map((c) => [c.params.agent ?? "claude", c.params.plan_first, c.params.model]),
+    ).toEqual([
+      ["claude", true, "haiku"],
+      ["gemini", true, undefined],
+    ]);
+    prefs.pickModel = false;
+    expect(composer.offersModel).toBe(false);
+  });
+
+  it("gives other repositories to one agent in its own copy, never to a Coordinator", async () => {
+    const { core, composer } = setup();
+    composer.repos = ["p2"];
+    expect([composer.runs, composer.offersAttempts]).toEqual(["solo", false]);
+    composer.text = "Change both";
+    await composer.start();
+    expect(core.sent("orchestration.start")[0]?.params).toMatchObject({ solo: true, repos: ["p2"] });
+    expect(composer.repos).toEqual([]);
   });
 });

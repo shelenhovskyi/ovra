@@ -7,6 +7,8 @@
 // goes to the next column, Enter opens, Shift+F10 opens a card's menu.
 import { untrack } from "svelte";
 import { contextDrafts } from "../agents/context.svelte";
+import { agentPrefs } from "../agents/prefs.svelte";
+import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { isBusy } from "../agents/status";
@@ -21,7 +23,7 @@ import Card from "./Card.svelte";
 import ComposerField from "./Composer.svelte";
 import { agentsLine, type Card as CardData, COLUMNS, type Column, cards, factsOf } from "./cards";
 import { Columns } from "./columns.svelte";
-import { Composer } from "./composer.svelte";
+import { Composer } from "./new-task.svelte";
 
 /** From this many cards on, every card is two lines. */
 const COMPACT_FROM = 12;
@@ -32,7 +34,11 @@ const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
 const columns = new Columns();
 const accounts = claudeAccounts(transport);
-const composer = new Composer(sessions, accounts, contextDrafts(transport), () => workspace.project?.id ?? null);
+const agents = providers(transport);
+const composer = new Composer(sessions, accounts, contextDrafts(transport), () => workspace.project?.id ?? null, {
+  prefs: agentPrefs,
+  startable: () => agents.startable,
+});
 let field = $state<ReturnType<typeof ComposerField>>();
 /** How tall the Coordinator field is: Needs you scrolls clear of it. */
 let composerHeight = $state(0);
@@ -207,7 +213,7 @@ function menu(at: MenuAnchor, card: CardData): void {
       {/if}
     </div>
     {#if i === 0 && project}
-      <ComposerField bind:this={field} {composer} project={project.id} bind:height={composerHeight} />
+      <ComposerField bind:this={field} {composer} {project} bind:height={composerHeight} />
     {/if}
   </section>
 {/each}
