@@ -332,8 +332,8 @@ $effect(() => {
       justify-content: flex-start;
       text-align: left;
     }
-    .decide > .line + * {
-      margin-inline-start: auto;
+    .decide > .danger {
+      margin-inline-end: auto;
     }
   }
   .case {
