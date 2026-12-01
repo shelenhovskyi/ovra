@@ -1385,8 +1385,7 @@ describe("Always allow", () => {
       always: { tool: "ReadFolder", match: "/work/spark-docs/guide", action: "auto", from_approval: true },
     });
     await settle();
-    expect(words(always() ?? undefined)).toBe("Always allow reading guide");
-    expect(always()?.querySelector("code")?.getAttribute("title")).toBe("/work/spark-docs/guide");
+    expect(words(always() ?? undefined)).toBe("Always allow reading /work/spark-docs/guide");
   });
 
   it("puts a push rule in words, with what goes out on the card", async () => {

@@ -68,9 +68,51 @@ export function folderProblem(folder: string): string | null {
   if (names.some((name) => name === "." || name === "..")) return "Write the path without . or .. parts.";
   if (names.some((name) => name.startsWith(".") || /[*?[~$%]/.test(name)))
     return "Name a plain folder: not a hidden one such as .ssh, and no patterns.";
-  if (names.length < 3) return "Name a folder below your home folder, not the home folder or one above it.";
+  const plain = names.map((name) => name.replace(/[. ]+$/, "").toLowerCase());
+  const [first, second] = plain;
+  if (
+    plain.some((name) => SETTINGS_FOLDERS.includes(name)) ||
+    (first !== undefined && SYSTEM_FOLDERS.includes(first)) ||
+    (first === "var" && second !== "home")
+  )
+    return "Name a folder of your own, not the system's or apps' settings.";
+  if (names.length <= (first === "var" ? 3 : 2))
+    return "Name a folder below your home folder, not the home folder or one above it.";
   return null;
 }
+
+/** The core's `SYSTEM_FOLDERS` (`policy/folders.rs`): never a person's own. */
+const SYSTEM_FOLDERS = [
+  "run",
+  "proc",
+  "sys",
+  "dev",
+  "tmp",
+  "etc",
+  "usr",
+  "bin",
+  "sbin",
+  "lib",
+  "lib32",
+  "lib64",
+  "libx32",
+  "boot",
+  "root",
+  "private",
+  "system",
+  "library",
+  "applications",
+  "cores",
+  "snap",
+  "nix",
+  "windows",
+  "programdata",
+  "program files",
+  "program files (x86)",
+];
+
+/** Apps' settings and logins in a home folder, at any depth. */
+const SETTINGS_FOLDERS = ["library", "appdata"];
 
 /** A folder's last name, for labels; the full path goes in its title. */
 export function folderName(folder: string): string {

@@ -114,20 +114,30 @@ match is the folder's full path (`policy/folders.rs`):
 | Read and write           | `ReadFolder` auto, `WriteFolder` auto |
 
 - Reads and searches whose every path is inside the folder are allowed;
-  edits where `WriteFolder` is auto too, but not protected files, git's
-  folder or files that say what commands run. `deny` always holds; `auto`
-  counts only where other `auto` rules do (a limited sandbox, or "Also
-  without a sandbox").
-- A folder rule names a plain folder by its full path, at least three
-  names deep (never `/`, a home folder or a hidden folder such as
-  `~/.ssh`), without patterns.
+  edits where `WriteFolder` is auto too. A folder rule never covers a
+  hidden name (`.ssh`, `.vscode`, `.git`) or an apps' settings folder
+  (`Library`, `AppData`) at any depth, nor, for writes, a protected file,
+  a short Windows name or a file that says what commands run at any depth
+  (a folder may hold whole repositories). `deny` always holds, also for
+  a worker across repositories; `auto` counts only where other `auto`
+  rules do (a limited sandbox, or "Also without a sandbox"), and the
+  person's ask rules come first.
+- A folder rule names a plain folder by its full path, below a home
+  folder (never `/`, `/Users/name`, `/var/home/name`, a hidden folder such
+  as `~/.ssh`, `Library` or `AppData`), without patterns or `.`/`..`
+  parts, and never one of the system's top folders (`/run`, whose sockets
+  lead out of a sandbox, `/proc`, `/dev`, `/tmp`, `/etc`, `/usr`, `/var`
+  but `/var/home`, `/private`, `C:\Windows`, ...).
 - A read or search outside the project offers "Always allow reading
-  <folder>": the folder it names (a file's own folder, a search's folder
-  before any pattern).
+  <folder>", with the full path on the card: a file's own folder, or the
+  folder a search names before any pattern. Never a folder that holds the
+  project, and only a rule that would allow that very call.
 - Without a trusted sandbox, each such call is checked on disk through
   links from the folder (`stay_inside`), and a path with `..` or a pattern
-  asks. In a sandbox the session's profile reads the folder (`read`), or
-  treats it as one more work dir for "Read and write".
+  asks. In a sandbox the session's profile shows the folder read-only, at
+  either level: writing there is for sessions without a sandbox for now
+  (an extra work dir fails the session when the folder is gone or
+  overlaps a copy, and would make a deny folder inside it writable).
 - Commands that read such a folder still ask (exact "Always allow" works).
 
 ## Later (same thread)

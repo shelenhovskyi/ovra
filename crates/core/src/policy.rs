@@ -721,15 +721,22 @@ pub(crate) fn decide_across(
             .find(|r| matches(r, call, dir, action))
             .map(|r| (action, text(r)))
     };
-    for action in [PolicyAction::Deny, PolicyAction::Ask] {
-        if let Some(found) = parts().find_map(|(p, d)| matching(p, d, action)) {
-            return Some(found);
-        }
+    if let Some(found) = parts().find_map(|(p, d)| matching(p, d, PolicyAction::Deny)) {
+        return Some(found);
     }
-    if !counts_auto(main.0, sandbox) {
+    // The main project's folders outside it: a deny holds as in `decide`.
+    let counts = counts_auto(main.0, sandbox);
+    let folder = folders::decide(main.0, call, main.1, counts);
+    if let Some(denied) = folder.clone().filter(|(a, _)| *a == PolicyAction::Deny) {
+        return Some(denied);
+    }
+    if let Some(found) = parts().find_map(|(p, d)| matching(p, d, PolicyAction::Ask)) {
+        return Some(found);
+    }
+    if !counts {
         return None;
     }
-    if let Some(found) = matching(main.0, main.1, PolicyAction::Auto) {
+    if let Some(found) = matching(main.0, main.1, PolicyAction::Auto).or(folder) {
         return Some(found);
     }
     let file_tool = matches!(call.kind, ToolKind::Read | ToolKind::Edit)

@@ -41,7 +41,7 @@ import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { registerCommand } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import type { Decision, PermissionId, PermissionRequest, Project, ProjectId, SessionId } from "../lib/protocol";
-import { folderName, READ_FOLDER } from "../policy/folders";
+import { READ_FOLDER } from "../policy/folders";
 import { useOvra } from "../shell/context";
 import { typed } from "../shell/menu";
 import { cardBody } from "./body";
@@ -1078,9 +1078,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
                 onclick={(event) => answerByClick(event, request, "allow", true)}
                 >{#if request.tool === PUSH_TOOL && pushScope(always)}{@const scope = pushScope(always)}Always allow pushes to <code
                     >{scope?.branches}</code
-                  > on {scope?.remote}{:else if request.tool === KEY_TOOL}Always allow{:else if request.always?.tool === READ_FOLDER}Always allow reading <code
-                    title={always}>{folderName(always)}</code
-                  >{:else}Always allow <code>{always}</code> here{/if}</button
+                  > on {scope?.remote}{:else if request.tool === KEY_TOOL}Always allow{:else if request.always?.tool === READ_FOLDER}Always allow reading <code>{always}</code>{:else}Always allow <code>{always}</code> here{/if}</button
               >
             {/if}
           </div>

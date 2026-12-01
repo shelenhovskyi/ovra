@@ -33,8 +33,15 @@ pub(crate) fn refused(rule: &PolicyRule) -> Option<&'static str> {
         (READ_FOLDER, _) => return Some("reading a folder is allowed or, without a rule, asked"),
         _ => return Some("writing to a folder is allowed or refused"),
     }
+    // `Path` drops a `.` inside a path; the rule keeps the text as written.
+    if folder
+        .split(['/', '\\'])
+        .any(|part| part == "." || part == "..")
+    {
+        return Some("a folder rule's path has no `.` or `..` parts");
+    }
     let path = Path::new(folder);
-    let mut names = 0;
+    let mut names = Vec::new();
     for part in path.components() {
         match part {
             Component::Normal(name) => {
@@ -46,7 +53,7 @@ pub(crate) fn refused(rule: &PolicyRule) -> Option<&'static str> {
                         "a folder rule names a plain folder, not a hidden one or a pattern",
                     );
                 }
-                names += 1;
+                names.push(plain(&name));
             }
             Component::RootDir | Component::Prefix(_) => {}
             Component::CurDir | Component::ParentDir => {
@@ -54,11 +61,100 @@ pub(crate) fn refused(rule: &PolicyRule) -> Option<&'static str> {
             }
         }
     }
-    // `/Users/name` is a home folder; a folder rule names one below it.
-    if !path.is_absolute() || names < 3 || folder.ends_with(['/', '\\']) {
+    if names
+        .iter()
+        .any(|name| SETTINGS_FOLDERS.contains(&name.as_str()))
+        || names.first().is_some_and(|first| {
+            SYSTEM_FOLDERS.contains(&first.as_str())
+                || (first == "var" && names.get(1).is_none_or(|second| second != "home"))
+        })
+    {
+        return Some(
+            "a folder rule names a folder of your own, not the system's or apps' settings",
+        );
+    }
+    // `/Users/name` is a home folder (`/var/home/name` on some Linux
+    // systems); a folder rule names one below it.
+    let home_depth = if names.first().is_some_and(|f| f == "var") {
+        3
+    } else {
+        2
+    };
+    if !path.is_absolute() || names.len() <= home_depth || folder.ends_with(['/', '\\']) {
         return Some("a folder rule names a folder by its full path, below the home folder");
     }
     None
+}
+
+/// Top folders of the system, never a person's own: sockets (`/run`, a
+/// way out of the sandbox), devices, settings, programs. In lower case.
+const SYSTEM_FOLDERS: &[&str] = &[
+    "run",
+    "proc",
+    "sys",
+    "dev",
+    "tmp",
+    "etc",
+    "usr",
+    "bin",
+    "sbin",
+    "lib",
+    "lib32",
+    "lib64",
+    "libx32",
+    "boot",
+    "root",
+    "private",
+    "system",
+    "library",
+    "applications",
+    "cores",
+    "snap",
+    "nix",
+    "windows",
+    "programdata",
+    "program files",
+    "program files (x86)",
+];
+
+/// Folders of apps' settings and logins in a home folder (macOS, Windows),
+/// at any depth. In lower case.
+const SETTINGS_FOLDERS: &[&str] = &["library", "appdata"];
+
+/// A name as the checks compare it: in lower case, without the trailing
+/// dots and spaces Windows drops.
+fn plain(name: &str) -> String {
+    name.trim_end_matches(['.', ' ']).to_lowercase()
+}
+
+/// Whether `rel` (a path inside a named folder, `/` separators) is one a
+/// folder rule may cover: no hidden name (logins and settings such as
+/// `.ssh`, and every tool's own folder such as `.vscode`), no apps'
+/// settings folder, nothing kept out of quiet reads; for a write, also no
+/// protected file or file that says what commands run, at any depth, since
+/// a folder may hold whole repositories.
+fn covered(rel: &str, writes: bool) -> bool {
+    let rel = super::fold(rel);
+    let names: Vec<String> = rel.split('/').map(plain).collect();
+    if names
+        .iter()
+        .any(|name| name.starts_with('.') || SETTINGS_FOLDERS.contains(&name.as_str()))
+        || super::quiet::kept_out(&rel)
+    {
+        return false;
+    }
+    if !writes {
+        return true;
+    }
+    if super::short_name(&rel) {
+        return false;
+    }
+    !(0..names.len()).any(|i| {
+        let below = names[i..].join("/");
+        super::runs_commands(&below)
+            || crate::protected::changes(&below, None)
+            || super::quiet::kept_out(&below)
+    })
 }
 
 /// What the person's folder rules say about `call` of a session working
@@ -83,14 +179,7 @@ pub(crate) fn decide(
     };
     let all_in = |folder: &str, writes: bool| {
         call.paths.iter().all(|p| {
-            within(Path::new(folder), work_dir, p).is_some_and(|rel| {
-                let rel = super::fold(&rel);
-                !super::quiet::kept_out(&rel)
-                    && !(writes
-                        && (super::runs_commands(&rel)
-                            || super::short_name(&rel)
-                            || crate::protected::changes(&rel, None)))
-            })
+            within(Path::new(folder), work_dir, p).is_some_and(|rel| covered(&rel, writes))
         })
     };
     match call.kind {
@@ -120,6 +209,22 @@ pub(crate) fn decide(
     }
 }
 
+/// The folders a sandbox shows read-only for `policy`: each one a folder
+/// rule lets agents read (`ReadFolder` or `WriteFolder` `auto`).
+pub(crate) fn readable(policy: &Policy) -> Vec<std::path::PathBuf> {
+    let mut folders: Vec<std::path::PathBuf> = policy
+        .rules
+        .iter()
+        .filter(|r| {
+            r.action == PolicyAction::Auto && (r.tool == READ_FOLDER || r.tool == WRITE_FOLDER)
+        })
+        .filter(|r| refused(r).is_none())
+        .filter_map(|r| r.pattern.as_deref().map(std::path::PathBuf::from))
+        .collect();
+    folders.dedup();
+    folders
+}
+
 /// The folder a decision of [`decide`] names, from its text.
 pub(crate) fn folder_of(decided: &str) -> Option<&str> {
     [READ_FOLDER, WRITE_FOLDER]
@@ -130,8 +235,8 @@ pub(crate) fn folder_of(decided: &str) -> Option<&str> {
 
 /// "Always allow reading <folder>" for a read or search outside the
 /// session's folder: the folder it names (a file's own folder, a search's
-/// folder before any pattern), when every path of the call is inside it
-/// and a rule for it can be kept.
+/// folder before any pattern), when a rule for it can be kept, does not
+/// hold the session's folder, and would allow this call.
 pub(crate) fn offered(call: &ToolCall, work_dir: &Path) -> Option<PolicyRule> {
     if !matches!(call.kind, ToolKind::Read | ToolKind::Search) {
         return None;
@@ -148,8 +253,13 @@ pub(crate) fn offered(call: &ToolCall, work_dir: &Path) -> Option<PolicyRule> {
         }
         folder.push(part);
     }
-    if call.kind == ToolKind::Read || folder.extension().is_some() {
+    // A search names its folder; a name with a dot may be one too.
+    if call.kind == ToolKind::Read {
         folder.pop();
+    }
+    // Never a folder that holds the session's own.
+    if super::as_written(&folder, &work_dir.join("x")).is_some() {
+        return None;
     }
     let rule = PolicyRule {
         tool: READ_FOLDER.to_owned(),
@@ -158,11 +268,19 @@ pub(crate) fn offered(call: &ToolCall, work_dir: &Path) -> Option<PolicyRule> {
         exact: false,
         from_approval: true,
     };
-    let all_in = call
-        .paths
-        .iter()
-        .all(|p| within(&folder, work_dir, p).is_some());
-    (refused(&rule).is_none() && all_in).then_some(rule)
+    if refused(&rule).is_some() {
+        return None;
+    }
+    // Only a rule that would allow this very call.
+    let alone = Policy {
+        rules: vec![rule.clone()],
+        ..Policy::default()
+    };
+    matches!(
+        decide(&alone, call, work_dir, true),
+        Some((PolicyAction::Auto, _))
+    )
+    .then_some(rule)
 }
 
 /// `path` (relative ones from `work_dir`) relative to `folder` as written,

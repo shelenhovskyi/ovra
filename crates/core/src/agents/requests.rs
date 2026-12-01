@@ -1201,24 +1201,19 @@ async fn run(
     let config_dir = target.account.config_dir.map(PathBuf::from);
     let mut sandbox = profile(&target.project, mode, &launch.cwd, network, forward);
     // Folders the person let agents read or write (`policy/folders.rs`):
-    // the sandbox gives them too, or the rule would allow a call it fails.
+    // the sandbox shows them read-only. Writing there stays the work of a
+    // session without a sandbox: an extra work dir fails the whole session
+    // when the folder is gone or overlaps a copy, and a deny folder inside
+    // it would be writable.
     let policy = core
         .as_ref()
         .and_then(|core| core.project_store().policy(&target.project.id).ok());
-    for rule in policy.iter().flat_map(|p| &p.rules) {
-        let (Some(folder), crate::protocol::policy::PolicyAction::Auto) =
-            (&rule.pattern, rule.action)
-        else {
-            continue;
-        };
-        match rule.tool.as_str() {
-            crate::policy::folders::READ_FOLDER => sandbox.read.push(PathBuf::from(folder)),
-            crate::policy::folders::WRITE_FOLDER if mode != SessionMode::Research => {
-                sandbox.more_work_dirs.push(PathBuf::from(folder));
-            }
-            _ => {}
-        }
-    }
+    sandbox.read.extend(
+        policy
+            .as_ref()
+            .map(crate::policy::folders::readable)
+            .unwrap_or_default(),
+    );
     // A worker's ports and roots (`docs/specs/worktree-setup.md`).
     sandbox.work_env = core
         .as_ref()

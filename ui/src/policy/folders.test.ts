@@ -39,6 +39,7 @@ describe("folderProblem", () => {
   it("takes a plain folder below the home folder", () => {
     expect(folderProblem(DOCS)).toBeNull();
     expect(folderProblem("C:\\Users\\me\\docs")).toBeNull();
+    expect(folderProblem("/var/home/me/docs")).toBeNull();
   });
 
   it.each([
@@ -50,6 +51,11 @@ describe("folderProblem", () => {
     "/Users/me/.ssh",
     "/Users/me/Projects/*",
     "/Users/me/Projects/../x",
+    "/run/user/1000",
+    "/var/lib/docker",
+    "/var/home/me",
+    "/Users/me/Library/Keychains",
+    "C:\\Users\\me\\AppData\\Roaming",
   ])("refuses %s", (folder) => {
     expect(folderProblem(folder)).not.toBeNull();
   });
