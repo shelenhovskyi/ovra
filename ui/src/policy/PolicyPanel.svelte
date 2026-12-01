@@ -353,7 +353,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
   input,
   select {
     font: inherit;
-    padding: 5px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
@@ -367,26 +367,26 @@ function onPaneKeydown(event: KeyboardEvent): void {
     cursor: pointer;
   }
   details p {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
   }
   .error {
     color: var(--danger);
-    margin: 6px 0;
+    margin: var(--sp-2) 0;
   }
   .warning {
     color: var(--warn);
     font-size: 13px;
-    margin: 6px 0;
+    margin: var(--sp-2) 0;
   }
   ol {
     list-style: none;
     display: grid;
-    gap: 4px;
-    margin: 12px 0;
+    gap: var(--sp-1);
+    margin: var(--sp-3) 0;
     padding: 0;
   }
   ol > li {
-    padding: 8px 10px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--s1);
   }
@@ -394,10 +394,10 @@ function onPaneKeydown(event: KeyboardEvent): void {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .action {
-    padding: 1px 8px;
+    padding: 1px var(--sp-2);
     border-radius: var(--radius-sm);
     font-size: 13px;
     font-weight: 500;
@@ -419,8 +419,8 @@ function onPaneKeydown(event: KeyboardEvent): void {
     margin-left: auto;
   }
   .notes {
-    margin: 4px 0 0;
-    padding-left: 16px;
+    margin: var(--sp-1) 0 0;
+    padding-left: var(--sp-4);
     color: var(--warn);
     font-size: 13px;
   }
@@ -428,8 +428,8 @@ function onPaneKeydown(event: KeyboardEvent): void {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    gap: 8px;
-    margin: 12px 0 4px;
+    gap: var(--sp-2);
+    margin: var(--sp-3) 0 var(--sp-1);
   }
   fieldset {
     display: contents;
@@ -437,7 +437,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
   label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   label.check {
     flex-direction: row;

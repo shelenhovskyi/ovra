@@ -70,7 +70,7 @@ function placed(p: PendingPick) {
     position: absolute;
     top: -20px;
     left: -2px;
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
     max-width: 320px;
     overflow: hidden;
     white-space: nowrap;

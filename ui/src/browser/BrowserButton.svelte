@@ -56,7 +56,7 @@ function toggle(): void {
 <style>
   button {
     font: inherit;
-    padding: 4px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text-2);
     background: transparent;
     border: 0;
@@ -64,8 +64,8 @@ function toggle(): void {
     cursor: pointer;
   }
   .badge {
-    margin-left: 4px;
-    padding: 0 5px;
+    margin-left: var(--sp-1);
+    padding: 0 var(--sp-1);
     font-size: var(--fs-ui-sm);
     font-weight: 600;
     color: var(--warn);

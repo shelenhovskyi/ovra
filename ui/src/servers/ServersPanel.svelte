@@ -274,13 +274,13 @@ async function start(name: string): Promise<void> {
   .where {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-3);
   }
   input,
   select {
     font: inherit;
-    padding: 5px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
@@ -288,16 +288,16 @@ async function start(name: string): Promise<void> {
   }
   .error {
     color: var(--danger);
-    margin: 6px 0;
+    margin: var(--sp-2) 0;
   }
   .warn {
     color: var(--warn);
   }
   .empty > :global(.empty) {
-    padding: 0 0 8px;
+    padding: 0 0 var(--sp-2);
   }
   pre {
-    padding: 10px 12px;
+    padding: var(--sp-3) var(--sp-3);
     font: 13px / 18px var(--mono);
     background: var(--s1);
     border-radius: var(--r-md);
@@ -306,16 +306,16 @@ async function start(name: string): Promise<void> {
   ul {
     list-style: none;
     display: grid;
-    gap: 4px;
-    margin: 0 0 8px;
+    gap: var(--sp-1);
+    margin: 0 0 var(--sp-2);
     padding: 0;
   }
   li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--r-md);
     background: var(--s1);
   }
@@ -327,8 +327,8 @@ async function start(name: string): Promise<void> {
     margin-left: 0;
   }
   p.warn {
-    margin: 0 0 8px;
-    padding: 8px 12px;
+    margin: 0 0 var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     font: var(--t-small);
     border-radius: var(--r-md);
     background: var(--warn-soft);
@@ -337,13 +337,13 @@ async function start(name: string): Promise<void> {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    gap: 8px;
-    margin: 8px 0 4px;
+    gap: var(--sp-2);
+    margin: var(--sp-2) 0 var(--sp-1);
   }
   .add label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .add input {
     width: 9em;
@@ -352,7 +352,7 @@ async function start(name: string): Promise<void> {
     width: 14em;
   }
   details {
-    margin-top: 10px;
+    margin-top: var(--sp-3);
     font: var(--t-small);
     color: var(--text-2);
   }
@@ -362,7 +362,7 @@ async function start(name: string): Promise<void> {
   }
   .actions-row {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     margin: 0;
   }
   @media (forced-colors: active) {

@@ -155,7 +155,7 @@ function onfocusout(event: FocusEvent): void {
     outline-offset: -2px;
   }
   .note {
-    margin: 4px 8px 2px;
+    margin: var(--sp-1) var(--sp-2) 2px;
     font-size: var(--fs-ui-sm);
     color: var(--text-2);
   }
@@ -168,14 +168,14 @@ function onfocusout(event: FocusEvent): void {
     flex-direction: column;
     width: max-content;
     max-width: min(260px, calc(100vw - 32px));
-    padding: 6px;
+    padding: var(--sp-2);
     background: var(--menu, var(--s2));
     border-radius: var(--r-lg, var(--radius));
     box-shadow: var(--card-shadow, none);
   }
   .menu button {
     min-height: var(--ctl-sm);
-    padding: 0 8px;
+    padding: 0 var(--sp-2);
     font-size: var(--fs-ui);
     text-align: left;
     color: var(--text);

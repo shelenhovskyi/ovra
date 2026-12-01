@@ -136,7 +136,7 @@ async function search(words: string, only: ProjectId | ""): Promise<void> {
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 4px 20px 16px;
+    padding: var(--sp-1) var(--sp-5) var(--sp-4);
   }
   .query {
     flex: 1;
@@ -145,7 +145,7 @@ async function search(words: string, only: ProjectId | ""): Promise<void> {
   input,
   select {
     font: inherit;
-    padding: 5px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
@@ -156,14 +156,14 @@ async function search(words: string, only: ProjectId | ""): Promise<void> {
     font: var(--t-small);
   }
   .note {
-    margin: 4px 0 8px;
+    margin: var(--sp-1) 0 var(--sp-2);
   }
   .error {
     color: var(--danger);
-    margin: 6px 0;
+    margin: var(--sp-2) 0;
   }
   h3 {
-    margin: 14px 0 6px;
+    margin: var(--sp-4) 0 var(--sp-2);
     font: var(--t-small);
     font-weight: 600;
     color: var(--text-2);
@@ -179,7 +179,7 @@ async function search(words: string, only: ProjectId | ""): Promise<void> {
     display: grid;
     gap: 2px;
     width: 100%;
-    padding: 8px 12px;
+    padding: var(--sp-2) var(--sp-3);
     text-align: start;
     font: inherit;
     color: var(--text);
@@ -193,7 +193,7 @@ async function search(words: string, only: ProjectId | ""): Promise<void> {
   }
   .line {
     display: flex;
-    gap: 12px;
+    gap: var(--sp-3);
     align-items: baseline;
     min-width: 0;
   }

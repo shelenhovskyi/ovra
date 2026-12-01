@@ -77,7 +77,7 @@ async function openWeb(url: string) {
 <style>
   .markdown {
     max-width: 820px;
-    padding: 20px 32px;
+    padding: var(--sp-5) var(--sp-8);
     line-height: 1.6;
     font-size: 14px;
   }
@@ -88,13 +88,13 @@ async function openWeb(url: string) {
     font-family: var(--mono);
     font-size: var(--fs-ui);
     background: var(--s3);
-    padding: 1px 5px;
+    padding: 1px var(--sp-1);
     border-radius: var(--radius-xs);
   }
   /* --s1, not --s3: comments in code keep 4.5:1 on it. */
   .markdown :global(pre) {
     background: var(--s1);
-    padding: 12px 14px;
+    padding: var(--sp-3) var(--sp-4);
     border-radius: var(--radius);
     overflow: auto;
   }
@@ -108,11 +108,11 @@ async function openWeb(url: string) {
   .markdown :global(th),
   .markdown :global(td) {
     border: 1px solid var(--s4);
-    padding: 4px 10px;
+    padding: var(--sp-1) var(--sp-3);
   }
   .markdown :global(blockquote) {
     margin: 0;
-    padding-left: 12px;
+    padding-left: var(--sp-3);
     border-left: 3px solid var(--s3);
     color: var(--text-2);
   }

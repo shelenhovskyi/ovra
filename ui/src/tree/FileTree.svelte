@@ -901,7 +901,7 @@ function onkeydown(e: KeyboardEvent): void {
     gap: 2px;
     box-sizing: border-box;
     height: 44px;
-    padding: 8px 8px 4px 16px;
+    padding: 0 var(--sp-2) 0 var(--pad-panel);
   }
 
   .title {
@@ -961,8 +961,8 @@ function onkeydown(e: KeyboardEvent): void {
     height: 32px;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding-right: 10px;
+    gap: var(--sp-2);
+    padding-right: var(--sp-3);
     border-radius: var(--r-xs);
     color: var(--text-2);
     white-space: nowrap;
@@ -1057,7 +1057,7 @@ function onkeydown(e: KeyboardEvent): void {
   }
   .note {
     margin: 0;
-    padding: 12px 14px;
+    padding: var(--sp-3) var(--pad-panel);
   }
   /* Says where files dragged in from outside will be copied. */
   .drop-hint {
@@ -1067,7 +1067,7 @@ function onkeydown(e: KeyboardEvent): void {
     bottom: 8px;
     left: 8px;
     margin: 0;
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     overflow: hidden;
     border-radius: var(--radius-sm);
     background: var(--s4);

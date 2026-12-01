@@ -246,7 +246,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
   button {
     font: inherit;
-    padding: 2px 10px;
+    padding: 2px var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 1px solid transparent;
@@ -271,7 +271,7 @@ function onKeydown(event: KeyboardEvent): void {
     outline-offset: 1px;
   }
   .mark {
-    margin-right: 4px;
+    margin-right: var(--sp-1);
     font-weight: 600;
     color: var(--warn);
   }
@@ -284,7 +284,7 @@ function onKeydown(event: KeyboardEvent): void {
     flex-direction: column;
     width: 380px;
     max-height: 60vh;
-    padding: 12px 14px;
+    padding: var(--sp-3) var(--sp-4);
     background: var(--s4);
     border-radius: var(--radius);
     box-shadow: var(--card-shadow);
@@ -297,27 +297,27 @@ function onKeydown(event: KeyboardEvent): void {
   }
   h2 {
     flex: none;
-    margin: 0 0 8px;
+    margin: 0 0 var(--sp-2);
     font-size: 14px;
     font-weight: 600;
   }
   h3 {
-    margin: 12px 0 4px;
+    margin: var(--sp-3) 0 var(--sp-1);
     font-size: var(--fs-ui);
     font-weight: 600;
   }
   ul {
     list-style: none;
-    margin: 4px 0;
+    margin: var(--sp-1) 0;
     padding: 0;
   }
   li {
-    padding: 6px 0;
+    padding: var(--sp-2) 0;
   }
   .row {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .row strong {
     font-weight: 500;
@@ -339,8 +339,8 @@ function onKeydown(event: KeyboardEvent): void {
   }
   code {
     display: block;
-    margin-top: 4px;
-    padding: 4px 8px;
+    margin-top: var(--sp-1);
+    padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius-sm);
     background: var(--s3);
     font-size: var(--fs-ui-sm);

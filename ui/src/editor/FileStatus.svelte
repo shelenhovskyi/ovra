@@ -28,13 +28,13 @@ function goToLine(): void {
   .facts {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--sp-4);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   button {
-    padding: 0 6px;
-    margin: 0 -6px;
+    padding: 0 var(--sp-2);
+    margin: 0 calc(-1 * var(--sp-2));
     font: inherit;
     color: inherit;
     background: none;

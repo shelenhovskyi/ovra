@@ -52,12 +52,12 @@ async function remove(pickId: string): Promise<void> {
 <style>
   .picks {
     margin: 0;
-    padding: 0 0 0 20px;
+    padding: 0 0 0 var(--sp-5);
   }
   .picks li {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     padding: 2px 0;
   }
   .name {
@@ -77,7 +77,7 @@ async function remove(pickId: string): Promise<void> {
     min-width: 0;
     font: inherit;
     color: inherit;
-    padding: 4px 10px;
+    padding: var(--sp-1) var(--sp-3);
     background: var(--s3);
     border: 0;
     border-radius: var(--r-control);

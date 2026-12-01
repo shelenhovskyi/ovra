@@ -195,8 +195,8 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 0 16px 8px;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-4) var(--sp-2);
   }
   p {
     margin: 0;
@@ -212,7 +212,7 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
     display: block;
   }
   time {
-    margin-left: 8px;
+    margin-left: var(--sp-2);
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
   }
@@ -220,15 +220,15 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-    padding: 12px;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
     background: var(--s2);
     border-radius: var(--radius);
   }
   .options {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .why {
     font-size: var(--fs-ui);
@@ -241,17 +241,17 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
   }
   .who-changes ul {
     list-style: none;
-    margin: 6px 0;
+    margin: var(--sp-2) 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
     font-size: var(--fs-ui);
   }
   .who-changes li {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 8px;
+    gap: 0 var(--sp-2);
     overflow-wrap: anywhere;
   }
   .who-changes li span {
@@ -269,12 +269,12 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--sp-2);
   }
   .note {
     display: flex;
     align-items: flex-end;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   textarea {
     width: 100%;
@@ -284,7 +284,7 @@ function onEnter(event: KeyboardEvent, send: () => void): void {
     background: var(--s1);
     border: 1px solid var(--separator);
     border-radius: var(--radius-sm);
-    padding: 6px 8px;
+    padding: var(--sp-2) var(--sp-2);
     resize: vertical;
   }
   .error {

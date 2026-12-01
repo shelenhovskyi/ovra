@@ -265,8 +265,8 @@ async function openExternal() {
   .bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 12px 4px 16px;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-4);
     font-size: var(--fs-ui);
   }
   .path {
@@ -279,7 +279,7 @@ async function openExternal() {
   }
   .notice {
     margin: 0;
-    padding: 0 16px 4px;
+    padding: 0 var(--sp-4) var(--sp-1);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -303,7 +303,7 @@ async function openExternal() {
     outline: none;
   }
   .note {
-    padding: 12px 16px;
+    padding: var(--sp-3) var(--sp-4);
     margin: 0;
     color: var(--text-2);
   }
@@ -314,11 +314,11 @@ async function openExternal() {
     height: 100%;
   }
   .code :global(.viewport) {
-    padding-top: 4px;
+    padding-top: var(--sp-1);
     font-size: var(--editor-font-size, 13.5px);
   }
   .text-line {
-    padding-right: 16px;
+    padding-right: var(--sp-4);
   }
   /* The editor's gutters: line numbers (16 px before, 12 after), git markers (8 px), then 6 px. */
   .text-line::before {
@@ -326,7 +326,7 @@ async function openExternal() {
     display: inline-block;
     box-sizing: content-box;
     min-width: calc(var(--digits) * 1ch);
-    padding: 0 26px 0 16px;
+    padding: 0 var(--sp-6) 0 var(--sp-4);
     text-align: right;
     color: var(--text-2);
     user-select: none;

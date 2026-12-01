@@ -37,7 +37,7 @@ const starting = $derived(model?.state.kind === "starting");
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .muted {
     color: var(--text-2);

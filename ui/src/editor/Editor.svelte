@@ -382,8 +382,8 @@ function discard(path: string): void {
   .bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 12px 4px 16px;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-4);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -400,7 +400,7 @@ function discard(path: string): void {
   }
   button {
     min-height: var(--control-h-sm);
-    padding: 2px 10px;
+    padding: 2px var(--sp-3);
     font: inherit;
     color: var(--text-2);
     background: none;
@@ -428,9 +428,9 @@ function discard(path: string): void {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin: 0 12px 6px;
-    padding: 8px 12px;
+    gap: var(--sp-2);
+    margin: 0 var(--sp-3) var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--warn-soft);
     color: var(--text);
@@ -440,7 +440,7 @@ function discard(path: string): void {
     background: var(--s3);
   }
   .message {
-    padding: 16px;
+    padding: var(--sp-4);
     color: var(--text-2);
   }
   .host {

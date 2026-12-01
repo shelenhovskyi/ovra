@@ -203,11 +203,11 @@ function removeHost(entry: AllowedHost): void {
     font-size: 13px;
   }
   .note {
-    margin: 0 0 8px;
+    margin: 0 0 var(--sp-2);
   }
   input {
     font: inherit;
-    padding: 5px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
@@ -222,7 +222,7 @@ function removeHost(entry: AllowedHost): void {
   }
   .error {
     color: var(--danger);
-    margin: 6px 0;
+    margin: var(--sp-2) 0;
   }
   @media (forced-colors: active) {
     input {
@@ -230,35 +230,35 @@ function removeHost(entry: AllowedHost): void {
     }
   }
   h3 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--sp-1);
     font-size: 14px;
     font-weight: 600;
   }
   section {
-    padding: 12px 0;
+    padding: var(--sp-3) 0;
   }
   .warn {
     color: var(--warn);
     font-size: 13px;
   }
   p.warn {
-    padding: 8px 12px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--warn-soft);
   }
   ul {
     list-style: none;
     display: grid;
-    gap: 4px;
-    margin: 8px 0;
+    gap: var(--sp-1);
+    margin: var(--sp-2) 0;
     padding: 0;
   }
   li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--s1);
   }
@@ -269,8 +269,8 @@ function removeHost(entry: AllowedHost): void {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    gap: 8px;
-    margin: 8px 0;
+    gap: var(--sp-2);
+    margin: var(--sp-2) 0;
   }
   fieldset {
     display: contents;
@@ -278,10 +278,10 @@ function removeHost(entry: AllowedHost): void {
   label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   details {
-    margin-top: 6px;
+    margin-top: var(--sp-2);
     font-size: 13px;
     color: var(--text-2);
   }

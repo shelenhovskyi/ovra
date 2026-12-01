@@ -274,32 +274,32 @@ function move(e: KeyboardEvent): void {
     overflow-y: auto;
   }
   h2 {
-    margin: 0 0 8px;
+    margin: 0 0 var(--sp-2);
     font-size: 24px;
     font-weight: 600;
   }
   .lead {
-    margin: 0 0 32px;
+    margin: 0 0 var(--sp-8);
     color: var(--text-2);
   }
   h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
     font-size: var(--fs-ui);
     font-weight: 500;
     color: var(--text-2);
   }
   ul {
     list-style: none;
-    margin: 0 0 24px -8px;
+    margin: 0 0 var(--sp-6) calc(-1 * var(--sp-2));
     padding: 0;
   }
   li button {
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
+    gap: var(--sp-3);
     width: 100%;
-    padding: 8px;
+    padding: var(--sp-2);
     border: 0;
     border-radius: var(--radius);
     background: none;
@@ -345,23 +345,23 @@ function move(e: KeyboardEvent): void {
   .choose {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 32px;
+    gap: var(--sp-3);
+    margin-bottom: var(--sp-8);
   }
   /* The one primary action: the kit's primary, a size up (lg). */
   /* An outline, not a tint: the key keeps the button's own contrast. */
   kbd {
-    padding: 1px 6px;
+    padding: 1px var(--sp-2);
     font: 500 12px var(--font);
     border: 1px solid color-mix(in srgb, var(--accent-ink) 45%, transparent);
     border-radius: 6px;
   }
   .link {
-    margin-left: -10px;
+    margin-left: calc(-1 * var(--sp-3));
   }
   label {
     display: block;
-    margin-bottom: 6px;
+    margin-bottom: var(--sp-2);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
@@ -370,7 +370,7 @@ function move(e: KeyboardEvent): void {
     gap: var(--btn-gap);
   }
   .new {
-    margin: 0 0 24px;
+    margin: 0 0 var(--sp-6);
   }
   .new #new-project-name {
     font: var(--t-body);
@@ -380,15 +380,15 @@ function move(e: KeyboardEvent): void {
     box-sizing: border-box;
   }
   .new label.hint {
-    margin: 10px 0 6px;
+    margin: var(--sp-3) 0 var(--sp-2);
   }
   .new .actions {
-    margin-top: 12px;
+    margin-top: var(--sp-3);
   }
   input {
     flex: 1;
     min-width: 0;
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     border: 1px solid transparent;
     border-radius: var(--r-control);
     background: var(--s3);
@@ -406,16 +406,16 @@ function move(e: KeyboardEvent): void {
     color: var(--text-2);
   }
   .hint {
-    margin: 6px 0 0;
+    margin: var(--sp-2) 0 0;
     font-size: var(--fs-ui);
   }
   .error {
-    margin: 6px 0 0;
+    margin: var(--sp-2) 0 0;
     font-size: var(--fs-ui);
     color: var(--danger);
   }
   .choose + .error {
-    margin: -20px 0 24px;
+    margin: calc(-1 * var(--sp-5)) 0 var(--sp-6);
   }
 
   @media (forced-colors: active) {

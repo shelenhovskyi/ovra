@@ -173,7 +173,7 @@ const starts = $derived(files.map((_, i) => files.slice(0, i).reduce((n, f) => n
     align-items: center;
     gap: var(--sp-3);
     min-height: 34px;
-    padding: 4px 8px 4px 12px;
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
   }
   h2 {
     margin: 0;
@@ -198,15 +198,15 @@ const starts = $derived(files.map((_, i) => files.slice(0, i).reduce((n, f) => n
   .body {
     flex: 1;
     min-height: 0;
-    padding: 0 8px 12px;
+    padding: 0 var(--sp-2) var(--sp-3);
     overflow: auto;
   }
   .empty {
-    margin: 4px;
+    margin: var(--sp-1);
     color: var(--text-2);
   }
   .file {
-    padding: 6px 8px 2px;
+    padding: var(--sp-2) var(--sp-2) 2px;
     font-family: var(--mono);
     font-size: var(--fs-ui);
     color: var(--text-2);
@@ -217,9 +217,9 @@ const starts = $derived(files.map((_, i) => files.slice(0, i).reduce((n, f) => n
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     min-height: var(--row);
-    padding: 0 8px 0 16px;
+    padding: 0 var(--sp-2) 0 var(--sp-4);
     border-radius: var(--r-sm);
     cursor: default;
   }

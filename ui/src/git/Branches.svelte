@@ -264,13 +264,15 @@ function onfilterkeydown(event: KeyboardEvent): void {
   .menu li button {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
     width: 100%;
     min-width: 0;
-    padding: 4px 6px;
+    padding: var(--sp-1) var(--sp-2);
     text-align: left;
   }
   .current {
+    /* Its text, not its hover fill, sits on the panel's text line. */
+    margin-inline-start: calc(-1 * var(--sp-2));
     font-weight: 600;
   }
   .label {
@@ -281,8 +283,8 @@ function onfilterkeydown(event: KeyboardEvent): void {
   }
   .upstream {
     display: flex;
-    gap: 6px;
-    margin: 0 6px;
+    gap: var(--sp-2);
+    margin: 0;
     font-size: var(--fs-ui);
     color: var(--text-2);
     min-width: 0;
@@ -298,7 +300,7 @@ function onfilterkeydown(event: KeyboardEvent): void {
     box-sizing: border-box;
     width: max(100%, 240px);
     max-height: min(26em, 70vh);
-    padding: 6px;
+    padding: var(--sp-2);
     background: var(--s4);
     border-radius: var(--r-lg);
     box-shadow: var(--card-shadow);
@@ -321,14 +323,14 @@ function onfilterkeydown(event: KeyboardEvent): void {
   label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
   input {
     box-sizing: border-box;
     width: 100%;
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
     font: inherit;
     color: var(--text);
     background: var(--s3);
@@ -339,29 +341,29 @@ function onfilterkeydown(event: KeyboardEvent): void {
     display: flex;
     flex-wrap: wrap;
     gap: var(--btn-gap);
-    margin-top: 4px;
+    margin-top: var(--sp-1);
   }
   /* Its own row under a line, never over the list. */
   .new {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    padding: 6px;
+    gap: var(--sp-2);
+    margin-top: var(--sp-1);
+    padding: var(--sp-2);
     border-top: 1px solid var(--separator);
     border-radius: 0;
     text-align: left;
   }
   form {
     flex: none;
-    margin-top: 4px;
-    padding-top: 6px;
+    margin-top: var(--sp-1);
+    padding-top: var(--sp-2);
     border-top: 1px solid var(--separator);
   }
   .hint,
   .error {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
     font-size: var(--fs-ui);
     color: var(--text-2);
     overflow-wrap: anywhere;

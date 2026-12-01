@@ -99,10 +99,10 @@ $effect(() => {
   }
   .error {
     margin: 0;
-    padding: 6px 12px;
+    padding: var(--sp-2) var(--sp-3);
     color: var(--danger);
   }
   .error button {
-    margin-left: 6px;
+    margin-left: var(--sp-2);
   }
 </style>

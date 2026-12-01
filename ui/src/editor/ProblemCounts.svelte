@@ -22,7 +22,7 @@ function showProblems(): void {
 
 <style>
   button {
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
     font: inherit;
     color: inherit;
     white-space: nowrap;

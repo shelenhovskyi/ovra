@@ -174,12 +174,12 @@ function onkeydown(event: KeyboardEvent): void {
   .commit {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .message {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -187,7 +187,7 @@ function onkeydown(event: KeyboardEvent): void {
     width: 100%;
     box-sizing: border-box;
     min-height: 3.5em;
-    padding: 8px 10px;
+    padding: var(--sp-2) var(--sp-3);
     font: inherit;
     color: var(--text);
     background: var(--s3);
@@ -217,7 +217,7 @@ function onkeydown(event: KeyboardEvent): void {
   pre {
     max-height: 12em;
     margin: 2px 0 0;
-    padding: 6px 8px;
+    padding: var(--sp-2) var(--sp-2);
     overflow: auto;
     font-size: var(--fs-ui-sm);
     white-space: pre-wrap;

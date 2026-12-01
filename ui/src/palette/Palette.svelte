@@ -305,7 +305,7 @@ function onfocusout(event: FocusEvent): void {
     box-sizing: border-box;
     width: 100%;
     height: 42px;
-    padding: 0 12px;
+    padding: 0 var(--sp-3);
     border: 0;
     border-radius: var(--r-md);
     background: var(--s3);
@@ -317,7 +317,7 @@ function onfocusout(event: FocusEvent): void {
   ul {
     max-height: 50vh;
     margin: 0;
-    padding: 6px 0 0;
+    padding: var(--sp-2) 0 0;
     overflow-y: auto;
     list-style: none;
   }
@@ -325,9 +325,9 @@ function onfocusout(event: FocusEvent): void {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: var(--sp-3);
     min-height: 36px;
-    padding: 6px 12px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--r-md);
     cursor: default;
   }
@@ -340,7 +340,7 @@ function onfocusout(event: FocusEvent): void {
     font-weight: 600;
   }
   kbd {
-    padding: 3px 6px;
+    padding: var(--sp-1) var(--sp-2);
     font: 500 12px / 1 var(--font);
     color: var(--text-2);
     background: var(--s3);
@@ -354,24 +354,24 @@ function onfocusout(event: FocusEvent): void {
   }
   .title :global(.file-icon) {
     display: inline-block;
-    margin-right: 8px;
+    margin-right: var(--sp-2);
     vertical-align: -3px;
   }
   .detail {
-    margin-left: 8px;
+    margin-left: var(--sp-2);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }
   .category {
     display: inline-block;
     min-width: 64px;
-    margin-right: 8px;
+    margin-right: var(--sp-2);
     font: var(--t-small);
     color: var(--text-2);
   }
   .group {
     min-height: 0;
-    padding: 8px 12px 4px;
+    padding: var(--sp-2) var(--sp-3) var(--sp-1);
     font: var(--t-caption);
     font-weight: 600;
     color: var(--text-2);
@@ -410,7 +410,7 @@ function onfocusout(event: FocusEvent): void {
   }
   .more {
     margin: 0;
-    padding: 8px 12px 4px;
+    padding: var(--sp-2) var(--sp-3) var(--sp-1);
     color: var(--text-2);
     font-size: var(--fs-ui);
   }

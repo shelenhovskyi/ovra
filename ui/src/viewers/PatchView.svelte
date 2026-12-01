@@ -197,13 +197,13 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    padding: 6px 16px;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-4);
     font-size: var(--fs-ui);
   }
   .summary select {
     min-height: var(--control-h-sm);
-    padding: 2px 10px;
+    padding: 2px var(--sp-3);
     font: inherit;
     color: var(--text-2);
     background: transparent;
@@ -231,10 +231,10 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
     all: unset;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
     cursor: pointer;
     font-weight: 600;
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
   }
   .file button:focus-visible {
     outline: 2px solid var(--accent);
@@ -245,16 +245,16 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
   .hunk {
     color: var(--text-2);
     background: var(--accent-soft);
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
   }
   .note {
     color: var(--text-2);
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
   }
   .no {
     display: inline-block;
     width: 6ch;
-    padding-right: 6px;
+    padding-right: var(--sp-2);
     text-align: right;
     color: var(--text-2);
     user-select: none;
@@ -281,7 +281,7 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
     outline-offset: -2px;
   }
   .badge {
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
     border: 1px solid currentColor;
     border-radius: var(--radius-xs);
     font-size: var(--fs-ui-sm);

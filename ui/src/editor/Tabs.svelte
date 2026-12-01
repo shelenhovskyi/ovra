@@ -476,7 +476,7 @@ function scrollToActive(): void {
     align-items: flex-end;
     gap: 2px;
     overflow-x: auto;
-    padding: 4px 8px 0;
+    padding: var(--sp-1) var(--sp-2) 0;
     background: var(--s1);
     user-select: none;
     scrollbar-width: thin;
@@ -560,9 +560,9 @@ function scrollToActive(): void {
   }
   [role="tab"] {
     display: flex;
-    gap: 6px;
+    gap: var(--sp-2);
     max-width: 240px;
-    padding: 0 2px 0 10px;
+    padding: 0 2px 0 var(--sp-3);
     align-self: stretch;
     align-items: center;
     white-space: nowrap;
@@ -590,7 +590,7 @@ function scrollToActive(): void {
     place-items: center;
     width: var(--ctl-sm);
     height: var(--ctl-sm);
-    margin-right: 4px;
+    margin-right: var(--sp-1);
     border-radius: var(--r-control);
     color: var(--text-2);
     opacity: 0;
@@ -663,12 +663,12 @@ function scrollToActive(): void {
   }
   .notice {
     margin: 0;
-    padding: 8px 16px;
+    padding: var(--sp-2) var(--sp-4);
     background: var(--accent-soft);
     color: var(--text);
   }
   .confirm {
-    padding: 18px 20px;
+    padding: var(--sp-4) var(--sp-5);
     border: 0;
     border-radius: var(--radius);
     background: var(--s4);
@@ -679,16 +679,16 @@ function scrollToActive(): void {
     background: var(--scrim);
   }
   .confirm p {
-    margin: 0 0 14px;
+    margin: 0 0 var(--sp-4);
     overflow-wrap: anywhere;
   }
   .answers {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     justify-content: flex-end;
   }
   .confirm button {
-    padding: 4px 12px;
+    padding: var(--sp-1) var(--sp-3);
     border: 1px solid transparent;
     border-radius: var(--r-control);
     color: var(--text-2);

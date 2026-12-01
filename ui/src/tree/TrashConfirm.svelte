@@ -78,13 +78,13 @@ function onfocusout(e: FocusEvent): void {
     z-index: 2;
     left: 8px;
     right: 8px;
-    padding: 10px 12px;
+    padding: var(--sp-3) var(--sp-3);
     border-radius: var(--radius-sm);
     background: var(--s4);
     box-shadow: var(--card-shadow);
   }
   p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--sp-2);
     overflow-wrap: anywhere;
   }
   .warning {

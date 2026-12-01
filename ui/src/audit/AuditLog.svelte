@@ -135,15 +135,15 @@ function who(session: string | null): string {
   label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .note {
-    margin: 4px 20px 8px;
+    margin: var(--sp-1) var(--sp-5) var(--sp-2);
   }
   input,
   select {
     font: inherit;
-    padding: 5px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
@@ -159,7 +159,7 @@ function who(session: string | null): string {
   }
   .error {
     color: var(--danger);
-    margin: 6px 20px;
+    margin: var(--sp-2) var(--sp-5);
   }
   .visually-hidden {
     position: absolute;
@@ -173,12 +173,12 @@ function who(session: string | null): string {
     list-style: none;
     display: grid;
     align-content: start;
-    gap: 4px;
+    gap: var(--sp-1);
     margin: 0;
-    padding: 4px 20px 16px;
+    padding: var(--sp-1) var(--sp-5) var(--sp-4);
   }
   li {
-    padding: 8px 12px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--r-md);
     background: var(--s1);
   }
@@ -191,14 +191,14 @@ function who(session: string | null): string {
   .more {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--sp-2);
     margin: 0;
-    padding: 8px 20px 14px;
+    padding: var(--sp-2) var(--sp-5) var(--sp-4);
   }
   .line {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: var(--sp-2);
     align-items: baseline;
   }
   strong {
@@ -220,7 +220,7 @@ function who(session: string | null): string {
     color: var(--text-2);
   }
   pre {
-    margin: 4px 0 0;
+    margin: var(--sp-1) 0 0;
     max-height: 8em;
     overflow: auto;
     white-space: pre-wrap;
@@ -228,7 +228,7 @@ function who(session: string | null): string {
     font: 13px / 18px var(--mono);
     color: var(--text);
     background: var(--s0);
-    padding: 6px 8px;
+    padding: var(--sp-2) var(--sp-2);
     border-radius: var(--r-sm);
   }
   @media (forced-colors: active) {

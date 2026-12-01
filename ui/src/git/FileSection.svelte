@@ -320,7 +320,7 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     display: flex;
     align-items: center;
     gap: var(--btn-gap);
-    margin-top: 8px;
+    margin-top: var(--sp-2);
   }
   h3 {
     flex: 1;
@@ -349,7 +349,8 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     gap: var(--sp-1);
     min-width: 0;
     height: var(--ctl);
-    margin: 0 var(--sp-1);
+    /* The pill reaches --sp-1 from the panel's edge; the icon stays on the text line. */
+    margin: 0 calc(var(--sp-1) - var(--pad-panel));
     padding-right: var(--sp-1);
     border-radius: var(--r-xs);
     color: var(--text-2);
@@ -389,12 +390,12 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
   }
   .name {
     display: flex;
-    gap: 6px;
+    gap: var(--sp-2);
     align-items: center;
     align-self: stretch;
     flex: 1;
     min-width: 0;
-    padding: 0 6px;
+    padding: 0 calc(var(--pad-panel) - var(--sp-1));
     text-align: left;
     white-space: nowrap;
   }
@@ -469,13 +470,13 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     background: var(--s4);
   }
   .confirm {
-    margin: 2px 0 6px;
-    padding: 8px 10px;
+    margin: 2px 0 var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: color-mix(in srgb, var(--danger) 10%, transparent);
   }
   .confirm p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
     font-size: var(--fs-ui);
     overflow-wrap: anywhere;
   }
@@ -485,12 +486,12 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     gap: var(--btn-gap);
   }
   .keys {
-    margin: 4px 4px 0;
+    margin: var(--sp-1) var(--sp-1) 0;
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
   .empty {
-    margin: 2px 6px;
+    margin: 2px var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }

@@ -280,7 +280,7 @@ function onkeydown(event: KeyboardEvent): void {
     align-items: center;
     gap: var(--sp-3);
     min-height: 34px;
-    padding: 4px 8px 4px 12px;
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
   }
   h2 {
     margin: 0;
@@ -294,7 +294,7 @@ function onkeydown(event: KeyboardEvent): void {
   button,
   select {
     font: inherit;
-    padding: 2px 8px;
+    padding: 2px var(--sp-2);
     color: var(--text);
     background: var(--s3);
     border: 0;
@@ -321,18 +321,18 @@ function onkeydown(event: KeyboardEvent): void {
   .body {
     flex: 1;
     min-height: 0;
-    padding: 0 12px 12px;
+    padding: 0 var(--sp-3) var(--sp-3);
     overflow: auto;
   }
   ul {
     display: grid;
-    gap: 4px;
+    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
   li {
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--r-md);
     background: var(--s1);
   }
@@ -340,7 +340,7 @@ function onkeydown(event: KeyboardEvent): void {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   .actions {
     display: flex;
@@ -348,7 +348,7 @@ function onkeydown(event: KeyboardEvent): void {
     margin-left: auto;
   }
   .badge {
-    padding: 1px 8px;
+    padding: 1px var(--sp-2);
     font: var(--t-caption);
     border-radius: var(--r-sm);
     background: var(--s3);

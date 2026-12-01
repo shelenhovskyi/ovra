@@ -223,7 +223,7 @@ $effect(() => {
 <style>
   .xterm-host {
     height: 100%;
-    padding: 6px 0 0 14px;
+    padding: var(--sp-2) 0 0 var(--sp-4);
     box-sizing: border-box;
     background: var(--s1);
   }

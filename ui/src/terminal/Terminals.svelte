@@ -395,7 +395,7 @@ $effect(() => {
   .bar {
     display: flex;
     align-items: stretch;
-    padding: 4px 8px 4px 10px;
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
   }
   .tabs {
     display: flex;
@@ -436,7 +436,7 @@ $effect(() => {
     outline-offset: -2px;
   }
   [role="tab"] {
-    padding: 5px 2px 5px 10px;
+    padding: var(--sp-1) 2px var(--sp-1) var(--sp-3);
   }
   .note {
     font-weight: 400;
@@ -447,7 +447,7 @@ $effect(() => {
     place-items: center;
     width: var(--ctl-sm);
     height: var(--ctl-sm);
-    margin-right: 4px;
+    margin-right: var(--sp-1);
     border-radius: var(--r-control);
     color: var(--text-2);
     opacity: 0;
@@ -492,9 +492,9 @@ $effect(() => {
   .ended {
     display: flex;
     align-items: baseline;
-    gap: 12px;
-    margin: 4px 10px;
-    padding: 6px 12px;
+    gap: var(--sp-3);
+    margin: var(--sp-1) var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--s3);
     color: var(--text-2);
@@ -523,7 +523,7 @@ $effect(() => {
   .empty,
   .failed {
     margin: 0;
-    padding: 10px 16px;
+    padding: var(--sp-3) var(--sp-4);
   }
   .empty {
     color: var(--text-2);

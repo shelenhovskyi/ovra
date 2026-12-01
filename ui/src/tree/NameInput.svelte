@@ -76,7 +76,7 @@ function onkeydown(e: KeyboardEvent): void {
     box-sizing: border-box;
     width: 100%;
     height: var(--ctl-sm);
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
     border: 1px solid var(--accent);
     border-radius: var(--r-control);
     background: var(--s3);
@@ -95,7 +95,7 @@ function onkeydown(e: KeyboardEvent): void {
     left: 0;
     right: 0;
     z-index: 2;
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius-sm);
     background: var(--s4);
     box-shadow: var(--card-shadow);

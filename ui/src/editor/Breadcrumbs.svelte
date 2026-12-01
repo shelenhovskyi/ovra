@@ -113,12 +113,12 @@ async function reveal(): Promise<void> {
   li {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     min-width: 0;
   }
   li + li::before {
     content: "›";
-    padding: 0 4px;
+    padding: 0 var(--sp-1);
     color: var(--text-3);
   }
   button {

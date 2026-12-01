@@ -24,22 +24,22 @@ let dismissed = $state<number | null>(null);
 
 <style>
   .notice {
-    margin: 0 8px 8px;
-    padding: 8px 10px;
+    margin: 0 var(--sp-2) var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--warn-soft);
     color: var(--text);
     font-size: var(--fs-ui);
   }
   p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
   }
   summary {
     color: var(--text-2);
     cursor: pointer;
   }
   details p {
-    margin-top: 4px;
+    margin-top: var(--sp-1);
     color: var(--text-2);
   }
   code {
@@ -48,6 +48,6 @@ let dismissed = $state<number | null>(null);
     overflow-wrap: anywhere;
   }
   button {
-    margin-top: 4px;
+    margin-top: var(--sp-1);
   }
 </style>

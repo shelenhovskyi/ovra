@@ -294,12 +294,12 @@ async function remove(name: string): Promise<void> {
     font-size: 13px;
   }
   .note {
-    margin: 0 0 8px;
+    margin: 0 0 var(--sp-2);
   }
   input,
   select {
     font: inherit;
-    padding: 5px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
@@ -318,7 +318,7 @@ async function remove(name: string): Promise<void> {
   }
   .error {
     color: var(--danger);
-    margin: 6px 0;
+    margin: var(--sp-2) 0;
   }
   .warn {
     color: var(--warn);
@@ -326,32 +326,32 @@ async function remove(name: string): Promise<void> {
   }
   p.warn,
   div.warn {
-    padding: 8px 12px;
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--warn-soft);
   }
   div.warn p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
   }
   div.warn code {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--sp-1);
     color: var(--text-2);
     overflow-wrap: anywhere;
   }
   ul {
     list-style: none;
     display: grid;
-    gap: 4px;
-    margin: 8px 0;
+    gap: var(--sp-1);
+    margin: var(--sp-2) 0;
     padding: 0;
   }
   li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
     background: var(--s1);
   }
@@ -362,17 +362,17 @@ async function remove(name: string): Promise<void> {
   .buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 8px 0;
+    gap: var(--sp-2);
+    margin: var(--sp-2) 0;
   }
   .add {
-    margin: 8px 0;
-    padding: 12px;
+    margin: var(--sp-2) 0;
+    padding: var(--sp-3);
     border-radius: var(--radius);
     background: var(--s1);
   }
   h3 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--sp-1);
     font-size: 13px;
     font-weight: 600;
   }
@@ -381,18 +381,18 @@ async function remove(name: string): Promise<void> {
     padding: 0;
     border: 0;
     display: grid;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   label {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .fields {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 8px;
+    gap: var(--sp-2);
+    margin-top: var(--sp-2);
   }
   .token {
     -webkit-text-security: disc;

@@ -38,8 +38,8 @@ function onload(event: Event) {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 12px;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
     box-sizing: border-box;
     /* Checkerboard so transparent pixels are visible. */
     background: repeating-conic-gradient(var(--s3) 0% 25%, var(--s1) 0% 50%) 0 0 / 16px 16px;

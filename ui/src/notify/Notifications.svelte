@@ -245,7 +245,7 @@ $effect(() => {
     z-index: 10;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
     width: min(380px, calc(100vw - 32px));
     pointer-events: none;
   }
@@ -257,7 +257,7 @@ $effect(() => {
   .notifications > div {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   /* Over any modal and its scrim: an approval is never hidden. Just under
      the title bar (36 px), so it never covers the title bar's search. */
@@ -269,9 +269,9 @@ $effect(() => {
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--sp-2);
     height: var(--ctl-lg);
-    padding: 0 6px 0 14px;
+    padding: 0 var(--sp-2) 0 var(--sp-4);
     color: var(--text);
     background: var(--s4);
     border-radius: var(--r-control);
@@ -284,8 +284,8 @@ $effect(() => {
     pointer-events: auto;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 8px 8px 14px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
     color: var(--text);
     background: var(--s4);
     border-radius: 10px;
@@ -319,7 +319,7 @@ $effect(() => {
     place-items: center;
     min-width: var(--ctl);
     font: inherit;
-    padding: 3px 8px;
+    padding: var(--sp-1) var(--sp-2);
     color: var(--text-2);
     background: transparent;
     border: 0;

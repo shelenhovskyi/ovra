@@ -284,10 +284,10 @@ function onPaneKeydown(event: KeyboardEvent): void {
   .browser {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
     flex: 1 1 0;
     min-height: 0;
-    padding: 6px 12px 8px;
+    padding: var(--sp-2) var(--sp-3) var(--sp-2);
     box-sizing: border-box;
     background: var(--s1);
   }
@@ -296,7 +296,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
   .ask {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--sp-2);
     flex-wrap: wrap;
   }
   h2 {
@@ -317,7 +317,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
     min-width: 120px;
   }
   .ask {
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     background: var(--warn-soft);
     border-radius: var(--radius);
   }
@@ -325,7 +325,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
     color: var(--warn);
   }
   .warn p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--sp-2);
   }
   .warn p.muted {
     color: var(--text-2);
@@ -374,7 +374,7 @@ function onPaneKeydown(event: KeyboardEvent): void {
   input,
   select {
     font: inherit;
-    padding: 4px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;

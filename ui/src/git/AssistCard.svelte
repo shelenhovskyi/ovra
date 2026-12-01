@@ -166,7 +166,7 @@ $effect(() => {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: var(--sp-1) var(--sp-2);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -186,8 +186,8 @@ $effect(() => {
   .card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px;
+    gap: var(--sp-2);
+    padding: var(--sp-2);
     background: var(--s2);
     border-radius: var(--r-lg, var(--radius));
     font-size: var(--fs-ui);
@@ -205,9 +205,9 @@ $effect(() => {
   ol {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
     margin: 0;
-    padding-left: 18px;
+    padding-left: var(--sp-4);
     user-select: text;
   }
   ol li {
@@ -225,7 +225,7 @@ $effect(() => {
     background: var(--s1);
     border: 1px solid var(--separator, transparent);
     border-radius: var(--radius-sm);
-    padding: 4px 6px;
+    padding: var(--sp-1) var(--sp-2);
     resize: vertical;
   }
   .files {

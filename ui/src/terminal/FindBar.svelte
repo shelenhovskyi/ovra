@@ -108,7 +108,7 @@ const count = $derived.by(() => {
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 4px;
+    padding: var(--sp-1);
     border-radius: var(--radius);
     background: var(--s2);
     box-shadow: var(--card-shadow);
@@ -116,7 +116,7 @@ const count = $derived.by(() => {
   }
   input {
     width: 180px;
-    padding: 4px 8px;
+    padding: var(--sp-1) var(--sp-2);
     font: inherit;
     color: var(--text);
     background: var(--s3);
@@ -125,7 +125,7 @@ const count = $derived.by(() => {
   }
   .count {
     min-width: 0;
-    padding: 0 6px;
+    padding: 0 var(--sp-2);
     white-space: nowrap;
     font-size: var(--fs-ui-sm);
   }

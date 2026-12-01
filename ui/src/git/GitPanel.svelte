@@ -400,7 +400,7 @@ async function dismissGot(): Promise<void> {
   .top {
     display: flex;
     align-items: flex-start;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .top > :global(:first-child) {
     flex: 1;
@@ -416,8 +416,8 @@ async function dismissGot(): Promise<void> {
   .sync {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-3);
     font-size: var(--fs-ui);
     background: var(--accent-soft);
     border-radius: var(--radius);
@@ -425,7 +425,7 @@ async function dismissGot(): Promise<void> {
   .sync .line {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .sync p {
     display: flex;
@@ -446,10 +446,11 @@ async function dismissGot(): Promise<void> {
   .git {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--sp-2);
     height: 100%;
     min-height: 0;
-    padding: 12px 10px;
+    /* Text on the panel's --pad-panel line, under the header's title. */
+    padding: var(--sp-1) var(--pad-panel) var(--pad-panel);
     background: var(--s1);
     box-sizing: border-box;
     overflow-x: hidden;
@@ -472,14 +473,14 @@ async function dismissGot(): Promise<void> {
     color: var(--ok);
   }
   .operation {
-    padding: 8px 10px;
+    padding: var(--sp-2) var(--sp-3);
     font-size: var(--fs-ui);
     background: var(--warn-soft);
     border-radius: var(--radius);
   }
   button {
     align-self: flex-start;
-    padding: 2px 10px;
+    padding: 2px var(--sp-3);
     font: inherit;
     font-size: var(--fs-ui);
     color: var(--text-2);
@@ -505,13 +506,13 @@ async function dismissGot(): Promise<void> {
   }
   /* In line with the empty state's text. */
   .no-repo .primary {
-    margin-inline: 16px;
+    margin-inline: var(--sp-4);
   }
   .first {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
     font-size: var(--fs-ui);
     background: var(--accent-soft);
     border-radius: var(--radius);
@@ -519,9 +520,9 @@ async function dismissGot(): Promise<void> {
   .undo {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--sp-1);
     align-items: center;
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     font-size: var(--fs-ui);
     background: var(--s3);
     border-radius: var(--radius);
@@ -533,8 +534,9 @@ async function dismissGot(): Promise<void> {
   .log .toggle {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px 4px;
+    gap: var(--sp-1);
+    margin-left: calc(-1 * var(--sp-1));
+    padding: 2px var(--sp-1);
     font-size: var(--fs-ui);
     font-weight: 600;
     color: var(--text-2);
@@ -550,7 +552,7 @@ async function dismissGot(): Promise<void> {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 3px 4px 3px 10px;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
   }
   .summary,
   .meta {

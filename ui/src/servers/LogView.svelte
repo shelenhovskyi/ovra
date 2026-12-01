@@ -67,12 +67,12 @@ function onScroll(): void {
 <style>
   .log-view {
     position: relative;
-    margin-top: 6px;
+    margin-top: var(--sp-2);
   }
   .lines {
     max-height: 240px;
     overflow: auto;
-    padding: 8px 10px;
+    padding: var(--sp-2) var(--sp-3);
     font-family: var(--mono);
     font-size: 12px;
     white-space: pre-wrap;

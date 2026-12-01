@@ -351,12 +351,12 @@ const range = (hunk: Hunk) =>
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 12px;
-    padding: 10px 16px;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
   }
   h2 {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     align-items: baseline;
     flex: 1;
     min-width: 0;
@@ -396,7 +396,7 @@ const range = (hunk: Hunk) =>
   }
   .hint,
   .error {
-    margin: 8px 16px;
+    margin: var(--sp-2) var(--sp-4);
     font-size: var(--fs-ui);
     color: var(--text-2);
   }
@@ -407,20 +407,20 @@ const range = (hunk: Hunk) =>
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 0 0 12px;
+    padding: 0 0 var(--sp-3);
   }
   .hunk-head {
     position: sticky;
     top: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 16px;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-4);
     background: var(--s3);
   }
   .hunk-head h3 {
     display: flex;
-    gap: 8px;
+    gap: var(--sp-2);
     flex: 1;
     min-width: 0;
     margin: 0;
@@ -448,13 +448,13 @@ const range = (hunk: Hunk) =>
   .num {
     flex: none;
     width: 5ch;
-    padding-right: 6px;
+    padding-right: var(--sp-2);
     text-align: right;
     /* 6.5:1 on the background, about 5.4:1 on a removed line. */
     color: var(--text-2);
   }
   .text {
-    padding-left: 4px;
+    padding-left: var(--sp-1);
   }
   .added {
     background: var(--ok-soft);
@@ -466,7 +466,7 @@ const range = (hunk: Hunk) =>
     color: var(--text-2);
   }
   .more {
-    margin: 8px 16px;
+    margin: var(--sp-2) var(--sp-4);
   }
   .visually-hidden {
     position: absolute;

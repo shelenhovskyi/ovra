@@ -196,10 +196,10 @@ function reveal(): void {
   dialog {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--sp-3);
     width: min(560px, calc(100vw - 48px));
     height: min(560px, calc(100vh - 48px));
-    padding: 20px 24px;
+    padding: var(--sp-5) var(--sp-6);
     color: var(--text);
     background: var(--s4);
     border: 0;
@@ -231,7 +231,7 @@ function reveal(): void {
   }
   .where {
     display: flex;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .round {
     display: grid;
@@ -256,7 +256,7 @@ function reveal(): void {
     flex: 1;
     min-width: 0;
     height: var(--ctl);
-    padding: 0 14px;
+    padding: 0 var(--sp-4);
     border: 0;
     border-radius: var(--r-control);
     background: var(--s3);
@@ -267,7 +267,7 @@ function reveal(): void {
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: 4px;
+    padding: var(--sp-1);
     overflow-y: auto;
     list-style: none;
     background: var(--s2);
@@ -276,9 +276,9 @@ function reveal(): void {
   li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--sp-3);
     height: var(--row);
-    padding: 0 10px;
+    padding: 0 var(--sp-3);
     color: var(--text-2);
     border-radius: var(--r-sm);
     cursor: default;
@@ -310,7 +310,7 @@ function reveal(): void {
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
   }
   .target {
     flex: 1;
@@ -323,7 +323,7 @@ function reveal(): void {
   }
   .actions button {
     height: var(--ctl);
-    padding: 0 16px;
+    padding: 0 var(--sp-4);
     border: 0;
     border-radius: var(--r-control);
     font: inherit;

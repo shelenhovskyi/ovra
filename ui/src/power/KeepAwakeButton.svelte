@@ -61,7 +61,7 @@ $effect(() => untrack(() => power.follow()));
     z-index: 50;
     width: max-content;
     max-width: 240px;
-    padding: 6px 10px;
+    padding: var(--sp-2) var(--sp-3);
     display: flex;
     flex-direction: column;
     gap: 2px;

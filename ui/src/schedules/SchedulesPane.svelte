@@ -227,19 +227,19 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
     font: var(--t-small);
   }
   .empty > :global(.empty) {
-    padding: 0 0 8px;
+    padding: 0 0 var(--sp-2);
   }
   ul {
     list-style: none;
     display: grid;
-    gap: 4px;
-    margin: 0 0 8px;
+    gap: var(--sp-1);
+    margin: 0 0 var(--sp-2);
     padding: 0;
   }
   li {
     display: grid;
     gap: 2px;
-    padding: 8px 10px;
+    padding: var(--sp-2) var(--sp-3);
     background: var(--s1);
     border-radius: var(--r-md);
   }
@@ -247,7 +247,7 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--sp-2);
   }
   p {
     margin: 0;
@@ -256,44 +256,44 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
     display: flex;
     flex-wrap: wrap;
     gap: var(--btn-gap);
-    margin-top: 4px;
+    margin-top: var(--sp-1);
   }
   form {
     display: grid;
-    gap: 10px;
-    margin-top: 8px;
+    gap: var(--sp-2);
+    margin-top: var(--sp-2);
   }
   form > label {
     display: grid;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   fieldset {
     margin: 0;
     padding: 0;
     border: 0;
     display: grid;
-    gap: 4px;
+    gap: var(--sp-1);
   }
   .choice,
   .day {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--sp-2);
     color: var(--text);
   }
   .choice .muted {
-    margin-left: 4px;
+    margin-left: var(--sp-1);
   }
   .days {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: var(--sp-2);
   }
   input:not([type="checkbox"], [type="radio"]),
   select,
   textarea {
     font: inherit;
-    padding: 5px 10px;
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     background: var(--s3);
     border: 0;
