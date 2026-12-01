@@ -36,6 +36,11 @@ searched.
 - **Archive** on a task hides it from the list and ends it; the core then
   removes its separate copies once nothing in them waits for the person
   (`docs/specs/orchestration.md`, "Cleaning up worktrees and branches").
+  It asks nothing: a line under the list names the task, says it is under
+  "Archived tasks", and has **Undo**, which puts the task (with its parts)
+  back on the list and opens it, as opening it from History does. Only a
+  split task whose parts still work asks first, since stopping them is not
+  something Undo takes back.
 - A task whose work the person **kept or discarded** goes to the archive on
   its own once it is not on screen (`ui/src/agents/archive.svelte.ts`): a
   task in one folder or one separate copy when its newest review is kept or

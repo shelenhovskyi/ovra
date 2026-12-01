@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentMessage } from "../lib/protocol";
-import { resultText, turnsOf, turnsText, undoneTurns } from "./checkpoints";
+import { resultText, turnsOf, undoneTurns } from "./checkpoints";
 import Transcript from "./Transcript.svelte";
 
 const person = (text: string): AgentMessage => ({ kind: "user_text", text, from: "person" });
@@ -40,8 +40,6 @@ describe("turns", () => {
   });
 
   it("says what was done in plain words", () => {
-    expect(turnsText(2, 2)).toBe("turn 2");
-    expect(turnsText(2, 4)).toBe("turns 2 to 4");
     expect(resultText(["two.txt"], ["notes.md"], false)).toBe(
       "Set back: two.txt. Kept as they are (changed since): notes.md.",
     );
@@ -60,7 +58,7 @@ describe("Transcript", () => {
 
   const backs = () => [...document.querySelectorAll<HTMLButtonElement>("[data-testid=go-back]")];
 
-  it("offers Go back to here on the person's message of each kept turn, and confirms in plain words", () => {
+  it("offers Go back to here on the person's message of each kept turn, and goes back at once", () => {
     const ongoback = vi.fn();
     app = mount(Transcript, {
       target: document.body,
@@ -69,20 +67,8 @@ describe("Transcript", () => {
     flushSync();
     // Turn 1 was dropped: no button on it.
     expect(backs()).toHaveLength(2);
-    backs()[0]?.click();
-    flushSync();
-    const confirm = document.querySelector("[data-testid=go-back-confirm]");
-    expect(confirm?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "Undo the agent's changes from turns 2 to 3? Your own changes are kept. " +
-        "Ignored files, such as node_modules, are not restored. Cancel Go back",
-    );
-    // Escape (by its code, whatever the layout) closes it.
-    confirm?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }));
-    flushSync();
-    expect(document.querySelector("[data-testid=go-back-confirm]")).toBeNull();
+    // No question: Undo go back takes it back.
     backs()[1]?.click();
-    flushSync();
-    [...document.querySelectorAll("button")].find((b) => b.textContent === "Go back")?.click();
     expect(ongoback).toHaveBeenCalledWith(3, "Write three");
   });
 
@@ -101,7 +87,6 @@ describe("Transcript", () => {
     expect(backs()[0]?.getAttribute("aria-disabled")).toBe("true");
     backs()[0]?.click();
     flushSync();
-    expect(document.querySelector("[data-testid=go-back-confirm]")).toBeNull();
     expect(document.querySelector("[data-testid=transcript] .why")?.textContent).toBe("Stop the agent first");
     expect(ongoback).not.toHaveBeenCalled();
   });

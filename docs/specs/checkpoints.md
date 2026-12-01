@@ -71,7 +71,10 @@ to edit and send again (or to clear).
   the restored files back from it, until the next turn starts. A file
   changed since the go-back stays and is listed.
 - Ignored files are not restored: what `pnpm install` put in
-  `node_modules` stays. The confirmation says so in one line.
+  `node_modules` stays. The button's tooltip says so.
+- Go back asks nothing: it runs at once, and **Undo go back** under the
+  transcript takes it back. A draft in the reply box stays; only an empty
+  box gets the message back.
 - The review item needs nothing special: its diff is baseline to the
   working tree, so it shrinks by itself. Restored files count as the
   agent's, as they were.
@@ -142,7 +145,7 @@ No new `Worktrees` method: `snapshot`, `diff` and `restore` cover it.
 | ---- | ----------------------------------- | ------------------------------------------------------------------------ |
 | CP.0 | protocol (Rust and TS)              | the three methods and two `SessionInfo` fields                           |
 | CP.A | `crates/core` (agents, `direct.rs`) | snapshots at turn edges, retention, go back, undo, the note to the agent |
-| CP.B | `ui/src/agents`                     | "Go back to here" on messages, confirmation, undone turns, Undo          |
+| CP.B | `ui/src/agents`                     | "Go back to here" on messages, undone turns, Undo                        |
 | CP.C | `tests/e2e`                         | one flow on the fake agent                                               |
 
 ## Tests
@@ -167,6 +170,6 @@ No new `Worktrees` method: `snapshot`, `diff` and `restore` cover it.
    already isolated and reviewed. Workers can get it later from the same
    code.
 3. **Ignored files are not part of checkpoints.** Recommended: yes; they
-   are large and rebuilt by tools. The confirmation says so.
+   are large and rebuilt by tools. The tooltip says so.
 4. **Up to 100 checkpoints per session, dropped when its review is
    decided.** Recommended: yes.

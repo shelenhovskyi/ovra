@@ -650,7 +650,7 @@ describe("AgentsPanel", () => {
     expect(soloRow?.closest("li")?.classList.contains("worker")).toBe(false);
   });
 
-  it("closes a task with its workers after asking once; finished workers stay Done", async () => {
+  it("archives a finished task with its workers at once, with Undo; finished workers stay Done", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Write the notes", { state: "idle" });
     for (const name of ["docs", "lint"]) {
@@ -688,16 +688,48 @@ describe("AgentsPanel", () => {
       "docs · docs notes Done",
       "lint · lint notes Done",
     ]);
+    // Nothing works any more: no question, a line with Undo instead.
+    target.querySelector<HTMLButtonElement>("[aria-label='Archive Task: Write the notes']")?.click();
+    await settle();
+    expect(target.querySelector("[data-testid=agents-close-confirm]")).toBeNull();
+    expect(core.sent("agents.stop").map((c) => c.params)).toEqual([{ session: "s1" }]);
+    expect(rows()).toEqual([]);
+    const line = () => target.querySelector("[data-testid=agents-just-archived]");
+    expect(line()?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Archived “Write the notes”. Find it under Archived tasks. Undo",
+    );
+    // Undo brings the task back with its parts, open.
+    line()?.querySelector("button")?.click();
+    await settle();
+    expect(line()).toBeNull();
+    expect(panel()?.querySelector("[data-testid=agent-session]")).not.toBeNull();
+    button("All tasks")?.click();
+    await settle();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("asks before archiving a task whose parts still work", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Write the notes", { state: "idle" });
+    core.addSession("p1", "docs notes", { state: "working" });
+    core.tasks.push({
+      id: "t1",
+      project: "p1",
+      coordinator: "s1",
+      workers: [{ session: "s2", name: "docs", branch: "ovra/t1/0", worktree: "/wt/0", kept: null }],
+      limits: { max_workers: 3, budget_micro_usd: null },
+      spent_micro_usd: 0,
+    });
+    await setup(core);
     target.querySelector<HTMLButtonElement>("[aria-label='Archive Task: Write the notes']")?.click();
     await settle();
     expect(core.sent("agents.stop")).toEqual([]);
     expect(target.querySelector("[data-testid=agents-close-confirm]")?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "Archive this task and its 2 parts? Their changes stay in Reviews. Cancel Archive",
+      "Archive this task and its part? Working ones stop. Cancel Archive",
     );
     button("Archive")?.click();
     await settle();
     expect(core.sent("agents.stop").map((c) => c.params)).toEqual([{ session: "s1" }]);
-    expect(rows()).toEqual([]);
   });
 
   it("shows a question for the person quietly on the task's row and Board, and answers it there", async () => {

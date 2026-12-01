@@ -326,8 +326,12 @@ test("reply to an agent, allow with the mouse and stop it while it waits", async
   const agents = page.getByTestId("agents-panel");
   // Back on the list, focus is on the task that was open.
   await expect(agents.getByRole("button", { name: /Tidy up.*Stopped/ })).toBeFocused();
+  // Archive asks nothing: a line says where it went, and Undo brings it back.
   await agents.getByRole("button", { name: "Archive Tidy up" }).click();
   await expect(agents.getByTestId("agents-empty")).toBeVisible();
+  await expect(agents.getByTestId("agents-just-archived")).toContainText("Find it under Archived tasks.");
+  await agents.getByTestId("agents-undo-archive").click();
+  await expect(session.getByRole("status")).toHaveText("Stopped");
 
   // The audit log says what was decided and by whom, newest first.
   await page.keyboard.press("ControlOrMeta+K");
@@ -845,10 +849,8 @@ test("go back to a message: its file is gone, the message is back in the box, un
   const back = session.getByRole("button", { name: "Go back to here" });
   await expect(back).toHaveCount(2);
   await back.nth(1).focus();
+  // It asks nothing: Undo go back takes it back.
   await page.keyboard.press("Enter");
-  const confirm = session.getByTestId("go-back-confirm");
-  await expect(confirm).toContainText("Undo the agent's changes from turn 2?");
-  await confirm.getByRole("button", { name: "Go back", exact: true }).click();
   const result = session.getByTestId("go-back-result");
   await expect(result).toContainText("Set back: two.txt.");
   expect(readIfThere(join(dir, "two.txt"))).toBeNull();

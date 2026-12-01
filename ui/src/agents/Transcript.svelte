@@ -10,7 +10,7 @@ import { describeTool } from "../approvals/describe";
 import type { AgentMessage, AgentStatus, Billing, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import AgentText from "./AgentText.svelte";
-import { turnsOf, turnsText } from "./checkpoints";
+import { turnsOf } from "./checkpoints";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
@@ -135,7 +135,6 @@ const shown = $derived.by(() => {
 });
 
 const turnOf = $derived(turnsOf(messages));
-const latest = $derived(Math.max(0, ...turnOf.values()));
 /** Each entry's turn, from 1; 0 before the first message. */
 const turnAt = $derived(
   shown.map((entry) => {
@@ -160,20 +159,9 @@ const opens = $derived.by(() => {
   }
   return out;
 });
-/** The turn whose go-back the person is asked to confirm. */
+/** The turn whose Go back the person pressed while it cannot run: it says why. */
 let asking = $state<number | null>(null);
 const isUndone = (turn: number) => undone !== null && turn >= undone.from && turn <= undone.to;
-
-/** The question opens under its message: it scrolls into sight, its buttons too. */
-function inSight(node: HTMLElement): void {
-  node.scrollIntoView?.({ block: "nearest" });
-}
-
-function closeOnEscape(event: KeyboardEvent): void {
-  if (event.code !== "Escape") return;
-  event.stopPropagation();
-  asking = null;
-}
 
 function lines(text: string): string {
   const n = text.split("\n").length;
@@ -378,37 +366,16 @@ const lastError = $derived.by(() => {
               class:shown={asking === turn}
               data-testid="go-back"
               aria-disabled={goBackBlocked !== null}
-              aria-expanded={asking === turn}
-              title={goBackBlocked ?? "Set the files back to before this message"}
-              onclick={() => (asking = asking === turn ? null : turn)}>Go back to here</button
+              title={goBackBlocked ??
+                "Sets the agent's changes since this message back. Your own changes and ignored files, such as node_modules, stay"}
+              onclick={() => {
+                // It asks nothing: "Undo go back" under the transcript takes it back.
+                if (goBackBlocked) asking = asking === turn ? null : turn;
+                else ongoback(turn, message.text);
+              }}>Go back to here</button
             >
             {#if asking === turn && goBackBlocked}
               <p class="why">{goBackBlocked}</p>
-            {:else if asking === turn}
-              <!-- Escape from either button closes it. -->
-              <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-              <div
-                class="confirm"
-                role="group"
-                aria-label="Go back to here?"
-                data-testid="go-back-confirm"
-                onkeydown={closeOnEscape}
-                {@attach inSight}
-              >
-                <p>Undo the agent's changes from {turnsText(turn, Math.max(turn, latest))}?</p>
-                <p class="why">Your own changes are kept. Ignored files, such as node_modules, are not restored.</p>
-                <span class="buttons">
-                  <button type="button" class="btn quiet sm" onclick={() => (asking = null)}>Cancel</button>
-                  <button
-                    type="button"
-                    class="btn sm"
-                    onclick={() => {
-                      asking = null;
-                      ongoback(turn, message.text);
-                    }}>Go back</button
-                  >
-                </span>
-              </div>
             {/if}
           {/if}
         {:else if message.kind === "assistant_text"}
@@ -514,21 +481,6 @@ const lastError = $derived.by(() => {
   .why {
     font-size: var(--fs-ui);
     color: var(--text-2);
-  }
-  .confirm {
-    margin-top: 6px;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: var(--fs-ui);
-    background: var(--s2);
-    border-radius: var(--radius);
-  }
-  .confirm .buttons {
-    display: flex;
-    justify-content: flex-end;
-    gap: 4px;
   }
   /* Turns a go-back undid: still there to read, set apart by tone. */
   .undone {

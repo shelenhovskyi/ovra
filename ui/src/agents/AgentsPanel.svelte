@@ -1184,9 +1184,21 @@ function stop(id: SessionId): Promise<void> {
   return run(() => sessions.stop(id));
 }
 
-/** Closes `id`; a task (a coordinator) asks first, since its workers close with it. */
+/** Whether archiving `id` would stop parts of its task that still work: the one archive that asks first. */
+function stopsWork(id: SessionId): boolean {
+  return (
+    sessions.roles.get(id)?.kind === "coordinator" &&
+    sessions.workers(id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null))
+  );
+}
+
+/**
+ * Archives `id` (a task takes its parts along) at once: a line under the
+ * list says so, with Undo. Only a task whose parts still work asks first,
+ * since stopping them is no step Undo takes back.
+ */
 function close(id: SessionId): Promise<void> {
-  if (sessions.roles.get(id)?.kind === "coordinator" && confirming !== id) {
+  if (stopsWork(id) && confirming !== id) {
     confirming = id;
     // The question shows under the row, which may sit at the list's end.
     return tick().then(() => {
@@ -1194,10 +1206,34 @@ function close(id: SessionId): Promise<void> {
     });
   }
   confirming = null;
+  const ids = [id, ...sessions.workers(id)].filter((s) => !sessions.closed.has(s));
   return run(async () => {
     await sessions.close(id);
+    if (!sessions.closed.has(id)) return;
     if (selected === id) selected = null;
+    justArchived = { id, ids };
   });
+}
+
+/** The task the person archived last, while Undo can still bring it back to the list. */
+let justArchived = $state<{ id: SessionId; ids: SessionId[] } | null>(null);
+const archivedLine = $derived(
+  justArchived && project && sessions.closed.has(justArchived.id) && sessions.byId.get(justArchived.id)?.project === project.id
+    ? justArchived
+    : null,
+);
+// Opening a task moves on: the line is for the moment after archiving.
+$effect(() => {
+  if (selected !== null) untrack(() => (justArchived = null));
+});
+
+/** Brings the archived task back to the list and opens it (left unopened, a decided one would go again). */
+function undoArchive(): void {
+  const done = justArchived;
+  if (!done) return;
+  justArchived = null;
+  for (const id of done.ids) sessions.reopen(id);
+  open(done.id);
 }
 
 function copy(value: string): void {
@@ -1239,7 +1275,6 @@ async function closeRow(row: HTMLElement, id: SessionId): Promise<void> {
 /** Open, Stop and Close for a task row, from Shift+F10, the Menu key or a right click. */
 function rowMenu(event: KeyboardEvent | MouseEvent, s: SessionInfo): void {
   const row = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  const coordinator = sessions.roles.get(s.id)?.kind === "coordinator";
   const entries: MenuEntry[] = [
     { label: "Open", run: () => open(s.id) },
     "separator",
@@ -1250,7 +1285,7 @@ function rowMenu(event: KeyboardEvent | MouseEvent, s: SessionInfo): void {
         run: () => stop(s.id),
       },
     closable(s) && {
-      label: coordinator ? "Archive…" : "Archive",
+      label: stopsWork(s.id) ? "Archive…" : "Archive",
       keys: "Delete",
       danger: true,
       run: () => (row ? closeRow(row, s.id) : close(s.id)),
@@ -1343,8 +1378,8 @@ function goBack(turn: number, text: string): Promise<void> {
   return run(async () => {
     const { restored, conflicts } = await sessions.goBack(id, turn);
     wentBack = { session: id, text: resultText(restored, conflicts, false), at: messages?.length ?? 0 };
-    // The message comes back to be edited and sent again, or cleared.
-    reply = text;
+    // The message comes back to be edited and sent again, or cleared; a draft stays.
+    if (!reply.trim()) reply = text;
     await tick();
     replyField?.focus();
   });
@@ -1380,12 +1415,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
 {#snippet confirmClose(id: SessionId)}
   {@const workers = sessions.workers(id).length}
   {@const kept = sessions.waitingInTask(id)}
-  {@const working = sessions.workers(id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null))}
   <div class="confirm" role="group" aria-label="Archive this task?" data-testid="agents-close-confirm">
     <p>
-      Archive this task{workers > 0 ? ` and its ${workers === 1 ? "part" : `${workers} parts`}` : ""}?{kept > 0
+      Archive this task and its {workers === 1 ? "part" : `${workers} parts`}? Working ones stop.{kept > 0
         ? " Their changes stay in Reviews."
-        : ""}{working ? " Working ones stop." : ""}
+        : ""}
     </p>
     <span class="buttons">
       <button type="button" class="btn quiet sm" onclick={() => (confirming = null)}>Cancel</button>
@@ -1942,6 +1976,16 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         {/if}
         </div>
       {/if}
+      <!-- Archiving asks nothing: this line says where the task went, and Undo brings it back. -->
+      <div role="status">
+        {#if archivedLine}
+          {@const info = sessions.byId.get(archivedLine.id)}
+          <div class="just-archived" data-testid="agents-just-archived">
+            <p>Archived “{info ? rows.title(info) : sessions.name(archivedLine.id)}”. Find it under Archived tasks.</p>
+            <button type="button" class="btn sm" data-testid="agents-undo-archive" onclick={undoArchive}>Undo</button>
+          </div>
+        {/if}
+      </div>
       {#if archived}
         <button
           type="button"
@@ -2683,6 +2727,19 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
     gap: 8px;
     font-size: var(--fs-ui);
     color: var(--text-2);
+  }
+  .just-archived {
+    margin: var(--sp-2) var(--sp-3) 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--fs-ui);
+    color: var(--text-2);
+  }
+  .just-archived p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
   }
   .cut-off p {
     flex: 1;

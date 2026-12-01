@@ -48,11 +48,6 @@ export function undoneTurns(
   return to >= from ? { from, to } : null;
 }
 
-/** `turn 2` or `turns 2 to 4`. */
-export function turnsText(from: number, to: number): string {
-  return from === to ? `turn ${from}` : `turns ${from} to ${to}`;
-}
-
 /** What a go-back (or its undo) did, in one line. */
 export function resultText(restored: string[], conflicts: string[], undo: boolean): string {
   const done =
