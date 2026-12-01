@@ -864,6 +864,7 @@ impl AuditLog for MemoryAudit {
             .iter()
             .filter(|e| {
                 &e.project == project
+                    && (range.session.is_none() || e.session == range.session)
                     && range.after.is_none_or(|a| e.seq > a)
                     && range.before.is_none_or(|b| e.seq < b)
             })

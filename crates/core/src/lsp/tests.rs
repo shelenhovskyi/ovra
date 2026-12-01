@@ -473,6 +473,7 @@ async fn the_audit_log_shows_each_server_start_and_end() {
         after: None,
         before: None,
         order: AuditOrder::OldestFirst,
+        session: None,
     };
     let events: Vec<AuditEvent> = ok(test.audit.list(&ProjectId("p1".into()), range, 10))
         .into_iter()

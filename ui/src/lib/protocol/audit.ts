@@ -90,6 +90,8 @@ export type AuditRequest = {
     before?: number | null;
     order?: AuditOrder;
     limit?: number | null;
+    /** Only this session's entries, for "What it did without asking". */
+    session?: SessionId;
   };
 };
 

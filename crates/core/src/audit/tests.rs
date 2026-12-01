@@ -101,6 +101,7 @@ async fn without_a_log_list_is_unavailable() {
         before: None,
         order: AuditOrder::default(),
         limit: None,
+        session: None,
     });
     let err = Core::new("test").handle(request).await.err();
     assert_eq!(err.map(|e| e.code), Some(ErrorCode::Unavailable));
@@ -123,8 +124,8 @@ fn wire_format_is_stable() {
         },
     };
     insta::assert_json_snapshot!(serde_json::json!({
-        "request": Request::Audit(AuditRequest::List { project: project("p1"), after: Some(6), before: None, order: AuditOrder::default(), limit: Some(100) }),
-        "newest": Request::Audit(AuditRequest::List { project: project("p1"), after: None, before: Some(9), order: AuditOrder::NewestFirst, limit: None }),
+        "request": Request::Audit(AuditRequest::List { project: project("p1"), after: Some(6), before: None, order: AuditOrder::default(), limit: Some(100), session: None }),
+        "newest": Request::Audit(AuditRequest::List { project: project("p1"), after: None, before: Some(9), order: AuditOrder::NewestFirst, limit: None, session: None }),
         "response": Response::Audit(AuditResponse::Entries(vec![entry.clone()])),
         "event": Event::from(AuditLogEvent::Appended(entry)),
     }));

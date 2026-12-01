@@ -225,11 +225,13 @@ pub const MAX_AUDIT_PAGE: usize = 500;
 /// `seq` above `after` and below `before`, in `order`. A page holds the
 /// first entries in that order, so `newest_first` without `before` opens
 /// the end of a long log, and `before` the lowest `seq` shown pages back.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// With `session`, only that session's entries count.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AuditRange {
     pub after: Option<u64>,
     pub before: Option<u64>,
     pub order: AuditOrder,
+    pub session: Option<SessionId>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -256,6 +258,9 @@ pub enum AuditRequest {
         order: AuditOrder,
         #[serde(default)]
         limit: Option<usize>,
+        /// Only this session's entries, for "What it did without asking".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
     },
 }
 

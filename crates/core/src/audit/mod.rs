@@ -384,12 +384,14 @@ pub(crate) fn handle(core: &Core, request: AuditRequest) -> Result<Response, Pro
             before,
             order,
             limit,
+            session,
         } => {
             let limit = limit.unwrap_or(MAX_AUDIT_PAGE).min(MAX_AUDIT_PAGE);
             let range = AuditRange {
                 after,
                 before,
                 order,
+                session,
             };
             let entries = core.audit_log().list(&project, range, limit)?;
             Ok(Response::Audit(AuditResponse::Entries(entries)))

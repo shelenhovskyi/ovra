@@ -56,11 +56,13 @@ impl AuditLog for Store {
             .prepare_cached(match range.order {
                 AuditOrder::OldestFirst => {
                     "SELECT seq, at_ms, session_id, event FROM audit
-                     WHERE project_id = ?1 AND seq > ?2 AND seq < ?3 ORDER BY seq LIMIT ?4"
+                     WHERE project_id = ?1 AND seq > ?2 AND seq < ?3
+                       AND (?5 IS NULL OR session_id = ?5) ORDER BY seq LIMIT ?4"
                 }
                 AuditOrder::NewestFirst => {
                     "SELECT seq, at_ms, session_id, event FROM audit
-                     WHERE project_id = ?1 AND seq > ?2 AND seq < ?3 ORDER BY seq DESC LIMIT ?4"
+                     WHERE project_id = ?1 AND seq > ?2 AND seq < ?3
+                       AND (?5 IS NULL OR session_id = ?5) ORDER BY seq DESC LIMIT ?4"
                 }
             })
             .map_err(db_error)?;
@@ -68,8 +70,9 @@ impl AuditLog for Store {
         let after = range.after.map_or(0, seq);
         let before = range.before.map_or(i64::MAX, seq);
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let session = range.session.as_ref().map(|s| s.0.as_str());
         let rows = stmt
-            .query_map(params![project.0, after, before, limit], |row| {
+            .query_map(params![project.0, after, before, limit, session], |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
                     row.get::<_, i64>(1)?,
@@ -158,8 +161,26 @@ mod tests {
             after: Some(first.seq),
             before: Some(fourth.seq),
             order: AuditOrder::NewestFirst,
+            session: None,
         };
         assert_eq!(seqs(log, "p1", between, 10), [third.seq]);
+        // One session's entries: a page fills with them alone.
+        let fifth = append(log, "p1", Some("s1"), true);
+        append(log, "p1", Some("s2"), true);
+        let sixth = append(log, "p1", Some("s1"), false);
+        let of_s1 = AuditRange {
+            session: Some(SessionId("s1".into())),
+            ..AuditRange::default()
+        };
+        assert_eq!(
+            seqs(log, "p1", of_s1.clone(), 3),
+            [first.seq, fifth.seq, sixth.seq]
+        );
+        let s1_after = AuditRange {
+            after: Some(first.seq),
+            ..of_s1
+        };
+        assert_eq!(seqs(log, "p1", s1_after, 1), [fifth.seq]);
     }
 
     #[test]
