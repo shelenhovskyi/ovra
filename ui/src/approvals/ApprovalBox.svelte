@@ -240,6 +240,8 @@ async function answer(decision: Decision, always = false, prefix = false, reason
   menu = false;
   if (!armed || answered !== null || sending || gone) return;
   if (always && offer?.optIn && (confirming?.id !== requestId || !confirmArmed)) return;
+  // A press meant for another request's opt-in never answers this one.
+  if (always && confirming !== null && confirming.id !== requestId) return;
   // Allow once or Deny while the opt-in shows: saved answers stay off.
   if (!always) stopOptIn();
   failed = null;
