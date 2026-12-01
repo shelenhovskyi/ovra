@@ -13,7 +13,8 @@ const project = $derived(workspace.project);
 const left = $derived(project ? (sessions.leftovers.get(project.id) ?? []) : []);
 
 $effect(() => {
-  if (project) void sessions.show(project.id);
+  // A front end without tasks lists no copies.
+  if (project) sessions.show(project.id).catch(() => undefined);
 });
 </script>
 
