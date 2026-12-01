@@ -19,7 +19,8 @@ import { thisComputer } from "./here.svelte";
 import { followers, inForce, LADDER, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
 import { LEVEL_NAMES, OWN_FOLDER, optInReach } from "./words";
 
-let { session }: { session: SessionInfo } = $props();
+/** `label`: a plain button with these words in the chip's place, as an approval's "Change access...". */
+let { session, label }: { session: SessionInfo; label?: string } = $props();
 
 const { transport, workspace } = useOvra();
 const computer = thisComputer(transport);
@@ -81,12 +82,12 @@ async function choose(to: AccessLevel, how: { runWaiting: boolean; optIn: boolea
       aria-haspopup="dialog"
       aria-expanded={open}
       title="What this task may do without asking"
-      data-testid="task-access"
+      data-testid={label ? "change-access" : "task-access"}
       onclick={() => (open = !open)}
-      ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small />{LEVEL_NAMES[level]}{#if mark}<span
+      >{#if label}{label}{:else}<Icon name={level === "full_access" ? "shield-alert" : "shield"} small />{LEVEL_NAMES[level]}{#if mark}<span
           class="risk"
           data-testid="task-access-risk">· {mark}</span
-        >{/if}</button
+        >{/if}{/if}</button
     >
     {#if open}
       <div class="place">
