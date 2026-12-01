@@ -1645,10 +1645,11 @@ describe("AgentsPanel", () => {
     }
   });
 
-  it("opens Reviews in Code from Tasks", () => {
+  it("opens Reviews from Tasks without leaving Tasks", () => {
     focusMode.set(true);
     openReviews([]);
-    expect(focusMode.on).toBe(false);
+    expect(focusMode.on).toBe(true);
+    focusMode.set(false);
   });
 
   it("lists the same file twice in Changes when two reviews of the task change it", async () => {
@@ -1712,13 +1713,12 @@ describe("AgentsPanel", () => {
       await settle();
       expect(panes()?.querySelector(".task-pane [data-testid=agent-session]")).not.toBeNull();
       expect(panes()?.querySelector(".list-pane [data-session]")).not.toBeNull();
-      // A file opens its diff, in Code.
+      // A file opens its diff over the task: the window stays in Tasks.
       const changes = panes()?.querySelector("[data-testid=task-changes]");
       expect(changes?.querySelector("button.file")?.textContent).toBe("README.md+1 −1");
       changes?.querySelector<HTMLButtonElement>("button.file")?.click();
       await settle();
-      expect([focusMode.on, workspace.gitDiff?.path]).toEqual([false, "README.md"]);
-      expect(panes()).toBeNull();
+      expect([focusMode.on, focusMode.peek, workspace.gitDiff?.path]).toEqual([true, "diff", "README.md"]);
     } finally {
       focusMode.set(false);
       window.innerWidth = width;

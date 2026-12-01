@@ -168,7 +168,7 @@ describe("Palette", async () => {
     expect(rows(recent.target)).toEqual(["src/lib.rs"]);
   });
 
-  it("goes to a file of the open project, from Tasks in Code", async () => {
+  it("goes to a file of the open project, from Tasks over the task", async () => {
     focusMode.set(true);
     const paths = ["README.md", "src/lib.rs", "src/main.rs"];
     const core: Transport = {
@@ -186,7 +186,8 @@ describe("Palette", async () => {
     key(input, "Enter");
     expect([workspace.paletteOpen, palette.mode]).toEqual([false, "commands"]);
     await vi.waitFor(() => expect(workspace.openPath).toBe("src/main.rs"));
-    expect(focusMode.on).toBe(false);
+    expect([focusMode.on, focusMode.peek]).toEqual([true, "file"]);
+    focusMode.set(false);
   });
 
   it("goes to a line of a file, or of the shown one", async () => {

@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { reveal } from "../agents/reveal.svelte";
-import { focusMode } from "../focus/mode.svelte";
+import { focusMode, peekFrom } from "../focus/mode.svelte";
 import { listCommands } from "../keys/commands";
 import { listContextKeys } from "../keys/context-keys";
 import type { Request } from "../lib/protocol";
@@ -112,7 +112,7 @@ describe("Shell", () => {
     localStorage.clear();
   });
 
-  it("opens a project in Tasks and switches to Code for a view of the main area", async () => {
+  it("opens a project in Tasks and shows a view of the main area over the task, with Back and Open in Code", async () => {
     globalThis.ResizeObserver ??= class {
       observe() {}
       unobserve() {}
@@ -141,10 +141,25 @@ describe("Shell", () => {
     // In Tasks the agents' column is the main landmark, named for the view.
     const agents = target.querySelector("[data-testid=agents]");
     expect([agents?.getAttribute("role"), agents?.getAttribute("aria-label")]).toEqual(["main", "Tasks"]);
+    // A view of the main area shows over the task: the window stays in Tasks.
+    const shell = target.querySelector<HTMLElement>(".shell");
+    const layerBar = () => target.querySelector<HTMLElement>("[data-testid=layer-bar]");
     mainView.toggle("audit");
     flushSync();
-    expect(focusMode.on).toBe(false);
-    expect(bar()?.dataset.view).toBe("code");
+    expect([focusMode.on, bar()?.dataset.view, shell?.classList.contains("layered")]).toEqual([true, "tasks", true]);
+    expect(agents?.hasAttribute("data-covered")).toBe(true);
+    expect(layerBar()?.textContent).toContain("Back to Tasks");
+    // Back to the task closes it.
+    layerBar()?.querySelector<HTMLButtonElement>("button")?.click();
+    flushSync();
+    expect([focusMode.on, mainView.current, layerBar()]).toEqual([true, null, null]);
+    // Open in Code takes it on to Code, the one way there besides the switch.
+    mainView.toggle("audit");
+    flushSync();
+    [...(layerBar()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Open in Code")?.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    flushSync();
+    expect([focusMode.on, mainView.current, bar()?.dataset.view]).toEqual([false, "audit", "code"]);
     // Code has the sidebar toggle; Agents has none (Code shows code), only its command.
     expect(bar()?.querySelector("[aria-label=Sidebar]")).not.toBeNull();
     expect(bar()?.querySelector("[aria-label=Agents]")).toBeNull();
@@ -152,10 +167,15 @@ describe("Shell", () => {
     const viewSwitch = listCommands().find((c) => c.id === "view.switch");
     await viewSwitch?.run();
     expect([focusMode.on, mainView.current]).toEqual([true, null]);
-    mainView.toggle("audit");
+    // A file opened from a task shows over it too, and Back closes only the layer.
+    peekFrom("file");
     flushSync();
-    expect([focusMode.on, mainView.current]).toEqual([false, "audit"]);
-    mainView.close(false);
+    expect(shell?.classList.contains("layered")).toBe(true);
+    await listCommands()
+      .find((c) => c.id === "view.back")
+      ?.run();
+    flushSync();
+    expect([focusMode.on, focusMode.peek, shell?.classList.contains("layered")]).toEqual([true, null, false]);
     unmount(app);
     localStorage.clear();
   });

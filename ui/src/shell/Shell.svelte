@@ -12,13 +12,14 @@ import { approvalPlace } from "../approvals/place.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import AuditLog from "../audit/AuditLog.svelte";
 import BrowserPane from "../browser/BrowserPane.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import Catalog from "../catalog/Catalog.svelte";
 import FileStatus from "../editor/FileStatus.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
 import ProblemCounts from "../editor/ProblemCounts.svelte";
 import ProblemsDock from "../editor/ProblemsDock.svelte";
 import { VIEW_KEYS } from "../focus/keys";
-import { focusMode, leaveFocus } from "../focus/mode.svelte";
+import { focusMode } from "../focus/mode.svelte";
 import Git from "../git/Git.svelte";
 import GitDiff from "../git/GitDiff.svelte";
 import History from "../history/History.svelte";
@@ -83,6 +84,41 @@ let request = 0;
 const gitDiff = $derived(workspace.gitDiff?.project === workspace.project?.id ? workspace.gitDiff : null);
 
 $effect(() => persistOpenFiles(transport, workspace));
+
+/** Tasks (docs/specs/tasks-window.md) shows once a project is open; the IDE stays mounted under it. */
+const focusing = $derived(focusMode.on && !!workspace.project);
+/**
+ * Something shows over the task in Tasks, in the main area's place: Reviews,
+ * History, the Audit log or Skills and instructions, or a file, a diff or
+ * the agent browser opened from a task. The window stays in Tasks; only
+ * Open in Code or the switch goes to Code.
+ */
+const layered = $derived(focusing && (!!mainView.current || focusMode.peek !== null));
+/** The open file when a diff showed over the task: the diff closing back to it is the way back to the task. */
+let fileUnderDiff: string | null = null;
+// A file or diff opened from what shows over the task (Skills and instructions, a diff's Open file) shows there too.
+$effect(() => {
+  const diff = gitDiff;
+  const path = workspace.openPath;
+  untrack(() => {
+    if (!layered) return;
+    if (diff) {
+      if (focusMode.peek !== "diff") fileUnderDiff = path;
+      focusMode.peek = "diff";
+    } else if (focusMode.peek === "diff") focusMode.peek = path !== null && path !== fileUnderDiff ? "file" : null;
+    else if (path !== null && mainView.current) focusMode.peek = "file";
+  });
+});
+// svelte-ignore state_referenced_locally
+const browsers = sessionBrowsers(transport);
+// Try it and the like show the agent browser: over the task in Tasks, until it hides.
+$effect(() => {
+  const shown = browsers.shown;
+  untrack(() => {
+    if (shown && focusing) focusMode.peek = "browser";
+    else if (!shown && focusMode.peek === "browser") focusMode.peek = null;
+  });
+});
 
 // Opening a file or a diff shows it: a view in the main area, or Settings, makes way.
 $effect(() => {
@@ -189,8 +225,8 @@ $effect(() => {
       keys: VIEW_KEYS,
       run: async () => {
         focusMode.toggle();
-        // Reviews, History and the like show in Code: left open behind Tasks, their
-        // own toggle would close them unseen instead of bringing Code back.
+        // The switch to Tasks shows the tasks: Reviews, History and the like that
+        // Code showed close, rather than coming over the task.
         if (focusMode.on) mainView.close(false);
         if (!workspace.project) return;
         // What had focus may be hidden now: put it where the person can go on.
@@ -257,19 +293,51 @@ $effect(() => {
 });
 
 const view = $derived(VIEWS[workspace.sidebar]);
-/** Tasks (docs/specs/tasks-window.md) shows once a project is open; the IDE stays mounted under it. */
-const focusing = $derived(focusMode.on && !!workspace.project);
-// Reviews, History, the Audit log and a git diff show in Code's main area: opened from Tasks, the window switches.
+/** What had focus when something came over the task: it gets it back with the task. */
+let beforeLayer: HTMLElement | null = null;
 $effect(() => {
-  if (mainView.current || workspace.gitDiff) untrack(() => leaveFocus());
+  if (!layered) return;
+  untrack(() => {
+    const active = document.activeElement;
+    beforeLayer = active instanceof HTMLElement && active !== document.body ? active : null;
+    // A main view and the browser take focus themselves; a file or diff gets it here, as what it had is hidden now.
+    if (focusMode.peek === "file" || focusMode.peek === "diff")
+      void tick().then(() => document.getElementById("ovra-tabpanel")?.focus());
+  });
+  return registerCommand({ id: "view.back", title: "Back to the task", category: "View", run: back });
 });
+
+/** Closes what shows over the task; the task, as it was, comes back with the focus it had. */
+async function back(): Promise<void> {
+  const peek = focusMode.peek;
+  focusMode.peek = null;
+  if (peek === "browser") browsers.shown = false;
+  if (peek === "diff") workspace.gitDiff = null;
+  mainView.close(false);
+  const to = beforeLayer;
+  beforeLayer = null;
+  await tick();
+  if (to?.isConnected && to.checkVisibility?.() !== false) to.focus();
+  else document.querySelector<HTMLElement>("[data-testid=agents] h2")?.focus();
+}
+
+/** What shows over the task goes on in Code, with the IDE around it. */
+function layerToCode(): void {
+  beforeLayer = null;
+  void listCommands()
+    .find((c) => c.id === "view.switch")
+    ?.run();
+}
 /** Hidden panels. Code shows code: Agents is hidden there until the person shows it. */
 const folded = $derived({
   side: !!workspace.project && layout.side.collapsed,
   agents: layout.agents.collapsed,
 });
-/** Code without its Agents column: a request that waits floats over the code's corner instead. */
-const noAgents = $derived(folded.agents && !focusing);
+/**
+ * Code without its Agents column, or Tasks while something shows over the
+ * task: a request that waits floats over the corner instead.
+ */
+const noAgents = $derived((folded.agents && !focusing) || layered);
 let floatBox = $state<HTMLElement | null>(null);
 $effect(() => {
   approvalPlace.float = noAgents ? floatBox : null;
@@ -422,6 +490,7 @@ function recheckClaude(): void {
 async function openInTasks(): Promise<void> {
   const oldest = approvals.pending[0];
   if (oldest) reveal.session = oldest.session;
+  if (layered) return back();
   await listCommands()
     .find((c) => c.id === "view.switch")
     ?.run();
@@ -441,7 +510,13 @@ async function showApprovals(): Promise<void> {
   class="shell"
   class:start={!workspace.project}
   class:viewing={!workspace.project && !!mainView.current}
-  class:solo class:rail-right={layout.swapped} class:focus={focusing} class:no-agents={noAgents} style={grid}>
+  class:solo
+  class:rail-right={layout.swapped}
+  class:focus={focusing}
+  class:layered
+  class:peek-browser={layered && focusMode.peek === "browser"}
+  class:no-agents={noAgents}
+  style={grid}>
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <div class="title-area">
     <TitleBar
@@ -497,6 +572,17 @@ async function showApprovals(): Promise<void> {
     {/if}
   {/each}
   <main data-testid="main" hidden={!workspace.project && !mainView.current} bind:this={mainBox}>
+    {#if layered}
+      <!-- Over the task in Tasks: the way back to it, and the one way on to Code. -->
+      <div class="layer-bar" data-testid="layer-bar">
+        <button type="button" class="btn quiet sm" onclick={back}
+          ><Icon name="chevron-left" small />{approvalPlace.task ? "Back to task" : "Back to Tasks"}</button
+        >
+        <!-- What shows names itself: a view in its heading, a file or diff in its own bar. -->
+        <span class="spacer"></span>
+        <button type="button" class="btn quiet sm" onclick={layerToCode}>Open in Code</button>
+      </div>
+    {/if}
     <!-- The open files' tabs stay in sight under a view (Settings, Audit log,
          Reviews), which shows as one more tab: a file's tab brings it back. -->
     <div
@@ -596,7 +682,8 @@ async function showApprovals(): Promise<void> {
     class="panel agents"
     role={focusing ? "main" : "complementary"}
     data-testid="agents"
-    data-hidden={noAgents ? "" : undefined}
+    data-hidden={folded.agents && !focusing ? "" : undefined}
+    data-covered={layered ? "" : undefined}
     aria-label={focusing ? "Tasks" : "Agents and approvals"}>
     <!-- One column, top to bottom: approvals (bounded, they scroll themselves),
          then Agents, whose list or transcript scrolls above a reply box that
@@ -610,7 +697,9 @@ async function showApprovals(): Promise<void> {
   {#if noAgents}
     <!-- Code without its Agents column: the approvals come here, over the code's corner, while one waits. -->
     <div class="request-float" data-testid="request-float" bind:this={floatBox} hidden={approvals.pending.length === 0}>
-      <button type="button" class="btn quiet sm open-task" onclick={openInTasks}>Open in Tasks</button>
+      <button type="button" class="btn quiet sm open-task" onclick={openInTasks}
+        >{layered ? "Go to its task" : "Open in Tasks"}</button
+      >
     </div>
   {/if}
   <!-- Only what needs a person: the connection when it is lost (screen
@@ -831,6 +920,28 @@ async function showApprovals(): Promise<void> {
   .focus .handle,
   .focus main {
     display: none;
+  }
+  /* Something over the task: the main area takes the task's place, without the tabs and the terminals around it. */
+  .shell.focus.layered main {
+    display: flex;
+    grid-area: agents;
+  }
+  .layered .tab-row,
+  .layered .dock,
+  .peek-browser .files {
+    display: none;
+  }
+  .layer-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--separator);
+  }
+  .layer-bar .spacer {
+    flex: 1;
   }
   /* Over the code's corner, above the status bar. When requests pile up only
      their list scrolls: the Approvals title and Hide stay on top. */
