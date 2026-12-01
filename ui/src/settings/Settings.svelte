@@ -30,6 +30,7 @@ import AgentsPane from "./AgentsPane.svelte";
 import AttemptsField from "./AttemptsField.svelte";
 import DoneSoundField from "./DoneSoundField.svelte";
 import EditorPane from "./EditorPane.svelte";
+import FoldersPane from "./FoldersPane.svelte";
 import ModelField from "./ModelField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
 import PassportField from "./PassportField.svelte";
@@ -350,6 +351,8 @@ function onListKeydown(event: KeyboardEvent): void {
           <SetupPane />
         {:else if pane.id === "rules"}
           <PolicyPanel />
+        {:else if pane.id === "folders"}
+          <FoldersPane />
         {:else if pane.id === "network"}
           <NetworkPanel />
         {:else if pane.id === "keys"}

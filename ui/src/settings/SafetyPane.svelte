@@ -4,13 +4,13 @@
 // levels only choose the policy's existing switches (`policy/levels.ts`,
 // ADR 0015): rules, the sandbox and the network allowlist do not change.
 import { untrack } from "svelte";
+import { foldersOf } from "../policy/folders";
 import { LEVELS, type Level, quietBlocked } from "../policy/levels";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openSettings } from "./commands";
 import type { PaneId } from "./panes.svelte";
-import SafetyFolders from "./SafetyFolders.svelte";
 
 const { transport, workspace } = useOvra();
 const policy = new ProjectPolicy(transport);
@@ -53,6 +53,7 @@ function trustValue(): string {
 }
 const pages: { id: PaneId; title: string; value: () => string }[] = [
   { id: "rules", title: "Rules", value: () => (rules === null ? "" : rules === 0 ? "None" : String(rules)) },
+  { id: "folders", title: "Folders", value: () => String(policy.rules ? foldersOf(policy.rules).length || "" : "") },
   { id: "network", title: "Network", value: () => "" },
   { id: "keys", title: "Keys", value: () => "" },
   { id: "trust", title: "Trust", value: trustValue },
@@ -203,9 +204,6 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
   {/if}
   {#if error ?? policy.error}
     <p class="error" role="alert" data-testid="safety-error">{error ?? policy.error}</p>
-  {/if}
-  {#if workspace.project}
-    <SafetyFolders {policy} {blocked} />
   {/if}
   <ul class="pages">
     {#each pages as page (page.id)}

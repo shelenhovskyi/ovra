@@ -2,10 +2,30 @@
 // Settings > Safety > Folders: folders outside the project that agents may
 // read, or write, each at one of three levels (docs/specs/unsandboxed-rules.md,
 // "Folders outside the project"). The levels are rules the core checks.
+import { untrack } from "svelte";
 import { FOLDER_LEVELS, type FolderLevel, folderName, folderProblem, foldersOf, withFolder } from "../policy/folders";
-import { type ProjectPolicy, reason } from "../policy/policy.svelte";
+import { quietBlocked } from "../policy/levels";
+import { ProjectPolicy, reason } from "../policy/policy.svelte";
+import { useOvra } from "../shell/context";
 
-const { policy, blocked }: { policy: ProjectPolicy; blocked: string | null } = $props();
+const { transport, workspace } = useOvra();
+const policy = new ProjectPolicy(transport);
+
+$effect(() => () => policy.dispose());
+$effect(() => {
+  const project = workspace.project?.id ?? null;
+  untrack(() => void policy.show(project));
+});
+
+// Without a sandbox the core trusts, `auto` rules count only with the
+// person's "Also without a sandbox"; the setup check says which it is.
+let blocked = $state(false);
+$effect(() => {
+  void transport
+    .call({ method: "setup.check", params: { project: null } })
+    .then(({ data }) => (blocked = quietBlocked(data.sandbox) !== null))
+    .catch(() => {});
+});
 
 const folders = $derived(policy.rules ? foldersOf(policy.rules) : []);
 let path = $state("");
@@ -47,13 +67,15 @@ async function setLevel(folder: string, select: HTMLSelectElement): Promise<void
 }
 </script>
 
-<section class="folders" aria-labelledby="safety-folders-title" data-testid="safety-folders">
-  <h3 id="safety-folders-title">Folders outside the project</h3>
+<div class="folders" data-testid="safety-folders">
   <p class="hint" id="safety-folders-hint">
     Agents ask before each file outside the project, unless you name its folder here.{blocked && !policy.unsandboxed
       ? " Without a sandbox, reading and writing there count only with “Also without a sandbox” on."
       : ""}
   </p>
+  {#if !workspace.project}
+    <p class="hint">Open a project to name folders it may reach.</p>
+  {:else}
   {#if folders.length > 0}
     <ul>
       {#each folders as item (item.folder)}
@@ -102,32 +124,24 @@ async function setLevel(folder: string, select: HTMLSelectElement): Promise<void
       <button type="submit" class="btn sm" data-testid="safety-folder-add">Add</button>
     </fieldset>
   </form>
-  {#if error}
-    <p class="error" role="alert" data-testid="safety-folder-error">{error}</p>
   {/if}
-</section>
+  {#if error ?? policy.error}
+    <p class="error" role="alert" data-testid="safety-folder-error">{error ?? policy.error}</p>
+  {/if}
+</div>
 
 <style>
-  .folders {
-    margin: var(--sp-4) 0 0;
-    padding: var(--sp-2) var(--sp-4) var(--sp-3);
-    background: var(--s1);
-    border-radius: var(--r-md);
-    box-shadow: 0 0 0 1px var(--separator);
-  }
-  h3 {
-    margin: 0;
-    font: inherit;
-    font-weight: 600;
-  }
   .hint {
-    margin: var(--sp-1) 0 0;
+    margin: 0;
     font: var(--t-small);
     color: var(--text-2);
   }
   ul {
     margin: var(--sp-2) 0 0;
-    padding: 0;
+    padding: 0 var(--sp-4);
+    background: var(--s1);
+    border-radius: var(--r-md);
+    box-shadow: 0 0 0 1px var(--separator);
     list-style: none;
   }
   li,
@@ -137,7 +151,7 @@ async function setLevel(folder: string, select: HTMLSelectElement): Promise<void
     gap: var(--btn-gap);
   }
   li {
-    padding: var(--sp-1) 0;
+    padding: var(--sp-2) 0;
   }
   li + li {
     border-top: 1px solid var(--separator);

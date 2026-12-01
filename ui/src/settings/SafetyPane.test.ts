@@ -25,7 +25,13 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show(trusted = true, configItems = 1, sandbox?: SandboxCheck, quiet = false) {
+async function show(
+  trusted = true,
+  configItems = 1,
+  sandbox?: SandboxCheck,
+  quiet = false,
+  pane: "safety" | "folders" = "safety",
+) {
   const core = new FakePolicyCore();
   const config = { current: { fingerprint: "f", items: Array.from({ length: configItems }, () => ({})) } };
   core.rules.set("p1", [{ tool: "WebFetch", action: "deny" }]);
@@ -53,7 +59,7 @@ async function show(trusted = true, configItems = 1, sandbox?: SandboxCheck, qui
     unmount(app);
     target.remove();
   });
-  openSettings("safety");
+  openSettings(pane);
   await settle();
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
   return { core, target, $ };
@@ -192,7 +198,7 @@ it("offers no opt-in where a trusted sandbox works", async () => {
 });
 
 it("names a folder outside the project at a level, changes it and removes it, keeping the other rules", async () => {
-  const { core, target, $ } = await show();
+  const { core, target, $ } = await show(true, 1, undefined, false, "folders");
   const path = $<HTMLInputElement>("safety-folder-path");
   const add = () => target.querySelector<HTMLFormElement>("[data-testid=safety-folders] form");
   if (!path) throw new Error("no path field");
@@ -232,4 +238,13 @@ it("names a folder outside the project at a level, changes it and removes it, ke
   await settle();
   expect(core.rules.get("p1")).toEqual([{ tool: "WebFetch", action: "deny" }]);
   expect($("safety-folder")).toBeNull();
+});
+
+it("counts the folders on Safety's Folders row", async () => {
+  const { core, $ } = await show();
+  expect($("safety-open-folders")?.textContent).toBe("Folders");
+  core.rules.set("p1", [{ tool: "ReadFolder", match: "/Users/me/Projects/docs", action: "auto" }]);
+  core.emit({ type: "policy.changed", data: { project: "p1" } });
+  await settle();
+  expect($("safety-open-folders")?.textContent).toBe("Folders1");
 });

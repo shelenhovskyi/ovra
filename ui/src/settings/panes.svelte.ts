@@ -10,6 +10,7 @@ export type PaneId =
   | "safety"
   | "trust"
   | "rules"
+  | "folders"
   | "network"
   | "keys"
   | "servers"
@@ -104,6 +105,15 @@ export const PANES: Pane[] = [
     group: "project",
     parent: "safety",
     keywords: ["policies", "permissions"],
+  },
+  {
+    id: "folders",
+    title: "Folders",
+    icon: "files",
+    line: "Folders outside the project agents may read, or write, without asking.",
+    group: "project",
+    parent: "safety",
+    keywords: ["outside", "read only", "read and write", "other folders", "docs"],
   },
   {
     id: "network",

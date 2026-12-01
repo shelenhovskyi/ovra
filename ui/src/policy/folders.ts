@@ -6,7 +6,7 @@
 import type { PolicyRule } from "../lib/protocol";
 
 export const READ_FOLDER = "ReadFolder";
-export const WRITE_FOLDER = "WriteFolder";
+const WRITE_FOLDER = "WriteFolder";
 export const FOLDER_TOOLS = [READ_FOLDER, WRITE_FOLDER];
 
 export type FolderLevel = "read" | "ask_write" | "write";
