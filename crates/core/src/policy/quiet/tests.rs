@@ -365,7 +365,9 @@ fn asking_before_commands_keeps_reads_and_edits_quiet_and_asks_the_rest() {
         json!({"file_path": "src/app.js", "content": ""})
     ));
     assert!(!under("Bash", json!({"command": "cargo test"})));
-    assert!(!under("Bash", json!({"command": "git status"})));
+    assert!(!under("Bash", json!({"command": "git commit -am x"})));
+    // A command that only reads is a read.
+    assert!(under("Bash", json!({"command": "git status"})));
     assert!(!under("WebFetch", json!({"url": "https://docs.rs/serde"})));
     // It only narrows quiet mode: without it nothing runs quietly.
     let off = Policy {
@@ -378,4 +380,62 @@ fn asking_before_commands_keeps_reads_and_edits_quiet_and_asks_the_rest() {
         json!({"file_path": "src/a.rs"}),
         SessionMode::Isolated
     ));
+}
+
+#[test]
+fn commands_that_only_read_are_quiet_in_every_mode() {
+    for mode in [
+        SessionMode::Direct,
+        SessionMode::Research,
+        SessionMode::Isolated,
+    ] {
+        let grep = json!({"command": "grep -rn x src | head -20"});
+        assert!(allows_in("Bash", grep, mode, Some(&linux())), "{mode:?}");
+        let cat = json!({"command": "cat .env"});
+        let rules = quiet(vec![PolicyRule {
+            tool: "Read".into(),
+            pattern: Some(".env".into()),
+            action: PolicyAction::Deny,
+            exact: false,
+            from_approval: false,
+        }]);
+        assert!(!allows_under(&rules, "Bash", cat, mode), "{mode:?}");
+    }
+}
+
+#[test]
+fn without_a_sandbox_only_the_persons_opt_in_is_quiet_and_only_for_reads() {
+    let off = quiet(Vec::new());
+    let on = Policy {
+        unsandboxed: true,
+        ..quiet(Vec::new())
+    };
+    let open = SandboxReport {
+        network: SandboxNetwork::Open,
+        ..linux()
+    };
+    let read = || json!({"file_path": "src/a.rs"});
+    let grep = || json!({"command": "grep -n x src/a.rs"});
+    for sandbox in [None, Some(&open)] {
+        let call = |policy: &Policy, tool: &str, input: Value, mode: SessionMode| {
+            let call = crate::fakes::tool(tool, input).call;
+            super::allows(policy, tool, &call, Path::new(DIR), sandbox, mode)
+        };
+        assert!(!call(&off, "Read", read(), SessionMode::Direct));
+        assert!(!call(&off, "Bash", grep(), SessionMode::Direct));
+        assert!(call(&on, "Read", read(), SessionMode::Direct));
+        assert!(call(&on, "Bash", grep(), SessionMode::Direct));
+        let edit = json!({"file_path": "src/a.rs", "old_string": "a", "new_string": "b"});
+        assert!(call(&on, "Edit", edit.clone(), SessionMode::Isolated));
+        assert!(!call(&on, "Edit", edit, SessionMode::Direct));
+        // Nothing that reaches past the folder or the network on its own.
+        let manifest = json!({"file_path": "package.json", "old_string": "a", "new_string": "b"});
+        assert!(!call(&on, "Edit", manifest, SessionMode::Isolated));
+        let test = json!({"command": "cargo test"});
+        assert!(!call(&on, "Bash", test, SessionMode::Isolated));
+        let fetch = json!({"url": "https://docs.rs/serde"});
+        assert!(!call(&on, "WebFetch", fetch, SessionMode::Isolated));
+        let outside = json!({"file_path": "/etc/passwd"});
+        assert!(!call(&on, "Read", outside, SessionMode::Direct));
+    }
 }

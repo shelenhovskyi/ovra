@@ -55,3 +55,18 @@ its own" is quiet mode on, and "Ask before commands" is quiet mode with a
 second switch, `ask_commands`, under which commands and web requests ask
 again. The levels only choose among these switches; no level allows more
 than quiet mode did.
+
+## Amendment (2026-12-01): without a sandbox, by the person's choice
+
+On a computer without a trusted sandbox (every Mac until the macOS
+sandbox is verified) quiet mode, `auto` rules and "Always allow" did
+nothing, so agents asked before every read-only command. The owner chose
+(2026-12-01, "Everything, commands too") to let a project opt in:
+`Policy.unsandboxed`, "Also without a sandbox" in Settings > Safety, off by
+default. With it, `auto` rules and "Always allow" count without a sandbox,
+and quiet mode allows only reads, searches, read-only commands and edits in
+a separate copy that do not change what commands run; other commands and
+web requests still ask unless the person's own rule allows them. Commands
+that only read (`policy/reads.rs`) are quiet in every mode, with or without
+a sandbox. Pushes and keys still need the sandbox. Details:
+`docs/specs/unsandboxed-rules.md`.

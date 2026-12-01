@@ -1,0 +1,91 @@
+# Rules without a sandbox, and read-only commands
+
+Status: approved by the owner (2026-12-01, decision card "What may agents
+do without a sandbox?": "Everything, commands too"). Amends ADR 0015 and
+the "Policies" and "Always allow" sections of `docs/specs/security.md`.
+
+## Problem
+
+On a computer without a trusted sandbox (today: every Mac, until the
+macOS sandbox is verified) Ovra skips no question at all. Project rules
+with `auto`, "Always allow" and quiet mode count only in a sandbox whose
+network is limited. So an agent asks before every `grep`, `sed -n` or
+`ls`, the card never offers "Always allow", and the Safety levels change
+nothing. The owner: "it is impossible to work, the agent asks about
+every sneeze".
+
+## Design
+
+1. **One switch, off by default.** Settings > Safety gets "Also without a
+   sandbox" (`Policy.unsandboxed`, per project) under the levels, with the
+   risk in one line: "Agents here are not contained: what you allow runs
+   with your access to this computer." Turning it on is the person's
+   choice; nothing turns it on for them. The phone cannot change it.
+2. **With the switch on**, a session without a sandbox, or with an open
+   network, counts as contained for:
+   - project `auto` rules, including those "Always allow" added
+     (`policy::decide`, `decide_across`);
+   - "Always allow" itself: the card offers the same narrow rules as in a
+     sandbox (exact command, exact file, one host), with a note that the
+     agent is not contained;
+   - quiet mode, narrowed (item 4).
+   Deny and ask rules, protected paths, plan first and the phone's limits
+   stay as they are. Pushes and keys (`decide_push`, `UseKey`) still need
+   the sandbox: their rules guard the person's GitHub login and secrets.
+3. **Read-only commands.** Quiet mode (levels "Ask before commands" and
+   "Work on its own") also allows, in every session mode, a command that
+   only reads inside the work dir (`policy/reads.rs`):
+   - parts joined by `;`, `&&`, `||`, `|` or new lines, each one of
+     `cat`, `head`, `tail`, `wc`, `ls`, `pwd`, `echo`, `file`, `stat`,
+     `du`, `tree`, `which`, `basename`, `dirname`, `realpath`, `readlink`,
+     `cut`, `tr`, `nl`, `sort`, `diff`, `cmp`, `grep`, `egrep`, `fgrep`,
+     `rg`, `find`, `sed`, `git` with a reading subcommand, `true`, and
+     `cd` to the work dir itself;
+   - by bare name only (no folder), so a program the agent wrote cannot
+     pass as one;
+   - no output redirection but `2>/dev/null`, `>/dev/null` and `2>&1`;
+     no input redirection, background `&`, backquotes, `$(`, process
+     substitution, and no `$` outside single quotes except `$PWD`;
+   - options that write or run something are refused: `find -exec`,
+     `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint*`, `-fls`; `sed -i`
+     and any script other than printing lines (`-n` with `N,Mp`, `Np`,
+     `$p`); `sort -o`, `--output`, `--compress-program`; `tree -o`;
+     `file -C`; `rg --pre`, `--pre-glob`, `-z`, `--search-zip`; `git`
+     `--output`, `-O`, `--open-files-in-pager`, `--ext-diff`, `-c`;
+   - every word that may be a path (absolute, with `~`, `..` or a
+     variable, also after `=`) must stay inside the work dir, and no word
+     may name a protected path, git's folder in a way that changes it, or
+     an agent login (quiet mode's existing check).
+   Inside a trusted sandbox this adds reads the sandbox would contain
+   anyway; it is a recognition improvement, not a new reach.
+4. **Quiet mode without a sandbox** (switch on) allows only what cannot
+   reach past the work dir or the network on its own: reads and searches
+   inside the work dir, read-only commands, and edits in a separate copy
+   that do not change what commands run (`package.json`, `Makefile`, CI,
+   as "Always allow" never covers). Other commands and web requests ask,
+   whatever the level; a person's exact "Always allow" rule may still allow
+   one. "Work on its own" without a sandbox therefore equals "Ask before
+   commands" plus the person's own rules.
+5. **What the card says.** Without a sandbox and with the switch off, the
+   Details line says "Always allow needs a sandbox, or "Also without a
+   sandbox" in Settings > Safety." With it on, "Always allow" carries the
+   note "Not contained: it runs with your access."
+6. **Audit.** The policy change is recorded as today (`policy_changed`);
+   its line names "also without a sandbox".
+
+## Later (same thread)
+
+- Folders outside the project (the owner's `spark-docs`): per-folder access
+  "Read only" / "Read, ask before writing" / "Read and write", and "Always
+  allow reading <folder>" on the card. Needs a policy field for folders and
+  sandbox profiles that take them read-only; its own small spec section.
+- The redesign's access levels (up to "full access, I only watch") map onto
+  the level plus this switch; a "full access" level would be the switch
+  plus quiet commands without a sandbox, which this spec does not allow.
+
+## Tests
+
+- core: `decide`, `decide_across`, `always_rule` and quiet with the switch
+  on and off, with and without a sandbox; `reads.rs` table of allowed and
+  refused commands (every refusal above has a case).
+- UI: Safety switch saves `unsandboxed`, shows the risk line; card notes.

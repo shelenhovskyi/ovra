@@ -661,7 +661,9 @@ rules for each project:
 - The core works out the rule when it registers the request
   (`PermissionRequest.always`); the UI only shows it. It is offered only
   when no project rule decided the call, and the session runs in a sandbox
-  whose network is not `Open` (elsewhere the rule would never count).
+  whose network is not `Open` (elsewhere the rule would never count), or
+  anywhere once the person turned on "Also without a sandbox" for the
+  project (`docs/specs/unsandboxed-rules.md`, 2026-12-01).
 - The scope is the narrowest rule for the call:
   - `Bash`: the exact command, in single spaces, as an `exact` rule, so
     it allows that command and nothing longer. Not offered for joined

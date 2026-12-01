@@ -314,17 +314,18 @@ fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
 }
 
 /// The rule "Always allow" offers for a call no project rule decided: the
-/// narrowest `auto` rule that matches it, or `None`. Only for a session
-/// whose sandbox limits the network (elsewhere `auto` never counts), and
+/// narrowest `auto` rule that matches it, or `None`. Only where `auto`
+/// rules count ([`counts_auto`]), and
 /// never for a path outside `work_dir`, a protected path, a command that
 /// runs other commands, or a host where anyone can receive data.
 pub(crate) fn always_rule(
+    policy: &Policy,
     tool: &str,
     call: &ToolCall,
     work_dir: &Path,
     sandbox: Option<&SandboxReport>,
 ) -> Option<PolicyRule> {
-    if !sandbox.is_some_and(|s| s.network != SandboxNetwork::Open) {
+    if !counts_auto(policy, sandbox) {
         return None;
     }
     let (_, kind, _) = MATCHED_TOOLS
@@ -567,7 +568,10 @@ fn added(
             })?;
             keys::decide(&policy, name, None)
         }
-        tool => decide(&policy, tool, &request.call, cwd, None),
+        // An auto rule that now matches (the person may have turned on
+        // "Also without a sandbox") allows the call as the new one would.
+        tool => decide(&policy, tool, &request.call, cwd, None)
+            .filter(|(action, _)| *action != PolicyAction::Auto),
     };
     if decided.is_some() {
         return Err(ProtocolError::new(
@@ -637,12 +641,20 @@ pub(crate) fn decide(
         return Some(asked);
     }
     // Skipping the question is safe only where the sandbox contains a
-    // mistake, and only if the runtime said it ran one.
-    let contained = sandbox.is_some_and(|s| s.network != SandboxNetwork::Open);
-    if contained {
+    // mistake, and only if the runtime said it ran one; elsewhere only
+    // when the person chose so for the project.
+    if counts_auto(policy, sandbox) {
         return matching(PolicyAction::Auto);
     }
     None
+}
+
+/// Whether `auto` rules and "Always allow" count for a session run as
+/// `sandbox` says: in a sandbox whose network is limited, or anywhere once
+/// the person turned on "Also without a sandbox" (`policy.unsandboxed`,
+/// `docs/specs/unsandboxed-rules.md`).
+pub(crate) fn counts_auto(policy: &Policy, sandbox: Option<&SandboxReport>) -> bool {
+    policy.unsandboxed || sandbox.is_some_and(|s| s.network != SandboxNetwork::Open)
 }
 
 /// [`decide`] for a hook that decides alone, outside the core
@@ -699,8 +711,7 @@ pub(crate) fn decide_across(
             return Some(found);
         }
     }
-    let contained = sandbox.is_some_and(|s| s.network != SandboxNetwork::Open);
-    if !contained {
+    if !counts_auto(main.0, sandbox) {
         return None;
     }
     if let Some(found) = matching(main.0, main.1, PolicyAction::Auto) {
@@ -898,6 +909,7 @@ fn segment(pattern: &str, name: &str) -> bool {
 
 pub(crate) mod keys;
 pub(crate) mod quiet;
+pub(crate) mod reads;
 #[cfg(test)]
 mod tests;
 

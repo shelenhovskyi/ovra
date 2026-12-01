@@ -27,7 +27,7 @@ fn always_rule(
     sandbox: Option<&SandboxReport>,
 ) -> Option<PolicyRule> {
     let call = crate::fakes::tool(tool, input.clone()).call;
-    super::always_rule(tool, &call, work_dir, sandbox)
+    super::always_rule(&Policy::default(), tool, &call, work_dir, sandbox)
 }
 
 fn rule(tool: &str, pattern: Option<&str>, action: PolicyAction) -> PolicyRule {
@@ -734,6 +734,42 @@ fn always_allow_offers_the_narrowest_rule_or_none() {
         always_rule("Bash", &test, Path::new(WORK), Some(&open)),
         None
     );
+    // Or anywhere, once the person turned on "Also without a sandbox".
+    let on = Policy {
+        unsandboxed: true,
+        ..Policy::default()
+    };
+    let call = crate::fakes::tool("Bash", test).call;
+    for sandbox in [None, Some(&open)] {
+        let offered = super::always_rule(&on, "Bash", &call, Path::new(WORK), sandbox);
+        assert_eq!(offered.map(|r| text(&r)).as_deref(), Some("Bash(npm test)"));
+    }
+}
+
+#[test]
+fn without_a_sandbox_auto_rules_count_only_when_the_person_chose_so() {
+    let on = Policy {
+        unsandboxed: true,
+        ..policy()
+    };
+    let open = sandboxed(SandboxNetwork::Open);
+    let test = crate::fakes::tool("Bash", json!({"command": "npm test"})).call;
+    let push = crate::fakes::tool("Bash", json!({"command": "git push"})).call;
+    for sandbox in [None, Some(&open)] {
+        assert_eq!(
+            super::decide(&policy(), "Bash", &test, Path::new(WORK), sandbox),
+            None
+        );
+        assert_eq!(
+            super::decide(&on, "Bash", &test, Path::new(WORK), sandbox),
+            Some((PolicyAction::Auto, "Bash(npm test)".to_owned()))
+        );
+        // Deny still wins.
+        assert_eq!(
+            super::decide(&on, "Bash", &push, Path::new(WORK), sandbox),
+            Some((PolicyAction::Deny, "Bash(git push)".to_owned()))
+        );
+    }
 }
 
 #[tokio::test]
@@ -813,6 +849,21 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
         Some(ErrorCode::BadRequest)
     );
     unsandboxed.abort();
+    // With "Also without a sandbox" on, it is offered there too.
+    let set = |on: bool, was: bool| {
+        json!({"method": "policy.set", "params": {"project": "p1",
+            "policy": {"rules": [], "unsandboxed": on}, "expected": {"rules": [], "unsandboxed": was}}})
+    };
+    assert!(call(set(true, false)).await.is_ok());
+    let waiting = requested(&mut rx);
+    let opted_in = asking(boxed.clone());
+    let request = waiting.await;
+    assert_eq!(
+        request.always.map(|r| text(&r)).as_deref(),
+        Some("Bash(npm test)")
+    );
+    opted_in.abort();
+    assert!(call(set(false, true)).await.is_ok());
     boxed.sandboxed(Some(sandboxed(SandboxNetwork::Proxy)));
 
     let waiting = requested(&mut rx);

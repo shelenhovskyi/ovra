@@ -1259,9 +1259,17 @@ impl AgentHost {
             // Unreadable policy: ask, never decide on its own.
             _ => {}
         }
+        // The policy as it is now: "Also without a sandbox" decides whether
+        // a rule is offered at all.
+        let policy = self
+            .sessions
+            .core()
+            .and_then(|core| core.project_store().policy(&self.project).ok());
         let always = |cwd: Option<&Path>, sandbox: Option<&SandboxReport>| {
-            cwd.filter(|_| open)
-                .and_then(|cwd| crate::policy::always_rule(&tool.name, &tool.call, cwd, sandbox))
+            let policy = policy.as_ref()?;
+            cwd.filter(|_| open).and_then(|cwd| {
+                crate::policy::always_rule(policy, &tool.name, &tool.call, cwd, sandbox)
+            })
         };
         let reason = match hold {
             plan::Hold::Ask => Some(PermissionReason {

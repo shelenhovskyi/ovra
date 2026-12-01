@@ -22,7 +22,7 @@ pub(crate) fn trusts_sandbox(name: &str) -> bool {
 }
 
 /// Git's subcommands that only read. Any other may change git state.
-const GIT_READS: [&str; 25] = [
+pub(super) const GIT_READS: [&str; 25] = [
     "status",
     "diff",
     "log",
@@ -77,7 +77,11 @@ pub(crate) fn allows(
 ) -> bool {
     let trusted =
         sandbox.is_some_and(|s| s.network != SandboxNetwork::Open && trusts_sandbox(&s.name));
-    if !policy.quiet || !trusted || tool.starts_with("mcp__") {
+    // Without a sandbox the person's opt-in, narrowed: nothing that can
+    // reach past the work dir or the network on its own
+    // (`docs/specs/unsandboxed-rules.md`).
+    let unsandboxed = !trusted && policy.unsandboxed;
+    if !policy.quiet || !(trusted || unsandboxed) || tool.starts_with("mcp__") {
         return false;
     }
     // Changes and commands only in a worktree: in the person's checkout
@@ -100,17 +104,19 @@ pub(crate) fn allows(
             own_copy
                 && edits(work_dir, call)
                 && !held(&call.paths)
-                && !(policy.ask_commands && changes_commands(work_dir, call))
+                && !((policy.ask_commands || unsandboxed) && changes_commands(work_dir, call))
         }
-        ToolKind::Execute => {
-            own_copy
-                && !policy.ask_commands
-                && call.command.as_deref().is_some_and(|c| {
-                    command(work_dir, c)
-                        && !held(&words(c).iter().map(|w| bare(w)).collect::<Vec<_>>())
-                })
+        ToolKind::Execute => call.command.as_deref().is_some_and(|c| {
+            let unheld = || !held(&words(c).iter().map(|w| bare(w)).collect::<Vec<_>>());
+            // A command that only reads is a read, in any mode and level.
+            if super::reads::only_reads(work_dir, c) {
+                return unheld();
+            }
+            own_copy && !policy.ask_commands && !unsandboxed && command(work_dir, c) && unheld()
+        }),
+        ToolKind::Fetch => {
+            !policy.ask_commands && !unsandboxed && call.url.as_deref().is_some_and(fetch)
         }
-        ToolKind::Fetch => !policy.ask_commands && call.url.as_deref().is_some_and(fetch),
         ToolKind::Think | ToolKind::Subagent => true,
         ToolKind::Other => false,
     }
@@ -236,6 +242,18 @@ fn in_git(path: &str) -> bool {
         let part = part.trim_end_matches(['.', ' ']).to_ascii_lowercase();
         part == ".git" || part.starts_with("git~")
     })
+}
+
+/// Whether a path relative to the work dir is one agents never read
+/// quietly: protected, git's own folder, or an agent's login.
+pub(super) fn kept_out(relative: &str) -> bool {
+    let login = relative.split('/').any(|seg| {
+        let seg = seg.to_ascii_lowercase();
+        crate::protected::AGENT_STATE_IN_HOME
+            .iter()
+            .any(|state| seg.starts_with(state))
+    });
+    login || crate::protected::changes(relative, None) || in_git(relative)
 }
 
 /// Whether a command only does what the sandbox contains: nothing hidden,
