@@ -729,6 +729,16 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
     } else {
         (AgentStatus::Starting, None)
     };
+    // A task keeps the level it starts with (ADR 0019): the project's for
+    // new tasks when the client names none, so a later change there never
+    // reaches it.
+    let access = match new.access {
+        Some(level) => level,
+        None => {
+            let policy = ctx.projects.policy(&new.project)?;
+            AccessLevel::from_switches(policy.quiet, policy.ask_commands)
+        }
+    };
     let info = SessionInfo {
         id: id.clone(),
         project: new.project.clone(),
@@ -756,7 +766,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         stuck: None,
         schedule: new.schedule.as_deref().map(Into::into),
         activity: None,
-        access: new.access,
+        access: Some(access),
     };
     // With its folder and role from the start, so that it counts in its
     // role, and its first message if it waits.

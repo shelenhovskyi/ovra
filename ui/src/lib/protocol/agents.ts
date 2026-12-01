@@ -137,7 +137,7 @@ export type SessionInfo = {
   activity?: Activity;
   /**
    * Its task's access level, which decides its calls: as started (a coordinator's workers get their
-   * coordinator's) or set since (`agents.set_access`). Absent: the project's, as it is at each call.
+   * coordinator's) or set since (`agents.set_access`). Absent only for a session started before levels: the project's, as it is at each call.
    */
   access?: AccessLevel;
 };
@@ -399,7 +399,7 @@ export type AgentsRequest =
         plan_first?: boolean;
         /** Research only: an open review item of the project, whose own folder the session reads. */
         review?: ReviewId;
-        /** The task's access level (`SessionInfo.access`); left out follows the project's. Not `full_access`. */
+        /** The task's access level (`SessionInfo.access`); left out takes the project's as it starts. Not `full_access`. */
         access?: AccessLevel;
       };
     }

@@ -150,7 +150,7 @@ export type OrchestrationRequest =
         plan_first?: boolean;
         /** With `solo`: other projects the worker changes too, each in its own copy, at most three. */
         repos?: ProjectId[];
-        /** The task's access level, `SessionInfo.access` of each of its sessions; left out follows the project's. */
+        /** The task's access level, `SessionInfo.access` of each of its sessions; left out takes the project's as it starts. */
         access?: AccessLevel;
       };
     }

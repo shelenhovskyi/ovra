@@ -247,7 +247,8 @@ pub struct SessionInfo {
     /// Its task's access level, which decides its calls (ADR 0019): as
     /// started (`agents.start`, `orchestration.start`; a coordinator's
     /// workers get their coordinator's) or set since (`agents.set_access`).
-    /// `None`: the project's level for new tasks, as it is at each call.
+    /// `None` only for a session started before levels: the project's level
+    /// for new tasks, as it is at each call. A new session always has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<AccessLevel>,
 }
@@ -959,9 +960,10 @@ pub enum AgentsRequest {
         /// (`docs/specs/second-opinion.md`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         review: Option<ReviewId>,
-        /// The task's access level (`SessionInfo::access`); `None` follows
-        /// the project's level for new tasks, as it is when each call is
-        /// decided. `bad_request` for `full_access`.
+        /// The task's access level (`SessionInfo::access`); `None` takes
+        /// the project's level for new tasks as the session starts, and a
+        /// later change there never reaches it. `bad_request` for
+        /// `full_access`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,
     },

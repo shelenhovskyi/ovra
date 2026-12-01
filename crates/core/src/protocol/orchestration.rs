@@ -229,7 +229,7 @@ pub enum OrchestrationRequest {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         repos: Vec<ProjectId>,
         /// The task's access level, `SessionInfo::access` of each of its
-        /// sessions; `None` follows the project's. `bad_request` for
+        /// sessions; `None` takes the project's as the task starts. `bad_request` for
         /// `full_access`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,

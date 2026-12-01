@@ -30,7 +30,7 @@ async fn a_tasks_level_shows_on_its_coordinator_and_its_workers() {
 }
 
 #[tokio::test]
-async fn a_solo_tasks_level_shows_on_its_worker_and_none_means_the_projects() {
+async fn a_solo_tasks_level_shows_on_its_worker_and_none_takes_the_projects() {
     let f = fx(say()).await;
     let solo = |access: Option<&str>| {
         let mut start = json!({"method": "orchestration.start", "params": {
@@ -48,7 +48,7 @@ async fn a_solo_tasks_level_shows_on_its_worker_and_none_means_the_projects() {
         levels(&f.core).await,
         [
             ("s1".to_owned(), Some(AccessLevel::WorkAlone)),
-            ("s2".to_owned(), None)
+            ("s2".to_owned(), Some(AccessLevel::EditFiles))
         ]
     );
 }

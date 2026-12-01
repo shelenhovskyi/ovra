@@ -79,7 +79,12 @@ async fn decided_in(
     };
     let listed = sessions(&core).await[0].access;
     assert_eq!(told, listed);
-    assert_eq!(json!(listed), json!(level));
+    // Without one the task takes the project's level as it starts.
+    if level.is_some() {
+        assert_eq!(json!(listed), json!(level));
+    } else {
+        assert!(listed.is_some());
+    }
     if let Some(then) = then {
         let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": then}});
         ok(&core, set).await;
@@ -190,9 +195,9 @@ async fn a_running_task_keeps_its_level_when_the_project_changes() {
     let strict = json!({"rules": []});
     let kept = decided_after(Some("work_alone"), quiet.clone(), Some(strict.clone())).await;
     assert_eq!(kept, decided(Some("work_alone"), quiet.clone()).await);
-    // Without a level the task follows the project as it is now.
-    let follows = decided_after(None, quiet, Some(strict.clone())).await;
-    assert_eq!(follows, decided(None, strict).await);
+    // Started without one, it keeps the project's level it started with.
+    let kept = decided_after(None, quiet.clone(), Some(strict)).await;
+    assert_eq!(kept, decided(None, quiet).await);
 }
 
 #[tokio::test]
