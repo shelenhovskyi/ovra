@@ -7,6 +7,7 @@
 // sheet scroll on their own.
 import { tick, untrack } from "svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
+import CodeSheet from "../code/CodeSheet.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import Keybindings from "../keys/Keybindings.svelte";
@@ -156,7 +157,8 @@ $effect(() => {
       <!-- The project's Code stays mounted while hidden: its tabs, terminals and keys live on (track K). -->
       <div class="sheet-place" class:wide hidden={sheet?.kind !== "code"} data-sheet-key="code">
         <Sheet label="Code" active={sheet?.kind === "code"}>
-          {#snippet body()}{/snippet}
+          {#snippet title()}Code <span class="sub">The whole project, as it is on your disk</span>{/snippet}
+          {#snippet body()}<CodeSheet />{/snippet}
         </Sheet>
       </div>
     {/if}
@@ -220,6 +222,11 @@ $effect(() => {
     grid-row: 3;
     min-height: 0;
     background: var(--s0);
+  }
+  .sub {
+    margin-inline-start: var(--sp-2);
+    font-weight: 400;
+    color: var(--text-2);
   }
   .sheet-place[hidden] {
     display: none;

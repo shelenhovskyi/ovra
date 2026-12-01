@@ -18,6 +18,13 @@ function fakeTransport(): Transport {
   };
 }
 
+// The project's Code mounts with the window; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 describe("BoardShell", () => {
   it("draws the top bar and the board, and offers the way back to the classic window", () => {
     const target = document.createElement("div");

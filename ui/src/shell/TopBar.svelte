@@ -6,6 +6,7 @@
 // field; the buttons on the right never shrink. In the desktop app on macOS
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
+import { showCode } from "../code/show";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import RemoteChip from "../machines/RemoteChip.svelte";
@@ -34,11 +35,6 @@ function search(): void {
   void listCommands()
     .find((c) => c.id === SEARCH)
     ?.run();
-}
-
-/** The project's Code; from a task it lies over the task, and Close goes back there. */
-function code(): void {
-  if (workspace.place.sheet?.kind !== "code") workspace.openSheet({ kind: "code" });
 }
 </script>
 
@@ -70,7 +66,7 @@ function code(): void {
         class="btn quiet sm"
         aria-pressed={workspace.place.sheet?.kind === "code"}
         data-testid="open-code"
-        onclick={code}><Icon name="files" small />Code</button
+        onclick={() => showCode(workspace)}><Icon name="files" small />Code</button
       >
     {/if}
     <button
