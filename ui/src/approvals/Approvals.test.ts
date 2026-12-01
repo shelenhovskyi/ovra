@@ -456,12 +456,17 @@ describe("Approvals", () => {
     core.sandboxed("s1", null);
     await settle();
     expect(warning()?.textContent?.trim()).toBe("No sandbox");
+    // No "Always allow" then, and Details says why.
+    const noAlways = () => cards()[0]?.querySelector("[data-testid=approval-no-always]");
+    expect(noAlways()?.textContent).toBe("Always allow is offered only to agents in a sandbox with limited network.");
     core.sandboxed("s1", { name: "bubblewrap", network: "open", gaps: [] });
     await settle();
     expect(warning()?.textContent?.trim()).toBe("Network open");
+    expect(noAlways()).not.toBeNull();
     core.sandboxed("s1", { name: "bubblewrap", network: "proxy", gaps: [] });
     await settle();
     expect(warning()).toBeNull();
+    expect(noAlways()).toBeNull();
   });
 
   it("says briefly on the card that the sandbox has gaps, with the list on request", async () => {

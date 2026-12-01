@@ -792,6 +792,9 @@ function shared(requests: PermissionRequest[]): { warnings: string[]; sandboxed:
 /** Beside "Always allow" for a key: what it means, and where it is undone. */
 const ALWAYS_KEY_NOTE = "Every agent in this project will use this key without asking. You can turn this off in Settings > Keys.";
 
+/** Under Details when the card offers no "Always allow" because the agent is not contained. */
+const NO_ALWAYS_NOTE = "Always allow is offered only to agents in a sandbox with limited network.";
+
 /** Beside "Always allow" for a command: the rule covers the command, not what it runs. */
 const ALWAYS_BASH_NOTE = "Runs what this project's scripts say; the sandbox still applies.";
 
@@ -934,7 +937,9 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
       {@const agentNote = request.title && !repeats(request.title, request, summary.action) ? request.title : null}
       <!-- The plan it is billed to: on the task's header under Details, so here under Details too. -->
       {@const billedNote = ownTask ? facts.billed.filter((b) => !b.key).map((b) => b.text).join(", ") : ""}
-      {@const extra = gaps || role?.kind === "worker" || agentNote || request.call?.kind === "execute" || billedNote}
+      <!-- The core offers "Always allow" only in a sandbox with limited network: say so where it is missing. -->
+      {@const noAlways = !always && sandboxWarning(request.session) !== null}
+      {@const extra = gaps || role?.kind === "worker" || agentNote || request.call?.kind === "execute" || billedNote || noAlways}
       <!-- In its own task, who asks is the header above: the card in sight counts for it. -->
       <li {@attach ownTask && risks.length === 0 && watch(headSeen, request.id)}>
         <!-- A focusable group is how the keys reach one request (Y, N, arrows). -->
@@ -1031,6 +1036,7 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
               {#if request.call?.kind === "execute"}<p>Paths in commands are not checked.</p>{/if}
               {#if agentNote}<p>Agent's note: {agentNote}</p>{/if}
               {#if billedNote}<p data-testid="approval-billed-note">Billed to {billedNote}</p>{/if}
+              {#if noAlways}<p data-testid="approval-no-always">{NO_ALWAYS_NOTE}</p>{/if}
             </div>
           {/if}
           <!-- The answers stay in sight: a tall request scrolls under them, as under who asks. -->
