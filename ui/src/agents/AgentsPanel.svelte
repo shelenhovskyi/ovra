@@ -59,8 +59,6 @@ import { menuTarget } from "../shell/menu";
 import type { Workspace } from "../shell/workspace.svelte";
 import ContextInput from "./ContextInput.svelte";
 import { agentAsks, contextDrafts, type Suggestion } from "./context.svelte";
-import { resultText, undoneTurns } from "./checkpoints";
-import { signedOutError } from "./errors";
 import Attention from "./Attention.svelte";
 import FirstSteps from "./FirstSteps.svelte";
 import { hints } from "./hints.svelte";
@@ -78,7 +76,7 @@ import AccountPicker from "./setup/AccountPicker.svelte";
 import { billedShort, paidText, signInCommand } from "./setup/claude-texts";
 import { setupAsks } from "./setup/asks.svelte";
 import AgentSetup from "./setup/AgentSetup.svelte";
-import { claudeAccounts, DEFAULT_ACCOUNT } from "./setup/claude-accounts.svelte";
+import { claudeAccounts } from "./setup/claude-accounts.svelte";
 import ProjectTrust from "./setup/ProjectTrust.svelte";
 import { isBusy, isEnded } from "./status";
 import { providers } from "./providers.svelte";
@@ -130,6 +128,7 @@ const task = new OpenTask({
   asides,
   drafts,
   names,
+  accounts,
   session: () => current,
   focusReply: async () => {
     await tick();
@@ -217,7 +216,7 @@ const archive = autoArchive(sessions);
 $effect(() => {
   if (project) archive.sweep(project.id, current?.id ?? null);
 });
-const messages = $derived(current ? sessions.transcripts.get(current.id) : undefined);
+const messages = $derived(task.messages);
 /** What the open session's process ran with, when the person asked to see it. */
 const passport = $derived(agentPrefs.showPassport && messages ? latestPassport(messages) : null);
 /** The open task's board, if the open session is a task's coordinator. */
@@ -328,17 +327,7 @@ let modeList = $state<HTMLElement>();
 /** Projects known not to be git repositories: Split into parts cannot run there. */
 let noRepo = $state<string | null>(null);
 const noGit = $derived((how === "split" || how === "own") && project !== null && noRepo === project.id);
-/** The open session cannot go on: its account is signed out. */
-const signedOut = $derived(current ? signedOutError(current.status, messages) : null);
-/** A signed-in account to start over with, other than the one that failed. */
-const fallback = $derived.by((): AccountState | undefined => {
-  // A Split-into-parts worker is not started again on its own: that would make
-  // it a new solo task outside its coordinator's. Its task is retried from the coordinator.
-  const role = current ? sessions.roles.get(current.id) : undefined;
-  if (role?.kind === "worker" && role.coordinator !== null) return undefined;
-  const ready = accounts.signedIn;
-  return ready && ready.account.id !== (current?.account ?? DEFAULT_ACCOUNT) ? ready : undefined;
-});
+const signedOut = $derived(task.signedOut);
 /**
  * No Claude account can run a task yet (not installed, signed out, too old):
  * the field is off and says the one thing to do; the setup card above shows how.
@@ -1095,52 +1084,20 @@ function retry(old: SessionInfo, use: AccountState): Promise<void> {
   });
 }
 
-function resume(): Promise<void> {
-  const id = current?.id;
-  const body = task.reply.trim();
-  if (!id || !body) return Promise.resolve();
-  return run(async () => {
-    await sessions.resume(id, body);
-    task.reply = "";
-  });
-}
-
 /** Sessions of this project Ovra's quit cut off, which can go on where they were. */
 const cutOff = $derived(list.filter((s) => s.interrupted && isEnded(s.status)));
 
 /** Continues what the quit cut off: `id`, or all of the project's; says why any could not. */
 function resumeCutOff(id?: SessionId): Promise<void> {
-  const at = project?.id;
-  if (!at) return Promise.resolve();
-  return run(async () => {
-    const left = await sessions.resumeInterrupted(at, id);
-    if (left.length > 0)
-      task.error = left.map((l) => `${sessions.name(l.session)}: ${l.reason}`).join("\n");
-  });
+  return project ? task.resumeInterrupted(project.id, id) : Promise.resolve();
 }
 
-/** What the person last asked, to ask again after a turn that ended in an error. */
-const lastAsk = $derived.by(() => {
-  const found = [...(messages ?? [])].reverse().find((m) => m.kind === "user_text" && m.from === "person");
-  return found?.kind === "user_text" ? found.text : null;
-});
-
-/** Retry on the error that ended the turn: the last request again, as a reply or by resuming. */
-const retryTurn = $derived.by(() => {
-  const id = current?.id;
-  const body = lastAsk;
-  if (!id || !body || signedOut || task.busy) return undefined;
-  if (task.canReply) return () => void run(() => sessions.send(id, body));
-  if (current?.resumable) return () => void run(() => sessions.resume(id, body));
-  return undefined;
-});
-
 function interrupt(id: SessionId): Promise<void> {
-  return run(() => sessions.interrupt(id));
+  return task.interrupt(id);
 }
 
 function stop(id: SessionId): Promise<void> {
-  return run(() => sessions.stop(id));
+  return task.stop(id);
 }
 
 /** Whether archiving `id` would stop parts of its task that still work: the one archive that asks first. */
@@ -1280,63 +1237,8 @@ function submitOnEnter(event: KeyboardEvent, submit: () => Promise<void>): void 
   }
 }
 
-/**
- * Going back to an earlier turn (`docs/specs/checkpoints.md`): for direct
- * sessions only, not a task's coordinator, and while a box takes the
- * message back.
- */
-const goesBack = $derived(
-  current !== null &&
-    current.mode === "direct" &&
-    !sessions.roles.has(current.id) &&
-    (!isEnded(current.status) || current.resumable),
-);
-/** The open session's turns that can be gone back to. */
-let checkpoints = $state<{ session: SessionId; turns: Set<number> } | null>(null);
 // Asked again whenever a turn ends: a new checkpoint, or an old one dropped.
-$effect(() => {
-  const id = goesBack ? current?.id : undefined;
-  const idle = current !== null && !isBusy(current.status);
-  if (!id || !idle) return;
-  void messages?.length;
-  void sessions.checkpoints(id).then((turns) => {
-    if (current?.id === id) checkpoints = { session: id, turns };
-  });
-});
-/** What the last go-back or its undo did, until the transcript moves on. */
-let wentBack = $state<{ session: SessionId; text: string; at: number } | null>(null);
-const wentBackLine = $derived(
-  wentBack && current && wentBack.session === current.id && wentBack.at === (messages?.length ?? 0)
-    ? wentBack.text
-    : null,
-);
-const undone = $derived(
-  current ? undoneTurns(messages ?? [], current.undone_from, current.can_undo_go_back ?? false) : null,
-);
-
-function goBack(turn: number, text: string): Promise<void> {
-  const id = current?.id;
-  if (!id) return Promise.resolve();
-  return run(async () => {
-    const { restored, conflicts } = await sessions.goBack(id, turn);
-    wentBack = { session: id, text: resultText(restored, conflicts, false), at: messages?.length ?? 0 };
-    // The message comes back to be edited and sent again, or cleared; a draft stays.
-    if (!task.reply.trim()) task.reply = text;
-    await tick();
-    replyField?.focus();
-  });
-}
-
-function undoGoBack(): Promise<void> {
-  const id = current?.id;
-  if (!id) return Promise.resolve();
-  return run(async () => {
-    const { restored, conflicts } = await sessions.undoGoBack(id);
-    wentBack = { session: id, text: resultText(restored, conflicts, true), at: messages?.length ?? 0 };
-  });
-}
-/** Running, or a task whose workers still run: a Done session has nothing to stop, Close ends it. */
-const stoppable = $derived(current !== null && !isEnded(current.status) && sessions.status(current.id) !== "Done");
+$effect(() => task.watchCheckpoints());
 </script>
 
 {#snippet icon(path: string)}
@@ -1388,7 +1290,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
               onclick={() => interrupt(current.id)}>Stop</button
             >
           {/if}
-          {#if stoppable}
+          {#if task.stoppable}
             <button
               type="button"
               class="btn sm"
@@ -1463,12 +1365,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           {@const command = signInCommand(accounts.state(current.account)?.account.config_dir ?? null)}
           <div class="card signed-out" role="alert" data-testid="agent-signed-out">
             <p class="title">{name} account signed out</p>
-            {#if fallback}
-              <button type="button" class="btn primary" disabled={task.busy} onclick={() => current && retry(current, fallback)}
-                >Use {fallback.account.name}</button
+            {#if task.fallback}
+              <button type="button" class="btn primary" disabled={task.busy} onclick={() => current && task.fallback && retry(current, task.fallback)}
+                >Use {task.fallback.account.name}</button
               >
             {/if}
-            <p class="line">{fallback ? "Or sign in" : "Sign in"} from a terminal:</p>
+            <p class="line">{task.fallback ? "Or sign in" : "Sign in"} from a terminal:</p>
             <p class="command">
               <code data-testid="agent-sign-in">{command}</code>
               <button type="button" class="btn quiet sm" onclick={() => copy(command)}>Copy</button>
@@ -1626,12 +1528,12 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
         status={current.status}
         stuck={current.stuck}
         partial={sessions.partial.get(current.id) ?? ""}
-        onretry={retryTurn}
+        onretry={task.retryTurn}
         denied={(use) => sessions.denied(current.id, use.name, use.input)}
-        checkpoints={checkpoints?.session === current.id ? checkpoints.turns : undefined}
+        checkpoints={task.checkpoints}
         goBackBlocked={isBusy(current.status) ? "Stop the agent first" : null}
-        {undone}
-        ongoback={goesBack ? (turn, text) => void goBack(turn, text) : undefined}
+        undone={task.undone}
+        ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
         onlink={(href) => openLink(current.id, href)}
         tail={items.length > 0 ? itemTasks : undefined}
       />
@@ -1646,11 +1548,11 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           <AgentScreen session={current.id} ended={isEnded(current.status)} agent={names.name(current.agent)} />
         {/key}
       {/if}
-      {#if wentBackLine || (goesBack && current.can_undo_go_back)}
+      {#if task.wentBackLine || (task.goesBack && current.can_undo_go_back)}
         <div class="went-back" data-testid="go-back-result">
-          {#if wentBackLine}<p>{wentBackLine}</p>{/if}
-          {#if goesBack && current.can_undo_go_back}
-            <button type="button" class="btn sm" disabled={task.busy || isBusy(current.status)} onclick={() => void undoGoBack()}
+          {#if task.wentBackLine}<p>{task.wentBackLine}</p>{/if}
+          {#if task.goesBack && current.can_undo_go_back}
+            <button type="button" class="btn sm" disabled={task.busy || isBusy(current.status)} onclick={() => void task.undoGoBack()}
               >Undo go back</button
             >
           {/if}
@@ -1750,7 +1652,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
           class="compose"
           onsubmit={(event) => {
             event.preventDefault();
-            void resume();
+            void task.resume();
           }}
         >
           <label for="agent-resume" class="visually-hidden">Resume with a message</label>
@@ -1759,7 +1661,7 @@ const stoppable = $derived(current !== null && !isEnded(current.status) && sessi
             rows="2"
             placeholder="Resume with a message"
             bind:value={task.reply}
-            onkeydown={(event) => submitOnEnter(event, resume)}
+            onkeydown={(event) => submitOnEnter(event, () => task.resume())}
           ></textarea>
           <div class="row">
             <span class="line"></span>

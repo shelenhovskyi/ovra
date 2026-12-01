@@ -4,6 +4,7 @@ import { contextDrafts } from "../agents/context.svelte";
 import { FakeAgentCore } from "../agents/fake-core";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import type { AgentStatus } from "../lib/protocol";
 import { MAX_QUEUED } from "../lib/protocol/agents";
@@ -21,12 +22,14 @@ async function openTask(core: FakeAgentCore) {
     asides: asides(core),
     drafts: contextDrafts(core),
     names: providers(core),
+    accounts: claudeAccounts(core),
     session: () => sessions.byId.get("s1") ?? null,
     focusReply,
   });
   await sessions.show("p1");
+  if (core.transcripts.has("s1")) await sessions.loadTranscript("s1");
   await settle();
-  return { task, focusReply, asides: asides(core) };
+  return { task, focusReply, asides: asides(core), sessions };
 }
 
 function session(status: AgentStatus): FakeAgentCore {
@@ -161,4 +164,133 @@ it("runs one action at a time and keeps why the last one failed", async () => {
   await task.approvePlan();
   expect(core.sent("agents.approve_plan").map((c) => c.params)).toEqual([{ session: "s1" }]);
   expect(task.error).toBeNull();
+});
+
+it("stops a step or the session, and offers nothing to stop once the task is done", async () => {
+  const core = session({ state: "working" });
+  const { task } = await openTask(core);
+  expect([task.busyAgent, task.stoppable]).toEqual([true, true]);
+  await task.interrupt("s1");
+  expect(core.sent("agents.interrupt").map((c) => c.params)).toEqual([{ session: "s1" }]);
+  core.status("s1", { state: "idle" });
+  expect([task.busyAgent, task.stoppable, task.canReply]).toEqual([false, false, true]);
+  core.status("s1", { state: "working" });
+  await task.stop("s1");
+  expect(core.sent("agents.stop")).toHaveLength(1);
+  core.status("s1", { state: "failed", message: "claude exited with code 1" });
+  expect([task.stoppable, task.canReply, task.canQueue]).toEqual([false, false, false]);
+});
+
+it("resumes an ended session with the reply, and continues one Ovra's quit cut off", async () => {
+  const core = session({ state: "stopped" });
+  const [info] = core.sessions;
+  if (info) Object.assign(info, { resumable: true, interrupted: true });
+  const { task } = await openTask(core);
+  task.reply = "  ";
+  await task.resume();
+  expect(core.sent("agents.resume")).toEqual([]);
+  task.reply = "Carry on";
+  await task.resume();
+  expect(core.sent("agents.resume").map((c) => c.params)).toEqual([{ session: "s1", prompt: "Carry on" }]);
+  expect(task.reply).toBe("");
+  await task.resumeInterrupted("p1", "s1");
+  expect(core.sent("agents.resume_interrupted").map((c) => c.params)).toEqual([{ project: "p1", session: "s1" }]);
+  expect(task.error).toBeNull();
+});
+
+it("retries the last request after a failed turn: as a reply while idle, by resuming once ended", async () => {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix the login", from: "person" },
+    { kind: "error", message: "overloaded" },
+  ]);
+  const { task } = await openTask(core);
+  expect(task.lastAsk).toBe("Fix the login");
+  task.retryTurn?.();
+  await settle();
+  expect(core.sent("agents.send").map((c) => c.params.text)).toEqual(["Fix the login"]);
+
+  core.status("s1", { state: "stopped" });
+  expect(task.retryTurn).toBeUndefined();
+  const [info] = core.sessions;
+  if (info) info.resumable = true;
+  await agentSessions(core).show("p1");
+  task.retryTurn?.();
+  await settle();
+  expect(core.sent("agents.resume").map((c) => c.params)).toEqual([{ session: "s1", prompt: "Fix the login" }]);
+});
+
+it("says the account is signed out, offers another signed-in one, and no retry", async () => {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "error", message: "Invalid API key · Please run /login" },
+  ]);
+  const [own] = core.accounts;
+  core.accounts.push({
+    account: { provider: "claude", id: "work", name: "Work", config_dir: "/home/me/.claude-work" },
+    setup: { ...core.setup },
+  });
+  if (own) own.setup = { ...own.setup, state: { state: "signed_out" } };
+  const { task } = await openTask(core);
+  await claudeAccounts(core).load("p1");
+  expect(task.signedOut).toBe("Invalid API key · Please run /login");
+  expect(task.fallback?.account.id).toBe("work");
+  expect(task.retryTurn).toBeUndefined();
+});
+
+/** A direct session with two turns to go back to. */
+function twoTurns(): FakeAgentCore {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Write one", from: "person" },
+    { kind: "assistant_text", text: "Wrote one." },
+    { kind: "user_text", text: "Write two", from: "person" },
+  ]);
+  core.checkpoints = [
+    { turn: 2, at_ms: 2, message: "Write two", files_changed: 1 },
+    { turn: 1, at_ms: 1, message: "Write one", files_changed: 1 },
+  ];
+  core.wentBack = { restored: ["two.txt"], conflicts: [] };
+  return core;
+}
+
+it("goes back to a message: its text returns to the box, the result shows, and Undo puts the files back", async () => {
+  const core = twoTurns();
+  const { task, focusReply } = await openTask(core);
+  expect(task.goesBack).toBe(true);
+  task.watchCheckpoints();
+  await settle();
+  expect(task.checkpoints).toEqual(new Set([1, 2]));
+
+  await task.goBack(2, "Write two");
+  expect(core.sent("agents.go_back").at(-1)?.params).toEqual({ session: "s1", turn: 2 });
+  expect(task.reply).toBe("Write two");
+  expect(focusReply).toHaveBeenCalledOnce();
+  expect(task.wentBackLine).toBe("Set back: two.txt.");
+
+  await task.undoGoBack();
+  expect(core.sent("agents.undo_go_back")).toHaveLength(1);
+  expect(task.wentBackLine).toBe("Put back: two.txt.");
+  // A draft in the box stays when going back again.
+  task.reply = "draft";
+  await task.goBack(1, "Write one");
+  expect(task.reply).toBe("draft");
+});
+
+it("offers no going back in a task's coordinator, and asks for no checkpoints there", async () => {
+  const core = twoTurns();
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: "s1",
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const { task } = await openTask(core);
+  expect(task.goesBack).toBe(false);
+  task.watchCheckpoints();
+  expect(core.sent("agents.checkpoints")).toHaveLength(0);
+  expect(task.checkpoints).toBeUndefined();
 });
