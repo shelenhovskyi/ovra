@@ -53,8 +53,13 @@ let {
           {:else}
             <StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="word waits">{WORD[text.word]}</span>
           {/if}
-          <span class="what"><Cut text={title(row.need.lead)} />{" "}<span class="line"><Cut text={text.line} />{#if risk}<span class="risk" data-testid="needs-risk">· {risk}</span>{/if}</span></span>
-          <span class="since">{row.settled ? "no longer waits" : waited(row.need.since, now)}</span>
+          <span class="what"
+            ><Cut text={title(row.need.lead)} />{" "}<span class="line"
+              ><Cut text={text.line} />{#if risk}<span class="risk" data-testid="needs-risk">· {risk}</span>{/if}<span
+                class="since">· {row.settled ? "no longer waits" : waited(row.need.since, now)}</span
+              ></span
+            ></span
+          >
         </button>
         {#if openTask !== row.need.lead}
           {#if row.need.what === "tool"}
@@ -98,7 +103,8 @@ let {
   }
   .open {
     display: grid;
-    grid-template-columns: auto calc(var(--sp-12) * 2 + var(--sp-6)) minmax(0, 1fr) auto;
+    /* The title takes the rest; how long it waits follows the line under it, so a long title is not squeezed. */
+    grid-template-columns: auto calc(var(--sp-12) * 2 + var(--sp-6)) minmax(0, 1fr);
     align-items: center;
     gap: var(--sp-2);
     width: 100%;
@@ -145,5 +151,8 @@ let {
   .risk {
     flex: none;
     color: var(--warn);
+  }
+  .since {
+    flex: none;
   }
 </style>

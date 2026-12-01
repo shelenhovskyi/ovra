@@ -66,8 +66,8 @@ it("counts what waits, answers an approval in its row without moving a row, and 
   await settle(ARM_MS);
   const rows = () => [...target.querySelectorAll<HTMLElement>("[data-testid=needs-row]")];
   expect(rows().map((r) => words(r.querySelector("button")))).toEqual([
-    "Wants approval Fix the typo Wants to run a command· No sandbox waiting under a minute",
-    "Ready for review Upgrade sqlx 1 changed file waiting 12 min",
+    "Wants approval Fix the typo Wants to run a command· No sandbox· waiting under a minute",
+    "Ready for review Upgrade sqlx 1 changed file· waiting 12 min",
   ]);
 
   rows()[0]?.querySelector<HTMLButtonElement>("[data-testid=approval-box] button.primary")?.click();
