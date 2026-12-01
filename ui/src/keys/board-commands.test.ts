@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { BOARD_COMMANDS, type BoardCommandId, registerBoardCommand } from "./board-commands";
+import { Workspace } from "../shell/workspace.svelte";
+import { BOARD_COMMANDS, type BoardCommandId, escapeInnermost, registerBoardCommand } from "./board-commands";
 import { listCommands, registerCommand } from "./commands";
 import { installKeybindings } from "./keybindings";
 
@@ -22,6 +23,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
     ["review.next_file", "Alt+ArrowDown"],
     ["needs.next", "Mod+J"],
     ["review.prev_file", "Alt+ArrowUp"],
+    ["side.toggle", undefined],
     ["view.board_or_code", "Mod+B"],
   ]);
 
@@ -52,4 +54,27 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   keydown({ key: "\u2206", code: "KeyJ", altKey: true });
   keydown({ key: "Dead", code: "KeyN", altKey: true });
   expect(ran.mock.calls.flat()).toEqual(["needs.next", "new"]);
+});
+
+it("Esc closes the Coordinator box first, then a widened side, then the side", () => {
+  const workspace = new Workspace();
+  workspace.openTask("s1");
+  workspace.setSide({ open: true, width: "half" });
+  let box = true;
+  const closeBox = () => {
+    const was = box;
+    box = false;
+    return was;
+  };
+  const steps = [1, 2, 3, 4].map(() => {
+    escapeInnermost(workspace, closeBox);
+    return [box, workspace.side.open, workspace.side.width];
+  });
+  expect(steps).toEqual([
+    [false, true, "half"],
+    [false, true, "side"],
+    [false, false, "side"],
+    [false, false, "side"],
+  ]);
+  expect(escapeInnermost(workspace)).toBe(false);
 });

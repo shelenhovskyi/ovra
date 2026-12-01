@@ -101,7 +101,7 @@ rebase, screenshots dark and light in the thread's reply.
 | C0-2 | This plan and the prototype in the repo | `docs/specs/redesign-list.md` from this file; `redesign-board.md` gets a first line "Layout superseded by redesign-list.md"; ADR 0020 (if it names the board) amended | S |
 | C0-3 | Coordinator thread in the core | Check what exists; if missing, `protocol/coordinator.rs` + `.ts` twin: `coordinator.history`, `coordinator.send`, event `coordinator.message`, unread; stored per project; fake in `fakes.rs`; insta snapshots | M |
 | C0-4 | Workspace place | `workspace.svelte.ts`: `selected` = `"coordinator"` or a session id; `side` state per selection; `openTask`, `openCoordinator`, `toggleSide`; old `place`/sheet API kept until phase C3 | S |
-| C0-5 | Keys | `Mod+N` = quick box, `Mod+J` = next waiting, `Mod+K` palette, `Mod+,` Settings, `Esc` closes the innermost (box, side width, side); drop `sheet.hide_board`, `view.board_or_code` | S |
+| C0-5 | Keys | `Mod+N` = quick box, `Mod+J` = next waiting, `Mod+K` palette, `Mod+,` Settings, `Esc` closes the innermost (box, side width, side); `sheet.hide_board` and `view.board_or_code` go with the board in phase C3, as it stays usable until then | S |
 
 ### Phase C1: parallel tracks (start when C0 is in)
 

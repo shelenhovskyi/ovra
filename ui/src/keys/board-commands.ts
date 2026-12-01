@@ -1,11 +1,16 @@
-// The commands the board adds (docs/specs/redesign-board.md, P0-6): ids,
-// titles and default keys in one table, so the areas that run them agree with
-// each other and with Settings > Keyboard. The area that owns a command
-// registers it with `registerBoardCommand`: `needs.next` in needs/, the
-// `review.*` ones in review/, the `sheet.*` ones in sheet/.
-// Keys that stay with the commands they have: Mod+N `agents.new_session`,
-// Mod+K `palette.search`, Mod+, `settings.open`.
+// The commands the new window adds (docs/specs/redesign-board.md, P0-6, and
+// redesign-list.md, C0-5): ids, titles and default keys in one table, so the
+// areas that run them agree with each other and with Settings > Keyboard. The
+// area that owns a command registers it with `registerBoardCommand`:
+// `needs.next` in needs/, the `review.*` ones in review/, the `sheet.*` ones
+// in sheet/, `side.toggle` in side/.
+// Keys that stay with the commands they have: Mod+N `agents.new_session` (in
+// the list layout, the "Tell the Coordinator" box), Mod+K `palette.search`,
+// Mod+, `settings.open`. Esc is not a command: `escapeInnermost` below.
+// `sheet.hide_board` and `view.board_or_code` are the board's; they go with it
+// (phase C3), as the list layout has neither a board to hide nor a Code view.
 
+import type { Workspace } from "../shell/workspace.svelte";
 import { type Command, registerCommand } from "./commands";
 
 export const BOARD_COMMANDS = {
@@ -16,6 +21,7 @@ export const BOARD_COMMANDS = {
   "sheet.hide_board": { title: "Hide or show the board", category: "View" },
   "view.board_or_code": { title: "Switch between Board and Code", keys: "Mod+B", category: "View" },
   "sheet.close": { title: "Close task or view", category: "View" },
+  "side.toggle": { title: "Show or hide the side", category: "View" },
 } as const satisfies Record<string, Omit<Command, "id" | "run">>;
 
 export type BoardCommandId = keyof typeof BOARD_COMMANDS;
@@ -23,4 +29,13 @@ export type BoardCommandId = keyof typeof BOARD_COMMANDS;
 /** Registers board command `id` to do `run`; returns a function that unregisters it. */
 export function registerBoardCommand(id: BoardCommandId, run: Command["run"]): () => void {
   return registerCommand({ id, ...BOARD_COMMANDS[id], run });
+}
+
+/**
+ * Esc in the list layout closes the innermost thing: the "Tell the
+ * Coordinator" box (`closeBox`, true when it was open), then a widened side,
+ * then the side. False when there was nothing to close, so Esc goes on.
+ */
+export function escapeInnermost(workspace: Workspace, closeBox: () => boolean = () => false): boolean {
+  return closeBox() || workspace.stepBackSide();
 }
