@@ -10,6 +10,7 @@ import Earlier from "../home/Earlier.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
 import { useOvra } from "../shell/context";
 import type { SheetTarget } from "../shell/workspace.svelte";
+import TaskSheet from "../task/TaskSheet.svelte";
 import Sheet from "./Sheet.svelte";
 import { provideInSheet, VIEW_SHEETS } from "./views";
 
@@ -19,12 +20,14 @@ provideInSheet();
 const { workspace } = useOvra();
 
 const label = $derived(
-  target.kind === "task" ? "Task" : target.kind === "earlier" ? "Earlier tasks" : VIEW_SHEETS[target.name].title,
+  target.kind === "earlier" ? "Earlier tasks" : target.kind === "task" ? "Task" : VIEW_SHEETS[target.name].title,
 );
 </script>
 
 {#if target.kind === "earlier" && workspace.project}
   <Earlier project={workspace.project.id} />
+{:else if target.kind === "task"}
+  <TaskSheet {target} />
 {:else}
 <Sheet {label}>
   {#snippet body()}

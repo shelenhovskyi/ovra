@@ -26,7 +26,7 @@ export type FooterState = {
   setupFailed: boolean;
   /** The task planned first and waits for its plan to be approved. */
   planReady: boolean;
-  /** The task's one review, when it is decided in the sheet. */
+  /** A review of the task (or of a part) that waits for Keep or Discard. */
   decision: ReviewItem | null;
   /** The last turn ended in an error that Retry can ask again. */
   turnFailed: boolean;

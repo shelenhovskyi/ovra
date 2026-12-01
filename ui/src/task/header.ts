@@ -20,6 +20,8 @@ export type HeaderInput = {
   question: BoardEntry | null;
   /** It cannot go on without the person: signed out, or a part's setup failed. */
   failed: boolean;
+  /** What of the task waits, from the Needs you list (as its card says); undefined: judged from the fields above. */
+  needs?: Needs | null;
   now: number;
 };
 
@@ -27,15 +29,18 @@ export type HeaderInput = {
 export function headerState(input: HeaderInput): { word: Word; line: string } {
   const reviewWaits = input.review !== null && (input.review.state === "open" || input.review.state === "published");
   const idle = input.status.state === "idle" || input.status.state === "stopped";
-  const needs: Needs | null = input.approval
-    ? "approval"
-    : input.question
-      ? "question"
-      : input.failed
-        ? "failed"
-        : reviewWaits && idle
-          ? "review"
-          : null;
+  const needs: Needs | null =
+    input.needs !== undefined
+      ? input.needs
+      : input.approval
+        ? "approval"
+        : input.question
+          ? "question"
+          : input.failed
+            ? "failed"
+            : reviewWaits && idle
+              ? "review"
+              : null;
   const shown = word(input.status, input.review?.state ?? null, needs);
   const since =
     needs === "approval"

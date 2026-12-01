@@ -35,7 +35,7 @@ let {
           <li class={step.state}>
             <Icon name={step.state === "done" ? "check" : step.state === "current" ? "chevron-right" : "dot"} small />
             <span
-              >{step.text}{#if step.state === "current"}<span class="visually-hidden"> (current step)</span>{/if}</span
+              >{step.text}{#if step.state === "current"}<span class="visually-hidden">{" (current step)"}</span>{/if}</span
             >
           </li>
         {/each}

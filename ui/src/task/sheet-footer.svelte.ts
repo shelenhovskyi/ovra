@@ -1,13 +1,12 @@
 // What the open task's footer shows (footer.ts), from the shared stores: the
 // task's waiting request, its board's question for the person, its review
-// when it is decided in the sheet, and the result line of the person's last
+// waiting for a decision (the decision bar), and the result line of the person's last
 // answer there.
 
 import type { AgentSessions } from "../agents/sessions.svelte";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
-import { decidesInTask } from "../inbox/task-decision";
 import { type FooterBox, footerBox, RESULT_MS } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 
@@ -45,8 +44,8 @@ export class SheetFooter {
     if (!current) return { kind: "composer" };
     const own = this.#own;
     const { approvals, boards, inbox } = this.#s;
-    const waiting = inbox.waiting.filter((i) => own.has(i.session));
-    const [only] = waiting;
+    // A part's changes are decided in the part's own sheet.
+    const first = inbox.waiting.find((i) => i.session === current.id);
     const answered = this.#answered?.session === current.id ? this.#answered : null;
     return footerBox({
       status: current.status,
@@ -57,7 +56,7 @@ export class SheetFooter {
       signedOut: task.signedOut,
       setupFailed: task.setupFailed,
       planReady: task.planReady,
-      decision: waiting.length === 1 && only && decidesInTask(only, inbox.items) ? only : null,
+      decision: first ?? null,
       turnFailed: task.turnFailed,
       report: task.report !== null,
       answered,

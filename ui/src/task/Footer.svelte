@@ -12,11 +12,11 @@ import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import { resultText } from "../approvals/box";
 import { taskBoards } from "../board/boards.svelte";
-import { reviewInbox } from "../inbox/reviews.svelte";
-import TaskDecision from "../inbox/TaskDecision.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
+import DecisionBar from "../review/DecisionBar.svelte";
+import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
 import Composer from "./Composer.svelte";
 import { DECIDES, type FooterKind, WITH_COMPOSER } from "./footer";
@@ -28,19 +28,21 @@ let {
   footer,
   session,
   agent,
+  review = null,
   onlink,
 }: {
   task: OpenTask;
   footer: SheetFooter;
   session: SessionInfo;
   agent: string;
+  /** The task's review, for the decision bar. */
+  review?: OpenReview | null;
   onlink?: (href: string) => void;
 } = $props();
 
 const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
 const boards = taskBoards(transport);
-const inbox = reviewInbox(transport);
 const accounts = claudeAccounts(transport);
 
 let composer = $state<Composer>();
@@ -139,12 +141,8 @@ function copy(value: string): void {
       </div>
     {:else if box.kind === "setup-failed" && failedSetup}
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
-    {:else if box.kind === "decision"}
-      <TaskDecision
-        {inbox}
-        item={box.review}
-        onreviews={() => workspace.openSheet({ kind: "task", session: session.id, tab: "review" })}
-      />
+    {:else if box.kind === "decision" && review}
+      <DecisionBar {review} {sessions} />
     {:else if box.kind === "plan"}
       <PlanBar working={false} disabled={task.busy} onapprove={() => void task.approvePlan()} />
     {:else if box.kind === "resume"}
