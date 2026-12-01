@@ -3,6 +3,10 @@
 
 import { STATE_LABEL } from "../inbox/describe";
 import type { FileChange, ReviewItem } from "../lib/protocol";
+import { readLine, type TaskReview } from "./model";
+
+/** From this many files a change is big: the bar says how many were read. */
+export const BIG_REVIEW = 10;
 
 /** What Keep does, in plain words, under the buttons. */
 export function keepLine(items: readonly ReviewItem[], branch: string | null): string {
@@ -46,4 +50,19 @@ export function failedCheck(items: readonly ReviewItem[]): ReviewItem | null {
 export function decidedLine(items: readonly ReviewItem[]): string {
   const states = [...new Set(items.map((i) => STATE_LABEL[i.state]))];
   return states.length > 0 ? `${states.join(", ")}.` : "Nothing to review.";
+}
+
+/** Why Keep is not offered yet: the changes were not on screen. */
+export function showFirstLine(review: TaskReview): string {
+  const count = review.files.length === 1 ? "1 file" : `${review.files.length} files`;
+  const names = review.repos.flatMap((r) => (r.name ? [r.name] : []));
+  const where = names.length > 0 ? ` in ${names.join(" and ")}` : "";
+  return `Look at the changes first: ${count}${where}. Then you can keep them.`;
+}
+
+/** "4 of 30 read." for a big change, else null. */
+export function bigReadLine(review: TaskReview, read: ReadonlySet<string>): string | null {
+  if (review.files.length < BIG_REVIEW) return null;
+  const line = readLine(review, read);
+  return line ? `${line}.` : null;
 }

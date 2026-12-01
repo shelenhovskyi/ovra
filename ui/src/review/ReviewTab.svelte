@@ -24,6 +24,12 @@ $effect(() => {
   untrack(() => void review.load(transport));
 });
 
+// The list is on screen: Keep in the decision bar may act on the changes as they are now.
+$effect(() => {
+  void review.list.files;
+  untrack(() => review.sawChanges());
+});
+
 /** Typing in a field (the Ask for changes box) never moves to another file. */
 function typing(): boolean {
   const at = document.activeElement;

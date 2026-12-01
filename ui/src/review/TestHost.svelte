@@ -1,6 +1,7 @@
 <script lang="ts">
 // Test-only host: a task's Review tab and its decision bar, as the sheet
-// mounts them, with the shell's context and key handling.
+// mounts them (or the bar alone, as the dock does), with the shell's context
+// and key handling.
 import Keybindings from "../keys/Keybindings.svelte";
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
@@ -10,7 +11,12 @@ import type { OpenReview } from "./open-review.svelte";
 import ReviewTab from "./ReviewTab.svelte";
 import UndoDecision from "./UndoDecision.svelte";
 
-let { transport, review }: { transport: Transport; review: OpenReview } = $props();
+let {
+  transport,
+  review,
+  tab = true,
+  onshow,
+}: { transport: Transport; review: OpenReview; tab?: boolean; onshow?: () => void } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace: new Workspace() });
@@ -18,5 +24,5 @@ provideOvra({ transport, workspace: new Workspace() });
 
 <Keybindings />
 <UndoDecision {review} />
-<ReviewTab {review} />
-<DecisionBar {review} />
+{#if tab}<ReviewTab {review} />{/if}
+<DecisionBar {review} {onshow} />

@@ -30,7 +30,8 @@ let prFor = $state<ReviewItem | null>(null);
 
 const inbox = $derived(review.inbox);
 const task = $derived(sessions?.name(review.session) ?? "this task");
-const one = $derived(review.open.length === 1 ? (review.open[0] ?? null) : null);
+/** Keep and commit, like Keep, waits until the changes were on screen. */
+const one = $derived(review.open.length === 1 && review.shown ? (review.open[0] ?? null) : null);
 const prItem = $derived(review.items.find((i) => canOpenPr(i) || canOpenKeptPr(i)) ?? null);
 const first = $derived(review.items[0] ?? null);
 const offered = $derived(
@@ -60,7 +61,7 @@ function commitFirst(): void {
 }
 
 async function keepAndCommit(): Promise<void> {
-  if (!one || review.busy || !message.trim()) return;
+  if (!one || review.busy || !review.shown || !message.trim()) return;
   const looks = review.looksAt(one);
   if (looks.directWaits(one)) return;
   close();
