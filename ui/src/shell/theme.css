@@ -70,7 +70,7 @@
     --text: #171a20;
     --text-2: #535d6b;
     --text-3: #788190;
-    --accent: #006a8e;
+    --accent: #006387;
     --accent-soft: rgba(0, 106, 142, 0.1);
     --accent-ink: #ffffff;
     --warn: #7f5300;
@@ -245,6 +245,16 @@
 
 * {
   box-sizing: border-box;
+}
+/* Read by screen readers, not drawn. Global, so a component's label never shows
+   because the component forgot its own copy of the rule. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 html,
 body {

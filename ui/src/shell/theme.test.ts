@@ -1,6 +1,6 @@
 // Contrast of the theme tokens that carry text (WCAG 2 ratios), so a colour
 // change cannot quietly drop below the spec's 4.5:1 (docs/specs/quiet-style.md).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
 // Read from disk: Vitest does not load CSS, not even with `?raw`.
@@ -63,8 +63,9 @@ describe.each([
 
   it("keeps text, status colours and comments at 4.5:1", () => {
     for (const text of TEXT) for (const s of SURFACES) check(`${text} on ${s}`, ratio(c(text), c(s)), 4.5);
+    // The top bar lies on s0: a pressed toggle there (Code, Settings) is accent on accent-soft.
     for (const tone of ["accent", "warn", "ok", "danger"])
-      for (const s of ["s1", "s2"])
+      for (const s of ["s0", "s1", "s2"])
         check(`${tone} on ${tone}-soft/${s}`, ratio(c(tone), over(c(`${tone}-soft`), c(s))), 4.5);
     check("accent-ink on accent", ratio(c("accent-ink"), c("accent")), 4.5);
     for (const s of ["s1", "s2"]) check(`com on ${s}`, ratio(c("com"), c(s)), 4.5);
@@ -127,7 +128,8 @@ describe("a remote machine's accent", () => {
     const low: string[] = [];
     const check = (what: string, value: number) => value < 4.5 && low.push(`${what} ${value.toFixed(2)}`);
     for (const s of SURFACES) check(`accent on ${s}`, ratio(c("accent"), c(s)));
-    for (const s of ["s1", "s2"]) check(`accent on accent-soft/${s}`, ratio(c("accent"), over(c("accent-soft"), c(s))));
+    for (const s of ["s0", "s1", "s2"])
+      check(`accent on accent-soft/${s}`, ratio(c("accent"), over(c("accent-soft"), c(s))));
     check("accent-ink on accent", ratio(c("accent-ink"), c("accent")));
     expect(low).toEqual([]);
     expect(theme.accent).not.toBe(own.accent);
@@ -139,5 +141,19 @@ describe("buttons", () => {
     const rule = css.match(/:where\(button\) \{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain("border: 1px solid transparent");
     expect(rule).toContain("background-color: var(--s3)");
+  });
+});
+
+// The new board's areas (plan 6.4): --text-3 is for decoration, never for words.
+describe("the board's areas", () => {
+  it("never colour text with --text-3", () => {
+    const src = `${import.meta.dirname}/..`;
+    const found = ["home", "sheet", "needs", "task", "review", "code", "start"].flatMap((area) =>
+      readdirSync(`${src}/${area}`)
+        .filter((file) => file.endsWith(".svelte"))
+        .filter((file) => /(^|[\s;{])color:\s*var\(--text-3\)/m.test(readFileSync(`${src}/${area}/${file}`, "utf8")))
+        .map((file) => `${area}/${file}`),
+    );
+    expect(found).toEqual([]);
   });
 });

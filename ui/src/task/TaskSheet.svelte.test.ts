@@ -61,7 +61,7 @@ it("puts the task's state, Next and More in the header, its steps in the rail an
     li.textContent?.trim(),
   ]);
   expect(steps).toEqual([
-    ["done", "Read the export code"],
+    ["done", "Read the export code (done)"],
     ["current", "Fix the button (current step)"],
   ]);
   expect(document.querySelector("[data-testid=task-live]")).not.toBeNull();

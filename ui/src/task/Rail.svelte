@@ -35,7 +35,8 @@ let {
           <li class={step.state}>
             <Icon name={step.state === "done" ? "check" : step.state === "current" ? "chevron-right" : "dot"} small />
             <span
-              >{step.text}{#if step.state === "current"}<span class="visually-hidden">{" (current step)"}</span>{/if}</span
+              >{step.text}{#if step.state === "current"}<span class="visually-hidden">{" (current step)"}</span
+              >{:else if step.state === "done"}<span class="visually-hidden">{" (done)"}</span>{/if}</span
             >
           </li>
         {/each}
@@ -78,7 +79,8 @@ let {
     color: var(--text);
     font-weight: 600;
   }
+  /* Done steps keep readable text (4.5:1); the check mark tells them apart. */
   .steps li.done {
-    color: var(--text-3);
+    color: var(--text-2);
   }
 </style>
