@@ -103,6 +103,14 @@ function search(): void {
     gap: var(--gap-ctl);
     min-width: 0;
   }
+  /* The project name gives way; the Needs you count beside it does not. */
+  .lead > :global(.switcher) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .lead > :global(*:not(.switcher)) {
+    flex: none;
+  }
   .trail {
     justify-content: flex-end;
     gap: var(--btn-gap);
