@@ -1,19 +1,16 @@
 <script lang="ts">
 // The task's state in its sheet's header: the glyph and word its card shows,
 // how long it waits or has worked, and the repositories it changes. The
-// minute count moves on by itself.
+// minute count moves on by itself, on the same clock as the cards.
+import { clock, tickClock } from "../kit/clock.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD_GLYPH } from "../kit/status";
 import { type HeaderInput, headerState, reposTag } from "./header";
 
 let { info, repos }: { info: Omit<HeaderInput, "now">; repos: string[] } = $props();
 
-let now = $state(Date.now());
-$effect(() => {
-  const timer = setInterval(() => (now = Date.now()), 30_000);
-  return () => clearInterval(timer);
-});
-const shown = $derived(headerState({ ...info, now }));
+$effect(tickClock);
+const shown = $derived(headerState({ ...info, now: clock.now }));
 const glyph = $derived(WORD_GLYPH[shown.word]);
 const tag = $derived(reposTag(repos));
 </script>

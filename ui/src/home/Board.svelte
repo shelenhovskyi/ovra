@@ -20,6 +20,7 @@ import { Away, BREAK_MS } from "../focus/away.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce } from "../kit/announce.svelte";
+import { clock, tickClock } from "../kit/clock.svelte";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey, type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
@@ -67,7 +68,7 @@ let notice = $state<Notice | null>(null);
 
 /** The card of each column the keyboard comes back to. */
 const active = $state<Record<Column, SessionId | null>>({ needs: null, working: null, finished: null });
-let now = $state(Date.now());
+const now = $derived(clock.now);
 
 $effect(() => {
   if (!project) return;
@@ -135,10 +136,7 @@ $effect(() => {
   untrack(() => tidied(columns.hold("sheet", sheet)));
 });
 
-$effect(() => {
-  const timer = setInterval(() => (now = Date.now()), 30_000);
-  return () => clearInterval(timer);
-});
+$effect(tickClock);
 
 /** Says which cards a tidy moved, so a screen reader knows. */
 function tidied(moved: CardData[]): void {
