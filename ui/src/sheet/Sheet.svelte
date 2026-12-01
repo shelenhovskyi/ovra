@@ -126,10 +126,11 @@ $effect(() => {
     min-width: 0;
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--pad-panel);
   }
+  /* As wide as its text, so the focus ring hugs it; the actions keep to the right. */
   .title {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
-    margin: 0;
+    margin: 0 auto 0 0;
     overflow: hidden;
     font-size: var(--fs-ui);
     font-weight: 600;

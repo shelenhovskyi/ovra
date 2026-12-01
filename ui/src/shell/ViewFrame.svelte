@@ -43,7 +43,7 @@ function onkeydown(event: KeyboardEvent): void {
 </script>
 
 {#if sheeted}
-  <div class="view-frame" data-testid={testid}>
+  <div class="view-frame sheeted" data-testid={testid}>
     {#if tools}<div class="sheet-tools">{@render tools()}</div>{/if}
     <div class="content">{@render children()}</div>
   </div>
@@ -74,6 +74,10 @@ function onkeydown(event: KeyboardEvent): void {
     gap: var(--sp-3);
     min-height: 44px;
     padding: var(--sp-1) var(--sp-2) 0 var(--sp-5);
+  }
+  /* The sheet draws the surface. */
+  .sheeted {
+    background: none;
   }
   .sheet-tools {
     display: flex;
