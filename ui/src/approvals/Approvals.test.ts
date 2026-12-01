@@ -1376,6 +1376,19 @@ describe("Always allow", () => {
     expect(always()?.hasAttribute("aria-describedby")).toBe(false);
   });
 
+  it("names the folder a read outside the project would always allow", async () => {
+    const core = await setup();
+    core.ask({
+      ...bash("perm1"),
+      tool: "Read",
+      input: { file_path: "/work/spark-docs/guide/a.md" },
+      always: { tool: "ReadFolder", match: "/work/spark-docs/guide", action: "auto", from_approval: true },
+    });
+    await settle();
+    expect(words(always() ?? undefined)).toBe("Always allow reading guide");
+    expect(always()?.querySelector("code")?.getAttribute("title")).toBe("/work/spark-docs/guide");
+  });
+
   it("puts a push rule in words, with what goes out on the card", async () => {
     const core = await setup();
     const plan = {

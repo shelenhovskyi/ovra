@@ -10,6 +10,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { openSettings } from "./commands";
 import type { PaneId } from "./panes.svelte";
+import SafetyFolders from "./SafetyFolders.svelte";
 
 const { transport, workspace } = useOvra();
 const policy = new ProjectPolicy(transport);
@@ -202,6 +203,9 @@ async function choose(level: Level, input: HTMLInputElement): Promise<void> {
   {/if}
   {#if error ?? policy.error}
     <p class="error" role="alert" data-testid="safety-error">{error ?? policy.error}</p>
+  {/if}
+  {#if workspace.project}
+    <SafetyFolders {policy} {blocked} />
   {/if}
   <ul class="pages">
     {#each pages as page (page.id)}

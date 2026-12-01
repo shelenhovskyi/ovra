@@ -41,6 +41,7 @@ import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { registerCommand } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import type { Decision, PermissionId, PermissionRequest, Project, ProjectId, SessionId } from "../lib/protocol";
+import { folderName, READ_FOLDER } from "../policy/folders";
 import { useOvra } from "../shell/context";
 import { typed } from "../shell/menu";
 import { cardBody } from "./body";
@@ -803,10 +804,12 @@ const ALWAYS_BASH_NOTE = "Runs what this project's scripts say; the sandbox stil
 
 /**
  * The rule "Always allow" would add, as the core offers it; never for a path the card cannot place
- * inside the folder (the core checks this too).
+ * inside the folder (the core checks this too), except the folder a read outside it names.
  */
 function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | null {
   const rule = request.always;
+  // A folder outside the project is what reading it always names.
+  if (rule?.tool === READ_FOLDER) return rule.match ?? null;
   if (!rule?.match || scopes.some((s) => s.scope !== "inside")) return null;
   return rule.match;
 }
@@ -1075,7 +1078,9 @@ function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | nul
                 onclick={(event) => answerByClick(event, request, "allow", true)}
                 >{#if request.tool === PUSH_TOOL && pushScope(always)}{@const scope = pushScope(always)}Always allow pushes to <code
                     >{scope?.branches}</code
-                  > on {scope?.remote}{:else if request.tool === KEY_TOOL}Always allow{:else}Always allow <code>{always}</code> here{/if}</button
+                  > on {scope?.remote}{:else if request.tool === KEY_TOOL}Always allow{:else if request.always?.tool === READ_FOLDER}Always allow reading <code
+                    title={always}>{folderName(always)}</code
+                  >{:else}Always allow <code>{always}</code> here{/if}</button
               >
             {/if}
           </div>

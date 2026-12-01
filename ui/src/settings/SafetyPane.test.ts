@@ -190,3 +190,46 @@ it("offers no opt-in where a trusted sandbox works", async () => {
   const { $ } = await show(true, 1, { state: "available", name: "bubblewrap", gaps: [], quiet: true });
   expect($("safety-unsandboxed")).toBeNull();
 });
+
+it("names a folder outside the project at a level, changes it and removes it, keeping the other rules", async () => {
+  const { core, target, $ } = await show();
+  const path = $<HTMLInputElement>("safety-folder-path");
+  const add = () => target.querySelector<HTMLFormElement>("[data-testid=safety-folders] form");
+  if (!path) throw new Error("no path field");
+
+  path.value = "/Users/me";
+  path.dispatchEvent(new Event("input"));
+  add()?.requestSubmit();
+  await settle();
+  expect($("safety-folder-error")?.textContent).toContain("below your home folder");
+  expect(core.rules.get("p1")).toHaveLength(1);
+
+  path.value = "/Users/me/Projects/docs";
+  path.dispatchEvent(new Event("input"));
+  add()?.requestSubmit();
+  await settle();
+  expect($("safety-folder-error")).toBeNull();
+  expect(core.rules.get("p1")).toEqual([
+    { tool: "WebFetch", action: "deny" },
+    { tool: "ReadFolder", match: "/Users/me/Projects/docs", action: "auto" },
+    { tool: "WriteFolder", match: "/Users/me/Projects/docs", action: "deny" },
+  ]);
+  expect($("safety-folder")?.textContent).toContain("/Users/me/Projects/docs");
+  expect(path.value).toBe("");
+
+  const level = $<HTMLSelectElement>("safety-folder-level");
+  expect(level?.getAttribute("aria-label")).toBe("Access to docs");
+  if (!level) throw new Error("no level");
+  level.value = "ask_write";
+  level.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  expect(core.rules.get("p1")).toEqual([
+    { tool: "WebFetch", action: "deny" },
+    { tool: "ReadFolder", match: "/Users/me/Projects/docs", action: "auto" },
+  ]);
+
+  $<HTMLButtonElement>("safety-folder-remove")?.click();
+  await settle();
+  expect(core.rules.get("p1")).toEqual([{ tool: "WebFetch", action: "deny" }]);
+  expect($("safety-folder")).toBeNull();
+});

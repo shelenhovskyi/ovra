@@ -2,12 +2,13 @@
 // show beside it (docs/specs/security.md, "Policies: auto, ask, deny").
 
 import type { PolicyAction, PolicyRule } from "../lib/protocol";
+import { FOLDER_TOOLS, folderProblem } from "./folders";
 
 /** Tools whose `match` is a glob on the path relative to the session's folder. */
 const FILE_TOOLS = ["Read", "Edit", "MultiEdit", "Write", "NotebookEdit"];
 
 /** Tool names offered while typing; any other name is allowed too. */
-export const KNOWN_TOOLS = ["Bash", ...FILE_TOOLS, "Grep", "Glob", "WebFetch", "WebSearch", "Push"];
+export const KNOWN_TOOLS = ["Bash", ...FILE_TOOLS, "Grep", "Glob", "WebFetch", "WebSearch", "Push", ...FOLDER_TOOLS];
 
 /** A branch name the core pushes to (`ref_name` in `crates/core/src/pr.rs`). */
 function branchName(name: string): boolean {
@@ -54,7 +55,13 @@ function toolName(tool: string): string {
 /** Whether rules for `tool` may have a match; the core refuses one for any other tool. */
 export function takesMatch(tool: string): boolean {
   const name = toolName(tool);
-  return name === "Bash" || name === "WebFetch" || name === "Push" || FILE_TOOLS.includes(name);
+  return (
+    name === "Bash" ||
+    name === "WebFetch" ||
+    name === "Push" ||
+    FILE_TOOLS.includes(name) ||
+    FOLDER_TOOLS.includes(name)
+  );
 }
 
 /**
@@ -75,6 +82,8 @@ export function matchHint(tool: string): string {
     return "One host, such as docs.rs. Deny and Ask also cover its subdomains and URLs whose host is unclear; Auto covers that host only. With a deny rule present, URLs Ovra cannot read, including private addresses such as 192.168.1.1, are denied too.";
   if (name === "Push")
     return "A remote and a branch, such as origin fix-login, or origin ovra/*. A rule ending in /* or without a match lets each worker push to its own branch only; any other branch, and shared ones such as main, are pushed to without asking only by an Auto rule that names them exactly.";
+  if (FOLDER_TOOLS.includes(name))
+    return "A folder outside the project, by its full path. Settings > Safety > Folders sets these for you.";
   if (name !== "") return `${name} takes no match: the rule covers every call.`;
   return "Pick a tool to see what it matches.";
 }
@@ -106,6 +115,15 @@ export function formProblem(rule: PolicyRule): FormProblem | null {
     return pushMatch(rule.match)
       ? null
       : match("Write a remote and a branch, such as origin fix-login or origin ovra/*: names only, no URL.");
+  if (FOLDER_TOOLS.includes(rule.tool)) {
+    const problem = folderProblem(rule.match);
+    if (problem) return match(problem);
+    if (rule.tool === "ReadFolder" && rule.action !== "auto")
+      return tool("ReadFolder takes Auto only: without a rule, reading a folder asks.");
+    if (rule.tool === "WriteFolder" && rule.action === "ask")
+      return tool("WriteFolder takes Auto or Deny: without a rule, writing to a folder asks.");
+    return null;
+  }
   if (!takesMatch(rule.tool))
     return match(
       `${rule.tool} takes no match: a rule for it covers every call. Clear Match, or choose Bash, WebFetch or a file tool.`,
