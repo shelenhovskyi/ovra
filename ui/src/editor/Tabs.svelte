@@ -19,8 +19,10 @@ registerContextKeys(
 // the file's own bar, so it never scrolls away with the tabs. The strip fades
 // at an edge that has more tabs beyond it.
 // The preview tab (a file opened with a single click) has an italic name;
-// a double click keeps it. Pinned tabs come first, show only their name and
-// trade the close button for an unpin one; others show a pin button on hover.
+// a double click keeps it. A pin shows only on pinned tabs: they come
+// first, show only their name and trade the close button for the pin, which
+// unpins. Pinning is in the tab's menu and the command palette, so an
+// unpinned tab offers only Close and never shows two icons.
 // A git diff shown in the main area is the last tab, selected while it shows.
 // A tab's context menu (right click, Shift+F10, the Menu key): the file's
 // path and places first, then pinning and the other editor group, then the
@@ -386,6 +388,7 @@ function scrollToActive(): void {
             tabindex="-1"
             aria-hidden="true"
             aria-label={`Unpin ${label(path)}`}
+            title="Unpin tab"
             onclick={() => togglePin(path)}
             oncontextmenu={(event) => menu(event, path)}
             ><span class="x"><Icon name="pin" small /></span>{#if dirty}<span class="dot"></span
@@ -393,21 +396,13 @@ function scrollToActive(): void {
           >
         {:else}
           <button
-            type="button"
-            class="pin"
-            tabindex="-1"
-            aria-hidden="true"
-            aria-label={`Pin ${label(path)}`}
-            oncontextmenu={(event) => menu(event, path)}
-            onclick={() => togglePin(path)}><Icon name="pin" small /></button
-          >
-          <button
           type="button"
           class="close"
           class:dirty
           tabindex="-1"
           aria-hidden="true"
           aria-label={dirty ? `Close ${label(path)} (unsaved changes)` : `Close ${label(path)}`}
+          title="Close tab"
           onclick={() => close(path)}
           oncontextmenu={(event) => menu(event, path)}
           ><span class="x"><Icon name="close" small /></span>{#if dirty}<span class="dot"></span
@@ -577,18 +572,20 @@ function scrollToActive(): void {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Both shrink, the folder hint long before the name, so the name ends in
+     an ellipsis inside the tab and never runs under the pin or close slot. */
   .name {
-    flex-shrink: 0;
-    max-width: 100%;
+    min-width: 0;
+    flex: 0 1 auto;
   }
   .hint {
     min-width: 0;
+    flex: 0 1000 auto;
     font-size: var(--fs-ui);
     font-weight: 400;
     color: var(--text-2);
   }
-  .close,
-  .pin {
+  .close {
     display: grid;
     place-items: center;
     width: var(--ctl-sm);
@@ -598,12 +595,7 @@ function scrollToActive(): void {
     color: var(--text-2);
     opacity: 0;
   }
-  /* Pin on demand: only on the pointed-at or keyboard-focused tab, before its close button. */
-  .pin {
-    margin-right: 0;
-  }
-  .tab:hover .pin,
-  .tab:has(:focus-visible) .pin,
+  /* A pinned tab always shows its pin: that is how it reads as pinned. */
   .tab.pinned .close {
     opacity: 1;
   }
@@ -634,13 +626,29 @@ function scrollToActive(): void {
   .tab:has(:focus-visible) .close.dirty .x {
     display: grid;
   }
+  /* A pinned tab keeps its pin when unsaved; the dot moves to the slot's corner. */
+  .tab.pinned .close {
+    position: relative;
+  }
+  .tab.pinned .close.dirty .x {
+    display: grid;
+  }
+  .tab.pinned .close > .dot,
+  .tab.pinned:hover .close.dirty .dot,
+  .tab.pinned:has(:focus-visible) .close.dirty .dot {
+    display: block;
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 5px;
+    height: 5px;
+  }
   @media (forced-colors: active) {
     .close > .dot {
       background: CanvasText;
     }
   }
-  .close:hover,
-  .pin:hover {
+  .close:hover {
     background: var(--s4);
     color: var(--text);
   }
@@ -649,8 +657,7 @@ function scrollToActive(): void {
       outline: 2px solid Highlight;
       outline-offset: -2px;
     }
-    .close,
-    .pin {
+    .close {
       opacity: 1;
     }
   }

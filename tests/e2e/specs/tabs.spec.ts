@@ -107,11 +107,18 @@ test("a single click previews in one tab, a double click keeps it, pinned tabs o
   await row(/c\.txt/).click();
   await expect(tabs.getByRole("tab")).toHaveText(["b.txt", "c.txt"]);
 
-  // Pinning moves the tab first and keeps it.
+  // An unpinned tab offers no pin, only Close; pinning is in its menu.
   await tabs.getByRole("tab", { name: /c\.txt/ }).hover();
-  await tabs.getByRole("button", { name: "Pin c.txt", includeHidden: true }).click();
+  await expect(tabs.getByRole("button", { name: /^(Pin|Unpin) /, includeHidden: true })).toHaveCount(0);
+  await tabs.getByRole("tab", { name: /c\.txt/ }).click({ button: "right" });
+  await page.getByRole("menu").getByRole("menuitem", { name: "Pin tab" }).click();
+  // Pinning moves the tab first and keeps it; its pin always shows and unpins.
   await expect(tabs.getByRole("tab")).toHaveText(["c.txt", "b.txt"]);
   await expect(tabs.getByRole("tab", { name: "c.txt, pinned" })).toBeVisible();
+  await page.mouse.move(0, 0);
+  const unpin = tabs.getByRole("button", { name: "Unpin c.txt", includeHidden: true });
+  await expect(unpin).toHaveCSS("opacity", "1");
+  await expect(unpin).toHaveAttribute("title", "Unpin tab");
 
   await row(/a\.txt/).dblclick();
   await command("Close other tabs");
@@ -162,7 +169,8 @@ test("a single click previews in one tab, a double click keeps it, pinned tabs o
 test("the keyboard keeps a preview tab, a focused tab shows its actions, and at 200% zoom the main area keeps a usable width", async ({
   page,
 }) => {
-  const dir = project({ "a.txt": "a\n", "b.txt": "b\n" });
+  const long = "capabilities-of-the-main-window.json";
+  const dir = project({ "a.txt": "a\n", "b.txt": "b\n", [long]: "{}\n" });
   await open(page, dir);
   const tabs = page.getByRole("tablist", { name: "Open files" });
   const tree = page.getByRole("tree", { name: "Files" });
@@ -184,14 +192,22 @@ test("the keyboard keeps a preview tab, a focused tab shows its actions, and at 
   await page.keyboard.press("Enter");
   await expect(tabs.getByRole("tab", { name: "b.txt", exact: true })).toBeVisible();
 
-  // A focused tab shows Pin and Close with the pointer away, as a hovered one does.
+  // A focused tab shows Close with the pointer away, as a hovered one does.
   await page.mouse.move(0, 0);
   await tabs.getByRole("tab", { name: "b.txt", exact: true }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(tabs.getByRole("tab", { name: "a.txt", exact: true })).toBeFocused();
-  await expect(tabs.getByRole("button", { name: "Pin a.txt", includeHidden: true })).toHaveCSS("opacity", "1");
   await expect(tabs.getByRole("button", { name: "Close a.txt", includeHidden: true })).toHaveCSS("opacity", "1");
-  await expect(tabs.getByRole("button", { name: "Pin b.txt", includeHidden: true })).toHaveCSS("opacity", "0");
+
+  // A long pinned name ends in an ellipsis before its pin, never under it.
+  await page.getByRole("treeitem", { name: new RegExp(long) }).dblclick();
+  await tabs.getByRole("tab", { name: long, exact: true }).focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menu").getByRole("menuitem", { name: "Pin tab" }).click();
+  const name = tabs.getByRole("tab", { name: `${long}, pinned` }).locator(".name");
+  const nameBox = await name.boundingBox();
+  const pinBox = await tabs.getByRole("button", { name: `Unpin ${long}`, includeHidden: true }).boundingBox();
+  expect(nameBox && pinBox && nameBox.x + nameBox.width <= pinBox.x).toBe(true);
 
   // At 200% zoom (640 and 512 px wide) the main area keeps a usable width.
   for (const width of [640, 512]) {

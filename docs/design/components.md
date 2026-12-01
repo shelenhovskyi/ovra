@@ -65,6 +65,9 @@ Sizes and colours refer to [tokens.md](tokens.md).
   `--s1`. No accent underline.
 - Close shows on hover and on the selected tab. An unsaved file shows a 6 px
   dot in the close slot, which turns into the close button on hover.
+- Pinned tabs come first and show a pin in the close slot, always; it
+  unpins ("Unpin tab"). Unpinned tabs never show a pin: pinning is in the
+  tab's menu and the palette. The name ends in an ellipsis before the slot.
 
 ## Buttons
 

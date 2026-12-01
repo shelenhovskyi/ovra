@@ -116,8 +116,9 @@ export default async function alignment(session: Session): Promise<void> {
     .getByRole("tree", { name: "Files" })
     .getByRole("treeitem", { name: /^README\.md/ })
     .dblclick();
-  await page.getByRole("tab", { name: /README\.md/ }).hover();
-  await page.getByRole("button", { name: "Pin README.md" }).hover();
+  await page.getByRole("tab", { name: /README\.md/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Pin tab" }).click();
+  await page.getByRole("button", { name: "Unpin README.md", includeHidden: true }).hover();
   await audit(session, page, out, "02b-tab-pin", found);
 
   const field = page.getByRole("textbox", { name: "Describe a task" });
