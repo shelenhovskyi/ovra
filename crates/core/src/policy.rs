@@ -520,12 +520,15 @@ fn program(word: &str) -> Vec<String> {
 /// other answer can come between, adds the rule it offers to its project's
 /// policy, then answers it. Refuses, adding nothing, when the request is
 /// no longer pending, offers no rule, or a project rule now asks about or
-/// refuses the call.
+/// refuses the call. With `saved_answers` it turns the project's saved
+/// answers on in the same change, which a request that needs them must ask
+/// for and one that does not cannot.
 pub(crate) fn answer_always(
     core: &Core,
     id: &PermissionId,
     answer: PermissionAnswer,
     prefix: bool,
+    saved_answers: bool,
 ) -> Result<(), ProtocolError> {
     let bad = |why: &str| Err(ProtocolError::new(ErrorCode::BadRequest, why));
     if answer.decision != Decision::Allow {
@@ -556,6 +559,14 @@ pub(crate) fn answer_always(
         &request.always
     };
     let refused = match (offered, &request.cwd) {
+        _ if saved_answers != request.always_needs_saved_answers => Some(ProtocolError::new(
+            ErrorCode::BadRequest,
+            if saved_answers {
+                "this request needs no saved answers; nothing was changed"
+            } else {
+                "this rule counts only with saved answers on; nothing was added"
+            },
+        )),
         (Some(rule), Some(cwd)) => added(core, request, rule, Path::new(cwd)).err(),
         _ => Some(ProtocolError::new(
             ErrorCode::BadRequest,
@@ -617,6 +628,10 @@ fn added(
 ) -> Result<(), ProtocolError> {
     let store = core.project_store();
     let mut policy = store.policy(&request.project)?;
+    let turn_on = request.always_needs_saved_answers && !policy.saved_answers();
+    if turn_on {
+        policy.saved_answers = Some(true);
+    }
     // Without a sandbox only deny and ask rules decide.
     let decided = match request.tool.as_str() {
         PUSH_TOOL => {
@@ -649,20 +664,33 @@ fn added(
             && r.action == rule.action
             && r.exact == rule.exact
     };
-    if policy.rules.iter().any(same) {
+    if policy.rules.iter().any(same) && !turn_on {
         return Ok(());
     }
     let rule = PolicyRule {
         added_ms: Some(crate::agents::now_ms()),
         ..rule.clone()
     };
-    policy.rules.push(rule.clone());
+    let new_rule = !policy.rules.iter().any(same);
+    if new_rule {
+        policy.rules.push(rule.clone());
+    }
+    // The suggestion ends with the person's own choice of saved answers.
+    policy.suggested = policy.suggested && !turn_on;
     store.set_policy(&request.project, &policy)?;
-    let event = AuditEvent::RuleAdded {
-        rule,
-        by: DecidedBy::Person,
-    };
-    crate::audit::record(core, &request.project, Some(&request.session), event);
+    if turn_on {
+        let event = AuditEvent::PolicyChanged {
+            policy: policy.clone(),
+        };
+        crate::audit::record(core, &request.project, Some(&request.session), event);
+    }
+    if new_rule {
+        let event = AuditEvent::RuleAdded {
+            rule,
+            by: DecidedBy::Person,
+        };
+        crate::audit::record(core, &request.project, Some(&request.session), event);
+    }
     core.emit(PolicyEvent::Changed {
         project: request.project.clone(),
     });

@@ -808,6 +808,8 @@ const ALWAYS_BASH_NOTE = "Runs what this project's scripts say; the sandbox stil
  */
 function alwaysOf(request: PermissionRequest, scopes: PathScope[]): string | null {
   const rule = request.always;
+  // Offered only with turning saved answers on: not a plain "Always allow".
+  if (request.always_needs_saved_answers) return null;
   // A folder outside the project is what reading it always names.
   if (rule?.tool === READ_FOLDER) return rule.match ?? null;
   if (!rule?.match || scopes.some((s) => s.scope !== "inside")) return null;

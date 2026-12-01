@@ -19,6 +19,8 @@ pub(crate) struct Offer {
     pub(crate) prefix: Option<PolicyRule>,
     /// Why a command gets neither.
     pub(crate) refused: Option<AlwaysRefused>,
+    /// The rules count only once the project's saved answers are on.
+    pub(crate) needs_saved_answers: bool,
 }
 
 impl From<Option<PolicyRule>> for Offer {
@@ -39,7 +41,15 @@ pub(crate) fn offer(
     sandbox: Option<&SandboxReport>,
 ) -> Offer {
     if !super::counts_auto(policy, sandbox) {
-        return Offer::default();
+        // What saved answers would offer, for "Turn on saved answers and
+        // allow": no sandbox contains this session and they are off.
+        let mut on = policy.clone();
+        on.saved_answers = Some(true);
+        let offer = offer(&on, tool, call, work_dir, sandbox);
+        return Offer {
+            needs_saved_answers: offer.exact.is_some(),
+            ..offer
+        };
     }
     if tool == "Bash"
         && call.kind == ToolKind::Execute
@@ -60,6 +70,7 @@ pub(crate) fn offer(
         exact,
         prefix,
         refused: None,
+        needs_saved_answers: false,
     }
 }
 

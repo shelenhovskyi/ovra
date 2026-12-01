@@ -49,6 +49,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         // The computer's folders stay on the computer.
         json!({"method": "projects.folders", "params": {}}),
         json!({"method": "permissions.answer", "params": {"id": "r1", "decision": "allow", "always": true}}),
+        json!({"method": "permissions.answer", "params": {
+            "id": "r1", "decision": "allow", "saved_answers": true}}),
         json!({"method": "agents.start", "params": {
             "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}}),
         json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "x"}}),

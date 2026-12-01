@@ -206,8 +206,24 @@ fn a_prefix_rule_allows_only_commands_as_narrow_as_an_exact_one() {
 }
 
 #[test]
-fn nothing_is_offered_where_saved_answers_do_not_count() {
+fn where_saved_answers_do_not_count_the_offer_needs_them_turned_on() {
     let call = crate::fakes::tool("Bash", json!({"command": "cargo test -p core"})).call;
-    let none = offer(&Policy::default(), "Bash", &call, Path::new(WORK), None);
-    assert_eq!(none, Offer::default());
+    let off = offer(&Policy::default(), "Bash", &call, Path::new(WORK), None);
+    assert!(off.needs_saved_answers && off.exact.is_some() && off.prefix.is_some());
+    let on = Policy {
+        saved_answers: Some(true),
+        ..Policy::default()
+    };
+    let counted = offer(&on, "Bash", &call, Path::new(WORK), None);
+    assert_eq!(
+        counted,
+        Offer {
+            needs_saved_answers: false,
+            ..off
+        }
+    );
+    // Never offered stays never offered.
+    let install = crate::fakes::tool("Bash", json!({"command": "npm install x"})).call;
+    let refused = offer(&Policy::default(), "Bash", &install, Path::new(WORK), None);
+    assert!(!refused.needs_saved_answers && refused.exact.is_none());
 }

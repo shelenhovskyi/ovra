@@ -105,6 +105,9 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
   const refused = tool("Bash", { command: "npm install" }, { always, always_refused: "installs" });
   expect(alwaysOffer(refused.request, "")).toBeNull();
   expect(refusedLine(refused.request)).toBe("Always allow is not offered for commands that install or change data.");
+  // Offered only with turning saved answers on: no plain "Always allow" (that button is its own).
+  const needs = tool("Bash", { command: "cargo test -p core" }, { always, always_needs_saved_answers: true });
+  expect(alwaysOffer(needs.request, "")).toBeNull();
   // A file outside the agent's folder is never offered, whatever the rule says.
   const outside = tool(
     "Edit",

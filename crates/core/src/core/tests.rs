@@ -647,6 +647,7 @@ fn wire_format_is_stable() {
                 }),
                 always_prefix: None,
                 always_refused: None,
+                always_needs_saved_answers: false,
                 asked_ms: 1_700_000_000_000,
             }))),
             Event::Terminals(TerminalsEvent::Output { id: TerminalId("t1".into()), data: "$ ".into(), seq: 1 }),

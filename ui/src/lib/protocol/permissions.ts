@@ -32,6 +32,11 @@ export type PermissionRequest = {
   always_prefix?: PolicyRule;
   /** Why "Always allow" is not offered for this command, in either form. */
   always_refused?: AlwaysRefused;
+  /**
+   * The `always` rules count only once the project's saved answers are on (no sandbox contains
+   * this session): offer "Turn on saved answers and allow", answered with `saved_answers`.
+   */
+  always_needs_saved_answers?: boolean;
   /** When the agent asked, ms since the Unix epoch, set by the core; absent or 0 from a core that did not keep it. */
   asked_ms?: number;
 };
@@ -54,8 +59,19 @@ export type PermissionsRequest =
    */
   | {
       method: "permissions.answer";
-      /** `prefix` with `always`: adds the request's `always_prefix` rule instead. */
-      params: { id: PermissionId; decision: Decision; message?: string; always?: boolean; prefix?: boolean };
+      /**
+       * `prefix` with `always`: adds the request's `always_prefix` rule instead. `saved_answers` with
+       * `always`: turns the project's saved answers on with the rule; required exactly when the request
+       * says `always_needs_saved_answers`. Never from the phone.
+       */
+      params: {
+        id: PermissionId;
+        decision: Decision;
+        message?: string;
+        always?: boolean;
+        prefix?: boolean;
+        saved_answers?: boolean;
+      };
     };
 
 export type PermissionsResponse = { type: "permissions.pending"; data: PermissionRequest[] };

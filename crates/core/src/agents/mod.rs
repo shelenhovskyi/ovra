@@ -1507,6 +1507,7 @@ impl AgentHost {
                     always: offer.exact,
                     always_prefix: offer.prefix,
                     always_refused: offer.refused,
+                    always_needs_saved_answers: offer.needs_saved_answers,
                     asked_ms: now_ms(),
                 },
                 !idle,

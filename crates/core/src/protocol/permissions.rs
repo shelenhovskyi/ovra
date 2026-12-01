@@ -48,6 +48,11 @@ pub struct PermissionRequest {
     /// Why "Always allow" is not offered for this command, in either form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub always_refused: Option<AlwaysRefused>,
+    /// The `always` rules count only once the project's saved answers are
+    /// on (no sandbox contains this session): the UI offers "Turn on saved
+    /// answers and allow", which answers with `saved_answers` (ADR 0019).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub always_needs_saved_answers: bool,
     /// When the agent asked, in ms since the Unix epoch, for "waiting
     /// 9 min"; set by the core. 0 from a core that did not keep it.
     #[serde(default)]
@@ -137,6 +142,11 @@ pub enum PermissionsRequest {
         /// With `always`: adds the request's `always_prefix` rule instead.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         prefix: bool,
+        /// With `always`: turns the project's saved answers on with the
+        /// rule, in one change; required, and only accepted, when the
+        /// request says `always_needs_saved_answers`. Never from the phone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        saved_answers: bool,
     },
 }
 

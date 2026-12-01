@@ -134,7 +134,8 @@ const COMMAND_NOTE = "Runs whatever this project's scripts say.";
  */
 export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOffer | null {
   const rule = request.always;
-  if (!rule || request.always_refused) return null;
+  // Offered only with turning saved answers on: not a plain "Always allow".
+  if (!rule || request.always_refused || request.always_needs_saved_answers) return null;
   const place = where || "this project";
   if (rule.tool === READ_FOLDER && rule.match)
     return { label: `Always allow reading ${rule.match}`, rule, prefix: null, note: "" };

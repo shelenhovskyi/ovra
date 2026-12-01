@@ -903,20 +903,39 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
             }
         }
     };
-    // Without a sandbox nothing is offered, and asking for it is refused.
+    // Without a sandbox, saved answers off (a new project's default), the
+    // rule is offered only with turning them on in the same press.
     let waiting = requested(&mut rx);
     let unsandboxed = asking(boxed.clone());
     let request = waiting.await;
-    assert_eq!(request.always, None);
-    let answer = |id: &str| {
+    assert!(request.always_needs_saved_answers);
+    assert_eq!(
+        request.always.as_ref().map(text).as_deref(),
+        Some("Bash(npm test)")
+    );
+    let answer = |id: &str, saved_answers: bool| {
         json!({"method": "permissions.answer", "params": {
-        "id": id, "decision": "allow", "always": true}})
+        "id": id, "decision": "allow", "always": true, "saved_answers": saved_answers}})
     };
     assert_eq!(
-        call(answer(&request.id.0)).await.err().map(|e| e.code),
+        call(answer(&request.id.0, false))
+            .await
+            .err()
+            .map(|e| e.code),
         Some(ErrorCode::BadRequest)
     );
-    unsandboxed.abort();
+    assert!(call(answer(&request.id.0, true)).await.is_ok());
+    let allowed = unsandboxed.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(allowed.decision, Decision::Allow);
+    let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+    let Ok(Response::Policy(PolicyResponse::Policy(on))) = call(get).await else {
+        panic!("no policy");
+    };
+    assert!(on.saved_answers() && !on.suggested);
+    assert_eq!(
+        on.rules.iter().map(text).collect::<Vec<_>>(),
+        ["Bash(npm test)"]
+    );
     // With "Also without a sandbox" on, it is offered there too.
     let set = |on: bool| {
         json!({"method": "policy.set", "params": {"project": "p1",
@@ -949,8 +968,23 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
         call(deny).await.err().map(|e| e.code),
         Some(ErrorCode::BadRequest)
     );
+    // In the sandbox saved answers are not needed: asking to turn them on
+    // is refused and changes nothing.
+    assert!(!request.always_needs_saved_answers);
+    assert_eq!(
+        call(answer(&request.id.0, true))
+            .await
+            .err()
+            .map(|e| e.code),
+        Some(ErrorCode::BadRequest)
+    );
+    let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+    let Ok(Response::Policy(PolicyResponse::Policy(still))) = call(get).await else {
+        panic!("no policy");
+    };
+    assert!(!still.saved_answers() && still.rules.is_empty());
     let mut events = rx.resubscribe();
-    assert!(call(answer(&request.id.0)).await.is_ok());
+    assert!(call(answer(&request.id.0, false)).await.is_ok());
     let allowed = sandboxed_call.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(allowed.decision, Decision::Allow);
     let changed = std::iter::from_fn(|| events.try_recv().ok())
@@ -1000,10 +1034,9 @@ async fn always_allow_adds_the_rule_answers_and_the_next_call_is_allowed() {
             _ => None,
         })
         .collect();
-    assert_eq!(
-        added,
-        vec![(Some(SessionId("s1".into())), rule, DecidedBy::Person)]
-    );
+    // Once with saved answers turned on, once in the sandbox.
+    let once = (Some(SessionId("s1".into())), rule, DecidedBy::Person);
+    assert_eq!(added, vec![once.clone(), once]);
     let by_rule = entries.iter().any(|e| {
         matches!(&e.event, AuditEvent::ToolDecided { by: DecidedBy::Policy { rule }, .. }
             if rule == "Bash(npm test)")

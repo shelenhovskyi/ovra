@@ -83,7 +83,11 @@ pub(crate) fn allows(request: &Request) -> bool {
         Request::Permissions(r) => match r {
             PermissionsRequest::Pending => true,
             // "Always allow" changes the project's policy: only on the computer.
-            PermissionsRequest::Answer { always, .. } => !always,
+            PermissionsRequest::Answer {
+                always,
+                saved_answers,
+                ..
+            } => !always && !saved_answers,
         },
         Request::Orchestration(r) => match r {
             OrchestrationRequest::List { .. } => true,
