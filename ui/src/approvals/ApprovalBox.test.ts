@@ -203,3 +203,48 @@ it("Change access opens the task's access menu, whose keys never answer; Deny an
     "Denied with your reason. The agent looks for another way.",
   );
 });
+
+it("where saved answers are off, Always allow first shows the risk, and a second, separate press turns them on", async () => {
+  const core = new FakeAgentCore();
+  app = mount(BoxHost, { target, props: { transport: core } });
+  await settle();
+  const always = { tool: "Bash", match: "cargo test", action: "auto" as const, exact: true as const };
+  core.ask({
+    id: "q1",
+    session: "s1",
+    project: "p1",
+    tool: "Bash",
+    input: { command: "cargo test" },
+    title: null,
+    always,
+    always_needs_saved_answers: true,
+  });
+  await settle(ARM_MS);
+  const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
+  const turnOn = () => box?.querySelector<HTMLButtonElement>("[data-testid=approval-saved-answers]");
+
+  // Cancel goes back to the plain buttons; nothing is sent.
+  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always]")?.click();
+  await settle();
+  box?.querySelector<HTMLButtonElement>("[data-testid=approval-saved-answers-cancel]")?.click();
+  await settle();
+  expect(turnOn()).toBeNull();
+
+  box?.querySelector<HTMLButtonElement>("[data-testid=approval-always]")?.click();
+  await settle();
+  expect(box?.querySelector(".slot")?.textContent?.trim()).toBe(
+    "Nothing contains it on this computer. Saved answers also let this project's other saved rules run here without asking.",
+  );
+  expect(document.activeElement).toBe(turnOn());
+  // The second click of a double click lands on the new button: it does nothing.
+  turnOn()?.click();
+  await settle();
+  expect(core.sent("permissions.answer")).toEqual([]);
+  await settle(ARM_MS);
+  turnOn()?.click();
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([
+    { id: "q1", decision: "allow", always: true, saved_answers: true },
+  ]);
+  expect(box?.querySelector("[role=status]")?.textContent).toContain("Saved answers are on");
+});

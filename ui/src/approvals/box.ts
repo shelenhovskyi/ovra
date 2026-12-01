@@ -118,6 +118,11 @@ export type AlwaysOffer = {
   prefix: PolicyRule | null;
   /** One line beside it on what it means, or empty. */
   note: string;
+  /**
+   * Saved answers are off and nothing contains the agent: the first press
+   * shows the risk and "Turn on saved answers ... and allow" (ADR 0019, D10).
+   */
+  optIn: boolean;
 };
 
 /** Beside "Always allow" for a key: what it means, and where it is undone. */
@@ -135,13 +140,15 @@ const COMMAND_NOTE = "Runs whatever this project's scripts say.";
 export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOffer | null {
   const rule = request.always;
   // Offered only with turning saved answers on: not a plain "Always allow".
-  if (!rule || request.always_refused || request.always_needs_saved_answers) return null;
+  if (!rule || request.always_refused) return null;
+  const optIn = request.always_needs_saved_answers === true;
   const place = where || "this project";
   if (rule.tool === READ_FOLDER && rule.match)
-    return { label: `Always allow reading ${rule.match}`, rule, prefix: null, note: "" };
-  if (request.tool === KEY_TOOL) return { label: "Always allow", rule, prefix: null, note: KEY_NOTE };
+    return { label: `Always allow reading ${rule.match}`, rule, prefix: null, note: "", optIn };
+  if (request.tool === KEY_TOOL) return { label: "Always allow", rule, prefix: null, note: KEY_NOTE, optIn };
   const push = request.tool === PUSH_TOOL && rule.match ? pushScope(rule.match) : null;
-  if (push) return { label: `Always allow pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "" };
+  if (push)
+    return { label: `Always allow pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "", optIn };
   if (request.call?.kind === "execute") {
     // Only an exact rule may be called "exactly this command" (ROUND-3 rule 5).
     if (rule.tool !== "Bash" || !rule.exact) return null;
@@ -150,11 +157,12 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
       rule,
       prefix: request.always_prefix?.match && !request.always_prefix.exact ? request.always_prefix : null,
       note: COMMAND_NOTE,
+      optIn,
     };
   }
   if (!rule.match || pathScopes(request.input, request.cwd ?? null).some((scope) => scope.scope !== "inside"))
     return null;
-  return { label: `Always allow ${rule.match} in ${place}`, rule, prefix: null, note: "" };
+  return { label: `Always allow ${rule.match} in ${place}`, rule, prefix: null, note: "", optIn };
 }
 
 const REFUSED: Record<AlwaysRefused, string> = {
@@ -173,8 +181,23 @@ export function refusedLine(request: PermissionRequest): string | null {
   return why ? `Always allow is not offered for commands that ${REFUSED[why]}.` : null;
 }
 
+/** The risk the first press of an opt-in "Always allow" shows (`computer`: "this Mac"). */
+export function optInLine(computer: string): string {
+  return `Nothing contains it on ${computer}. Saved answers also let this project's other saved rules run here without asking.`;
+}
+
+/** The second press of an opt-in "Always allow". */
+export function optInLabel(computer: string): string {
+  return `Turn on saved answers on ${computer} and allow`;
+}
+
 /** The result line after "Always allow": what now runs without asking, and where. */
 export function savedText(offer: AlwaysOffer, prefix: boolean, where: string): string {
+  const said = savedRule(offer, prefix, where);
+  return offer.optIn ? `${said} Saved answers are on: turn them off in Settings > Access.` : said;
+}
+
+function savedRule(offer: AlwaysOffer, prefix: boolean, where: string): string {
   const place = where || "this project";
   if (prefix && offer.prefix)
     return `Allowed and saved as a prefix rule: anything that starts with "${offer.prefix.match}" now runs in ${place} without asking.`;

@@ -66,7 +66,15 @@ export class ApprovalQueue {
    * Answers one request; `false` if it was not sent (already answering, or failed). `always` also
    * adds the rule the request offers to its project's policy; with `prefix` too, its prefix rule instead.
    */
-  async answer(id: PermissionId, decision: Decision, note?: string, always = false, prefix = false): Promise<boolean> {
+  /** `savedAnswers` with `always`: also turns the project's saved answers on (`always_needs_saved_answers`). */
+  async answer(
+    id: PermissionId,
+    decision: Decision,
+    note?: string,
+    always = false,
+    prefix = false,
+    savedAnswers = false,
+  ): Promise<boolean> {
     if (this.answering.has(id) || !this.pending.some((r) => r.id === id)) return false;
     this.answering.add(id);
     try {
@@ -76,6 +84,7 @@ export class ApprovalQueue {
         ...(note ? { message: note } : {}),
         ...(always ? { always } : {}),
         ...(always && prefix ? { prefix } : {}),
+        ...(always && savedAnswers ? { saved_answers: true } : {}),
       };
       await this.transport.call({ method: "permissions.answer", params });
       this.remove(id);

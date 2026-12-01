@@ -5,6 +5,8 @@ import {
   alwaysOffer,
   boxText,
   identical,
+  optInLabel,
+  optInLine,
   refusedLine,
   resultText,
   sameRule,
@@ -88,6 +90,7 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
     rule: always,
     prefix,
     note: "Runs whatever this project's scripts say.",
+    optIn: false,
   });
   // A command rule that is not exact is never called "exactly this command".
   expect(alwaysOffer({ ...asked.request, always: prefix }, "")).toBeNull();
@@ -105,9 +108,18 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
   const refused = tool("Bash", { command: "npm install" }, { always, always_refused: "installs" });
   expect(alwaysOffer(refused.request, "")).toBeNull();
   expect(refusedLine(refused.request)).toBe("Always allow is not offered for commands that install or change data.");
-  // Offered only with turning saved answers on: no plain "Always allow" (that button is its own).
+  // Offered only with turning saved answers on: the first press shows the risk, the result says how to undo it.
   const needs = tool("Bash", { command: "cargo test -p core" }, { always, always_needs_saved_answers: true });
-  expect(alwaysOffer(needs.request, "")).toBeNull();
+  const optIn = alwaysOffer(needs.request, "spark-api");
+  expect(optIn?.optIn).toBe(true);
+  expect(optInLine("this Mac")).toBe(
+    "Nothing contains it on this Mac. Saved answers also let this project's other saved rules run here without asking.",
+  );
+  expect(optInLabel("this Mac")).toBe("Turn on saved answers on this Mac and allow");
+  if (!optIn) throw new Error("no offer");
+  expect(savedText(optIn, false, "spark-api")).toBe(
+    "Allowed and saved: exactly this command now runs in spark-api without asking. Saved answers are on: turn them off in Settings > Access.",
+  );
   // A file outside the agent's folder is never offered, whatever the rule says.
   const outside = tool(
     "Edit",

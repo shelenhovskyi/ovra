@@ -24,6 +24,7 @@ import { formatShortcut, isApple, matchesShortcut, parseShortcut } from "../keys
 import Cut from "../kit/Cut.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import AccessChip from "../access/AccessChip.svelte";
+import { thisComputer } from "../access/here.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import Popover from "../kit/Popover.svelte";
@@ -38,6 +39,8 @@ import {
   boxText,
   uncontainedLine,
   identical,
+  optInLabel,
+  optInLine,
   refusedLine,
   resultText,
   sameRule,
@@ -106,9 +109,16 @@ const lead = $derived.by(() => {
       if (r.kind === "coordinator" && r.task === role.task) return sessions.byId.get(other);
   return sessions.byId.get(id);
 });
+const computer = thisComputer(transport);
+/** The first press of an opt-in "Always allow": the risk shows and the second press turns saved answers on. */
+let confirming = $state<{ prefix: boolean } | null>(null);
+/** The second press is not the first one repeated (a double click, a held key). */
+let confirmArmed = $state(false);
+let confirmButton = $state<HTMLButtonElement>();
 /** The reserved line: what Always allow means, why it is not offered, or why the agent's rules ask. */
 const slot = $derived.by(() => {
   if (answered) return "";
+  if (confirming) return optInLine(computer.here.computer);
   if (uncontained) return uncontained;
   if (offer?.note) return offer.note;
   return refused ?? (text.why ? `Why it asks: ${text.why}` : "");
@@ -131,7 +141,8 @@ const same = $derived(asked.kind === "tool" && waits ? identical(queue.pending, 
 /** Sends the answer; true once the core took it. */
 async function send(decision: Decision, always: boolean, prefix: boolean, note?: string): Promise<boolean> {
   if (asked.kind === "tool") {
-    if (await queue.answer(asked.request.id, decision, note, always, prefix)) return true;
+    const optIn = always && confirming !== null;
+    if (await queue.answer(asked.request.id, decision, note, always, prefix, optIn)) return true;
     failed = queue.error;
     return false;
   }
@@ -180,9 +191,34 @@ function noteKeydown(event: KeyboardEvent): void {
   }
 }
 
+/** An opt-in "Always allow": the first press only shows the risk and the button that turns saved answers on. */
+async function askOptIn(prefix: boolean): Promise<void> {
+  menu = false;
+  if (!armed || answered !== null || sending || gone) return;
+  confirming = { prefix };
+  confirmArmed = false;
+  setTimeout(() => (confirmArmed = true), ARM_MS);
+  await tick();
+  confirmButton?.focus();
+}
+
+async function cancelOptIn(): Promise<void> {
+  confirming = null;
+  await tick();
+  box?.focus();
+}
+
+function pressAlways(prefix: boolean): void {
+  if (offer?.optIn) void askOptIn(prefix);
+  else void answer("allow", true, prefix);
+}
+
 async function answer(decision: Decision, always = false, prefix = false, reasonText?: string): Promise<void> {
   menu = false;
   if (!armed || answered !== null || sending || gone) return;
+  if (always && offer?.optIn && (!confirming || !confirmArmed)) return;
+  // Allow once or Deny while the opt-in shows: saved answers stay off.
+  if (!always) confirming = null;
   failed = null;
   sending = true;
   const sent = await send(decision, always, prefix, reasonText);
@@ -308,7 +344,21 @@ function keydown(event: KeyboardEvent): void {
         onclick={() => void answer("deny", false, false, note.trim() || undefined)}>Deny</button
       >
     {:else}
-      {#if offer}
+      {#if confirming}
+        <button
+          type="button"
+          class="btn"
+          data-testid="approval-saved-answers"
+          aria-disabled={!confirmArmed}
+          bind:this={confirmButton}
+          onkeydown={held}
+          onclick={() => void answer("allow", true, confirming?.prefix ?? false)}
+          ><Cut text={optInLabel(computer.here.computer)} /></button
+        >
+        <button type="button" class="btn quiet" data-testid="approval-saved-answers-cancel" onclick={() => void cancelOptIn()}
+          >Cancel</button
+        >
+      {:else if offer}
         <span class="always">
           <button
             type="button"
@@ -316,7 +366,7 @@ function keydown(event: KeyboardEvent): void {
             data-testid="approval-always"
             aria-disabled={!armed}
             onkeydown={held}
-            onclick={() => void answer("allow", true)}><Cut text={offer.label} /></button
+            onclick={() => pressAlways(false)}><Cut text={offer.label} /></button
           >
           {#if offer.prefix}
             <button
@@ -337,7 +387,7 @@ function keydown(event: KeyboardEvent): void {
                       role="menuitem"
                       class="item"
                       onkeydown={held}
-                      onclick={() => void answer("allow", true)}
+                      onclick={() => pressAlways(false)}
                       >Exactly this command</button
                     >
                     <button
@@ -346,7 +396,7 @@ function keydown(event: KeyboardEvent): void {
                       class="item"
                       data-testid="approval-always-prefix"
                       onkeydown={held}
-                      onclick={() => void answer("allow", true, true)}
+                      onclick={() => pressAlways(true)}
                       ><span class="cut">Prefix rule: anything that starts with <code>{offer.prefix.match}</code></span><span
                         class="hint">Wider than this one command. Runs whatever this project's scripts say.</span
                       ></button
