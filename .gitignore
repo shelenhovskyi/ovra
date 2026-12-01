@@ -11,3 +11,4 @@ playwright-report/
 .ovra-data/
 .claude/worktrees/
 *.snap.new
+*.pending-snap
