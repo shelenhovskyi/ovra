@@ -25,7 +25,7 @@ export type Arrangement = { needs: SessionId[]; other: SessionId[] };
 /** One row under a task: a part, or "N more parts" standing for the folded ones. */
 export type PartRow =
   | { kind: "part"; id: SessionId; name: string; word: Word; needs: boolean }
-  | { kind: "more"; id: SessionId; count: number }
+  | { kind: "more"; id: SessionId; count: number; word: Word }
   | { kind: "ready"; id: SessionId; count: number };
 
 /**
@@ -130,7 +130,14 @@ export function partRows(card: Card, selected: SessionId | "coordinator"): PartR
   // Several parts that are all just ready say so once: one line, not a row each that reads the same.
   const ready = waiting.length > 1 && waiting.every((r) => r.kind === "part" && r.word === "ready-for-review");
   const shown: PartRow[] = ready ? [{ kind: "ready", id: card.id, count: waiting.length }] : waiting;
-  return more > 0 ? [...shown, { kind: "more", id: card.id, count: more }] : shown;
+  const folded = card.parts.filter((p) => !NEED_WORDS.has(p.word)).map((p) => p.word);
+  return more > 0 ? [...shown, { kind: "more", id: card.id, count: more, word: foldedWord(folded) }] : shown;
+}
+
+/** What the "N more parts" row shows for the parts it folds: the liveliest of them (working spins). */
+function foldedWord(words: Word[]): Word {
+  for (const word of ["working", "queued"] as const) if (words.includes(word)) return word;
+  return words[0] ?? "working";
 }
 
 /** Whether a task's own word waits for the person: its row is warm. */

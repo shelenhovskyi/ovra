@@ -69,7 +69,7 @@ const warm = $derived(waits(card));
       tabindex="-1"
       onclick={() => onopen(part.id)}
     >
-      <StatusGlyph kind="working" still />
+      <StatusGlyph kind={WORD_GLYPH[part.word].kind} still={WORD_GLYPH[part.word].still} />
       <span class="name">{part.count} more {part.count === 1 ? "part" : "parts"}</span>
     </button>
   {:else if part.kind === "ready"}
