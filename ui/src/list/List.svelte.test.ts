@@ -11,6 +11,8 @@ const target = document.body.appendChild(document.createElement("div"));
 afterEach(() => {
   if (app) unmount(app);
   app = null;
+  // Archived and closed rows are remembered there: other files share this window.
+  localStorage.clear();
 });
 
 async function settle() {
