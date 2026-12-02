@@ -176,6 +176,8 @@ $effect(() => {
 <style>
   .list-shell {
     --list-w: 288px;
+    --col-w: 640px;
+    --side-min: 320px;
     position: relative;
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -189,6 +191,7 @@ $effect(() => {
   @media (max-width: 1360px) {
     .list-shell {
       --list-w: 272px;
+      --col-w: 520px;
     }
   }
   @media (max-width: 1180px) {
@@ -227,9 +230,13 @@ $effect(() => {
     display: flex;
     flex-direction: column;
   }
-  /* With the side open the centre keeps its reading width; the side takes the rest. */
+  /* With the side open the centre keeps its reading width while it can and
+     gives way first; the side never gets narrower than its tabs need. */
   .with-side .centre-main {
-    flex: 0 1 calc(640px + 2 * var(--pad-panel));
+    flex: 0 1 calc(var(--col-w) + 2 * var(--pad-panel));
+  }
+  .centre > :global(.side) {
+    min-width: var(--side-min);
   }
   /* The selected tab or segment is a filled capsule, never an underline. */
   .places :global([role="tab"]) {
