@@ -168,6 +168,42 @@ pub enum FileBody {
     TooLarge,
 }
 
+impl FileBody {
+    /// A file's bytes as text when they are UTF-8 without a NUL, else as
+    /// a binary with the type its extension names.
+    pub fn of(path: &str, bytes: Vec<u8>) -> Self {
+        match String::from_utf8(bytes) {
+            Ok(text) if !text.contains('\0') => Self::Text { text },
+            Ok(text) => Self::binary(path, text.as_bytes()),
+            Err(e) => Self::binary(path, e.as_bytes()),
+        }
+    }
+
+    fn binary(path: &str, bytes: &[u8]) -> Self {
+        use base64::Engine as _;
+        Self::Binary {
+            mime: mime(path).to_owned(),
+            base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        }
+    }
+}
+
+fn mime(path: &str) -> &'static str {
+    let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("avif") => "image/avif",
+        Some("bmp") => "image/bmp",
+        Some("ico") => "image/x-icon",
+        Some("pdf") => "application/pdf",
+        Some("wasm") => "application/wasm",
+        _ => "application/octet-stream",
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
 pub enum FsEvent {
@@ -196,4 +232,32 @@ pub enum FsEvent {
     /// again.
     #[serde(rename = "fs.watch_limited")]
     WatchLimited { project: ProjectId, unwatched: u32 },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_is_utf8_without_nul_and_the_rest_is_binary_by_extension() {
+        assert_eq!(
+            FileBody::of("a.csv", b"x,y\n".to_vec()),
+            FileBody::Text {
+                text: "x,y\n".into()
+            }
+        );
+        let binary = |path: &str, bytes: &[u8]| match FileBody::of(path, bytes.to_vec()) {
+            FileBody::Binary { mime, base64 } => (mime, base64),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            binary("a/b.PNG", b"\0foo"),
+            ("image/png".into(), "AGZvbw==".into())
+        );
+        assert_eq!(binary("photo.jpeg", &[0xff, 0xfe, 0xfd]).0, "image/jpeg");
+        assert_eq!(
+            binary("noext", &[0xff]),
+            ("application/octet-stream".into(), "/w==".into())
+        );
+    }
 }

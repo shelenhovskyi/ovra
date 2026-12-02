@@ -1,4 +1,5 @@
 import type { SessionId, SessionMode } from "./agents";
+import type { FileContent } from "./fs";
 import type { Hunk } from "./git";
 import type { PullRequest } from "./pr";
 import type { ProjectId } from "./projects";
@@ -148,6 +149,11 @@ export type ReviewRequest =
   /** The item's files as the session's latest turn changed them; `not_found` without an earlier turn. */
   | { method: "review.last_step"; params: { id: ReviewId } }
   /**
+   * A file the open item changed, as it is in the task's copy, read-only;
+   * `not_found` for any other path. `mtime_ms` is 0.
+   */
+  | { method: "review.file"; params: { id: ReviewId; path: string } }
+  /**
    * With `commit`, commits the agent's files with that message. A worker's
    * item, and a direct item's `include_protected`, need the `fingerprint`
    * the person reviewed. Without
@@ -209,6 +215,7 @@ export type ReviewResponse =
   /** For a worker's item, and a direct one with protected files, the item's fingerprint the diff was read with. */
   | { type: "review.diff"; data: { path: string; patch: string; fingerprint?: string | null } }
   | { type: "review.last_step"; data: { files: FileChange[] } }
+  | { type: "review.file"; data: FileContent }
   /** After approve, reject or undo; `conflicts` are files left for the person, `restored` what a reject restored or an undo put back. */
   | { type: "review.done"; data: { item: ReviewItem; conflicts: string[]; restored: string[] } }
   /** Stdout and stderr merged, oldest first. */

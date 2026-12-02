@@ -31,7 +31,7 @@ use ovra_core::protocol::orchestration::DiskUsage;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
     BoxFuture, CommitAuthor, Delta, GitFiles, Included, IncludedFile, Merged, Picked, Result,
-    Taken, WorktreeInfo, Worktrees,
+    Taken, TreeFile, WorktreeInfo, Worktrees,
 };
 
 use crate::git::Git;
@@ -427,6 +427,16 @@ impl Worktrees for GitWorktrees {
 
     fn look(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>> {
         blocking(move || git::working_tree(&dir))
+    }
+
+    fn read(
+        &self,
+        dir: PathBuf,
+        tree: String,
+        path: RelPath,
+        max: u64,
+    ) -> BoxFuture<'_, Result<Option<TreeFile>>> {
+        blocking(move || files::read(&dir, &tree, &path, max))
     }
 
     fn git_files(&self, dir: PathBuf) -> BoxFuture<'_, Result<GitFiles>> {

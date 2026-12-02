@@ -11,7 +11,7 @@ use std::path::{Component, Path};
 
 use ovra_core::path::RelPath;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_core::services::{Result, TreeFile};
 
 use crate::git::{self, Git, TempIndex, internal};
 
@@ -74,6 +74,29 @@ pub(crate) fn entries(
         }
     }
     Ok(found)
+}
+
+/// The regular file at `path` in `tree`, from git's objects
+/// ([`ovra_core::services::Worktrees::read`]): a symlink, a submodule or a
+/// folder there is `None`, never followed.
+pub(crate) fn read(dir: &Path, tree: &str, path: &RelPath, max: u64) -> Result<Option<TreeFile>> {
+    let Some((mode, id)) = entries(dir, tree, std::slice::from_ref(path))?.remove(path.as_str())
+    else {
+        return Ok(None);
+    };
+    if mode != "100644" && mode != "100755" {
+        return Ok(None);
+    }
+    let size = Git::new(dir, "cat-file").args(["-s", &id]).text()?;
+    let size: u64 = size
+        .parse()
+        .map_err(|_| internal(format!("git cat-file: no size for {path}")))?;
+    let bytes = if size <= max {
+        Some(Git::new(dir, "cat-file").args(["blob", &id]).run()?)
+    } else {
+        None
+    };
+    Ok(Some(TreeFile { size, bytes }))
 }
 
 /// Blob ids of the files and symlinks among `paths` in commit `base`.

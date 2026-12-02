@@ -40,11 +40,7 @@ pub(crate) fn read(root: &Path, path: &RelPath) -> Result<FileContent> {
         FileBody::TooLarge
     } else {
         let bytes = fs::read(&real).map_err(|e| io_error(path, &e))?;
-        match String::from_utf8(bytes) {
-            Ok(text) if !text.contains('\0') => FileBody::Text { text },
-            Ok(text) => binary(path, text.as_bytes()),
-            Err(e) => binary(path, e.as_bytes()),
-        }
+        FileBody::of(path.as_str(), bytes)
     };
     Ok(FileContent {
         path: path.to_string(),
@@ -52,46 +48,6 @@ pub(crate) fn read(root: &Path, path: &RelPath) -> Result<FileContent> {
         mtime_ms: mtime_ms(&meta),
         body,
     })
-}
-
-fn binary(path: &RelPath, bytes: &[u8]) -> FileBody {
-    FileBody::Binary {
-        mime: mime(path.as_str()).to_owned(),
-        base64: base64(bytes),
-    }
-}
-
-fn mime(path: &str) -> &'static str {
-    let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    match ext.as_deref() {
-        Some("png") => "image/png",
-        Some("jpg" | "jpeg") => "image/jpeg",
-        Some("gif") => "image/gif",
-        Some("webp") => "image/webp",
-        Some("avif") => "image/avif",
-        Some("bmp") => "image/bmp",
-        Some("ico") => "image/x-icon",
-        Some("pdf") => "application/pdf",
-        Some("wasm") => "application/wasm",
-        _ => "application/octet-stream",
-    }
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let byte = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
-        let n = (byte(0) << 16) | (byte(1) << 8) | byte(2);
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(ALPHABET[(n >> (18 - 6 * i)) as usize & 63]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
 }
 
 /// Writes `text` atomically (temporary file + rename), keeping the old
@@ -147,33 +103,4 @@ pub(crate) fn write(
     }
     let meta = fs::metadata(&target).map_err(|e| io_error(path, &e))?;
     Ok(mtime_ms(&meta))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn base64_matches_rfc_4648_vectors() {
-        let cases = [
-            ("", ""),
-            ("f", "Zg=="),
-            ("fo", "Zm8="),
-            ("foo", "Zm9v"),
-            ("foob", "Zm9vYg=="),
-            ("fooba", "Zm9vYmE="),
-            ("foobar", "Zm9vYmFy"),
-        ];
-        for (input, expected) in cases {
-            assert_eq!(base64(input.as_bytes()), expected, "{input:?}");
-        }
-        assert_eq!(base64(&[0xff, 0xfe, 0xfd]), "//79");
-    }
-
-    #[test]
-    fn mime_by_extension() {
-        assert_eq!(mime("a/b.PNG"), "image/png");
-        assert_eq!(mime("photo.jpeg"), "image/jpeg");
-        assert_eq!(mime("noext"), "application/octet-stream");
-    }
 }

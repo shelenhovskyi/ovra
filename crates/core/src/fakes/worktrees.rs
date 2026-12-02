@@ -14,7 +14,7 @@ use crate::protocol::review::ChangeKind;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
     BoxFuture, CommitAuthor, Delta, GitFiles, Included, IncludedFile, Merged, Picked, Result,
-    Taken, WorktreeInfo, Worktrees,
+    Taken, TreeFile, WorktreeInfo, Worktrees,
 };
 
 type Files = BTreeMap<String, String>;
@@ -253,6 +253,25 @@ impl Worktrees for MemoryWorktrees {
                 Some(i) => format!("c{}", i + 1),
                 None => self.record(files),
             })
+        })
+    }
+
+    fn read(
+        &self,
+        _dir: PathBuf,
+        tree: String,
+        path: RelPath,
+        max: u64,
+    ) -> BoxFuture<'_, Result<Option<TreeFile>>> {
+        Box::pin(async move {
+            let files = self.commit_files(&tree)?;
+            Ok(files.get(path.as_str()).map(|text| {
+                let size = text.len() as u64;
+                TreeFile {
+                    size,
+                    bytes: (size <= max).then(|| text.as_bytes().to_vec()),
+                }
+            }))
         })
     }
 

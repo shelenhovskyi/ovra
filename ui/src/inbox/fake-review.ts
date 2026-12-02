@@ -7,6 +7,7 @@ import type {
   AgentMessage,
   Capabilities,
   CoreEvent,
+  FileBody,
   FileChange,
   GhStatus,
   Project,
@@ -87,6 +88,8 @@ export class FakeReviewCore implements Transport {
   lastSteps = new Map<string, FileChange[]>();
   /** Diffs of the last step by path, for `review.diff` with `last_step`. */
   stepPatches = new Map<string, string>();
+  /** What `review.file` answers, by path; any other path is `not_found`. */
+  copyFiles = new Map<string, FileBody>();
   /** Makes the next call of this method fail with this error. */
   failNext = new Map<Request["method"], CoreError>();
   /** Holds the next call of this method until the promise settles. */
@@ -190,6 +193,18 @@ export class FakeReviewCore implements Transport {
             patch: patches.get(request.params.path) ?? patchFor(request.params.path),
             fingerprint,
           },
+        };
+      }
+      case "review.file": {
+        const body = this.copyFiles.get(request.params.path);
+        if (!body)
+          throw new CoreError({
+            code: "not_found",
+            message: `${request.params.path} among the changes`,
+          });
+        return {
+          type: "review.file",
+          data: { path: request.params.path, size: 1, mtime_ms: 0, body },
         };
       }
       case "review.last_step": {

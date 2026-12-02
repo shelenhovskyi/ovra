@@ -116,6 +116,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             ReviewRequest::List { .. } => true,
             ReviewRequest::Diff { .. }
             | ReviewRequest::LastStep { .. }
+            | ReviewRequest::File { .. }
             | ReviewRequest::CheckLog { .. }
             | ReviewRequest::RunCheck { .. }
             | ReviewRequest::Warnings { .. }

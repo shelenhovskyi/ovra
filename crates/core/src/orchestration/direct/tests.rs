@@ -15,7 +15,7 @@ use crate::protocol::git::Hunk;
 use crate::protocol::orchestration::DiskUsage;
 use crate::protocol::review::ChangeKind;
 use crate::services::{
-    BoxFuture, CommitAuthor, GitFiles, Included, IncludedFile, Picked, WorktreeInfo,
+    BoxFuture, CommitAuthor, GitFiles, Included, IncludedFile, Picked, TreeFile, WorktreeInfo,
 };
 
 const DIR: &str = crate::test_path!("/p");
@@ -164,6 +164,15 @@ impl Worktrees for Trees {
     }
     fn git_files(&self, dir: PathBuf) -> BoxFuture<'_, Result<GitFiles>> {
         self.mem.git_files(dir)
+    }
+    fn read(
+        &self,
+        dir: PathBuf,
+        tree: String,
+        path: RelPath,
+        max: u64,
+    ) -> BoxFuture<'_, Result<Option<TreeFile>>> {
+        self.mem.read(dir, tree, path, max)
     }
     fn look(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move {

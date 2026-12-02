@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::agents::{SessionId, SessionMode};
+use super::fs::FileContent;
 use super::git::Hunk;
 use super::pr::PullRequest;
 use super::projects::ProjectId;
@@ -255,6 +256,13 @@ pub enum ReviewRequest {
     /// `not_found` without an earlier turn (`ReviewItem::last_step`).
     #[serde(rename = "review.last_step")]
     LastStep { id: ReviewId },
+    /// A file the open item changed, as it is in the task's copy (for a
+    /// task in the project's folder, as it is there): read-only, from the
+    /// version the item's files were read from. `not_found` for a path that
+    /// is not one of the item's changed files, or that it deleted; a link
+    /// or a folder is never read. `mtime_ms` is 0. Answers `review.file`.
+    #[serde(rename = "review.file")]
+    File { id: ReviewId, path: String },
     /// Keeps the changes; with `commit`, commits the agent's files with
     /// that message.
     #[serde(rename = "review.approve")]
@@ -401,6 +409,8 @@ pub enum ReviewResponse {
     /// After approve, reject or undo: the item, and files left for the person.
     #[serde(rename = "review.last_step")]
     LastStep { files: Vec<FileChange> },
+    #[serde(rename = "review.file")]
+    File(FileContent),
     #[serde(rename = "review.done")]
     Done {
         item: Box<ReviewItem>,

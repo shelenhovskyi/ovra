@@ -1451,6 +1451,14 @@ pub struct WorktreeInfo {
     pub base: String,
 }
 
+/// A file of a tree, as [`Worktrees::read`] finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeFile {
+    pub size: u64,
+    /// `None` when the file is larger than asked for.
+    pub bytes: Option<Vec<u8>>,
+}
+
 /// One changed file between a base commit and a working tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Delta {
@@ -1487,6 +1495,18 @@ pub trait Worktrees: Send + Sync + Debug {
     /// The working tree of `dir` as it is now, for `diff` and `patches`
     /// right away. Unlike a snapshot it is not kept: `git gc` may drop it.
     fn look(&self, dir: PathBuf) -> BoxFuture<'_, Result<String>>;
+    /// The regular file at `path` in `tree` (a snapshot or look of `dir`'s
+    /// repository), as git stores it: never read from the working tree, so
+    /// no link on disk is followed. `None` where `tree` has no regular file
+    /// there (nothing, a folder, a symlink, a submodule). Its bytes only up
+    /// to `max`; a larger file comes with its size alone.
+    fn read(
+        &self,
+        dir: PathBuf,
+        tree: String,
+        path: RelPath,
+        max: u64,
+    ) -> BoxFuture<'_, Result<Option<TreeFile>>>;
     /// The files of `dir`'s repository that run code or change what git
     /// does and that no review diff shows: its config, `info/attributes`
     /// and `info/exclude`, and the hooks folder (`core.hooksPath`, or
@@ -2399,6 +2419,15 @@ impl Worktrees for Unavailable {
         Box::pin(async move { self.err() })
     }
     fn look(&self, _: PathBuf) -> BoxFuture<'_, Result<String>> {
+        Box::pin(async move { self.err() })
+    }
+    fn read(
+        &self,
+        _: PathBuf,
+        _: String,
+        _: RelPath,
+        _: u64,
+    ) -> BoxFuture<'_, Result<Option<TreeFile>>> {
         Box::pin(async move { self.err() })
     }
     fn git_files(&self, _: PathBuf) -> BoxFuture<'_, Result<GitFiles>> {

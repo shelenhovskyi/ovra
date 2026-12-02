@@ -13,6 +13,7 @@ use crate::path::RelPath;
 use crate::protected;
 use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId, SessionMode};
 use crate::protocol::audit::{AuditEvent, ReviewAction};
+use crate::protocol::fs::{FileBody, FileContent};
 use crate::protocol::pr::PullRequest;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{
@@ -311,6 +312,10 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
     Ok(items)
 }
 
+/// A changed file larger than this is answered with [`FileBody::TooLarge`],
+/// as `fs.read_file` answers a project file.
+const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
+
 pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Response> {
     let done = |(item, conflicts, restored): (ReviewItem, Vec<String>, Vec<String>)| {
         Response::Review(ReviewResponse::Done {
@@ -342,6 +347,45 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             let deltas = worktrees.diff(dir, from, tree).await?;
             let files = super::step::files(&item.files, deltas);
             Ok(Response::Review(ReviewResponse::LastStep { files }))
+        }
+        ReviewRequest::File { id, path } => {
+            let entry = find(core, &id)?;
+            let path = RelPath::parse(&path)?;
+            let gone = || not_found(format!("{path} among the changes of review {}", id.0));
+            if !live(entry.state) {
+                return Err(gone());
+            }
+            // Only what the person reviews: a file the item changed, from
+            // the tree its list was read from, never another file of the copy.
+            let (item, tree) = current(core, &entry).await?;
+            let changed = item
+                .files
+                .iter()
+                .any(|f| f.path == path.as_str() && f.kind != ChangeKind::Deleted);
+            if !changed {
+                return Err(gone());
+            }
+            let worktrees = core.worktrees();
+            let dir = entry.workspace.dir.clone();
+            // A task in the project's folder may list its files without a tree.
+            let tree = match tree {
+                Some(tree) => tree,
+                None => worktrees.look(dir.clone()).await?,
+            };
+            let file = worktrees
+                .read(dir, tree, path.clone(), MAX_FILE_BYTES)
+                .await?
+                .ok_or_else(gone)?;
+            let body = match file.bytes {
+                Some(bytes) => FileBody::of(path.as_str(), bytes),
+                None => FileBody::TooLarge,
+            };
+            Ok(Response::Review(ReviewResponse::File(FileContent {
+                path: path.to_string(),
+                size: file.size,
+                mtime_ms: 0,
+                body,
+            })))
         }
         ReviewRequest::Diff {
             id,

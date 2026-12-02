@@ -411,6 +411,39 @@ async fn a_worker_sees_its_changes_against_the_base() {
 }
 
 #[tokio::test]
+async fn a_file_is_read_from_the_tree_and_a_link_or_folder_is_not() {
+    let repo = Repo::new(&[("a.txt", "a\n")]);
+    let w = GitWorktrees::new();
+    let (_, wt) = repo.worker(&w).await;
+    fs::create_dir_all(wt.join("out")).unwrap_or_else(|e| panic!("{e}"));
+    fs::write(wt.join("out/plot.png"), b"\x89PNG\0\x01").unwrap_or_else(|e| panic!("{e}"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("/etc/hostname", wt.join("link")).unwrap_or_else(|e| panic!("{e}"));
+    let tree = w.look(wt.clone()).await.unwrap_or_else(|e| panic!("{e:?}"));
+    // Changed on disk after the look: the tree's version is read.
+    put(&wt, "out/plot.png", "later");
+    let read = |path: &str, max: u64| w.read(wt.clone(), tree.clone(), rel(path), max);
+    let plot = read("out/plot.png", 100)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        plot.map(|f| (f.size, f.bytes)),
+        Some((6, Some(b"\x89PNG\0\x01".to_vec())))
+    );
+    let big = read("out/plot.png", 3)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(big.map(|f| (f.size, f.bytes)), Some((6, None)));
+    for path in ["out", "link", "missing.txt"] {
+        assert_eq!(
+            read(path, 100).await.unwrap_or_else(|e| panic!("{e:?}")),
+            None,
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_patch_shows_exactly_the_files_asked_for_with_their_renames() {
     let long: String = (1..=20).map(|n| format!("line {n}\n")).collect();
     let repo = Repo::new(&[
