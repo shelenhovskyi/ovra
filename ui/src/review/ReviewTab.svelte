@@ -71,6 +71,16 @@ let unfolded = $state<string[]>([]);
 
 let pane = $state<HTMLElement>();
 let width = $state(0);
+/** Keeps `width` as the frame's; where nothing lays out (no ResizeObserver), it stays 0: no stream. */
+function measure(node: HTMLElement): (() => void) | undefined {
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => {
+    width = node.clientWidth;
+  });
+  observer.observe(node);
+  width = node.clientWidth;
+  return () => observer.disconnect();
+}
 /** The side is narrow and the review small: one stream instead of a list over one file. */
 const stream = $derived(width > 0 && width <= STREAM_WIDTH && list.files.length < BIG_REVIEW);
 /** The files the stream shows: all but those of folded groups the person did not open. */
@@ -99,7 +109,7 @@ $effect(() => {
 });
 </script>
 
-<div class="frame" bind:clientWidth={width}>
+<div class="frame" {@attach measure}>
   <div class="review" class:stream data-testid="review-tab">
     {#if list.files.length === 0 && review.items.every((i) => i.git_changes.length === 0)}
       <p class="empty">No changes to review.</p>
