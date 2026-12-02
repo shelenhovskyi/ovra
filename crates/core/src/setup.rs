@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::Core;
-use crate::protocol::agents::{AgentSetup, SetupState};
+use crate::agents::accounts;
+use crate::protocol::agents::{AgentKind, AgentSettings, AgentSetup, SetupState};
+use crate::protocol::projects::ProjectId;
 use crate::protocol::setup::{
     AgentCheck, GitTool, Probe, SandboxCheck, SetupReport, SetupRequest, SetupResponse,
 };
@@ -26,12 +28,16 @@ pub(crate) struct Services {
 
 pub(crate) async fn handle(core: &Core, request: SetupRequest) -> Result<Response, ProtocolError> {
     let SetupRequest::Check { project } = request;
-    let root = project.map(|id| core.root(&id)).transpose()?;
-    let report = check(core.setup_services(), root).await;
+    let root = project.as_ref().map(|id| core.root(id)).transpose()?;
+    let report = check(core.setup_services(), project, root).await;
     Ok(Response::Setup(SetupResponse::Report(report)))
 }
 
-async fn check(services: Services, root: Option<PathBuf>) -> SetupReport {
+async fn check(
+    services: Services,
+    project: Option<ProjectId>,
+    root: Option<PathBuf>,
+) -> SetupReport {
     // Unreadable settings check every agent where it is searched for.
     let settings = services.projects.agent_settings().unwrap_or_default();
     let agents: Vec<_> = services
@@ -41,7 +47,12 @@ async fn check(services: Services, root: Option<PathBuf>) -> SetupReport {
         .map(|provider| {
             let runtime = services.agents.clone();
             let path = settings.path(provider.id).map(PathBuf::from);
-            let task = tokio::spawn(async move { runtime.setup(provider.id, path, None).await });
+            let task = if provider.id == AgentKind::Claude {
+                let dirs = claude_accounts(&settings, project.as_ref());
+                tokio::spawn(async move { claude(runtime, path, dirs).await })
+            } else {
+                tokio::spawn(async move { runtime.setup(provider.id, path, None).await })
+            };
             (provider, task)
         })
         .collect();
@@ -114,6 +125,50 @@ async fn check(services: Services, root: Option<PathBuf>) -> SetupReport {
         gh,
         sandbox,
     }
+}
+
+/// The configuration folders of the Claude accounts a task could run
+/// with, in the order they are tried: with a project, only the account its
+/// sessions use (`accounts::choose`); without one, every account, the
+/// default first, as a new project may use any of them.
+fn claude_accounts(settings: &AgentSettings, project: Option<&ProjectId>) -> Vec<Option<PathBuf>> {
+    match project {
+        Some(project) => {
+            let chosen = accounts::choose(settings, project, None).ok();
+            vec![chosen.and_then(|c| c.config_dir).map(PathBuf::from)]
+        }
+        None => settings
+            .all_accounts()
+            .into_iter()
+            .map(|a| a.config_dir.map(PathBuf::from))
+            .collect(),
+    }
+}
+
+/// Claude is ready when one account tasks can use is: another account that
+/// is signed out is no problem (Settings > Agents lists each). Only a
+/// signed-out account moves on to the next: any other state comes from the
+/// program itself, the same for every account. When none is ready, the
+/// first one's setup says why.
+async fn claude(
+    runtime: Arc<dyn AgentRuntime>,
+    path: Option<PathBuf>,
+    dirs: Vec<Option<PathBuf>>,
+) -> AgentSetup {
+    let mut dirs = dirs.into_iter();
+    let first = runtime
+        .setup(AgentKind::Claude, path.clone(), dirs.next().flatten())
+        .await;
+    if first.state != SetupState::SignedOut {
+        return first;
+    }
+    for dir in dirs {
+        let setup = runtime.setup(AgentKind::Claude, path.clone(), dir).await;
+        if setup.state == SetupState::Ready {
+            return setup;
+        }
+    }
+    first
 }
 
 #[cfg(test)]

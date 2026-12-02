@@ -20,8 +20,20 @@ let busy = $state(false);
 const rows = $derived(report ? checkRows(report) : []);
 const project = $derived(workspace.project?.id ?? null);
 
-const ICON: Record<CheckLevel, IconName> = { ok: "check", warning: "warning", problem: "error", skipped: "info" };
-const LABEL: Record<CheckLevel, string> = { ok: "OK", warning: "Warning", problem: "Problem", skipped: "Not checked" };
+const ICON: Record<CheckLevel, IconName> = {
+  ok: "check",
+  warning: "warning",
+  problem: "error",
+  note: "info",
+  skipped: "info",
+};
+const LABEL: Record<CheckLevel, string> = {
+  ok: "OK",
+  warning: "Warning",
+  problem: "Problem",
+  note: "Note",
+  skipped: "Not checked",
+};
 
 $effect(() => {
   void project;
@@ -83,7 +95,7 @@ function open(url: string): void {
                 {/each}
               </ul>
             {/if}
-            {#if row.level !== "ok" && row.level !== "skipped" && (row.link || row.pane)}
+            {#if (row.level === "problem" || row.level === "warning") && (row.link || row.pane)}
               <div class="actions">
                 {#if row.link}
                   {@const link = row.link}
@@ -151,6 +163,7 @@ function open(url: string): void {
   .problem .mark {
     color: var(--danger);
   }
+  .note .mark,
   .skipped .mark {
     color: var(--text-2);
   }

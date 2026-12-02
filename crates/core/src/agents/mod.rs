@@ -3,7 +3,7 @@
 //! [`AgentRuntime`](crate::services::AgentRuntime).
 
 pub(crate) mod access;
-mod accounts;
+pub(crate) mod accounts;
 mod aside;
 mod history;
 mod keys;

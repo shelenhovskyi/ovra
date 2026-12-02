@@ -53,7 +53,7 @@ it("gives each problem one fix, with the commands that do it", () => {
   const rows = checkRows(broken);
   expect(short(broken)).toEqual([
     "problem agent:claude: Sign in to Claude",
-    "problem agent:gemini: Gemini was not found",
+    "warning agent:gemini: Gemini was not found",
     "problem git: git needs Apple's developer tools",
     "problem sandbox: No sandbox: agents can change anything you can",
     "warning gh: gh is not signed in to github.com",
@@ -65,7 +65,7 @@ it("gives each problem one fix, with the commands that do it", () => {
   expect(by("git")?.link?.url).toBe("https://git-scm.com/downloads");
   expect(by("sandbox")?.commands[0]).toEqual({ label: "Debian, Ubuntu", command: "sudo apt install bubblewrap" });
   expect(by("gh")?.commands).toEqual([{ command: "gh auth login --hostname github.com" }]);
-  expect(summary(rows)).toBe("4 problems and 1 warning to look at.");
+  expect(summary(rows)).toBe("3 problems and 2 warnings to look at.");
 });
 
 it("explains what was not or could not be checked", () => {
@@ -85,12 +85,12 @@ it("explains what was not or could not be checked", () => {
   expect(short(report)).toEqual([
     "problem agent:claude: Claude is not installed",
     "problem git: git is not installed",
-    "warning sandbox: No sandbox: agents can change anything you can",
+    "note sandbox: No sandbox on this Mac yet",
     "skipped gh: Open a project to check its GitHub sign-in",
   ]);
   // Claude's install commands for every OS, as its setup card shows them.
   expect(rows[0]?.commands.length).toBe(3);
-  expect(summary(rows)).toBe("2 problems and 1 warning to look at.");
+  expect(summary(rows)).toBe("2 problems to look at.");
 
   const noOrigin: SetupReport = {
     ...report,
@@ -135,4 +135,42 @@ it("shows the one install command the core gives for its OS", () => {
     ],
   };
   expect(checkRows(report)[0]?.commands).toEqual([{ command }]);
+});
+
+it("leaves out agents the person never set up, even when installed or unable to run here", () => {
+  const broken = { state: "broken" as const, message: "Gemini runs only inside the sandbox" };
+  const report: SetupReport = {
+    ...fine,
+    agents: [
+      { id: "claude", name: "Claude", setup: setup({ state: "ready" }) },
+      { id: "gemini", name: "Gemini", setup: setup(broken) },
+      { id: "codex", name: "Codex", setup: setup({ state: "signed_out" }) },
+    ],
+  };
+  expect(short(report).filter((r) => r.includes("agent:"))).toEqual(["ok agent:claude: Claude 2.1.331 is ready"]);
+  // Chosen in Settings > Agents: shown, as a warning, since tasks run with Claude.
+  const chosen: SetupReport = {
+    ...report,
+    agents: [
+      ...report.agents.slice(0, 1),
+      { id: "gemini", name: "Gemini", setup: setup(broken, { path: "/opt/gemini" }) },
+    ],
+  };
+  expect(short(chosen)[1]).toBe("warning agent:gemini: Gemini could not be checked");
+});
+
+it("checks gh only for GitHub: another host is a note", () => {
+  const report: SetupReport = {
+    ...fine,
+    gh: {
+      state: "checked",
+      found: { installed: true, version: "2.60.0", host: "gitlab.example.com", login: null, signed_in: false },
+    },
+  };
+  const rows = checkRows(report);
+  expect(rows.at(-1)).toMatchObject({
+    level: "note",
+    title: "Pull requests from Ovra need GitHub; this project is on gitlab.example.com",
+  });
+  expect(summary(rows)).toBe("Everything Ovra needs is here.");
 });

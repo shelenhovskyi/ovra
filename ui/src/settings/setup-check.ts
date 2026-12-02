@@ -6,7 +6,12 @@
 import { advice, billingText, installPlan } from "../agents/setup/claude-texts";
 import type { AgentCheck, SetupReport } from "../lib/protocol";
 
-export type CheckLevel = "ok" | "warning" | "problem" | "skipped";
+/**
+ * `problem`: gets in the way of tasks, so the Coordinator page and the
+ * Agents badge name it. `warning`: worth a look, only here. `note`: a fact
+ * that needs nothing, such as the Mac sandbox staying off by design.
+ */
+export type CheckLevel = "ok" | "warning" | "problem" | "note" | "skipped";
 
 export type CheckRow = {
   id: string;
@@ -46,9 +51,13 @@ export function summary(rows: CheckRow[]): string {
   return `${parts.join(" and ")} to look at.`;
 }
 
-/** Another provider is shown once the person chose its program or it is installed. */
+/**
+ * Another provider is shown once the person chose its program or it is
+ * ready to use. One that is only installed, or cannot run here, is no
+ * concern of someone who never set it up: Settings > Agents still lists it.
+ */
 function configured(agent: AgentCheck): boolean {
-  return agent.setup.path !== null || agent.setup.state.state !== "not_found";
+  return agent.setup.path !== null || agent.setup.state.state === "ready";
 }
 
 function agentRow(agent: AgentCheck): CheckRow {
@@ -63,6 +72,12 @@ function agentRow(agent: AgentCheck): CheckRow {
     const commands = tip.install ? installPlan(setup.install).commands : tip.command ? [{ command: tip.command }] : [];
     return { ...row, level: "problem", title: tip.title, fix: tip.detail, commands };
   }
+  const found = other(agent, row);
+  // Tasks run with Claude: another agent's trouble never gets in their way.
+  return found.level === "problem" ? { ...found, level: "warning" } : found;
+}
+
+function other({ name, setup }: AgentCheck, row: Pick<CheckRow, "id" | "name" | "commands" | "pane">): CheckRow {
   const version = setup.version ? ` ${setup.version}` : "";
   const state = setup.state;
   switch (state.state) {
@@ -149,10 +164,11 @@ function sandboxRow({ sandbox }: SetupReport): CheckRow {
     };
   }
   if (/macOS sandbox has not been tested/i.test(reason)) {
+    // Off by design until it is tested: nothing to do, so not a warning.
     return {
       ...row,
-      level: "warning",
-      title,
+      level: "note",
+      title: "No sandbox on this Mac yet",
       fix: "The Mac sandbox stays off until it has been tested on a Mac. Ovra still asks before agents change files or run commands.",
     };
   }
@@ -186,6 +202,17 @@ function ghRow({ gh }: SetupReport): CheckRow {
       level: "ok",
       title: `gh${version} is installed`,
       fix: "This project has no remote named origin, so its sign-in was not checked.",
+    };
+  }
+  if (!found.signed_in && found.host !== "github.com") {
+    // gh signs in to GitHub only: a GitLab or other remote is no concern
+    // of it, though a GitHub Enterprise host would be.
+    return {
+      ...row,
+      level: "note",
+      title: `Pull requests from Ovra need GitHub; this project is on ${found.host}`,
+      fix: `If ${found.host} is GitHub Enterprise, sign in to it once in a terminal.`,
+      commands: [{ command: `gh auth login --hostname ${found.host}` }],
     };
   }
   if (!found.signed_in) {
