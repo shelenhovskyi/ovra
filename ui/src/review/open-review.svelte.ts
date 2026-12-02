@@ -2,7 +2,10 @@
 // R1 to R4b): the Review tab and the decision bar in the sheet's footer
 // draw this one object, so the file in view, the line comments and the
 // protected-file looks are the same in both. One per sitting: closing the
-// sheet drops what was seen of protected files, as Reviews did.
+// sheet drops what was seen of protected files, as Reviews did. In the list
+// window the centre's dock, the side and the side's overlay each show the
+// same task: they share one through `openReview`, so what one asks for
+// (Explain, a second opinion, line comments) shows in the others.
 //
 // Nothing here keeps, discards or sends on its own: every action is one
 // call made for a person's press, through the shared `ReviewInbox`.
@@ -29,6 +32,33 @@ export type Readers = { explain: Explainer; opinion: Reading<Opinion> };
 
 /** At most this many lines of a failed check's output go with "Ask the agent to fix it". */
 const LOG_LINES = 40;
+
+/** The reviews `openReview` handed out, per inbox and task, with how many places hold each. */
+const shared = new WeakMap<ReviewInbox, Map<SessionId, { review: OpenReview; users: number }>>();
+
+/**
+ * The one open review of `session`'s changes for every place that shows
+ * them at once; each place calls `close()` once when it lets go.
+ */
+export function openReview(
+  inbox: ReviewInbox,
+  session: SessionId,
+  transcript: () => readonly AgentMessage[] = () => [],
+): OpenReview {
+  let bySession = shared.get(inbox);
+  if (!bySession) {
+    bySession = new Map();
+    shared.set(inbox, bySession);
+  }
+  const held = bySession.get(session);
+  if (held) {
+    held.users += 1;
+    return held.review;
+  }
+  const review = new OpenReview(inbox, session, transcript);
+  bySession.set(session, { review, users: 1 });
+  return review;
+}
 
 export class OpenReview {
   /** Line comments not sent yet; "Ask for changes" sends them. */
@@ -142,8 +172,15 @@ export class OpenReview {
     return this.readers;
   }
 
-  /** The sheet closed: readers still at work are stopped. */
+  /** The sheet closed: readers still at work are stopped. A shared review stops them when its last user closes it. */
   close(): void {
+    const bySession = shared.get(this.inbox);
+    const held = bySession?.get(this.session);
+    if (held?.review === this) {
+      held.users -= 1;
+      if (held.users > 0) return;
+      bySession?.delete(this.session);
+    }
     this.readers?.explain.dispose();
     this.readers?.opinion.dispose();
     this.readers = null;

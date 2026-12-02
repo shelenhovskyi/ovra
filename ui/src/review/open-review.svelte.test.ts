@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
 import type { AgentMessage, ReviewItem } from "../lib/protocol";
-import { OpenReview } from "./open-review.svelte";
+import { OpenReview, openReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
 import { checksRun, isCheck, reviewSummary } from "./summary";
 
@@ -21,6 +21,24 @@ async function open(items: ReviewItem[], transcript: AgentMessage[] = []) {
 }
 
 describe("the open task's review", () => {
+  it("is one object for every place that shows the task, closed when the last lets go", async () => {
+    const { inbox, core } = await open([review("r1", { files: [change("a.ts")] })]);
+    const dock = openReview(inbox, "s1");
+    const side = openReview(inbox, "s1");
+    expect(side).toBe(dock);
+    // What one place asks for shows in the other: the readers and the line comments are the same.
+    const readers = dock.readersFor(core);
+    expect(side.readers).toBe(readers);
+    dock.close();
+    expect(side.readers).toBe(readers);
+    side.close();
+    expect(side.readers).toBeNull();
+    // Opened again later, it is a new sitting.
+    const again = openReview(inbox, "s1");
+    expect(again).not.toBe(dock);
+    again.close();
+  });
+
   it("walks from the summary through the files and back, and marks the file in view read", async () => {
     const { task } = await open([review("r1", { files: [change("a.ts"), change("b.ts")] })]);
     expect(task.file).toBeNull();

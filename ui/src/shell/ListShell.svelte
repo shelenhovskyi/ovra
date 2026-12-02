@@ -32,7 +32,7 @@ import ContextMenu from "../menu/ContextMenu.svelte";
 import Notifications from "../notify/Notifications.svelte";
 import Palette from "../palette/Palette.svelte";
 import DecisionBar from "../review/DecisionBar.svelte";
-import { OpenReview } from "../review/open-review.svelte";
+import { openReview } from "../review/open-review.svelte";
 import { registerSettingsCommands } from "../settings/commands";
 import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
@@ -164,9 +164,7 @@ const coordinator = $derived(workspace.project ? threads.status(workspace.projec
 /** The selected task's review, for the decision bar under its changes when the side lies over the window. */
 const review = $derived.by(() => {
   const session = workspace.selected;
-  return session === "coordinator"
-    ? null
-    : new OpenReview(reviews, session, () => sessions.transcripts.get(session) ?? []);
+  return session === "coordinator" ? null : openReview(reviews, session, () => sessions.transcripts.get(session) ?? []);
 });
 $effect(() => {
   const open = review;

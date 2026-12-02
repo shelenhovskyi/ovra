@@ -28,7 +28,7 @@ import TaskCode from "../code/TaskCode.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import type { SessionId } from "../lib/protocol";
-import { OpenReview } from "../review/open-review.svelte";
+import { openReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
 import { ProjectServers } from "../servers/servers.svelte";
@@ -70,7 +70,7 @@ const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0]
 const label = $derived(info ? "What this task touches" : "Your project");
 
 /** The task's review, one per selected task; the dock's decision bar shares what was read through `reviewReads`. */
-const review = $derived(shown ? new OpenReview(inbox, shown, () => sessions.transcripts.get(shown) ?? []) : null);
+const review = $derived(shown ? openReview(inbox, shown, () => sessions.transcripts.get(shown) ?? []) : null);
 $effect(() => {
   const open = review;
   return () => open?.close();
