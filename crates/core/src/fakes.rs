@@ -1169,8 +1169,9 @@ pub struct ScriptedAgent {
     /// Every `ask_once` spec, in order.
     pub asked_once: Mutex<Vec<AgentSpec>>,
     /// Every `answer_once` spec, in order. A message (the text inside
-    /// `<message>` marks) that ends with `?` is answered `Answer: <message>`;
-    /// any other asks for a task.
+    /// `<message>` marks) that ends with `?` is answered `Answer: <message>`
+    /// and the facts' git line if it names a branch; any other asks for a
+    /// task.
     pub answered_once: Mutex<Vec<AgentSpec>>,
     /// Set, `answer_once` fails with it.
     pub answer_error: Mutex<Option<String>>,
@@ -1399,12 +1400,19 @@ impl AgentRuntime for ScriptedAgent {
             .and_then(|(_, rest)| rest.split_once("\n</message>"))
             .map(|(message, _)| message.trim().to_owned())
             .unwrap_or_default();
+        // The branch, when the facts name one, as a real answer would.
+        let branch = spec
+            .prompt
+            .lines()
+            .find(|l| l.starts_with("Git: on branch "))
+            .map(|l| format!("\n\n{}", l.trim_start_matches("Git: ")))
+            .unwrap_or_default();
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
         }
         let answer = if message.ends_with('?') {
-            format!("Answer: {message}")
+            format!("Answer: {message}{branch}")
         } else {
             "START_TASK".to_owned()
         };
