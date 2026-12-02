@@ -274,9 +274,9 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
   const setup = { setup: [{ command: ["pnpm", "install"] }, { command: ["fail"] }] };
   await openGitProject(page, "ovra-review-setup-", { ".ovra/worktree.json": JSON.stringify(setup) });
   await start(page, "Write the notes");
-  // Parts fold under their task; a part's page says where its setup failed.
-  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "3 more parts" }).click();
+  // A part whose setup failed stays unfolded and says so; its page says where.
   const docs = row(page, "docs");
+  await expect(docs).toContainText("Setup failed");
   await docs.click();
   const task = page.getByRole("main", { name: "Task" });
   const prepared = task.getByTestId("worker-setup");

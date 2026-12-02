@@ -242,7 +242,13 @@ export async function openSide(page: Page, { tab, width }: SideAt): Promise<Loca
  * the page, then the check waits for `ready` to match before axe runs. Steps
  * run in one call into the page, without a round trip each.
  */
-export type AxeStep = { name: string; click?: string; ready?: string };
+export type AxeStep = {
+  name: string;
+  click?: string;
+  ready?: string;
+  /** false: the step only goes somewhere, for the next step to check. */
+  check?: false;
+};
 
 /** axe-core's script, put into a page the first time it is checked. */
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -310,6 +316,7 @@ export async function expectAccessible(
             if (tries > (clocked ? 100_000 : 600)) throw new Error(`${step.ready} did not show after ${step.click}`);
             await later();
           }
+          if (step.check === false) continue;
           const context = within ? document.querySelector(within) : document;
           if (!context) throw new Error(`nothing matches ${within}`);
           const { violations } = await axe.run(context, given);
