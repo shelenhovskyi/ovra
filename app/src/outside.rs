@@ -177,7 +177,14 @@ fn accelerator_on(keys: &str, mac: bool) -> Result<String, String> {
     if !key_ok || (!mac && seen.contains(&"Mod") && seen.contains(&"Ctrl")) {
         return Err(refused());
     }
-    if SYSTEM.contains(&keys) || (mac && SYSTEM_MAC.contains(&keys)) {
+    // In a fixed order, so Shift+Mod+3 is Mod+Shift+3.
+    let ordered: Vec<&str> = ["Mod", "Ctrl", "Alt", "Shift"]
+        .into_iter()
+        .filter(|m| seen.contains(m))
+        .chain([*key])
+        .collect();
+    let ordered = ordered.join("+");
+    if SYSTEM.contains(&ordered.as_str()) || (mac && SYSTEM_MAC.contains(&ordered.as_str())) {
         return Err("The system uses these keys. Choose other keys.".to_owned());
     }
     // Without duplicates, two modifiers always hold one that is not Shift.
@@ -348,6 +355,8 @@ pub(crate) fn set_shortcut<R: Runtime>(
         .map(|keys| accelerator(keys)?.parse().map_err(|_| refused()))
         .transpose()?;
     let shortcuts = app.global_shortcut();
+    // Held throughout, so two changes at once cannot cross.
+    let mut old = OLD.lock().unwrap_or_else(PoisonError::into_inner);
     // The new keys first: when the system refuses them, the old ones still work.
     if let Some(shortcut) = shortcut {
         if shortcuts.is_registered(shortcut) {
@@ -357,7 +366,6 @@ pub(crate) fn set_shortcut<R: Runtime>(
             .register(shortcut)
             .map_err(|_| "Another app uses these keys. Choose other keys.".to_owned())?;
     }
-    let mut old = OLD.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(previous) = old.take()
         && Some(previous) != shortcut
     {
@@ -499,6 +507,7 @@ mod tests {
         // System keys the rule lets through.
         assert!(accelerator_on("Alt+F4", true).is_err());
         assert!(accelerator_on("Mod+Shift+4", true).is_err());
+        assert!(accelerator_on("Shift+Mod+4", true).is_err());
         assert!(accelerator_on("Mod+Shift+4", false).is_ok());
         // One modifier and Shift is still one modifier.
         assert!(accelerator("Shift+Alt+K").is_ok());

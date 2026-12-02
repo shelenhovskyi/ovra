@@ -38,7 +38,7 @@ $effect(() => {
   const keys = outsidePrefs.shortcut;
   transport.setGlobalShortcut?.(keys).then(
     () => {
-      applied = keys;
+      if (outsidePrefs.shortcut === keys) applied = keys;
     },
     (err: unknown) => {
       // The person chose again meanwhile: that answer counts, not this one.
