@@ -36,6 +36,12 @@ struct Ask {
     options: Vec<String>,
     recommended: Option<usize>,
     reason: Option<String>,
+    #[serde(default)]
+    consequences: Vec<String>,
+    meanwhile: Option<String>,
+    waits_on: Option<String>,
+    #[serde(default)]
+    must_answer: bool,
 }
 
 #[derive(Deserialize)]
@@ -88,6 +94,10 @@ pub(crate) fn call(
                 options: a.options,
                 recommended: a.recommended,
                 reason: a.reason,
+                consequences: a.consequences,
+                meanwhile: a.meanwhile,
+                waits_on: a.waits_on,
+                must_answer: a.must_answer,
             };
             let (entry, later) = core
                 .board_ask_choosing(caller, &a.to, &a.question, choices)

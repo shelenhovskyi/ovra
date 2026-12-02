@@ -13,8 +13,21 @@ export type Author = { kind: "person" } | { kind: "coordinator" } | { kind: "wor
 /** Whom a question is for. */
 export type Recipient = { kind: "person" } | { kind: "coordinator" } | { kind: "worker"; name: string };
 
-/** A question's answers to pick from (2 to 4), the one the asker recommends and why; absent for free text. */
-export type Choices = { options?: string[]; recommended?: number; reason?: string };
+/**
+ * A question's answers to pick from (2 to 4), the one the asker recommends and why, what each leads
+ * to, what the asker does meanwhile and what waits on it; absent for free text.
+ */
+export type Choices = {
+  options?: string[];
+  recommended?: number;
+  reason?: string;
+  /** One line per option, in the same order. */
+  consequences?: string[];
+  meanwhile?: string;
+  waits_on?: string;
+  /** Changes the goal or cannot be undone: only the person answers it. */
+  must_answer?: boolean;
+};
 
 export type EntryBody =
   /** A worker takes these paths (relative, globs allowed). */

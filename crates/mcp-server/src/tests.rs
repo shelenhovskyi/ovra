@@ -581,6 +581,30 @@ async fn workers_use_the_board_through_the_tools() {
         (body["recommended"].clone(), body["reason"].clone()),
         (json!(1), json!("Nobody uses it"))
     );
+    // It may say what each option leads to, what goes on meanwhile and that only the person answers.
+    let ask = json!({"to": "person", "question": "Dark too?", "options": ["Light only", "Both"],
+        "consequences": ["Ready now", "40 min more"], "meanwhile": "Captions", "waits_on": "Upload", "must_answer": true});
+    let (asked, error) = tool(&core, me.clone(), "ask", ask).await;
+    assert!(!error, "{asked}");
+    let (read, _) = tool(&core, me.clone(), "read_board", json!({"since": 3})).await;
+    let body = &parsed(&read)["entries"][0]["body"];
+    assert_eq!(
+        (
+            body["consequences"].clone(),
+            body["meanwhile"].clone(),
+            body["waits_on"].clone(),
+            body["must_answer"].clone()
+        ),
+        (
+            json!(["Ready now", "40 min more"]),
+            json!("Captions"),
+            json!("Upload"),
+            json!(true)
+        )
+    );
+    let only = json!({"to": "coordinator", "question": "Split?", "must_answer": true});
+    let (refused, error) = tool(&core, me.clone(), "ask", only).await;
+    assert!(error && refused.contains("to the person"), "{refused}");
     let bad = json!({"to": "person", "question": "?", "options": ["Only one"]});
     let (refused, error) = tool(&core, me, "ask", bad).await;
     assert!(error && refused.contains("2 to 4"), "{refused}");

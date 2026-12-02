@@ -172,6 +172,9 @@ impl Core {
                 }
             }
         };
+        if choices.must_answer && to != Recipient::Person {
+            return Err(bad("must_answer is for questions to the person"));
+        }
         if author_of(&to) == seat.author {
             return Err(bad("ask someone else than yourself"));
         }
@@ -816,27 +819,47 @@ fn entry_size(entry: &BoardEntry) -> usize {
 const MAX_OPTION: usize = 80;
 /// Longest reason for a recommendation, in characters.
 const MAX_REASON: usize = 200;
+/// Longest consequence of an option, in characters.
+const MAX_CONSEQUENCE: usize = 120;
+/// Longest "meanwhile" or "waits on" line, in characters.
+const MAX_ASIDE: usize = 200;
 
 /// 2 to 4 different options of one short line each, without spaces at
 /// their ends (a tap sends one as it is); a recommendation names one of
 /// them, and only a recommendation has a reason of one line. No control
-/// or line-separator character can fake another line of the question.
+/// or line-separator character can fake another line of the question, and
+/// no invisible or direction-changing one can hide or reorder text the
+/// person reads. Consequences, one per option, and the meanwhile and waits-on lines are
+/// one line each too.
 fn check_choices(choices: &Choices) -> Result<()> {
     let line = |text: &str, max: usize| {
         !text.is_empty()
             && text.trim() == text
             && !text
                 .chars()
-                .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+                .any(|c| c.is_control() || crate::untrusted::hides_text(c))
             && text.chars().count() <= max
     };
     let Choices {
         options,
         recommended,
         reason,
+        consequences,
+        meanwhile,
+        waits_on,
+        must_answer: _,
     } = choices;
+    for (name, aside) in [("meanwhile", meanwhile), ("waits_on", waits_on)] {
+        if aside.as_deref().is_some_and(|a| !line(a, MAX_ASIDE)) {
+            return Err(bad(format!(
+                "{name} is one line of at most {MAX_ASIDE} characters"
+            )));
+        }
+    }
     if options.is_empty() {
-        return if recommended.is_some() || reason.is_some() {
+        return if !consequences.is_empty() {
+            Err(bad("consequences need options"))
+        } else if recommended.is_some() || reason.is_some() {
             Err(bad("a recommendation needs options"))
         } else {
             Ok(())
@@ -868,6 +891,14 @@ fn check_choices(choices: &Choices) -> Result<()> {
             "the reason is one line of at most {MAX_REASON} characters"
         )));
     }
+    if !consequences.is_empty() && consequences.len() != options.len() {
+        return Err(bad("give one consequence per option, or none"));
+    }
+    if !consequences.iter().all(|c| line(c, MAX_CONSEQUENCE)) {
+        return Err(bad(format!(
+            "each consequence is one line of at most {MAX_CONSEQUENCE} characters"
+        )));
+    }
     Ok(())
 }
 
@@ -881,9 +912,21 @@ fn with_choices(text: &str, choices: &Choices) -> String {
             ""
         };
         let _ = write!(out, "\nOption {}: {option}{mark}", i + 1);
+        if let Some(leads) = choices.consequences.get(i) {
+            let _ = write!(out, ". Leads to: {leads}");
+        }
     }
     if let Some(reason) = &choices.reason {
         let _ = write!(out, "\nWhy: {reason}");
+    }
+    if let Some(meanwhile) = &choices.meanwhile {
+        let _ = write!(out, "\nMeanwhile: {meanwhile}");
+    }
+    if let Some(waits_on) = &choices.waits_on {
+        let _ = write!(out, "\nWaits on it: {waits_on}");
+    }
+    if choices.must_answer {
+        out.push_str("\nOnly the person answers this.");
     }
     out
 }
@@ -1427,6 +1470,7 @@ mod tests {
             options: options.iter().map(|o| (*o).to_owned()).collect(),
             recommended,
             reason: reason.map(str::to_owned),
+            ..Choices::default()
         };
         assert!(check_choices(&choices(&[], None, None)).is_ok());
         assert!(check_choices(&choices(&[], Some(0), None)).is_err());
@@ -1460,6 +1504,54 @@ mod tests {
         Why: Used by &lt;x>
         </board-entry>
         "#);
+    }
+
+    #[test]
+    fn consequences_and_asides_are_checked_and_read() {
+        let with = |consequences: &[&str], meanwhile: Option<&str>| Choices {
+            options: vec!["Light only".into(), "Light and dark".into()],
+            recommended: Some(0),
+            reason: Some("Store pages show light".into()),
+            consequences: consequences.iter().map(|c| (*c).to_owned()).collect(),
+            meanwhile: meanwhile.map(str::to_owned),
+            waits_on: Some("The upload".into()),
+            must_answer: true,
+        };
+        assert!(check_choices(&with(&["Ready now"], None)).is_err());
+        assert!(check_choices(&with(&["Ready now", "a\nb"], None)).is_err());
+        assert!(check_choices(&with(&["Ready now", "40 min more"], Some("x\ny"))).is_err());
+        assert!(check_choices(&with(&["Ready now", "40 min \u{202e}more"], None)).is_err());
+        assert!(check_choices(&with(&["Ready now", &"x".repeat(121)], None)).is_err());
+        assert!(check_choices(&with(&["Ready now", &"x".repeat(120)], None)).is_ok());
+        let mut bad_wait = with(&[], None);
+        bad_wait.consequences.clear();
+        bad_wait.waits_on = Some(" x".into());
+        assert!(check_choices(&bad_wait).is_err());
+        assert!(
+            check_choices(&Choices {
+                consequences: vec!["a".into(), "b".into()],
+                ..Choices::default()
+            })
+            .is_err()
+        );
+        assert!(
+            check_choices(&Choices {
+                meanwhile: Some("Captions".into()),
+                ..Choices::default()
+            })
+            .is_ok()
+        );
+        let choices = with(&["Ready now", "40 min more"], Some("Writing captions"));
+        assert!(check_choices(&choices).is_ok());
+        insta::assert_snapshot!(with_choices("Dark too?", &choices), @"
+        Dark too?
+        Option 1: Light only (recommended). Leads to: Ready now
+        Option 2: Light and dark. Leads to: 40 min more
+        Why: Store pages show light
+        Meanwhile: Writing captions
+        Waits on it: The upload
+        Only the person answers this.
+        ");
     }
 
     #[test]

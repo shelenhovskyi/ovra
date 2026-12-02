@@ -68,7 +68,9 @@ pub enum EntryBody {
 }
 
 /// A question's answers to pick from (2 to 4, each one short line), the
-/// one the asker recommends and why. All empty for a free-text question.
+/// one the asker recommends and why, what each option leads to, what the
+/// asker does meanwhile and what waits on the answer
+/// (`docs/specs/deferred-questions.md`). All empty for a free-text question.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choices {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -78,6 +80,19 @@ pub struct Choices {
     pub recommended: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// One line per option, in the same order: what picking it leads to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consequences: Vec<String>,
+    /// What the asker works on while the question waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meanwhile: Option<String>,
+    /// What depends on the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_on: Option<String>,
+    /// The choice changes the goal or cannot be undone: only the person
+    /// answers it, never a rule.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub must_answer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +205,10 @@ mod tests {
                 options: vec!["Keep".into(), "Drop".into()],
                 recommended: Some(1),
                 reason: Some("Nobody uses it".into()),
+                consequences: vec!["Old configs keep working".into(), "Less to test".into()],
+                meanwhile: Some("Writing docs".into()),
+                waits_on: Some("The release".into()),
+                must_answer: false,
             },
         };
         insta::assert_json_snapshot!(body, @r#"
@@ -204,7 +223,13 @@ mod tests {
             "Drop"
           ],
           "recommended": 1,
-          "reason": "Nobody uses it"
+          "reason": "Nobody uses it",
+          "consequences": [
+            "Old configs keep working",
+            "Less to test"
+          ],
+          "meanwhile": "Writing docs",
+          "waits_on": "The release"
         }
         "#);
         let old: Result<EntryBody, _> =
