@@ -71,81 +71,90 @@ $effect(() => {
 });
 </script>
 
-<div class="review" data-testid="review-tab">
-  {#if list.files.length === 0 && review.items.every((i) => i.git_changes.length === 0)}
-    <p class="empty">No changes to review.</p>
-  {:else}
-    <nav class="files" aria-label="Changed files">
-      <button
-        type="button"
-        class="row summary"
-        aria-current={file === null ? "true" : undefined}
-        onclick={() => review.show(null)}
-      >
-        <Icon name="text" small /><span class="label">Summary</span>
-        <span class="count">{readLine(list, read) ?? ""}</span>
-      </button>
-      {#each list.repos as repo (repo.project)}
-        {#if repo.name}
-          <h3 class="repo"><Icon name="folder" small /><Cut text={repo.name} /><span class="count">{repo.count}</span></h3>
-        {/if}
-        {#each repo.groups as group (group.kind)}
-          {@const fold = `${repo.project}\n${group.kind}`}
-          {@const open = !group.folded || unfolded.includes(fold)}
-          {#if group.folded}
-            <button
-              type="button"
-              class="row fold"
-              aria-expanded={open}
-              onclick={() => (unfolded = open ? unfolded.filter((f) => f !== fold) : [...unfolded, fold])}
-            >
-              <Icon name={open ? "chevron" : "chevron-right"} small /><span class="label">{group.label}</span>
-              <span class="count">{group.files.length}</span>
-            </button>
-          {:else if group.label}
-            <h4 class="group">{group.label}</h4>
+<div class="frame">
+  <div class="review" data-testid="review-tab">
+    {#if list.files.length === 0 && review.items.every((i) => i.git_changes.length === 0)}
+      <p class="empty">No changes to review.</p>
+    {:else}
+      <nav class="files" aria-label="Changed files">
+        <button
+          type="button"
+          class="row summary"
+          aria-current={file === null ? "true" : undefined}
+          onclick={() => review.show(null)}
+        >
+          <Icon name="text" small /><span class="label">Summary</span>
+          <span class="count">{readLine(list, read) ?? ""}</span>
+        </button>
+        {#each list.repos as repo (repo.project)}
+          {#if repo.name}
+            <h3 class="repo"><Icon name="folder" small /><Cut text={repo.name} /><span class="count">{repo.count}</span></h3>
           {/if}
-          {#if open}
-            <ul>
-              {#each group.files as entry (entry.key)}
-                <li>
-                  <button
-                    type="button"
-                    class="row file"
-                    aria-current={file?.key === entry.key ? "true" : undefined}
-                    title={entry.file.path}
-                    onclick={() => review.show(entry.key)}
-                  >
-                    <span class="tick">
-                      {#if read.has(entry.key)}<Icon name="check" small /><span class="visually-hidden">Read:</span>{/if}
-                    </span>
-                    <span class="name"><Cut text={entry.name} middle /></span>
-                    <span class="size">{sizeLine(entry.file)}</span>
-                    {#if entry.folder}<span class="folder"><Cut text={entry.folder} middle /></span>{/if}
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
+          {#each repo.groups as group (group.kind)}
+            {@const fold = `${repo.project}\n${group.kind}`}
+            {@const open = !group.folded || unfolded.includes(fold)}
+            {#if group.folded}
+              <button
+                type="button"
+                class="row fold"
+                aria-expanded={open}
+                onclick={() => (unfolded = open ? unfolded.filter((f) => f !== fold) : [...unfolded, fold])}
+              >
+                <Icon name={open ? "chevron" : "chevron-right"} small /><span class="label">{group.label}</span>
+                <span class="count">{group.files.length}</span>
+              </button>
+            {:else if group.label}
+              <h4 class="group">{group.label}</h4>
+            {/if}
+            {#if open}
+              <ul>
+                {#each group.files as entry (entry.key)}
+                  <li>
+                    <button
+                      type="button"
+                      class="row file"
+                      aria-current={file?.key === entry.key ? "true" : undefined}
+                      title={entry.file.path}
+                      onclick={() => review.show(entry.key)}
+                    >
+                      <span class="tick">
+                        {#if read.has(entry.key)}<Icon name="check" small /><span class="visually-hidden">Read:</span>{/if}
+                      </span>
+                      <span class="name"><Cut text={entry.name} middle /></span>
+                      <span class="size">{sizeLine(entry.file)}</span>
+                      {#if entry.folder}<span class="folder"><Cut text={entry.folder} middle /></span>{/if}
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          {/each}
         {/each}
-      {/each}
-    </nav>
-    <section
-      class="pane"
-      aria-label={file ? file.file.path : "Summary"}
-      bind:this={pane}
-      onscroll={(e) => review.scrolled(e.currentTarget.scrollTop)}
-    >
-      {#if file}
-        <FilePane {review} {file} />
-      {:else}
-        <Summary {review} />
-      {/if}
-    </section>
-  {/if}
+      </nav>
+      <section
+        class="pane"
+        aria-label={file ? file.file.path : "Summary"}
+        bind:this={pane}
+        onscroll={(e) => review.scrolled(e.currentTarget.scrollTop)}
+      >
+        {#if file}
+          <FilePane {review} {file} />
+        {:else}
+          <Summary {review} />
+        {/if}
+      </section>
+    {/if}
+  </div>
 </div>
 
 <style>
+  /* The side beside a task can be as narrow as its tabs: there the list sits
+     above the file instead of beside it, so neither is squeezed to a sliver. */
+  .frame {
+    height: 100%;
+    min-height: 0;
+    container: review / inline-size;
+  }
   .review {
     display: grid;
     grid-template-columns: minmax(calc(var(--sp-16) * 3), 30%) minmax(0, 1fr);
@@ -245,5 +254,15 @@ $effect(() => {
   .pane {
     min-width: 0;
     overflow: auto;
+  }
+  @container review (max-width: 560px) {
+    .review {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 35%) minmax(0, 1fr);
+    }
+    .files {
+      border-right: 0;
+      border-bottom: 1px solid var(--separator);
+    }
   }
 </style>
