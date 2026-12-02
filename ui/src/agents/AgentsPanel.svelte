@@ -2630,7 +2630,7 @@ $effect(() => task.watchCheckpoints());
     min-width: 0;
     min-height: 0;
     /* About 80 characters a line in what the agent says: long lines tire the eye. */
-    width: min(100%, 720px);
+    width: min(100%, var(--read-w));
     justify-self: center;
   }
   /* No task open: the box for a new one in the middle, with what it needs to say above it. */

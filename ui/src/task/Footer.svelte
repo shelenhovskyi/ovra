@@ -285,7 +285,7 @@ function copy(value: string): void {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    width: min(100%, 720px);
+    width: min(100%, var(--read-w));
     margin-inline: auto;
   }
   /* The decision bar spans the sheet (concept B): Discard on the left, Keep on the right. */

@@ -1,0 +1,61 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, loadProject, stopAgents, test } from "../test";
+
+// The new window's centre keeps a task's conversation to one reading column
+// (docs/design/tokens.md, "Reading width"): the title, the text and the dock
+// start and end on one line, and a wide code block grows to the right only.
+test("a task's conversation keeps to the reading column; wide code grows to the right", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "ovra-reading-"));
+  writeFileSync(join(dir, "README.md"), "teh readme\n");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  git("add", ".");
+  git("commit", "-q", "-m", "start");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("ovra.ui", "new"));
+  await loadProject(page, dir);
+  try {
+    const box = page.getByRole("textbox", { name: "Tell the Coordinator what to do" });
+    await box.fill("Harsh layout check");
+    await box.press("Enter");
+    await page.locator("[data-row]", { hasText: "Harsh layout check" }).first().click();
+    const centre = page.getByTestId("centre");
+    await expect(centre.locator(".md > pre").first()).toBeVisible();
+    const at = await centre.evaluate((el) => {
+      const rect = (s: string) => {
+        const r = (el.querySelector(s) as HTMLElement).getBoundingClientRect();
+        return { left: Math.round(r.left), right: Math.round(r.right) };
+      };
+      return {
+        title: rect(".head .col .r1"),
+        text: rect(".md > p"),
+        dock: rect(".dock .col > *"),
+        code: rect(".md > pre"),
+        frame: rect(":scope > .scroll"),
+      };
+    });
+    const root = await page.evaluate(() => {
+      const css = getComputedStyle(document.documentElement);
+      return {
+        read: Number.parseFloat(css.getPropertyValue("--read-w")),
+        wide: Number.parseFloat(css.getPropertyValue("--read-w-wide")),
+      };
+    });
+    expect(at.text.right - at.text.left).toBe(root.read);
+    expect(at.title).toEqual(at.text);
+    expect(at.dock).toEqual(at.text);
+    // The code block's lines are longer than the column: it starts with the
+    // text, ends past it, never past --read-w-wide or the frame's padding.
+    expect(at.code.left).toBe(at.text.left);
+    expect(at.code.right).toBeGreaterThan(at.text.right);
+    expect(at.code.right - at.code.left).toBeLessThanOrEqual(root.wide);
+    expect(at.code.right).toBeLessThan(at.frame.right);
+  } finally {
+    await stopAgents(page);
+  }
+});

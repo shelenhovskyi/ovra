@@ -82,6 +82,30 @@ Rules (owner, 2026-12-01: "not symmetric, extra space in many places"):
   tree's folder and file icons, a menu's items.
 - Every target is at least 24 px (WCAG 2.5.8).
 
+## Reading width
+
+```css
+--read-w: 720px;      /* a conversation's text, its header and its dock */
+--read-w-wide: 960px; /* code blocks, tables and tool output in it */
+```
+
+Owner, 2026-12-02: on a wide window the task and Coordinator conversations
+keep one column in the middle instead of running the window's width
+(Bringhurst's 45-75 characters, WCAG 1.4.8's 80; chat apps sit near 768 px).
+
+- `Centre.svelte` sets `--centre-col: var(--read-w)` and `--centre-inset`,
+  the side padding that holds the body to that column; the header's and
+  dock's `.col` use the same width, so the title, the text and the reply box
+  start and end on one line.
+- `--centre-reach` is how far wide content may grow past the text's right
+  edge: up to `--read-w-wide - --read-w`, never more than the room beside the
+  column. Markdown code blocks, tables and a step's output start on the
+  text's line (a step's output keeps its indent), stay the text's width when
+  their lines are short, and grow to the right only as far as their lines
+  need; past the reach they scroll.
+- When the frame is narrower than the column, the text fills it with
+  `--pad-panel` on each side and nothing widens.
+
 ## Radii (concentric)
 
 ```css
