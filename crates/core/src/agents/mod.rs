@@ -16,6 +16,7 @@ mod net;
 mod permissions;
 mod plan;
 mod plan_wait;
+mod prompts;
 mod queue;
 mod requests;
 mod screen;
@@ -1264,6 +1265,7 @@ impl AgentHost {
             .outside_research(tool)
             .or_else(|| self.outside_coordinator(tool))
             .or_else(|| self.claimed_by_other(tool))
+            .or_else(|| prompts::waits_for_input(&tool.call))
         {
             self.audit_tool(tool, false, DecidedBy::Role).await;
             return BeforeTool::Deny(why);
