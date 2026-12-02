@@ -208,8 +208,8 @@ describe("a big change", () => {
 });
 
 describe("a small change in a narrow side", () => {
-  it("reads as one stream: the summary, every file's diff with its own Mark as read, folded groups as a line", async () => {
-    // The side is 400 px wide: jsdom lays nothing out, so its width is told here.
+  /** Runs `test` in a side 400 px wide: jsdom lays nothing out, so its width is told here. */
+  async function narrow(test: () => Promise<void>): Promise<void> {
     const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,
@@ -227,6 +227,15 @@ describe("a small change in a narrow side", () => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     try {
+      await test();
+    } finally {
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      globalThis.ResizeObserver = observed;
+    }
+  }
+
+  it("reads as one stream: the summary, every file's diff with its own Mark as read, folded groups as a line", () =>
+    narrow(async () => {
       const files = [change("src/plan.ts"), change("README.md"), change("dist/app.min.js")];
       const { task } = await setup(review("r1", { mode: "isolated", summary: "Done: renamed the plan", files }));
       expect(target.querySelector("[data-testid=review-tab]")?.classList.contains("stream")).toBe(true);
@@ -243,9 +252,29 @@ describe("a small change in a narrow side", () => {
       await settle();
       expect(shown()).toEqual(["plan.ts", "README.md", "app.min.js"]);
       expect(task.shown).toBe(true);
-    } finally {
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      globalThis.ResizeObserver = observed;
-    }
-  });
+    }));
+
+  it("counts a protected file as seen only once its diff came into view", () =>
+    narrow(async () => {
+      const views: IntersectionObserverCallback[] = [];
+      const intersecting = globalThis.IntersectionObserver;
+      globalThis.IntersectionObserver = class {
+        constructor(seen: IntersectionObserverCallback) {
+          views.push(seen);
+        }
+        observe() {}
+        disconnect() {}
+      } as unknown as typeof IntersectionObserver;
+      try {
+        const item = review("r1", { files: [change(".envrc", { protected: true })] });
+        const { task } = await setup(item);
+        expect(task.looksAt(item).unseen(item)).toHaveLength(1);
+        for (const seen of views)
+          seen([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+        flushSync();
+        expect(task.looksAt(item).unseen(item)).toHaveLength(0);
+      } finally {
+        globalThis.IntersectionObserver = intersecting;
+      }
+    }));
 });

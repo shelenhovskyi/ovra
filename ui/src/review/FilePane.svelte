@@ -8,7 +8,8 @@
 // A protected file's diff counts as seen only when it was read from the
 // version of the files Keep would land (`ProtectedLooks.saw`).
 // In a stream (`stream`: every file of a small review one under another, in
-// a narrow side) it has no Previous and Next: the person scrolls.
+// a narrow side) it has no Previous and Next: the person scrolls, and a
+// protected file counts as seen only once its diff came into view.
 import { untrack } from "svelte";
 import { protectedReason } from "../inbox/describe";
 import HunkDiff from "../inbox/HunkDiff.svelte";
@@ -29,7 +30,9 @@ const headingId = $derived(`review-file-name-${file.key.replace(/[^\w-]/g, "_")}
 const inbox = $derived(review.inbox);
 const item = $derived(file.item);
 let lastStep = $state(false);
-let diff = $state<{ key: string; patch: string | null; error: string | null } | null>(null);
+let diff = $state<{ key: string; patch: string | null; fingerprint: string | null; error: string | null } | null>(null);
+/** In a stream, whether the diff came into view in this pane's life; alone, it always is. */
+let looked = $state(false);
 
 const key = $derived(`${item.id}\n${file.file.path}\n${lastStep}\n${inbox.changes}`);
 $effect(() => {
@@ -41,11 +44,10 @@ $effect(() => {
       .diff(shown.id, path.path, step)
       .then(({ patch, fingerprint }) => {
         if (!live) return;
-        diff = { key: at, patch, error: null };
-        if (!step) review.looksAt(shown).saw(shown, path, fingerprint);
+        diff = { key: at, patch, fingerprint, error: null };
       })
       .catch((err) => {
-        if (live) diff = { key: at, patch: null, error: message(err) };
+        if (live) diff = { key: at, patch: null, fingerprint: null, error: message(err) };
       });
   });
   return () => {
@@ -54,6 +56,21 @@ $effect(() => {
 });
 
 const shown = $derived(diff?.key === key ? diff : null);
+$effect(() => {
+  if (!shown || shown.error || lastStep || (stream && !looked)) return;
+  const [at, path, fingerprint] = [item, file.file, shown.fingerprint];
+  untrack(() => review.looksAt(at).saw(at, path, fingerprint));
+});
+
+/** Notes when the diff is in view; where nothing lays out (no IntersectionObserver), it never is. */
+function watchView(node: HTMLElement): (() => void) | undefined {
+  if (!stream || typeof IntersectionObserver === "undefined") return;
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) looked = true;
+  });
+  observer.observe(node);
+  return () => observer.disconnect();
+}
 const busy = $derived(inbox.busy.includes(item.id));
 const deciding = $derived(item.state === "open" || item.state === "published");
 const read = $derived(review.read.has(file.key));
@@ -109,7 +126,7 @@ const steps = $derived(fileSteps(review.messages, file.file.path));
       >
     </p>
   {/if}
-  <div class="diff">
+  <div class="diff" {@attach watchView}>
     {#if shown?.error}
       <p class="error" role="alert">Could not load the diff of {file.file.path}: {shown.error}</p>
     {:else if !shown || shown.patch === null}
