@@ -16,6 +16,7 @@ import { isBusy, isEnded } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
+import TryIt from "../browser/TryIt.svelte";
 import { takeAsks, taskAsks } from "../code/task-asks.svelte";
 import { followTaskLink, taskLink } from "../code/task-links";
 import { coordinatorThread, startedBy } from "../coordinator/thread.svelte";
@@ -270,6 +271,12 @@ function show(tab: SideTab): void {
         root={folder()}
         disabled={task.busy}
       />
+      {#if waits.box.kind === "decision"}
+        <!-- The project's servers on these changes, one press before Keep or Discard. -->
+        {#key waits.box.review.session}
+          <TryIt project={info.project} session={waits.box.review.session} />
+        {/key}
+      {/if}
       <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}
   </Centre>

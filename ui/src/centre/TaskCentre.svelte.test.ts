@@ -237,3 +237,37 @@ it("starts the next request cut again in the same box, after the last was shown 
     high.mockRestore();
   }
 });
+
+it("offers Try it in the dock while the task's changes wait for a decision, when its project defines a server", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the typo", { state: "idle" });
+  const call = core.call.bind(core);
+  const asked: unknown[] = [];
+  core.call = (async (request) => {
+    if (request.method === "servers.list") {
+      asked.push(request.params);
+      const definitions = [{ name: "web", command: ["pnpm", "dev"], port: 5173 }];
+      return { type: "servers.list", data: { definitions, servers: [], error: null } };
+    }
+    if (request.method === "browser.status") return { type: "browser.status", data: { state: "available" } };
+    return call(request);
+  }) as typeof core.call;
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const tryIt = () => document.querySelector("[data-testid=centre-dock] [data-testid=try-it]");
+  expect(tryIt()).toBeNull();
+
+  reviewInbox(core).items = [review("r1", { session: "s1", files: [change("README.md")] })];
+  await settle();
+  expect(tryIt()?.textContent).toContain("Opens web with these changes");
+  expect(asked).toContainEqual({ project: "p1", work_dir: "s1" });
+
+  // Decided: the dock has no Try it.
+  reviewInbox(core).items = [];
+  await settle();
+  expect(tryIt()).toBeNull();
+});
