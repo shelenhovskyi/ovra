@@ -403,15 +403,22 @@ const range = (hunk: Hunk) =>
   .error {
     color: var(--danger);
   }
+  /* Long lines scroll sideways inside the hunks; the hunk's title and the line
+     numbers stay put, so where a line starts is always in sight. */
   .hunks {
     flex: 1;
     min-height: 0;
     overflow: auto;
     padding: 0 0 var(--sp-3);
+    container-type: inline-size;
   }
   .hunk-head {
     position: sticky;
     top: 0;
+    left: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    width: 100cqi;
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -436,31 +443,47 @@ const range = (hunk: Hunk) =>
     text-overflow: ellipsis;
     color: var(--text-2);
   }
+  /* As wide as the longest line, so a line's colour runs under all of its text
+     and the hunk's title has room to stay in sight while the lines scroll. */
+  .hunk {
+    width: max-content;
+    min-width: 100%;
+  }
   .lines {
     font-family: var(--mono);
     font-size: var(--fs-ui);
     line-height: 1.6;
   }
   .line {
+    --line-bg: transparent;
     display: flex;
     white-space: pre;
+    background: var(--line-bg);
   }
   .num {
+    position: sticky;
+    left: 0;
+    z-index: 1;
     flex: none;
     width: 5ch;
+    /* Opaque: the text scrolled under the numbers never shows through. */
+    background: linear-gradient(var(--line-bg), var(--line-bg)), var(--s2);
     padding-right: var(--sp-2);
     text-align: right;
     /* 6.5:1 on the background, about 5.4:1 on a removed line. */
     color: var(--text-2);
   }
+  .num + .num {
+    left: 5ch;
+  }
   .text {
     padding-left: var(--sp-1);
   }
   .added {
-    background: var(--ok-soft);
+    --line-bg: var(--ok-soft);
   }
   .removed {
-    background: var(--danger-soft);
+    --line-bg: var(--danger-soft);
   }
   .note {
     color: var(--text-2);

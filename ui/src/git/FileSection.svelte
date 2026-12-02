@@ -343,10 +343,11 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
   }
   /* A 28 px row (--ctl: the shell hides --row) with a 4 px inset, so the
      selection (the shown diff) reads as a pill. */
+  /* --sp-2 between the cut name, its letter and the actions: an ellipsis never runs into the letter. */
   .row {
     display: flex;
     align-items: center;
-    gap: var(--sp-1);
+    gap: var(--sp-2);
     min-width: 0;
     height: var(--ctl);
     /* The pill reaches --sp-1 from the panel's edge; the icon stays on the text line. */
@@ -421,9 +422,10 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
   .mark.conflicted {
     color: var(--danger);
   }
+  /* The name gives way after the folder, but inside the row: beside its icon it never runs into the letter. */
   .file {
-    flex: none;
-    max-width: 100%;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
