@@ -253,6 +253,8 @@ export type AgentMessage =
   | { kind: "interrupted" }
   /** The agent summarized the conversation to make room in its context: details from before may be gone. */
   | { kind: "compacted"; trigger: CompactTrigger; tokens_before?: number }
+  /** The agent started a new conversation (`/clear`, or a fresh context after a plan): it remembers nothing from before. */
+  | { kind: "cleared" }
   /** What the agent's process started with; recorded at each start and when it changes. */
   | { kind: "started"; passport: SessionPassport }
   | { kind: "error"; message: string };
@@ -270,6 +272,8 @@ export type SessionPassport = {
   rules?: string[];
   /** The project's own MCP servers and how each started (`connected`, `failed`, ...). */
   servers?: { name: string; status: string }[];
+  /** Commands and skills a message can start with (`/name`), without the slash; terminal-only ones left out. */
+  commands?: string[];
 };
 
 /** Whether an agent can run on this machine. */

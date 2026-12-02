@@ -444,6 +444,10 @@ pub enum AgentMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tokens_before: Option<u64>,
     },
+    /// The agent started a new conversation in the same process (`/clear`,
+    /// or leaving plan mode with a fresh context): it remembers nothing
+    /// from before this point.
+    Cleared,
     /// What the agent's process started with; recorded at each start and
     /// whenever it changes, so sessions can be compared later.
     Started {
@@ -485,6 +489,11 @@ pub struct SessionPassport {
     /// tools are left out).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<PassportServer>,
+    /// The commands and skills a message can start with (`/name`), by name
+    /// without the slash; the ones that work only in the agent's own
+    /// terminal are left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<String>,
 }
 
 /// One MCP server in a [`SessionPassport`].
