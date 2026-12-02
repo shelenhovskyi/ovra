@@ -1,11 +1,14 @@
 ---
 source: crates/core/src/protocol/coordinator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    { entries: vec![you, started.clone(), failed], unread: 2, }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    { project: project.clone(), entry: Some(started), unread: 1, }),\n    Event::from(CoordinatorEvent::Message\n    { project, entry: None, unread: 0 }),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, access:\n        None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries: vec![you, started.clone(), failed, reply], unread: 3,\n        answering: vec![5],\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), unread: 1, answering:\n        vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    { project, entry: None, unread: 0, answering: Vec::new(), }),],\n})"
 ---
 {
   "events": [
     {
       "data": {
+        "answering": [
+          5
+        ],
         "entry": {
           "at_ms": 1200,
           "id": 2,
@@ -39,11 +42,22 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
       "params": {
         "project": "p1"
       }
+    },
+    {
+      "method": "coordinator.send",
+      "params": {
+        "agent": "claude",
+        "project": "p1",
+        "text": "Which branch are we on?"
+      }
     }
   ],
   "responses": [
     {
       "data": {
+        "answering": [
+          5
+        ],
         "entries": [
           {
             "at_ms": 1000,
@@ -65,9 +79,16 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
             "kind": "not_started",
             "message": "Split into parts needs a git repository",
             "reply_to": 1
+          },
+          {
+            "at_ms": 1400,
+            "id": 4,
+            "kind": "reply",
+            "reply_to": 1,
+            "text": "You are on `main`."
           }
         ],
-        "unread": 2
+        "unread": 3
       },
       "type": "coordinator.history"
     }

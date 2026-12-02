@@ -1155,6 +1155,10 @@ pub struct ScriptedAgent {
     pub once: Mutex<Option<String>>,
     /// Every `ask_once` spec, in order.
     pub asked_once: Mutex<Vec<AgentSpec>>,
+    /// Every `answer_once` spec, in order. A message (the text inside
+    /// `<message>` marks) that ends with `?` is answered `Answer: <message>`;
+    /// any other asks for a task.
+    pub answered_once: Mutex<Vec<AgentSpec>>,
     /// The images sent with messages after a start, in order.
     pub images: Arc<Mutex<Vec<AgentImage>>>,
     /// What `project_config` reports for every project...
@@ -1371,6 +1375,22 @@ impl AgentRuntime for ScriptedAgent {
             }
             Ok(answer)
         })
+    }
+
+    fn answer_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        let message = spec
+            .prompt
+            .rsplit_once("<message>\n")
+            .and_then(|(_, rest)| rest.split_once("\n</message>"))
+            .map(|(message, _)| message.trim().to_owned())
+            .unwrap_or_default();
+        lock(&self.answered_once).push(spec);
+        let answer = if message.ends_with('?') {
+            format!("Answer: {message}")
+        } else {
+            "START_TASK".to_owned()
+        };
+        Box::pin(async move { Ok(answer) })
     }
 
     fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {

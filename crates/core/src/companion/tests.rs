@@ -90,6 +90,7 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
             "from_coordinator": true}}),
         json!({"method": "coordinator.history", "params": p}),
         json!({"method": "coordinator.read", "params": p}),
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
     ];
     for value in refused {
         assert!(
@@ -115,6 +116,7 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
             project: ProjectId("p1".into()),
             entry: None,
             unread: 0,
+            answering: Vec::new(),
         }
     )));
     // What a working session is doing: one line, without the call's input.

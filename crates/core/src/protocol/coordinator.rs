@@ -1,11 +1,14 @@
 //! `coordinator.*`: the person's conversation with the Coordinator, one per
-//! project (`docs/specs/redesign-list.md`). What the person told it, and the
-//! task each message started; kept across restarts.
+//! project (`docs/specs/redesign-list.md`). What the person told it, the
+//! Coordinator's own answers (`docs/specs/coordinator-answers.md`) and the
+//! task each other message started; kept across restarts.
 
 use serde::{Deserialize, Serialize};
 
-use super::agents::SessionId;
+use super::agents::{AgentKind, AgentModel, SessionId};
+use super::context::ContextItem;
 use super::orchestration::TaskId;
+use super::policy::AccessLevel;
 use super::projects::ProjectId;
 
 /// One line of the conversation.
@@ -22,8 +25,12 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Said {
-    /// The person's message: the prompt of the task it starts.
+    /// The person's message: the Coordinator answers it itself, or it is
+    /// the prompt of the task it starts.
     You { text: String },
+    /// The Coordinator answered the person's line `reply_to` itself, in
+    /// Markdown, after reading the project at most.
+    Reply { reply_to: u64, text: String },
     /// The Coordinator started a task for the person's line `reply_to`.
     /// Its title is its session's name (`agents.rename` changes it).
     Started {
@@ -41,6 +48,16 @@ impl Said {
     pub(crate) fn is_reply(&self) -> bool {
         !matches!(self, Self::You { .. })
     }
+
+    /// The person's line this one answers.
+    pub(crate) fn reply_to(&self) -> Option<u64> {
+        match self {
+            Self::You { .. } => None,
+            Self::Reply { reply_to, .. }
+            | Self::Started { reply_to, .. }
+            | Self::NotStarted { reply_to, .. } => Some(*reply_to),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,15 +66,38 @@ pub struct Thread {
     pub entries: Vec<Entry>,
     /// The Coordinator's lines written since the person last read it.
     pub unread: u32,
+    /// The person's lines the Coordinator is working out an answer to now;
+    /// not kept across restarts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answering: Vec<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub enum CoordinatorRequest {
-    /// The conversation so far. A message is sent with `orchestration.start`
-    /// and `from_coordinator`.
+    /// The conversation so far.
     #[serde(rename = "coordinator.history")]
     History { project: ProjectId },
+    /// The person tells the Coordinator `text`. Answers `ok` once the
+    /// person's line is written; the Coordinator then answers it itself
+    /// (`reply`) or starts a task for it that splits into parts
+    /// (`started`, `not_started`), with `agent`, `model` and `access` as
+    /// `orchestration.start` takes them. A message that must run some
+    /// other way (one agent in a copy, ...) goes with
+    /// `orchestration.start` and `from_coordinator` instead.
+    #[serde(rename = "coordinator.send")]
+    Send {
+        project: ProjectId,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        context: Vec<ContextItem>,
+        #[serde(default)]
+        agent: AgentKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<AgentModel>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        access: Option<AccessLevel>,
+    },
     /// The person saw every line so far. Answers `ok`.
     #[serde(rename = "coordinator.read")]
     Read { project: ProjectId },
@@ -81,6 +121,9 @@ pub enum CoordinatorEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         entry: Option<Entry>,
         unread: u32,
+        /// As [`Thread::answering`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        answering: Vec<u64>,
     },
 }
 
@@ -108,6 +151,14 @@ mod tests {
                 session: SessionId("s1".into()),
             },
         };
+        let reply = Entry {
+            id: 4,
+            at_ms: 1_400,
+            said: Said::Reply {
+                reply_to: 1,
+                text: "You are on `main`.".into(),
+            },
+        };
         let failed = Entry {
             id: 3,
             at_ms: 1_300,
@@ -120,18 +171,33 @@ mod tests {
             "requests": [
                 Request::Coordinator(CoordinatorRequest::History { project: project.clone() }),
                 Request::Coordinator(CoordinatorRequest::Read { project: project.clone() }),
+                Request::Coordinator(CoordinatorRequest::Send {
+                    project: project.clone(),
+                    text: "Which branch are we on?".into(),
+                    context: Vec::new(),
+                    agent: AgentKind::Claude,
+                    model: None,
+                    access: None,
+                }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {
-                entries: vec![you, started.clone(), failed],
-                unread: 2,
+                entries: vec![you, started.clone(), failed, reply],
+                unread: 3,
+                answering: vec![5],
             }))],
             "events": [
                 Event::from(CoordinatorEvent::Message {
                     project: project.clone(),
                     entry: Some(started),
                     unread: 1,
+                    answering: vec![5],
                 }),
-                Event::from(CoordinatorEvent::Message { project, entry: None, unread: 0 }),
+                Event::from(CoordinatorEvent::Message {
+                    project,
+                    entry: None,
+                    unread: 0,
+                    answering: Vec::new(),
+                }),
             ],
         }));
     }

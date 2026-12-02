@@ -243,6 +243,13 @@ impl AgentRuntime for ClaudeCli {
         Box::pin(aside::answer(executable, self.sandbox.clone(), spec))
     }
 
+    fn answer_once(&self, mut spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        spec.resume = None;
+        let executable = spec.executable.clone().or_else(|| self.executable.clone());
+        let args = aside::lookup_args(spec.model);
+        Box::pin(aside::run(executable, self.sandbox.clone(), spec, args))
+    }
+
     fn project_config(&self, root: PathBuf) -> BoxFuture<'_, Result<ProjectAgentConfig>> {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || project::inspect(&root))

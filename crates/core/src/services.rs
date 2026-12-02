@@ -1227,6 +1227,20 @@ pub trait AgentRuntime: Send + Sync + Debug {
             ))
         })
     }
+    /// Asks `spec.prompt` once, in a new conversation that is not kept,
+    /// with only the tools that read (`Read`, `Grep`, `Glob`) in `spec.cwd`
+    /// and its sandbox, and returns the answer: the Coordinator answers
+    /// the person's quick asks with it (`docs/specs/coordinator-answers.md`).
+    /// Runtimes that cannot refuse, and the message starts a task.
+    fn answer_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        let _ = spec;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this agent cannot answer in the Coordinator conversation",
+            ))
+        })
+    }
     /// Asks `spec.prompt` once, in a new conversation with no tools that
     /// is not kept, and returns the answer: Ovra names tasks with it.
     /// Runtimes that cannot refuse, and the task keeps its first line.

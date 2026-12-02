@@ -1,0 +1,65 @@
+# The Coordinator answers quick asks itself
+
+Status: built (2026-12-02). Owner's ask: "simple questions the Coordinator
+must answer itself, like Claude Projects does".
+
+## Research: how Claude Projects coordinates
+
+Claude Projects (claude.ai/code, public beta since 2026-09-17) has one long
+conversation per project where Claude acts as the coordinator, and threads
+that do the work, each a full Claude Code session with its own context.
+
+- The coordinator decides what becomes a thread. "A quick question usually
+  gets an answer in the conversation"; the person can also say "Answer that
+  here instead of starting a thread"
+  ([docs](https://code.claude.com/docs/en/claude-projects)).
+- When work goes to a thread, the conversation says which thread took it and
+  the thread appears there. Results stay in the thread; the coordinator does
+  not post each step, and by default speaks up when something finishes or is
+  blocked ([docs](https://code.claude.com/docs/en/claude-projects),
+  [blog](https://claude.com/blog/projects-redesigned)).
+- An overview groups threads by state: ready for review, waiting on you,
+  working, idle, resolved.
+
+Ovra already had the second half (each message became a task, "Started …"
+lines, Needs you, the "While you were away" list). What was missing is the
+first: every message, even "which branch are we on?", became a task.
+
+## What Ovra does now
+
+`coordinator.send {project, text, context?, agent?, model?, access?}` writes
+the person's line and answers `ok` at once. In the background the core asks
+Claude once whether it can answer:
+
+1. One `claude -p` in the project's main checkout, in a new conversation that
+   is not kept (`--no-session-persistence`), with only `Read`, `Grep` and
+   `Glob` (`--tools Read,Grep,Glob`), `--permission-mode default` (so `-p`
+   refuses anything Claude Code would ask about, such as a file outside the
+   folder), the person's own settings only (`--setting-sources user`, never
+   the project's hooks), no MCP server. It runs in the read-only research
+   sandbox profile; its netproxy allows Claude's own hosts and nothing else,
+   with no keys. No Bash, no writes, no web.
+2. The prompt (`agents/roles/coordinator-answer.md`) carries what Ovra knows:
+   the project, its git state (branch, upstream, ahead/behind, changed files),
+   its latest tasks and their states, the conversation's last 12 lines, what
+   the person attached with `@`, and the message. Everything but the message
+   is marked as data.
+3. Claude answers in the person's language, or replies `START_TASK`. An
+   answer becomes a `reply` line (Markdown); `START_TASK`, an error, a
+   timeout, another agent than Claude, or Claude in a terminal all start the
+   task that splits into parts as before (`started` / `not_started`), so
+   nothing is lost and a signed-out account still shows its fix in the task.
+
+While it works the conversation shows "Thinking…" (`Thread::answering`, not
+kept across restarts). The box's other ways (one agent in a copy, the folder,
+reading only) are explicit choices and still start a task with
+`orchestration.start` and `from_coordinator`. The phone cannot send.
+
+## Assumptions
+
+- One short run per message, not a lasting Coordinator session: nothing is
+  kept, no session or task appears, and the last lines give follow-ups their
+  context. A lasting session (resume) can replace it behind the same request.
+- The answer counts against no agent limit, like task naming and side
+  questions: it is short and only reads.
+- The answer uses the project's Claude account and the box's model.

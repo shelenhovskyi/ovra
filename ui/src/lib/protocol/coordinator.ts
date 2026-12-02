@@ -1,13 +1,17 @@
 // Mirrors crates/core/src/protocol/coordinator.rs (docs/specs/redesign-list.md).
 
-import type { SessionId } from "./agents";
+import type { AgentKind, AgentModel, SessionId } from "./agents";
+import type { ContextItem } from "./context";
 import type { TaskId } from "./orchestration";
+import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 
 /** What one line of the Coordinator conversation says. */
 export type Said =
-  /** The person's message: the prompt of the task it starts. */
+  /** The person's message: the Coordinator answers it itself, or it is the prompt of the task it starts. */
   | { kind: "you"; text: string }
+  /** The Coordinator answered the person's line `reply_to` itself, in Markdown (docs/specs/coordinator-answers.md). */
+  | { kind: "reply"; reply_to: number; text: string }
   /** A task started for the person's line `reply_to`; its title is its session's name. */
   | { kind: "started"; reply_to: number; task: TaskId; session: SessionId }
   /** The task for the person's line `reply_to` could not start, in words for people. */
@@ -25,11 +29,29 @@ export type CoordinatorThread = {
   entries: CoordinatorEntry[];
   /** The Coordinator's lines written since the person last read it. */
   unread: number;
+  /** The person's lines the Coordinator is working out an answer to now; absent for none. */
+  answering?: number[];
 };
 
 export type CoordinatorRequest =
-  /** The conversation so far. A message is sent with `orchestration.start` and `from_coordinator`. */
+  /** The conversation so far. */
   | { method: "coordinator.history"; params: { project: ProjectId } }
+  /**
+   * The person tells the Coordinator `text`: it answers itself (`reply`) or starts a task that splits into
+   * parts. Answers once the person's line is written. A message that must run another way goes with
+   * `orchestration.start` and `from_coordinator`.
+   */
+  | {
+      method: "coordinator.send";
+      params: {
+        project: ProjectId;
+        text: string;
+        context?: ContextItem[];
+        agent?: AgentKind;
+        model?: AgentModel;
+        access?: AccessLevel;
+      };
+    }
   /** The person saw every line so far. */
   | { method: "coordinator.read"; params: { project: ProjectId } };
 
@@ -42,5 +64,5 @@ export type CoordinatorResponseFor<M extends CoordinatorRequest["method"]> = M e
 /** A line was added, or (`entry` absent) the person read the conversation elsewhere. */
 export type CoordinatorEvent = {
   type: "coordinator.message";
-  data: { project: ProjectId; entry?: CoordinatorEntry; unread: number };
+  data: { project: ProjectId; entry?: CoordinatorEntry; unread: number; answering?: number[] };
 };

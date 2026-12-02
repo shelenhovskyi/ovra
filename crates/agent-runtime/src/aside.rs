@@ -72,17 +72,36 @@ pub(crate) async fn answer(
     sandbox: Arc<dyn Sandbox>,
     spec: AgentSpec,
 ) -> Result<String> {
+    let args = args(spec.resume.as_deref(), spec.model);
+    run(executable, sandbox, spec, args).await
+}
+
+/// The arguments for the Coordinator's answer to the person
+/// (`docs/specs/coordinator-answers.md`): a new conversation that is not
+/// kept, like [`args`] without `id`, with only the tools that read. The
+/// prompt carries its own instructions. `-p` has no one to ask, so a call
+/// Claude Code would ask about (a file outside the folder) is refused.
+pub(crate) fn lookup_args(model: Option<AgentModel>) -> Vec<OsString> {
+    let mut args = args(None, model);
+    let empty = args.pop();
+    debug_assert_eq!(empty.as_deref(), Some(std::ffi::OsStr::new("")));
+    args.push(OsString::from("Read,Grep,Glob"));
+    args
+}
+
+/// Asks `spec.prompt` once with `args`, answering with the result text.
+pub(crate) async fn run(
+    executable: Option<PathBuf>,
+    sandbox: Arc<dyn Sandbox>,
+    spec: AgentSpec,
+    args: Vec<OsString>,
+) -> Result<String> {
     let executable = detect::find(executable.as_deref(), &detect::Env::current())
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
     detect::check_version(&executable)
         .await
         .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
-    let line = launch::line(
-        &executable,
-        args(spec.resume.as_deref(), spec.model),
-        &spec.cwd,
-        spec.config_dir.as_deref(),
-    );
+    let line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
     let (line, _) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
     let run = async {
         let mut child = launch::spawnable(&line)
@@ -203,6 +222,26 @@ mod tests {
         assert!(once.iter().any(|a| a == "--no-session-persistence"));
         assert!(once.windows(2).any(|w| w == ["--model", "haiku"]));
         assert_eq!(once[once.len() - 2..], ["--tools", ""]);
+    }
+
+    #[test]
+    fn the_coordinator_answer_only_reads_and_keeps_nothing() {
+        let lookup: Vec<String> = lookup_args(None)
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        for flag in ["--resume", "--append-system-prompt", "--bare"] {
+            assert!(!lookup.iter().any(|a| a == flag), "{flag}");
+        }
+        for flag in ["--no-session-persistence", "--strict-mcp-config"] {
+            assert!(lookup.iter().any(|a| a == flag), "{flag}");
+        }
+        assert!(
+            lookup
+                .windows(2)
+                .any(|w| w == ["--permission-mode", "default"])
+        );
+        assert_eq!(lookup[lookup.len() - 2..], ["--tools", "Read,Grep,Glob"]);
     }
 
     #[test]
