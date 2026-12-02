@@ -170,6 +170,30 @@ describe("ProjectList start screen", () => {
     expect(core.projects.at(-1)?.root).toBe(`${FAKE_HOME}/work`);
   });
 
+  it("keeps a folder typed while the core still looks up the home folder", async () => {
+    const core = new FakeCore();
+    core.folders.set(FAKE_HOME, []);
+    // The core answers where the home folder is only when let go.
+    let answer = () => {};
+    const call = core.call.bind(core);
+    core.call = ((request: Parameters<typeof call>[0]) =>
+      request.method === "projects.folders"
+        ? new Promise<unknown>((resolve) => {
+            answer = () => resolve(call(request));
+          })
+        : call(request)) as typeof core.call;
+    const { target } = mountList(core);
+    await settle();
+    target.querySelector<HTMLButtonElement>("[data-testid=clone-project]")?.click();
+    await settle();
+    const parent = target.querySelector<HTMLInputElement>("#clone-parent");
+    if (parent) parent.value = "/tmp/elsewhere";
+    parent?.dispatchEvent(new Event("input", { bubbles: true }));
+    answer();
+    await settle();
+    expect(target.querySelector<HTMLInputElement>("#clone-parent")?.value).toBe("/tmp/elsewhere");
+  });
+
   it("puts where a new project goes before Create, and Escape cancels back to New project", async () => {
     const core = new FakeCore();
     core.folders.set(FAKE_HOME, []);
