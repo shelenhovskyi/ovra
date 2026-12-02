@@ -1,0 +1,117 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test } from "../test";
+
+// The new window (docs/specs/redesign-list.md, J4), along one Coordinator
+// task with the fake agent whose three parts each ask once and then wait for
+// review: axe on the Coordinator page, a task with an approval, the Mod+N box,
+// the review dock and the side; the focus goes where the person went and back
+// (Next, the box, Show changes, Half, Esc, Keep), never to the page itself.
+test("the new window passes axe and keeps the focus along a task, the side and back", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "ovra-a11y-list-"));
+  writeFileSync(join(dir, "README.md"), "teh readme\n");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  git("add", ".");
+  git("commit", "-q", "-m", "start");
+  await page.clock.install();
+  await page.addInitScript(() => localStorage.setItem("ovra.ui", "new"));
+  await loadProject(page, dir);
+  const list = page.getByRole("navigation", { name: "Tasks" });
+  const centre = page.getByTestId("centre-place");
+  const field = centre.getByRole("textbox", { name: "Tell the Coordinator what to do" });
+  const level = page.getByTestId("top-bar").getByTestId("new-tasks-access");
+  // In a browser tab Mod+N and Mod+J belong to the browser: Alt stands in.
+  const next = async () => {
+    await page.clock.fastForward(600);
+    await page.keyboard.press("Alt+J");
+  };
+  try {
+    await expect(field).toBeVisible();
+    await expectAccessible(page, "on the Coordinator page");
+    // Every part asks before its change, so the approval box shows in the centre.
+    await level.click();
+    await page.getByRole("radio", { name: /^Ask first/ }).click();
+    await expect(level).toHaveText(/Ask first/);
+    await page.keyboard.press("Escape");
+
+    await field.fill("Write the notes");
+    await field.press("Enter");
+    await expect(centre.getByRole("log", { name: "Conversation with the Coordinator" })).toContainText(
+      'Started "Write the notes"',
+    );
+    await expect(field).toBeFocused();
+    await expect(page.getByTestId("needs-button")).toHaveText(/3/);
+
+    // Next opens the waiting part in the centre and focuses its approval box.
+    await next();
+    const approval = centre.getByRole("group", { name: /^Approval/ });
+    await expect(approval).toBeFocused();
+    await expect(list.locator("[aria-current=page]")).toHaveCount(1);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expectAccessible(page, "on a task with an approval, light");
+    await page.emulateMedia({ colorScheme: "dark" });
+
+    // The Mod+N box takes the focus and gives it back; the task stays.
+    await page.keyboard.press("Alt+N");
+    const box = page.getByRole("dialog", { name: "Tell the Coordinator" });
+    await expect(box.getByRole("textbox")).toBeFocused();
+    await expectAccessible(page, "in the Mod+N box", "[role=dialog]");
+    await page.keyboard.press("Escape");
+    await expect(approval).toBeFocused();
+
+    for (let left = 3; left > 0; left--) {
+      await clickWhenArmed(page, centre.getByRole("button", { name: /^Allow once/ }));
+      await expect(centre.getByText("Allowed once.")).toBeFocused();
+      if (left > 1) await next();
+    }
+
+    // The last part's result: the decision bar takes the focus; Show changes moves it into the side.
+    const show = centre.getByRole("button", { name: "Show changes" });
+    await expect(show).toBeVisible();
+    await show.focus();
+    await page.clock.fastForward(600);
+    await page.keyboard.press("Enter");
+    const side = page.getByRole("complementary", { name: "What this task touches" });
+    await expect(side.getByRole("tab", { name: /^Changes/ })).toBeFocused();
+    await expectAccessible(page, "with the side open on a task's changes");
+
+    // Half lies over the centre: the focus goes with it, nothing under it is reached; Esc steps back.
+    await side.getByRole("button", { name: "Half", exact: true }).press("Enter");
+    const over = page.getByTestId("side-over");
+    await expect(over.getByRole("button", { name: "Half", exact: true })).toBeFocused();
+    await expect(page.locator(".centre-main")).toHaveAttribute("inert", "");
+    await page.keyboard.press("Escape");
+    await expect(side.getByRole("button", { name: "Side", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    // Show changes is gone (Keep stands there now): the focus goes to the header's Changes button.
+    await expect(side).toBeHidden();
+    await expect(page.getByTestId("centre-side")).toBeFocused();
+
+    await clickWhenArmed(page, centre.getByRole("button", { name: /^Keep changes/ }));
+    await expect(centre.getByText(/^Kept\./)).toBeFocused();
+
+    // Forced colours drop fills: the open row keeps a line of its own.
+    await page.emulateMedia({ forcedColors: "active" });
+    expect(
+      await list
+        .locator("[aria-current=page]")
+        .evaluate(
+          (row) => getComputedStyle(row).outlineStyle !== "none" || getComputedStyle(row).borderStyle !== "none",
+        ),
+    ).toBe(true);
+    await page.emulateMedia({ forcedColors: "none" });
+  } finally {
+    await stopAgents(page);
+    // The daemon is shared: later tests start tasks at the default level.
+    if (await level.isVisible()) {
+      await level.click();
+      await page.getByRole("radio", { name: /^Edit files/ }).click();
+      await page.keyboard.press("Escape");
+    }
+  }
+});
