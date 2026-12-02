@@ -89,9 +89,7 @@ const headingId = `centre-title-${++centres}`;
     container: centre / inline-size;
     min-width: 0;
     overflow: clip;
-    border-radius: var(--r-lg);
     background: var(--s1);
-    box-shadow: var(--card-shadow);
   }
   .col {
     /* The hairline under the header and over the dock: as wide as the text
@@ -181,9 +179,6 @@ const headingId = `centre-title-${++centres}`;
   }
   /* Forced colours drop the shadow that lifts the centre off the window. */
   @media (forced-colors: active) {
-    .centre {
-      border: 1px solid CanvasText;
-    }
     .head .col {
       border-bottom: 1px solid CanvasText;
     }

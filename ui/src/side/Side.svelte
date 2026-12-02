@@ -394,10 +394,10 @@ $effect(() => {
     min-height: 0;
     background: var(--s1);
   }
+  /* An island like the list and the centre (its look is set where it is placed, ListShell). */
   .side {
     flex: 1;
     height: 100%;
-    border-left: 1px solid var(--separator);
   }
   .over {
     position: fixed;
@@ -500,11 +500,12 @@ $effect(() => {
    * `data-bleed`: code, terminals, diffs), or content in `.pad`, the one
    * container that keeps --pad-panel from the edge (tests/e2e/edges.ts).
    */
+  /* Grows to the side's bottom but never shrinks under its content: the body
+     scrolls, and the last line keeps its padding from the side's edge. */
   .pad {
     display: flex;
-    flex: 1;
+    flex: 1 0 auto;
     flex-direction: column;
-    min-height: 0;
     padding: var(--sp-3) var(--pad-panel);
   }
   .empty {

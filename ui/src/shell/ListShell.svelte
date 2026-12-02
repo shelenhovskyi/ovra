@@ -438,14 +438,21 @@ $effect(() => {
     min-height: 0;
     padding: 0 var(--gap-island) var(--gap-island);
   }
-  .island {
-    display: flex;
-    flex-direction: column;
+  /* The three islands (list, centre, side) look the same: one surface, one
+     radius, one hairline ring and no shadow, so none sits higher than another. */
+  .island,
+  .centre-main,
+  .centre > :global(.side) {
     min-width: 0;
     min-height: 0;
     overflow: clip;
     background: var(--s1);
     border-radius: var(--r-lg);
+    box-shadow: var(--island-ring);
+  }
+  .island {
+    display: flex;
+    flex-direction: column;
   }
   .centre {
     display: flex;
@@ -464,8 +471,6 @@ $effect(() => {
   }
   .centre-main {
     flex: 1;
-    min-width: 0;
-    min-height: 0;
     display: flex;
     flex-direction: column;
   }
@@ -505,7 +510,9 @@ $effect(() => {
     background: var(--s0);
   }
   @media (forced-colors: active) {
-    .island {
+    .island,
+    .centre-main,
+    .centre > :global(.side) {
       border: 1px solid CanvasText;
     }
   }
