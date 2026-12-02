@@ -635,6 +635,15 @@ const folder = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0
     padding: 0;
     list-style: none;
   }
+  /* A file that comes into the results fades in (Calm motion); those already shown stay still. */
+  .file {
+    animation: result-in var(--dur-2) ease-out;
+  }
+  @keyframes result-in {
+    from {
+      opacity: 0;
+    }
+  }
   .file-name {
     display: flex;
     gap: var(--sp-2);

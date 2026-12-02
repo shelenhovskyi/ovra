@@ -298,8 +298,24 @@ function onfocusout(event: FocusEvent): void {
     padding-top: 18vh;
     background: var(--scrim);
     z-index: 100;
+    animation: fade var(--dur-2) ease-out;
+  }
+  /* Calm motion (owner, 2026-12-02): the palette drops 6 px from the search
+     field as it fades in, and a result that was not shown before fades in.
+     The selection does not move (list navigation gets no motion). */
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.98);
+    }
   }
   .palette {
+    animation: drop var(--dur-3) var(--ease-out);
     width: min(640px, calc(100vw - 32px));
     padding: var(--sp-2);
     background: var(--menu);
@@ -327,6 +343,9 @@ function onfocusout(event: FocusEvent): void {
     padding: var(--sp-2) 0 0;
     overflow-y: auto;
     list-style: none;
+  }
+  li[role="option"] {
+    animation: fade var(--dur-2) ease-out;
   }
   li {
     display: flex;
