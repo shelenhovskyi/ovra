@@ -42,8 +42,8 @@ before.
    last one settles, or ten minutes after the first was held, with the
    tasks still working listed last. One task alone reports at once.
 4. **Unblocking.** A lead that fails with a passing error (overload, a
-   5xx, a timeout, a dropped connection: an allow-list, never anything that
-   names a limit) is resumed once by Ovra with a note ("the last turn
+   5xx, a timeout, a dropped connection: an allow-list, never one that also
+   names a limit, signing in, billing or access) is resumed once by Ovra with a note ("the last turn
    failed: … go on from where it stopped", the error marked untrusted); any
    other failure, and a second one, is reported, saying whether it was
    retried. The owner approved this one retry on 2026-12-02 (ADR 0006
