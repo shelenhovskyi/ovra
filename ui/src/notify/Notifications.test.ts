@@ -324,4 +324,29 @@ describe("Notifications", () => {
     [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Review")?.click();
     expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "review" });
   });
+
+  it("only says a done task while the list, which shows it, is in sight", async () => {
+    const column = document.createElement("section");
+    column.dataset.toastsOver = "";
+    column.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: 48, width: 420, height: 700 });
+    target.append(column);
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    await agentSessions(core).show("p1");
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    await settle();
+    core.status("s1", { state: "working" });
+    core.status("s1", { state: "idle" });
+    const said = () => target.querySelector("[data-testid=toasts-said]")?.textContent ?? "";
+    await vi.waitFor(() => {
+      flushSync();
+      expect(said()).toContain("Fix the typo is done.");
+    });
+    expect(target.querySelector("[data-testid=toast]")).toBeNull();
+
+    column.setAttribute("inert", "");
+    await settle();
+    expect(target.querySelector("[data-testid=toast]")?.textContent).toContain("Fix the typo is done.");
+    expect(said()).toBe("");
+  });
 });

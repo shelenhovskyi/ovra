@@ -4,7 +4,9 @@
 // politely. The approvals toast steps aside while an approval card is on
 // screen (a new request is then said politely, by itself, for screen
 // readers); while a modal covers the window, a banner over it says that
-// approvals wait, so a request is never hidden.
+// approvals wait, so a request is never hidden. While the list is in sight
+// it says what waits, what is done and what to review: those toasts are then
+// only said, and a system notification still comes while Ovra is behind.
 import { tick, untrack } from "svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { registerCommand } from "../keys/commands";
@@ -16,6 +18,12 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { APPROVALS_KEY, watchAgents } from "./agent-events";
 import { Notifier, overlaps, type SystemNotifications, type Toast } from "./notifier.svelte";
+
+/** What the list says too: requests, done tasks and sessions, changes to review. Not errors. */
+function listSays(toast: Toast): boolean {
+  if (toast.key === APPROVALS_KEY) return true;
+  return toast.level !== "error" && (toast.key?.startsWith("task:") || toast.key?.startsWith("session:")) === true;
+}
 
 /** A notification opens its task, and the title counts the Needs you list. */
 let { system }: { system?: SystemNotifications } = $props();
@@ -103,14 +111,26 @@ function modal(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[role=dialog][aria-modal=true], dialog[open][aria-modal=true]");
 }
 
+/** The list is on screen, not under something. */
+function listInSight(): boolean {
+  void looked;
+  const column = document.querySelector<HTMLElement>("[data-toasts-over]");
+  return column !== null && !column.hasAttribute("inert") && inSight(column);
+}
+
 const covered = $derived(approvals.pending.length > 0 && modal() !== null);
 /** Requests still to answer: one just answered gets no toast while its card goes, before the core says it is resolved. */
 const unanswered = $derived(approvals.pending.some((r) => !approvals.answering.has(r.id)));
+const listed = $derived(listInSight());
 const shown = $derived(
   notifier.toasts.filter(
-    (t) => t.key !== APPROVALS_KEY || (unanswered && approvals.focused === null && !covered && !cardInSight()),
+    (t) =>
+      !(listed && listSays(t)) &&
+      (t.key !== APPROVALS_KEY || (unanswered && approvals.focused === null && !covered && !cardInSight())),
   ),
 );
+/** Said only, for screen readers: the list shows them. Requests are said by `said`. */
+const onlySaid = $derived(listed ? notifier.toasts.filter((t) => listSays(t) && t.key !== APPROVALS_KEY) : []);
 
 /**
  * A new request while its toast steps aside (a card in sight, focus on one, a
@@ -225,7 +245,11 @@ $effect(() => {
   let gone = false;
   let resized: ResizeObserver | null = null;
   let hidden: MutationObserver | null = null;
-  const again = () => untrack(place);
+  const again = () =>
+    untrack(() => {
+      place();
+      look();
+    });
   void tick().then(() => {
     if (gone) return;
     const column = document.querySelector("[data-toasts-over]");
@@ -322,6 +346,9 @@ $effect(() => {
   <div class="visually-hidden" aria-live="polite" data-testid="approvals-said">
     <!-- A new node per request: the same words for the next one are said again. -->
     {#if said}{#key said.id}<p>{said.text}</p>{/key}{/if}
+  </div>
+  <div class="visually-hidden" aria-live="polite" data-testid="toasts-said">
+    {#each onlySaid as item (item.id)}<p>{item.text}</p>{/each}
   </div>
 </div>
 
