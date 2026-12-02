@@ -1,7 +1,7 @@
 // The words for a task's model, effort and context (docs/specs/model-effort.md):
 // one quiet word in the task's header, and why in its menu.
 
-import type { AgentContext, AgentEffort, AgentModel, Level, LevelPick, SessionInfo } from "../lib/protocol";
+import type { AgentContext, AgentEffort, AgentModel, Level, LevelPick, SessionInfo, TurnUsage } from "../lib/protocol";
 
 export const MODEL_NAMES: Record<AgentModel, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 export const EFFORT_NAMES: Record<AgentEffort, string> = {
@@ -61,4 +61,19 @@ export function taskWord(info: SessionInfo, parts: readonly SessionInfo[]): { wo
   const picked = parts.some((p) => p.pick?.by === "coordinator" || p.pick?.by === "cap");
   if (!fixed && picked) return { word: "Auto", auto: true };
   return { word: levelWord(levelOf(info)), auto: false };
+}
+
+function tokens(n: number): string {
+  if (n >= 1_000_000) return `${Number((n / 1_000_000).toFixed(1))}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return String(n);
+}
+
+/** How full the task's context is, "Context: 21k of 1M tokens (2%)"; null when the agent did not say. */
+export function contextLine(usage: TurnUsage): string | null {
+  const used = usage.context_tokens;
+  if (used === undefined) return null;
+  const window = usage.context_window;
+  if (window === undefined || window <= 0) return `Context: ${tokens(used)} tokens`;
+  return `Context: ${tokens(used)} of ${tokens(window)} tokens (${Math.round((used / window) * 100)}%)`;
 }

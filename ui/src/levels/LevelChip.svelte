@@ -37,6 +37,17 @@ async function choose(level: Level): Promise<void> {
     error = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
   }
 }
+
+/** Claude summarizes the conversation now, as `/compact` typed in the reply box does. */
+async function compact(): Promise<void> {
+  try {
+    await sessions.send(session.id, "/compact");
+    error = null;
+    open = false;
+  } catch (err) {
+    error = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
+  }
+}
 </script>
 
 {#if session.agent === "claude"}
@@ -53,7 +64,13 @@ async function choose(level: Level): Promise<void> {
     {#if open}
       <div class="place">
         <Popover label="Model and effort" onclose={() => (open = false)}>
-          <LevelMenu {session} {parts} auto={shown.auto} onchoose={(level) => void choose(level)} />
+          <LevelMenu
+            {session}
+            {parts}
+            auto={shown.auto}
+            onchoose={(level) => void choose(level)}
+            oncompact={() => void compact()}
+          />
           {#if error}<p class="error" role="alert">{error}</p>{/if}
         </Popover>
       </div>

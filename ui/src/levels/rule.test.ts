@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { SessionInfo } from "../lib/protocol";
 import { ruleFrom, startLevels } from "./rule";
-import { levelWord, taskWord, whyLine } from "./words";
+import { contextLine, levelWord, taskWord, whyLine } from "./words";
 
 it("a stored rule reads back, and a broken one is Auto", () => {
   expect(ruleFrom({ kind: "cap", model: "sonnet", effort: "high" })).toEqual({
@@ -39,4 +39,16 @@ it("the header says the level in a few words and the menu says who chose it", ()
   expect(taskWord(lead, [part])).toEqual({ word: "Auto", auto: true });
   const fixed = { ...lead, model: "opus", pick: { by: "person" } } as unknown as SessionInfo;
   expect(taskWord(fixed, [part])).toEqual({ word: "Opus", auto: false });
+});
+
+it("says how full a task's context is", () => {
+  const usage = { input_tokens: 0, output_tokens: 0, cost_micro_usd: null };
+  expect(contextLine(usage)).toBeNull();
+  expect(contextLine({ ...usage, context_tokens: 900 })).toBe("Context: 900 tokens");
+  expect(contextLine({ ...usage, context_tokens: 150_000, context_window: 200_000 })).toBe(
+    "Context: 150k of 200k tokens (75%)",
+  );
+  expect(contextLine({ ...usage, context_tokens: 1_250_000, context_window: 2_000_000 })).toBe(
+    "Context: 1.3M of 2M tokens (63%)",
+  );
 });

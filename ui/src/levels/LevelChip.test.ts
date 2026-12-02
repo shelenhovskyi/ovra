@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { expect, it } from "vitest";
+import { agentPrefs } from "../agents/prefs.svelte";
 import type { Request, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
@@ -65,4 +66,51 @@ it("another provider's task shows no word", () => {
   flushSync();
   expect(target.querySelector("[data-testid=task-level]")).toBeNull();
   unmount(app);
+});
+
+it("says how full the context is only with usage displays on, and compacts an idle task", async () => {
+  const sent: Request[] = [];
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      sent.push(request);
+      return Promise.resolve({ type: "ok" });
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const session = {
+    id: "s1",
+    project: "p1",
+    agent: "claude",
+    title: "Fix the chart",
+    mode: "isolated",
+    status: { state: "idle" },
+    usage: {
+      input_tokens: 1,
+      output_tokens: 1,
+      cost_micro_usd: null,
+      context_tokens: 21_407,
+      context_window: 1_000_000,
+    },
+  } as unknown as SessionInfo;
+  const target = document.createElement("div");
+  document.body.append(target);
+  const before = agentPrefs.showResources;
+  agentPrefs.showResources = false;
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), session } });
+  flushSync();
+  target.querySelector<HTMLButtonElement>("[data-testid=task-level]")?.click();
+  flushSync();
+  expect(target.querySelector("[data-testid=level-context]")).toBeNull();
+  agentPrefs.showResources = true;
+  flushSync();
+  const line = target.querySelector("[data-testid=level-context]");
+  expect(line?.querySelector("span")?.textContent).toBe("Context: 21k of 1M tokens (2%)");
+  line?.querySelector("button")?.click();
+  await Promise.resolve();
+  expect(sent.filter((r) => r.method === "agents.send").map((r) => r.params)).toEqual([
+    { session: "s1", text: "/compact" },
+  ]);
+  agentPrefs.showResources = before;
+  unmount(app);
+  target.remove();
 });

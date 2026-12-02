@@ -3,22 +3,30 @@
 // who chose them and why first, then the three choices. A choice applies at
 // once to the whole task (no confirmation: it can be changed back) and stays:
 // the Coordinator no longer picks for the task's parts.
+
+import { agentPrefs } from "../agents/prefs.svelte";
 import type { AgentContext, AgentEffort, AgentModel, Level, SessionInfo } from "../lib/protocol";
 import { EFFORTS, MODELS } from "./rule";
-import { CONTEXT_NAMES, EFFORT_NAMES, levelOf, levelWord, MODEL_NAMES, whyLine } from "./words";
+import { CONTEXT_NAMES, contextLine, EFFORT_NAMES, levelOf, levelWord, MODEL_NAMES, whyLine } from "./words";
 
 let {
   session,
   parts,
   auto,
   onchoose,
+  oncompact,
 }: {
   session: SessionInfo;
   /** A split task's parts, with their own levels while the Coordinator picks. */
   parts: readonly SessionInfo[];
   auto: boolean;
   onchoose: (level: Level) => void;
+  /** Asks the agent to summarize the conversation now (`/compact`); left out where it cannot. */
+  oncompact?: () => void;
 } = $props();
+
+/** How full the context is: a usage display, so only with usage displays on in Settings. */
+const used = $derived(agentPrefs.showResources ? contextLine(session.usage) : null);
 
 const level = $derived(levelOf(session));
 const longOk = $derived(level.model === "opus" || level.model === "sonnet");
@@ -94,6 +102,20 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
       >
     {/each}
   </div>
+  {#if used}
+    <p class="used" data-testid="level-context">
+      <span>{used}</span>
+      {#if oncompact}
+        <button
+          type="button"
+          class="btn sm"
+          disabled={session.status.state !== "idle"}
+          title={session.status.state === "idle" ? "Summarize the conversation now to make room" : "Waits for this step"}
+          onclick={oncompact}>Compact now</button
+        >
+      {/if}
+    </p>
+  {/if}
   <p class="foot">A change starts with the next message and stays for this task.</p>
 </div>
 
@@ -104,6 +126,15 @@ const contexts: AgentContext[] = ["auto", "long", "compact_early"];
     gap: var(--sp-3);
     min-width: 0;
     padding: var(--sp-1);
+  }
+  .used {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    margin: 0;
+    color: var(--text-2);
+    font: var(--t-small);
   }
   .why,
   .foot {

@@ -217,6 +217,9 @@ export type TurnUsage = {
   output_tokens: number;
   /** Millionths of a US dollar, if the agent reports a cost. */
   cost_micro_usd: number | null;
+  /** How much of its context the conversation fills after the turn, and how much the model holds; a sum keeps the latest. */
+  context_tokens?: number;
+  context_window?: number;
 };
 
 /** Who wrote a message an agent was sent: the person, the task's coordinator, Ovra in its own words, or `unknown` for one saved before Ovra recorded it. */
