@@ -48,6 +48,8 @@ struct State {
     ramp: bool,
     /// Projects the last sample was sent for.
     sampled: BTreeSet<ProjectId>,
+    /// Prompt programs that sit idle under working agents.
+    idle: prompting::Idle,
 }
 
 impl Resources {
@@ -141,10 +143,30 @@ async fn step(core: &Core, ticked: bool) -> bool {
     };
     let roots = Roots::of(core, &sessions);
     let pids = roots.pids.clone();
+    let monitor_again = monitor.clone();
     let Ok(sample) = tokio::task::spawn_blocking(move || monitor.sample(&pids)).await else {
         return true;
     };
     let by_project = roots.by_project(&sample.trees);
+    let due = {
+        let agents = roots.agents(&sessions);
+        let programs: BTreeMap<u32, &[crate::services::Prompting]> = roots
+            .pids
+            .iter()
+            .copied()
+            .zip(sample.prompting.iter().map(Vec::as_slice))
+            .collect();
+        let mut state = lock(&resources.state);
+        prompting::due(
+            &mut state.idle,
+            &agents,
+            &programs,
+            tokio::time::Instant::now(),
+        )
+    };
+    if !due.is_empty() {
+        prompting::stop(core, monitor_again, due).await;
+    }
     let (pressure, ramp, gone) = {
         let mut state = lock(&resources.state);
         if ticked {
@@ -275,6 +297,15 @@ impl Roots {
         }
     }
 
+    /// Each session whose agent runs, with its agent's pid.
+    fn agents(&self, sessions: &[RunningSession]) -> Vec<(RunningSession, u32)> {
+        self.sessions
+            .iter()
+            .zip(sessions)
+            .filter_map(|((_, part), s)| Some((s.clone(), *self.pids.get(part.agent?)?)))
+            .collect()
+    }
+
     fn by_project(&self, trees: &[Option<Usage>]) -> BTreeMap<ProjectId, Vec<SessionResources>> {
         let usage = |at: Option<usize>| at.and_then(|i| trees.get(i).copied().flatten());
         let mut out: BTreeMap<ProjectId, Vec<SessionResources>> = BTreeMap::new();
@@ -291,6 +322,8 @@ impl Roots {
         out
     }
 }
+
+mod prompting;
 
 #[cfg(test)]
 mod tests;

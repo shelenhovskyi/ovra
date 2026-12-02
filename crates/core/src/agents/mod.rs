@@ -170,6 +170,9 @@ struct Session {
     /// The assistant text streamed since its last complete message: kept
     /// in the transcript when the person stops the turn mid-sentence.
     partial: String,
+    /// Why Ovra stopped a program of the running tool call
+    /// (`resources::prompting`), for the agent once the call ends.
+    stopped_note: Option<String>,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -181,6 +184,9 @@ pub(crate) struct Running {
     pub(crate) cwd: Option<PathBuf>,
     pub(crate) pid: Option<u32>,
     pub(crate) queued: bool,
+    /// Its agent works on a turn through Ovra (not in a terminal, not
+    /// waiting for an approval).
+    pub(crate) working: bool,
 }
 
 /// Where a session works and which IDE tools it gets; kept to resume it the
@@ -278,6 +284,7 @@ impl Sessions {
                 asked_name: false,
                 screen: screen::Screen::default(),
                 partial: String::new(),
+                stopped_note: None,
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -370,6 +377,7 @@ impl Sessions {
             asked_name: false,
             screen: screen::Screen::default(),
             partial: String::new(),
+            stopped_note: None,
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -517,6 +525,7 @@ impl Sessions {
                 cwd: s.launch.as_ref().map(|l| l.cwd.clone()),
                 pid: s.pid,
                 queued: s.info.status == AgentStatus::Queued,
+                working: s.info.status == AgentStatus::Working && !s.info.terminal,
             })
             .collect()
     }
@@ -879,6 +888,9 @@ impl SessionView<'_> {
         if status.is_ended() {
             self.session.process = None;
             self.session.pid = None;
+        }
+        if status.is_ended() || status == AgentStatus::Idle {
+            self.session.stopped_note = None;
         }
         self.session.watch.status(&status);
         self.session.doing.status(&status);
@@ -1319,6 +1331,23 @@ impl AgentHost {
                 .await;
         }
         verdict
+    }
+
+    /// Ovra stopped a program while a tool call ran: the words for the
+    /// agent, given once, when the call ends (Claude: a `PostToolUse`
+    /// hook's added context).
+    pub fn after_tool(&self) -> Option<String> {
+        self.sessions
+            .find(&self.session, |s| s.session.stopped_note.take())
+            .ok()
+            .flatten()
+    }
+
+    /// Keeps `note` for [`Self::after_tool`].
+    pub(crate) fn stopped(&self, note: String) {
+        let _ = self
+            .sessions
+            .find(&self.session, |s| s.session.stopped_note = Some(note));
     }
 
     /// Finishes the bookkeeping for tool results reported with
