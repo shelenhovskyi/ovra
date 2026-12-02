@@ -119,6 +119,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             agent,
             model,
             access,
+            account,
         } => {
             core.project_store().get(&project)?;
             crate::agents::check_text(&text)?;
@@ -131,6 +132,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
                 agent,
                 model,
                 access,
+                account,
             };
             let core = core.downgrade();
             tokio::spawn(async move { super::answer::reply(&core, message).await });

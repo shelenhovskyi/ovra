@@ -46,7 +46,9 @@ export type AuditEvent =
   /** An entry on a task's board; `text` without header values or token-like words, cut to 4 KiB. */
   | { kind: "board_entry"; task: TaskId; entry: EntryId; author: Author; what: BoardEntryKind; text: string }
   /** Whether the session's browser may load an origin that is not a granted server. */
-  | { kind: "browser_navigation"; origin: string; allowed: boolean; by: NavigationBy };
+  | { kind: "browser_navigation"; origin: string; allowed: boolean; by: NavigationBy }
+  /** The person's message to the Coordinator became this task instead of an answer; `reason` says why (redacted, cut). */
+  | { kind: "coordinator_started_task"; reason: string };
 
 /** Never file contents; other inputs redacted and cut to 4 KiB. */
 export type AuditInput = { kind: "file"; path: string; sha256: string | null } | { kind: "json"; text: string };

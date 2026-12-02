@@ -234,7 +234,9 @@ export class Composer {
     switch (this.runs) {
       case "coordinator":
         if (this.fromCoordinator && !task)
-          return this.sessions.tellCoordinator(project, body, context, this.agent, model).then(() => "");
+          return this.sessions
+            .tellCoordinator(project, body, context, this.agent, model, this.agent === "claude" ? this.account : null)
+            .then(() => "");
         return this.sessions.startTask(project, body, context, this.agent, model, this.fromCoordinator);
       case "solo":
         return this.sessions.startAttempts(

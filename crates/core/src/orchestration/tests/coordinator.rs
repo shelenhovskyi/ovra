@@ -226,10 +226,12 @@ async fn the_answer_reaches_only_claude_and_anything_but_an_answer_starts_the_ta
     wt.put(ROOT, "a.rs", "one\n");
     let agent = Arc::new(ScriptedAgent::new(say()));
     let net = Arc::new(crate::fakes::FakeNetProxy::default());
+    let audit = Arc::new(crate::fakes::MemoryAudit::default());
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .agents(agent.clone())
         .netproxy(net.clone())
+        .audit(audit.clone())
         .worktrees(wt)
         .worktrees_dir(PathBuf::from(WORKTREES))
         .build();
@@ -260,13 +262,27 @@ async fn the_answer_reaches_only_claude_and_anything_but_an_answer_starts_the_ta
     // A failed answer starts the task, as before; so does another agent,
     // which is never asked.
     if let Ok(mut error) = agent.answer_error.lock() {
-        *error = Some("signed out".into());
+        *error = Some("signed out, token sk-abcdefgh12345678".into());
     }
     ok(&core, send("Why is the build red?")).await;
     next_line(&mut events).await;
     let (said, answering) = next_line(&mut events).await;
     assert!(matches!(said, Said::Started { .. }), "{said:?}");
     assert!(answering.is_empty());
+    // The task's Activity says why it is a task.
+    let reasons: Vec<String> = audit
+        .list(&ProjectId("p1".into()), Default::default(), 100)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| match e.event {
+            AuditEvent::CoordinatorStartedTask { reason } => e.session.map(|_| reason),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reasons,
+        ["the Coordinator could not answer: signed out, token [redacted]".to_owned()]
+    );
     ok(
         &core,
         json!({"method": "coordinator.send", "params": {
@@ -281,6 +297,39 @@ async fn the_answer_reaches_only_claude_and_anything_but_an_answer_starts_the_ta
     );
     assert!(answering.is_empty());
     assert_eq!(agent.answered_once.lock().map(|a| a.len()).ok(), Some(2));
+}
+
+#[tokio::test]
+async fn the_answer_uses_the_account_the_person_chose() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let work = crate::test_path!("/home/me/.claude-work");
+    ok(
+        &core,
+        json!({"method": "agents.save_account", "params": {"account": {
+            "id": "", "name": "Work", "config_dir": work}}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Which branch?", "account": "account-1"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    assert!(matches!(next_line(&mut events).await.0, Said::Reply { .. }));
+    let spec = agent.answered_once.lock().map(|a| a[0].clone());
+    let spec = spec.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(spec.config_dir.as_deref(), Some(std::path::Path::new(work)));
 }
 
 #[tokio::test]

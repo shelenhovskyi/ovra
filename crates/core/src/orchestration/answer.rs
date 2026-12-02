@@ -7,6 +7,7 @@
 use super::{coordinator, tasks};
 use crate::Core;
 use crate::protocol::agents::{AgentKind, AgentModel, AgentStatus};
+use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{Entry, Said};
 use crate::protocol::policy::AccessLevel;
@@ -37,6 +38,8 @@ pub(super) struct Message {
     pub(super) agent: AgentKind,
     pub(super) model: Option<AgentModel>,
     pub(super) access: Option<AccessLevel>,
+    /// `None` for the project's account.
+    pub(super) account: Option<String>,
 }
 
 /// One answer at a time per project: a follow-up's prompt usually has the
@@ -81,22 +84,15 @@ async fn answer(core: &Core, message: Message) {
         agent,
         model,
         access,
+        account,
     } = message;
-    // Only Claude's runtime answers this way (ADR 0011: others in a task).
-    let answer = if agent == AgentKind::Claude {
-        let prompt = prompt(core, &project, reply_to, &text, &context).await;
-        match prompt {
-            Some(prompt) => crate::agents::answer_once(&core.agents_ctx(), &project, prompt, model)
-                .await
-                .ok()
-                .and_then(|answer| parsed(&answer)),
-            None => None,
-        }
-    } else {
-        None
+    let how = How {
+        agent,
+        model,
+        account,
     };
-    match answer {
-        Some(answer) => {
+    match answered(core, &project, reply_to, &text, &context, &how).await {
+        Ok(answer) => {
             coordinator::say(
                 core,
                 &project,
@@ -106,12 +102,77 @@ async fn answer(core: &Core, message: Message) {
                 },
             );
         }
-        None => {
-            let task =
-                tasks::start_split(core, project.clone(), text, &context, agent, model, access)
-                    .await;
+        Err(why) => {
+            // The reason may hold what the run read: only the redacted
+            // audit entry keeps it.
+            tracing::info!(project = %project.0, "the Coordinator starts a task instead of answering");
+            let How {
+                agent,
+                model,
+                account,
+            } = how;
+            let with = tasks::Split {
+                agent,
+                model,
+                access,
+                account,
+            };
+            let task = tasks::start_split(core, project.clone(), text, &context, with).await;
+            // Why it became a task, in the task's Activity, redacted as
+            // any text an agent wrote.
+            if let Ok(task) = &task
+                && let Some(lead) = task.coordinator.clone()
+            {
+                crate::audit::agent_text(
+                    core.clone(),
+                    project.clone(),
+                    Some(lead),
+                    why,
+                    |reason| AuditEvent::CoordinatorStartedTask { reason },
+                )
+                .await;
+            }
             coordinator::started(core, &project, reply_to, &task);
         }
+    }
+}
+
+/// Who answers, and runs the task if it comes to that.
+struct How {
+    agent: AgentKind,
+    model: Option<AgentModel>,
+    account: Option<String>,
+}
+
+/// The Coordinator's own answer, or why the message becomes a task.
+async fn answered(
+    core: &Core,
+    project: &ProjectId,
+    reply_to: u64,
+    text: &str,
+    context: &[ContextItem],
+    how: &How,
+) -> std::result::Result<String, String> {
+    // Only Claude's runtime answers this way (ADR 0011: others in a task).
+    if how.agent != AgentKind::Claude {
+        return Err("only Claude answers in the Coordinator conversation".into());
+    }
+    let Some(prompt) = prompt(core, project, reply_to, text, context).await else {
+        return Err("an item added with @ could not be read".into());
+    };
+    let ctx = core.agents_ctx();
+    let account = how.account.as_deref();
+    let answer = crate::agents::answer_once(&ctx, project, account, prompt, how.model)
+        .await
+        .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
+    parsed(&answer).ok_or_else(|| "the Coordinator chose a task for it".into())
+}
+
+/// The first 1000 characters of an error, for the log.
+fn cut(text: &str) -> String {
+    match text.char_indices().nth(1000) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text.to_owned(),
     }
 }
 

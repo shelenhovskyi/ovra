@@ -97,6 +97,10 @@ pub enum CoordinatorRequest {
         model: Option<AgentModel>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,
+        /// The Claude account the person sees in the box: the answer and
+        /// the task run with it. `None` for the project's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
     /// The person saw every line so far. Answers `ok`.
     #[serde(rename = "coordinator.read")]
@@ -178,6 +182,7 @@ mod tests {
                     agent: AgentKind::Claude,
                     model: None,
                     access: None,
+                    account: None,
                 }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {

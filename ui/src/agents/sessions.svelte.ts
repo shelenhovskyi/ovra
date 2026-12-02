@@ -510,7 +510,8 @@ export class AgentSessions {
 
   /**
    * Tells the Coordinator `text` (docs/specs/coordinator-answers.md): it answers in its conversation, or starts a
-   * task that splits into parts. Resolves once the person's line is written.
+   * task that splits into parts, with `account` (Claude only; null for the project's). Resolves once the person's
+   * line is written.
    */
   async tellCoordinator(
     project: ProjectId,
@@ -518,13 +519,14 @@ export class AgentSessions {
     context: ContextItem[] = [],
     agent: AgentKind = "claude",
     model: AgentModel | null = null,
+    account: string | null = null,
   ): Promise<void> {
     await this.transport.call({
       method: "coordinator.send",
       params: {
         project,
         text,
-        ...(agent === "claude" ? {} : { agent }),
+        ...(agent === "claude" ? (account ? { account } : {}) : { agent }),
         ...(context.length > 0 ? { context } : {}),
         ...modelFor(agent, model),
       },

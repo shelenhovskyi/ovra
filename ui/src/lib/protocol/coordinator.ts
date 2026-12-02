@@ -50,6 +50,8 @@ export type CoordinatorRequest =
         agent?: AgentKind;
         model?: AgentModel;
         access?: AccessLevel;
+        /** Claude only: the account to answer and work with; the project's when left out. */
+        account?: string;
       };
     }
   /** The person saw every line so far. */

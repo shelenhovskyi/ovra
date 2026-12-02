@@ -197,6 +197,14 @@ group("describe", () => {
     expect(shows("board", false, question)).toBe(true);
   });
 
+  it("says why the Coordinator started a task, ending the sentence once", () => {
+    const why = (reason: string) => line({ kind: "coordinator_started_task", reason }).detail;
+    expect([why("the Coordinator chose a task for it"), why("the Coordinator could not answer: sign in…")]).toEqual([
+      "Why: the Coordinator chose a task for it.",
+      "Why: the Coordinator could not answer: sign in…",
+    ]);
+  });
+
   it("filters by kind and by refusals", () => {
     const allowed = entry(1, bash(true));
     const refused = entry(2, bash(false));

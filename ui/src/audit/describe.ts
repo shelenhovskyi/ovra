@@ -309,6 +309,14 @@ export function describe(entry: AuditEntry): Described {
         tone: event.allowed ? "plain" : "refused",
       };
     }
+    case "coordinator_started_task":
+      return {
+        title: "The Coordinator started a task instead of answering",
+        detail: `Why: ${event.reason}${/[.!?…]$/.test(event.reason) ? "" : "."}`,
+        input: null,
+        raw: null,
+        tone: "plain",
+      };
   }
 }
 

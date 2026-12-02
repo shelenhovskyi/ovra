@@ -61,6 +61,11 @@ describe("the Coordinator field", () => {
       null,
       ["Which branch are we on?"],
     ]);
+    // The answer comes from the account the box shows.
+    composer.account = "work";
+    composer.text = "Is it signed in?";
+    await composer.start();
+    expect(core.sent("coordinator.send").map((c) => c.params.account)).toEqual([undefined, "work"]);
     composer.text = "Fix the typo again";
     await composer.start({ task: true });
     composer.agent = "gemini";

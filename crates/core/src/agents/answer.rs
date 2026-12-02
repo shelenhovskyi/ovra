@@ -17,11 +17,13 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 /// Numbers each answer's proxy, which is keyed like a session's.
 static MADE: AtomicU64 = AtomicU64::new(0);
 
-/// Asks `prompt` of Claude with the project's account, reading only.
+/// Asks `prompt` of Claude with `account` (`None`: the project's), reading
+/// only.
 /// Refused where Claude runs in a terminal: `-p` is what that avoids.
 pub(crate) async fn ask(
     ctx: &Ctx<'_>,
     project: &ProjectId,
+    account: Option<&str>,
     prompt: String,
     model: Option<AgentModel>,
 ) -> Result<String> {
@@ -33,7 +35,7 @@ pub(crate) async fn ask(
             "Claude runs in a terminal",
         ));
     }
-    let account = super::accounts::choose(&settings, project, None)?;
+    let account = super::accounts::choose(&settings, project, account)?;
     let id = SessionId(format!(
         "coordinator-answer-{}",
         MADE.fetch_add(1, Ordering::Relaxed) + 1

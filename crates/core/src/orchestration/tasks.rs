@@ -179,6 +179,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                         agent,
                         model,
                         access,
+                        account: None,
                     };
                     start(core, project, prompt, context, limits, with).await
                 }
@@ -252,6 +253,15 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
     }
 }
 
+/// How the Coordinator's task for a message runs ([`start_split`]).
+pub(super) struct Split {
+    pub(super) agent: AgentKind,
+    pub(super) model: Option<AgentModel>,
+    pub(super) access: Option<AccessLevel>,
+    /// The Claude account; `None` for the project's.
+    pub(super) account: Option<String>,
+}
+
 /// A task that splits into parts, as `orchestration.start` without `solo`
 /// starts it: the Coordinator's start for a message it does not answer
 /// itself (`coordinator.send`).
@@ -260,10 +270,14 @@ pub(super) async fn start_split(
     project: ProjectId,
     prompt: String,
     context: &[crate::protocol::context::ContextItem],
-    agent: AgentKind,
-    model: Option<AgentModel>,
-    access: Option<AccessLevel>,
+    with: Split,
 ) -> Result<Task> {
+    let Split {
+        agent,
+        model,
+        access,
+        account,
+    } = with;
     if let Some(level) = access {
         crate::policy::access::check(Some(core), level)?;
     }
@@ -274,6 +288,7 @@ pub(super) async fn start_split(
         agent,
         model,
         access,
+        account,
     };
     start(core, project, prompt, context, TaskLimits::default(), with).await
 }
@@ -309,7 +324,7 @@ async fn start(
         cwd: None,
         tools: Some(ToolRole::Coordinator),
         from: MessageFrom::Person,
-        account: None,
+        account: with.account.clone(),
         queued: false,
         preparing: false,
         plan_first: false,
@@ -374,6 +389,8 @@ struct Coordinator {
     model: Option<AgentModel>,
     /// `SessionInfo::access`, its workers' too.
     access: Option<AccessLevel>,
+    /// Its Claude account; `None` for the project's.
+    account: Option<String>,
 }
 
 /// How a solo task's agent works.

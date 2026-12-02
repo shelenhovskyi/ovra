@@ -144,6 +144,13 @@ pub enum AuditEvent {
         allowed: bool,
         by: NavigationBy,
     },
+    /// The person's message to the Coordinator became this task instead of
+    /// an answer (`docs/specs/coordinator-answers.md`): `reason` says why,
+    /// such as the Claude run's error (redacted, cut). The entry's session
+    /// leads the task.
+    CoordinatorStartedTask {
+        reason: String,
+    },
 }
 
 /// What kind of entry a board entry is.

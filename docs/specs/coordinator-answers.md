@@ -49,6 +49,9 @@ Claude once whether it can answer:
    timeout, another agent than Claude, or Claude in a terminal all start the
    task that splits into parts as before (`started` / `not_started`), so
    nothing is lost and a signed-out account still shows its fix in the task.
+   The task's Activity then says why it is a task
+   (`coordinator_started_task`, with the reason, e.g. "the Coordinator could
+   not answer: Failed to authenticate…").
 
 Answers run one at a time per project, so a follow-up's prompt has the
 answer before it and a burst of messages runs one `claude` at a time. The
@@ -69,4 +72,7 @@ reading only) are explicit choices and still start a task with
   context. A lasting session (resume) can replace it behind the same request.
 - The answer counts against no agent limit, like task naming and side
   questions: it is short and only reads.
-- The answer uses the project's Claude account and the box's model.
+- The answer, and the task if it comes to one, use the Claude account the
+  box shows (`account` on `coordinator.send`; the project's when left out)
+  and the box's model. Found on a Mac: the box showed Work while the answer
+  ran with the signed-out default account, so every quick ask became a task.
