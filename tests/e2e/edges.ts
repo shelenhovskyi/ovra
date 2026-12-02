@@ -15,7 +15,8 @@ export const PADDED =
 /** One piece of content too close to its island's edge. */
 export type AtEdge = { what: string; island: string; gap: number };
 
-export function contentAtEdge(islandSelector: string): AtEdge[] {
+/** With `within`, only the islands in it or holding it are measured. */
+export function contentAtEdge(islandSelector: string, within: string | null = null): AtEdge[] {
   const TEXT_MIN = 12;
   const BOX_MIN = 4;
   const bleed = ".cm-editor, .xterm, pre, table, iframe, canvas, img, [data-bleed], [role=separator]";
@@ -43,6 +44,7 @@ export function contentAtEdge(islandSelector: string): AtEdge[] {
   const found: AtEdge[] = [];
   const seenKeys = new Set<string>();
   for (const island of document.querySelectorAll(islandSelector)) {
+    if (within && !island.closest(within) && !island.querySelector(within)) continue;
     const outer = island.getBoundingClientRect();
     if (outer.width <= 1 || outer.height <= 1) continue;
     // The island's inside: within its border, without a scrollbar.

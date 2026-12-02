@@ -330,7 +330,7 @@ export async function expectAccessible(
             found.push({ step: step.name, id, impact, help, nodes: nodes.map((n) => n.target) });
           for (const o of ovraOutOfBox(within))
             boxed.push(`${step.name ? `${step.name}: ` : ""}${o.control} out of ${o.box} by ${o.by}px`);
-          for (const e of ovraAtEdge(padded))
+          for (const e of ovraAtEdge(padded, within))
             boxed.push(`${step.name ? `${step.name}: ` : ""}${e.what} ${e.gap}px from the edge of ${e.island}`);
         }
       } finally {

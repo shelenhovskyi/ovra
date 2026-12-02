@@ -342,8 +342,8 @@ const all = $derived(files.flatMap((f) => (kind === "staged" && f.from ? [f.path
     list-style: none;
   }
   /* A 28 px row (--ctl: the shell hides --row) with a 4 px inset, so the
-     selection (the shown diff) reads as a pill. */
-  /* --sp-2 between the cut name, its letter and the actions: an ellipsis never runs into the letter. */
+     selection (the shown diff) reads as a pill; --sp-2 between the cut name,
+     its letter and the actions, so an ellipsis never runs into the letter. */
   .row {
     display: flex;
     align-items: center;
