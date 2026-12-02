@@ -6,7 +6,7 @@ import type { FileChange, ReviewItem } from "../lib/protocol";
 import { readLine, type TaskReview } from "./model";
 
 /** From this many files a change is big: the bar says how many were read. */
-export const BIG_REVIEW = 10;
+const BIG_REVIEW = 10;
 
 /** What Keep does, in plain words, under the buttons. */
 export function keepLine(items: readonly ReviewItem[], branch: string | null): string {
