@@ -4,37 +4,17 @@
 import { agentPrefs } from "../agents/prefs.svelte";
 </script>
 
-<div class="plan-first">
-  <label class="check">
-    <input
-      type="checkbox"
-      role="switch"
-      bind:checked={agentPrefs.planFirst}
-      aria-describedby="agent-plan-first-why"
-      data-testid="offer-plan-first"
-    />
-    Offer "Plan first"
-  </label>
-  <p class="hint" id="agent-plan-first-why">
-    Claude shows a plan and waits for your OK before it changes files; until then Ovra asks before each command.
-  </p>
+<div class="xrow plan-first">
+  <span class="text">
+    <label for="agent-plan-first">Plan first</label>
+    <span class="hint" id="agent-plan-first-why">Shows a plan and waits for your OK before it changes files.</span>
+  </span>
+  <input
+    id="agent-plan-first"
+    type="checkbox"
+    role="switch"
+    bind:checked={agentPrefs.planFirst}
+    aria-describedby="agent-plan-first-why"
+    data-testid="offer-plan-first"
+  />
 </div>
-
-<style>
-  .plan-first {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-</style>

@@ -4,37 +4,17 @@
 import { agentPrefs } from "../agents/prefs.svelte";
 </script>
 
-<div class="multi-repo">
-  <label class="check">
-    <input
-      type="checkbox"
-      role="switch"
-      bind:checked={agentPrefs.multiRepo}
-      aria-describedby="agent-multi-repo-why"
-      data-testid="offer-multi-repo"
-    />
-    Tasks across several repositories
-  </label>
-  <p class="hint" id="agent-multi-repo-why">
-    A task in a separate copy can also change up to 3 of your other projects.
-  </p>
+<div class="xrow multi-repo">
+  <span class="text">
+    <label for="agent-multi-repo">Other repositories too</label>
+    <span class="hint" id="agent-multi-repo-why">A task can also change up to 3 other projects.</span>
+  </span>
+  <input
+    id="agent-multi-repo"
+    type="checkbox"
+    role="switch"
+    bind:checked={agentPrefs.multiRepo}
+    aria-describedby="agent-multi-repo-why"
+    data-testid="offer-multi-repo"
+  />
 </div>
-
-<style>
-  .multi-repo {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-</style>

@@ -4,37 +4,17 @@
 import { agentPrefs } from "../agents/prefs.svelte";
 </script>
 
-<div class="model">
-  <label class="check">
-    <input
-      type="checkbox"
-      role="switch"
-      bind:checked={agentPrefs.pickModel}
-      aria-describedby="agent-model-why"
-      data-testid="offer-model"
-    />
-    Choose the model for each task
-  </label>
-  <p class="hint" id="agent-model-why">
-    Opus for hard work, Sonnet for most, Haiku for quick questions.
-  </p>
+<div class="xrow model">
+  <span class="text">
+    <label for="agent-model">Choose the model</label>
+    <span class="hint" id="agent-model-why">Opus, Sonnet or Haiku for each task.</span>
+  </span>
+  <input
+    id="agent-model"
+    type="checkbox"
+    role="switch"
+    bind:checked={agentPrefs.pickModel}
+    aria-describedby="agent-model-why"
+    data-testid="offer-model"
+  />
 </div>
-
-<style>
-  .model {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-</style>

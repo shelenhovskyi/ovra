@@ -37,43 +37,27 @@ async function set(value: boolean): Promise<void> {
 </script>
 
 {#if offered && on !== null}
-  <div class="terminal-start">
-    <label class="check">
-      <input
-        type="checkbox"
-        role="switch"
-        checked={on}
-        onchange={(event) => void set(event.currentTarget.checked)}
-        aria-describedby="agent-terminal-start-why"
-        data-testid="terminal-start"
-      />
-      Start {names.name()} in a terminal
-    </label>
-    <p class="hint" id="agent-terminal-start-why">
-      Use this if {names.name()} stops counting tasks against your plan. It then asks in its own terminal, and
-      tasks run only in a separate copy.
-    </p>
+  <div class="xrow terminal-start">
+    <span class="text">
+      <label for="agent-terminal-start">Start {names.name()} in a terminal</label>
+      <span class="hint" id="agent-terminal-start-why">
+        If tasks stop counting against your plan. They then run only in a copy.
+      </span>
+    </span>
+    <input
+      id="agent-terminal-start"
+      type="checkbox"
+      role="switch"
+      checked={on}
+      onchange={(event) => void set(event.currentTarget.checked)}
+      aria-describedby="agent-terminal-start-why"
+      data-testid="terminal-start"
+    />
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
 {/if}
 
 <style>
-  .terminal-start {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
   .error {
     margin: 0;
     color: var(--danger);

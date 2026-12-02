@@ -4,37 +4,17 @@
 import { agentPrefs } from "../agents/prefs.svelte";
 </script>
 
-<div class="passport">
-  <label class="check">
-    <input
-      type="checkbox"
-      role="switch"
-      bind:checked={agentPrefs.showPassport}
-      aria-describedby="agent-passport-why"
-      data-testid="show-passport"
-    />
-    Show what each session ran with
-  </label>
-  <p class="hint" id="agent-passport-why">
-    Agent version, model, rule files and MCP servers, under a task's Details.
-  </p>
+<div class="xrow passport">
+  <span class="text">
+    <label for="agent-passport">What each session ran with</label>
+    <span class="hint" id="agent-passport-why">Version, model, rules and MCP servers, under Details.</span>
+  </span>
+  <input
+    id="agent-passport"
+    type="checkbox"
+    role="switch"
+    bind:checked={agentPrefs.showPassport}
+    aria-describedby="agent-passport-why"
+    data-testid="show-passport"
+  />
 </div>
-
-<style>
-  .passport {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-</style>

@@ -4,37 +4,17 @@
 import { agentPrefs } from "../agents/prefs.svelte";
 </script>
 
-<div class="resources">
-  <label class="check">
-    <input
-      type="checkbox"
-      role="switch"
-      bind:checked={agentPrefs.showResources}
-      aria-describedby="agent-resources-why"
-      data-testid="show-resources"
-    />
-    Show resource usage
-  </label>
-  <p class="hint" id="agent-resources-why">
-    Memory and CPU for each task in the list.
-  </p>
+<div class="xrow resources">
+  <span class="text">
+    <label for="agent-resources">Resource usage</label>
+    <span class="hint" id="agent-resources-why">Memory and CPU for each task.</span>
+  </span>
+  <input
+    id="agent-resources"
+    type="checkbox"
+    role="switch"
+    bind:checked={agentPrefs.showResources}
+    aria-describedby="agent-resources-why"
+    data-testid="show-resources"
+  />
 </div>
-
-<style>
-  .resources {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-</style>

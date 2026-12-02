@@ -22,45 +22,30 @@ async function toggle(input: HTMLInputElement): Promise<void> {
 </script>
 
 {#if store.on !== null}
-  <div class="schedules-switch">
-    <label class="check">
-      <input
-        type="checkbox"
-        role="switch"
-        checked={store.on}
-        aria-describedby="schedules-switch-why"
-        data-testid="schedules-switch"
-        onchange={(e) => void toggle(e.currentTarget)}
-      />
-      Scheduled tasks
-    </label>
-    <p class="hint" id="schedules-switch-why">
-      Tasks start by themselves at times you set, while Ovra is open, and use your Claude limits.
-      {#if store.on && workspace.project}
-        <button type="button" class="link" onclick={() => openSettings("schedules")}>Set up schedules</button>
-      {/if}
-    </p>
+  <div class="xrow schedules-switch">
+    <span class="text">
+      <label for="schedules-switch">Scheduled tasks</label>
+      <span class="hint" id="schedules-switch-why">
+        Tasks start by themselves at times you set, while Ovra is open.
+        {#if store.on && workspace.project}
+          <button type="button" class="link" onclick={() => openSettings("schedules")}>Set up schedules</button>
+        {/if}
+      </span>
+    </span>
+    <input
+      id="schedules-switch"
+      type="checkbox"
+      role="switch"
+      checked={store.on}
+      aria-describedby="schedules-switch-why"
+      data-testid="schedules-switch"
+      onchange={(e) => void toggle(e.currentTarget)}
+    />
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
 {/if}
 
 <style>
-  .schedules-switch {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
   .link {
     padding: 0;
     font: inherit;

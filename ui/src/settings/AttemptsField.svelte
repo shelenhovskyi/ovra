@@ -4,37 +4,17 @@
 import { agentPrefs } from "../agents/prefs.svelte";
 </script>
 
-<div class="attempts">
-  <label class="check">
-    <input
-      type="checkbox"
-      role="switch"
-      bind:checked={agentPrefs.attempts}
-      aria-describedby="agent-attempts-why"
-      data-testid="offer-attempts"
-    />
-    Offer several attempts
-  </label>
-  <p class="hint" id="agent-attempts-why">
-    Up to 3 separate copies try the same task. You keep the best one when you review.
-  </p>
+<div class="xrow attempts">
+  <span class="text">
+    <label for="agent-attempts">Several attempts</label>
+    <span class="hint" id="agent-attempts-why">Up to 3 copies try the task; you keep the best.</span>
+  </span>
+  <input
+    id="agent-attempts"
+    type="checkbox"
+    role="switch"
+    bind:checked={agentPrefs.attempts}
+    aria-describedby="agent-attempts-why"
+    data-testid="offer-attempts"
+  />
 </div>
-
-<style>
-  .attempts {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-</style>
