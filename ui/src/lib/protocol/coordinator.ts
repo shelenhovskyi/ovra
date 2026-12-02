@@ -6,6 +6,7 @@ import type { TaskLevels } from "./levels";
 import type { TaskId } from "./orchestration";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
+import type { ReviewState } from "./review";
 
 /** What one line of the Coordinator conversation says. */
 export type Said =
@@ -26,7 +27,9 @@ export type Said =
 
 /** What a settled task came to. */
 export type Outcome =
-  | { state: "done" | "review" | "approval" | "question" }
+  /** Nothing to decide; `decided`: what the person did with its changes (none: it changed nothing). */
+  | { state: "done"; decided?: ReviewState }
+  | { state: "review" | "approval" | "question" }
   /** Its lead failed; `retried` when Ovra had already resumed it once. */
   | { state: "failed"; message: string; retried: boolean };
 

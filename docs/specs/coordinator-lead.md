@@ -35,7 +35,12 @@ before.
    - _Done_: it ended its turn with nothing to decide.
 
    Each item carries the lead's last words, cut to three sentences (an
-   open question's own text for a question). A task reported once is not
+   open question's own text for a question). A row's word is the task
+   list's (`docs/glossary.md`): a failed task is Stopped, retried or not, and
+   the sentence says it failed; a done one is Kept, Discarded or No changes
+   by what the person did with its changes (`decided`). A part that asked
+   for review without changing anything has nothing to review: No changes
+   in the list too. A task reported once is not
    reported again until it works again.
 3. **Batching.** A settled item is held while another followed task of the
    project still works. All held items go out as one `report` line when the

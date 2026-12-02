@@ -14,7 +14,7 @@ it("says what one task came to in one sentence", () => {
   expect(reportView([item("s1", { state: "done" }, "fixed it.")], [], title).lead).toBe('"Fix the login" is done.');
   const failed = { state: "failed", message: "API Error", retried: true } as const;
   expect(reportView([item("s1", failed)], ["s3"], title).lead).toBe(
-    '"Fix the login" failed again after I retried it. 1 still working.',
+    '"Fix the login" stopped: it failed again after I retried it. 1 still working.',
   );
 });
 
@@ -29,8 +29,27 @@ it("counts several and lists what needs the person first", () => {
     [],
     title,
   );
-  expect(view.lead).toBe("4 tasks: 2 need you, 1 failed, 1 done.");
-  expect(view.rows.map((r) => r.word)).toEqual(["Wants approval", "Ready for review", "Failed", "Done"]);
+  expect(view.lead).toBe("4 tasks: 2 need you, 1 stopped, 1 done.");
+  expect(view.rows.map((r) => r.word)).toEqual(["Wants approval", "Ready for review", "Stopped", "No changes"]);
+});
+
+it("words each row as the task list does", () => {
+  // A failed task is Stopped in the list, retried or not; a finished one by what became of its changes.
+  const words = (outcomes: ReportItem["outcome"][]) =>
+    reportView(
+      outcomes.map((o, i) => item(`s${i}`, o)),
+      [],
+      title,
+    ).rows.map((r) => r.word);
+  expect(words([{ state: "failed", message: "x", retried: true }])).toEqual(["Stopped"]);
+  expect(
+    words([
+      { state: "done", decided: "approved" },
+      { state: "done", decided: "rejected" },
+      { state: "done", decided: "published" },
+      { state: "done" },
+    ]),
+  ).toEqual(["Kept", "Discarded", "Ready for review", "No changes"]);
 });
 
 it("sums the reports written while the person was away", () => {
@@ -44,7 +63,7 @@ it("sums the reports written while the person was away", () => {
     report(1, [item("s1", { state: "done" })]),
     report(5, [item("s2", { state: "done" }), item("s3", { state: "failed", message: "x", retried: false })]),
   ];
-  expect(sinceWords(entries, 3)).toBe("1 failed, 1 done");
+  expect(sinceWords(entries, 3)).toBe("1 stopped, 1 done");
   expect(sinceWords(entries, 9)).toBeNull();
 });
 

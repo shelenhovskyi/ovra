@@ -99,7 +99,8 @@ function facts(more: Partial<Facts> & { sessions: SessionInfo[] }): Facts {
     questions: () => [],
     waitsForReview: (id) => {
       const item = reviews.get(id);
-      return item?.state === "open" || item?.state === "partly_approved";
+      // As `AgentSessions.waitsForReview`: an open item waits only with changes.
+      return (item?.state === "open" && item.files.length > 0) || item?.state === "partly_approved";
     },
     setupFailed: () => false,
     label: (id) => (more.sessions.find((s) => s.id === id)?.status.state === "working" ? "Working" : "Done"),
@@ -253,6 +254,13 @@ describe("tasks with parts", () => {
       "2 parts to review",
       3_000,
     ]);
+  });
+
+  it("a part that asked for review without changing anything says No changes, as the report does", () => {
+    const list = [session("c", { state: "idle" }), session("w1", { state: "idle" })];
+    const reviews = new Map([["w1", review("w1", "open", { files: [] })]]);
+    const [c] = cards(facts({ sessions: list, roles, reviews }));
+    expect([c?.word, c?.column, c?.parts[0]?.word]).toEqual(["no-changes", "finished", "no-changes"]);
   });
 
   it("attempts at one prompt are parts of the first one's card", () => {

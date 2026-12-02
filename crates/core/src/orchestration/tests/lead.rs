@@ -113,7 +113,7 @@ async fn a_task_that_settles_alone_is_reported_at_once_with_its_done_line() {
     let (items, working) = next_report(&mut rx).await;
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].session, lead);
-    assert_eq!(items[0].outcome, Outcome::Done);
+    assert_eq!(items[0].outcome, Outcome::Done { decided: None });
     assert_eq!(items[0].text.as_deref(), Some("fixed the login."));
     assert!(working.is_empty());
     // Settling again the same way says nothing new.
@@ -121,6 +121,55 @@ async fn a_task_that_settles_alone_is_reported_at_once_with_its_done_line() {
     crate::orchestration::on_status(&core, &lead, &status);
     tokio::task::yield_now().await;
     assert_eq!(reports(&core), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_whose_changes_were_kept_says_kept_when_it_settles_again() {
+    // The task list says Kept for it, so the report does too, not Done.
+    let agent = Arc::new(ScriptedAgent::new(vec![
+        vec![Step::Say("Changed it.")],
+        vec![Step::Say("Nothing more to change.")],
+    ]));
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent)
+        .worktrees(wt.clone())
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Change a", "solo": true, "from_coordinator": true}});
+    let (lead, copy) = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => (
+            task.workers[0].session.clone(),
+            task.workers[0].worktree.clone(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    };
+    wt.put(&copy, "a.rs", "one\ntwo\n");
+    let (items, _) = next_report(&mut rx).await;
+    assert_eq!(items[0].outcome, Outcome::Review);
+    let keep = approval(&core, "r1", serde_json::Value::Null).await;
+    ok(&core, keep).await;
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": lead.0, "text": "Anything else?"}}),
+    )
+    .await;
+    let (items, _) = next_report(&mut rx).await;
+    assert_eq!(
+        items[0].outcome,
+        Outcome::Done {
+            decided: Some(ReviewState::Approved)
+        }
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -395,7 +444,7 @@ async fn a_task_goes_on_when_its_part_ends_the_turn_it_asked_for_review_in() {
     )
     .await;
     let (items, _) = next_report(&mut rx).await;
-    assert_eq!(items[0].outcome, Outcome::Done);
+    assert_eq!(items[0].outcome, Outcome::Done { decided: None });
     assert_eq!(
         items[0].text.as_deref(),
         Some("Its report is in; next I hand out the areas.")

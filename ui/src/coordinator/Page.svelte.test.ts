@@ -66,7 +66,7 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   core.say("p1", {
     kind: "report",
     items: [
-      { task: "t9", session: "gone", outcome: { state: "done" }, text: "Wrote the notes." },
+      { task: "t9", session: "gone", outcome: { state: "done", decided: "approved" }, text: "Wrote the notes." },
       { task: "t1", session: started, outcome: { state: "approval" } },
     ],
   });
@@ -76,7 +76,7 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   const rows = [...(report?.querySelectorAll(".report-row") ?? [])].map((r) =>
     r.textContent?.replace(/\s+/g, " ").trim(),
   );
-  expect(rows).toEqual(["Wants approval Add a health check endpoint", "Done the task Wrote the notes."]);
+  expect(rows).toEqual(["Wants approval Add a health check endpoint", "Kept the task Wrote the notes."]);
 
   // Asked to go on, it says what continued, and what could not and why.
   core.say("p1", {

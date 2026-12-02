@@ -11,6 +11,7 @@ use super::levels::TaskLevels;
 use super::orchestration::TaskId;
 use super::policy::AccessLevel;
 use super::projects::ProjectId;
+use super::review::ReviewState;
 
 /// One line of the conversation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,8 +86,15 @@ pub struct ReportItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Outcome {
-    /// It ended its turn with nothing for the person to decide.
-    Done,
+    /// It ended its turn with nothing for the person to decide. `decided`:
+    /// what the person already did with its changes, by its sessions'
+    /// newest review items, as the task list words it (`approved`: Kept,
+    /// `rejected`: Discarded, `published`: Ready for review); none when it
+    /// changed nothing (No changes).
+    Done {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        decided: Option<ReviewState>,
+    },
     /// Its changes wait for Keep or Discard.
     Review,
     /// One of its sessions waits for an approval.

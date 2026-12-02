@@ -188,7 +188,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   const status = liveStatus(all);
   const planWait = all.find((s) => s.plan_wait_ms)?.plan_wait_ms ?? null;
   const setup = failed !== undefined && setupOnly(facts, failed);
-  const shown = word(status, reviewState(reviews), needs, setup, planWait !== null);
+  const shown = word(status, reviewState(reviews.filter((r) => counts(facts, r))), needs, setup, planWait !== null);
   const column: Column = needs
     ? "needs"
     : shown === "working" || shown === "queued" || shown === "waits-for-plan"
@@ -251,9 +251,20 @@ function part(facts: Facts, s: SessionInfo): Part {
       : facts.waitsForReview(s.id)
         ? "review"
         : null;
-  const review = facts.reviews.get(s.id)?.state ?? null;
+  const item = facts.reviews.get(s.id);
+  const review = item && counts(facts, item) ? item.state : null;
   const shown = word(wordStatus(s), review, needs, setupOnly(facts, s), Boolean(s.plan_wait_ms));
   return { id: s.id, name, word: shown };
+}
+
+/**
+ * Whether a review item says something of its task's word: an open one only
+ * while its changes wait or its check failed. A part that asked for review
+ * without changing anything has nothing to review (No changes), as the
+ * Coordinator's report says too.
+ */
+function counts(facts: Facts, item: ReviewItem): boolean {
+  return item.state !== "open" || facts.waitsForReview(item.session) || item.check?.state === "failed";
 }
 
 /** Whether what failed of a session is only its copy's setup: it waits for Retry or Start anyway. */

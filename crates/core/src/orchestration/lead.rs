@@ -14,6 +14,7 @@ use crate::protocol::coordinator::{Outcome, ReportItem, Said};
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
+use crate::protocol::review::ReviewState;
 use crate::untrusted::untrusted;
 
 /// How long a settled task's result waits for the others still working.
@@ -348,10 +349,36 @@ async fn outcome(core: &Core, task: &Followed) -> Option<(Outcome, Option<String
                 let text = said.or_else(|| summaries(core, task));
                 Some((Outcome::Review, text))
             } else {
-                Some((Outcome::Done, said))
+                let decided = decided(core, task);
+                Some((Outcome::Done { decided }, said))
             }
         }
     }
+}
+
+/// What the person did with the changes of a task that waits for nothing,
+/// by its sessions' newest review items, in the order the task list takes
+/// them (`ui/src/home/cards.ts`): an open item without changes counts as
+/// none, a partly kept one as kept.
+fn decided(core: &Core, task: &Followed) -> Option<ReviewState> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let newest: Vec<ReviewState> = task
+        .sessions
+        .iter()
+        .filter_map(|s| state.reviews.iter().rfind(|r| &r.session == s))
+        .map(|r| match r.state {
+            ReviewState::PartlyApproved => ReviewState::Approved,
+            other => other,
+        })
+        .collect();
+    [
+        ReviewState::Published,
+        ReviewState::Approved,
+        ReviewState::Rejected,
+    ]
+    .into_iter()
+    .find(|s| newest.contains(s))
 }
 
 /// The part `worker` asked for review in the turn it is in.
@@ -554,7 +581,7 @@ pub(super) fn facts(core: &Core, project: &ProjectId) -> Vec<(TaskId, String)> {
 
 pub(super) fn words(outcome: &Outcome, text: Option<&str>) -> String {
     match outcome {
-        Outcome::Done => "done".to_owned(),
+        Outcome::Done { .. } => "done".to_owned(),
         Outcome::Review => "needs the person: its changes wait for Keep or Discard".to_owned(),
         Outcome::Approval => "needs the person: waits for an approval".to_owned(),
         Outcome::Question => match text {

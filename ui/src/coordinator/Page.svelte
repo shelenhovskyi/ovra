@@ -129,7 +129,7 @@ function visibility(): void {
   if (document.hidden) leftAt = Date.now();
   else if (leftAt !== null) {
     const words = awayWords(Date.now() - leftAt);
-    // What the reports written meanwhile came to: "While you were away (40 minutes): 2 done, 1 failed."
+    // What the reports written meanwhile came to: "While you were away (40 minutes): 2 done, 1 stopped."
     const since = words ? sinceWords(entries, leftAt) : null;
     away = words && since ? `${words.replace(/\.$/, "")}: ${since}.` : words;
     leftAt = null;
