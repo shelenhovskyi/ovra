@@ -87,9 +87,12 @@ closed says so), and the Coordinator may answer `RESUME T1 A4 A6`:
 - A one-agent task stopped with no changes has no copy any more (Ovra
   removes it): it starts again, once, as one agent in a new copy from the
   person's first message to it, at its own access level and model, and the
-  conversation says `Started "…"`. The person's "go on" is never its prompt;
-  what was attached to the first ask with `@` is not attached again. Which
-  tasks were started again is kept in memory only.
+  conversation says `Started "…"` with the old task in `again`. The person's
+  "go on" is never its prompt; what they attached to the first ask with `@`
+  (kept on their line, `Said::You.context`) is read and checked again and
+  goes with it, and a file that is gone stops the start with why. The
+  `again` line keeps a task from starting again twice, across restarts too,
+  and the list sends the old stopped row to Earlier tasks.
 - The conversation says `Continued "…"`, and for each named session that
   could not go on (a removed part's copy, all agent places taken, account
   removed, not stopped, ...) why (`Said::Resumed`). An answer that names

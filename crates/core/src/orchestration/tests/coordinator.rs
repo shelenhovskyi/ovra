@@ -75,6 +75,7 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
             e.said
                 == Said::You {
                     text: "plan it".into(),
+                    context: Vec::new(),
                 }
         })
         .map_or(0, |e| e.id);
@@ -82,16 +83,19 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
         reply_to: 1,
         task: crate::protocol::orchestration::TaskId("t1".into()),
         session: sid("s1"),
+        again: None,
     };
     assert_eq!(
         said(&thread),
         [
             Said::You {
-                text: "fix the login".into()
+                text: "fix the login".into(),
+                context: Vec::new(),
             },
             started.clone(),
             Said::You {
-                text: "plan it".into()
+                text: "plan it".into(),
+                context: Vec::new(),
             },
             Said::NotStarted {
                 reply_to: plan_it,

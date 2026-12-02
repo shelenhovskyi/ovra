@@ -154,6 +154,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                 core.project_store().get(&project)?;
                 let said = Said::You {
                     text: prompt.clone(),
+                    context: context.clone(),
                 };
                 Some(super::coordinator::say(core, &project, said))
             } else {
@@ -220,7 +221,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             }
             .await;
             if let Some(message) = message {
-                super::coordinator::started(core, &in_project, message, &task);
+                super::coordinator::started(core, &in_project, message, &task, None);
             }
             Ok(Response::Orchestration(OrchestrationResponse::Task(task?)))
         }

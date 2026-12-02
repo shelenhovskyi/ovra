@@ -81,9 +81,6 @@ struct Inner {
     /// Looks not taken yet, per task: a task that just changed may still
     /// be about to work (or be retried), so others' results wait for it.
     pending: BTreeMap<TaskId, u32>,
-    /// One-agent tasks the person had started again as new tasks, by
-    /// their old session: never twice ([`restarted`]).
-    restarted: BTreeSet<SessionId>,
 }
 
 impl Lead {
@@ -730,13 +727,12 @@ pub(super) async fn resume_asked(
             "its access level is above the one new tasks get now; open it to continue it yourself",
         )
     };
-    let lead = &core.orchestration_state().lead;
     let mut seen = BTreeSet::new();
     for session in gone {
         if !seen.insert(session.clone()) {
             continue;
         }
-        if lead.with(|i| i.restarted.contains(&session)) {
+        if started_again(core, &session) {
             leave(
                 &mut out,
                 &session,
@@ -796,10 +792,18 @@ pub(super) async fn resume_asked(
     out
 }
 
-/// The one-agent task of `session` started again as a new task.
-pub(super) fn restarted(core: &Core, session: &SessionId) {
-    let lead = &core.orchestration_state().lead;
-    lead.with(|i| i.restarted.insert(session.clone()));
+/// Whether the one-agent task of `session` was started again as a new
+/// task, as its project's conversation says.
+fn started_again(core: &Core, session: &SessionId) -> bool {
+    let Ok(project) = core.sessions().find(session, |s| s.info().project) else {
+        return false;
+    };
+    let state = core.orchestration_state();
+    let state = state.lock();
+    state
+        .coordinator
+        .get(&project)
+        .is_some_and(|log| log.started_again(session))
 }
 
 /// `session` as a new task: the person's first message to it, with its

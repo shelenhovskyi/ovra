@@ -7,6 +7,7 @@ use super::Result;
 use crate::Core;
 use crate::agents::now_ms;
 use crate::protocol::agents::SessionId;
+use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{
     CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Entry, Said, Thread,
 };
@@ -62,6 +63,34 @@ impl Log {
             } if t == task => Some(session.clone()),
             _ => None,
         })
+    }
+
+    /// Whether the stopped task led by `session` was started again as a
+    /// new task: never twice, across restarts too.
+    pub(super) fn started_again(&self, session: &SessionId) -> bool {
+        self.entries.iter().any(
+            |e| matches!(&e.said, Said::Started { again: Some(again), .. } if again == session),
+        )
+    }
+
+    /// What the person attached with `@` to the line that started the
+    /// task led by `session`.
+    pub(super) fn attached(&self, session: &SessionId) -> Vec<ContextItem> {
+        let asked = self.entries.iter().find_map(|e| match &e.said {
+            Said::Started {
+                reply_to,
+                session: s,
+                ..
+            } if s == session => Some(*reply_to),
+            _ => None,
+        });
+        self.entries
+            .iter()
+            .find_map(|e| match &e.said {
+                Said::You { context, .. } if Some(e.id) == asked => Some(context.clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     /// The tasks the Coordinator started, oldest first.
@@ -148,7 +177,11 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
         } => {
             core.project_store().get(&project)?;
             crate::agents::check_text(&text)?;
-            let reply_to = say(core, &project, Said::You { text: text.clone() });
+            let said = Said::You {
+                text: text.clone(),
+                context: context.clone(),
+            };
+            let reply_to = say(core, &project, said);
             let message = super::answer::Message {
                 project,
                 reply_to,
@@ -207,8 +240,14 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
 }
 
 /// The Coordinator's answer to the person's line `reply_to`: how starting
-/// its task went.
-pub(super) fn started(core: &Core, project: &ProjectId, reply_to: u64, result: &Result<Task>) {
+/// its task went. `again`: the stopped task, by its session, it starts again.
+pub(super) fn started(
+    core: &Core,
+    project: &ProjectId,
+    reply_to: u64,
+    result: &Result<Task>,
+    again: Option<SessionId>,
+) {
     // A solo task has no coordinator: its one worker is the task.
     let session = result.as_ref().map(|task| {
         let session = task.coordinator.clone();
@@ -222,6 +261,7 @@ pub(super) fn started(core: &Core, project: &ProjectId, reply_to: u64, result: &
             reply_to,
             task: task.id.clone(),
             session,
+            again,
         },
         Ok((_, None)) => Said::NotStarted {
             reply_to,
@@ -263,7 +303,7 @@ mod tests {
             message: "no".into(),
         };
         for n in 0..KEPT as u64 {
-            log.add(Said::You { text: "x".into() }, n);
+            log.add(you("x"), n);
         }
         log.add(reply(1), 0);
         log.add(reply(2), 0);
@@ -277,8 +317,8 @@ mod tests {
     #[test]
     fn a_line_left_unanswered_when_ovra_quit_says_so_once() {
         let mut log = Log::default();
-        let you = log.add(Said::You { text: "x".into() }, 0).id;
-        let answered = log.add(Said::You { text: "y".into() }, 0).id;
+        let asked = log.add(you("x"), 0).id;
+        let answered = log.add(you("y"), 0).id;
         log.add(
             Said::Reply {
                 reply_to: answered,
@@ -294,6 +334,45 @@ mod tests {
             .filter(|e| matches!(e.said, Said::NotStarted { .. }))
             .map(|e| (e.said.reply_to(), e.at_ms))
             .collect();
-        assert_eq!(closing, [(Some(you), 5)]);
+        assert_eq!(closing, [(Some(asked), 5)]);
+    }
+
+    fn you(text: &str) -> Said {
+        Said::You {
+            text: text.into(),
+            context: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_task_started_again_and_the_person_s_attachments_are_found_in_the_log() {
+        let mut log = Log::default();
+        let item = crate::protocol::context::ContextItem {
+            what: crate::protocol::context::ContextWhat::File {
+                path: "src/a.rs".into(),
+            },
+            confirmed: false,
+        };
+        let asked = log
+            .add(
+                Said::You {
+                    text: "fix it".into(),
+                    context: vec![item.clone()],
+                },
+                0,
+            )
+            .id;
+        let started = |session: &str, again: Option<&str>| Said::Started {
+            reply_to: asked,
+            task: crate::protocol::orchestration::TaskId("t1".into()),
+            session: SessionId(session.into()),
+            again: again.map(|s| SessionId(s.into())),
+        };
+        log.add(started("s1", None), 0);
+        log.add(started("s2", Some("s1")), 0);
+        assert!(log.started_again(&SessionId("s1".into())));
+        assert!(!log.started_again(&SessionId("s2".into())));
+        assert_eq!(log.attached(&SessionId("s1".into())), [item]);
+        assert!(log.attached(&SessionId("s9".into())).is_empty());
     }
 }

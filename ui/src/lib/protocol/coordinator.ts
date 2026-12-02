@@ -10,12 +10,12 @@ import type { ReviewState } from "./review";
 
 /** What one line of the Coordinator conversation says. */
 export type Said =
-  /** The person's message: the Coordinator answers it itself, or it is the prompt of the task it starts. */
-  | { kind: "you"; text: string }
+  /** The person's message: the Coordinator answers it itself, or it is the prompt of the task it starts; `context`: what they attached with `@`. */
+  | { kind: "you"; text: string; context?: ContextItem[] }
   /** The Coordinator answered the person's line `reply_to` itself, in Markdown (docs/specs/coordinator-answers.md). */
   | { kind: "reply"; reply_to: number; text: string }
-  /** A task started for the person's line `reply_to`; its title is its session's name. */
-  | { kind: "started"; reply_to: number; task: TaskId; session: SessionId }
+  /** A task started for the person's line `reply_to`; its title is its session's name. `again`: the stopped task it starts again. */
+  | { kind: "started"; reply_to: number; task: TaskId; session: SessionId; again?: SessionId }
   /** The task for the person's line `reply_to` could not start, in words for people. */
   | { kind: "not_started"; reply_to: number; message: string }
   /** Tasks it started settled (docs/specs/coordinator-lead.md): what each came to, and those still working. */

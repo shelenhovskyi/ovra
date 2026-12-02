@@ -13,6 +13,7 @@ import { isBusy, isEnded } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { coordinatorBox } from "../coordinator/dock.svelte";
+import { coordinatorThread, startedAgain } from "../coordinator/thread.svelte";
 import { finishedAt, known } from "../home/archive";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
@@ -108,13 +109,19 @@ $effect(() => {
 $effect(tickClock);
 
 // Kept and discarded tasks leave for Earlier tasks once they are a day old
-// (Settings > Agents sets the hours); never the open one, never while the
-// person is in the list. One that needs the person again comes back.
+// (Settings > Agents sets the hours), and a stopped task the Coordinator
+// started again as a new one leaves at once; never the open one, never while
+// the person is in the list. One that needs the person again comes back.
 const archive = autoArchive(sessions);
+const threads = coordinatorThread(transport);
+$effect(() => {
+  if (project) threads.watch(project.id);
+});
 $effect(() => {
   if (!project || held) return;
   const id = project.id;
-  const going = toEarlier(all, (task) => finishedAt(sessions, task), agentPrefs.archiveAfterHours, now);
+  const again = startedAgain(threads.entries(id)).filter((task) => byId.has(task));
+  const going = [...toEarlier(all, (task) => finishedAt(sessions, task), agentPrefs.archiveAfterHours, now), ...again];
   const open = selected;
   untrack(() => {
     archive.bringBack(id);

@@ -28,17 +28,27 @@ pub struct Entry {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Said {
     /// The person's message: the Coordinator answers it itself, or it is
-    /// the prompt of the task it starts.
-    You { text: String },
+    /// the prompt of the task it starts. `context`: what they attached with
+    /// `@`, kept so a task started again from it gets it again.
+    You {
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        context: Vec<ContextItem>,
+    },
     /// The Coordinator answered the person's line `reply_to` itself, in
     /// Markdown, after reading the project at most.
     Reply { reply_to: u64, text: String },
     /// The Coordinator started a task for the person's line `reply_to`.
     /// Its title is its session's name (`agents.rename` changes it).
+    /// `again`: the stopped one-agent task, by its session, that this one
+    /// starts again (the person asked to go on and its copy was gone); the
+    /// list leaves that old row for Earlier tasks.
     Started {
         reply_to: u64,
         task: TaskId,
         session: SessionId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        again: Option<SessionId>,
     },
     /// The task for the person's line `reply_to` could not start, in words
     /// for people.
@@ -210,6 +220,7 @@ mod tests {
             at_ms: 1_000,
             said: Said::You {
                 text: "Add a dark theme".into(),
+                context: Vec::new(),
             },
         };
         let started = Entry {
@@ -219,6 +230,7 @@ mod tests {
                 reply_to: 1,
                 task: TaskId("t1".into()),
                 session: SessionId("s1".into()),
+                again: None,
             },
         };
         let reply = Entry {

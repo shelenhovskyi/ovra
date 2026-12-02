@@ -141,9 +141,9 @@ async fn answer(core: &Core, message: Message) {
                 coordinator::say(core, &project, said);
             }
             // A task whose copy is gone starts again as one agent in a new
-            // copy, as the person first asked it: never with the person's
-            // "go on" as its prompt. What was attached with @ to the first
-            // ask is not attached again.
+            // copy, as the person first asked it, with what they attached
+            // to that ask with @: never with the person's "go on" as its
+            // prompt.
             for again in gone_on.anew {
                 tracing::info!(session = %again.session.0, "the Coordinator starts a stopped task again");
                 let solo = tasks::Solo {
@@ -156,11 +156,13 @@ async fn answer(core: &Core, message: Message) {
                     access: Some(again.access),
                     after: None,
                 };
-                let task = tasks::start_solo(core, project.clone(), again.prompt, None, solo).await;
-                if task.is_ok() {
-                    lead::restarted(core, &again.session);
-                }
-                coordinator::started(core, &project, reply_to, &task);
+                let task = match attached(core, &project, &again).await {
+                    Ok(context) => {
+                        tasks::start_solo(core, project.clone(), again.prompt, context, solo).await
+                    }
+                    Err(error) => Err(error),
+                };
+                coordinator::started(core, &project, reply_to, &task, Some(again.session));
             }
         }
         Ok(Answer::PassOn(task, lead)) => {
@@ -207,9 +209,30 @@ async fn answer(core: &Core, message: Message) {
                 )
                 .await;
             }
-            coordinator::started(core, &project, reply_to, &task);
+            coordinator::started(core, &project, reply_to, &task, None);
         }
     }
+}
+
+/// What the person attached with `@` to the first ask of the stopped task
+/// `again` starts again, read anew: checked for secrets again, a file that
+/// is gone refuses the start and says why.
+async fn attached(
+    core: &Core,
+    project: &ProjectId,
+    again: &lead::Again,
+) -> super::Result<Option<crate::context::Context>> {
+    let items = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .coordinator
+            .get(project)
+            .map(|log| log.attached(&again.session))
+            .unwrap_or_default()
+    };
+    let sees = crate::agents::sees_images(&core.agents_ctx(), again.agent);
+    crate::context::message(core, project, None, &items, sees).await
 }
 
 /// Who answers, and runs the task if it comes to that.
@@ -498,7 +521,7 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
     let mut out = String::new();
     for entry in &before[before.len().saturating_sub(LINES)..] {
         let line = match &entry.said {
-            Said::You { text } => format!("Person: {text}"),
+            Said::You { text, .. } => format!("Person: {text}"),
             Said::Reply { text, .. } => format!("Coordinator: {text}"),
             Said::Started { session, .. } => {
                 let title = core

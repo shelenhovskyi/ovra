@@ -530,6 +530,7 @@ async fn asked_to_go_on_the_coordinator_resumes_a_stopped_task_at_its_own_level(
     let mut rx = core.subscribe();
     let start = json!({"method": "orchestration.start", "params": {
         "project": "p1", "prompt": "Slow refactor", "solo": true,
+        "context": [{"kind": "file", "path": "a.rs"}],
         "from_coordinator": true, "access": "work_alone"}});
     let lead = match ok(&core, start).await {
         Response::Orchestration(OrchestrationResponse::Task(task)) => {
@@ -603,6 +604,7 @@ async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
     let mut rx = core.subscribe();
     let start = json!({"method": "orchestration.start", "params": {
         "project": "p1", "prompt": "Slow refactor", "solo": true,
+        "context": [{"kind": "file", "path": "a.rs"}],
         "from_coordinator": true, "access": "work_alone"}});
     let lead = match ok(&core, start).await {
         Response::Orchestration(OrchestrationResponse::Task(task)) => {
@@ -634,11 +636,13 @@ async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
             break entry.said;
         }
     };
-    // A new task, from what the person first asked, at the same level.
-    let Said::Started { session, .. } = said else {
+    // A new task, from what the person first asked with what they
+    // attached to it, at the same level; it names the task it replaces.
+    let Said::Started { session, again, .. } = said else {
         panic!("{said:?}")
     };
     assert_ne!(session, lead);
+    assert_eq!(again.as_ref(), Some(&lead));
     let info = core.sessions().find(&session, |s| s.info());
     let info = info.unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(info.access, Some(AccessLevel::WorkAlone));
@@ -652,6 +656,12 @@ async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
     assert!(
         !lines.iter().any(
             |m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("Resume all"))
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(
+            |m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra } if text.contains("File: `a.rs`"))
         ),
         "{lines:?}"
     );

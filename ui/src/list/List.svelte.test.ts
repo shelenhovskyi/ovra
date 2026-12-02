@@ -132,3 +132,21 @@ it("draws the open row's fill under the open task and none for the Coordinator",
   await settle();
   expect(mark()?.classList.contains("on")).toBe(false);
 });
+
+it("leaves a stopped task for Earlier tasks once the Coordinator started it again", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Slow refactor", { state: "stopped" });
+  core.addSession("p1", "Slow refactor", { state: "working" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector('[data-row="s1"]')).not.toBeNull();
+
+  core.say("p1", { kind: "you", text: "Go on with everything" });
+  core.say("p1", { kind: "started", reply_to: 1, task: "t2", session: "s2", again: "s1" });
+  await settle();
+  expect(target.querySelector('[data-row="s1"]')).toBeNull();
+  expect(target.querySelector('[data-row="s2"]')).not.toBeNull();
+});

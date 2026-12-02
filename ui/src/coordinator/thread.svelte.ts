@@ -29,6 +29,11 @@ export function startedBy(entries: readonly CoordinatorEntry[], session: Session
   return entries.find((e) => e.id === started.reply_to) ?? null;
 }
 
+/** The stopped tasks the Coordinator started again as new ones: their old rows leave the list for Earlier tasks. */
+export function startedAgain(entries: readonly CoordinatorEntry[]): SessionId[] {
+  return entries.flatMap((e) => (e.kind === "started" && e.again ? [e.again] : []));
+}
+
 /** Adds `entry` unless it is there already (a reload and its event can both bring it), oldest first. */
 function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): CoordinatorEntry[] {
   if (entries.some((e) => e.id === entry.id)) return [...entries];
