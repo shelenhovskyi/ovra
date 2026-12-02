@@ -5,7 +5,9 @@
 //! `file://` or `ext::`. No hook runs (not even the person's own template
 //! or global ones), no submodule is fetched and no file monitor starts.
 //! Only git's own progress lines are read for progress; what the server
-//! prints (`remote: ...`) is never shown as progress.
+//! prints (`remote: ...`) is never shown as progress. ssh runs in batch
+//! mode: a host key or passphrase prompt fails at once instead of waiting
+//! on the terminal the daemon was started from.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -18,7 +20,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 
 use crate::parse::{self, scrub};
-use crate::run::QUIET;
+use crate::run::{GH_TIMEOUT, QUIET, run};
 
 /// The longest a clone may take; Cancel stops it before that.
 const CLONE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
@@ -68,6 +70,9 @@ pub(crate) async fn clone_repo(
     // call is dropped.
     let mut made = Made(Some(dest.to_owned()));
     progress(CloneStage::Connecting, 0);
+    let env = std::env::var("GIT_SSH_COMMAND").ok();
+    let git_ssh = std::env::var_os("GIT_SSH").is_some();
+    let ssh = ssh_command(git, dest, env.as_deref(), git_ssh).await;
     let mut command = Command::new(git);
     #[cfg(unix)]
     command.process_group(0);
@@ -89,6 +94,9 @@ pub(crate) async fn clone_repo(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    if let Some(ssh) = ssh {
+        command.env("GIT_SSH_COMMAND", ssh);
+    }
     let mut running = Running(Some(command.spawn().map_err(|e| {
         ProtocolError::new(ErrorCode::Unavailable, format!("could not run git: {e}"))
     })?));
@@ -150,6 +158,65 @@ pub(crate) async fn clone_repo(
             ))
         }
     }
+}
+
+/// The `GIT_SSH_COMMAND` for a clone into `dest`: the ssh command git
+/// would use (`env`, then `core.sshCommand`, then `GIT_SSH`, then `ssh`)
+/// in batch mode. `None` keeps git's own choice whenever Ovra cannot know
+/// it: config with conditional includes (they resolve only inside the new
+/// repository), or a read that failed. Config is read without any
+/// repository's own (`dest/.git` is not there yet), as `git clone` does.
+pub(crate) async fn ssh_command(
+    git: &Path,
+    dest: &Path,
+    env: Option<&str>,
+    git_ssh: bool,
+) -> Option<String> {
+    if set(env).is_some() {
+        return batch_ssh(env, None, git_ssh);
+    }
+    let no_repo = dest.join(".git");
+    let no_repo = no_repo.to_str()?;
+    let read = |what: &'static [&'static str]| {
+        let args = [&["--git-dir", no_repo, "config"][..], what].concat();
+        async move {
+            run(git, dest, "git config", &args, None, GH_TIMEOUT)
+                .await
+                .ok()
+        }
+    };
+    // Exit code 1 is "none"; anything else is not known.
+    match read(&["--get-regexp", "^includeif\\."]).await?.code {
+        Some(1) => {}
+        _ => return None,
+    }
+    let config = read(&["--get", "core.sshCommand"]).await?;
+    let config = match config.code {
+        Some(0) => Some(config.stdout),
+        Some(1) => None,
+        _ => return None,
+    };
+    batch_ssh(None, config.as_deref(), git_ssh)
+}
+
+/// `command` (from the environment, else from `config`, else `ssh`) told
+/// never to ask; `None` leaves git's own choice: a `GIT_SSH` program, or a
+/// command that is not OpenSSH and may not take `-o`.
+pub(crate) fn batch_ssh(env: Option<&str>, config: Option<&str>, git_ssh: bool) -> Option<String> {
+    let command = match set(env).or(set(config)) {
+        Some(command) => command,
+        None if git_ssh => return None,
+        None => "ssh",
+    };
+    let program = command.split_whitespace().next()?.trim_matches(['"', '\'']);
+    let name = Path::new(program).file_stem()?.to_string_lossy();
+    name.eq_ignore_ascii_case("ssh")
+        .then(|| format!("{command} -o BatchMode=yes"))
+}
+
+/// `command` without its ends, `None` when nothing is left.
+fn set(command: Option<&str>) -> Option<&str> {
+    command.map(str::trim).filter(|c| !c.is_empty())
 }
 
 /// A plain message for what git said when a clone failed; the end of it,

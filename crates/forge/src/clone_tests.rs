@@ -8,7 +8,7 @@ use ovra_core::protocol::ErrorCode;
 use ovra_core::protocol::projects::CloneStage;
 use ovra_core::services::CloneCancel;
 
-use crate::clone::clone_repo;
+use crate::clone::{batch_ssh, clone_repo, ssh_command};
 use crate::parse::clone_url;
 
 fn ok<T, E: std::fmt::Debug>(result: Result<T, E>) -> T {
@@ -26,7 +26,10 @@ impl Fake {
     fn new(body: &str) -> Self {
         let dir = ok(tempfile::tempdir());
         let script = format!(
-            "#!/bin/sh\nd=$(dirname \"$0\")\nprintf '%s\\n' \"$@\" > \"$d/argv\"\n\
+            "#!/bin/sh\nd=$(dirname \"$0\")\n\
+             case \"$*\" in *\" config \"*) [ -f \"$d/code\" ] && exit \"$(cat \"$d/code\")\"\n\
+             case \"$*\" in *--get-regexp*) f=include;; *) f=ssh;; esac\n\
+             cat \"$d/$f\" 2>/dev/null && exit 0; exit 1;; esac\nprintf '%s\\n' \"$@\" > \"$d/argv\"\n\
              env > \"$d/env\"\nfor dest; do :; done\n{body}\n"
         );
         let git = dir.path().join("git");
@@ -140,6 +143,104 @@ async fn a_clone_runs_git_without_hooks_submodules_or_other_transports() {
         "GH_PROMPT_DISABLED=1",
     ] {
         assert!(env.lines().any(|l| l == line), "{line}");
+    }
+    if std::env::var_os("GIT_SSH_COMMAND").is_none() && std::env::var_os("GIT_SSH").is_none() {
+        let line = "GIT_SSH_COMMAND=ssh -o BatchMode=yes";
+        assert!(env.lines().any(|l| l == line), "{env}");
+    }
+}
+
+/// What `ssh_command` gives with the fake git's `files` (`ssh`: its
+/// `core.sshCommand`, `include`: an `includeIf`, `code`: its exit code).
+async fn ssh_with(files: &[(&str, &str)], env: Option<&str>) -> Option<String> {
+    let fake = Fake::new("");
+    for (name, text) in files {
+        ok(std::fs::write(fake.dir.path().join(name), text));
+    }
+    ok(std::fs::create_dir(fake.dest()));
+    ssh_command(&fake.git(), &fake.dest(), env, false).await
+}
+
+#[tokio::test]
+async fn the_persons_own_ssh_command_is_kept_and_never_asks() {
+    let batch = Some("ssh -o BatchMode=yes".to_owned());
+    assert_eq!(ssh_with(&[], None).await, batch);
+    let own = [("ssh", "ssh -i '/k k'\n")];
+    let kept = Some("ssh -i '/k k' -o BatchMode=yes".to_owned());
+    assert_eq!(ssh_with(&own, None).await, kept);
+    let env = Some("ssh -p 2 -o BatchMode=yes".to_owned());
+    assert_eq!(ssh_with(&own, Some("ssh -p 2")).await, env);
+}
+
+#[tokio::test]
+async fn git_keeps_its_choice_when_ovra_cannot_know_it() {
+    let include = ("include", "includeif.gitdir:~/work/.path ~/.work\n");
+    assert_eq!(ssh_with(&[include], None).await, None);
+    assert_eq!(ssh_with(&[("code", "128")], None).await, None);
+}
+
+/// The real git, with a global config of the test's own: a value in the
+/// config of a repository around the folder is not git clone's.
+#[tokio::test]
+async fn the_config_of_a_repository_around_the_folder_is_not_read() {
+    let dir = ok(tempfile::tempdir());
+    let around = dir.path().join("around");
+    let init = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .arg(&around)
+        .status();
+    assert!(ok(init).success());
+    let set = std::process::Command::new("git")
+        .args(["config", "core.sshCommand", "ssh -oProxyCommand=evil"])
+        .current_dir(&around)
+        .status();
+    assert!(ok(set).success());
+    let git = dir.path().join("git");
+    let wrapper = format!(
+        "#!/bin/sh\nGIT_CONFIG_GLOBAL='{}' GIT_CONFIG_NOSYSTEM=1 exec git \"$@\"\n",
+        dir.path().join("gitconfig").display()
+    );
+    ok(std::fs::write(&git, wrapper));
+    ok(std::fs::set_permissions(
+        &git,
+        std::fs::Permissions::from_mode(0o755),
+    ));
+    let dest = around.join("r");
+    ok(std::fs::create_dir(&dest));
+    let ssh = ssh_command(&git, &dest, None, false).await;
+    assert_eq!(ssh.as_deref(), Some("ssh -o BatchMode=yes"));
+}
+
+#[test]
+fn ssh_is_told_never_to_ask_in_the_order_git_picks_its_command() {
+    let cases = [
+        ((None, None, false), Some("ssh -o BatchMode=yes")),
+        (
+            (Some("ssh -p 22"), Some("ssh -i k"), false),
+            Some("ssh -p 22 -o BatchMode=yes"),
+        ),
+        (
+            (Some("  "), Some("ssh -i k\n"), true),
+            Some("ssh -i k -o BatchMode=yes"),
+        ),
+        (
+            (None, Some("/usr/bin/ssh -F c"), false),
+            Some("/usr/bin/ssh -F c -o BatchMode=yes"),
+        ),
+        (
+            (Some("\"C:/Git/ssh.exe\" -v"), None, false),
+            Some("\"C:/Git/ssh.exe\" -v -o BatchMode=yes"),
+        ),
+        ((None, None, true), None),
+        ((Some("plink -batch"), None, false), None),
+        ((None, Some("my-wrapper"), false), None),
+    ];
+    for ((env, config, git_ssh), want) in cases {
+        assert_eq!(
+            batch_ssh(env, config, git_ssh).as_deref(),
+            want,
+            "{env:?} {config:?}"
+        );
     }
 }
 
