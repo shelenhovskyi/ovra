@@ -25,7 +25,9 @@ it("opens what an agent changed where the shell asks", async () => {
   const stop = watchAgents(core, notifier, () => {}, openReview);
   core.status("s1", { state: "working" });
   core.status("s1", { state: "idle" });
-  await vi.waitFor(() => expect(notifier.toasts.map((t) => t.text)).toEqual(["Fix the typo is done: 1 file changed."]));
+  await vi.waitFor(() =>
+    expect(notifier.toasts.map((t) => t.text)).toEqual(["Fix the typo is ready for review: 1 file changed."]),
+  );
   notifier.toasts[0]?.action?.run();
   expect(openReview).toHaveBeenCalledWith("s1");
   stop();

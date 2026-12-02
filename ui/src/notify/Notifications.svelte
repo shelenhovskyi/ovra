@@ -238,6 +238,13 @@ $effect(() => {
   if (!approvals.hidden) void tick().then(look);
 });
 
+// A new request, or another task opened: its card may now be on the page, so no toast beside it.
+$effect(() => {
+  void approvals.pending.length;
+  void workspace.selected;
+  void tick().then(look);
+});
+
 // Again when the list's foot changes size and when the list goes under something.
 $effect(() => {
   void workspace.project;

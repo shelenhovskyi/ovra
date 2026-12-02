@@ -95,13 +95,23 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 function sentence(names: string[], what: Said): string {
   if (what.you) return `${what.you} ${named(names)}`;
-  return `${names.length > 1 ? "Workers" : "Worker"} ${named(names)} ${what.what}`;
+  return `${names.length > 1 ? "Parts" : "Part"} ${named(names)} ${personWords(what.what)}`;
+}
+
+/** Ovra's notes are written for agents; shown to the person, they use the person's words (docs/glossary.md). */
+function personWords(text: string): string {
+  return text
+    .replace(/\bWorkers\b/g, "Parts")
+    .replace(/\bWorker\b/g, "Part")
+    .replace(/\bworkers\b/g, "parts")
+    .replace(/\b(?:worker|subtask)\b/g, "part")
+    .replace(/\bthe coordinator\b/g, "the Coordinator");
 }
 
 /** One note's line in the person's words: "You kept lint", not "Worker lint had its work approved by the person". */
 export function noteLine(line: string): string {
   const what = said(line);
-  return what ? sentence([what.name], what) : capital(line.replace(/\.$/, ""));
+  return what ? sentence([what.name], what) : capital(personWords(line.replace(/\.$/, "")));
 }
 
 /**
@@ -349,7 +359,7 @@ function reword(action: string, words: Record<string, string>): string {
 }
 
 /**
- * A step in a few words: `Ran npm test`, `Started worker docs`. `action` is
+ * A step in a few words: `Ran npm test`, `Started part docs`. `action` is
  * its call's summary (`describeTool`).
  */
 export function stepLabel(step: Step, action: string): string {

@@ -161,6 +161,25 @@ describe("Notifications", () => {
     expect(said()).toEqual([]);
   });
 
+  it("drops a request's toast once its task opens and its card comes into sight, without a focus change", async () => {
+    vi.useFakeTimers();
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    const workspace = new Workspace();
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
+    await settle();
+    core.status("s1", { state: "working" });
+    core.ask(bash("perm1"));
+    await vi.runAllTimersAsync();
+    await settle();
+    expect(target.querySelectorAll("[data-testid=toast]")).toHaveLength(1);
+    // The person opens the task: its card is drawn, and the toast beside it goes.
+    target.append(cardOnScreen("perm1"));
+    workspace.openTask("s1");
+    await settle();
+    expect(target.querySelectorAll("[data-testid=toast]")).toHaveLength(0);
+  });
+
   it("never brings back the toast of a request just answered while its card goes", async () => {
     vi.useFakeTimers();
     const core = new FakeAgentCore();
@@ -319,7 +338,7 @@ describe("Notifications", () => {
     core.status("s1", { state: "idle" });
     await vi.waitFor(() => {
       flushSync();
-      expect(target.textContent).toContain("Fix the typo is done: 1 file changed.");
+      expect(target.textContent).toContain("Fix the typo is ready for review: 1 file changed.");
     });
     [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Review")?.click();
     expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "review" });

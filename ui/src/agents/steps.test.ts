@@ -84,7 +84,7 @@ describe("steps", () => {
       undefined,
     ).action;
     expect(step?.kind === "steps" && stepLabel(step.steps[0] ?? { use: null, result: null }, action)).toBe(
-      "Started worker research-speed",
+      "Started part research-speed",
     );
   });
 
@@ -208,6 +208,14 @@ describe("notes", () => {
   it("says what the person did to a worker's work in Reviews' words", () => {
     // The core's notes to the coordinator, worded as the core words them.
     expect(noteLine("Worker lint had its work approved by the person.")).toBe("You kept lint");
+    // Notes written for agents read in the person's words.
+    expect(
+      noteLine(
+        "Ovra: Worker docs of your task also changed NOTES.md. Leave these files to it unless your subtask needs them; the coordinator knows.",
+      ),
+    ).toBe(
+      "Ovra: Part docs of your task also changed NOTES.md. Leave these files to it unless your part needs them; the Coordinator knows",
+    );
     expect(noteLine("Worker lint had its work rejected by the person; its changes were discarded.")).toBe(
       "You discarded lint",
     );

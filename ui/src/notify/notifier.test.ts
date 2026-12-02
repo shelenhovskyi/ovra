@@ -193,7 +193,7 @@ describe("watchAgents", () => {
     core.status("s1", { state: "idle" });
     await vi.advanceTimersByTimeAsync(0);
     expect(notifier.toasts.map((t) => [t.text, t.action?.label, t.review])).toEqual([
-      ["Fix the typo is done: 1 file changed.", "Review", true],
+      ["Fix the typo is ready for review: 1 file changed.", "Review", true],
     ]);
     // Kept (here or in the task): nothing waits, so its Review goes too.
     const [item] = core.reviews;

@@ -142,7 +142,7 @@ function describePush(input: unknown): ToolSummary | null {
   if (plan.protected_branch === true) {
     details.push({ label: "shared branch", text: "People and CI use this branch; the push lands there for everyone." });
   } else if (plan.own_branch === false) {
-    details.push({ label: "not its own branch", text: "The worker pushes to a branch other than its own." });
+    details.push({ label: "not its own branch", text: "The part pushes to a branch other than its own." });
   }
   details.push({ label: "runs in CI", text: "The pushed code runs in this repository's CI, with its secrets." });
   const files = plan.files.map((f) => {
@@ -190,15 +190,16 @@ const id = (input: unknown, key: string): string | undefined => {
 /** Ovra's own tools (`mcp__ovra__*`), which a task's coordinator and workers call. */
 function describeIdeTool(name: string, input: unknown): string | null {
   const agent = id(input, "agent_id");
-  const worker = agent ? `worker ${agent}` : "a worker";
+  // "Part" is the person's word for a worker (docs/glossary.md).
+  const worker = agent ? `part ${agent}` : "a part";
   switch (name) {
     case "spawn_agent": {
       const task = str(input, "task");
       const named = id(input, "name");
-      return `Start ${named ? `worker ${named}` : "a worker"}${task ? `: ${oneLine(task)}` : ""}`;
+      return `Start ${named ? `part ${named}` : "a part"}${task ? `: ${oneLine(task)}` : ""}`;
     }
     case "list_agents":
-      return "List the task's workers";
+      return "List the task's parts";
     case "read_output":
       return `Read the output of ${worker}`;
     case "send_message":

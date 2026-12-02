@@ -90,7 +90,7 @@ export function watchAgents(
         level: "info",
         ...(changed > 0
           ? {
-              text: `${name(session)} is done: ${changed === 1 ? "1 file" : `${changed} files`} changed.`,
+              text: `${name(session)} is ready for review: ${changed === 1 ? "1 file" : `${changed} files`} changed.`,
               action: { label: "Review", run: () => openReview(session) },
               review: true,
             }
