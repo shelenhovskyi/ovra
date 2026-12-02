@@ -1267,6 +1267,7 @@ async fn approve(
         .into_iter()
         .filter(|p| !conflicts.iter().any(|c| c == p.as_str()))
         .collect();
+    let written: Vec<String> = applied.iter().map(|p| p.as_str().to_owned()).collect();
     let kept = match before {
         Some(before) => worktrees
             .snapshot(root.clone())
@@ -1277,11 +1278,16 @@ async fn approve(
                 copied: Some(Taken {
                     before,
                     after,
-                    paths: applied.iter().map(|p| p.as_str().to_owned()).collect(),
+                    paths: written.clone(),
                 }),
             }),
         None => None,
     };
+    // A folder task's review does not claim what this Keep wrote (JUN-1).
+    core.sessions()
+        .direct
+        .kept_elsewhere(&entry.project, &snapshot, &written)
+        .await;
     if let Some(message) = commit
         && !applied.is_empty()
     {
@@ -1435,6 +1441,11 @@ async fn take(
             .filter(|p| !done.skipped.contains(p))
             .collect();
         skipped.extend(done.skipped);
+        // A folder task's review does not claim what this wrote (JUN-1).
+        core.sessions()
+            .direct
+            .kept_elsewhere(&entry.project, &ws.base, &written)
+            .await;
         if !written.is_empty() {
             // `after` is what the take wrote, so an undo leaves alone what
             // the person changed after it.

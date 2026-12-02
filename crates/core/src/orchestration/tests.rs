@@ -2217,6 +2217,30 @@ async fn approve_refuses_once_the_direct_session_starts_on_the_workers_file() {
     );
 }
 
+/// JUN-1: an idle folder task does not claim what another task's Keep wrote.
+#[tokio::test]
+async fn a_direct_item_does_not_list_what_a_workers_keep_wrote() {
+    let f = DirectFx::start().await;
+    f.wt.put(&f.worktree, "NOTES.md", "worker\n");
+    let id = f.worker_item().await.id.0;
+    ok(&f.core, approval(&f.core, &id, json!(null)).await).await;
+    assert_eq!(
+        f.wt.files(ROOT).get("NOTES.md").map(String::as_str),
+        Some("worker\n")
+    );
+    let direct = |items: Vec<ReviewItem>| items.into_iter().find(|i| i.mode == SessionMode::Direct);
+    assert_eq!(direct(reviews(&f.core).await), None);
+
+    // Changed again, it is someone's change since the folder task started.
+    f.wt.put(ROOT, "NOTES.md", "mine\n");
+    let item = direct(reviews(&f.core).await).unwrap_or_else(|| panic!("no direct item"));
+    let files: Vec<_> = item.files.iter().map(|f| (f.path.as_str(), f.by)).collect();
+    assert_eq!(
+        files,
+        [("NOTES.md", crate::protocol::review::ChangedBy::Outside)]
+    );
+}
+
 #[tokio::test]
 async fn a_workers_rename_waits_when_the_direct_session_edits_its_old_path() {
     let f = DirectFx::start().await;

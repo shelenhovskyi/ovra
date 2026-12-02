@@ -480,6 +480,59 @@ async fn the_person_editing_during_a_file_tool_is_outside() {
     assert_eq!(h.text("b.rs").as_deref(), Some("mine\n"));
 }
 
+/// Another task's Keep writes `path` with `text` into the checkout.
+async fn kept_elsewhere(h: &Harness, path: &str, text: &str) {
+    h.mem().put("/w", path, text);
+    let tree = h.mem().snapshot("/w".into()).await;
+    let tree = tree.unwrap_or_else(|e| panic!("{e:?}"));
+    h.put(path, text);
+    h.direct
+        .kept_elsewhere(&h.project, &tree, &[path.to_owned()])
+        .await;
+}
+
+#[tokio::test]
+async fn what_another_tasks_keep_wrote_is_left_out_until_it_changes_again() {
+    let h = Harness::start(&[("a.rs", "a\n")]).await;
+    h.agent_writes("t1", "a.rs", "agent\n").await;
+    kept_elsewhere(&h, "NOTES.md", "kept\n").await;
+    assert_eq!(h.by().await, by(&[("a.rs", Agent)]));
+    // Kept across a restart.
+    let again = Direct::new(h.trees.clone(), h.store.clone());
+    let files = again
+        .files(&h.session)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+        ["a.rs"]
+    );
+    // Changed again by anyone: listed, and still not the agent's.
+    h.put("NOTES.md", "mine\n");
+    assert_eq!(h.by().await, by(&[("NOTES.md", Outside), ("a.rs", Agent)]));
+    assert!(h.reject().await.is_empty());
+    assert_eq!(h.text("NOTES.md").as_deref(), Some("mine\n"));
+}
+
+#[tokio::test]
+async fn what_another_tasks_keep_wrote_stays_listed_when_the_agent_wrote_it() {
+    let h = Harness::start(&[]).await;
+    h.agent_writes("t1", "NOTES.md", "kept\n").await;
+    kept_elsewhere(&h, "NOTES.md", "kept\n").await;
+    assert_eq!(h.by().await, by(&[("NOTES.md", Agent)]));
+}
+
+#[tokio::test]
+async fn a_keep_during_an_agent_command_is_never_the_agents_alone() {
+    let h = Harness::start(&[]).await;
+    h.started("t1", "Bash", json!({"command": "make"})).await;
+    kept_elsewhere(&h, "NOTES.md", "kept\n").await;
+    h.ended("t1").await;
+    assert_eq!(h.by().await, by(&[("NOTES.md", Both)]));
+    assert_eq!(h.reject().await, ["NOTES.md"]);
+    assert_eq!(h.text("NOTES.md").as_deref(), Some("kept\n"));
+}
+
 #[tokio::test]
 async fn a_tool_waiting_for_approval_does_not_claim_what_the_person_edits_meanwhile() {
     let h = Harness::start(&[("a.rs", "a\n")]).await;

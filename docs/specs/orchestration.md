@@ -133,6 +133,12 @@ How direct mode tells them apart (`crates/core/src/orchestration/direct.rs`):
 - A `Bash` window is not proof: a file the person saved through Ovra
   (`fs.write_file`) while the interval was open counts as changed by both,
   even if the command touched it too.
+- A worker's keep (or replace) that writes files into the checkout tells
+  direct mode. While a direct agent's tool runs, those files count as saved
+  by the person (changed by both, never reverted). Otherwise a direct
+  session leaves them out of its review while they hold exactly what the
+  keep wrote and are not the agent's: the person already decided on them.
+  Changed again by anyone, they show as changed outside.
 - An agent file that also changed outside, before or after the agent wrote
   it, shows as changed by both. Reject never reverts it and lists it as a
   conflict; approve does not commit it. A rename counts as both when either

@@ -839,6 +839,47 @@ impl Direct {
         }
     }
 
+    /// Another task's Keep wrote `paths` of `project`'s checkout as they
+    /// are in `tree`: what the person reviewed and kept there. A session
+    /// running a tool counts them as saved by the person meanwhile, so
+    /// they are never the agent's alone. Any other session leaves them out
+    /// of its review while they hold exactly that content: the person
+    /// already decided on them, and they are not this agent's (JUN-1).
+    /// Changed again by anyone, they show again, as changed outside.
+    pub(crate) async fn kept_elsewhere(&self, project: &ProjectId, tree: &str, paths: &[String]) {
+        let worktrees = &*self.worktrees;
+        let writers: Vec<Arc<Writer>> = lock(&self.writers)
+            .values()
+            .filter(|w| &w.project == project)
+            .cloned()
+            .collect();
+        for writer in writers {
+            let mut tracker = writer.lock(worktrees).await;
+            let Some(t) = tracker.as_mut() else {
+                continue;
+            };
+            if t.open.is_some() {
+                for path in paths {
+                    t.saved(path.clone());
+                }
+                continue;
+            }
+            let Ok(changed) = worktrees
+                .diff(writer.dir.clone(), t.baseline.clone(), tree.to_owned())
+                .await
+            else {
+                // Unknown versions: the files stay listed.
+                continue;
+            };
+            for delta in changed {
+                if paths.contains(&delta.path) {
+                    t.elsewhere.insert(delta.path, delta.version);
+                }
+            }
+            writer.keep(&tracker);
+        }
+    }
+
     fn held(&self, session: &SessionId) -> Result<(ProjectId, Arc<Writer>)> {
         self.find(session).ok_or_else(not_direct)
     }
@@ -963,6 +1004,11 @@ struct Tracker {
     /// agent (or might have been): a go-back keeps it if that was at or
     /// after the checkpoint's.
     touched: BTreeMap<String, u64>,
+    /// Files another task's Keep wrote, with the version it wrote
+    /// ([`Direct::kept_elsewhere`]): left out of the review while they hold
+    /// it and are not the agent's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    elsewhere: BTreeMap<String, String>,
 }
 
 /// What differs from `from` to `to`; nothing, without asking git, when both
@@ -1000,6 +1046,7 @@ impl Tracker {
             outside: BTreeSet::new(),
             epoch: 0,
             touched: BTreeMap::new(),
+            elsewhere: BTreeMap::new(),
         }
     }
 
@@ -1141,6 +1188,14 @@ impl Tracker {
         self.caught = None;
     }
 
+    /// Whether `delta` is exactly what another task's Keep wrote, and
+    /// nothing of the agent's.
+    fn kept_elsewhere(&self, delta: &Delta) -> bool {
+        delta.from.is_none()
+            && !self.agent.contains_key(&delta.path)
+            && self.elsewhere.get(&delta.path) == Some(&delta.version)
+    }
+
     /// The files changed since the baseline: up to `now`, a snapshot or a
     /// look just taken, or else up to the working tree. With `reuse`, a
     /// `now` already caught up with (`caught`) is not compared again.
@@ -1162,7 +1217,7 @@ impl Tracker {
         };
         Ok(changed
             .into_iter()
-            .filter(|delta| !protected::is_placeholder(delta))
+            .filter(|delta| !protected::is_placeholder(delta) && !self.kept_elsewhere(delta))
             .map(|delta| {
                 // Per path: `Some(tainted)` for the agent's, `None` for others.
                 let marks: Vec<Option<bool>> = delta_paths(&delta)
