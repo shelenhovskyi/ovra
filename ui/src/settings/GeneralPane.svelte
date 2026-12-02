@@ -5,13 +5,32 @@
 // copies are panes under it, listed below these fields.
 import OutsideFields from "../outside/OutsideFields.svelte";
 import KeepAwakeField from "../power/KeepAwakeField.svelte";
+import { useOvra } from "../shell/context";
+import { windowZoom, ZOOM_STEPS, zoomLabel } from "../shell/zoom.svelte";
 import NotifyFields from "./NotifyFields.svelte";
+
+const { transport } = useOvra();
 </script>
 
 <section aria-labelledby="general-look" class="group">
   <h3 id="general-look">Look</h3>
   <div class="box">
     <p class="field"><span>Light or dark</span><strong>Follows your system</strong></p>
+    <!-- The app zooms its window; a browser tab has its own zoom (Ctrl+=). -->
+    {#if transport.setZoom}
+      <label class="field">
+        <span>Window size</span>
+        <select
+          value={windowZoom.level}
+          onchange={(e) => (windowZoom.level = Number(e.currentTarget.value))}
+          data-testid="window-zoom"
+        >
+          {#each ZOOM_STEPS as level (level)}
+            <option value={level}>{zoomLabel(level)}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   </div>
 </section>
 <section aria-labelledby="general-notify" class="group">
@@ -47,5 +66,19 @@ import NotifyFields from "./NotifyFields.svelte";
   }
   .field strong {
     font-weight: 500;
+  }
+  label.field {
+    align-items: center;
+    margin-top: var(--sp-3);
+  }
+  select {
+    box-sizing: border-box;
+    height: var(--ctl);
+    padding: 0 var(--sp-3);
+    font: inherit;
+    color: var(--text);
+    background: var(--s3);
+    border: 0;
+    border-radius: var(--r-control);
   }
 </style>

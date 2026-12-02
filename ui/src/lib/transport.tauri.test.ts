@@ -137,7 +137,7 @@ describe("the Tauri transport", () => {
 });
 
 describe("Ovra outside its window", () => {
-  it("tells the app what waits and the person's shortcut, and passes on refusals", async () => {
+  it("tells the app what waits, the person's shortcut and the window's size, and passes on refusals", async () => {
     tauri.state.channel = null;
     const transport = connectTauri();
     const attention = { icon: true, badge: true, working: 1, needs: [{ key: "tool:1", title: "Fix login" }] };
@@ -149,6 +149,9 @@ describe("Ovra outside its window", () => {
     tauri.invoke.mockResolvedValueOnce(null);
     await transport.setGlobalShortcut?.(null);
     expect(tauri.invoke).toHaveBeenCalledWith("ovra_global_shortcut", { keys: null });
+    tauri.invoke.mockResolvedValueOnce(null);
+    await transport.setZoom?.(1.25);
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_zoom", { scale: 1.25 });
   });
 
   it("hands the need picked in the icon's menu to listeners", async () => {

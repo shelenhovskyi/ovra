@@ -42,6 +42,10 @@ View
   ---
   Terminal             Ctrl+` -> terminal.toggle
   ---
+  Actual Size          CmdOrCtrl+0 -> window.zoom_reset
+  Zoom In              CmdOrCtrl+= -> window.zoom_in
+  Zoom Out             CmdOrCtrl+- -> window.zoom_out
+  ---
   (Fullscreen)
 Tasks
   New Task -> agents.new_session

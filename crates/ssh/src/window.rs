@@ -199,7 +199,7 @@ mod tests {
     }
 
     /// A remote window may call only these: no files, folders, drops,
-    /// notifications or events of this computer.
+    /// notifications or events of this computer (its own zoom draws only it).
     #[test]
     fn the_remote_window_capability_holds_only_its_commands() {
         let file = include_str!("../../../app/capabilities/remote.json");
@@ -215,6 +215,7 @@ mod tests {
                 "allow-ovra-remote-disconnect",
                 "allow-ovra-remote-stop",
                 "allow-ovra-open-url",
+                "allow-ovra-zoom",
                 "core:window:allow-start-dragging"
             ])
         );
@@ -240,6 +241,7 @@ mod tests {
                 "allow-ovra-remote-install",
                 "allow-ovra-attention",
                 "allow-ovra-global-shortcut",
+                "allow-ovra-zoom",
                 "core:window:allow-start-dragging",
                 "notification:allow-is-permission-granted",
                 "notification:allow-request-permission",
