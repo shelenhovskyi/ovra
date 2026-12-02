@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from "svelte";
+import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { agentSessions } from "../agents/sessions.svelte";
 import { change, review } from "../inbox/fake-review";
@@ -79,5 +79,71 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   workspace.openCoordinator();
   flushSync();
   expect(target.querySelector("[data-testid=side]")).toBeNull();
+  target.remove();
+});
+
+it("takes the focus to the chosen tab, into the overlay and back, covers what lies under Half and gives the focus back on closing", async () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  agentSessions(transport).byId.set("t2", {
+    id: "t2",
+    project: "p1",
+    title: "Export invoices",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("t2");
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const opener = target.querySelector<HTMLButtonElement>("[data-testid=centre-side]");
+  opener?.focus();
+  const focused = () => document.activeElement;
+  const settle = async () => {
+    flushSync();
+    await tick();
+  };
+
+  workspace.setSide({ open: true, tab: "files" });
+  await settle();
+  expect(focused()).toBe(target.querySelector("[data-testid=side-tab-files]"));
+
+  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=side] button")]
+    .find((b) => b.textContent === "Half")
+    ?.click();
+  await settle();
+  const over = target.querySelector("[data-testid=side-over]");
+  expect(over?.contains(focused())).toBe(true);
+  expect(focused()?.textContent).toBe("Half");
+  // What the overlay covers is out of reach until it goes.
+  expect(opener?.hasAttribute("inert")).toBe(true);
+  expect(target.querySelector("[data-testid=side]")?.hasAttribute("inert")).toBe(true);
+
+  workspace.stepBackSide();
+  await settle();
+  expect(opener?.hasAttribute("inert")).toBe(false);
+  expect(focused()?.textContent).toBe("Side");
+  expect(target.querySelector("[data-testid=side]")?.contains(focused())).toBe(true);
+
+  workspace.stepBackSide();
+  await settle();
+  expect(focused()).toBe(opener);
+
+  // A side that comes back with another task takes nothing: the person stays where they are.
+  workspace.openCoordinator();
+  await settle();
+  workspace.setSide({ open: true });
+  workspace.openTask("t2");
+  workspace.setSide({ open: true });
+  await settle();
+  opener?.focus();
+  workspace.openCoordinator();
+  await settle();
+  workspace.openTask("t2");
+  await settle();
+  expect(focused()).toBe(opener);
   target.remove();
 });

@@ -16,7 +16,7 @@
 // project's Code sheet, the Git panel, terminals, Preview, servers, the
 // activity log. `dock` is what the overlay shows under a task's changes (the
 // review's decision bar), so the person can decide without stepping back.
-import { type Snippet, untrack } from "svelte";
+import { type Snippet, tick, untrack } from "svelte";
 import DidAlone from "../access/DidAlone.svelte";
 import AgentScreen from "../agents/AgentScreen.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -149,6 +149,56 @@ $effect(() => {
 });
 
 const ids = $derived(`side-${selected}`);
+
+/**
+ * The focus follows the side the person opens, widens or closes, never one
+ * that only came back with another task: opening puts it on the chosen tab,
+ * Half and Full on their own width button in the overlay (and back), closing
+ * gives it back to what opened the side, else to "Changes N" in the header.
+ * Nothing moves while the focus is elsewhere and stays there.
+ */
+let over = $state<HTMLElement>();
+let opener: HTMLElement | null = null;
+let was = untrack(() => ({ selected, open: side.open, width: side.width }));
+$effect.pre(() => {
+  const now = { selected, open: side.open, width: side.width };
+  const before = was;
+  was = now;
+  if (now.selected !== before.selected || (now.open === before.open && now.width === before.width)) return;
+  const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const inside = !!focus && (!!slot?.contains(focus) || !!over?.contains(focus));
+  if (now.open && !before.open) opener = focus;
+  void tick().then(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (now.open && !before.open) tabButtons[tab]?.focus();
+    else if (!now.open && (inside || lost)) {
+      const back = opener?.isConnected ? opener : null;
+      opener = null;
+      (back ?? document.querySelector<HTMLElement>('[data-testid="centre-side"]'))?.focus();
+    } else if (now.open && (inside || lost))
+      (now.width === "side" ? slot : over)?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+  });
+});
+
+/** Under the overlay nothing is reached: what it covers is inert until it goes. */
+$effect(() => {
+  const node = over;
+  const width = side.width;
+  if (!node || width === "side") return;
+  const cover = document.querySelector(`[data-side-${width}]`);
+  const covered: Element[] = [];
+  for (let inside: Element = node; inside !== cover && inside.parentElement; inside = inside.parentElement) {
+    for (const beside of inside.parentElement.children)
+      if (beside !== inside && !beside.hasAttribute("inert")) {
+        beside.toggleAttribute("inert", true);
+        covered.push(beside);
+      }
+    if (inside.parentElement === cover) break;
+  }
+  return () => {
+    for (const element of covered) element.removeAttribute("inert");
+  };
+});
 </script>
 
 {#snippet tabList()}
@@ -273,6 +323,7 @@ const ids = $derived(`side-${selected}`);
       role="dialog"
       aria-label="{info?.title ?? 'Your project'}: {tabs.find((t) => t.id === tab)?.label}"
       data-testid="side-over"
+      bind:this={over}
       style:top="{place.top}px"
       style:right="{place.right}px"
       style:bottom="{place.bottom}px"
