@@ -1,8 +1,8 @@
 <script lang="ts">
 // The window's top bar (docs/specs/redesign-board.md, 2.2): the project and
-// its menu, the "Needs you" count and the access chip, "Search or run",
+// its menu, its git branch, the "Needs you" count and the access chip, "Search or run",
 // and Settings. It is always there, over the list and the centre. When
-// the window narrows, the project name gives way first, then the search
+// the window narrows, the branch gives way first, then the project name, then the search
 // field; the buttons on the right never shrink. In the desktop app on macOS
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
@@ -13,6 +13,7 @@ import RemoteChip from "../machines/RemoteChip.svelte";
 import NeedsButton from "../needs/NeedsButton.svelte";
 import PairingPrompt from "../remote/PairingPrompt.svelte";
 import { settingsWindow } from "../settings/window.svelte";
+import BranchButton from "./BranchButton.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
 import ProjectSwitcher from "./ProjectSwitcher.svelte";
@@ -44,7 +45,10 @@ function search(): void {
   <div class="lead" data-tauri-drag-region>
     <h1 class="visually-hidden">Ovra</h1>
     {#if transport.remote}<RemoteChip remote={transport.remote} />{/if}
-    {#if workspace.project}<ProjectSwitcher project={workspace.project} />{/if}
+    {#if workspace.project}
+      <ProjectSwitcher project={workspace.project} />
+      <BranchButton project={workspace.project} />
+    {/if}
     <!-- Early in Tab order: what waits is at most a few stops from the top. -->
     <NeedsButton />
   </div>
@@ -99,12 +103,12 @@ function search(): void {
     gap: var(--gap-ctl);
     min-width: 0;
   }
-  /* The project name gives way; the Needs you count beside it does not. */
+  /* The project name and its branch give way; the Needs you count beside them does not. */
   .lead > :global(.switcher) {
     flex: 0 1 auto;
     min-width: 0;
   }
-  .lead > :global(*:not(.switcher)) {
+  .lead > :global(*:not(.switcher, .branch)) {
     flex: none;
   }
   .trail {
