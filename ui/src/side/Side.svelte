@@ -280,10 +280,10 @@ $effect(() => {
         data-testid="side-tab-{each.id}"
         bind:this={tabButtons[each.id]}
         onkeydown={(event) => tabKey(event, index)}
-        title={each.id === tab ? undefined : each.label}
+        title={each.label}
         onclick={() => set(pick(each.id))}
-        ><Icon name={each.icon} small /><span class:visually-hidden={each.id !== tab}>{each.label}</span
-        >{#if each.id === "changes" && count > 0}<span class="n">{count}</span>{/if}</button
+        ><Icon name={each.icon} small /><span class="visually-hidden">{each.label}</span
+        >{#if each.id === "changes" && scope === "task" && count > 0}<span class="n">{count}</span>{/if}</button
       >
     {/each}
   </div>
@@ -306,6 +306,14 @@ $effect(() => {
       {/each}
     </div>
   {/if}
+{/snippet}
+
+<!-- What the open tab shows, in words, and whose files: the tabs above are icons alone. -->
+{#snippet titleLine()}
+  <div class="row named">
+    <span class="named-tab" data-testid="side-title">{tabs.find((t) => t.id === tab)?.label}</span>
+    <span class="spacer"></span>{@render scopeSeg()}
+  </div>
 {/snippet}
 
 {#snippet widthToggle()}
@@ -397,8 +405,9 @@ $effect(() => {
   <aside class="side" aria-label={label} bind:this={slot} data-testid="side">
     <div class="head">
       <div class="row">
-        {@render tabList()}{@render scopeSeg()}<span class="spacer"></span>{@render widthToggle()}{@render closeButton()}
+        {@render tabList()}<span class="spacer"></span>{@render widthToggle()}{@render closeButton()}
       </div>
+      {@render titleLine()}
     </div>
     {#if side.width === "side"}{@render body()}{/if}
   </aside>
@@ -419,10 +428,11 @@ $effect(() => {
           <button type="button" class="btn quiet sm back" aria-keyshortcuts="Escape" onclick={() => workspace.stepBackSide()}
             >{info ? "Back to the task" : "Back to the Coordinator"}<kbd aria-hidden="true">Esc</kbd></button
           >
-          {@render tabList()}{@render scopeSeg()}
+          {@render tabList()}
           <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
           {@render widthToggle()}{@render closeButton()}
         </div>
+        {@render titleLine()}
       </div>
       {@render body()}
       {#if dock && info && tab === "changes" && scope === "task"}<div class="dock">{@render dock()}</div>{/if}
@@ -467,7 +477,7 @@ $effect(() => {
     padding: var(--sp-3) var(--pad-panel);
     border-bottom: 1px solid var(--separator);
   }
-  /* A narrow side wraps its tabs and segments to more lines; none is cut off. */
+  /* The tabs, expand and close keep one line; only the narrowest side wraps the tabs. */
   .row {
     display: flex;
     flex-wrap: wrap;
@@ -478,6 +488,9 @@ $effect(() => {
   }
   .spacer {
     flex: 1;
+  }
+  .named-tab {
+    font: var(--t-headline);
   }
   /* The way back keeps its words and key; the title gives way. */
   .back {
@@ -506,13 +519,10 @@ $effect(() => {
     background: var(--sel);
     color: var(--text);
   }
-  /* A tab that is not open is its icon alone (its name is read out and shows on hover). */
+  /* Each tab is its icon alone (its name is read out, shows on hover and on the line below). */
   .seg > :global(:is(.btn, #kit)[role="tab"]) {
-    gap: var(--sp-1);
-    padding-inline: var(--sp-2);
-  }
-  .seg > :global(:is(.btn, #kit)[role="tab"][aria-selected="false"]) {
     justify-content: center;
+    gap: var(--sp-1);
     min-width: var(--ctl-sm);
     padding-inline: var(--sp-1);
   }

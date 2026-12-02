@@ -175,8 +175,8 @@ function toggle(seq: number): void {
     color: var(--danger);
   }
   /* On the rows' text line, not indented by its own padding. */
-  .log {
+  .did > :global(:is(.btn, #kit).log) {
     align-self: flex-start;
-    margin-left: calc(-1 * var(--sp-2));
+    padding-inline: 0;
   }
 </style>
