@@ -34,13 +34,14 @@ it("puts every agent state into one of the five kinds the person sees", () => {
   expect(Object.values(STATUS_WORD)).toEqual(["Working", "Needs you", "Ready", "Done", "Failed"]);
 });
 
-it("gives a task one of the ten words, what waits for the person first", () => {
+it("gives a task one of the eleven words, what waits for the person first", () => {
   expect(Object.values(WORD)).toEqual([
     "Working",
     "Asks you",
     "Wants approval",
     "Ready for review",
     "Check failed",
+    "Setup failed",
     "Kept",
     "Discarded",
     "No changes",
@@ -55,6 +56,9 @@ it("gives a task one of the ten words, what waits for the person first", () => {
   expect(word(at("idle"), "open", "failed")).toBe("check-failed");
   expect(word(at("idle"), "published", "failed")).toBe("check-failed");
   expect(word(at("failed"), null, "failed")).toBe("stopped");
+  // A part's copy that could not be set up waits for Retry or Start anyway, whatever the lead is doing.
+  expect(word(at("preparing"), null, "failed", true)).toBe("setup-failed");
+  expect(word(at("working"), null, "failed", true)).toBe("setup-failed");
   // Answered: the word changes before the agent's state does.
   expect(word(at("waiting_for_approval"), null, null)).toBe("working");
   expect(

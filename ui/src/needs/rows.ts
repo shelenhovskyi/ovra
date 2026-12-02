@@ -15,7 +15,11 @@ function wordOf(need: Need): Word {
     case "question":
       return "asks-you";
     case "failed":
-      return need.what === "check" || need.what === "pr-check" ? "check-failed" : "stopped";
+      return need.what === "check" || need.what === "pr-check"
+        ? "check-failed"
+        : need.what === "setup"
+          ? "setup-failed"
+          : "stopped";
     case "review":
       return "ready-for-review";
   }

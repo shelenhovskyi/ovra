@@ -181,7 +181,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   }
 
   const status = liveStatus(all);
-  const shown = word(status, reviewState(reviews), needs);
+  const shown = word(status, reviewState(reviews), needs, failed !== undefined && setupOnly(facts, failed));
   const column: Column = needs ? "needs" : shown === "working" || shown === "queued" ? "working" : "finished";
   if (column === "working") {
     // The core's activity, said as the live line says it; nothing reported yet is the busy line.
@@ -222,7 +222,13 @@ function part(facts: Facts, s: SessionInfo): Part {
       : facts.waitsForReview(s.id)
         ? "review"
         : null;
-  return { id: s.id, name, word: word(s.status, facts.reviews.get(s.id)?.state ?? null, needs) };
+  const shown = word(s.status, facts.reviews.get(s.id)?.state ?? null, needs, setupOnly(facts, s));
+  return { id: s.id, name, word: shown };
+}
+
+/** Whether what failed of a session is only its copy's setup: it waits for Retry or Start anyway. */
+function setupOnly(facts: Facts, s: SessionInfo): boolean {
+  return s.status.state !== "failed" && facts.setupFailed(s.id);
 }
 
 /** Why a session needs the person for a failure, or null: it failed, its setup failed or its check failed. */

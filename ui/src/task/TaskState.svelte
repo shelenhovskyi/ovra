@@ -51,7 +51,7 @@ const time = $derived(shown.line.slice(word.length));
     }
   }
   /* Warm only while the task waits for the person (P0-3 rule). */
-  .word:is([data-word="wants-approval"], [data-word="asks-you"], [data-word="ready-for-review"], [data-word="check-failed"]) {
+  .word:is([data-word="wants-approval"], [data-word="asks-you"], [data-word="ready-for-review"], [data-word="check-failed"], [data-word="setup-failed"]) {
     color: var(--waits);
   }
 </style>

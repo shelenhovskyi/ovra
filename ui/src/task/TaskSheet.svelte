@@ -236,6 +236,7 @@ const TAB_LABEL: Record<TaskTab, string> = {
           approval: waits.box.kind === "approval" ? waits.box.request : null,
           question: waits.box.kind === "question" ? waits.box.entry : null,
           failed: task.signedOut !== null || task.setupFailed,
+          setupFailed: task.signedOut === null && task.setupFailed,
           // The same word as the task's card: what waits, from the Needs you list.
           needs: needsOf(needs.list, target.session),
         }}

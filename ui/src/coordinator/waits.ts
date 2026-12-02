@@ -13,6 +13,7 @@ export type Wait = { need: Need; word: string; verb: string };
 
 function wordOf(need: Need): Word {
   if (need.what === "check" || need.what === "pr-check") return "check-failed";
+  if (need.what === "setup") return "setup-failed";
   switch (need.kind) {
     case "approval":
       return "wants-approval";

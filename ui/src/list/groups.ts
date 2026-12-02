@@ -11,7 +11,13 @@ import type { Word } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 
 /** The words of a task or part that waits for the person. */
-const NEED_WORDS: ReadonlySet<Word> = new Set(["asks-you", "wants-approval", "ready-for-review", "check-failed"]);
+const NEED_WORDS: ReadonlySet<Word> = new Set([
+  "asks-you",
+  "wants-approval",
+  "ready-for-review",
+  "check-failed",
+  "setup-failed",
+]);
 
 /** Which group each task is drawn in, and the order within it. */
 export type Arrangement = { needs: SessionId[]; other: SessionId[] };

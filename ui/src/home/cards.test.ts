@@ -197,7 +197,9 @@ describe("everything that can need the person (inventory 2.3)", () => {
         label: (id) => (id === "w" ? "Setup failed at npm ci" : "Workers are on it"),
       }),
     );
-    expect(brief(c as Card).slice(0, 3)).toEqual(["stopped", "needs", "Setup failed at npm ci"]);
+    expect(brief(c as Card).slice(0, 3)).toEqual(["setup-failed", "needs", "Setup failed at npm ci"]);
+    // The part says it too, so its row unfolds in the warm group.
+    expect(c?.parts).toEqual([{ id: "w", name: "docs", word: "setup-failed" }]);
   });
 
   it("an approval wins over a review, and a failure over a review", () => {

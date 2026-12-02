@@ -45,6 +45,7 @@ it("says the task's word with how long it waits for the person or has worked", (
     input({ status: { state: "stopped" } }),
     input({ status: { state: "failed", message: "x" }, failed: true, statusSince: NOW - 31 * MIN }),
     input({ statusSince: undefined }),
+    input({ status: { state: "preparing" }, failed: true, setupFailed: true, statusSince: NOW - 2 * MIN }),
   ].map((i) => headerState(i).line);
   expect(lines).toEqual([
     "Working · 12 min",
@@ -55,6 +56,7 @@ it("says the task's word with how long it waits for the person or has worked", (
     "Stopped",
     "Stopped · waiting 31 min",
     "Working",
+    "Setup failed · waiting 2 min",
   ]);
 });
 

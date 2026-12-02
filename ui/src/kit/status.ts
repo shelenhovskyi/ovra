@@ -52,6 +52,7 @@ export type Word =
   | "wants-approval"
   | "ready-for-review"
   | "check-failed"
+  | "setup-failed"
   | "kept"
   | "discarded"
   | "no-changes"
@@ -64,6 +65,7 @@ export const WORD: Record<Word, string> = {
   "wants-approval": "Wants approval",
   "ready-for-review": "Ready for review",
   "check-failed": "Check failed",
+  "setup-failed": "Setup failed",
   kept: "Kept",
   discarded: "Discarded",
   "no-changes": "No changes",
@@ -81,6 +83,7 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   "wants-approval": { kind: "needs-you" },
   "ready-for-review": { kind: "ready" },
   "check-failed": { kind: "failed" },
+  "setup-failed": { kind: "failed" },
   kept: { kind: "done" },
   discarded: { kind: "discarded" },
   "no-changes": { kind: "done" },
@@ -95,11 +98,13 @@ export type Needs = "approval" | "question" | "failed" | "review";
  * A task's word. `needs` wins while something of the task waits for the
  * person, so an answer changes the word at once, before the agent's state
  * follows. `review`: the state of the task's review item, or null without
- * one. A failure that is not a check's (the task or its setup failed) has no
- * word of its own: the task is Stopped and its card's line says why. A task
- * that finished its turn with nothing to review says No changes.
+ * one. `setup`: the failure that waits is a part's copy that could not be
+ * set up (it waits for Retry or Start anyway): Setup failed. Any other failure
+ * that is not a check's has no word of its own: the task is Stopped and its
+ * card's line says why. A task that finished its turn with nothing to review
+ * says No changes.
  */
-export function word(session: AgentStatus, review: ReviewState | null, needs: Needs | null): Word {
+export function word(session: AgentStatus, review: ReviewState | null, needs: Needs | null, setup = false): Word {
   const reviewOpen = review === "open" || review === "published";
   switch (needs) {
     case "approval":
@@ -107,7 +112,7 @@ export function word(session: AgentStatus, review: ReviewState | null, needs: Ne
     case "question":
       return "asks-you";
     case "failed":
-      return reviewOpen ? "check-failed" : "stopped";
+      return reviewOpen ? "check-failed" : setup ? "setup-failed" : "stopped";
     case "review":
       return "ready-for-review";
   }

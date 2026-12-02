@@ -214,6 +214,7 @@ function show(tab: SideTab): void {
           approval: waits.box.kind === "approval" ? waits.box.request : null,
           question: waits.box.kind === "question" ? waits.box.entry : null,
           failed: task.signedOut !== null || task.setupFailed,
+          setupFailed: task.signedOut === null && task.setupFailed,
           // The same word as the task's row: what waits, from the Needs you list.
           needs: needsOf(needs.list, session),
         }}

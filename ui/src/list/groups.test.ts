@@ -49,14 +49,16 @@ it("folds parts unless the task is open; a waiting part always shows", () => {
     { id: "p1", name: "API", word: "ready-for-review" as const },
     { id: "p2", name: "Web", word: "working" as const },
     { id: "p3", name: "Docs", word: "queued" as const },
+    { id: "p4", name: "Site", word: "setup-failed" as const },
   ];
   const task = card("t", { parts });
   expect(partRows(task, "coordinator")).toEqual([
     { kind: "part", id: "p1", name: "API", word: "ready-for-review", needs: true },
+    { kind: "part", id: "p4", name: "Site", word: "setup-failed", needs: true },
     { kind: "more", id: "t", count: 2 },
   ]);
-  expect(partRows(task, "p2").map((r) => r.id)).toEqual(["p1", "p2", "p3"]);
-  expect(partRows(task, "t")).toHaveLength(3);
+  expect(partRows(task, "p2").map((r) => r.id)).toEqual(["p1", "p2", "p3", "p4"]);
+  expect(partRows(task, "t")).toHaveLength(4);
   expect(partRows(card("u", { parts: [parts[1] as Card["parts"][number]] }), "coordinator")).toEqual([
     { kind: "more", id: "u", count: 1 },
   ]);

@@ -102,6 +102,7 @@ backticks: the words test does not check it yet. When the old UI goes
 | Wants approval (status)                                        | Needs approval, Needs you as a status                              |
 | Ready for review (status)                                      | Ready, Done as a status                                            |
 | Check failed (status)                                          | Failed, for a check that failed before review                      |
+| Setup failed (status: a part's copy could not be set up)       | Stopped, Failed                                                    |
 | Kept (status)                                                  | Done, Approved, Merged                                             |
 | Discarded (status)                                             | Rejected, Done                                                     |
 | No changes (status: finished its turn with nothing to review)  | Done, Stopped                                                      |

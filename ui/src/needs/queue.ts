@@ -154,10 +154,11 @@ export function needs(source: NeedsSource): Need[] {
 
 /**
  * The first kind of `lead`'s task that waits, for its word (`kit/status.ts`
- * `word`); null when nothing of it does.
+ * `word`); null when nothing of it does. A part's id gives what waits of that
+ * part alone.
  */
 export function needsOf(list: readonly Need[], lead: SessionId): Needs | null {
-  return list.find((n) => n.lead === lead)?.kind ?? null;
+  return list.find((n) => n.lead === lead || n.session === lead)?.kind ?? null;
 }
 
 /**

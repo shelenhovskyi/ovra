@@ -20,6 +20,8 @@ export type HeaderInput = {
   question: BoardEntry | null;
   /** It cannot go on without the person: signed out, or a part's setup failed. */
   failed: boolean;
+  /** What failed is a part's copy that could not be set up: the word is Setup failed. */
+  setupFailed?: boolean;
   /** What of the task waits, from the Needs you list (as its card says); undefined: judged from the fields above. */
   needs?: Needs | null;
   now: number;
@@ -41,7 +43,7 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
             : reviewWaits && idle
               ? "review"
               : null;
-  const shown = word(input.status, input.review?.state ?? null, needs);
+  const shown = word(input.status, input.review?.state ?? null, needs, input.setupFailed === true);
   const since =
     needs === "approval"
       ? input.approval?.asked_ms

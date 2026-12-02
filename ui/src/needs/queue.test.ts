@@ -97,6 +97,8 @@ describe("needs", () => {
     // A part's entry opens its task's sheet.
     expect(list[1]).toMatchObject({ kind: "approval", lead: "c", session: "w1", task: "t", since: 30 });
     expect(list.find((n) => n.key === "question:t:b3")).toMatchObject({ lead: "c", session: "c" });
+    // A part's own id gives what waits of that part alone; the lead's gives the task's first.
+    expect([needsOf(list, "w2"), needsOf(list, "c")]).toEqual(["failed", "approval"]);
   });
 
   it("leaves out what the person does not see and what does not wait", () => {
