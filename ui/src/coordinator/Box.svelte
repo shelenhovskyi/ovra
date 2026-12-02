@@ -1,11 +1,12 @@
 <script lang="ts">
 // The new-task box (track P): the Coordinator page's dock and the `Mod+N`
 // box draw this same form over the window's one `CoordinatorBox`. `@` adds
-// files and issues, `/` the project's commands; Enter starts, Shift+Enter
-// is a new line. Under the field, one chip per question about how the task
-// runs (owner's pick, Menus B, 2026-12-02); a chip shows only when it is a
-// choice. Why a task cannot start is one line with one button, before the
-// press. After Start the box is empty and keeps the focus.
+// files and issues, `/` Claude's and the project's commands; Enter starts,
+// Shift+Enter is a new line. A text that starts with a Claude command runs
+// as one agent: the Coordinator would read it as words. Under the field,
+// one chip per question about how the task runs (owner's pick, Menus B,
+// 2026-12-02); a chip shows only when it is a choice. Why a task cannot
+// start is one line with one button, before the press. After Start the box is empty and keeps the focus.
 import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -131,6 +132,13 @@ function pickAgent(agent: AgentKind): void {
   menu = null;
 }
 
+/** `/model opus` in a new task picks the model chip's choice: Ovra starts Claude with it. */
+function pickCommand(command: string, arg: string): boolean {
+  if (command !== "model") return false;
+  composer.chooseModel(MODELS.find((m) => m.id === arg)?.id ?? null);
+  return true;
+}
+
 function refresh(): void {
   slash?.refresh();
   context?.refresh();
@@ -189,6 +197,9 @@ export function focus(): void {
     bind:value={composer.text}
     project={project.id}
     commands={composer.agent === "claude"}
+    place="new"
+    bind:names={composer.commands}
+    onpick={pickCommand}
     id="{id}-slash"
   />
   <ContextInput

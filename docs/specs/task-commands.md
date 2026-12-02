@@ -29,6 +29,29 @@ one may.
      description; picking one puts `/name ` in the box, which Claude runs
      as its own command. Ones that load only in a trusted project say so.
      Only offered while the box's agent is Claude.
+   - **Claude's own commands** that work in Ovra (2026-12-02, after the
+     owner asked where `/clear` was), checked against `claude -p` with
+     stream-json on Claude Code 2.1.334. Only while the box's agent is
+     Claude:
+     - in a task's reply box they go to Claude as typed: `/clear` (a new
+       conversation; the transcript shows "New conversation" and a
+       later resume or side question continues the new one), `/compact`,
+       `/context`, `/model <opus|sonnet|haiku|default>` and
+       `/effort <low|medium|high>` (for the running process only),
+       `/init`, `/security-review`, and `/cost` only while usage displays
+       are on (Settings > Extras > Resource usage);
+     - in the new-task box only the ones that make sense before a
+       conversation: `/init`, `/security-review`, and `/model`, which Ovra
+       does itself: it sets this task's model (the chip shows even with the
+       model picker off) and leaves the box;
+     - after `/model ` or `/effort ` the menu lists the words.
+       Claude reports the commands it knows when a session starts (its
+       `system/init`, without `terminal_slash_commands`); the session passport
+       keeps them, and the reply box adds the ones not listed already, so the
+       account's own commands (`~/.claude/commands`), plugins' commands and
+       newer built-ins show too. Interactive ones (`/config`, `/login`,
+       `/help`, `/doctor`, ...) and ones Ovra has its own place for
+       (`/rename`, `/mcp`, `/agents`, `/resume`, ...) stay out.
    - while the person has no templates, **Task templates…**, which opens
      Settings > Agents where they are made.
 3. **Templates** are the person's own: a name and a text, kept in the
@@ -47,14 +70,18 @@ one may.
    and a coordinator's workers use their coordinator's. The runtime passes
    it to `claude` as `--model <alias>`. A model for another provider is
    refused (`bad_request`) until an ACP agent reports models.
+6. **A command runs where it starts.** A new task whose text starts with a
+   Claude command the menu offers runs as one agent, not through the
+   Coordinator, which would only read the words; the "How it runs" chip
+   says so while the text starts with one.
 
 ## Not done
 
 - The model picker in Focus mode's task box: it starts with the default.
 - Saving the box's text as a template from the task form; for now
   templates are made in Settings.
-- Claude's built-in commands (`/compact`, `/context`): they belong to an
-  interactive session, and the stream-json mode Ovra uses does not run them all.
-- User-level commands and skills (`~/.claude`), which the catalog does not
-  list yet.
+- The account's own commands and skills (`~/.claude`) in the new-task box:
+  no session has reported them there yet.
+- `/model` and `/effort` in a reply last for the running process: a resume
+  starts with the task's model again.
 - Models of Gemini and Codex, and full model ids instead of aliases.

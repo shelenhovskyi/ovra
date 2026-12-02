@@ -19,6 +19,13 @@ it("takes the latest passport and notices a start that ran with another", () => 
     changed: false,
   });
   expect(latestPassport([started("opus"), started("sonnet")])?.changed).toBe(true);
+  // A new command is not another setting: the passport does not show commands.
+  const withCommands = (commands: string[]): AgentMessage => ({
+    kind: "started",
+    passport: { model: "opus", commands },
+  });
+  const latest = latestPassport([withCommands(["clear"]), withCommands(["clear", "ship"])]);
+  expect(latest).toEqual({ passport: { model: "opus", commands: ["clear", "ship"] }, changed: false });
 });
 
 it("lists what the agent reported, and no rule files as None", () => {

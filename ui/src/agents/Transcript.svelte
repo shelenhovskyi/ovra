@@ -467,6 +467,10 @@ const lastError = $derived.by(() => {
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
           <span class="divider" title={text.title} data-testid="context-compacted">{text.line}</span>
+        {:else if message.kind === "cleared"}
+          <span class="divider" title="{agent} remembers nothing from above this line" data-testid="conversation-cleared"
+            >New conversation</span
+          >
         {:else if isInterrupt(message)}
           <p>You interrupted this turn.</p>
         {:else if message.kind === "error"}
@@ -665,7 +669,8 @@ const lastError = $derived.by(() => {
   .notes,
   .interrupted,
   .turn_end,
-  .compacted {
+  .compacted,
+  .cleared {
     font-size: var(--fs-ui);
     color: var(--text-2);
   }

@@ -7,6 +7,7 @@ import type { ContextDrafts } from "../agents/context.svelte";
 import type { AgentPrefs } from "../agents/prefs.svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import type { Accounts } from "../agents/setup/claude-accounts.svelte";
+import { leadingCommand } from "../agents/slash";
 import { isEnded } from "../agents/status";
 import { attemptAgents } from "../agents/task-mode";
 import type { AgentKind, AgentModel, ProjectId, SessionId } from "../lib/protocol";
@@ -45,6 +46,12 @@ export class Composer {
   /** Claude only: the account to start with; null for the project's. */
   account = $state<string | null>(null);
   model = $state<AgentModel | null>(null);
+  /** The model came from `/model` in the box: its chip shows for this task even with the picker off. */
+  modelTyped = $state(false);
+  /** Claude commands the box's `/` menu offers now: a text that starts with one runs as one agent. */
+  commands = $state<string[]>([]);
+  /** The text Start took out of the box, while it starts: how it runs still reads it. */
+  #starting: string | null = null;
   /** A plan first, for one agent in a copy or in the folder. */
   plan = $state(false);
   /** How many agents try it, each in its own copy (Settings > Extras). */
@@ -78,6 +85,7 @@ export class Composer {
     this.agent = what.agent ?? "claude";
     this.account = what.account ?? null;
     this.model = what.model ?? null;
+    this.modelTyped = false;
     this.plan = false;
     this.tries = 1;
     this.repos = [];
@@ -95,7 +103,13 @@ export class Composer {
   }
 
   get offersModel(): boolean {
-    return this.extras.prefs.pickModel && this.agent === "claude";
+    return (this.extras.prefs.pickModel || this.modelTyped) && this.agent === "claude";
+  }
+
+  /** `/model` in the box: this task starts with `model` (null for the account's default). */
+  chooseModel(model: AgentModel | null): void {
+    this.model = model;
+    this.modelTyped = true;
   }
 
   /** Several repositories are on in Extras: Claude alone in a copy can change other projects too. */
@@ -110,9 +124,17 @@ export class Composer {
 
   /** How it really runs: only Claude coordinates, so another agent works alone in a copy (D9). */
   get runs(): How {
-    // The core links other repositories to one agent in its own copy only (ADR 0018).
-    if (this.how === "coordinator" && (this.agent !== "claude" || this.repos.length > 0)) return "solo";
+    // The core links other repositories to one agent in its own copy only (ADR 0018). A Claude command runs
+    // in the session it starts: the Coordinator would only read its words.
+    if (this.how === "coordinator" && (this.agent !== "claude" || this.repos.length > 0 || this.runsCommand))
+      return "solo";
     return this.how;
+  }
+
+  /** The text starts with a Claude command; `/model` is Ovra's own here and runs nothing. */
+  private get runsCommand(): boolean {
+    const command = leadingCommand(this.#starting ?? this.text, this.commands);
+    return command !== null && command !== "model";
   }
 
   /** Why Start cannot work now; null when it can. */
@@ -165,6 +187,26 @@ export class Composer {
     return null;
   }
 
+  /**
+   * Takes a leading `/model <name>` out of the text and picks that model; false when the name is not a model
+   * (the error says so) or nothing else is left to start.
+   */
+  private typedModel(): boolean {
+    const found = /^\s*\/model(?=\s|$)(?:[^\S\n]+(\S+))?[^\S\n]*(?:\n|$)?([\s\S]*)$/.exec(this.text);
+    if (!found) return true;
+    const name = found[1] ?? "";
+    const model = (["opus", "sonnet", "haiku"] as const).find((m) => m === name);
+    if (model === undefined && name !== "default") {
+      this.error = name
+        ? `"${name}" is not a model: use opus, sonnet, haiku or default.`
+        : "Choose a model after /model.";
+      return false;
+    }
+    this.chooseModel(model ?? null);
+    this.text = (found[2] ?? "").trim();
+    return this.text !== "";
+  }
+
   /** Starts new tasks with `id` from now on: this task, and the project's default. */
   async useAccount(id: string): Promise<void> {
     const project = this.project();
@@ -189,8 +231,11 @@ export class Composer {
    */
   async start({ task = false }: { task?: boolean } = {}): Promise<SessionId | null> {
     const project = this.project();
-    const body = this.text.trim();
     if (!project || !this.canStart) return null;
+    // `/model opus` typed without the menu still only picks the model: Ovra starts Claude with it.
+    if (this.agent === "claude" && !this.typedModel()) return null;
+    const body = this.text.trim();
+    if (body === "") return null;
     if (this.drafts.unconfirmed(this.target).length > 0) {
       this.error = "Choose Send anyway or remove the marked item first.";
       return null;
@@ -200,6 +245,7 @@ export class Composer {
     const context = this.drafts.items(this.target);
     const model = this.offersModel ? this.model : null;
     // The text leaves the box at once: what the person types while the task starts is the next one.
+    this.#starting = body;
     this.text = "";
     try {
       // The core starts a task through the Coordinator or in a copy with the project's account, so a
@@ -210,6 +256,9 @@ export class Composer {
       this.started = id ? { id, title: body.split("\n")[0] ?? body } : null;
       // Working in the person's own folder (or reading only) is chosen for one task: the next goes to a copy again.
       if (this.how === "folder" || this.how === "research") this.how = "coordinator";
+      // A model from `/model` is for one task, unless the picker is on.
+      if (this.modelTyped && !this.extras.prefs.pickModel) this.model = null;
+      this.modelTyped = false;
       this.drafts.clear(this.target);
       this.repos = [];
       return id;
@@ -219,6 +268,7 @@ export class Composer {
       this.text = this.text.trim() ? `${body}\n${this.text}` : body;
       return null;
     } finally {
+      this.#starting = null;
       this.busy = false;
     }
   }

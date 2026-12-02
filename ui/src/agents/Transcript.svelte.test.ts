@@ -331,3 +331,21 @@ it("follows the end on a new state, not on each new status object of the same st
   flushSync();
   expect(log.scrollTop).toBe(1000);
 });
+
+it("marks where a new conversation started, and the agent forgot what came before", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "user_text", text: "Fix it", from: "person" },
+        { kind: "user_text", text: "/clear", from: "person" },
+        { kind: "cleared" },
+      ],
+      agent: "Claude",
+    },
+  });
+  flushSync();
+  const line = document.querySelector('[data-testid="conversation-cleared"]');
+  expect(line?.textContent?.trim()).toBe("New conversation");
+  expect(line?.getAttribute("title")).toBe("Claude remembers nothing from above this line");
+});

@@ -70,3 +70,82 @@ it("asks one question per chip, and a picked answer closes its menu and names it
   // The folder is for one task: the chip is back on the Coordinator.
   expect(chip(/^How it runs/)?.getAttribute("aria-label")).toBe("How it runs: Coordinator");
 });
+
+it("offers Claude's commands: /model picks this task's model, and a command runs as one agent", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  if (!field) throw new Error("no field");
+  const type = async (text: string) => {
+    field.value = text;
+    field.setSelectionRange(text.length, text.length);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  };
+  const press = async (code: string) => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
+    await settle();
+  };
+  const options = () => [...target.querySelectorAll('[data-testid="slash-menu"] [role="option"]')];
+
+  // A new task has no conversation yet: /clear and /compact are not offered.
+  await type("/");
+  const names = options().map((o) => o.querySelector(".name")?.textContent);
+  expect(names).toEqual(expect.arrayContaining(["/model", "/init", "/security-review"]));
+  expect(names).not.toContain("/clear");
+
+  // /model lists the models; a pick sets the task's model and leaves the box empty.
+  await type("/mod");
+  await press("Enter");
+  expect(field.value).toBe("/model ");
+  expect(options().map((o) => o.querySelector(".name")?.textContent)).toEqual(["opus", "sonnet", "haiku", "default"]);
+  await type("/model hai");
+  await press("Enter");
+  expect(field.value).toBe("");
+  expect(chip(/^Model/)?.getAttribute("aria-label")).toBe("Model: Haiku");
+
+  // A Claude command runs in its own session: the Coordinator would only read the words.
+  await type("/ini");
+  await press("Enter");
+  expect(field.value).toBe("/init ");
+  expect(chip(/^How it runs/)?.getAttribute("aria-label")).toBe("How it runs: One agent");
+  await press("Enter");
+  expect(core.sent("coordinator.send")).toEqual([]);
+  expect(core.sent("orchestration.start")[0]?.params).toMatchObject({ prompt: "/init", model: "haiku" });
+  // The typed model was for that task: the chip is gone again.
+  expect(chip(/^Model/)).toBeUndefined();
+  expect(chip(/^How it runs/)?.getAttribute("aria-label")).toBe("How it runs: Coordinator");
+});
+
+it("takes a typed /model out of the text, and refuses a word that is no model", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  if (!field) throw new Error("no field");
+  const send = async (text: string) => {
+    field.value = text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    // The menu closed with Escape: Enter starts.
+    field.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+    await settle();
+  };
+  await send("/model opus ");
+  expect(core.sent("orchestration.start")).toEqual([]);
+  expect(core.sent("coordinator.send")).toEqual([]);
+  expect(field.value).toBe("");
+  expect(chip(/^Model/)?.getAttribute("aria-label")).toBe("Model: Opus");
+
+  await send("/model gpt fix it");
+  expect(target.textContent).toContain('"gpt" is not a model');
+  expect(core.sent("coordinator.send")).toEqual([]);
+
+  await send("/model sonnet fix the login");
+  expect(core.sent("coordinator.send")[0]?.params).toMatchObject({ text: "fix the login", model: "sonnet" });
+});

@@ -1,13 +1,15 @@
 <script lang="ts">
 // The task sheet's composer (docs/specs/redesign-board.md, T2): what waits to
 // be sent after this step, side questions and their answers, and one field
-// with one round Send button. `@` adds context, `/` offers templates and
-// `/btw`; Enter sends, Shift+Enter is a new line. What a press does comes
+// with one round Send button. `@` adds context, `/` offers templates,
+// Claude's commands (they go to Claude as typed) and `/btw`; Enter sends,
+// Shift+Enter is a new line. What a press does comes
 // from the open-task model.
 
 import { asides as sideQuestions } from "../agents/asides.svelte";
 import ContextInput from "../agents/ContextInput.svelte";
 import type { Suggestion } from "../agents/context.svelte";
+import { latestPassport } from "../agents/passport";
 import QueuedMessages from "../agents/QueuedMessages.svelte";
 import SideAnswers from "../agents/SideAnswers.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
@@ -46,6 +48,8 @@ const pages = $derived(
     }),
   ),
 );
+/** The commands the session's Claude said it knows when it last started. */
+const known = $derived(latestPassport(task.messages ?? [])?.passport.commands ?? []);
 const placeholder = $derived(
   task.canReply ? "Message the agent" : "Message the agent. It reads it after its current step.",
 );
@@ -97,6 +101,8 @@ function onkeydown(event: KeyboardEvent): void {
       bind:value={task.reply}
       project={session.project}
       commands={session.agent === "claude"}
+      place="reply"
+      {known}
       aside={task.canAside}
       id="task-message-slash"
     />

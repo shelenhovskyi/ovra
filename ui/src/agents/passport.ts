@@ -15,6 +15,11 @@ export function compactedText(message: Compacted, agent: string): { line: string
   };
 }
 
+/** What the passport shows: all but the commands. */
+function shown({ commands: _, ...rest }: SessionPassport): Omit<SessionPassport, "commands"> {
+  return rest;
+}
+
 /** The latest passport in a transcript, and whether an earlier start ran with another one. */
 export function latestPassport(
   messages: readonly AgentMessage[],
@@ -23,7 +28,8 @@ export function latestPassport(
   let changed = false;
   for (const message of messages) {
     if (message.kind !== "started") continue;
-    if (latest && JSON.stringify(latest) !== JSON.stringify(message.passport)) changed = true;
+    // The commands it offers are not shown as a setting: a new one is no other run.
+    if (latest && JSON.stringify(shown(latest)) !== JSON.stringify(shown(message.passport))) changed = true;
     latest = message.passport;
   }
   return latest ? { passport: latest, changed } : null;
