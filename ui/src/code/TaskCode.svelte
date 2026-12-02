@@ -9,6 +9,8 @@
 import { message, reviewInbox } from "../inbox/reviews.svelte";
 import Cut from "../kit/Cut.svelte";
 import type { ProjectId, SessionId } from "../lib/protocol";
+import CopyFile from "../review/CopyFile.svelte";
+import { shapeOf } from "../review/copy-file";
 import { taskItems } from "../review/model";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -49,6 +51,10 @@ $effect(() => {
 function repoName(project: ProjectId): string {
   return project === workspace.project?.id ? workspace.project.name : (names[project] ?? project);
 }
+
+/** An image, or a new table, is drawn from the task's copy instead of its diff. */
+const deciding = $derived(repo?.item.state === "open" || repo?.item.state === "published");
+const shape = $derived(file && deciding ? shapeOf(file.path, file.kind) : null);
 
 /** The shown file's diff; null while it loads, or an error in words. */
 let patch = $state<string | null>(null);
@@ -135,7 +141,9 @@ function chooseRepo(project: ProjectId): void {
       >
     </div>
     <div class="diff" tabindex="-1">
-      {#if failed}
+      {#if shape && repo && file}
+        <CopyFile {transport} id={repo.item.id} path={file.path} {shape} version={inbox.changes} />
+      {:else if failed}
         <p class="empty" role="alert">{failed}</p>
       {:else if patch !== null}
         <PatchView text={patch} />

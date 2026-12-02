@@ -50,6 +50,40 @@ const press = (code: string, extra: KeyboardEventInit) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, ...extra }));
 
 describe("a task's Review tab", () => {
+  it("draws a new plot and a new table from the task's copy instead of their diffs", async () => {
+    const core = new FakeReviewCore();
+    core.items = [
+      review("r1", {
+        mode: "isolated",
+        files: [change("out/plot.png", { kind: "added" }), change("out/result.csv", { kind: "added" })],
+      }),
+    ];
+    core.copyFiles.set("out/plot.png", {
+      kind: "binary",
+      mime: "image/png",
+      base64: "iVBORw0KGgo=",
+    });
+    core.copyFiles.set("out/result.csv", { kind: "text", text: "x,y\n1,2\n" });
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+    app = mount(TestHost, { target, props: { transport: core, review: task } });
+    await settle();
+    press("ArrowDown", { key: "ArrowDown", altKey: true });
+    await settle();
+    expect(target.querySelector("[data-testid=copy-file] img")?.getAttribute("src")).toBe(
+      "data:image/png;base64,iVBORw0KGgo=",
+    );
+    press("ArrowDown", { key: "ArrowDown", altKey: true });
+    await settle();
+    const cells = [...target.querySelectorAll("[data-testid=copy-file] tr")].map((r) => r.textContent);
+    expect(cells).toEqual(["xy", "12"]);
+    expect(core.sent("review.file").map((r) => r.params)).toEqual([
+      { id: "r1", path: "out/plot.png" },
+      { id: "r1", path: "out/result.csv" },
+    ]);
+  });
+
   it("opens on the summary, walks the files with Alt+Down, marks one read, keeps with the keys once and undoes", async () => {
     const { core, task } = await setup(
       review("r1", {

@@ -139,6 +139,8 @@ function fileOf(step: Step): string | null {
   return step.use?.call?.paths?.[0] ?? null;
 }
 
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The entries last shown: their rows need no update when a message comes. */
@@ -374,6 +376,11 @@ const LITERAL: ReadonlySet<string> = new Set([
       {#if meta}<span class="meta">{meta}</span>{/if}
     </summary>
     <div class="body">
+      <!-- The file it wrote or read opens where its task shows files: from the task's copy, read-only, if it changed it. -->
+      <!-- (A Windows path with backslashes is not a link: nothing would open.) -->
+      {#if file && onlink && !failed && !denied && !file.includes("\\")}
+        <button type="button" class="btn sm open-file" onclick={() => onlink(file)}>Open {baseName(file)}</button>
+      {/if}
       {#if summary}
         {#each summary.details as detail}
           <p class="detail" data-testid="tool-detail">
@@ -867,6 +874,9 @@ const LITERAL: ReadonlySet<string> = new Set([
   }
   .body {
     margin: var(--sp-1) 0 var(--sp-1) var(--sp-6);
+  }
+  .open-file {
+    margin-bottom: var(--sp-1);
   }
   .action {
     color: var(--text);

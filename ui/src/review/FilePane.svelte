@@ -17,12 +17,17 @@ import { message } from "../inbox/reviews.svelte";
 import { riskReason } from "../inbox/risk";
 import { fileSteps, stepOf } from "../inbox/steps";
 import Cut from "../kit/Cut.svelte";
+import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import PatchView from "../viewers/PatchView.svelte";
+import CopyFile from "./CopyFile.svelte";
+import { shapeOf } from "./copy-file";
 import type { ReviewFile } from "./model";
 import type { OpenReview } from "./open-review.svelte";
 
 let { review, file, stream = false }: { review: OpenReview; file: ReviewFile; stream?: boolean } = $props();
+
+const { transport } = useOvra();
 
 /** The heading's id, one per file: a stream shows several. */
 const headingId = $derived(`review-file-name-${file.key.replace(/[^\w-]/g, "_")}`);
@@ -88,6 +93,8 @@ const discardable = $derived.by((): true | string => {
   return true;
 });
 const steps = $derived(fileSteps(review.messages, file.file.path));
+/** An image, or a new table, is drawn from the task's copy instead of its diff. */
+const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file.kind) : null);
 </script>
 
 <article class="file" data-testid="review-file" aria-labelledby={headingId}>
@@ -127,7 +134,9 @@ const steps = $derived(fileSteps(review.messages, file.file.path));
     </p>
   {/if}
   <div class="diff" {@attach watchView}>
-    {#if shown?.error}
+    {#if shape}
+      <CopyFile {transport} id={item.id} path={file.file.path} {shape} version={inbox.changes} />
+    {:else if shown?.error}
       <p class="error" role="alert">Could not load the diff of {file.file.path}: {shown.error}</p>
     {:else if !shown || shown.patch === null}
       <p class="empty">Loading the diff…</p>

@@ -150,6 +150,51 @@ it("names files relative to the session's folder, with the whole path on hover",
   expect(summary?.querySelector("code")?.classList.contains("path")).toBe(true);
 });
 
+it("opens the file a step wrote from its body, through onlink", () => {
+  const onlink = vi.fn();
+  const file_path = "/tmp/copy/out/plot.png";
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      onlink,
+      messages: [
+        {
+          kind: "tool_use",
+          id: "t1",
+          name: "Write",
+          input: { file_path, content: "png" },
+          call: { kind: "edit", paths: [file_path] },
+        },
+        {
+          kind: "tool_result",
+          tool_use_id: "t1",
+          output: "ok",
+          is_error: false,
+        },
+        {
+          kind: "tool_use",
+          id: "t2",
+          name: "Write",
+          input: { file_path: "b.txt" },
+          call: { kind: "edit", paths: ["b.txt"] },
+        },
+        {
+          kind: "tool_result",
+          tool_use_id: "t2",
+          output: "denied",
+          is_error: true,
+        },
+      ],
+    },
+  });
+  flushSync();
+  const open = [...document.querySelectorAll<HTMLButtonElement>(".step .body button")].map((b) => b.textContent);
+  // A failed write made no file to open.
+  expect(open).toEqual(["Open plot.png"]);
+  document.querySelector<HTMLButtonElement>(".step .body button")?.click();
+  expect(onlink).toHaveBeenCalledWith(file_path);
+});
+
 it("folds Ovra's notes in a row into one quiet line, and a tool's raw answer behind its plain one", () => {
   const note = (name: string) => ({
     kind: "user_text" as const,
