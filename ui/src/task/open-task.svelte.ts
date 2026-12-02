@@ -4,6 +4,7 @@
 // and research results, and what each control says about it. The old agents panel and the
 // new task sheet both draw from this model (redesign plan, track T).
 
+import { SvelteMap } from "svelte/reactivity";
 import { type Asides, asides } from "../agents/asides.svelte";
 import { resultText, undoneTurns } from "../agents/checkpoints";
 import { type ContextDrafts, contextDrafts } from "../agents/context.svelte";
@@ -73,8 +74,17 @@ export function partSetup(
 type ItemStarter = { agent: AgentKind; account: string | null; model: AgentModel | null };
 
 export class OpenTask {
-  /** What the person writes to the agent. */
-  reply = $state("");
+  /** Each task's unsent reply: a draft stays with its task when the person opens another. */
+  readonly #replies = new SvelteMap<SessionId, string>();
+  /** What the person writes to the open task's agent. */
+  get reply(): string {
+    const id = this.current?.id;
+    return id ? (this.#replies.get(id) ?? "") : "";
+  }
+  set reply(text: string) {
+    const id = this.current?.id;
+    if (id) this.#replies.set(id, text);
+  }
   /** An action runs: the controls that start another wait. */
   busy = $state(false);
   /** Why the last action failed. */
@@ -184,7 +194,7 @@ export class OpenTask {
         await picks.attach(id);
         await sessions.send(id, body, drafts.items(id));
       }
-      this.reply = "";
+      this.#replies.delete(id);
       drafts.clear(id);
     });
   }
@@ -195,7 +205,8 @@ export class OpenTask {
     if (!id) return Promise.resolve();
     return this.run(async () => {
       await this.#d.sessions.unqueue(id, message.id);
-      this.reply = this.reply.trim() ? `${this.reply.trimEnd()}\n\n${message.text}` : message.text;
+      const draft = this.#replies.get(id)?.trim() ? (this.#replies.get(id) ?? "").trimEnd() : "";
+      this.#replies.set(id, draft ? `${draft}\n\n${message.text}` : message.text);
       await this.#d.focusReply();
     });
   }
@@ -237,7 +248,7 @@ export class OpenTask {
     if (!id || !body) return Promise.resolve();
     return this.run(async () => {
       await this.#d.sessions.resume(id, body);
-      this.reply = "";
+      this.#replies.delete(id);
     });
   }
 

@@ -419,3 +419,38 @@ it("says how a part's copy is prepared, and which copied files look like secrets
   core.status(docs.id, { state: "starting" });
   expect(of(docs.id)).toBeNull();
 });
+
+it("keeps each task's unsent reply with its task, and sends it only there", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login", { state: "idle" });
+  core.addSession("p1", "Add tests", { state: "idle" });
+  const sessions = agentSessions(core);
+  let open = "s1";
+  const task = new OpenTask({
+    transport: core,
+    sessions,
+    boards: taskBoards(core),
+    picks: browserPicks(core),
+    asides: asides(core),
+    drafts: contextDrafts(core),
+    names: providers(core),
+    accounts: claudeAccounts(core),
+    session: () => sessions.byId.get(open) ?? null,
+    focusReply: vi.fn(async () => undefined),
+    openFile: vi.fn(),
+  });
+  await sessions.show("p1");
+  await settle();
+  task.reply = "Please also undo the CSS change";
+  open = "s2";
+  await settle();
+  expect(task.reply).toBe("");
+  await task.send();
+  expect(core.sent("agents.send")).toHaveLength(0);
+  open = "s1";
+  await settle();
+  expect(task.reply).toBe("Please also undo the CSS change");
+  await task.send();
+  expect(core.sent("agents.send")[0]?.params).toMatchObject({ session: "s1" });
+  expect(task.reply).toBe("");
+});
