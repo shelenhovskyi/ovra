@@ -8,6 +8,7 @@ import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { announce } from "../kit/announce.svelte";
+import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -129,7 +130,7 @@ $effect(() =>
   >
   {/if}
   {#if opened}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="Needs you" onclose={close}>
         <div class="list" data-testid="needs-list">
           <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} onopen={open} />

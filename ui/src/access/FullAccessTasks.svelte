@@ -5,6 +5,7 @@
 import { agentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
 import { announce } from "../kit/announce.svelte";
+import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { AccessLevel, Project, SessionInfo } from "../lib/protocol";
 import { reason } from "../policy/policy.svelte";
@@ -78,7 +79,7 @@ async function stopAll(): Promise<void> {
       onclick={() => (open = !open)}><Icon name="shield-alert" small /><span class="label">{label}</span></button
     >
     {#if open}
-      <div class="place">
+      <div class="place" {@attach inside}>
         <Popover label="Tasks with full access" onclose={() => (open = false)}>
           <div class="list">
             {#each tasks as task (task.id)}

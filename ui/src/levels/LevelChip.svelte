@@ -5,6 +5,7 @@
 // opens why, and the choices for the whole task.
 import { agentSessions } from "../agents/sessions.svelte";
 import { announce } from "../kit/announce.svelte";
+import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { Level, SessionInfo } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -66,7 +67,7 @@ async function compact(): Promise<void> {
       onclick={() => (open = !open)}>{#if plain}<Icon name="sliders" small />{:else}{shown.word}{/if}</button
     >
     {#if open}
-      <div class="place">
+      <div class="place" {@attach inside}>
         <Popover label="Model and effort" onclose={() => (open = false)}>
           <LevelMenu
             {session}

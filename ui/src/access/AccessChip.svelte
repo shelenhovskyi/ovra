@@ -8,6 +8,7 @@ import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { announce } from "../kit/announce.svelte";
+import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { AccessLevel, SessionInfo } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
@@ -94,7 +95,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     >
     {#if open}
       <!-- It scrolls inside, never past the window. -->
-      <div class="place">
+      <div class="place" {@attach inside}>
         <Popover label="Access" onclose={() => (open = false)}>
           <AccessMenu
             heading="What this task may do without asking"

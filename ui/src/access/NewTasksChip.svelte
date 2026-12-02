@@ -9,6 +9,7 @@ import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
 import { announce } from "../kit/announce.svelte";
+import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { AccessLevel, Project } from "../lib/protocol";
 import { foldersOf } from "../policy/folders";
@@ -90,7 +91,7 @@ function folders(): void {
     ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small /><span class="label">New tasks: {LEVEL_NAMES[level]}</span></button
   >
   {#if open}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="Access" onclose={() => (open = false)}>
         <AccessMenu
           heading="New tasks in {project.name} start with"

@@ -23,6 +23,7 @@ import { isBusy, isEnded } from "../agents/status";
 import PrDialog from "../inbox/PrDialog.svelte";
 import { canOpenKeptPr } from "../inbox/pull-request";
 import { reviewInbox } from "../inbox/reviews.svelte";
+import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { AgentMessage, SessionInfo } from "../lib/protocol";
 import type { ReviewItem } from "../lib/protocol/review";
@@ -232,7 +233,7 @@ function menu(): void {
     onclick={menu}><Icon name="more" /></button
   >
   {#if open === "details"}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="Details" onclose={() => (open = null)}>
         <div class="details" data-testid="task-details">
           {#if session.billing}
@@ -247,13 +248,13 @@ function menu(): void {
       </Popover>
     </div>
   {:else if open === "did"}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="What it did without asking" onclose={() => (open = null)}>
         <div class="did-scroll"><DidAlone {session} onlog={log} /></div>
       </Popover>
     </div>
   {:else if open === "rename"}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="Rename task" onclose={() => (open = null)}>
         <form
           class="details"
@@ -275,7 +276,7 @@ function menu(): void {
     </div>
   {:else if open === "archive"}
     {@const parts = sessions.workers(session.id).length}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="Archive this task?" onclose={() => (open = null)}>
         <div class="details">
           <p>Archive this task and its {parts === 1 ? "part" : `${parts} parts`}? Working ones stop.</p>
@@ -287,7 +288,7 @@ function menu(): void {
       </Popover>
     </div>
   {:else if open === "next"}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="Next task on top of this" onclose={() => (open = null)}>
         <form
           class="details"
@@ -316,7 +317,7 @@ function menu(): void {
   {:else if open === "pr" && kept}
     <PrDialog {inbox} item={kept} onclose={() => (open = null)} />
   {:else if open === "save"}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <SaveMarkdown
         project={session.project}
         name={markdownFileName(session.title)}

@@ -12,6 +12,7 @@ import { attemptsLeft, defaultCommitMessage } from "../inbox/describe";
 import PrDialog from "../inbox/PrDialog.svelte";
 import { canOpenKeptPr, canOpenPr } from "../inbox/pull-request";
 import { reviewers } from "../inbox/second-opinion";
+import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -107,7 +108,7 @@ async function discardRest(): Promise<void> {
     onclick={() => (open = !open)}><Icon name="more" /></button
   >
   {#if open}
-    <div class="place">
+    <div class="place" {@attach inside}>
       <Popover label="More" onclose={close}>
         {#if committing}
           <form
