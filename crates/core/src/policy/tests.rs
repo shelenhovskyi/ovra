@@ -498,6 +498,9 @@ fn a_deny_holds_when_the_folders_case_differs() {
         saved_answers: None,
         unsandboxed_commands: false,
         full_access: false,
+        new_tasks: None,
+        suggested: false,
+        levels: Vec::new(),
         rules: vec![rule("Read", Some(".env"), PolicyAction::Deny)],
     };
     let upper = Path::new(WORK).join(".ENV");
