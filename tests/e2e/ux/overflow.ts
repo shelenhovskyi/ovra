@@ -40,6 +40,13 @@ export default async function overflow(session: Session): Promise<void> {
   git("init", "-q", "-b", "main");
   git("add", ".");
   git("-c", "user.name=ux", "-c", "user.email=ux@example.invalid", "commit", "-q", "-m", "start");
+  // A new file with long lines: its diff scrolls sideways.
+  const long = (i: number) =>
+    `// Line ${i}: ${"how long the music video's making went, in seconds, by stage; ".repeat(3)}`;
+  writeFileSync(
+    join(root, "VideoExportStagesWithAVeryLongName.swift"),
+    `${Array.from({ length: 40 }, (_, i) => long(i)).join("\n")}\n`,
+  );
   const project = ((await call(session.url, "projects.add", { root })) as { id: string }).id;
   // A task that keeps writing (its live line over the composer), and one that waits on a command.
   const stream = (await call(session.url, "orchestration.start", {
@@ -87,7 +94,8 @@ export default async function overflow(session: Session): Promise<void> {
           await screen(label);
           if (then) await then();
         } catch (err) {
-          found.push({ screen: `${tag}-${label}`, check: "walk", what: String(err).split("\n")[0] ?? "" });
+          await page.screenshot({ path: join(out, `${tag}-${label}-failed.png`) });
+          found.push({ screen: `${tag}-${label}`, check: "walk", what: String(err).split("\n").slice(0, 3).join(" ") });
         }
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
@@ -158,6 +166,19 @@ export default async function overflow(session: Session): Promise<void> {
           await screen(`side-${scope.startsWith("Task") ? "task" : "project"}-${name}`);
         }
       }
+      // The project's git diff of a new file with long lines, scrolled sideways: the line numbers stay.
+      await side.getByRole("radio", { name: "Your project" }).click();
+      await side.getByRole("tab", { name: /^Changes/ }).click();
+      await press("git-diff", async () => {
+        await page.getByTestId("side-code").getByText("Git", { exact: true }).first().click();
+        await page.locator('[data-path$="LongName.swift"]:visible').first().click();
+        await page
+          .getByTestId("git-diff")
+          .locator(".hunks")
+          .evaluate((el) => {
+            el.scrollLeft = 240;
+          });
+      });
       await page.getByTestId("centre-side").click();
 
       // A task waiting on a command: the approval box in the dock.
