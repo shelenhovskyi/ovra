@@ -40,6 +40,7 @@ import Icon from "../shell/Icon.svelte";
 import type { Side, SideTab } from "../shell/workspace.svelte";
 import Preview from "../task/Preview.svelte";
 import { ownServers } from "../task/tabs";
+import AgentCommands from "./AgentCommands.svelte";
 import { changeCount, changedSessions, loadSide, saveSide, showsTerminal, sideTabs } from "./model";
 
 let { dock }: { dock?: Snippet } = $props();
@@ -380,9 +381,9 @@ $effect(() => {
             <AgentScreen session={info.id} ended={isEnded(info.status)} agent={names.name(info.agent)} />
           </div>
         {:else}
-          <p class="empty">
-            Its commands and what they printed are in the conversation. Your own shells are under Your project.
-          </p>
+          <div class="pad">
+            <AgentCommands messages={task.flatMap((id) => sessions.transcripts.get(id) ?? [])} />
+          </div>
         {/if}
       {:else}
         <div class="fill" data-testid="side-code" data-bleed {@attach codeHost.node ? codeSlot : undefined}></div>
@@ -586,12 +587,6 @@ $effect(() => {
     flex: 1 0 auto;
     flex-direction: column;
     padding: var(--sp-3) var(--pad-panel);
-  }
-  .empty {
-    margin: 0;
-    padding: var(--pad-panel);
-    color: var(--text-2);
-    font: var(--t-body);
   }
   .dock {
     flex: none;
