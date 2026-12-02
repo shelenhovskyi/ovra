@@ -55,6 +55,17 @@ async fn write_lines(
     let _ = stdin.shutdown().await;
 }
 
+/// One turn's cost from the session's totals before and after it. A total
+/// below the one before means the CLI started counting again (`/clear`):
+/// all of it is this turn's.
+fn turn_cost(before: u64, total: u64) -> u64 {
+    if total < before {
+        total
+    } else {
+        total - before
+    }
+}
+
 struct Driver {
     cwd: PathBuf,
     host: AgentHost,
@@ -75,6 +86,8 @@ struct Driver {
     /// The passport last recorded: `init` comes with every turn, the
     /// transcript gets it only when it changes.
     passport: Option<SessionPassport>,
+    /// A new conversation started (`/clear`): the next `init` names its id.
+    cleared: bool,
 }
 
 /// Who the conversation is for: the session's folder, its host, its IDE
@@ -132,7 +145,15 @@ impl Driver {
                 billing,
                 tools,
                 mut passport,
+                session,
             } => {
+                // A resume continues the new conversation, not the cleared one.
+                if self.cleared
+                    && let Some(id) = session
+                {
+                    self.cleared = false;
+                    self.host.agent_session(id);
+                }
                 if let Some(billing) = billing {
                     self.host.billing(with_provider(billing));
                 }
@@ -164,14 +185,18 @@ impl Driver {
                 trigger,
                 tokens_before,
             }),
+            Incoming::Cleared => {
+                self.cleared = true;
+                self.host.message(AgentMessage::Cleared);
+            }
             Incoming::TurnEnd {
                 mut usage,
                 interrupted,
                 error,
             } => {
                 if let Some(total) = usage.cost_micro_usd {
-                    usage.cost_micro_usd = Some(total.saturating_sub(self.cost_micro_usd));
-                    self.cost_micro_usd = self.cost_micro_usd.max(total);
+                    usage.cost_micro_usd = Some(turn_cost(self.cost_micro_usd, total));
+                    self.cost_micro_usd = total;
                 }
                 if interrupted {
                     self.host.message(AgentMessage::Interrupted);
@@ -338,6 +363,7 @@ pub(crate) async fn run(
         cost_micro_usd: 0,
         rules,
         passport: None,
+        cleared: false,
     };
     driver.write(wire::initialize());
     let mut stdout = stdout.lines();
@@ -392,5 +418,18 @@ fn with_provider(billing: Billing) -> Billing {
             Billing::Cloud { provider }
         }
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod cost_tests {
+    use super::turn_cost;
+
+    #[test]
+    fn a_turn_costs_the_growth_of_the_total_and_a_reset_total_counts_whole() {
+        assert_eq!(turn_cost(0, 2_000), 2_000);
+        assert_eq!(turn_cost(2_000, 2_500), 500);
+        // After `/clear` the CLI counts from zero.
+        assert_eq!(turn_cost(2_500, 1_000), 1_000);
     }
 }

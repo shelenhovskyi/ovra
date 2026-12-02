@@ -903,6 +903,51 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
     }
 
     #[tokio::test]
+    async fn clear_marks_the_transcript_and_later_resumes_continue_the_new_conversation() {
+        let dir = Dir::new("clear");
+        let aside = r#"case "$*" in *--fork-session*)
+  echo "$@" > "$0.aside"; cat > /dev/null
+  echo '{"type":"result","is_error":false,"result":"Fresh."}'; exit 0;;
+esac"#;
+        let clear = r#"read clear
+echo '{"type":"conversation_reset","new_conversation_id":"m1","session_id":"x"}'
+echo '{"type":"system","subtype":"init","session_id":"fresh-id"}'
+echo '{"type":"result","subtype":"success","usage":{"input_tokens":0,"output_tokens":0}}'"#;
+        let claude = dir.claude(
+            "2.1.334",
+            &format!("{aside}\n{ONE_TURN}\n{clear}\ncat > /dev/null"),
+        );
+        let (core, mut rx) = run(&dir, &claude).await;
+        wait_idle(&mut rx).await;
+        wait_named(&mut rx).await;
+        call(
+            &core,
+            json!({"method": "agents.send", "params": {"session": "s1", "text": "/clear"}}),
+        )
+        .await;
+        // The mark, then the end of the turn, after the new conversation's `init`.
+        let mut cleared = false;
+        loop {
+            if let Some(Event::Agents(AgentsEvent::Message { message, .. })) =
+                Core::next_event(&mut rx).await
+            {
+                match message {
+                    AgentMessage::Cleared => cleared = true,
+                    AgentMessage::TurnEnd { .. } if cleared => break,
+                    _ => {}
+                }
+            }
+        }
+        call(
+            &core,
+            json!({"method": "agents.aside", "params": {"session": "s1", "question": "where?"}}),
+        )
+        .await;
+        let args = dir.read("claude.aside");
+        assert!(args.contains("--resume fresh-id "), "{args}");
+    }
+
+    #[tokio::test]
     async fn a_side_question_branches_the_running_conversation_in_its_sandbox() {
         use ovra_core::fakes::FakeSandbox;
         let dir = Dir::new("aside");

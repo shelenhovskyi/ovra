@@ -26,10 +26,16 @@ pub(crate) enum Incoming {
     Started {
         billing: Option<Billing>,
         tools: Vec<String>,
-        /// The version, model and MCP servers it reported; the runtime adds
-        /// the rule files.
+        /// The version, model, MCP servers and commands it reported; the
+        /// runtime adds the rule files.
         passport: SessionPassport,
+        /// The Claude session it works in; after `/clear` a new one.
+        session: Option<String>,
     },
+    /// `conversation_reset`: a new conversation started in the process
+    /// (`/clear`, a fresh context after plan mode), whose session id the
+    /// next `system/init` gives.
+    Cleared,
     /// `system/compact_boundary`: the CLI summarized the conversation.
     Compacted {
         trigger: CompactTrigger,
@@ -117,6 +123,43 @@ fn server_tools(init: &Value) -> Vec<String> {
 /// The most MCP servers a passport lists: the rest are not worth a line each.
 const MAX_PASSPORT_SERVERS: usize = 50;
 
+/// The most commands a passport lists, and the longest name kept.
+const MAX_PASSPORT_COMMANDS: usize = 300;
+const MAX_COMMAND_NAME: usize = 64;
+
+/// The names in `init`'s list `key`, as strings.
+fn names<'a>(init: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {
+    init.get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+/// The commands and skills a message can start with, without the ones only
+/// the CLI's own terminal runs (`terminal_slash_commands`) and names no one
+/// could type as one word.
+fn commands(init: &Value) -> Vec<String> {
+    let terminal: Vec<&str> = names(init, "terminal_slash_commands").collect();
+    let mut out: Vec<String> = Vec::new();
+    for name in names(init, "slash_commands") {
+        let name = name.trim_start_matches('/');
+        let typable = !name.is_empty()
+            && name.len() <= MAX_COMMAND_NAME
+            && !name.starts_with('_')
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'));
+        if typable && !terminal.contains(&name) && !out.iter().any(|n| n == name) {
+            out.push(name.to_owned());
+        }
+        if out.len() == MAX_PASSPORT_COMMANDS {
+            break;
+        }
+    }
+    out
+}
+
 /// What `system/init` says the process runs with. The project's own MCP
 /// servers only: Ovra's are its own business.
 fn passport(init: &Value) -> SessionPassport {
@@ -139,6 +182,7 @@ fn passport(init: &Value) -> SessionPassport {
         model: str_field(init, "model").filter(|m| !m.is_empty()),
         rules: Vec::new(),
         servers,
+        commands: commands(init),
     }
 }
 
@@ -153,6 +197,7 @@ pub(crate) fn parse(line: &str) -> Incoming {
                 billing: billing(&v),
                 tools: server_tools(&v),
                 passport: passport(&v),
+                session: str_field(&v, "session_id").filter(|id| !id.is_empty()),
             },
             Some("compact_boundary") => {
                 let meta = v.get("compact_metadata").unwrap_or(&Value::Null);
@@ -169,6 +214,7 @@ pub(crate) fn parse(line: &str) -> Incoming {
         "assistant" | "user" => Incoming::Messages(messages(&v)),
         "stream_event" => text_delta(&v),
         "result" => turn_end(&v),
+        "conversation_reset" => Incoming::Cleared,
         "control_request" => control_request(&v),
         "control_response" => {
             let response = v.get("response").unwrap_or(&Value::Null);
@@ -444,6 +490,7 @@ mod tests {
                     status: "failed",
                 },
             ],
+            commands: [],
         }
         "#);
         let boundary = |meta: &str| {
@@ -525,6 +572,25 @@ mod tests {
             Ignored,
         ]
         "#);
+    }
+
+    #[test]
+    fn init_lists_the_commands_a_message_can_start_with() {
+        let line = r#"{"type":"system","subtype":"init","session_id":"s2",
+            "slash_commands":["clear","/compact","doctor","__hidden","two words","clear",7,"my:cmd"],
+            "terminal_slash_commands":["doctor"]}"#;
+        let Incoming::Started {
+            passport, session, ..
+        } = parse(line)
+        else {
+            panic!("not started");
+        };
+        assert_eq!(passport.commands, ["clear", "compact", "my:cmd"]);
+        assert_eq!(session.as_deref(), Some("s2"));
+        assert_eq!(
+            parse(r#"{"type":"conversation_reset","new_conversation_id":"x"}"#),
+            Incoming::Cleared
+        );
     }
 
     #[test]
