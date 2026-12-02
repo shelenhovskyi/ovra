@@ -5,10 +5,14 @@
 //! variable is read), never calls GitHub's API itself and never passes
 //! `--show-token`. Remotes are passed by name; URLs lose their user part
 //! before they reach an error. Security code: changes need a separate
-//! human review.
+//! human review. It also clones repositories into new projects
+//! (`clone.rs`), with the same care for credentials.
 //! Contract: `ovra_core::services::Forge`; fake:
 //! `ovra_core::fakes::MemoryForge`.
 
+mod clone;
+#[cfg(all(test, unix))]
+mod clone_tests;
 mod parse;
 mod run;
 #[cfg(all(test, unix))]
@@ -18,8 +22,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ovra_core::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
+use ovra_core::protocol::projects::{CloneId, ProjectsEvent};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, Forge, Result};
+use ovra_core::services::{BoxFuture, CloneCancel, EventSink, Forge, Result};
 
 use run::{GH_TIMEOUT, GIT_TIMEOUT, Programs, failed, run};
 
@@ -462,5 +467,22 @@ impl Forge for GhForge {
 
     fn issue(&self, root: PathBuf, remote: String, number: u64) -> BoxFuture<'_, Result<Issue>> {
         Box::pin(async move { self.view_issue(&root, &remote, number).await })
+    }
+
+    fn clone_repo(
+        &self,
+        id: CloneId,
+        url: String,
+        dest: PathBuf,
+        sink: EventSink,
+        cancel: CloneCancel,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            let git = self.git()?;
+            let progress = |stage, percent| {
+                sink.emit(ProjectsEvent::CloneProgress { id, stage, percent });
+            };
+            clone::clone_repo(&git, &url, &dest, progress, &cancel).await
+        })
     }
 }

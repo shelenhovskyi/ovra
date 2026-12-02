@@ -1,0 +1,11 @@
+---
+source: crates/forge/src/clone.rs
+expression: "messages.join(\"\\n\")"
+---
+No repository at that address, or your account cannot see it.
+git could not sign in to github.com. Sign in once with git in a terminal (for GitHub: gh auth login), then try again.
+git could not sign in to github.com. Sign in once with git in a terminal (for GitHub: gh auth login), then try again.
+ssh does not know github.com yet. Connect to it once in a terminal to accept its key, then try again.
+Could not reach github.com. Check the address and the connection.
+Ovra clones only over https and ssh.
+git clone failed: fatal: early EOF at https://h.example/r

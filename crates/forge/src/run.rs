@@ -25,7 +25,7 @@ pub(crate) const GH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Added to the person's environment, which is otherwise passed unchanged:
 /// `gh` and git's credential helper find the login themselves.
-const QUIET: [(&str, &str); 4] = [
+pub(crate) const QUIET: [(&str, &str); 4] = [
     ("GH_PROMPT_DISABLED", "1"),
     ("GH_NO_UPDATE_NOTIFIER", "1"),
     ("NO_COLOR", "1"),

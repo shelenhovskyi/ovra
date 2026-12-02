@@ -135,6 +135,98 @@ pub(crate) fn repo_name(repo: &str) -> Result<()> {
     Ok(())
 }
 
+/// The longest address `clone_url` accepts, in bytes.
+const MAX_URL: usize = 2048;
+
+/// A repository address `git clone` may take: `https://HOST[:PORT]/PATH`
+/// without a user part, `ssh://[USER@]HOST[:PORT]/PATH` or scp-like
+/// `USER@HOST:PATH`. No other transport (`file://`, `ext::`, a local
+/// path, `http://`), nothing that git or ssh could read as an option, no
+/// space, control character or backslash. Answers the host, for messages.
+pub(crate) fn clone_url(url: &str) -> Result<String> {
+    let other =
+        || bad("Use the repository's https or ssh address, such as https://github.com/owner/repo.");
+    if url.is_empty()
+        || url.len() > MAX_URL
+        || url.starts_with('-')
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        return Err(other());
+    }
+    let (host, path) = match url.split_once("://") {
+        Some(("https", rest)) => {
+            let (authority, path) = rest.split_once('/').ok_or_else(other)?;
+            if authority.contains('@') {
+                return Err(bad(
+                    "Leave the user name and token out of the address: git signs in by itself.",
+                ));
+            }
+            (host_port(authority).ok_or_else(other)?, path)
+        }
+        Some(("ssh", rest)) => {
+            let (authority, path) = rest.split_once('/').ok_or_else(other)?;
+            let host = match authority.rsplit_once('@') {
+                Some((user, host)) if user_name(user) => host,
+                Some(_) => return Err(other()),
+                None => authority,
+            };
+            (host_port(host).ok_or_else(other)?, path)
+        }
+        Some(("http", _)) => {
+            return Err(bad(
+                "Use the https:// address: Ovra does not clone over plain http.",
+            ));
+        }
+        Some(_) => return Err(other()),
+        None => {
+            // `user@host:path`, as GitHub shows its ssh addresses.
+            let (user, rest) = url.split_once('@').ok_or_else(other)?;
+            let (host, path) = rest.split_once(':').ok_or_else(other)?;
+            if !user_name(user) || !host_name(host) || path.starts_with('-') {
+                return Err(other());
+            }
+            (host.to_owned(), path)
+        }
+    };
+    if path.trim_matches('/').is_empty() || path.contains(['?', '#']) {
+        return Err(other());
+    }
+    Ok(host)
+}
+
+/// `HOST` or `HOST:PORT`; answers the host.
+fn host_port(authority: &str) -> Option<String> {
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    };
+    let port_ok =
+        port.is_none_or(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit()));
+    (port_ok && host_name(host)).then(|| host.to_owned())
+}
+
+/// A DNS name or IPv4 address that cannot read as an option.
+fn host_name(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && !host.starts_with(['-', '.'])
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-.".contains(c))
+}
+
+/// An ssh user name, such as `git`, that cannot read as an option.
+fn user_name(user: &str) -> bool {
+    !user.is_empty()
+        && user.len() <= 64
+        && !user.starts_with(['-', '.'])
+        && user
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+}
+
 /// `text` with the user part (`user:token@`) removed from every URL in it.
 pub(crate) fn scrub(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
