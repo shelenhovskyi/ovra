@@ -81,7 +81,7 @@ struct Inner {
     /// be about to work (or be retried), so others' results wait for it.
     pending: BTreeMap<TaskId, u32>,
     /// One-agent tasks the person had started again as new tasks, by
-    /// their old session: never twice.
+    /// their old session: never twice ([`restarted`]).
     restarted: BTreeSet<SessionId>,
 }
 
@@ -675,15 +675,20 @@ pub(super) async fn resume_asked(
     };
     // Why `session` may not go on now; `None` when it may.
     let refused = |session: &SessionId, named: bool| -> Option<&'static str> {
-        let (status, access) = core
+        // In doubt, nothing goes on.
+        let Ok((status, access)) = core
             .sessions()
             .find(session, |s| (s.status().clone(), s.info().access))
-            .ok()?;
+        else {
+            return Some("Ovra no longer knows it");
+        };
         if !status.is_ended() {
             // A part that works on is not news when its lead was named.
             return named.then_some("it has not stopped");
         }
-        let level = access.or_else(|| project_level(session))?;
+        let Some(level) = access.or_else(|| project_level(session)) else {
+            return Some("Ovra could not tell its access level");
+        };
         if level == AccessLevel::FullAccess {
             return Some("it runs with Full access; open it to continue it yourself");
         }
@@ -717,10 +722,7 @@ pub(super) async fn resume_asked(
             .or_else(|| project_level(&session))
             .unwrap_or(AccessLevel::AskFirst);
         match again(core, &session, level) {
-            Some(again) => {
-                lead.with(|i| i.restarted.insert(session.clone()));
-                out.anew.push(again);
-            }
+            Some(again) => out.anew.push(again),
             None => leave(
                 &mut out,
                 &session,
@@ -758,6 +760,12 @@ pub(super) async fn resume_asked(
         }
     }
     out
+}
+
+/// The one-agent task of `session` started again as a new task.
+pub(super) fn restarted(core: &Core, session: &SessionId) {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.restarted.insert(session.clone()));
 }
 
 /// `session` as a new task: the person's first message to it, with its

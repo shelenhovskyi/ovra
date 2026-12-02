@@ -156,6 +156,9 @@ async fn answer(core: &Core, message: Message) {
                     access: Some(again.access),
                 };
                 let task = tasks::start_solo(core, project.clone(), again.prompt, None, solo).await;
+                if task.is_ok() {
+                    lead::restarted(core, &again.session);
+                }
                 coordinator::started(core, &project, reply_to, &task);
             }
         }
@@ -250,6 +253,9 @@ async fn answered(
         .await
         .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
     if let Some(asked) = resume_labels(&answer) {
+        if !context.is_empty() {
+            return Err("a message with @ items starts a task of its own".into());
+        }
         // Only the person's own words ask for it: a message with `@` items
         // starts a task of its own, as for `TASK Tn`.
         let sessions: Vec<SessionId> = asked
@@ -263,9 +269,6 @@ async fn answered(
                 Label::Agent(n) => labels.agents.get(n.wrapping_sub(1)).cloned(),
             })
             .collect();
-        if !context.is_empty() {
-            return Err("a message with @ items starts a task of its own".into());
-        }
         // Labels that name nothing leave nothing to go on with: said so,
         // never a task with "go on" as its prompt.
         return Ok(Answer::Resume(sessions));
@@ -538,14 +541,12 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                 };
                 let mut said = "Coordinator: went on with".to_owned();
                 for session in sessions {
-                    said.push_str(&format!("\n\"{}\"", title(session)));
+                    let title = crate::untrusted::untrusted("agent", &title(session));
+                    said.push_str(&format!("\n{title}"));
                 }
                 for left in not_resumed {
-                    said.push_str(&format!(
-                        "\ncould not go on with \"{}\": {}",
-                        title(&left.session),
-                        left.reason
-                    ));
+                    let title = crate::untrusted::untrusted("agent", &title(&left.session));
+                    said.push_str(&format!("\ncould not go on with {title}: {}", left.reason));
                 }
                 said
             }

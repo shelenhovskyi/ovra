@@ -703,3 +703,29 @@ async fn the_coordinator_never_goes_on_with_full_access_or_above_the_boxs_level(
         assert_eq!(status.ok(), Some(AgentStatus::Stopped));
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_ask_to_go_on_that_names_nothing_stopped_never_becomes_a_task() {
+    let (core, _) = core_with(Vec::new()).await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Resume all the tasks"}}),
+    )
+    .await;
+    let said = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && !matches!(entry.said, Said::You { .. })
+        {
+            break entry.said;
+        }
+    };
+    assert!(
+        matches!(&said, Said::NotStarted { message, .. } if message == "the Coordinator named nothing that had stopped"),
+        "{said:?}"
+    );
+    assert!(core.sessions().list(&ProjectId("p1".into())).is_empty());
+}

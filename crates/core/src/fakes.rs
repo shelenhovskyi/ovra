@@ -1441,8 +1441,8 @@ impl AgentRuntime for ScriptedAgent {
             format!("Answer: {message}{branch}")
         } else if let (true, Some(label)) = (message.starts_with("Also"), label) {
             format!("TASK T{label}")
-        } else if message.starts_with("Resume") && !ended.is_empty() {
-            format!("RESUME {}", ended.join(" "))
+        } else if message.starts_with("Resume") {
+            format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
         } else {
             "START_TASK".to_owned()
         };
