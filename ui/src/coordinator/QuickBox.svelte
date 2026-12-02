@@ -36,11 +36,19 @@ $effect(() => {
   });
 });
 
-// The row says "Draft kept" while the box holds text.
+// The row says "Draft kept" while the box holds text. The draft is the
+// project's: another project opens with its own (or none), never this one's.
+let draftOf: string | null = null;
 $effect(() => {
-  const id = project?.id;
+  const id = project?.id ?? null;
   const text = box.composer.text;
-  if (id) untrack(() => threads.drafts.set(id, text));
+  untrack(() => {
+    if (id !== draftOf) {
+      if (draftOf !== null) box.composer.text = id ? (threads.drafts.get(id) ?? "") : "";
+      draftOf = id;
+    }
+    if (id) threads.drafts.set(id, box.composer.text);
+  });
 });
 
 /** Puts the focus in the Coordinator page's box. */

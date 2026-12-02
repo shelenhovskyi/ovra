@@ -63,6 +63,22 @@ it("starts from the dock into the conversation, and Mod+N over a task tells it w
   expect(target.querySelector('[role="status"]')?.textContent).toContain('Started "Rename the flag"');
   expect(core.sent("orchestration.start")).toHaveLength(2);
   expect(quickBox.close()).toBe(true);
+
+  // A draft stays with its project: another project's box starts empty, and the draft is back on return.
+  workspace.openCoordinator();
+  await settle();
+  const dock = () => target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  const draft = dock();
+  if (!draft) throw new Error("no dock");
+  draft.value = "Half a thought";
+  draft.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  workspace.project = { id: "p2", name: "other", root: "/other", last_opened_ms: null, trusted: false };
+  await settle();
+  expect(dock()?.value).toBe("");
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await settle();
+  expect(dock()?.value).toBe("Half a thought");
 });
 
 it("names what the setup check found, and the API key warning until Got it", async () => {
