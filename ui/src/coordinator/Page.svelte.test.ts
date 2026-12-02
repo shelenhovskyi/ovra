@@ -40,7 +40,9 @@ it("starts from the dock into the conversation, and Mod+N over a task tells it w
   await settle();
   expect(core.sent("orchestration.start")[0]?.params.from_coordinator).toBe(true);
   const lines = [...target.querySelectorAll("[data-entry]")].map((l) => l.textContent?.trim());
-  expect(lines[0]).toBe("Add a health check endpoint");
+  // The person's line says whose it is to a screen reader; the log holds a real list.
+  expect(lines[0]).toBe("You: Add a health check endpoint");
+  expect(target.querySelector('[role="log"] > ol > li[data-entry]')).not.toBeNull();
   expect(lines[1]).toContain('Started "Add a health check endpoint"');
   // On screen, the reply is read at once.
   expect(core.sent("coordinator.read")).toHaveLength(1);

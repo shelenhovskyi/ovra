@@ -112,57 +112,62 @@ export function focus(): void {
       <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
       <div class="trust"><ProjectTrust /></div>
       <SetupNote />
-      <ol class="talk" role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
-        <li class="said">
-          <p class="who">Coordinator</p>
-          <p>
-            I'm the Coordinator. Say what you want done in the box below: I start a task for it, or split a big job into
-            parts. Each task works in a <b>separate copy</b> of your project; its changes reach your folders when you keep
-            a result.
-          </p>
-        </li>
-        {#each entries as entry (entry.id)}
-          {#if entry.kind === "you"}
-            <li class="you" data-entry={entry.id} tabindex="-1"><p>{entry.text}</p></li>
-          {:else if entry.kind === "started"}
-            {@const session = entry.session}
-            <li class="said" data-entry={entry.id} tabindex="-1">
-              <p class="who">Coordinator</p>
-              <p class="line">
-                <span>Started "{titleOf(session)}". I will say here when it needs you or is ready.</span>
-                <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
-              </p>
-            </li>
-          {:else}
-            <li class="said" data-entry={entry.id} tabindex="-1">
-              <p class="who">Coordinator</p>
-              <p>Could not start it: {entry.message}</p>
-            </li>
-          {/if}
-        {/each}
-        {#if waiting.length > 0 || away}
-          <li class="said" data-testid="coordinator-waits">
+      <!-- A log holds the list: a list itself cannot be a log (its items would lose their list). -->
+      <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
+        <ol class="talk">
+          <li class="said">
             <p class="who">Coordinator</p>
             <p>
-              {away ? `${away} ` : ""}{waiting.length > 0 ? "These wait for you:" : "Nothing waits for you now."}
+              I'm the Coordinator. Say what you want done in the box below: I start a task for it, or split a big job into
+              parts. Each task works in a <b>separate copy</b> of your project; its changes reach your folders when you keep
+              a result.
             </p>
-            {#if waiting.length > 0}
-              <ul class="waits">
-                {#each waiting as wait (wait.need.lead)}
-                  <li>
-                    <button type="button" onclick={() => workspace.openTask(wait.need.lead)}>
-                      <span class="w">{wait.word}</span>
-                      <span class="t">{titleOf(wait.need.lead)}</span>
-                      <span class="v">{wait.verb}</span>
-                      <Icon name="chevron-right" small />
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
           </li>
-        {/if}
-      </ol>
+          {#each entries as entry (entry.id)}
+            {#if entry.kind === "you"}
+              <li class="you" data-entry={entry.id} tabindex="-1">
+                <p><span class="visually-hidden">{"You: "}</span>{entry.text}</p>
+              </li>
+            {:else if entry.kind === "started"}
+              {@const session = entry.session}
+              <li class="said" data-entry={entry.id} tabindex="-1">
+                <p class="who">Coordinator</p>
+                <p class="line">
+                  <span>Started "{titleOf(session)}". I will say here when it needs you or is ready.</span>
+                  <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
+                </p>
+              </li>
+            {:else}
+              <li class="said" data-entry={entry.id} tabindex="-1">
+                <p class="who">Coordinator</p>
+                <p>Could not start it: {entry.message}</p>
+              </li>
+            {/if}
+          {/each}
+          {#if waiting.length > 0 || away}
+            <li class="said" data-testid="coordinator-waits">
+              <p class="who">Coordinator</p>
+              <p>
+                {away ? `${away} ` : ""}{waiting.length > 0 ? "These wait for you:" : "Nothing waits for you now."}
+              </p>
+              {#if waiting.length > 0}
+                <ul class="waits">
+                  {#each waiting as wait (wait.need.lead)}
+                    <li>
+                      <button type="button" onclick={() => workspace.openTask(wait.need.lead)}>
+                        <span class="w">{wait.word}</span>
+                        <span class="t">{titleOf(wait.need.lead)}</span>
+                        <span class="v">{wait.verb}</span>
+                        <Icon name="chevron-right" small />
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </li>
+          {/if}
+        </ol>
+      </div>
     {/snippet}
     {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" onstarted={started} />{/snippet}
   </Centre>
