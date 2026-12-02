@@ -327,13 +327,23 @@ fn reuse(root: &Path, dir: &Path, from: &str, branch: &str, base: &str) -> Resul
             format!("{} is not on branch {from}", dir.display()),
         ));
     }
+    let was = git::head(dir)?;
     Git::without_hooks(dir, "reset")
         .args(["--hard", "--quiet", &base])
         .run()?;
-    Git::without_hooks(root, "branch")
+    let renamed = Git::without_hooks(root, "branch")
         .args(["--quiet", "-m", from, branch])
-        .run()
-        .map(|_| ())
+        .run();
+    if renamed.is_err()
+        && let Some(was) = was
+    {
+        // Back where it was, so its branch still holds nothing new and
+        // goes when the copy is discarded.
+        let _ = Git::without_hooks(dir, "reset")
+            .args(["--hard", "--quiet", &was])
+            .run();
+    }
+    renamed.map(|_| ())
 }
 
 fn take(tree: &str, into: &Path, paths: &[RelPath], snapshot_ref: &Mutex<()>) -> Result<Taken> {

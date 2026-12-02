@@ -383,3 +383,31 @@ async fn a_copy_left_half_made_or_half_taken_goes_after_a_restart() {
     let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
     assert_eq!(removed[0].0, copy(1));
 }
+
+#[tokio::test]
+async fn a_copy_a_worker_holds_stays_after_a_restart() {
+    let f = fx().await;
+    solo(&f.core).await;
+    until(&f.core, ReadyState::Ready).await;
+    {
+        let state = f.core.orchestration_state();
+        let mut guard = state.lock();
+        // Ovra stopped after the worker took the folder, before it settled.
+        for ready in guard.ready.values_mut() {
+            if let Some(copy) = ready.copy.as_mut() {
+                copy.taken = Some("t1/agent".into());
+            }
+        }
+        guard.tasks[0].workers[0].worktree = copy(1).to_string_lossy().into_owned();
+        super::restore(&f.core, &mut guard);
+        assert!(guard.ready.values().all(|r| r.copy.is_none()));
+    }
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
+    assert!(
+        removed.iter().all(|(dir, _)| dir != &copy(1)),
+        "{removed:?}"
+    );
+}

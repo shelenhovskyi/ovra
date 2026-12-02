@@ -654,6 +654,34 @@ async fn a_ready_copy_moves_to_the_project_as_it_is_now_and_keeps_its_setup() {
 }
 
 #[tokio::test]
+async fn a_ready_copy_that_cannot_take_its_branch_name_stays_where_it_was() {
+    let repo = Repo::new(&[("a.txt", "a\n")]);
+    let w = GitWorktrees::new();
+    let root = &repo.root;
+    let (_, wt) = repo.worker(&w).await;
+    let was = git(&wt, &["rev-parse", "HEAD"]);
+    put(root, "a.txt", "changed\n");
+    let now = w
+        .snapshot(root.clone())
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    // A branch `ovra/t3` leaves no room for `ovra/t3/solo`.
+    git(root, &["branch", "ovra/t3"]);
+
+    let taken = w.reuse(
+        root.clone(),
+        wt.clone(),
+        BRANCH.into(),
+        "ovra/t3/solo".into(),
+        now,
+    );
+    assert!(taken.await.is_err());
+    assert_eq!(git(&wt, &["symbolic-ref", "--short", "HEAD"]), BRANCH);
+    assert_eq!(git(&wt, &["rev-parse", "HEAD"]), was);
+    assert_eq!(read(&wt, "a.txt").as_deref(), Some("a\n"));
+}
+
+#[tokio::test]
 async fn reverting_a_hunk_puts_back_only_its_lines() {
     let lines: String = (1..=10).map(|n| format!("{n}\n")).collect();
     let repo = Repo::new(&[("a.txt", lines.as_str())]);
