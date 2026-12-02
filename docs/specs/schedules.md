@@ -19,6 +19,12 @@ every morning. Today the person must start each run themselves.
   reports, changes nothing", the default) or **Separate copy**
   ("Changes wait in Reviews"); Agent (only when more than one can start);
   Days (Mon to Sun, every day by default) and Time (24-hour `HH:MM`).
+- Add schedule has a template, **Add morning summary** (also in the empty
+  pane, offered until the project has a schedule of that name): it fills
+  the form with a Research schedule, every day at 08:00, and a prompt kept
+  in `ui/src/schedules/templates.ts` that summarizes the last 24 hours of
+  commits and uncommitted work and names at most five things for today.
+  The person saves it as any other schedule and may change any field.
 - Each schedule's row: name, "Every day at 03:00" or "Mon, Wed at 09:30",
   the next run, the last run's outcome ("Started", "Skipped: the last run's
   changes still wait in Reviews", "Missed: Ovra was not running"), and

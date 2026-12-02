@@ -10,6 +10,7 @@ import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import { schedules } from "./schedules.svelte";
+import { MORNING_SUMMARY, type Template } from "./templates";
 import { DAYS, lastText, localZone, momentText, whenText } from "./words";
 
 const { transport, workspace } = useOvra();
@@ -19,6 +20,8 @@ const names = providers(transport);
 const project = $derived(workspace.project?.id ?? null);
 const list = $derived(project ? store.list(project) : []);
 const agents = $derived(names.startable);
+/** Offered until the project has a schedule of that name. */
+const morning = $derived(!list.some((s) => s.name === MORNING_SUMMARY.name));
 
 type Form = { name: string; prompt: string; kind: ScheduleKind; agent: AgentKind; days: number[]; time: string };
 const blank = (): Form => ({
@@ -57,7 +60,7 @@ function text(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function show(schedule: Schedule | null): Promise<void> {
+async function show(schedule: Schedule | null, template?: Template): Promise<void> {
   editing = schedule;
   error = null;
   form = schedule
@@ -69,7 +72,9 @@ async function show(schedule: Schedule | null): Promise<void> {
         days: [...schedule.when.days],
         time: schedule.when.time,
       }
-    : blank();
+    : template
+      ? { ...blank(), ...template, days: [...template.days] }
+      : blank();
   open = true;
   await tick();
   pane?.querySelector<HTMLElement>("[data-field=name]")?.focus();
@@ -119,7 +124,10 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
       <EmptyState
         headline="No schedules"
         line="A schedule starts an agent at the days and time you choose, for example to look for bugs every night."
-        actions={[{ label: "Add schedule", run: () => void show(null) }]}
+        actions={[
+          { label: "Add schedule", run: () => void show(null) },
+          { label: "Add morning summary", run: () => void show(null, MORNING_SUMMARY) },
+        ]}
         testid="schedules-empty"
       />
     </div>
@@ -158,6 +166,11 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
     {#if !open}
       <p class="actions-row">
         <button class="btn" type="button" data-testid="schedules-add" onclick={() => void show(null)}>Add schedule…</button>
+        {#if morning}
+          <button class="btn quiet" type="button" data-testid="schedules-add-morning" onclick={() => void show(null, MORNING_SUMMARY)}
+            >Add morning summary…</button
+          >
+        {/if}
       </p>
     {/if}
   {/if}

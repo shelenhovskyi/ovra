@@ -160,3 +160,37 @@ it("shows the Schedules pane once switched on, and adds a schedule in this compu
   await settle();
   expect(pane()?.querySelector("[data-testid=schedule-last]")?.textContent).toContain("Last run started");
 });
+
+it("fills the form from the morning summary template: research, every day at 08:00", async () => {
+  const { state, transport } = fakeCore();
+  state.on = true;
+  const target = document.createElement("div");
+  document.body.append(target);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "p1", root: "/p1", last_opened_ms: null, trusted: false };
+  const app = mount(TestHost, { target, props: { transport, workspace } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  settings.pane = "schedules";
+  settingsWindow.show();
+  await settle();
+  const pane = () => target.querySelector("[data-testid=schedules-pane]");
+  const morning = [...(pane()?.querySelectorAll<HTMLButtonElement>("[data-testid=schedules-empty] button") ?? [])].find(
+    (b) => b.textContent?.trim() === "Add morning summary",
+  );
+  morning?.click();
+  await settle();
+  pane()?.querySelector<HTMLFormElement>("[data-testid=schedule-form]")?.requestSubmit();
+  await settle();
+  const saved = state.asked.find((r) => r.method === "schedules.save");
+  expect(saved?.method === "schedules.save" && saved.params.draft).toMatchObject({
+    name: "Morning summary",
+    kind: "research",
+    when: { days: [1, 2, 3, 4, 5, 6, 7], time: "08:00" },
+  });
+  expect(saved?.method === "schedules.save" && saved.params.draft.prompt).toContain("Change nothing");
+  // Once the project has one, it is not offered again.
+  expect(pane()?.querySelector("[data-testid=schedules-add-morning]")).toBeNull();
+});
