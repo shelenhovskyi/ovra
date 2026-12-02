@@ -102,16 +102,31 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await dock.getByTestId("review-show-changes").click();
   await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
   const review = side.getByTestId("review-tab");
-  // A small change in the narrow side reads as one stream: the summary, then each file's diff.
+  // A small change in the side reads as one stream: the summary, then each file's diff.
   await expect(review).toContainText("Wrote NOTES.md.");
   await expect(review).toContainText("Notes from a worker.");
-  // In a narrow window the side takes the conversation's place, and the decision comes with it.
+  // Beside the changes the list folds to its glyphs: in a narrow window the conversation keeps its place.
+  const list = page.getByRole("navigation", { name: "Tasks" });
+  expect((await list.boundingBox())?.width).toBeLessThan(80);
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 960, height: 700 });
-  await expect(dock).toBeHidden();
-  await expect(side.getByTestId("side-dock").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  await expect(dock.getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  // There the changes open over the window on their first file, with Keep and More in one row.
+  await side.getByRole("button", { name: "Hide the side" }).click();
+  await page.getByTestId("centre-side").click();
+  const over = page.getByTestId("side-over");
+  await expect(over.getByRole("region", { name: "NOTES.md" })).toBeVisible();
+  const bar = over.getByTestId("review-decision");
+  await expect(bar.getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Discard" })).toHaveCount(0);
+  await bar.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem", { name: "Discard" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem", { name: "Discard" })).toBeHidden();
+  // Its key puts them back beside the conversation, and they open so from then on.
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await expect(over).toBeHidden();
   if (wide) await page.setViewportSize(wide);
-  await expect(side.getByTestId("side-dock")).toBeHidden();
   await dock.getByRole("button", { name: /^Keep changes/ }).click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
   await expect(task.getByText(/^Kept\./)).toBeVisible();

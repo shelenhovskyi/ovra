@@ -10,3 +10,9 @@ vi.waitFor = ((callback, options) =>
     callback,
     typeof options === "number" ? { timeout: options, interval: 1 } : { interval: 1, ...options },
   )) as typeof vi.waitFor;
+
+// jsdom's window is 1024 px wide, which Ovra treats as a narrow window
+// (side/changes-width.ts). Tests draw the default window instead, as wide as
+// the e2e tests' (1280 px); a test of the narrow window sets its own width.
+if (typeof window !== "undefined")
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1280 });

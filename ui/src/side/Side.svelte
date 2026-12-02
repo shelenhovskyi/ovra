@@ -29,6 +29,7 @@ import { codeHost, codeSlot } from "../code/host.svelte";
 import TaskCode from "../code/TaskCode.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
+import { formatShortcut, isApple } from "../keys/shortcut";
 import { appear, type Box, reveal } from "../kit/motion";
 import type { SessionId } from "../lib/protocol";
 import { openReview } from "../review/open-review.svelte";
@@ -41,6 +42,7 @@ import type { Side, SideTab } from "../shell/workspace.svelte";
 import Preview from "../task/Preview.svelte";
 import { ownServers } from "../task/tabs";
 import AgentCommands from "./AgentCommands.svelte";
+import { keepChangesWidth } from "./changes-width";
 import { changeCount, changedSessions, loadSide, saveSide, showsTerminal, sideTabs } from "./model";
 
 let { dock }: { dock?: Snippet } = $props();
@@ -57,6 +59,8 @@ if (kept && !workspace.side.open) workspace.side = kept;
 $effect(() => saveSide($state.snapshot(workspace.side)));
 
 $effect(() => registerBoardCommand("side.toggle", () => workspace.toggleSide()));
+$effect(() => registerBoardCommand("side.expand", () => widen()));
+const expandKeys = formatShortcut("Mod+Shift+Enter", isApple());
 
 const side = $derived(workspace.side);
 const selected = $derived(workspace.selected);
@@ -127,6 +131,33 @@ function partName(id: SessionId): string {
 function set(patch: Partial<Side>): void {
   workspace.setSide(patch);
 }
+
+/** Expand or collapse (the button or Mod+Shift+Enter); a closed side opens Full. A task's changes keep the pick. */
+function widen(): void {
+  const width = side.open && side.width === "full" ? "side" : "full";
+  if (tab === "changes" && scope === "task") keepChangesWidth(width);
+  set({ open: true, width });
+}
+
+/**
+ * A task's changes opened Full begin on their first file, not on the
+ * summary: Full is where the diff gets the room. Once per opening, after
+ * the list has loaded; a file the person was on stays.
+ */
+let firstFile = false;
+$effect.pre(() => {
+  if (side.open && side.width === "full" && tab === "changes" && scope === "task") return;
+  firstFile = true;
+});
+$effect(() => {
+  const open = review;
+  if (!open || !side.open || side.width !== "full" || tab !== "changes" || scope !== "task") return;
+  if (!firstFile || open.list.files.length === 0) return;
+  untrack(() => {
+    firstFile = false;
+    if (open.file === null) open.step(1);
+  });
+});
 
 /** A tab picked on the Coordinator page shows the project, also once a task is opened (its terminal stays). */
 function pick(tab: SideTab): Partial<Side> {
@@ -324,9 +355,10 @@ $effect(() => {
     class="btn quiet sm icon"
     data-width-toggle
     data-testid="side-{full ? 'collapse' : 'expand'}"
-    title={full ? "Back beside the conversation (Esc)" : "Over the whole window"}
+    title={full ? `Back beside the conversation (Esc, ${expandKeys})` : `Over the whole window (${expandKeys})`}
     aria-label={full ? "Collapse the side" : "Expand the side"}
-    onclick={() => set({ width: full ? "side" : "full" })}><Icon name={full ? "collapse" : "expand"} small /></button
+    aria-keyshortcuts={isApple() ? "Meta+Shift+Enter" : "Control+Shift+Enter"}
+    onclick={widen}><Icon name={full ? "collapse" : "expand"} small /></button
   >
 {/snippet}
 

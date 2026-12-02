@@ -3,7 +3,7 @@
 // areas that run them agree with each other and with Settings > Keyboard. The
 // area that owns a command registers it with `registerBoardCommand`:
 // `needs.next` in needs/, the `review.*` ones in review/, the `sheet.*` ones
-// in sheet/, `side.toggle` in side/.
+// in sheet/, `side.toggle` and `side.expand` in side/.
 // Keys that stay with the commands they have: Mod+N `agents.new_session` (in
 // the list layout, the "Tell the Coordinator" box), Mod+K `palette.search`,
 // Mod+, `settings.open`. Esc is not a command: `escapeInnermost` below.
@@ -18,6 +18,7 @@ export const BOARD_COMMANDS = {
   "review.prev_file": { title: "Previous file", keys: "Alt+ArrowUp", where: "Review", category: "Review" },
   "sheet.close": { title: "Close task or view", category: "View" },
   "side.toggle": { title: "Show or hide the side", category: "View" },
+  "side.expand": { title: "Expand or collapse the side", keys: "Mod+Shift+Enter", category: "View" },
 } as const satisfies Record<string, Omit<Command, "id" | "run">>;
 
 export type BoardCommandId = keyof typeof BOARD_COMMANDS;

@@ -18,6 +18,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   for (const id of ids) cleanups.push(registerBoardCommand(id, () => ran(id)));
   expect(listCommands().map((c) => [c.id, c.keys])).toEqual([
     ["sheet.close", undefined],
+    ["side.expand", "Mod+Shift+Enter"],
     ["review.keep", "Mod+Shift+K"],
     ["review.next_file", "Alt+ArrowDown"],
     ["needs.next", "Mod+J"],

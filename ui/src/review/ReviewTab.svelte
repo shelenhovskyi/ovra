@@ -20,8 +20,8 @@ import { readLine, sizeLine } from "./model";
 import type { OpenReview } from "./open-review.svelte";
 import Summary from "./Summary.svelte";
 
-/** The widest side that streams a small review (the list sits over the file up to here). */
-const STREAM_WIDTH = 560;
+/** The widest side that streams a small review: the side beside the folded list (ListShell) still gives each diff its whole width. */
+const STREAM_WIDTH = 720;
 
 let { review }: { review: OpenReview } = $props();
 
