@@ -1,0 +1,70 @@
+//! The Coordinator's own answer to the person (`docs/specs/coordinator-
+//! answers.md`): one `claude -p` in the project's main checkout that only
+//! reads (`Read`, `Grep`, `Glob`), in a read-only sandbox whose network
+//! reaches Claude's own hosts alone. No session, nothing kept.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::requests::{Ctx, profile};
+use crate::protocol::agents::{AgentKind, AgentModel, SessionId, SessionMode};
+use crate::protocol::projects::ProjectId;
+use crate::protocol::{ErrorCode, ProtocolError};
+use crate::services::AgentSpec;
+
+type Result<T> = std::result::Result<T, ProtocolError>;
+
+/// Numbers each answer's proxy, which is keyed like a session's.
+static MADE: AtomicU64 = AtomicU64::new(0);
+
+/// Asks `prompt` of Claude with the project's account, reading only.
+/// Refused where Claude runs in a terminal: `-p` is what that avoids.
+pub(crate) async fn ask(
+    ctx: &Ctx<'_>,
+    project: &ProjectId,
+    prompt: String,
+    model: Option<AgentModel>,
+) -> Result<String> {
+    let found = ctx.projects.get(project)?;
+    let settings = ctx.projects.agent_settings()?;
+    if super::terminal::starts_in(ctx.runtime, &settings, AgentKind::Claude) {
+        return Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "Claude runs in a terminal",
+        ));
+    }
+    let account = super::accounts::choose(&settings, project, None)?;
+    let id = SessionId(format!(
+        "coordinator-answer-{}",
+        MADE.fetch_add(1, Ordering::Relaxed) + 1
+    ));
+    let (network, _proxy) = ctx
+        .sessions
+        .net_once(project, &id, ctx.sink.clone())
+        .await?;
+    let root = PathBuf::from(&found.root);
+    let sandbox = profile(&found, SessionMode::Research, &root, network, Vec::new());
+    let spec = AgentSpec {
+        session: id,
+        agent: AgentKind::Claude,
+        mode: SessionMode::Research,
+        cwd: root,
+        add_dirs: Vec::new(),
+        prompt,
+        executable: account.executable.map(PathBuf::from),
+        config_dir: account.config_dir.map(PathBuf::from),
+        tools: None,
+        // Only the person's own settings: the project's hooks never run.
+        trusted: false,
+        resume: None,
+        sandbox,
+        outside_sandbox: false,
+        no_web: true,
+        model,
+        images: Vec::new(),
+        servers: Vec::new(),
+        terminal: false,
+        policy: None,
+    };
+    ctx.runtime.answer_once(spec).await
+}

@@ -54,7 +54,9 @@ export class FakeAgentCore implements Transport {
   /** Each task's board; `board.post` and `board.answer` add the person's entries. */
   boards = new Map<string, BoardEntry[]>();
   /** Each project's Coordinator conversation; `orchestration.start` with `from_coordinator` adds to it. */
-  coordinator = new Map<ProjectId, { entries: CoordinatorEntry[]; read: number }>();
+  /** "hold": `coordinator.send` writes the person's line and answers nothing, as while the Coordinator thinks. */
+  answers: "answer" | "hold" = "answer";
+  coordinator = new Map<ProjectId, { entries: CoordinatorEntry[]; read: number; answering?: number[] }>();
   /** What `review.list` answers, newest first. */
   reviews: ReviewItem[] = [];
   /** What `review.last_step` answers, by item. */
@@ -163,7 +165,12 @@ export class FakeAgentCore implements Transport {
     this.coordinator.set(project, log);
     const entry = { id: log.entries.length + 1, at_ms: 0, ...said } as CoordinatorEntry;
     log.entries.push(entry);
-    this.emit({ type: "coordinator.message", data: { project, entry, unread: this.unread(project) } });
+    const answering = (log.answering ?? []).filter((id) => !("reply_to" in said) || id !== said.reply_to);
+    log.answering = answering;
+    this.emit({
+      type: "coordinator.message",
+      data: { project, entry, unread: this.unread(project), ...(answering.length > 0 ? { answering } : {}) },
+    });
     return entry;
   }
 
@@ -227,7 +234,11 @@ export class FakeAgentCore implements Transport {
         const log = this.coordinator.get(request.params.project);
         return {
           type: "coordinator.history",
-          data: { entries: [...(log?.entries ?? [])], unread: this.unread(request.params.project) },
+          data: {
+            entries: [...(log?.entries ?? [])],
+            unread: this.unread(request.params.project),
+            ...(log?.answering?.length ? { answering: [...log.answering] } : {}),
+          },
         };
       }
       case "coordinator.read": {
@@ -235,6 +246,32 @@ export class FakeAgentCore implements Transport {
         const log = this.coordinator.get(project);
         if (log) log.read = log.entries.at(-1)?.id ?? 0;
         this.emit({ type: "coordinator.message", data: { project, unread: 0 } });
+        return { type: "ok" };
+      }
+      case "coordinator.send": {
+        // As the core's fake runtime: a question gets an answer, anything else a task.
+        const { project, text } = request.params;
+        const said = this.say(project, { kind: "you", text });
+        const log = this.coordinator.get(project);
+        if (log) log.answering = [...(log.answering ?? []), said.id];
+        this.emit({
+          type: "coordinator.message",
+          data: { project, unread: this.unread(project), answering: [...(log?.answering ?? [])] },
+        });
+        if (this.answers === "hold") return { type: "ok" };
+        if (text.trim().endsWith("?")) this.say(project, { kind: "reply", reply_to: said.id, text: `Answer: ${text}` });
+        else {
+          const start: Request = { method: "orchestration.start", params: { project, prompt: text } };
+          // Counted as a call, as the core's own start is one.
+          this.calls.push(start);
+          const { data } = this.answer(start) as { data: Task };
+          this.say(project, {
+            kind: "started",
+            reply_to: said.id,
+            task: data.id,
+            session: data.coordinator ?? "",
+          });
+        }
         return { type: "ok" };
       }
       case "orchestration.start": {

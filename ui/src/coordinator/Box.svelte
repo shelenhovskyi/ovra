@@ -31,6 +31,7 @@ let {
   project: Project;
   /** The field's id, unique in the window. */
   id: string;
+  /** After Start: the task's session, or "" when the message went to the Coordinator to answer. */
   onstarted?: (session: SessionId, title: string) => void;
   /** Escape in the field; the box keeps the draft. */
   onescape?: () => void;
@@ -136,8 +137,10 @@ function refresh(): void {
 }
 
 async function start(): Promise<void> {
+  const title = composer.text.trim().split("\n")[0] ?? "";
+  // "" when the Coordinator was told: it answers or starts a task itself.
   const session = await composer.start();
-  if (session !== null) onstarted?.(session, composer.started?.title ?? "");
+  if (session !== null) onstarted?.(session, composer.started?.title ?? title);
   field?.focus();
 }
 

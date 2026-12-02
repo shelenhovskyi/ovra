@@ -2,15 +2,16 @@
 // track P), kept current from `coordinator.message`: one per transport, read
 // by the Coordinator page, the list's pinned row ("2 new replies") and a
 // task's "From your message" link. The person's message goes out with
-// `orchestration.start` and `from_coordinator` (the box in `dock.svelte.ts`);
-// the core writes both the person's line and the one that says how it went.
+// `coordinator.send` (or `orchestration.start` and `from_coordinator` for a
+// task that runs another way; the box in `dock.svelte.ts`); the core writes
+// both the person's line and the one that answers it.
 
 import { SvelteMap } from "svelte/reactivity";
 import type { CoordinatorEntry, CoreEvent, ProjectId, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
 
-type Log = { entries: CoordinatorEntry[]; unread: number };
+type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[] };
 
 /** The row's quiet line: `fresh` while replies wait unread, drawn in the accent. */
 export type RowStatus = { text: string; fresh: boolean };
@@ -113,6 +114,11 @@ export class CoordinatorThreads {
     return this.#logs.get(project)?.unread ?? 0;
   }
 
+  /** The person's lines the Coordinator is answering now ("Thinking…"). */
+  answering(project: ProjectId): number[] {
+    return this.#logs.get(project)?.answering ?? [];
+  }
+
   status(project: ProjectId): RowStatus {
     return rowStatus(this.unread(project), this.drafts.get(project) ?? "");
   }
@@ -138,7 +144,11 @@ export class CoordinatorThreads {
       const { data } = await this.transport.call({ method: "coordinator.history", params: { project } });
       // Events may come while it loads: keep any line the history lacks.
       const extra = this.entries(project).filter((e) => !data.entries.some((d) => d.id === e.id));
-      this.#logs.set(project, { entries: extra.reduce(added, data.entries), unread: data.unread });
+      this.#logs.set(project, {
+        entries: extra.reduce(added, data.entries),
+        unread: data.unread,
+        answering: data.answering ?? [],
+      });
     } catch {
       // A core without the conversation: the page shows only its greeting.
       this.#watched.delete(project);
@@ -151,10 +161,10 @@ export class CoordinatorThreads {
       return;
     }
     if (event.type !== "coordinator.message") return;
-    const { project, entry, unread } = event.data;
+    const { project, entry, unread, answering = [] } = event.data;
     if (!this.#watched.has(project)) return;
-    const log = this.#logs.get(project) ?? { entries: [], unread: 0 };
-    this.#logs.set(project, { entries: entry ? added(log.entries, entry) : log.entries, unread });
+    const log = this.#logs.get(project) ?? { entries: [], unread: 0, answering: [] };
+    this.#logs.set(project, { entries: entry ? added(log.entries, entry) : log.entries, unread, answering });
     if (entry && unread > 0 && this.onScreen === project) void this.read(project);
   }
 }

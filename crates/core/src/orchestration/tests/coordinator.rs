@@ -123,3 +123,99 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
     let core = build();
     assert!(core.orchestration_state().lock().coordinator.is_empty());
 }
+
+/// The next line written to the conversation, skipping other events.
+async fn next_line(events: &mut tokio::sync::broadcast::Receiver<Event>) -> (Said, Vec<u64>) {
+    loop {
+        if let Ok(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry),
+            answering,
+            ..
+        })) = events.recv().await
+        {
+            return (entry.said, answering);
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Which branch are we on?"}}),
+    )
+    .await;
+    // The person's line first, answered from then on.
+    let (you, answering) = next_line(&mut events).await;
+    assert!(matches!(you, Said::You { .. }));
+    assert_eq!(answering, [1]);
+    let (reply, answering) = next_line(&mut events).await;
+    assert_eq!(
+        reply,
+        Said::Reply {
+            reply_to: 1,
+            text: "Answer: Which branch are we on?".into()
+        }
+    );
+    assert!(answering.is_empty());
+    // It only read: no session, no task; one read-only run without tools.
+    assert!(core.sessions().list(&ProjectId("p1".into())).is_empty());
+    let asked = agent
+        .answered_once
+        .lock()
+        .map(|a| a.clone())
+        .unwrap_or_default();
+    assert_eq!(asked.len(), 1);
+    let spec = &asked[0];
+    assert!(spec.tools.is_none() && spec.resume.is_none() && !spec.trusted);
+    assert!(spec.sandbox.work_dir_read_only && spec.sandbox.write.is_empty());
+    assert!(!spec.outside_sandbox && spec.servers.is_empty());
+    assert!(spec.prompt.contains("<ovra-facts>\nProject: "));
+    assert!(
+        spec.prompt
+            .ends_with("<message>\nWhich branch are we on?\n</message>\n")
+    );
+
+    // Real work becomes a task that splits into parts; the earlier lines
+    // go with the next question.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Add a dark theme"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    let (started, answering) = next_line(&mut events).await;
+    assert!(
+        matches!(started, Said::Started { reply_to: 3, .. }),
+        "{started:?}"
+    );
+    assert!(answering.is_empty());
+    let thread = history(&core).await;
+    assert_eq!(thread.entries.len(), 4);
+    assert!(thread.answering.is_empty());
+    let asked = agent
+        .answered_once
+        .lock()
+        .map(|a| a.clone())
+        .unwrap_or_default();
+    assert!(asked[1].prompt.contains(
+        "<conversation>\nPerson: Which branch are we on?\nCoordinator: Answer: Which branch are we on?\n</conversation>"
+    ));
+}

@@ -89,6 +89,36 @@ impl Sessions {
         })
     }
 
+    /// A proxy for one run that is no session (the Coordinator's answer,
+    /// `docs/specs/coordinator-answers.md`): Claude's own hosts and nothing
+    /// else, no project allowlist and no keys. Stopped when the guard drops.
+    pub(crate) async fn net_once(
+        &self,
+        project: &ProjectId,
+        id: &SessionId,
+        sink: EventSink,
+    ) -> Result<(ProfileNetwork, NetOnce)> {
+        let Some(net) = &self.net else {
+            return Ok((ProfileNetwork::Open, NetOnce(None)));
+        };
+        let reporter = NetReporter::new(project.clone(), id.clone(), sink);
+        let started = net
+            .start(
+                id.clone(),
+                Some(crate::protocol::agents::AgentKind::Claude),
+                Allowlist::default(),
+                reporter,
+                Vec::new(),
+            )
+            .await?;
+        let network = ProfileNetwork::Proxy {
+            address: started.address,
+            ca_bundle: started.ca_bundle,
+            variables: Vec::new(),
+        };
+        Ok((network, NetOnce(Some((net.clone(), id.clone())))))
+    }
+
     /// Called under the sessions' lock when a session ends.
     pub(crate) fn net_stop(&self, session: &SessionId) {
         if let Some(net) = &self.net {
@@ -112,5 +142,16 @@ impl Sessions {
             }
         }
         Ok(())
+    }
+}
+
+/// Stops a [`Sessions::net_once`] proxy when dropped.
+pub(crate) struct NetOnce(Option<(std::sync::Arc<dyn crate::services::NetProxy>, SessionId)>);
+
+impl Drop for NetOnce {
+    fn drop(&mut self) {
+        if let Some((net, id)) = &self.0 {
+            net.stop(id);
+        }
     }
 }

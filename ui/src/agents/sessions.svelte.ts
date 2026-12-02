@@ -509,6 +509,29 @@ export class AgentSessions {
   }
 
   /**
+   * Tells the Coordinator `text` (docs/specs/coordinator-answers.md): it answers in its conversation, or starts a
+   * task that splits into parts. Resolves once the person's line is written.
+   */
+  async tellCoordinator(
+    project: ProjectId,
+    text: string,
+    context: ContextItem[] = [],
+    agent: AgentKind = "claude",
+    model: AgentModel | null = null,
+  ): Promise<void> {
+    await this.transport.call({
+      method: "coordinator.send",
+      params: {
+        project,
+        text,
+        ...(agent === "claude" ? {} : { agent }),
+        ...(context.length > 0 ? { context } : {}),
+        ...modelFor(agent, model),
+      },
+    });
+  }
+
+  /**
    * Starts one agent of `agent` in its own worktree, without a coordinator
    * ("Separate copy"). Resolves with its session.
    */

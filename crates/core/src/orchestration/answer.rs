@@ -1,0 +1,244 @@
+//! The Coordinator answers the person itself when it can
+//! (`docs/specs/coordinator-answers.md`): a quick ask gets a reply in the
+//! conversation, real work a task that splits into parts. The answer only
+//! reads ([`crate::agents::answer_once`]); whatever goes wrong, the message
+//! starts a task as it did before.
+
+use super::{coordinator, tasks};
+use crate::Core;
+use crate::protocol::agents::{AgentKind, AgentModel, AgentStatus};
+use crate::protocol::context::ContextItem;
+use crate::protocol::coordinator::{Entry, Said};
+use crate::protocol::policy::AccessLevel;
+use crate::protocol::projects::ProjectId;
+use crate::provenance::escaped;
+
+/// What the Coordinator is told before the facts and the message.
+const PROMPT: &str = include_str!("../../../../agents/roles/coordinator-answer.md");
+
+/// The answer that asks for a task.
+const START: &str = "START_TASK";
+
+/// How many of the conversation's last lines go with the message.
+const LINES: usize = 12;
+
+/// How many of the project's latest tasks the facts list.
+const TASKS: usize = 20;
+
+/// The longest reply kept, in characters.
+const MAX_REPLY: usize = 20_000;
+
+/// How the person wants a task to run, if the message needs one.
+pub(super) struct Message {
+    pub(super) project: ProjectId,
+    pub(super) reply_to: u64,
+    pub(super) text: String,
+    pub(super) context: Vec<ContextItem>,
+    pub(super) agent: AgentKind,
+    pub(super) model: Option<AgentModel>,
+    pub(super) access: Option<AccessLevel>,
+}
+
+/// Answers the person's line `message.reply_to`, or starts its task.
+pub(super) async fn reply(core: &Core, message: Message) {
+    let Message {
+        project,
+        reply_to,
+        text,
+        context,
+        agent,
+        model,
+        access,
+    } = message;
+    // Only Claude's runtime answers this way (ADR 0011: others in a task).
+    let answer = if agent == AgentKind::Claude {
+        let prompt = prompt(core, &project, reply_to, &text, &context).await;
+        match prompt {
+            Some(prompt) => crate::agents::answer_once(&core.agents_ctx(), &project, prompt, model)
+                .await
+                .ok()
+                .and_then(|answer| parsed(&answer)),
+            None => None,
+        }
+    } else {
+        None
+    };
+    match answer {
+        Some(answer) => {
+            coordinator::say(
+                core,
+                &project,
+                Said::Reply {
+                    reply_to,
+                    text: answer,
+                },
+            );
+        }
+        None => {
+            let task =
+                tasks::start_split(core, project.clone(), text, &context, agent, model, access)
+                    .await;
+            coordinator::started(core, &project, reply_to, &task);
+        }
+    }
+}
+
+/// The reply to show, or `None` when the Coordinator asked for a task or
+/// said nothing.
+fn parsed(answer: &str) -> Option<String> {
+    let answer = answer.trim();
+    let first = answer.lines().next().unwrap_or("").trim().trim_matches('`');
+    if answer.is_empty() || first.starts_with(START) {
+        return None;
+    }
+    Some(match answer.char_indices().nth(MAX_REPLY) {
+        Some((at, _)) => format!("{}…", &answer[..at]),
+        None => answer.to_owned(),
+    })
+}
+
+/// The whole prompt: instructions, what Ovra knows, the conversation so
+/// far and the message. `None` when an attached item cannot be read: the
+/// task's start says why.
+async fn prompt(
+    core: &Core,
+    project: &ProjectId,
+    reply_to: u64,
+    text: &str,
+    context: &[ContextItem],
+) -> Option<String> {
+    let attached = if context.is_empty() {
+        String::new()
+    } else {
+        let message = crate::context::message(core, project, None, context, false)
+            .await
+            .ok()??;
+        format!("<attached>\n{}\n</attached>\n\n", escaped(&message.text))
+    };
+    let facts = facts(core, project).await;
+    let conversation = conversation(core, project, reply_to);
+    Some(format!(
+        "{PROMPT}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{conversation}</conversation>\n\n{attached}<message>\n{text}\n</message>\n"
+    ))
+}
+
+/// The project, its git state and its tasks, in lines.
+async fn facts(core: &Core, project: &ProjectId) -> String {
+    let mut out = String::new();
+    let Ok(found) = core.project_store().get(project) else {
+        return out;
+    };
+    out.push_str(&format!(
+        "Project: {}\nFolder: {}\n",
+        escaped(&found.name),
+        escaped(&found.root)
+    ));
+    let status = core
+        .git_service()
+        .status(std::path::PathBuf::from(&found.root))
+        .await;
+    out.push_str(&match status {
+        Ok(Some(git)) => {
+            let at = match (&git.branch, &git.head) {
+                (Some(branch), _) => format!("on branch {}", escaped(branch)),
+                (None, Some(head)) => format!("HEAD detached at {}", head.get(..7).unwrap_or(head)),
+                (None, None) => "no commit yet".to_owned(),
+            };
+            let upstream = git.upstream.as_ref().map_or_else(
+                || " (no upstream)".to_owned(),
+                |up| {
+                    format!(
+                        " (upstream {}, {} ahead, {} behind)",
+                        escaped(up),
+                        git.ahead,
+                        git.behind
+                    )
+                },
+            );
+            let changed = git.files.len() + git.truncated as usize;
+            let operation = git
+                .operation
+                .map(|op| format!(", in the middle of a {op:?}").to_lowercase())
+                .unwrap_or_default();
+            format!("Git: {at}{upstream}, {changed} changed files in the folder{operation}\n")
+        }
+        Ok(None) => "Git: not a git repository\n".to_owned(),
+        Err(_) => "Git: unknown\n".to_owned(),
+    });
+    let sessions = core.sessions().list(project);
+    let mut tasks: Vec<_> = sessions.iter().rev().take(TASKS).collect();
+    tasks.reverse();
+    if tasks.is_empty() {
+        out.push_str("Tasks: none\n");
+    } else {
+        out.push_str("Tasks and agents, oldest first:\n");
+        for info in tasks {
+            out.push_str(&format!(
+                "- \"{}\": {}\n",
+                escaped(&info.title),
+                words(&info.status)
+            ));
+        }
+    }
+    out
+}
+
+fn words(status: &AgentStatus) -> &'static str {
+    match status {
+        AgentStatus::Queued => "waits for a free place",
+        AgentStatus::Preparing => "its copy is being prepared",
+        AgentStatus::Starting => "starting",
+        AgentStatus::Working => "working",
+        AgentStatus::WaitingForApproval => "waits for the person's approval",
+        AgentStatus::Idle => "finished its turn, waits for the person",
+        AgentStatus::Stopped => "stopped",
+        AgentStatus::Failed { .. } => "failed",
+    }
+}
+
+/// The conversation's last lines before `reply_to`, one per line.
+fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
+    let entries = coordinator::entries(core, project);
+    let before: Vec<&Entry> = entries.iter().filter(|e| e.id < reply_to).collect();
+    let mut out = String::new();
+    for entry in &before[before.len().saturating_sub(LINES)..] {
+        let line = match &entry.said {
+            Said::You { text } => format!("Person: {text}"),
+            Said::Reply { text, .. } => format!("Coordinator: {text}"),
+            Said::Started { session, .. } => {
+                let title = core
+                    .sessions()
+                    .find(session, |s| s.info().title)
+                    .unwrap_or_default();
+                format!("Coordinator: started the task \"{title}\"")
+            }
+            Said::NotStarted { message, .. } => {
+                format!("Coordinator: could not start a task: {message}")
+            }
+        };
+        out.push_str(&escaped(&line));
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parsed;
+
+    #[test]
+    fn start_task_asks_for_a_task_and_anything_else_is_the_reply() {
+        assert_eq!(parsed("START_TASK"), None);
+        assert_eq!(parsed("  `START_TASK`\nchanging files"), None);
+        assert_eq!(parsed("\n\n"), None);
+        assert_eq!(
+            parsed(" You are on `main`.\n").as_deref(),
+            Some("You are on `main`.")
+        );
+        let long = "a".repeat(super::MAX_REPLY + 5);
+        assert_eq!(
+            parsed(&long).map(|r| r.chars().count()),
+            Some(super::MAX_REPLY + 1)
+        );
+    }
+}

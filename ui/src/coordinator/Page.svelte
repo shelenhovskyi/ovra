@@ -2,11 +2,14 @@
 // The Coordinator page (docs/specs/redesign-list.md, track P): the centre
 // when the pinned row is selected. A fixed header (title, project, the
 // access chip for new tasks), the conversation (the person's messages, the
-// tasks they started, and, last, what waits for the person now), and the
+// Coordinator's own answers (docs/specs/coordinator-answers.md), the tasks
+// it started, and, last, what waits for the person now), and the
 // new-task box as the dock. It never opens the side by itself and never
 // shows a commit form. Lines that arrive while it is on screen are read.
 import { tick, untrack } from "svelte";
 import NewTasksChip from "../access/NewTasksChip.svelte";
+import AgentText from "../agents/AgentText.svelte";
+import { chatLink } from "../agents/links";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import Centre from "../centre/Centre.svelte";
@@ -27,6 +30,7 @@ const needs = liveNeeds(transport);
 
 const project = $derived(workspace.project);
 const entries = $derived(project ? threads.entries(project.id) : []);
+const thinking = $derived(project ? threads.answering(project.id).length > 0 : false);
 const waiting = $derived(project ? waits(needs.list, (lead) => sessions.byId.get(lead)?.project === project.id) : []);
 
 let talk = $state<HTMLElement>();
@@ -97,6 +101,14 @@ function visibility(): void {
   }
 }
 
+/** A link in an answer: a web page in the browser, a project file in the editor. */
+function openLink(href: string): void {
+  const link = chatLink(href, project?.root ?? null, project?.root ?? null);
+  if (link?.kind === "web") void transport.call({ method: "open.url", params: { url: link.url } }).catch(() => {});
+  else if (link?.kind === "file")
+    workspace.openFile(link.path, "view", link.line ? { line: link.line, from: 0, to: 0 } : undefined);
+}
+
 function titleOf(session: string): string {
   return sessions.byId.get(session)?.title || "the task";
 }
@@ -125,15 +137,20 @@ export function focus(): void {
           <li class="said">
             <p class="who">Coordinator</p>
             <p>
-              I'm the Coordinator. Say what you want done in the box below: I start a task for it, or split a big job into
-              parts. Each task works in a <b>separate copy</b> of your project; its changes reach your folders when you keep
-              a result.
+              I'm the Coordinator. Ask me about the project, or say what you want done: I answer quick questions myself, and
+              start a task for real work. Each task works in a <b>separate copy</b> of your project; its changes reach your
+              folders when you keep a result.
             </p>
           </li>
           {#each entries as entry (entry.id)}
             {#if entry.kind === "you"}
               <li class="you" data-entry={entry.id} tabindex="-1">
                 <p><span class="visually-hidden">{"You: "}</span>{entry.text}</p>
+              </li>
+            {:else if entry.kind === "reply"}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-reply">
+                <p class="who">Coordinator</p>
+                <AgentText text={entry.text} onlink={openLink} />
               </li>
             {:else if entry.kind === "started"}
               {@const session = entry.session}
@@ -151,6 +168,12 @@ export function focus(): void {
               </li>
             {/if}
           {/each}
+          {#if thinking}
+            <li class="said" data-testid="coordinator-thinking" aria-busy="true">
+              <p class="who">Coordinator</p>
+              <p class="thinking">Thinking…</p>
+            </li>
+          {/if}
           {#if waiting.length > 0 || away}
             <li class="said" data-testid="coordinator-waits">
               <p class="who">Coordinator</p>
@@ -219,6 +242,9 @@ export function focus(): void {
     white-space: pre-wrap;
     background: var(--s3);
     border-radius: var(--r-lg);
+  }
+  .thinking {
+    color: var(--text-2);
   }
   .line {
     display: flex;

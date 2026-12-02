@@ -4,6 +4,7 @@
 
 pub(crate) mod access;
 pub(crate) mod accounts;
+mod answer;
 mod aside;
 mod history;
 mod keys;
@@ -42,6 +43,7 @@ use crate::services::{
     RunningAgent, SessionStore, StoredSession, ToolCaller, ToolRole, Worktrees,
 };
 
+pub(crate) use answer::ask as answer_once;
 pub(crate) use permissions::Permissions;
 pub(crate) use requests::{
     Ctx, NewSession, Parts, agents as handle_agents, can_plan_first, check_model, check_text,

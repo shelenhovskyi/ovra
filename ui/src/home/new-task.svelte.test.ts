@@ -52,11 +52,17 @@ describe("the Coordinator field", () => {
     expect(composer.text).toBe("Rename utils\nAdd tests");
   });
 
-  it("joins the Coordinator conversation when told there, also alone in a copy", async () => {
+  it("tells the Coordinator, which answers or starts the task; another way still joins its conversation", async () => {
     const { core, composer } = setup();
     composer.fromCoordinator = true;
-    composer.text = "Fix the typo";
-    await composer.start();
+    composer.text = "Which branch are we on?";
+    expect(await composer.start()).toBe("");
+    expect([composer.started, core.sent("coordinator.send").map((c) => c.params.text)]).toEqual([
+      null,
+      ["Which branch are we on?"],
+    ]);
+    composer.text = "Fix the typo again";
+    await composer.start({ task: true });
     composer.agent = "gemini";
     composer.text = "Fix the other typo";
     await composer.start();

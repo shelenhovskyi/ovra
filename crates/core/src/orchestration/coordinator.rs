@@ -24,6 +24,9 @@ pub(super) struct Log {
     made: u64,
     /// The last line the person saw.
     read: u64,
+    /// The person's lines the Coordinator is answering now.
+    #[serde(skip)]
+    answering: Vec<u64>,
 }
 
 impl Log {
@@ -62,6 +65,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
                 Thread {
                     entries: log.map(|l| l.entries.clone()).unwrap_or_default(),
                     unread: log.map_or(0, Log::unread),
+                    answering: log.map(|l| l.answering.clone()).unwrap_or_default(),
                 },
             )))
         }
@@ -73,26 +77,72 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
                 && log.read < log.made
             {
                 log.read = log.made;
+                let answering = log.answering.clone();
                 orchestration.save(&state);
                 drop(state);
                 core.emit(CoordinatorEvent::Message {
                     project,
                     entry: None,
                     unread: 0,
+                    answering,
                 });
             }
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        CoordinatorRequest::Send {
+            project,
+            text,
+            context,
+            agent,
+            model,
+            access,
+        } => {
+            core.project_store().get(&project)?;
+            crate::agents::check_text(&text)?;
+            let reply_to = say(core, &project, Said::You { text: text.clone() });
+            let message = super::answer::Message {
+                project,
+                reply_to,
+                text,
+                context,
+                agent,
+                model,
+                access,
+            };
+            let core = core.clone();
+            tokio::spawn(async move { super::answer::reply(&core, message).await });
             Ok(Response::Ok(OkResponse::Ok))
         }
     }
 }
 
+/// `project`'s conversation so far, oldest first.
+pub(super) fn entries(core: &Core, project: &ProjectId) -> Vec<Entry> {
+    let orchestration = core.orchestration_state();
+    let state = orchestration.lock();
+    state
+        .coordinator
+        .get(project)
+        .map(|l| l.entries.clone())
+        .unwrap_or_default()
+}
+
 /// Adds a line to `project`'s conversation, tells the front ends, and
-/// answers the line's id.
+/// answers the line's id. A person's line sent with `coordinator.send` is
+/// answered from now on; an answer ends that.
 pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
     let orchestration = core.orchestration_state();
     let mut state = orchestration.lock();
     let log = state.coordinator.entry(project.clone()).or_default();
+    let answered = said.reply_to();
+    let sent = matches!(said, Said::You { .. });
     let entry = log.add(said, now_ms());
+    match answered {
+        Some(answered) => log.answering.retain(|id| *id != answered),
+        None if sent => log.answering.push(entry.id),
+        None => {}
+    }
+    let answering = log.answering.clone();
     let unread = log.unread();
     orchestration.save(&state);
     drop(state);
@@ -101,6 +151,7 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
         project: project.clone(),
         entry: Some(entry),
         unread,
+        answering,
     });
     id
 }

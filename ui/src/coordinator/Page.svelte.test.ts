@@ -29,7 +29,7 @@ function type(field: HTMLTextAreaElement | null | undefined, text: string): void
   field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
 }
 
-it("starts from the dock into the conversation, and Mod+N over a task tells it without leaving", async () => {
+it("tells the Coordinator from the dock, which answers or starts a task; Mod+N over a task tells it without leaving", async () => {
   const core = new FakeAgentCore();
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
@@ -40,7 +40,7 @@ it("starts from the dock into the conversation, and Mod+N over a task tells it w
 
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
   await settle();
-  expect(core.sent("orchestration.start")[0]?.params.from_coordinator).toBe(true);
+  expect(core.sent("coordinator.send")[0]?.params.text).toBe("Add a health check endpoint");
   const lines = [...target.querySelectorAll("[data-entry]")].map((l) => l.textContent?.trim());
   // The person's line says whose it is to a screen reader; the log holds a real list.
   expect(lines[0]).toBe("You: Add a health check endpoint");
@@ -48,6 +48,17 @@ it("starts from the dock into the conversation, and Mod+N over a task tells it w
   expect(lines[1]).toContain('Started "Add a health check endpoint"');
   // On screen, the reply is read at once.
   expect(core.sent("coordinator.read")).toHaveLength(1);
+
+  // A quick question gets the Coordinator's own answer, "Thinking…" until it comes.
+  core.answers = "hold";
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Which branch are we on?");
+  await settle();
+  expect(target.querySelector('[data-testid="coordinator-thinking"]')?.textContent).toContain("Thinking…");
+  core.say("p1", { kind: "reply", reply_to: 3, text: "On **main**." });
+  core.answers = "answer";
+  await settle();
+  expect(target.querySelector('[data-testid="coordinator-thinking"]')).toBeNull();
+  expect(target.querySelector('[data-testid="coordinator-reply"] strong')?.textContent).toBe("main");
 
   // Over a task, Mod+N opens the box there; the task stays selected.
   const task = core.sessions[0]?.id ?? "";
@@ -62,7 +73,7 @@ it("starts from the dock into the conversation, and Mod+N over a task tells it w
   type(quick, "Rename the flag");
   await settle();
   expect(workspace.selected).toBe(task);
-  expect(target.querySelector('[role="status"]')?.textContent).toContain('Started "Rename the flag"');
+  expect(target.querySelector('[role="status"]')?.textContent).toContain("Sent. The answer waits in the Coordinator.");
   expect(core.sent("orchestration.start")).toHaveLength(2);
   expect(quickBox.close()).toBe(true);
 

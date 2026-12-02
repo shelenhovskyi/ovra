@@ -1,7 +1,8 @@
 <script lang="ts">
 // `Mod+N` anywhere (track P): over a task, a small "Tell the Coordinator"
-// box opens; the person stays where they are, the task starts, and its
-// answer lands in the Coordinator conversation ("1 new reply" on the row).
+// box opens; the person stays where they are, the Coordinator answers or
+// starts a task, and its answer lands in the Coordinator conversation
+// ("1 new reply" on the row).
 // On the Coordinator page `Mod+N` puts the focus in the page's own box.
 // Mounted once by the window, it also keeps the conversation loaded for the
 // row and the project's Claude accounts, and takes what a task hands over
@@ -25,8 +26,8 @@ const sessions = agentSessions(transport);
 const accounts = claudeAccounts(transport);
 const project = $derived(workspace.project);
 
-/** The task the box started last, until it closes. */
-let started = $state<string | null>(null);
+/** What the box sent last, until it closes. */
+let sent = $state<string | null>(null);
 
 $effect(() => {
   const id = project?.id ?? null;
@@ -72,7 +73,7 @@ function tell(): void {
     focusDock();
     return;
   }
-  started = null;
+  sent = null;
   quickBox.show();
 }
 
@@ -92,8 +93,8 @@ $effect(() => {
 async function take(what: HandOff): Promise<void> {
   box.composer.take(what);
   if (what.replaces) {
-    const id = await box.composer.start();
-    if (id !== null) {
+    const id = await box.composer.start({ task: true });
+    if (id) {
       workspace.openTask(id);
       await sessions.close(what.replaces).catch(() => {});
       return;
@@ -105,7 +106,7 @@ async function take(what: HandOff): Promise<void> {
 
 function close(): void {
   quickBox.close();
-  started = null;
+  sent = null;
 }
 </script>
 
@@ -115,13 +116,17 @@ function close(): void {
       <div class="inner">
         <div class="head">
           <h2>Tell the Coordinator</h2>
-          <p>It starts a task for it, or splits a big job into parts. You stay where you are; its answer waits in the Coordinator.</p>
+          <p>It answers quick questions itself and starts a task for real work. You stay where you are; its answer waits in the Coordinator.</p>
         </div>
-        <Box {project} id="coordinator-quick" onstarted={(_, title) => (started = title)} onescape={close} />
+        <Box
+          {project}
+          id="coordinator-quick"
+          onstarted={(session, title) =>
+            (sent = session ? `Started "${title}". Its answer waits in the Coordinator.` : "Sent. The answer waits in the Coordinator.")}
+          onescape={close}
+        />
         <p class="note" role="status">
-          {started
-            ? `Started "${started}". Its answer waits in the Coordinator. Esc closes this box.`
-            : "Enter starts. Esc closes this box and keeps the draft."}
+          {sent ? `${sent} Esc closes this box.` : "Enter sends. Esc closes this box and keeps the draft."}
         </p>
       </div>
     </Popover>

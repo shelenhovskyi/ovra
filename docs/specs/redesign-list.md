@@ -38,7 +38,7 @@ One window, two fixed places and an optional third:
    or a tab; remembered per task once the person opens it.
 
 The **Coordinator page** is the conversation with the Coordinator: its
-replies, the "Started …" lines, "While you were away" with a list of what
+replies (it answers quick asks itself, `coordinator-answers.md`), the "Started …" lines, "While you were away" with a list of what
 waits ("Asks you · Rate-limit the public API · Answer"), and the new-task box
 as its dock. It never shows a commit form unless the person opens the side.
 `Mod+N` anywhere opens a small "Tell the Coordinator" box over the current

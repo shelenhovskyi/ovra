@@ -182,8 +182,12 @@ export class Composer {
     return !this.busy && this.blocker === null && this.text.trim() !== "" && this.project() !== null;
   }
 
-  /** Starts the task; resolves with its session, or null when it did not start (the error says why). */
-  async start(): Promise<SessionId | null> {
+  /**
+   * Starts the task; resolves with its session, or null when it did not start (the error says why). From the
+   * Coordinator's box the default way tells the Coordinator instead, which answers or starts a task itself
+   * (docs/specs/coordinator-answers.md): that resolves with "" once sent. `task` starts a task in any case.
+   */
+  async start({ task = false }: { task?: boolean } = {}): Promise<SessionId | null> {
     const project = this.project();
     const body = this.text.trim();
     if (!project || !this.canStart) return null;
@@ -202,8 +206,8 @@ export class Composer {
       // chosen one becomes the project's first, unless it is known to be already.
       if (this.agent === "claude" && this.account && !this.accounts.isProjects(project, this.account))
         await this.accounts.setProject(project, this.account);
-      const id = await this.begin(project, body, context, model);
-      this.started = { id, title: body.split("\n")[0] ?? body };
+      const id = await this.begin(project, body, context, model, task);
+      this.started = id ? { id, title: body.split("\n")[0] ?? body } : null;
       // Working in the person's own folder (or reading only) is chosen for one task: the next goes to a copy again.
       if (this.how === "folder" || this.how === "research") this.how = "coordinator";
       this.drafts.clear(this.target);
@@ -224,10 +228,13 @@ export class Composer {
     body: string,
     context: ReturnType<ContextDrafts["items"]>,
     model: AgentModel | null,
+    task: boolean,
   ): Promise<SessionId> {
     const plan = this.plan && this.offersPlan;
     switch (this.runs) {
       case "coordinator":
+        if (this.fromCoordinator && !task)
+          return this.sessions.tellCoordinator(project, body, context, this.agent, model).then(() => "");
         return this.sessions.startTask(project, body, context, this.agent, model, this.fromCoordinator);
       case "solo":
         return this.sessions.startAttempts(

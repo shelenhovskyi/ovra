@@ -252,6 +252,32 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
     }
 }
 
+/// A task that splits into parts, as `orchestration.start` without `solo`
+/// starts it: the Coordinator's start for a message it does not answer
+/// itself (`coordinator.send`).
+pub(super) async fn start_split(
+    core: &Core,
+    project: ProjectId,
+    prompt: String,
+    context: &[crate::protocol::context::ContextItem],
+    agent: AgentKind,
+    model: Option<AgentModel>,
+    access: Option<AccessLevel>,
+) -> Result<Task> {
+    if let Some(level) = access {
+        crate::policy::access::check(Some(core), level)?;
+    }
+    agents::check_model(agent, model)?;
+    let sees = agents::sees_images(&core.agents_ctx(), agent);
+    let context = crate::context::message(core, &project, None, context, sees).await?;
+    let with = Coordinator {
+        agent,
+        model,
+        access,
+    };
+    start(core, project, prompt, context, TaskLimits::default(), with).await
+}
+
 /// Starts a coordinator in the main checkout. It reads only, so it may run
 /// next to a direct session.
 async fn start(

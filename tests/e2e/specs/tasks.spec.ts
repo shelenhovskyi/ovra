@@ -119,10 +119,14 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   page,
 }) => {
   await openProject(page, "ovra-tasks-parts-", { git: true });
+  // A quick question gets the Coordinator's own answer, no task (the fake answers questions this way).
+  await box(page).fill("Which branch are we on?");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
+  await expect(conversation.getByTestId("coordinator-reply")).toHaveText(/Answer: Which branch are we on\?/);
   await box(page).fill("Write the notes");
   await page.keyboard.press("ControlOrMeta+Enter");
   // The conversation says it started, and the person stays in the (empty) box for the next one.
-  const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
   await expect(conversation).toContainText('Started "Write the notes"');
   await expect(box(page)).toBeFocused();
   await expect(box(page)).toHaveValue("");
