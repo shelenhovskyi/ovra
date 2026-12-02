@@ -55,8 +55,10 @@ file on disk are not touched until the person saves.
 
 Limits: the selection is 32 KiB at most, the request 4 KiB, the buffer
 1 MiB. The answer is the text between the reply's first opening fence and
-its last closing fence (code that holds fences survives); a reply without
-a fence is taken whole.
+its last closing fence (code that holds fences survives), or the end for
+an unclosed one; a reply without a fence is refused ("the agent did not
+answer with code"), since the runtime trims answers and the first line's
+indentation would be lost.
 
 The phone cannot edit (`companion.rs`). Where Claude runs in a terminal
 (`claude -p` avoided), `agents.edit` answers `unavailable` and the box says

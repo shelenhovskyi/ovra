@@ -2196,8 +2196,8 @@ async fn the_same_failing_call_three_times_is_hinted_until_the_turn_ends() {
 mod access;
 mod activity;
 mod aside;
-mod from_terminal;
 mod edit;
+mod from_terminal;
 mod plan_queue;
 mod plan_wait;
 mod rename;

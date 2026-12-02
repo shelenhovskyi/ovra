@@ -34,10 +34,10 @@ pub(crate) async fn ask(
     ctx.runtime.answer_once(spec).await
 }
 
-/// The spec of one answer that is not kept, its id named after `kind`: in the project's main
-/// checkout, in a read-only sandbox whose network reaches Claude's own
-/// hosts alone, with the project's hooks off. The proxy lives as long as
-/// the [`NetOnce`] does.
+/// The spec of one answer that is not kept, its id named after `kind`: in
+/// the project's main checkout, in a read-only sandbox whose network
+/// reaches Claude's own hosts alone, with the project's hooks off. The
+/// proxy lives as long as the [`NetOnce`] does.
 pub(super) async fn once_spec(
     ctx: &Ctx<'_>,
     kind: &str,

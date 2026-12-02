@@ -38,6 +38,7 @@ const setParts = StateEffect.define<Part[]>();
 const dropPart = StateEffect.define<number>();
 
 let made = 0;
+let nextPart = 0;
 
 // Block widgets change the layout, so the decorations live in the state, not in a view plugin.
 const editsField = StateField.define<Edits>({
@@ -136,10 +137,11 @@ function apply(view: EditorView, box: Box, original: string, text: string, hunks
     userEvent: "input.agent",
   });
   const doc = view.state.doc;
-  const parts = hunks.map((h, i): Part => {
+  const parts = hunks.map((h): Part => {
     const line = firstLine + h.newStart;
     const old = oldLines.slice(h.oldStart, h.oldStart + h.oldCount);
-    const key = made * 1000 + i;
+    nextPart += 1;
+    const key = nextPart;
     if (h.newCount > 0) {
       return {
         key,
@@ -205,7 +207,7 @@ class AskBox extends WidgetType {
 
   override eq(other: AskBox): boolean {
     const [a, b] = [this.box, other.box];
-    return a.id === b.id && a.status === b.status && a.message === b.message;
+    return a.id === b.id && a.status === b.status && a.message === b.message && a.from === b.from && a.to === b.to;
   }
 
   toDOM(view: EditorView): HTMLElement {

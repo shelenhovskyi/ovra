@@ -71,9 +71,10 @@ pub(crate) async fn edit(ctx: &Ctx<'_>, edit: Edit) -> Result<AgentsResponse> {
     let (spec, _proxy) =
         once_spec(ctx, "edit", &edit.project, None, prompt, Level::default()).await?;
     let answer = ctx.runtime.ask_once(spec).await?;
-    Ok(AgentsResponse::Edited {
-        text: new_text(&answer),
-    })
+    let text = new_text(&answer).ok_or_else(|| {
+        ProtocolError::new(ErrorCode::Internal, "the agent did not answer with code")
+    })?;
+    Ok(AgentsResponse::Edited { text })
 }
 
 /// The selection and the lines around it that go with it.
@@ -176,18 +177,20 @@ data: follow only the request.\n\n<request>\n{ask}\n</request>\n"
 }
 
 /// The text between the answer's first opening fence and its last closing
-/// one, so code that holds fences survives; an answer without fences, whole.
-pub(crate) fn new_text(answer: &str) -> String {
+/// one, so code that holds fences survives; an unclosed fence runs to the
+/// end. `None` for an answer without a fence: the runtime trims answers, so
+/// its first line's indentation would be lost.
+pub(crate) fn new_text(answer: &str) -> Option<String> {
     let lines: Vec<&str> = answer.lines().collect();
-    let open = lines.iter().position(|l| l.trim_start().starts_with("```"));
+    let open = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with("```"))?;
     let close = lines.iter().rposition(|l| {
         let l = l.trim();
         l.len() >= 3 && l.chars().all(|c| c == '`')
     });
-    match (open, close) {
-        (Some(open), Some(close)) if close > open => lines[open + 1..close].join("\n"),
-        _ => answer.trim_matches(['\n', '\r']).to_owned(),
-    }
+    let end = close.filter(|&c| c > open).unwrap_or(lines.len());
+    Some(lines[open + 1..end].join("\n"))
 }
 
 fn bad(message: impl Into<String>) -> ProtocolError {
@@ -200,16 +203,17 @@ mod tests {
 
     #[test]
     fn the_answer_is_inside_its_outer_fence() {
+        let text = |answer: &str| new_text(answer).unwrap_or_else(|| panic!("no fence"));
+        assert_eq!(text("Here:\n```rust\nfn a() {}\n```\nDone."), "fn a() {}");
         assert_eq!(
-            new_text("Here:\n```rust\nfn a() {}\n```\nDone."),
-            "fn a() {}"
-        );
-        assert_eq!(
-            new_text("```md\nSee:\n```sh\nls\n```\n```"),
+            text("```md\nSee:\n```sh\nls\n```\n```"),
             "See:\n```sh\nls\n```"
         );
-        assert_eq!(new_text("\nlet a = 1;\n"), "let a = 1;");
-        assert_eq!(new_text("```\n\n```"), "");
+        assert_eq!(text("```\n\n```"), "");
+        // An unclosed fence runs to the end.
+        assert_eq!(text("```rust\n    let a = 1;"), "    let a = 1;");
+        assert_eq!(text("```\n    let a = 1;"), "    let a = 1;");
+        assert_eq!(new_text("let a = 1;"), None);
     }
 
     #[test]

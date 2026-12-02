@@ -209,6 +209,37 @@ async fn a_side_question_goes_to_its_providers_runtime() {
 }
 
 #[tokio::test]
+async fn a_one_shot_question_goes_to_its_providers_runtime() {
+    use crate::services::AgentRuntime;
+    let f = fx().await;
+    call(
+        &f.core,
+        json!({"method": "agents.start", "params": {
+            "project": "p1", "agent": "claude", "mode": "direct", "prompt": "go"}}),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let started = f
+        .claude
+        .started
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let Some(mut spec) = started.into_iter().next() else {
+        panic!("claude did not start");
+    };
+    *f.claude.once.lock().unwrap_or_else(|e| e.into_inner()) = Some("Named".into());
+    let runtimes = AgentRuntimes::new(vec![f.gemini.clone(), f.claude.clone()]);
+    assert_eq!(
+        runtimes.ask_once(spec.clone()).await.ok().as_deref(),
+        Some("Named")
+    );
+    spec.agent = AgentKind::Codex;
+    let refused = runtimes.ask_once(spec).await.err().map(|e| e.code);
+    assert_eq!(refused, Some(ErrorCode::Unavailable));
+}
+
+#[tokio::test]
 async fn gemini_gives_no_second_opinion_on_the_main_checkout() {
     use crate::fakes::MemoryWorktrees;
     let root = crate::test_path!("/work/a");
