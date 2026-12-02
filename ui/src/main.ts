@@ -1,10 +1,7 @@
 import { mount } from "svelte";
 import "./shell/theme.css";
 import { connect } from "./lib/transport";
-import BoardShell from "./shell/BoardShell.svelte";
 import ListShell from "./shell/ListShell.svelte";
-import Shell from "./shell/Shell.svelte";
-import { whichShell } from "./shell/which";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("#app element missing");
@@ -15,7 +12,6 @@ if (transport.remote) {
   document.documentElement.dataset.remote = "";
   document.title = `Ovra on ${transport.remote.machine.name}`;
 }
-// The new window grows beside the classic one behind a temporary switch (ADR 0020).
-// All load at once, so the window's keys work as soon as the page has loaded.
-const shells = { classic: Shell, new: ListShell, board: BoardShell };
-mount(shells[whichShell()], { target, props: { transport } });
+// The new window is the only one: a stored choice of the classic window or the
+// board is ignored, as their palettes have no way back (both go next, X2).
+mount(ListShell, { target, props: { transport } });
