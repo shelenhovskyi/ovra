@@ -10,6 +10,8 @@ export type DidAlone = { seq: number; at: string; what: string; input: string | 
 
 /** The core's name for a call its access level allowed (`policy/quiet.rs`, `QUIET_RULE`). */
 const LEVEL_RULE = "quiet mode";
+/** The core's name for a call Full access allowed (`policy/full.rs`, `FULL_ACCESS_RULE`): not a rule the person wrote. */
+const FULL_RULE = "full access";
 
 /**
  * Why a call did not ask, from the rule the core names (`Bash(cargo test)`,
@@ -18,6 +20,7 @@ const LEVEL_RULE = "quiet mode";
  */
 function why(rule: string, rules: PolicyRule[]): string {
   if (rule === LEVEL_RULE) return "Its access level allows this.";
+  if (rule === FULL_RULE) return "Allowed by Full access.";
   if (/^(ReadFolder|WriteFolder)\(/.test(rule)) return `Your folder rule: ${rule.replace(/^\w+\((.*)\)$/, "$1")}.`;
   const named = rules.filter((r) => r.action === "auto" && ruleText(r) === rule);
   const prefix = named.find((r) => r.tool === "Bash" && r.match !== undefined && r.exact !== true);

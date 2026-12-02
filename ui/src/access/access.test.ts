@@ -212,6 +212,8 @@ describe("what it did without asking", () => {
       [4, "cargo test", "Your rule: Bash(cargo test)."],
       [1, "cargo test", "Its access level allows this."],
     ]);
+    // Full access is not a rule the person wrote.
+    expect(didAlone([call(6, true, { kind: "policy", rule: "full access" })])[0]?.why).toBe("Allowed by Full access.");
     const prefix = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true } as const;
     expect(didAlone([call(4, true, { kind: "policy", rule: "Bash(cargo test)" })], [prefix])[0]?.why).toBe(
       "Your prefix rule: anything that starts with cargo test.",
