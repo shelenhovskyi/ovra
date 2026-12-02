@@ -354,9 +354,11 @@ const range = (hunk: Hunk) =>
     gap: var(--sp-2) var(--sp-3);
     padding: var(--sp-3) var(--sp-4);
   }
+  /* In a narrow side the words go under the path instead of over the button. */
   h2 {
     display: flex;
-    gap: var(--sp-2);
+    flex-wrap: wrap;
+    gap: 0 var(--sp-2);
     align-items: baseline;
     flex: 1;
     min-width: 0;
@@ -371,7 +373,7 @@ const range = (hunk: Hunk) =>
     white-space: nowrap;
   }
   .side {
-    flex: none;
+    flex: 0 1 auto;
     font-size: var(--fs-ui);
     font-weight: 400;
     color: var(--text-2);

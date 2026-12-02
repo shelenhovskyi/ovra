@@ -398,10 +398,8 @@ function pageKeydown(event: KeyboardEvent): void {
   {#if text.says}
     <p class="line" class:wrap={compact}>{#if compact}The agent says: {text.says}{:else}<Cut text="The agent says: {text.says}" />{/if}</p>
   {/if}
-  <!-- The opt-in's risk is a project-wide loosening: it is read whole, never cut (SEC-9). -->
-  <p class="line slot" class:error={failed !== null} class:wrap={confirming !== null} data-testid="approval-slot">
-    {#if failed}{failed}{:else if slot && confirming}{slot}{:else if slot}<Cut text={slot} />{/if}
-  </p>
+  <!-- Read whole, never cut: the reason it asks is what the person decides on, and the opt-in's risk is a project-wide loosening (SEC-9). -->
+  <p class="line slot wrap" class:error={failed !== null} data-testid="approval-slot">{failed ?? slot}</p>
   <div class="acts" class:wrap={confirming !== null}>
     {#if answered}
       <ResultLine text={result} />
@@ -623,7 +621,7 @@ function pageKeydown(event: KeyboardEvent): void {
     display: block;
     overflow-wrap: anywhere;
   }
-  /* Reserved: the box is as tall with a reason, an error or neither. */
+  /* Reserved: the box keeps a line for a reason, an error or neither. */
   .slot {
     min-height: 1lh;
   }

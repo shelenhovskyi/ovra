@@ -164,15 +164,17 @@ const steps = $derived(fileSteps(review.messages, file.file.path));
     top: 0;
     z-index: 1;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-ctl);
     padding: var(--sp-3) var(--pad-panel);
     background: var(--s2);
     border-bottom: 1px solid var(--separator);
   }
+  /* In a narrow side the buttons go to a line of their own before the name is cut short. */
   .title {
     display: flex;
-    flex: 1;
+    flex: 1 1 14em;
     flex-direction: column;
     min-width: 0;
   }

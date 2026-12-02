@@ -283,7 +283,7 @@ $effect(() => {
         onkeydown={(event) => tabKey(event, index)}
         title={each.label}
         onclick={() => set(pick(each.id))}
-        ><Icon name={each.icon} small /><span class={each.id === tab ? undefined : "visually-hidden"}>{each.label}</span
+        ><Icon name={each.icon} small /><span class={each.id === tab ? "label" : "visually-hidden"}>{each.label}</span
         >{#if each.id === "changes" && scope === "task" && count > 0}<span class="n">{count}</span>{/if}</button
       >
     {/each}
@@ -481,6 +481,7 @@ $effect(() => {
     gap: var(--sp-1);
     padding: var(--sp-3) var(--pad-panel);
     border-bottom: 1px solid var(--separator);
+    container: side-head / inline-size;
   }
   /* The tabs, expand and close keep one line; only the narrowest side wraps the tabs. */
   .row {
@@ -526,12 +527,24 @@ $effect(() => {
     background: var(--sel);
     color: var(--text);
   }
-  /* Each tab is its icon alone (its name is read out, shows on hover and on the line below). */
+  /* Each other tab is its icon alone (its name is read out and shows on hover). */
   .seg > :global(:is(.btn, #kit)[role="tab"]) {
     justify-content: center;
     gap: var(--sp-1);
     min-width: var(--ctl-sm);
     padding-inline: var(--sp-1);
+  }
+  /* In a side near its least width the open tab is its icon too, so expand and close stay on the tabs' line
+     (its name is read out and shows on hover). */
+  @container side-head (width < 320px) {
+    .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
   .seg > :global(:is(.btn, #kit)[role="radio"]) {
     padding-inline: var(--sp-2);
