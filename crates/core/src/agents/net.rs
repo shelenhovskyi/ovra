@@ -101,7 +101,9 @@ impl Sessions {
         let Some(net) = &self.net else {
             return Ok((ProfileNetwork::Open, NetOnce(None)));
         };
-        let reporter = NetReporter::new(project.clone(), id.clone(), sink);
+        // Refusals are audited like a session's; nobody is asked for keys.
+        let core = lock(&self.ide).as_ref().map(|link| link.core.clone());
+        let reporter = NetReporter::new(project.clone(), id.clone(), sink).with_core(core);
         let started = net
             .start(
                 id.clone(),

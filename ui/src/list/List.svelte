@@ -192,7 +192,8 @@ $effect(() =>
 async function startTyped(text: string): Promise<void> {
   const draft = box.composer.text;
   box.composer.take({ text, how: "coordinator" });
-  if ((await box.composer.start()) === null) {
+  // A new task by name: never an answer in its place.
+  if ((await box.composer.start({ task: true })) === null) {
     workspace.openCoordinator();
     return;
   }

@@ -30,6 +30,29 @@ pub(super) struct Log {
 }
 
 impl Log {
+    /// The person's lines that Ovra quit before answering: each gets a line
+    /// saying so, as nobody works on them any more.
+    pub(super) fn close_unanswered(&mut self, at_ms: u64) {
+        let answered: std::collections::BTreeSet<u64> = self
+            .entries
+            .iter()
+            .filter_map(|e| e.said.reply_to())
+            .collect();
+        let open: Vec<u64> = self
+            .entries
+            .iter()
+            .filter(|e| matches!(e.said, Said::You { .. }) && !answered.contains(&e.id))
+            .map(|e| e.id)
+            .collect();
+        for reply_to in open {
+            let said = Said::NotStarted {
+                reply_to,
+                message: "Ovra closed before the Coordinator answered; send it again".into(),
+            };
+            self.add(said, at_ms);
+        }
+    }
+
     fn unread(&self) -> u32 {
         let count = self
             .entries
@@ -109,7 +132,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
                 model,
                 access,
             };
-            let core = core.clone();
+            let core = core.downgrade();
             tokio::spawn(async move { super::answer::reply(&core, message).await });
             Ok(Response::Ok(OkResponse::Ok))
         }
@@ -214,5 +237,28 @@ mod tests {
         log.read = log.made;
         log.add(reply(3), 0);
         assert_eq!(log.unread(), 1);
+    }
+
+    #[test]
+    fn a_line_left_unanswered_when_ovra_quit_says_so_once() {
+        let mut log = Log::default();
+        let you = log.add(Said::You { text: "x".into() }, 0).id;
+        let answered = log.add(Said::You { text: "y".into() }, 0).id;
+        log.add(
+            Said::Reply {
+                reply_to: answered,
+                text: "z".into(),
+            },
+            0,
+        );
+        log.close_unanswered(5);
+        log.close_unanswered(6);
+        let closing: Vec<_> = log
+            .entries
+            .iter()
+            .filter(|e| matches!(e.said, Said::NotStarted { .. }))
+            .map(|e| (e.said.reply_to(), e.at_ms))
+            .collect();
+        assert_eq!(closing, [(Some(you), 5)]);
     }
 }

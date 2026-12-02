@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { coordinatorBox } from "../coordinator/dock.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -103,6 +104,10 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
   const extras = searchExtras();
   expect(extras?.entries().map((e) => e.label)).toEqual(["Fix the login form", "Write the notes"]);
   expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new"]);
+  // "New task" starts one, even a question: never the Coordinator's answer in its place.
+  coordinatorBox(core).project = "p1";
+  await extras?.forText("Is it done?")[0]?.run();
+  expect([core.sent("orchestration.start").length, core.sent("coordinator.send").length]).toEqual([1, 0]);
   workspace.openTask("s1");
   expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new", "ask:send"]);
 });

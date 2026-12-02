@@ -87,6 +87,8 @@ pub(crate) struct Orchestration {
     looks: Arc<looks::Looks>,
     /// `review.list` readings shared by requests that wait together ([`lists`]).
     lists: lists::Lists,
+    /// The Coordinator's answers, one at a time per project ([`answer`]).
+    answers: answer::Queue,
 }
 
 #[derive(Debug, Default)]
@@ -138,6 +140,7 @@ impl Orchestration {
             store,
             looks: Arc::default(),
             lists: lists::Lists::default(),
+            answers: answer::Queue::default(),
         }
     }
 

@@ -7,8 +7,8 @@ use tokio::sync::broadcast;
 use crate::Core;
 use crate::fakes::{MemoryAudit, MemoryFs, MemoryProjects, MemoryWorktrees, ScriptedAgent, Step};
 use crate::protocol::agents::{
-    AgentCapacity, AgentMessage, AgentModel, AgentStatus, AgentsEvent, AgentsResponse, MessageFrom,
-    SessionId, SessionMode, TurnUsage,
+    AgentCapacity, AgentKind, AgentMessage, AgentModel, AgentStatus, AgentsEvent, AgentsResponse,
+    MessageFrom, SessionId, SessionMode, TurnUsage,
 };
 use crate::protocol::audit::{AuditEvent, DecidedBy, ReviewAction};
 use crate::protocol::fs::FsEvent;

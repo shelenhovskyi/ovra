@@ -39,8 +39,42 @@ pub(super) struct Message {
     pub(super) access: Option<AccessLevel>,
 }
 
-/// Answers the person's line `message.reply_to`, or starts its task.
-pub(super) async fn reply(core: &Core, message: Message) {
+/// One answer at a time per project, in the order they were sent: a
+/// follow-up's prompt then has the answer before it, and a burst of
+/// messages runs one `claude` at a time.
+#[derive(Debug, Default)]
+pub(super) struct Queue(
+    std::sync::Mutex<std::collections::BTreeMap<ProjectId, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+);
+
+impl Queue {
+    fn of(&self, project: &ProjectId) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+        let mut map = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.entry(project.clone()).or_default().clone()
+    }
+}
+
+/// Answers the person's line `message.reply_to`, or starts its task. Ovra
+/// shutting down meanwhile drops it; the next start says so in the
+/// conversation ([`coordinator::Log::close_unanswered`]).
+pub(super) async fn reply(core: &crate::core::WeakCore, message: Message) {
+    let Some(turn) = core
+        .upgrade()
+        .map(|c| c.orchestration_state().answers.of(&message.project))
+    else {
+        return;
+    };
+    // The queue is entered in the order the lines were written: each
+    // waits for the one before it.
+    let _turn = turn.lock().await;
+    let Some(core) = core.upgrade() else { return };
+    answer(&core, message).await;
+}
+
+async fn answer(core: &Core, message: Message) {
     let Message {
         project,
         reply_to,

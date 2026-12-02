@@ -764,7 +764,19 @@ pub struct FakeNetProxy {
     /// Each running proxy's loopback grants: port and generation. Grants
     /// for a session without a running proxy are ignored.
     pub grants: Mutex<BTreeMap<SessionId, Vec<(u16, u64)>>>,
+    /// Every start: the session, the agent it was started for, and how
+    /// many hosts and secrets it was given besides `base`.
+    pub starts: Mutex<Vec<ProxyStart>>,
 }
+
+/// One proxy start: the session, its agent, and how many hosts and secrets
+/// it was given besides `base`.
+pub type ProxyStart = (
+    SessionId,
+    Option<crate::protocol::agents::AgentKind>,
+    usize,
+    usize,
+);
 
 /// One fake proxy: its allowlist, reporter and secret bindings.
 pub type FakeProxyRun = (Allowlist, NetReporter, Vec<SecretInfo>);
@@ -779,11 +791,12 @@ impl NetProxy for FakeNetProxy {
     fn start(
         &self,
         session: SessionId,
-        _agent: Option<crate::protocol::agents::AgentKind>,
+        agent: Option<crate::protocol::agents::AgentKind>,
         allow: Allowlist,
         refusals: NetReporter,
         secrets: Vec<SecretInfo>,
     ) -> BoxFuture<'_, Result<NetStarted>> {
+        lock(&self.starts).push((session.clone(), agent, allow.hosts.len(), secrets.len()));
         Box::pin(async move {
             if self.fails {
                 return Err(ProtocolError::new(
@@ -1159,6 +1172,8 @@ pub struct ScriptedAgent {
     /// `<message>` marks) that ends with `?` is answered `Answer: <message>`;
     /// any other asks for a task.
     pub answered_once: Mutex<Vec<AgentSpec>>,
+    /// Set, `answer_once` fails with it.
+    pub answer_error: Mutex<Option<String>>,
     /// The images sent with messages after a start, in order.
     pub images: Arc<Mutex<Vec<AgentImage>>>,
     /// What `project_config` reports for every project...
@@ -1385,6 +1400,9 @@ impl AgentRuntime for ScriptedAgent {
             .map(|(message, _)| message.trim().to_owned())
             .unwrap_or_default();
         lock(&self.answered_once).push(spec);
+        if let Some(error) = lock(&self.answer_error).clone() {
+            return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
+        }
         let answer = if message.ends_with('?') {
             format!("Answer: {message}")
         } else {

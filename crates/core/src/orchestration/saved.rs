@@ -34,13 +34,17 @@ pub(super) fn load(store: &dyn SessionStore) -> State {
         .flatten()
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
+    let mut coordinator = saved.coordinator;
+    for log in coordinator.values_mut() {
+        log.close_unanswered(crate::agents::now_ms());
+    }
     State {
         tasks: saved.tasks,
         tasks_made: saved.tasks_made,
         reviews: saved.reviews,
         reviews_made: saved.reviews_made,
         boards: saved.boards,
-        coordinator: saved.coordinator,
+        coordinator,
         ..State::default()
     }
 }

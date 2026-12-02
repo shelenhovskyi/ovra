@@ -50,8 +50,15 @@ Claude once whether it can answer:
    task that splits into parts as before (`started` / `not_started`), so
    nothing is lost and a signed-out account still shows its fix in the task.
 
+Answers run one at a time per project, so a follow-up's prompt has the
+answer before it and a burst of messages runs one `claude` at a time. The
+proxy's refusals are audited under a made-up id (`coordinator-answer-N`). If
+Ovra quits before it answers, the next start adds "Ovra closed before the
+Coordinator answered; send it again" under that line.
+
 While it works the conversation shows "Thinking…" (`Thread::answering`, not
-kept across restarts). The box's other ways (one agent in a copy, the folder,
+kept across restarts). The palette's "New task" row and a task's hand-off
+always start a task. The box's other ways (one agent in a copy, the folder,
 reading only) are explicit choices and still start a task with
 `orchestration.start` and `from_coordinator`. The phone cannot send.
 
