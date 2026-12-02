@@ -67,7 +67,6 @@ $effect(() => untrack(() => power.follow()));
     margin: 0;
   }
   .hint {
-    font-weight: 400;
     font: var(--t-small);
     color: var(--text-2);
   }

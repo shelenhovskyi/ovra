@@ -152,6 +152,9 @@ it("finds panes by every word of a search, titles that start with it first", () 
   expect(ids("key")).toEqual(["keys", "keyboard", "machines"]);
   expect(ids("api key")).toEqual(["keys"]);
   expect(ids("nothing like this")).toEqual([]);
+  // Short lines keep their search words as keywords.
+  expect(ids("contrast")).toEqual(["accessibility"]);
+  expect(ids("linux")).toContain("machines");
 });
 
 it("gives five group pages, every other pane under one", () => {

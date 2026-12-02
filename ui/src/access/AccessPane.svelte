@@ -365,6 +365,9 @@ function log(): void {
     text-align: left;
     cursor: pointer;
   }
+  .link:hover {
+    background: var(--sel-focus);
+  }
   .link strong {
     font-weight: 400;
   }

@@ -787,8 +787,8 @@ function onListKeydown(event: KeyboardEvent): void {
   }
   /* A group of fields is an island of rows (Settings B, owner's pick,
      2026-12-02): `--s2`, `--r-md`, each row at least 44 px, a hairline
-     between rows. A component that holds several rows uses
-     `display: contents`, so its rows are the island's own. */
+     between rows. A component that holds several rows draws its own
+     hairlines between them (ArchiveField). */
   .window .body :global(.box) {
     gap: 0;
     padding: 0 var(--sp-4);

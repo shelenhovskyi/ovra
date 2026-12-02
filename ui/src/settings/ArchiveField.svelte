@@ -27,6 +27,7 @@ const KEEP: Record<number, string> = { 0: "All of them", 10: "10", 20: "20", 50:
     <span class="text"><label for="archive-keep">Finished tasks to keep in the list</label></span>
     <select
       id="archive-keep"
+      aria-describedby="archive-why"
       value={agentPrefs.finishedKeep}
       onchange={(e) => (agentPrefs.finishedKeep = Number(e.currentTarget.value))}
     >

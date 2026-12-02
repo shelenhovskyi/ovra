@@ -20,13 +20,13 @@ async function turnOn(): Promise<void> {
 
 <div class="xrow">
   <span class="text">
-    <span>System notifications</span>
+    <span id="notify-label">System notifications</span>
     <span class="hint"
       >{permission === "denied" ? "Allow them for Ovra in your system's settings." : "Only while Ovra is in the background."}</span
     >
   </span>
   {#if permission === "default"}
-    <button type="button" class="btn sm" onclick={() => void turnOn()}>Turn on</button>
+    <button type="button" class="btn sm" aria-describedby="notify-label" onclick={() => void turnOn()}>Turn on</button>
   {:else}
     <strong class="state" data-testid="notifications-state"
       >{{ granted: "On", denied: "Blocked", default: "Off", unsupported: "Not available here" }[permission]}</strong
