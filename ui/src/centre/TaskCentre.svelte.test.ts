@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { coordinatorThread } from "../coordinator/thread.svelte";
@@ -201,4 +201,39 @@ it("says where a request runs: the person's own folder, or the task's copy", asy
   sessions.byId.set("s1", { ...info, mode: "isolated" });
   await settle();
   expect(runs()).toBe("in its copy of demo");
+  // A research task reads the person's own checkout, not a copy.
+  sessions.byId.set("s1", { ...info, mode: "research" });
+  await settle();
+  expect(runs()).toBe("in your folder demo, reading only");
+});
+
+it("starts the next request cut again in the same box, after the last was shown whole", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the export", from: "person" }]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(148);
+  const high = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(104);
+  try {
+    app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+    await settle();
+    const ask = (id: string, command: string) =>
+      core.ask({ id, session: "s1", project: "p1", tool: "Bash", input: { command }, title: null });
+    ask("q1", "curl a\nb\nc\nd\ne");
+    await settle();
+    const more = () => document.querySelector<HTMLButtonElement>("[data-testid=approval-whole]");
+    more()?.click();
+    await settle();
+    expect(more()?.textContent).toBe("Show less");
+    core.emit({ type: "permissions.resolved", data: { id: "q1", decision: "allow" } });
+    ask("q2", "wget x\ny\nz\nw\nv");
+    await settle();
+    expect(more()?.textContent).toBe("Show all of it: more follows");
+  } finally {
+    tall.mockRestore();
+    high.mockRestore();
+  }
 });

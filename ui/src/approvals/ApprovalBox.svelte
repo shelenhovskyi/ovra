@@ -183,12 +183,20 @@ let box = $state<HTMLElement>();
 /** The request's text: four lines high, and cut (`cut`) when it holds more, until shown whole (SEC-8). */
 let code = $state<HTMLPreElement>();
 let cut = $state(false);
-let whole = $state(false);
+/** Scrolled to its end: nothing below is faded any more. */
+let atEnd = $state(false);
+/** The text shown whole: another request in the same box starts cut again. */
+let wholeFor = $state<string | null>(null);
+const whole = $derived(wholeFor === text.code);
+function measure(): void {
+  if (!code) return;
+  cut = code.scrollHeight > code.clientHeight + 1;
+  atEnd = code.scrollTop + code.clientHeight >= code.scrollHeight - 1;
+}
 $effect(() => {
   const node = code;
   void text.code;
   if (!node || whole) return;
-  const measure = () => (cut = node.scrollHeight > node.clientHeight + 1);
   measure();
   const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
   observer?.observe(node);
@@ -369,10 +377,10 @@ function keydown(event: KeyboardEvent): void {
     {/if}
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <pre class="code" class:cut={cut && !whole} class:whole tabindex="0" aria-label="What it wants to do" bind:this={code}>{text.code}</pre>
+  <pre class="code" class:cut={cut && !whole && !atEnd} class:whole tabindex="0" aria-label="What it wants to do" onscroll={measure} bind:this={code}>{text.code}</pre>
   <!-- Its end is where a second command or host would be: a cut request says so, and shows the rest in place. -->
   {#if cut}
-    <button type="button" class="btn quiet sm more" data-testid="approval-whole" aria-expanded={whole} onclick={() => (whole = !whole)}
+    <button type="button" class="btn quiet sm more" data-testid="approval-whole" aria-expanded={whole} onclick={() => (wholeFor = whole ? null : text.code)}
       >{whole ? "Show less" : "Show all of it: more follows"}</button
     >
   {/if}
@@ -440,7 +448,7 @@ function keydown(event: KeyboardEvent): void {
         onclick={() => void answer("allow")}
         >{allowLabel(asked)}{#if !compact}<kbd>{formatShortcut("Mod+Enter", apple)}</kbd>{/if}</button
       >
-      <!-- After Allow once in the Tab order: Tab then Enter never reaches the widest answer first (KEY-6). Drawn on the left. -->
+      <!-- After Allow once in the Tab order: Tab then Enter never reaches the widest answer first (KEY-6). Drawn on the left on purpose (order: -1): do not move it back before Deny. -->
       {#if !confirming && offer}
         <span class="always">
           <button

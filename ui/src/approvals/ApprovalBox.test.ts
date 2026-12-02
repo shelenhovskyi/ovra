@@ -312,6 +312,15 @@ it("says when a long request is cut, and shows the rest in place", async () => {
   await settle();
   expect(more?.getAttribute("aria-expanded")).toBe("true");
   expect(target.querySelector("pre.code")?.classList.contains("whole")).toBe(true);
+  // Scrolled to its end instead, nothing is faded.
+  more?.click();
+  await settle();
+  const pre = target.querySelector<HTMLElement>("pre.code");
+  const top = vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockReturnValue(44);
+  pre?.dispatchEvent(new Event("scroll"));
+  flushSync();
+  expect(pre?.classList.contains("cut")).toBe(false);
+  top.mockRestore();
   tall.mockRestore();
   high.mockRestore();
   core.ask({ id: "q2", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });

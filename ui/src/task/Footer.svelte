@@ -141,10 +141,13 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
   }
 }
 
-/** Where a request of the task (or of one of its parts) runs: the person's folder, or a copy. */
+/** Where a request of the task (or of one of its parts) runs; nothing for a session not known yet: no guess. */
 function runsIn(id: string): string {
   const name = workspace.project?.name ?? "the project";
-  return (sessions.byId.get(id) ?? session).mode === "direct" ? `your folder ${name}` : `its copy of ${name}`;
+  const mode = sessions.byId.get(id)?.mode;
+  if (mode === "direct") return `your folder ${name}`;
+  if (mode === "research") return `your folder ${name}, reading only`;
+  return mode === "isolated" ? `its copy of ${name}` : "";
 }
 
 function copy(value: string): void {
