@@ -90,6 +90,7 @@ pub(super) struct Entry {
     /// person: the next comment tells it.
     #[serde(default)]
     pub(super) updates: super::behind::Updates,
+
     /// The last keep, while it can be undone (`review.undo_keep`).
     #[serde(default)]
     kept: Option<Kept>,
@@ -467,8 +468,18 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             if main_item(core, &entry) {
                 super::check::forget(core, &entry.session);
             }
-            // A part of a split task merges with what the project holds now.
-            let reviewed = super::behind::merge_for_keep(core, &id, fingerprint).await?;
+            // A part of a split task merges with what the project holds
+            // now, only once Keep's own checks that write nothing passed.
+            check_open(&entry)?;
+            super::after::may_keep(core, &entry.session)?;
+            if commit.as_deref().is_some_and(|m| m.trim().is_empty()) {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "the commit message is empty",
+                ));
+            }
+            let reviewed =
+                super::behind::merge_for_keep(core, &id, fingerprint, include_protected).await?;
             let choice = Approval {
                 commit,
                 reviewed,

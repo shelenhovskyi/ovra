@@ -13,12 +13,12 @@
 // not copy get their own choice. Discard of a separate copy cannot be
 // undone, so it asks once in the middle of the bar, never under the pointer.
 // A split task's bar decides all its parts at once ("Keep all N"); a part
-// merges with what the project holds now by itself, so it offers to mark
-// conflicts only when both sides changed the same lines
-// (docs/specs/keep-all-parts.md).
+// merges with what the project holds now by itself, and leaves for the
+// person only the files both sides changed in the same place, naming the
+// part kept first (docs/specs/keep-all-parts.md).
 import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
-import { resolveComment, updatedText } from "../inbox/behind";
+import { updatedText } from "../inbox/behind";
 import { notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
@@ -94,8 +94,6 @@ const clash = $derived(
       !(inbox.updated?.id === i.id && !inbox.updated.written),
   ) ?? null,
 );
-/** A part whose Keep met the same lines changed in the project: the main button marks the conflicts for its agent. */
-const conflicted = $derived(open.find((i) => i.id === review.conflicted) ?? null);
 /** The part Keep all stopped at, while it still waits: the main button opens it. */
 const stuck = $derived(review.split ? (open.find((i) => i.session === review.stuck) ?? null) : null);
 /** Keep's words: "Keep all 3" for a split task's parts. */
@@ -128,6 +126,18 @@ let fixedFor = $state<string | null>(null);
 let box = $state<HTMLTextAreaElement>();
 
 const failedKey = $derived(failed?.check ? `${failed.id}\n${failed.check.command}\n${inbox.changes}` : null);
+
+/** Files of `item` that another part, kept first, wrote differently: by path, that part's name. */
+function keptFrom(item: ReviewItem): Map<string, string> {
+  const by = new Map<string, string>();
+  for (const other of inbox.items) {
+    const role = sessions?.roles.get(other.session);
+    if (other.id === item.id || role?.kind !== "worker" || !role.coordinator) continue;
+    if (other.state !== "approved" && other.state !== "partly_approved") continue;
+    for (const f of other.files) if (item.not_copied.includes(f.path) && !by.has(f.path)) by.set(f.path, role.name);
+  }
+  return by;
+}
 
 function tickText(t: { item: ReviewItem; label: string; waits: string | null }): string {
   const where = review.list.repos.length > 1 ? ` in ${review.name(t.item.project)}` : "";
@@ -213,16 +223,6 @@ async function cancelAsk(): Promise<void> {
   barEl?.querySelector<HTMLElement>("[data-ask]")?.focus();
 }
 
-/** Writes the part's merge with conflict markers, then puts the ask to resolve them in the box. */
-async function markConflicts(): Promise<void> {
-  if (busy || !conflicted) return;
-  const id = conflicted.id;
-  if (!(await inbox.update(id, true)) || !inbox.updated) return;
-  review.conflicted = null;
-  review.said = updatedText(inbox.updated);
-  if (inbox.updated.conflicts.length > 0) review.toAsk = resolveComment(inbox.updated.conflicts);
-}
-
 async function fix(): Promise<void> {
   if (busy || fixedFor === failedKey) return;
   fixedFor = failedKey;
@@ -282,7 +282,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
   {#if open.length === 0}
     {#each partly as item (item.id)}
       <div class="case" role="group" aria-label="Not copied">
-        <p>{notCopiedHint(item)}</p>
+        <p>{notCopiedHint(item, keptFrom(item))}</p>
         <div class="buttons">
           <button type="button" class="btn sm" aria-disabled={busy || review.looksAt(item).takeUnseen(item).length > 0}
             onclick={() => !busy && review.looksAt(item).takeUnseen(item).length === 0 && void inbox.take(item.id, review.looksAt(item).takeGuarded(item).length > 0)}
@@ -358,14 +358,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           {/if}
         </div>
         <ReviewMore {review} {sessions} />
-        {#if conflicted}
-          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
-            >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
-          >
-          <button type="button" class="btn lg primary" data-testid="review-mark-conflicts" data-need={needKey} aria-disabled={busy} onclick={() => void markConflicts()}
-            >Bring in and mark conflicts</button
-          >
-        {:else if stuck}
+        {#if stuck}
           <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}>Ask for changes</button>
           <button type="button" class="btn lg primary" data-testid="review-open-part" data-need={needKey} onclick={() => workspace.openTask(stuck.session)}
             >Open {review.nameOf(stuck)}</button

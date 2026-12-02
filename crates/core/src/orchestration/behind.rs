@@ -99,40 +99,52 @@ pub(super) async fn fill(
     item.behind = Some(Behind {
         files: u32::try_from(moved.len()).unwrap_or(u32::MAX),
         clashes,
-        merges: is_part(core, &entry.session),
+        merges: merges(core, entry),
     });
 }
 
-/// Whether `session` is a part of a split task: its Keep merges
-/// (`docs/specs/keep-all-parts.md`).
-pub(super) fn is_part(core: &Core, session: &crate::protocol::agents::SessionId) -> bool {
-    super::tasks::of_worker(core, session).is_some_and(|t| !t.solo)
+/// Whether `entry`'s Keep merges with the project by itself: a part of a
+/// split task (`docs/specs/keep-all-parts.md`) whose work was not pushed
+/// (what came in would reach its pull request unseen).
+fn merges(core: &Core, entry: &Entry) -> bool {
+    super::tasks::of_worker(core, &entry.session).is_some_and(|t| !t.solo) && !pushed(entry)
+}
+
+fn pushed(entry: &Entry) -> bool {
+    entry.pull_request.is_some() || entry.pending_push.is_some() || entry.agent_pushed.is_some()
 }
 
 /// Before a part's Keep: when the project moved on in files the part
 /// changed, brings the project's changes in (`update`) if they merge
 /// cleanly, so Keep copies every file the person reviewed. Answers the
 /// fingerprint Keep then checks: `reviewed` itself when nothing came in.
-/// Refused, with nothing written, on a real conflict.
+///
+/// Runs after Keep's own checks that write nothing, so a refused Keep never
+/// leaves a merge behind. The merge is bound to what the person reviewed at
+/// both ends: `update` checks `reviewed` against the snapshot it merges,
+/// and the answer is the merged commit's own fingerprint, so a write to the
+/// copy after the merge makes Keep refuse. When the parts do not merge
+/// (the same lines changed on both sides, a binary file, the direct
+/// agent's undecided files) nothing is written and Keep goes on as before:
+/// it leaves those files out for the person to choose.
 pub(super) async fn merge_for_keep(
     core: &Core,
     id: &ReviewId,
     reviewed: Option<String>,
+    include_protected: bool,
 ) -> Result<Option<String>> {
     let entry = review::find(core, id)?;
     // Whatever Keep itself refuses, it refuses with its own words.
-    if !applies(&entry)
-        || !is_part(core, &entry.session)
-        || review::busy(core, &entry.session)
-        || reviewed.is_none()
-    {
+    let Some(expected) = reviewed.clone() else {
+        return Ok(reviewed);
+    };
+    if !applies(&entry) || !merges(core, &entry) || review::busy(core, &entry.session) {
         return Ok(reviewed);
     }
     let root = core.root(&entry.project)?;
     let worktrees = core.worktrees();
-    // What the person reviewed is checked before anything is written.
     let (files, now, _) = review::listed(core, &entry, None).await?;
-    if now != reviewed {
+    if now.as_ref() != Some(&expected) {
         return Ok(reviewed);
     }
     let main = worktrees.look(root.clone()).await?;
@@ -140,67 +152,34 @@ pub(super) async fn merge_for_keep(
         .diff(root.clone(), entry.workspace.base.clone(), main)
         .await?;
     let changed = paths(&moved);
-    let clashes: Vec<&str> = files
+    let clashing: Vec<_> = files
         .iter()
-        .flat_map(|f| std::iter::once(f.path.as_str()).chain(f.from.as_deref()))
-        .filter(|p| changed.contains(p))
+        .filter(|f| {
+            std::iter::once(f.path.as_str())
+                .chain(f.from.as_deref())
+                .any(|p| changed.contains(p))
+        })
         .collect();
-    if clashes.is_empty() {
+    if clashing.is_empty() {
         return Ok(reviewed);
     }
-    let outcome = update(core, id, false).await?;
-    if !outcome.conflicts.is_empty() {
-        return Err(conflict(conflict_line(core, &entry, &outcome.conflicts)));
+    // A protected file lands only as the person saw it: merged, it would
+    // be a version nobody looked at. Keep then leaves it out, as before.
+    if include_protected && clashing.iter().any(|f| f.protected) {
+        return Ok(reviewed);
     }
-    let entry = review::find(core, id)?;
-    let (_, now, _) = review::listed(core, &entry, None).await?;
-    Ok(now)
-}
-
-/// Why a part cannot be kept: the files both sides changed in the same
-/// place, and the parts the person kept that changed them.
-fn conflict_line(core: &Core, entry: &Entry, conflicts: &[String]) -> String {
-    let task = super::tasks::of_worker(core, &entry.session);
-    let kept: Vec<String> = task
-        .map(|t| {
-            let reviews = core.orchestration_state().lock().reviews.clone();
-            t.workers
-                .iter()
-                .filter(|w| w.session != entry.session)
-                .filter(|w| {
-                    reviews.iter().any(|r| {
-                        r.session == w.session
-                            && matches!(
-                                r.state,
-                                ReviewState::Approved | ReviewState::PartlyApproved
-                            )
-                            && review::decided(r)
-                                .0
-                                .iter()
-                                .any(|f| conflicts.contains(&f.path))
-                    })
-                })
-                .map(|w| w.name.clone())
-                .collect()
-        })
-        .unwrap_or_default();
-    let files = conflicts.join(", ");
-    let verb = if conflicts.len() == 1 {
-        "changed"
-    } else {
-        "each changed"
-    };
-    let what = if kept.is_empty() {
-        format!("{files} {verb} in the same place in your project and in this part")
-    } else {
-        format!(
-            "{files} {verb} in the same place in {}, which you kept, and in this part",
-            kept.join(", ")
-        )
-    };
-    format!(
-        "{what}, so nothing was kept. Bring in and mark conflicts lets the agent combine them, or discard this part."
-    )
+    match update_checked(core, id, false, Some(&expected)).await {
+        Ok(Outcome {
+            merged: Some(merged),
+            ref conflicts,
+            ..
+        }) if conflicts.is_empty() => {
+            let entry = review::find(core, id)?;
+            Ok(review::listed(core, &entry, Some(&merged)).await?.1)
+        }
+        // Nothing was written: Keep checks and copies as it always did.
+        _ => Ok(reviewed),
+    }
 }
 
 /// Looks at the project's checkout once for all of `entries` that can be
@@ -227,6 +206,8 @@ pub(super) struct Outcome {
     pub(super) files: u32,
     pub(super) conflicts: Vec<String>,
     pub(super) written: bool,
+    /// The merged commit that was written, when something was.
+    pub(super) merged: Option<String>,
 }
 
 /// `review.update` that wrote nothing: the item as it is, against `main`.
@@ -244,11 +225,23 @@ async fn unchanged(
         files: 0,
         conflicts,
         written: false,
+        merged: None,
     })
 }
 
 /// `review.update`.
 pub(super) async fn update(core: &Core, id: &ReviewId, conflicts_ok: bool) -> Result<Outcome> {
+    update_checked(core, id, conflicts_ok, None).await
+}
+
+/// `review.update`; with `expected`, only if the worker's files in the
+/// snapshot it merges are what the person reviewed (that fingerprint).
+async fn update_checked(
+    core: &Core,
+    id: &ReviewId,
+    conflicts_ok: bool,
+    expected: Option<&String>,
+) -> Result<Outcome> {
     let entry = review::find(core, id)?;
     if entry.mode != SessionMode::Isolated {
         return Err(ProtocolError::new(
@@ -279,6 +272,14 @@ pub(super) async fn update(core: &Core, id: &ReviewId, conflicts_ok: bool) -> Re
     let ws = entry.workspace.clone();
     let worktrees = core.worktrees();
     let mine = worktrees.snapshot(ws.dir.clone()).await?;
+    if let Some(expected) = expected {
+        let (_, now, _) = review::listed(core, &entry, Some(&mine)).await?;
+        if now.as_ref() != Some(expected) {
+            return Err(conflict(
+                "the worker's files changed since you looked at them; review them again",
+            ));
+        }
+    }
     let main = worktrees.snapshot(root.clone()).await?;
     let came = worktrees
         .diff(root.clone(), ws.base.clone(), main.clone())
@@ -380,5 +381,6 @@ pub(super) async fn update(core: &Core, id: &ReviewId, conflicts_ok: bool) -> Re
         files,
         conflicts: merged.conflicts,
         written: true,
+        merged: Some(merged.commit),
     })
 }

@@ -140,11 +140,12 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   // The side is one for the window and still shows Changes: this part's are on screen already.
   await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
   await expect(review).toContainText("Notes reworked after your comment.");
-  // The project moved on with the docs part's Keep, on the same line: Keep merges by itself and asks only now.
+  // The project moved on with the docs part's Keep, on the same line: no Bring in. Keep merges what it can and
+  // leaves only that file for the person, naming the part kept first.
   await expect(dock.getByTestId("review-bring-in")).toHaveCount(0);
   await dock.getByTestId("review-keep").click();
-  await expect(dock).toContainText("NOTES.md changed in the same place in docs, which you kept, and in this part");
-  await expect(dock.getByTestId("review-mark-conflicts")).toBeVisible();
+  await expect(dock).toContainText("because you kept docs's different version first: NOTES.md");
+  await expect(dock.getByRole("button", { name: "Use the copy's version" })).toBeVisible();
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 });
 

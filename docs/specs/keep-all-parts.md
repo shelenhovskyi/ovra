@@ -40,19 +40,24 @@ task only says "3 parts wait for review" with a button to the first one.
    Keep of another part, and their edits, stay. `ReviewItem::behind` says
    `merges: true` for a part, so the UI shows no "Bring in project changes"
    and no "Keep anyway" there.
-   - The fingerprint the person reviewed is checked before the merge, as
-     always; the merge then changes only the base, and Keep copies from the
-     merged snapshot.
-   - Refused, with nothing written, when the merge has a real conflict
-     (both sides changed the same lines), when a file cannot be merged line
-     by line, while the direct agent's undecided changes are in the way,
-     and for pushed work. The message names the files and, when the cause
-     is another part the person kept, that part:
-     "NOTES.md changed in the same place in docs, which you kept, and in
-     this part." Only then does the part offer **Bring in and mark
-     conflicts**, and the agent is asked to resolve them.
-   - A part whose changes the project already holds after the merge is kept
-     with nothing left to copy.
+   - The merge runs only after Keep's own checks that write nothing (an
+     open item, a task kept in order, a commit message), and is bound to
+     what the person reviewed at both ends: the reviewed fingerprint must
+     match the snapshot that is merged, and Keep then checks the merged
+     commit's fingerprint, so a write to the copy in between makes Keep
+     refuse.
+   - When the files do not merge (both sides changed the same lines, a
+     binary file or a deletion on one side, the direct agent's undecided
+     changes), nothing is written into the copy and Keep goes on as it
+     always did: it copies the rest and leaves those files out. The bar
+     names the cause: "Not copied ... because you kept docs's different
+     version first: NOTES.md", with "Use the copy's version" and "Keep
+     mine". This is the only point where the person is asked.
+   - Not merged either: work already pushed (what came in would reach its
+     pull request unseen), and protected files the person ticked (they
+     land only as the person saw them).
+   - A part whose changes the project already holds after the merge is
+     kept with nothing left to copy.
    - Tasks of one agent in its own copy keep today's flow ("Bring in
      project changes" there is about the person's own edits).
 

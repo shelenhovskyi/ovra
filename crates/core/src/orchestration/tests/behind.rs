@@ -290,37 +290,89 @@ async fn keeping_a_part_after_another_merges_the_files_both_changed() {
 }
 
 #[tokio::test]
-async fn a_real_conflict_between_parts_keeps_nothing_and_names_the_kept_part() {
+async fn parts_that_do_not_merge_leave_those_files_for_the_person_and_write_nothing_into_the_copy()
+{
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();
     worker(&f, &mut rx).await;
     let dir = second_part(&f, &mut rx, "other b\n").await;
+    f.wt.put(&dir, "c.rs", "v\n");
     let first = item_of(&f, "s2").await;
     ok(&f.core, approval(&f.core, &first.id.0, json!(null)).await).await;
 
     let second = item_of(&f, "s3").await;
-    let refused = call(&f.core, approval(&f.core, &second.id.0, json!(null)).await).await;
-    let Err(err) = refused else {
-        panic!("kept despite a conflict");
+    let done = ok(&f.core, approval(&f.core, &second.id.0, json!(null)).await).await;
+    let Response::Review(ReviewResponse::Done {
+        item, conflicts, ..
+    }) = done
+    else {
+        panic!("unexpected {done:?}");
     };
-    assert_eq!(err.code, ErrorCode::Conflict);
-    assert!(
-        err.message
-            .contains("b.rs changed in the same place in w, which you kept"),
-        "{}",
-        err.message
-    );
-    assert_eq!(item_of(&f, "s3").await.state, ReviewState::Open);
+    assert_eq!(item.state, ReviewState::PartlyApproved);
+    assert_eq!(conflicts, ["b.rs"]);
+    let main = f.wt.files(ROOT);
     assert_eq!(
-        f.wt.files(ROOT).get("b.rs").map(String::as_str),
+        main.get("b.rs").map(String::as_str),
         Some("worker b\n"),
         "the kept part stays"
     );
+    assert_eq!(main.get("c.rs").map(String::as_str), Some("v\n"));
     assert_eq!(
         f.wt.files(&dir).get("b.rs").map(String::as_str),
         Some("other b\n"),
         "nothing written into the part's copy"
     );
+}
+
+#[tokio::test]
+async fn a_keep_refused_for_its_own_reasons_brings_nothing_in() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let dir = worker(&f, &mut rx).await;
+    f.wt.put(ROOT, "b.rs", "worker b\n");
+    let mut empty = approval(&f.core, "r1", json!("  ")).await;
+    assert_eq!(
+        code(call(&f.core, empty.take()).await),
+        ErrorCode::BadRequest
+    );
+    assert_eq!(
+        f.wt.files(&dir).get("b.rs").map(String::as_str),
+        Some("worker b\n")
+    );
+    let item = reviews(&f.core).await.remove(0);
+    assert_eq!(
+        item.behind.map(|b| b.clashes),
+        Some(vec!["b.rs".to_owned()]),
+        "base unchanged"
+    );
+}
+
+#[tokio::test]
+async fn one_agent_in_its_own_copy_does_not_merge_on_keep() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    f.wt.put(ROOT, "b.rs", "b\n");
+    ok(
+        &f.core,
+        json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": "x", "solo": true, "model": "opus"}}),
+    )
+    .await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let dir = reviews(&f.core).await;
+    assert!(dir.is_empty() || dir[0].behind.is_none());
+    let worktree = f.core.orchestration_state().lock().reviews[0]
+        .workspace
+        .dir
+        .clone();
+    let worktree = worktree.to_string_lossy().into_owned();
+    f.wt.put(&worktree, "b.rs", "agent b\n");
+    f.wt.put(&worktree, "c.rs", "c\n");
+    f.wt.put(ROOT, "b.rs", "mine b\n");
+    let item = reviews(&f.core).await.remove(0);
+    assert_eq!(item.behind.as_ref().map(|b| b.merges), Some(false));
+    ok(&f.core, approval(&f.core, &item.id.0, json!(null)).await).await;
+    // The clashing file is left out, as before: nothing merged.
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::PartlyApproved);
 }
 
 #[tokio::test]

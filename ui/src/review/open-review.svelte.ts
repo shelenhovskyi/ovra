@@ -85,8 +85,6 @@ export class OpenReview {
   parts: (() => Part[]) | null = null;
   /** The part Keep all stopped at: it needs its own decision, on its own page. */
   stuck = $state<SessionId | null>(null);
-  /** A part whose Keep found the same lines changed in the project: it offers to mark the conflicts. */
-  conflicted = $state<ReviewId | null>(null);
 
   constructor(
     readonly inbox: ReviewInbox,
@@ -307,12 +305,7 @@ export class OpenReview {
       const looks = this.looksAt(item);
       // A direct item's protected files are already on disk: the core refuses Keep without them.
       if (looks.directWaits(item)) return false;
-      if (!(await this.inbox.approve(item.id, null, looks.included(item)))) {
-        // A part's own Keep: the core merges, and stops only where both sides changed the same lines.
-        if (item.behind?.merges) this.conflicted = item.id;
-        return false;
-      }
-      if (this.conflicted === item.id) this.conflicted = null;
+      if (!(await this.inbox.approve(item.id, null, looks.included(item)))) return false;
       const left = this.inbox.outcome?.id === item.id ? this.inbox.outcome.conflicts : [];
       conflicts.push(...left);
     }
@@ -401,8 +394,10 @@ export class OpenReview {
       (i) => (i.state === "approved" && i.can_undo_keep) || (i.state === "rejected" && i.can_undo),
     );
     if (!this.split) return can;
-    // A split task's Undo takes back every part it decided or none, newest first.
-    const decided = this.items.filter((i) => i.state === "approved" || i.state === "rejected");
+    // A split task's Undo takes back every part it decided or none, the last in the side's order first.
+    const decided = this.items.filter(
+      (i) => i.state === "approved" || i.state === "partly_approved" || i.state === "rejected",
+    );
     return can.length === decided.length ? can.reverse() : [];
   }
 
