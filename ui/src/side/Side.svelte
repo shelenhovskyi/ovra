@@ -322,7 +322,6 @@ $effect(() => {
     <div
       class="over"
       role="dialog"
-      aria-modal="true"
       aria-label="{info?.title ?? 'Your project'}: {tabs.find((t) => t.id === tab)?.label}"
       data-testid="side-over"
       bind:this={over}

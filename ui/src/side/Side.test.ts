@@ -83,8 +83,8 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   workspace.setSide({ width: "full" });
   flushSync();
   expect(target.querySelector("[data-testid=side-over] .head button")?.textContent).toBe("Back to the taskEsc");
-  // A modal dialog: its key is named once, not read out as part of the name.
-  expect(target.querySelector("[data-testid=side-over]")?.getAttribute("aria-modal")).toBe("true");
+  // Its key is named once, not read out as part of the name. No aria-modal: what it covers is inert
+  // already, and Settings or the palette opened over it must stay in reach.
   expect(target.querySelector("[data-testid=side-over] .head button")?.getAttribute("aria-keyshortcuts")).toBe(
     "Escape",
   );
