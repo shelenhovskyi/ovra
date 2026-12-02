@@ -23,9 +23,9 @@ test("review what a project would load, trust it and stop trusting it; check set
   await page.clock.install();
   await loadProject(page, dir, url);
 
-  // Claude is ready: no setup card; the box's line names it.
+  // Claude is ready: no setup card; the box asks how the task runs.
   const coordinator = page.getByRole("main", { name: "Coordinator" });
-  await expect(coordinator).toContainText(/· Claude/);
+  await expect(coordinator.getByRole("button", { name: "How it runs: Coordinator" })).toBeVisible();
   await expect(page.getByTestId("claude-setup")).toHaveCount(0);
   const trust = page.getByTestId("project-trust");
   // No card until asked: Settings > Access > Trust says the settings are off and opens the card.
@@ -106,6 +106,8 @@ test("review what a project would load, trust it and stop trusting it; check set
   await page.keyboard.press("Enter");
 
   const pane = page.getByTestId("setup-check");
+  // What passed folds into one line; opening it shows each check.
+  await pane.locator("summary").click();
   await expect(pane.getByTestId("setup-agent:claude")).toContainText("is ready");
   await expect(pane.getByTestId("setup-git")).toContainText(/git [\d.]+ is installed/);
   // A folder without an origin: gh's sign-in has no host to be checked for.
