@@ -94,8 +94,28 @@ function save(): void {
   const old = comments.find((c) => lineKey(c) === lineKey(writing ?? { line: 0, old: false }));
   if (old) onuncomment(old);
   oncomment({ path, line: writing.line, ...(writing.old ? { old: true } : {}), text: draft.trim() });
+  back(writing);
   writing = null;
   draft = "";
+}
+
+/** Gives the focus back to the line a comment was written for, so the next key goes on reading. */
+function back(at: { hunk: string; line: number; old: boolean }): void {
+  const key = `${at.hunk}|${lineKey(at)}`;
+  queueMicrotask(() => diff?.querySelector<HTMLElement>(`[data-line-no="${CSS.escape(key)}"]`)?.focus());
+}
+
+let diff = $state<HTMLElement | null>(null);
+
+/** Up and Down walk a part's line numbers (one Tab stop per part); Enter or Space opens the comment. */
+function onLineKeydown(event: KeyboardEvent): void {
+  if (event.code !== "ArrowDown" && event.code !== "ArrowUp") return;
+  const all = [...(diff?.querySelectorAll<HTMLElement>("[data-line-no]") ?? [])];
+  const at = all.indexOf(event.currentTarget as HTMLElement);
+  const next = all[at + (event.code === "ArrowDown" ? 1 : -1)];
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
 }
 
 function onDraftKeydown(event: KeyboardEvent): void {
@@ -106,6 +126,7 @@ function onDraftKeydown(event: KeyboardEvent): void {
     // Leaves the comment, not the whole view.
     event.preventDefault();
     event.stopPropagation();
+    if (writing) back(writing);
     writing = null;
   }
 }
@@ -128,7 +149,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
   {/if}
   <PatchView text={patch} />
 {:else}
-  <div class="hunks" data-testid="hunk-diff">
+  <div class="hunks" data-testid="hunk-diff" bind:this={diff}>
     {#if discard !== true}
       <p class="note" data-testid="hunks-why">{discard}</p>
     {/if}
@@ -182,13 +203,16 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
               {:else}
                 {@const at = commentLine(line)}
                 {@const said = at ? comments.find((c) => lineKey(c) === lineKey(at)) : undefined}
+                {@const first = at !== null && lineKey(at) === lineKey(firstChanged(part.lines) ?? { line: -1 })}
                 <div class="row {line.kind}" role="listitem">
                   <button
                     type="button"
                     class="no"
-                    tabindex="-1"
-                    title="Comment on this line"
+                    tabindex={first ? 0 : -1}
+                    title="Comment on this line (Up and Down move between lines)"
                     aria-label="Comment on {LABEL[line.kind]} line {at?.line}"
+                    data-line-no={at ? `${part.key}|${lineKey(at)}` : undefined}
+                    onkeydown={onLineKeydown}
                     onclick={() => at && open(part.key, at)}
                   >
                     <span>{"old" in line ? line.old : ""}</span>
