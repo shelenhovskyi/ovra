@@ -9,6 +9,8 @@ import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test
 // review: axe on the Coordinator page, a task with an approval, the Mod+N box,
 // the review dock and the side; the focus goes where the person went and back
 // (Next, the box, Show changes, Half, Esc, Keep), never to the page itself.
+test.use({ ui: "new" });
+
 test("the new window passes axe and keeps the focus along a task, the side and back", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-a11y-list-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
@@ -19,7 +21,6 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   git("add", ".");
   git("commit", "-q", "-m", "start");
   await page.clock.install();
-  await page.addInitScript(() => localStorage.setItem("ovra.ui", "new"));
   await loadProject(page, dir);
   const list = page.getByRole("navigation", { name: "Tasks" });
   const centre = page.getByTestId("centre-place");
