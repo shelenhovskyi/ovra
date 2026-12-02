@@ -101,6 +101,12 @@ the CLI directly, without the SDK:
   silently wins over the subscription. Parallel agents are capped (3 by
   default, configurable), and agents start only from a person's action
   or from a schedule the person made and turned on (ADR 0017).
+  Amended 2026-12-02 (owner): when the lead of a task the person started
+  from the Coordinator fails with a passing error (overload, a 5xx, a
+  timeout, a dropped connection; never sign-in, limits or billing), Ovra
+  resumes that same session once with a note; a second failure is only
+  reported (`docs/specs/coordinator-lead.md`). It is the person's task going
+  on, in its own session, access level and account, within the agent cap.
 - Branding: features and menus say "Claude", "Claude Agent" or "Powered by
   Claude"; "Claude Code" never appears in a product, feature or panel name,
   only as a plain factual description ("Install Claude Code", "Ovra runs

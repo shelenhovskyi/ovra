@@ -1,0 +1,102 @@
+# The Coordinator leads the work
+
+Status: built (2026-12-02). Owner's ask: "the Coordinator only starts tasks;
+it never says what state they are in, where I am needed, or keeps the work
+moving. I like how the Claude Projects coordinator works with me."
+
+Builds on `coordinator-answers.md` (quick asks answered in the conversation)
+and `redesign-list.md` (the Coordinator page).
+
+## The model: Claude Projects
+
+Its coordinator acknowledges a start in one line, then stays quiet while the
+work runs. When work finishes, is blocked or fails, it says so in the
+conversation: the outcome in a sentence or three, with a link to the thread,
+and only what the person must do. When several threads run, it does not post
+each one: it holds results and writes once. Asked "what's going on?", it
+answers from the threads' live state, what waits for the person first. A
+message about running work goes to that thread instead of starting a new one.
+
+## What Ovra does
+
+Only tasks the Coordinator started (`started` lines) are followed; a task
+started from a folder, the git panel or a schedule stays quiet here, as
+before.
+
+1. **Ack.** `Started "<title>".` with Open. No promise line.
+2. **Report.** When a followed task settles (none of its sessions is queued,
+   being prepared, starting or working, and no part is still being set up)
+   and stays settled for 1.5 s (so a lead between a part's start and its
+   own next turn is not reported), the core classifies it, the same
+   way for every agent:
+   - _Needs you_: a session waits for an approval; a question to the person
+     is open on its board; its changes wait for Keep or Discard.
+   - _Failed_: its lead failed (a person's Stop is not reported).
+   - _Done_: it ended its turn with nothing to decide.
+
+   Each item carries the lead's last words, cut to three sentences (an
+   open question's own text for a question). A task reported once is not
+   reported again until it works again.
+3. **Batching.** A settled item is held while another followed task of the
+   project still works. All held items go out as one `report` line when the
+   last one settles, or ten minutes after the first was held, with the
+   tasks still working listed last. One task alone reports at once.
+4. **Unblocking.** A lead that fails with a passing error (overload, a
+   5xx, a timeout, a dropped connection: an allow-list, never anything that
+   names a limit) is resumed once by Ovra with a note ("the last turn
+   failed: … go on from where it stopped", the error marked untrusted); any
+   other failure, and a second one, is reported, saying whether it was
+   retried. The owner approved this one retry on 2026-12-02 (ADR 0006
+   amended). Answers between parts of one task already go over the task
+   board (ADR 0012).
+   4a. **The lead goes on.** A part that ends a turn the person or the lead
+   started tells the lead so: "Worker X asked for review and ended its
+   turn" or "... ended its turn without asking for review". The note waits
+   for the turn's end: a part that asks for review mid-turn is still
+   writing, and a lead told at once would find it busy and stop. Turns
+   started only by Ovra's own notes send none, so leads and parts do not
+   ping-pong. The role files say who leads: the lead acts in the same turn
+   after each such note (hands out next parts, asks the person with options
+   and a recommendation, or finishes); a part never sends the person to
+   "the coordinator".
+5. **Status questions.** The quick answer's facts now list each task with a
+   label (`T1`, `T2`, …), its state in the words above and its last words,
+   and what waits for the person. The prompt asks to answer status
+   questions from them, what needs the person first.
+6. **Follow-ups.** When the message adds to or changes the work of one
+   listed task, the answer replies `TASK T<n>`; Ovra passes the person's
+   message unchanged to that task's lead (sent now if it is idle, after its
+   turn if it works, resumed if it ended) and writes a `forwarded` line
+   ("Passed on to "<title>"."). A message with `@` items is never passed on.
+7. **Catch-up.** Back after a break of ten minutes or more, the page's
+   "While you were away" line also counts the reports written meanwhile
+   ("2 done, 1 failed") above the live list of what waits.
+
+The Coordinator stays read-only: the answer run keeps `Read`, `Grep` and
+`Glob` only; reports, retries and passing a message on are Ovra's own code,
+not the model's tools. The model can only pick a label from the facts, and
+only the person's own text goes to the task.
+
+## Protocol
+
+`Said` gains two kinds (core `protocol/coordinator.rs`, UI twin):
+
+- `report {items: [{task, session, outcome, text?}], working: [session]}`,
+  `outcome` = `{state: "done" | "review" | "approval" | "question"}` or
+  `{state: "failed", message, retried}`.
+- `forwarded {reply_to, task, session}`.
+
+Held items and the retry marks live in memory only: after a restart a task
+that settles again is reported again.
+
+## Assumptions
+
+- Review counts as _Needs you_ (as in the Needs you list, ADR 0022): the
+  person must Keep or Discard.
+- The ten-minute hold also holds Needs you items; the page's live list of
+  what waits shows them at once anyway.
+- The "Needs you" heading and counter in the list count the same cards: a
+  mouse click no longer holds the list's order (only keyboard focus does).
+- A retry is the person's task going on, not a new agent: it uses the
+  task's own session, access level and account, and counts against the
+  agent limit as any resume does.
