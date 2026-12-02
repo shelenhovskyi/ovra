@@ -474,5 +474,10 @@ export function focus(): void {
     .box {
       border-color: CanvasText;
     }
+    /* The accent border is flattened: an outline shows where the typing goes. */
+    .box:has(textarea:focus-visible) {
+      outline: 2px solid Highlight;
+      outline-offset: 1px;
+    }
   }
 </style>

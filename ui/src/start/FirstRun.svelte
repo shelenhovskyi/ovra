@@ -85,7 +85,8 @@ function onkeydown(event: KeyboardEvent): void {
 }
 </script>
 
-<main class="first" data-testid="first-run">
+<!-- It scrolls only in a window too short for it. -->
+<main class="first" data-testid="first-run" data-scroll-fallback>
   <header>
     <h1>Welcome to Ovra</h1>
     <p class="lead">You say what you want. An agent does the work. You approve the result.</p>

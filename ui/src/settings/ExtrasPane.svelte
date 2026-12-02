@@ -36,10 +36,11 @@ import TerminalStartField from "./TerminalStartField.svelte";
     <TerminalStartField />
   </div>
 </section>
-<section aria-labelledby="extras-templates" class="group">
+<!-- The list is the region; this heading names it. -->
+<div class="group">
   <h3 id="extras-templates">Task templates</h3>
-  <div class="box"><TemplatesField /></div>
-</section>
+  <div class="box"><TemplatesField labelledby="extras-templates" /></div>
+</div>
 
 <style>
   .group + .group {

@@ -397,8 +397,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     .coordinator {
       border: 1px solid CanvasText;
     }
-    .coordinator[aria-current="page"] {
-      /* Thin and inside: the focus ring stays the 2 px ring outside. */
+    .coordinator[aria-current="page"]:not(:focus-visible) {
+      /* Thin and inside, and not while focused: the focus ring is the 2 px ring outside. */
       outline: 1px solid Highlight;
       outline-offset: -1px;
     }

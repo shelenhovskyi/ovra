@@ -17,7 +17,8 @@ let {
 </script>
 
 {#if kind === "start"}
-  <section class="state start" aria-label="First run" data-testid="window-start"><FirstRun /></section>
+  <!-- FirstRun holds the main landmark, so this frame is no landmark of its own. -->
+  <div class="state start" data-testid="window-start"><FirstRun /></div>
 {:else}
   <section class="state" role="alert" aria-labelledby="window-state-line" data-testid="window-{kind}">
     {#if kind === "lost"}

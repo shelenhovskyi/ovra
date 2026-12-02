@@ -4,6 +4,9 @@
 // page's storage with the other agent preferences.
 import { agentPrefs, MAX_TEMPLATE_NAME, MAX_TEMPLATES } from "../agents/prefs.svelte";
 
+/** A heading outside that names the list, which then shows no title of its own. */
+let { labelledby }: { labelledby?: string } = $props();
+
 /** The template being edited: an id, "new", or null while none is. */
 let editing = $state<string | null>(null);
 let name = $state("");
@@ -58,8 +61,8 @@ function firstLine(value: string): string {
   </form>
 {/snippet}
 
-<section class="templates" aria-labelledby="task-templates-title" data-testid="task-templates">
-  <h3 id="task-templates-title">Task templates</h3>
+<section class="templates" aria-labelledby={labelledby ?? "task-templates-title"} data-testid="task-templates">
+  {#if !labelledby}<h3 id="task-templates-title">Task templates</h3>{/if}
   <p class="hint">Type <kbd>/</kbd> in a task to use one.</p>
   {#if agentPrefs.templates.length > 0}
     <ul>

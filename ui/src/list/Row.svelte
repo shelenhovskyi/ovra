@@ -182,8 +182,8 @@ const warm = $derived(waits(card));
   }
   /* Forced colours drop the fill and the bar: the open row keeps an outline and a bar in Highlight. */
   @media (forced-colors: active) {
-    .row[aria-current="page"] {
-      /* Thin and inside: the focus ring stays the 2 px ring outside. */
+    .row[aria-current="page"]:not(:focus-visible) {
+      /* Thin and inside, and not while focused: the focus ring is the 2 px ring outside. */
       outline: 1px solid Highlight;
       outline-offset: -1px;
     }
