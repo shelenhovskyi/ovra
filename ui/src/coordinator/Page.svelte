@@ -35,7 +35,7 @@ import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import Questions from "./Questions.svelte";
 import { decided } from "./questions";
-import { reportView, sinceWords } from "./report";
+import { repeatsWaits, reportView, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import { coordinatorThread } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
@@ -53,6 +53,8 @@ const inProject = (lead: string) => sessions.byId.get(lead)?.project === project
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
 /** The project's open board questions for the person: their own rows, under what else waits. */
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
+/** The tasks the rows of what waits name: a report that only says they need the person is not said twice. */
+const live = $derived(new Set([...waiting.map((w) => w.need.lead), ...asked.map((n) => n.lead)]));
 const boards = taskBoards(transport);
 /** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
 const seen = new SvelteSet<string>();
@@ -225,7 +227,6 @@ export function focus(): void {
 
 {#if project}
   <Centre label="Coordinator" place="coordinator">
-    {#snippet meta()}<span class="sub">{project.name}</span>{/snippet}
     {#snippet actions()}
       <NewTasksChip {project} />
       <span class="more">
@@ -280,11 +281,7 @@ export function focus(): void {
         <ol class="talk">
           <li class="said">
             <p class="who">Coordinator</p>
-            <p>
-              I'm the Coordinator. Ask me about the project, or say what you want done: I answer quick questions myself, and
-              start a task for real work. Each task works in a <b>separate copy</b> of your project; its changes reach your
-              folders when you keep a result.
-            </p>
+            <p>Say what you want done. I answer quick questions and start a task, in its own copy, for real work.</p>
           </li>
           {#each entries as entry (entry.id)}
             {#if entry.kind === "you"}
@@ -343,6 +340,7 @@ export function focus(): void {
                 {/each}
               </li>
             {:else if entry.kind === "report"}
+              {#if !repeatsWaits(entry.items, live)}
               {@const view = reportView(entry.items, entry.working ?? [], titleOf)}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
                 <p class="who">Coordinator</p>
@@ -375,6 +373,7 @@ export function focus(): void {
                   <p class="said-text">Still working: {view.working.map((s) => `"${titleOf(s)}"`).join(", ")}.</p>
                 {/if}
               </li>
+              {/if}
             {:else}
               <li class="said" data-entry={entry.id} tabindex="-1">
                 <p class="who">Coordinator</p>
@@ -405,7 +404,6 @@ export function focus(): void {
                       <button type="button" onclick={() => workspace.openTask(wait.need.lead)}>
                         <span class="w">{wait.word}</span>
                         <span class="t" title={titleOf(wait.need.lead)}>{titleOf(wait.need.lead)}</span>
-                        <span class="v">{wait.verb}</span>
                         <Icon name="chevron-right" small />
                       </button>
                     </li>
@@ -472,10 +470,6 @@ export function focus(): void {
   .trust:empty {
     display: none;
   }
-  .sub {
-    color: var(--text-2);
-    font: var(--t-small);
-  }
   .talk {
     padding-inline: var(--centre-inset);
     display: flex;
@@ -488,6 +482,15 @@ export function focus(): void {
   .talk p {
     margin: 0;
     font: var(--t-body);
+  }
+  /* Who speaks shows once a run: the next line of the same speaker only reads it out. */
+  .said + .said > .who {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .who {
     margin-bottom: var(--sp-2) !important;
@@ -586,10 +589,5 @@ export function focus(): void {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  .v {
-    flex: none;
-    color: var(--text-2);
-    font: var(--t-caption);
   }
 </style>

@@ -64,6 +64,15 @@ function counts(groups: Record<Group, number>): string {
   return parts.join(", ");
 }
 
+/**
+ * Whether a report only says that its tasks need the person while the rows of
+ * what waits, at the conversation's end, say it already (`live`: their leads).
+ * Such a report shows again once nothing of it waits.
+ */
+export function repeatsWaits(items: readonly ReportItem[], live: ReadonlySet<SessionId>): boolean {
+  return items.length > 0 && items.every((i) => groupOf(i.outcome) === "needs" && live.has(i.session));
+}
+
 export function reportView(
   items: readonly ReportItem[],
   working: readonly SessionId[],

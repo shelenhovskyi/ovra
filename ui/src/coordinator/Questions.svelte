@@ -143,7 +143,7 @@ function keydown(event: KeyboardEvent): void {
     {/each}
     {#if sending.length > 0}
       <p class="send">
-        <span>{failed ? "Could not send every answer. Try again." : "Each row shows the answer that will be sent. Open a row to change it."}</span>
+        <span>{failed ? "Could not send every answer. Try again." : ""}</span>
         <button type="button" class="btn primary" disabled={busy} onclick={() => void send()}
           >Send {sending.length} {sending.length === 1 ? "answer" : "answers"}</button
         >

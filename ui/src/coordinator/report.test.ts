@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { reportView, sinceWords } from "./report";
+import { repeatsWaits, reportView, sinceWords } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -46,4 +46,13 @@ it("sums the reports written while the person was away", () => {
   ];
   expect(sinceWords(entries, 3)).toBe("1 failed, 1 done");
   expect(sinceWords(entries, 9)).toBeNull();
+});
+
+it("leaves out a report that only says what the rows of what waits say already", () => {
+  const asks = [item("s1", { state: "question" }), item("s2", { state: "approval" })];
+  expect(repeatsWaits(asks, new Set(["s1", "s2"]))).toBe(true);
+  // Once one of them no longer waits, or the report says more, it shows.
+  expect(repeatsWaits(asks, new Set(["s1"]))).toBe(false);
+  expect(repeatsWaits([...asks, item("s3", { state: "done" })], new Set(["s1", "s2", "s3"]))).toBe(false);
+  expect(repeatsWaits([], new Set())).toBe(false);
 });

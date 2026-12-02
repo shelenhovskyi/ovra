@@ -9,7 +9,7 @@ import type { Need } from "../needs/queue";
 /** How long without the person counts as a break, as in Focus. */
 const BREAK_MS = 10 * 60_000;
 
-export type Wait = { need: Need; word: string; verb: string };
+export type Wait = { need: Need; word: string };
 
 function wordOf(need: Need): Word {
   if (need.what === "check" || need.what === "pr-check") return "check-failed";
@@ -26,8 +26,6 @@ function wordOf(need: Need): Word {
   }
 }
 
-const VERB: Record<Need["kind"], string> = { approval: "Look", question: "Answer", review: "Review", failed: "Look" };
-
 /** One row per task of `project` that waits, first thing first. */
 export function waits(list: readonly Need[], inProject: (lead: Need["lead"]) => boolean): Wait[] {
   const seen = new Set<string>();
@@ -36,7 +34,7 @@ export function waits(list: readonly Need[], inProject: (lead: Need["lead"]) => 
     // Board questions have their own rows under these (Questions.svelte).
     if (need.what === "question" || seen.has(need.lead) || !inProject(need.lead)) continue;
     seen.add(need.lead);
-    rows.push({ need, word: WORD[wordOf(need)], verb: VERB[need.kind] });
+    rows.push({ need, word: WORD[wordOf(need)] });
   }
   return rows;
 }

@@ -60,9 +60,9 @@ describe("the Coordinator conversation", () => {
       ],
       (lead) => lead !== "c",
     );
-    expect(rows.map((r) => [r.need.lead, r.word, r.verb])).toEqual([
-      ["a", "Wants approval", "Look"],
-      ["b", "Check failed", "Look"],
+    expect(rows.map((r) => [r.need.lead, r.word])).toEqual([
+      ["a", "Wants approval"],
+      ["b", "Check failed"],
     ]);
     expect([awayWords(60_000), awayWords(40 * 60_000)]).toEqual([null, "While you were away (40 minutes)."]);
   });
