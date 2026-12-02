@@ -4,6 +4,7 @@ import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
+import { codeHost } from "./host.svelte";
 import { showCode } from "./show";
 import TestHost from "./TestHost.svelte";
 
@@ -97,22 +98,20 @@ it("shows one pane at a time, the editor beside it, a changed file's diff in its
   workspace.closeSheet();
   expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "conversation" });
 
-  // The footer's Terminal shows and hides the drawer's terminals (without a
-  // project here, so no shell starts), and says whether they show.
-  workspace.project = null;
-  flushSync();
+  // The footer's Terminal goes to the terminal's one place, the side's Terminal tab on the project; there the
+  // Code shows only its terminals.
   const terminal = [...target.querySelectorAll<HTMLButtonElement>("[data-testid=code-footer] button")].find(
     (b) => b.textContent === "Terminal",
   );
-  expect(terminal?.getAttribute("aria-pressed")).toBe("false");
-  expect($("[data-testid=terminals]")?.hidden).toBe(true);
   terminal?.click();
   flushSync();
-  expect(terminal?.getAttribute("aria-pressed")).toBe("true");
-  expect($("[data-testid=terminals]")?.hidden).toBe(false);
-  terminal?.click();
+  expect(workspace.side).toMatchObject({ open: true, tab: "terminal", scope: "project" });
+  const sheet = $("[data-testid=code-sheet]");
+  expect(sheet?.classList.contains("terminal-view")).toBe(false);
+  codeHost.view = "terminal";
   flushSync();
-  expect($("[data-testid=terminals]")?.hidden).toBe(true);
+  expect(sheet?.classList.contains("terminal-view")).toBe(true);
+  codeHost.view = "code";
 });
 
 it("opens Code only for an open project, and not again over itself", () => {

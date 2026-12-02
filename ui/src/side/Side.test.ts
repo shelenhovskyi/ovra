@@ -7,7 +7,7 @@ import { listCommands } from "../keys/commands";
 import type { SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
-import { changeCount, changedSessions, KEPT, loadSides, saveSides, sideTabs } from "./model";
+import { changeCount, changedSessions, loadSide, saveSide, sideTabs } from "./model";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -17,7 +17,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("counts a task's changed files, hides Activity on the Coordinator page and keeps the newest sides", () => {
+it("counts a task's changed files, hides Activity on the Coordinator page and keeps the window's side", () => {
   const items = [review("r1", { session: "t", files: [change("a.ts"), change("b.ts")] })];
   expect(changeCount(["t"], items)).toBe(2);
   expect(changedSessions(["p", "t", "u"], items)).toEqual(["t"]);
@@ -25,18 +25,20 @@ it("counts a task's changed files, hides Activity on the Coordinator page and ke
   expect(sideTabs("coordinator").map((t) => t.id)).not.toContain("activity");
   expect(sideTabs("t").map((t) => t.id)).toContain("activity");
 
-  const side = { open: true, tab: "files", scope: "task", width: "side" } as const;
-  const many = Object.fromEntries(Array.from({ length: KEPT + 5 }, (_, i) => [`s${i}`, side]));
-  saveSides({ ...many, bad: side });
-  const kept = loadSides();
-  expect(Object.keys(kept)).toHaveLength(KEPT);
-  expect(kept.bad).toEqual(side);
-  expect(kept.s0).toBeUndefined();
-  localStorage.setItem("ovra.sides", JSON.stringify({ x: { open: "yes" }, y: side }));
-  expect(Object.keys(loadSides())).toEqual(["y"]);
+  const side = { open: true, tab: "files", scope: "task", width: "full" } as const;
+  expect(loadSide()).toBeNull();
+  saveSide(side);
+  expect(loadSide()).toEqual(side);
+  // Half is no width any more: a side kept at Half comes back beside the conversation.
+  localStorage.setItem("ovra.side", JSON.stringify({ ...side, width: "half" }));
+  expect(loadSide()).toEqual({ ...side, width: "side" });
+  localStorage.setItem("ovra.side", JSON.stringify({ ...side, open: "yes" }));
+  expect(loadSide()).toBeNull();
+  localStorage.setItem("ovra.side", "{");
+  expect(loadSide()).toBeNull();
 });
 
-it("stays closed until toggled, shows a task's changes with their count, and lays Half over the window without re-laying the slot", () => {
+it("stays closed until toggled, shows a task's changes with their count, and lays Full over the window without re-laying the slot", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -65,7 +67,7 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   expect(changes?.textContent).toBe("Changes2");
   expect(target.querySelector("[data-testid=review-tab]")).not.toBeNull();
   const scopes = () =>
-    [...target.querySelectorAll("[aria-label='Show files of'] [role=radio]")].map((b) => b.textContent);
+    [...target.querySelectorAll("[aria-label='Show files of'] [role=radio]")].map((b) => b.getAttribute("aria-label"));
   expect(scopes()).toEqual(["Task's copy", "Your project"]);
   // A task in the person's own folder has no copy to speak of.
   const t1 = agentSessions(transport).byId.get("t1") as SessionInfo;
@@ -73,8 +75,7 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   flushSync();
   expect(scopes()).toEqual(["This task", "Your project"]);
 
-  const half = [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Half");
-  half?.click();
+  target.querySelector<HTMLButtonElement>("[data-testid=side-expand]")?.click();
   flushSync();
   expect(target.querySelector("[data-testid=side]")).not.toBeNull();
   expect(target.querySelector("[data-testid=side-over]")?.getAttribute("aria-label")).toBe("Export invoices: Changes");
@@ -93,14 +94,18 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   workspace.stepBackSide();
   flushSync();
   expect(target.querySelector("[data-testid=side-over]")).toBeNull();
-  expect(JSON.parse(localStorage.getItem("ovra.sides") ?? "{}").t1).toMatchObject({ open: true, width: "side" });
+  expect(JSON.parse(localStorage.getItem("ovra.side") ?? "{}")).toMatchObject({ open: true, width: "side" });
+  // One side for the window: the Coordinator page shows it as the task left it, on the project, without Activity.
+  workspace.setSide({ tab: "activity" });
   workspace.openCoordinator();
   flushSync();
-  expect(target.querySelector("[data-testid=side]")).toBeNull();
+  expect(target.querySelector("[data-testid=side]")).not.toBeNull();
+  expect(target.querySelector("[data-testid=side-tab-changes]")?.getAttribute("aria-selected")).toBe("true");
+  expect(target.querySelector("[aria-label='Show files of']")).toBeNull();
   target.remove();
 });
 
-it("takes the focus to the chosen tab, into the overlay and back, covers what lies under Half and gives the focus back on closing", async () => {
+it("takes the focus to the chosen tab, into the overlay and back, covers what lies under Full and gives the focus back on closing", async () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],
     onEvent: () => () => {},
@@ -129,13 +134,11 @@ it("takes the focus to the chosen tab, into the overlay and back, covers what li
   await settle();
   expect(focused()).toBe(target.querySelector("[data-testid=side-tab-files]"));
 
-  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=side] button")]
-    .find((b) => b.textContent === "Half")
-    ?.click();
+  target.querySelector<HTMLButtonElement>("[data-testid=side-expand]")?.click();
   await settle();
   const over = target.querySelector("[data-testid=side-over]");
   expect(over?.contains(focused())).toBe(true);
-  expect(focused()?.textContent).toBe("Half");
+  expect(focused()?.getAttribute("aria-label")).toBe("Collapse the side");
   // What the overlay covers is out of reach until it goes.
   expect(opener?.hasAttribute("inert")).toBe(true);
   expect(target.querySelector("[data-testid=side]")?.hasAttribute("inert")).toBe(true);
@@ -143,7 +146,7 @@ it("takes the focus to the chosen tab, into the overlay and back, covers what li
   workspace.stepBackSide();
   await settle();
   expect(opener?.hasAttribute("inert")).toBe(false);
-  expect(focused()?.textContent).toBe("Side");
+  expect(focused()?.getAttribute("aria-label")).toBe("Expand the side");
   expect(target.querySelector("[data-testid=side]")?.contains(focused())).toBe(true);
 
   workspace.stepBackSide();

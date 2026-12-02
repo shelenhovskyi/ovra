@@ -45,6 +45,16 @@ export const ICONS = {
   "chevron-left": '<path d="m15 18-6-6 6-6"/>',
   /** circle, filled: an unsaved file's mark */
   dot: '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
+  /** file-diff: a task's changes */
+  changes:
+    '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M9 10h6"/><path d="M12 7v6"/><path d="M9 17h6"/>',
+  /** activity: what an agent did */
+  activity:
+    '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  /** maximize-2: the side over the whole window */
+  expand: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
+  /** minimize-2: the side back beside the conversation */
+  collapse: '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
   /** x */
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   /** plus */

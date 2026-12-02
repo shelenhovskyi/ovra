@@ -270,11 +270,9 @@ export default async function harshList(session: Session): Promise<void> {
         await page.waitForTimeout(300);
         await jank("review-side", "showing the huge diff");
         await screen("review-side");
-        await side.getByRole("button", { name: "Half", exact: true }).click();
+        await side.getByRole("button", { name: "Expand the side" }).click();
         const over = page.getByTestId("side-over");
         await over.waitFor();
-        await screen("review-half");
-        await over.getByRole("button", { name: "Full", exact: true }).click();
         await page.waitForTimeout(200);
         await longTasks(page);
         const diff = await over.evaluate((el) => {
@@ -292,9 +290,9 @@ export default async function harshList(session: Session): Promise<void> {
           await page.keyboard.press("Escape");
           if (await over.isVisible().catch(() => false)) {
             found.push({ screen: `${tag}-${label}`, check: "esc-ignored", what: "Esc left the side over the window" });
-            await over.getByRole("button", { name: /^(Half|Back to the task)/ }).click();
+            await over.getByRole("button", { name: /^(Collapse the side|Back to the task)/ }).click();
             if (await over.isVisible().catch(() => false))
-              await over.getByRole("button", { name: /^(Half|Back to the task)/ }).click();
+              await over.getByRole("button", { name: /^(Collapse the side|Back to the task)/ }).click();
           }
         };
         await stepBack("review-full");
@@ -303,7 +301,7 @@ export default async function harshList(session: Session): Promise<void> {
           ["files", /^Files/],
           ["activity", /^Activity/],
         ] as const) {
-          await side.getByRole("button", { name: "Full", exact: true }).click();
+          await side.getByRole("button", { name: "Expand the side" }).click();
           await over.getByRole("tab", { name }).click();
           await over.getByRole("radio", { name: "Your project" }).click();
           await page.waitForTimeout(300);

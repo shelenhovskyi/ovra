@@ -1,16 +1,18 @@
 <script lang="ts">
 // The side beside the centre (docs/specs/redesign-list.md, SD): closed until
 // the person opens it ("Changes N" in the task header, "Show changes" in the
-// review dock, `side.toggle`), then kept per task. Tabs Changes, Files,
+// review dock, `side.toggle`, Files on the Coordinator page), then one for the
+// whole window: moving between tasks and the Coordinator keeps it as it was. Tabs Changes, Files,
 // Terminal, Preview and Activity, each for the task's copy or for the
 // person's project; the Coordinator page's side shows the project only.
 //
-// Three widths. Side sits in its slot beside the conversation. Half and Full
-// lie over the window and nothing under them moves: the slot keeps its
-// header, the body moves into the overlay. Half covers the element marked
-// `data-side-half` (the centre), Full the one marked `data-side-full` (list
-// and centre); without them, the side's own slot and the window. `Esc` steps
-// back (the shell calls `escapeInnermost`); so does the overlay's back button.
+// Two widths. Side sits in its slot beside the conversation, as wide as the
+// person dragged the handle between them (ListShell). Full lies over the
+// whole window (the expand button beside the close button) and nothing under
+// it moves: the slot keeps its header, the body moves into the overlay, which
+// covers the element marked `data-side-full` (list and centre), else the
+// window. `Esc` steps back (the shell calls `escapeInnermost`); so do the
+// overlay's back and collapse buttons.
 //
 // The parts are the existing ones: the review tab, the task's Code tab, the
 // project's Code sheet, the Git panel, terminals, Preview, servers, the
@@ -37,7 +39,7 @@ import Icon from "../shell/Icon.svelte";
 import type { Side, SideTab } from "../shell/workspace.svelte";
 import Preview from "../task/Preview.svelte";
 import { ownServers } from "../task/tabs";
-import { changeCount, changedSessions, loadSides, saveSides, sideTabs } from "./model";
+import { changeCount, changedSessions, loadSide, saveSide, showsTerminal, sideTabs } from "./model";
 
 let { dock }: { dock?: Snippet } = $props();
 
@@ -47,10 +49,10 @@ const inbox = reviewInbox(transport);
 const names = providers(transport);
 const servers = new ProjectServers(transport);
 
-// Sides kept from an earlier sitting; what this sitting changed wins.
-for (const [selected, kept] of Object.entries(loadSides()))
-  if (!(selected in workspace.sides)) workspace.sides[selected] = kept;
-$effect(() => saveSides($state.snapshot(workspace.sides)));
+// The side kept from an earlier sitting, unless this sitting changed it already.
+const kept = loadSide();
+if (kept && !workspace.side.open) workspace.side = kept;
+$effect(() => saveSide($state.snapshot(workspace.side)));
 
 $effect(() => registerBoardCommand("side.toggle", () => workspace.toggleSide()));
 
@@ -100,8 +102,27 @@ $effect(() => {
   });
 });
 
+// On its Terminal tab the project's Code shows only its terminals; leaving the tab hides them (the shells keep
+// running), so Ctrl+` and the Terminal tab never disagree about whether the terminal shows.
+const terminalShown = $derived(showsTerminal(side, selected));
+$effect(() => {
+  const shown = terminalShown;
+  codeHost.view = shown ? "terminal" : "code";
+  if (!shown) return;
+  return () =>
+    untrack(() => {
+      codeHost.view = "code";
+      if (codeHost.terminalOpen) codeHost.hideTerminal?.();
+    });
+});
+
 function set(patch: Partial<Side>): void {
   workspace.setSide(patch);
+}
+
+/** A tab picked on the Coordinator page shows the project, also once a task is opened (its terminal stays). */
+function pick(tab: SideTab): Partial<Side> {
+  return info ? { tab } : { tab, scope: "project" };
 }
 
 const tabButtons: Partial<Record<SideTab, HTMLButtonElement>> = {};
@@ -119,7 +140,7 @@ function tabKey(event: KeyboardEvent, index: number): void {
   const next = to === undefined ? undefined : tabs[to]?.id;
   if (!next) return;
   event.preventDefault();
-  set({ tab: next });
+  set(pick(next));
   tabButtons[next]?.focus();
 }
 
@@ -134,7 +155,7 @@ $effect(() => {
     return;
   }
   const measure = (): void => {
-    const cover = document.querySelector(`[data-side-${width}]`) ?? (width === "half" ? own : null);
+    const cover = document.querySelector("[data-side-full]");
     const r = cover?.getBoundingClientRect() ?? own.getBoundingClientRect();
     place = {
       top: r.top,
@@ -153,7 +174,7 @@ const ids = $derived(`side-${selected}`);
 /**
  * The focus follows the side the person opens, widens or closes, never one
  * that only came back with another task: opening puts it on the chosen tab,
- * Half and Full on their own width button in the overlay (and back), closing
+ * Full on the collapse button in the overlay (and back on expand), closing
  * gives it back to what opened the side, else to "Changes N" in the header.
  * Nothing moves while the focus is elsewhere and stays there, or when what
  * the side opened on took it already.
@@ -181,7 +202,7 @@ $effect.pre(() => {
       opener = null;
       (back ?? document.querySelector<HTMLElement>('[data-testid="centre-side"]'))?.focus();
     } else if (now.open && (inside || lost))
-      (now.width === "side" ? slot : over)?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+      (now.width === "side" ? slot : over)?.querySelector<HTMLElement>("[data-width-toggle]")?.focus();
   });
 });
 
@@ -190,7 +211,7 @@ $effect(() => {
   const node = over;
   const width = side.width;
   if (!node || width === "side") return;
-  const cover = document.querySelector(`[data-side-${width}]`);
+  const cover = document.querySelector("[data-side-full]");
   const covered: Element[] = [];
   for (let inside: Element = node; inside !== cover && inside.parentElement; inside = inside.parentElement) {
     for (const beside of inside.parentElement.children)
@@ -220,8 +241,10 @@ $effect(() => {
         data-testid="side-tab-{each.id}"
         bind:this={tabButtons[each.id]}
         onkeydown={(event) => tabKey(event, index)}
-        onclick={() => set({ tab: each.id })}
-        >{each.label}{#if each.id === "changes" && count > 0}<span class="n">{count}</span>{/if}</button
+        title={each.id === tab ? undefined : each.label}
+        onclick={() => set(pick(each.id))}
+        ><Icon name={each.icon} small /><span class:visually-hidden={each.id !== tab}>{each.label}</span
+        >{#if each.id === "changes" && count > 0}<span class="n">{count}</span>{/if}</button
       >
     {/each}
   </div>
@@ -231,12 +254,14 @@ $effect(() => {
   {#if info}
     <div class="seg" role="radiogroup" aria-label="Show files of">
       <!-- A task in the person's own folder has no copy: its half says "This task". -->
-      {#each [["task", info.mode === "direct" ? "This task" : "Task's copy"], ["project", "Your project"]] as const as [id, name] (id)}
+      {#each [["task", "Task", info.mode === "direct" ? "This task" : "Task's copy"], ["project", "Project", "Your project"]] as const as [id, name, full] (id)}
         <button
           type="button"
           role="radio"
           class="btn quiet sm"
           aria-checked={scope === id}
+          aria-label={full}
+          title={full}
           onclick={() => set({ scope: id })}>{name}</button
         >
       {/each}
@@ -244,14 +269,27 @@ $effect(() => {
   {/if}
 {/snippet}
 
-{#snippet widthSeg()}
-  <div class="seg" role="group" aria-label="Width">
-    {#each [["side", "Side"], ["half", "Half"], ["full", "Full"]] as const as [id, name] (id)}
-      <button type="button" class="btn quiet sm" aria-pressed={side.width === id} onclick={() => set({ width: id })}
-        >{name}</button
-      >
-    {/each}
-  </div>
+{#snippet widthToggle()}
+  {@const full = side.width === "full"}
+  <button
+    type="button"
+    class="btn quiet sm icon"
+    data-width-toggle
+    data-testid="side-{full ? 'collapse' : 'expand'}"
+    title={full ? "Back beside the conversation (Esc)" : "Over the whole window"}
+    aria-label={full ? "Collapse the side" : "Expand the side"}
+    onclick={() => set({ width: full ? "side" : "full" })}><Icon name={full ? "collapse" : "expand"} small /></button
+  >
+{/snippet}
+
+{#snippet closeButton()}
+  <button
+    type="button"
+    class="btn quiet sm icon"
+    title="Hide the side"
+    aria-label="Hide the side"
+    onclick={() => set({ open: false, width: "side" })}><Icon name="close" small /></button
+  >
 {/snippet}
 
 {#snippet parts()}
@@ -313,16 +351,8 @@ $effect(() => {
 {#if side.open}
   <aside class="side" aria-label={label} bind:this={slot} data-testid="side">
     <div class="head">
-      <div class="row">{@render tabList()}</div>
       <div class="row">
-        {@render scopeSeg()}<span class="spacer"></span>{@render widthSeg()}
-        <button
-          type="button"
-          class="btn quiet sm icon"
-          title="Hide the side (Esc)"
-          aria-label="Hide the side"
-          onclick={() => set({ open: false })}><Icon name="close" small /></button
-        >
+        {@render tabList()}{@render scopeSeg()}<span class="spacer"></span>{@render widthToggle()}{@render closeButton()}
       </div>
     </div>
     {#if side.width === "side"}{@render body()}{/if}
@@ -344,10 +374,10 @@ $effect(() => {
           <button type="button" class="btn quiet sm back" aria-keyshortcuts="Escape" onclick={() => workspace.stepBackSide()}
             >{info ? "Back to the task" : "Back to the Coordinator"}<kbd aria-hidden="true">Esc</kbd></button
           >
+          {@render tabList()}{@render scopeSeg()}
           <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
-          {@render widthSeg()}
+          {@render widthToggle()}{@render closeButton()}
         </div>
-        <div class="row">{@render tabList()}<span class="spacer"></span>{@render scopeSeg()}</div>
       </div>
       {@render body()}
       {#if dock && info && tab === "changes" && scope === "task"}<div class="dock">{@render dock()}</div>{/if}
@@ -422,6 +452,19 @@ $effect(() => {
   .seg :global(:is(.btn, #kit)[aria-pressed="true"]) {
     background: var(--sel);
     color: var(--text);
+  }
+  /* A tab that is not open is its icon alone (its name is read out and shows on hover). */
+  .seg > :global(:is(.btn, #kit)[role="tab"]) {
+    gap: var(--sp-1);
+    padding-inline: var(--sp-2);
+  }
+  .seg > :global(:is(.btn, #kit)[role="tab"][aria-selected="false"]) {
+    justify-content: center;
+    min-width: var(--ctl-sm);
+    padding-inline: var(--sp-1);
+  }
+  .seg > :global(:is(.btn, #kit)[role="radio"]) {
+    padding-inline: var(--sp-2);
   }
   .parts {
     flex-wrap: wrap;

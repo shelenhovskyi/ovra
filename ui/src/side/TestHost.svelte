@@ -1,5 +1,5 @@
 <script lang="ts">
-// Test-only host: the side with the context the shell provides, inside the element Half covers,
+// Test-only host: the side with the context the shell provides, inside the element Full covers,
 // beside the header's "Changes N" button.
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
@@ -12,7 +12,7 @@ let { transport, workspace }: { transport: Transport; workspace: Workspace } = $
 provideOvra({ transport, workspace });
 </script>
 
-<div data-side-half>
+<div data-side-full>
   <button type="button" data-testid="centre-side">Changes</button>
   <Side />
 </div>

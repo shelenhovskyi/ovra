@@ -12,10 +12,7 @@ const RUNS = 3;
 // The tree is in the side, closed until opened: the gate opens it on Files beside the Coordinator.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
-    localStorage.setItem(
-      "ovra.sides",
-      JSON.stringify({ coordinator: { open: true, tab: "files", scope: "project", width: "side" } }),
-    ),
+    localStorage.setItem("ovra.side", JSON.stringify({ open: true, tab: "files", scope: "project", width: "side" })),
   );
 });
 

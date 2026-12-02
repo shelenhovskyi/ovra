@@ -4,8 +4,9 @@
 // access chip for new tasks), the conversation (the person's messages, the
 // Coordinator's own answers (docs/specs/coordinator-answers.md), the tasks
 // it started, and, last, what waits for the person now), and the
-// new-task box as the dock. It never opens the side by itself and never
-// shows a commit form. Lines that arrive while it is on screen are read.
+// new-task box as the dock. It never opens the side by itself (its Files
+// button in the corner does, on the project) and never shows a commit
+// form. Lines that arrive while it is on screen are read.
 import { tick, untrack } from "svelte";
 import NewTasksChip from "../access/NewTasksChip.svelte";
 import AgentText from "../agents/AgentText.svelte";
@@ -125,6 +126,17 @@ export function focus(): void {
   <Centre label="Coordinator" place="coordinator">
     {#snippet meta()}<span class="sub">{project.name}</span>{/snippet}
     {#snippet actions()}<NewTasksChip {project} />{/snippet}
+    {#snippet corner()}
+      {@const shown = workspace.side.open && workspace.side.tab === "files"}
+      <button
+        type="button"
+        class="btn"
+        aria-pressed={shown}
+        data-testid="centre-side"
+        title={shown ? "Hide the side" : "The project's files, changes and terminal"}
+        onclick={() => workspace.toggleSide("files")}><Icon name="files" small />Files</button
+      >
+    {/snippet}
     {#snippet body()}
       <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
       <div class="notes">

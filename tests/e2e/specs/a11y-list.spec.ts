@@ -94,13 +94,13 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await expect(side.getByRole("tab", { name: /^Changes/ })).toBeFocused();
     await expectAccessible(page, "with the side open on a task's changes");
 
-    // Half lies over the centre: the focus goes with it, nothing under it is reached; Esc steps back.
-    await side.getByRole("button", { name: "Half", exact: true }).press("Enter");
+    // Expanded, the side lies over the window: the focus goes with it, nothing under it is reached; Esc steps back.
+    await side.getByRole("button", { name: "Expand the side" }).press("Enter");
     const over = page.getByTestId("side-over");
-    await expect(over.getByRole("button", { name: "Half", exact: true })).toBeFocused();
+    await expect(over.getByRole("button", { name: "Collapse the side" })).toBeFocused();
     await expect(page.locator(".centre-main")).toHaveAttribute("inert", "");
     await page.keyboard.press("Escape");
-    await expect(side.getByRole("button", { name: "Side", exact: true })).toBeFocused();
+    await expect(side.getByRole("button", { name: "Expand the side" })).toBeFocused();
     await page.keyboard.press("Escape");
     // Show changes is gone (Keep stands there now): the focus goes to the header's Changes button.
     await expect(side).toBeHidden();

@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { describe, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { codeHost } from "../code/host.svelte";
 import { quickBox } from "../coordinator/quick.svelte";
 import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
@@ -53,7 +54,7 @@ describe("ListShell", () => {
     target.remove();
   });
 
-  it("lays Half over the centre and steps back on Escape: Half, then Side, then closed", () => {
+  it("lays Full over the window and steps back on Escape: Full, then Side, then closed", () => {
     const target = document.createElement("div");
     document.body.append(target);
     const workspace = new Workspace();
@@ -61,7 +62,7 @@ describe("ListShell", () => {
     workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
     flushSync();
     workspace.openTask("s1");
-    workspace.setSide({ open: true, width: "half" });
+    workspace.setSide({ open: true, width: "full" });
     flushSync();
     expect(target.querySelector("main[data-testid=centre-place]")?.getAttribute("aria-label")).toBe("Task");
     // The task's own centre (track CT) fills the slot.
@@ -79,6 +80,77 @@ describe("ListShell", () => {
     expect(target.querySelector("[data-testid=side]")).toBeNull();
     // Nothing left to close: Escape goes on to whoever else listens.
     expect(pressEscape().defaultPrevented).toBe(false);
+    unmount(app);
+    target.remove();
+  });
+
+  it("gives the terminal one place: the side's Terminal tab, and back to what the side showed when it hides", async () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    await new Promise((resolve) => setTimeout(resolve));
+    workspace.setSide({ open: true, tab: "files", scope: "project" });
+    flushSync();
+    const code = () => target.querySelector("[data-testid=code-sheet]");
+    expect(code()?.classList.contains("terminal-view")).toBe(false);
+    // Opened from anywhere (Ctrl+`): the side moves to its Terminal tab, which shows only the terminals.
+    codeHost.terminalOpen = true;
+    flushSync();
+    expect([workspace.side.open, workspace.side.tab]).toEqual([true, "terminal"]);
+    expect(code()?.classList.contains("terminal-view")).toBe(true);
+    // Hidden there: the side shows Files again.
+    codeHost.terminalOpen = false;
+    flushSync();
+    expect([workspace.side.open, workspace.side.tab]).toEqual([true, "files"]);
+    expect(code()?.classList.contains("terminal-view")).toBe(false);
+    // Leaving the Terminal tab hides the terminals (their shells keep running), so they are open only where they show.
+    let hidden = 0;
+    const hide = codeHost.hideTerminal;
+    codeHost.hideTerminal = () => {
+      hidden++;
+    };
+    workspace.setSide({ tab: "terminal" });
+    codeHost.terminalOpen = true;
+    flushSync();
+    expect(codeHost.view).toBe("terminal");
+    workspace.setSide({ tab: "files" });
+    flushSync();
+    expect([hidden, codeHost.view]).toEqual([1, "code"]);
+    // A file opened while only the terminals show: the side goes to Files, where the editor is.
+    workspace.setSide({ tab: "terminal" });
+    flushSync();
+    workspace.openPath = "README.md";
+    flushSync();
+    expect(workspace.side.tab).toBe("files");
+    codeHost.hideTerminal = hide;
+    codeHost.terminalOpen = false;
+    unmount(app);
+    target.remove();
+  });
+
+  it("hides a terminal drawer the project reopened while the side shows something else", async () => {
+    localStorage.clear();
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
+    let hidden = 0;
+    const hide = codeHost.hideTerminal;
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    codeHost.hideTerminal = () => {
+      hidden++;
+    };
+    codeHost.terminalOpen = true;
+    flushSync();
+    expect(workspace.side.open).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(hidden).toBe(1);
+    codeHost.hideTerminal = hide;
+    codeHost.terminalOpen = false;
     unmount(app);
     target.remove();
   });
@@ -173,7 +245,7 @@ describe("ListShell", () => {
     flushSync();
     await new Promise((resolve) => setTimeout(resolve));
     workspace.openTask(task.id);
-    workspace.setSide({ open: true, width: "half", tab: "changes", scope: "task" });
+    workspace.setSide({ open: true, width: "full", tab: "changes", scope: "task" });
     flushSync();
     expect(target.querySelector("[data-testid=side-over] .dock")).not.toBeNull();
     const keep = listCommands().find((c) => c.id === "review.keep");

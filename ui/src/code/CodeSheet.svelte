@@ -95,10 +95,14 @@ $effect(() => {
 });
 $effect(() => {
   codeHost.showTerminal = async () => terminals?.show();
+  codeHost.hideTerminal = () => terminals?.hide();
   return () => {
     codeHost.showTerminal = null;
+    codeHost.hideTerminal = null;
   };
 });
+/** The side's Terminal tab: the terminals fill the place, nothing else of the Code shows. */
+const terminalView = $derived(codeHost.view === "terminal");
 /** The drawer's height once the person dragged it; null: its share of the editor's height. */
 let drawer = $state<number | null>(null);
 let editorHeight = $state(0);
@@ -116,7 +120,7 @@ function resizeGroups(width: number): void {
 }
 </script>
 
-<div class="code" data-testid="code-sheet">
+<div class="code" class:terminal-view={terminalView} data-testid="code-sheet">
   <section class="side" aria-label="Project files, search and git">
     <div class="side-head">
       <div class="panes" role="tablist" aria-label="Code panes">
@@ -194,7 +198,7 @@ function resizeGroups(width: number): void {
       </div>
     </div>
     <!-- The drawer: the terminals and, beside them, the problems; it takes no room while both are hidden. -->
-    <div class="drawer" style:flex-basis={drawer === null ? undefined : `${Math.min(drawer, drawerMax)}px`}>
+    <div class="drawer" style:flex-basis={drawer === null || terminalView ? undefined : `${Math.min(drawer, drawerMax)}px`}>
       <div class="drawer-handle">
         <Splitter
           label="Resize the terminal drawer"
@@ -213,9 +217,8 @@ function resizeGroups(width: number): void {
       <button
         type="button"
         class="btn quiet sm"
-        aria-pressed={terminalOpen}
-        title="Show or hide the terminal (Ctrl+`)"
-        onclick={() => (terminalOpen ? terminals?.hide() : void terminals?.show())}
+        title="The project's terminal (Ctrl+`)"
+        onclick={() => workspace.setSide({ open: true, tab: "terminal", scope: "project" })}
         ><Icon name="terminal" small />Terminal</button
       >
       <span class="spacer"></span>
@@ -228,6 +231,28 @@ function resizeGroups(width: number): void {
 </div>
 
 <style>
+  /* The terminals live on the side's Terminal tab only: there they fill the
+     place alone; under the files and the editor they never show. */
+  .code:not(.terminal-view) .drawer :global(.terminals),
+  .code:not(.terminal-view) .drawer:not(:has(> :global(.problems-dock:not([hidden])))) {
+    display: none;
+  }
+  .terminal-view {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .terminal-view > .side,
+  .terminal-view .tab-row,
+  .terminal-view .view,
+  .terminal-view .drawer-handle,
+  .terminal-view .foot,
+  .terminal-view .drawer :global(.problems-dock) {
+    display: none;
+  }
+  .terminal-view .drawer {
+    flex: 1 1 auto;
+    border-top: 0;
+  }
   .code {
     flex: 1;
     display: grid;

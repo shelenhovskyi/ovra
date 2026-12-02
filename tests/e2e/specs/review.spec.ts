@@ -134,7 +134,8 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await dock.getByRole("button", { name: "Send to the agent" }).click();
   const rework = dock.getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }));
-  await dock.getByRole("button", { name: "Show changes" }).click();
+  // The side is one for the window and still shows Changes: this part's are on screen already.
+  await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
   await review
     .getByRole("navigation", { name: "Changed files" })
     .getByRole("button", { name: /NOTES\.md/ })

@@ -149,12 +149,17 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await page.mouse.click(spot.x, spot.y);
   await page.keyboard.up("Control");
   await expect(page.getByRole("tab", { name: "main.rs" })).toHaveAttribute("aria-selected", "true");
-  // The cursor is at line 2, column 5: typing lands before `let`.
-  const text = page.getByTestId("side-over").locator(".cm-content");
+  // The side goes from its Terminal tab to Files, where the cursor is at line 2, column 5: typing lands before `let`.
+  const side = page.getByTestId("side");
+  await expect(side.getByTestId("side-tab-files")).toHaveAttribute("aria-selected", "true");
+  const text = side.locator(".cm-content");
   await expect(text).toBeFocused();
   await page.keyboard.type("Z");
   await expect(text).toContainText("Zlet x = 1;");
 
+  // Back on the Terminal tab, the same shell and its output.
+  await side.getByTestId("side-tab-terminal").click();
+  await expect(rows).toContainText("at src/main.rs:2:5 found-2");
   await panel.getByRole("textbox", { name: "Terminal input" }).focus();
   await page.keyboard.press("Control+Shift+F");
   const find = panel.getByRole("textbox", { name: "Find in terminal" });

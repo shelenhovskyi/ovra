@@ -196,9 +196,8 @@ export async function loadProject(
       if (sessionStorage.getItem("e2e.project")) return;
       sessionStorage.setItem("e2e.project", project);
       localStorage.setItem("ovra.project", project);
-      // The new window's side, kept per selection (ui/src/side/model.ts); a project opens on the Coordinator.
-      if (side)
-        localStorage.setItem("ovra.sides", JSON.stringify({ coordinator: { open: true, scope: "project", ...side } }));
+      // The window's one side (ui/src/side/model.ts); a project opens on the Coordinator.
+      if (side) localStorage.setItem("ovra.side", JSON.stringify({ open: true, scope: "project", ...side }));
     },
     { project: id, side },
   );
@@ -206,10 +205,10 @@ export async function loadProject(
   await expect(page.getByRole("button", { name: `Project ${basename(dir)}, switch project` })).toBeVisible();
 }
 
-/** Where the new window's side shows: its tab and its width (Side beside the centre; Half and Full over the window). */
+/** Where the new window's side shows: its tab and its width (Side beside the centre; Full over the window). */
 export type SideAt = {
   tab: "changes" | "files" | "terminal" | "preview" | "activity";
-  width: "side" | "half" | "full";
+  width: "side" | "full";
 };
 
 /**
@@ -224,10 +223,9 @@ export async function openSide(page: Page, { tab, width }: SideAt): Promise<Loca
     await page.getByRole("combobox", { name: "Type a command" }).fill("Show or hide the side");
     await page.keyboard.press("Enter");
   }
-  await slot
-    .getByRole("group", { name: "Width" })
-    .getByRole("button", { name: new RegExp(`^${width}$`, "i") })
-    .click();
+  if (width === "full") await slot.getByRole("button", { name: "Expand the side" }).click();
+  else if (await page.getByTestId("side-over").isVisible())
+    await page.getByTestId("side-over").getByRole("button", { name: "Collapse the side" }).click();
   const at = width === "side" ? slot : page.getByTestId("side-over");
   await at
     .getByRole("tablist", { name: "Side" })

@@ -48,9 +48,14 @@ test("the window never scrolls, the list holds still as the side opens and widen
   await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).focus();
   await side.getByRole("treeitem", { name: /file-079\.txt/ }).focus();
   await expectNoScroll(page);
+  // Closed and opened again, the tree comes back where it was, its rows drawn (it used to come back empty).
+  await page.getByTestId("centre-side").click();
+  await expect(side).toBeHidden();
+  await page.getByTestId("centre-side").click();
+  await expect(side.getByRole("treeitem", { name: /file-079\.txt/ })).toBeInViewport();
 
   // Full lies over the list and the centre, which stay where they were under it; Esc steps back.
-  await side.getByRole("group", { name: "Width" }).getByRole("button", { name: "Full" }).click();
+  await side.getByRole("button", { name: "Expand the side" }).click();
   const over = page.getByRole("dialog", { name: "Your project: Files" });
   await expect(over.getByRole("tab", { name: /file-079\.txt/ })).toBeVisible();
   expect(await at(list)).toEqual(listAt);
@@ -64,10 +69,7 @@ test("the window never scrolls, the list holds still as the side opens and widen
   await panes.getByRole("tab", { name: "Files" }).click();
   await page.keyboard.press("Escape");
   await expect(over).toBeHidden();
-  await expect(side.getByRole("group", { name: "Width" }).getByRole("button", { name: "Side" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(side.getByRole("button", { name: "Expand the side" })).toBeVisible();
 
   // A disabled button keeps a visible capsule on its box's own colour (Start
   // in the empty Coordinator box), so its label never floats in empty padding.

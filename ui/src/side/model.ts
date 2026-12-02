@@ -1,22 +1,29 @@
 // The side beside the centre (docs/specs/redesign-list.md, SD): which tabs a
 // selection has, the "Changes N" count the task header shows, and the
-// per-selection memory of the side kept across reloads.
+// window's side kept across reloads.
 
 import type { ReviewItem, SessionId } from "../lib/protocol";
 import { taskItems, taskReview } from "../review/model";
+import type { IconName } from "../shell/icons";
 import type { Selected, Side, SideTab } from "../shell/workspace.svelte";
 
-export const TABS: { id: SideTab; label: string }[] = [
-  { id: "changes", label: "Changes" },
-  { id: "files", label: "Files" },
-  { id: "terminal", label: "Terminal" },
-  { id: "preview", label: "Preview" },
-  { id: "activity", label: "Activity" },
+/** The side's tabs: an icon each; the open one also shows its name. */
+export const TABS: { id: SideTab; label: string; icon: IconName }[] = [
+  { id: "changes", label: "Changes", icon: "changes" },
+  { id: "files", label: "Files", icon: "files" },
+  { id: "terminal", label: "Terminal", icon: "terminal" },
+  { id: "preview", label: "Preview", icon: "monitor" },
+  { id: "activity", label: "Activity", icon: "activity" },
 ];
 
 /** The Coordinator page has no task of its own: its side shows the project, without Activity. */
 export function sideTabs(selected: Selected): typeof TABS {
   return selected === "coordinator" ? TABS.filter((t) => t.id !== "activity") : TABS;
+}
+
+/** Whether the side shows the project's terminals (its Terminal tab, on the project): their one place. */
+export function showsTerminal(side: Side, selected: Selected): boolean {
+  return side.open && side.tab === "terminal" && (side.scope === "project" || selected === "coordinator");
 }
 
 /** The sessions of a task (itself, then its parts) that have changes to review, in that order. */
@@ -29,9 +36,7 @@ export function changeCount(task: readonly SessionId[], items: readonly ReviewIt
   return task.reduce((sum, session) => sum + taskReview(taskItems(session, items), (p) => p).files.length, 0);
 }
 
-/** Sides kept across reloads at most; the oldest go first. */
-export const KEPT = 50;
-const KEY = "ovra.sides";
+const KEY = "ovra.side";
 
 function store(): Storage | null {
   try {
@@ -44,7 +49,7 @@ function store(): Storage | null {
 const WIDTHS = ["side", "half", "full"];
 const SCOPES = ["task", "project"];
 
-function isSide(value: unknown): value is Side {
+function isSide(value: unknown): value is Omit<Side, "width"> & { width: string } {
   if (typeof value !== "object" || value === null) return false;
   const s = value as Record<string, unknown>;
   return (
@@ -55,22 +60,23 @@ function isSide(value: unknown): value is Side {
   );
 }
 
-/** The kept sides; anything unreadable is dropped. */
-export function loadSides(): Record<Selected, Side> {
+/** The window's side as an earlier sitting left it; null when nothing readable was kept. */
+export function loadSide(): Side | null {
   try {
-    const raw: unknown = JSON.parse(store()?.getItem(KEY) ?? "{}");
-    if (typeof raw !== "object" || raw === null) return {};
-    return Object.fromEntries(Object.entries(raw).filter(([, s]) => isSide(s))) as Record<Selected, Side>;
+    const raw: unknown = JSON.parse(store()?.getItem(KEY) ?? "null");
+    // "half" was a width once; it is the side beside the conversation now.
+    return isSide(raw)
+      ? { open: raw.open, tab: raw.tab, scope: raw.scope, width: raw.width === "full" ? "full" : "side" }
+      : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
-/** Keeps the newest `KEPT` sides (insertion order is the order they were first changed). */
-export function saveSides(sides: Record<Selected, Side>): void {
-  const kept = Object.fromEntries(Object.entries(sides).slice(-KEPT));
+/** Keeps the window's side for the next sitting. */
+export function saveSide(side: Side): void {
   try {
-    store()?.setItem(KEY, JSON.stringify(kept));
+    store()?.setItem(KEY, JSON.stringify(side));
   } catch {
     // A full or blocked store only loses the memory.
   }

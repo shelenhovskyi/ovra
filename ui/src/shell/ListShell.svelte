@@ -1,8 +1,9 @@
 <script lang="ts">
 // The new window (docs/specs/redesign-list.md, W; ADR 0020 amended): the top
 // bar, the list on the left, one thing in the centre (the Coordinator page or
-// one task), the side beside it (closed by default; Half and Full lie over the
-// window), Settings as the only modal window, the palette and notifications.
+// one task), the side beside it (closed by default, one for the window;
+// Full lies over the window), Settings as the only modal window, the palette
+// and notifications.
 // It mounts the stores every area reads, one per transport. The window
 // never scrolls: each place scrolls on its own. The places are slots that the
 // list (L), Coordinator (P), centre (CT) and side (SD) tracks fill; the
@@ -41,13 +42,14 @@ import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import SheetHost from "../sheet/SheetHost.svelte";
 import { registerViewSheets } from "../sheet/views";
+import { showsTerminal } from "../side/model";
 import Side from "../side/Side.svelte";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
 import TopBar from "./TopBar.svelte";
 import WindowState from "./WindowState.svelte";
-import { type SideTab, type TaskTab, Workspace } from "./workspace.svelte";
+import { type Side as SideState, type SideTab, type TaskTab, Workspace } from "./workspace.svelte";
 
 let { transport, workspace = new Workspace() }: { transport: Transport; workspace?: Workspace } = $props();
 
@@ -115,27 +117,47 @@ $effect(() => {
     if (side) workspace.setSide({ open: true, ...side });
   });
 });
-// The terminal opened from anywhere (Ctrl+`, New terminal): the side shows the project's terminal. A drawer
-// the project reopens as it was left keeps the side closed.
+// The terminal's one place is the side's Terminal tab on the project. Opened from anywhere (Ctrl+`, New
+// terminal), the side moves to it; hidden there (Ctrl+` again, its last shell closed), the side goes back to
+// what it showed before, or closes. A drawer the project reopens as it was left moves nothing.
 let terminalWas = codeHost.terminalOpen;
 let settled = false;
+/** What the side showed before the terminal took it. */
+let beforeTerminal: SideState | null = null;
 $effect(() => {
   void workspace.project?.id;
   settled = false;
   const timer = setTimeout(() => {
     settled = true;
+    // A drawer the project reopened as it was left, while the side shows something else: it hides, so a
+    // terminal is open only where it shows and Ctrl+` brings it back into view.
+    if (codeHost.terminalOpen && !showsTerminal(workspace.side, workspace.selected)) codeHost.hideTerminal?.();
   });
   return () => clearTimeout(timer);
 });
 $effect(() => {
   const open = codeHost.terminalOpen;
   untrack(() => {
-    const opened = open && !terminalWas && settled;
+    const was = terminalWas;
     terminalWas = open;
-    const side = workspace.side;
-    const shown = side.open && (side.scope === "project" || workspace.selected === "coordinator");
-    if (opened && !(shown && side.tab !== "activity" && side.tab !== "preview"))
-      workspace.setSide({ open: true, tab: "terminal", scope: "project", width: "full" });
+    const shown = showsTerminal(workspace.side, workspace.selected);
+    if (open && !was && settled && !shown) {
+      beforeTerminal = workspace.side;
+      workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+    } else if (!open && was && shown) {
+      const back = beforeTerminal;
+      beforeTerminal = null;
+      workspace.setSide(back?.open ? back : { open: false });
+    } else if (!open) beforeTerminal = null;
+  });
+});
+// A file opened from the terminal (a path Ctrl+clicked in its output) or anywhere else while the side shows only
+// the terminals: the side goes to Files, where the editor shows it.
+$effect(() => {
+  void workspace.openPath;
+  void workspace.gitDiff;
+  untrack(() => {
+    if (settled && showsTerminal(workspace.side, workspace.selected)) workspace.setSide({ tab: "files" });
   });
 });
 /** Earlier tasks or a small view, shown in the centre instead of the selection. */
@@ -255,7 +277,7 @@ $effect(() => {
     {#if workspace.project}
       <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->
       <div class="list island"><List {coordinator} /></div>
-      <div class="centre" class:with-side={side.open} data-side-half>
+      <div class="centre" class:with-side={side.open}>
         <main
           class="centre-main"
           aria-label={centreSheet || browsers.shown ? undefined : workspace.selected === "coordinator" ? "Coordinator" : "Task"}
@@ -271,7 +293,7 @@ $effect(() => {
             <TaskCentre session={workspace.selected} />
           {/if}
         </main>
-        <!-- The side (track SD): nothing while closed; Half and Full lie over the marked places. -->
+        <!-- The side (track SD): nothing while closed; Full lies over the list and the centre. -->
         <Side>
           {#snippet dock()}
             <!-- The dock's bar under the task keeps Mod+Shift+K; this copy comes and goes with the widened side. -->

@@ -50,7 +50,7 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
 it("Esc closes the Coordinator box first, then a widened side, then the side", () => {
   const workspace = new Workspace();
   workspace.openTask("s1");
-  workspace.setSide({ open: true, width: "half" });
+  workspace.setSide({ open: true, width: "full" });
   let box = true;
   const closeBox = () => {
     const was = box;
@@ -62,7 +62,7 @@ it("Esc closes the Coordinator box first, then a widened side, then the side", (
     return [box, workspace.side.open, workspace.side.width];
   });
   expect(steps).toEqual([
-    [false, true, "half"],
+    [false, true, "full"],
     [false, true, "side"],
     [false, false, "side"],
     [false, false, "side"],

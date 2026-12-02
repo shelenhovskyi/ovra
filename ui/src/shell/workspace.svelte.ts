@@ -63,11 +63,13 @@ export type Selected = "coordinator" | SessionId;
 export type SideTab = "changes" | "files" | "terminal" | "preview" | "activity";
 
 /**
- * The side beside the centre: closed until the person opens it, then kept per
- * selection. `scope` is the task's copy or the whole project; `width` lies the
- * side over the conversation (`half`) or over the list too (`full`).
+ * The side beside the centre: closed until the person opens it, then one for
+ * the whole window, so moving between the Coordinator and tasks keeps it as
+ * it was. `scope` is the task's copy or the whole project; `width` is beside
+ * the conversation (`side`, as wide as the person dragged it) or over the whole
+ * window (`full`).
  */
-export type Side = { open: boolean; tab: SideTab; scope: "task" | "project"; width: "side" | "half" | "full" };
+export type Side = { open: boolean; tab: SideTab; scope: "task" | "project"; width: "side" | "full" };
 
 const SIDE_CLOSED: Side = { open: false, tab: "changes", scope: "task", width: "side" };
 
@@ -99,13 +101,8 @@ export class Workspace {
   back = $state<SheetTarget | null>(null);
   /** The list layout's centre; the window opens on the Coordinator. */
   selected = $state<Selected>("coordinator");
-  /** Each selection's side, once the person changed it. */
-  sides = $state<Record<Selected, Side>>({});
-
-  /** The side of what the centre shows. */
-  get side(): Side {
-    return this.sides[this.selected] ?? SIDE_CLOSED;
-  }
+  /** The window's side, whatever the centre shows. */
+  side = $state<Side>({ ...SIDE_CLOSED });
 
   /** Shows the task whose session (its coordinator, or its one agent) is `session` in the centre; a sheet over it goes. */
   openTask(session: SessionId): void {
@@ -119,9 +116,9 @@ export class Workspace {
     this.selected = "coordinator";
   }
 
-  /** Changes the side of what the centre shows; it is kept for that selection. */
+  /** Changes the window's side. */
   setSide(patch: Partial<Side>): void {
-    this.sides[this.selected] = { ...this.side, ...patch };
+    this.side = { ...this.side, ...patch };
   }
 
   /** Opens or closes the side; with `tab`, an open side on another tab moves to it instead of closing. */
