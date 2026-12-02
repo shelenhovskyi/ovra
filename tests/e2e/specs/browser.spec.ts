@@ -3,9 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
-// The classic window: the person opens pages in the agent browser only there yet.
-test.use({ ui: "classic" });
-
 // The daemon runs with --fake-browser: every page shows one still frame (a dark
 // bar on grey) and its one element, button "Save", is under every point. A task
 // that starts with "Browse" runs in a fake sandbox behind its netproxy, so its
@@ -16,9 +13,16 @@ test("the person opens a page, sees it, and picks an element for the next reply"
   const dir = mkdtempSync(join(tmpdir(), "ovra-browser-"));
   writeFileSync(join(dir, "README.md"), "readme\n");
   await loadProject(page, dir, url);
-  await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
-  await page.getByRole("textbox", { name: "Describe a task" }).fill("Browse the page");
+  await expect(page.getByTestId("project-name")).toBeVisible();
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Work in my folder, not in a copy" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill("Browse the page");
   await page.keyboard.press("ControlOrMeta+Enter");
+  await page
+    .getByRole("navigation", { name: "Tasks" })
+    .getByRole("button", { name: /^Browse the page/ })
+    .click();
   await expect(page.getByTestId("transcript").getByText("I will look at the page.")).toBeVisible();
 
   await page.keyboard.press("ControlOrMeta+K");
@@ -57,5 +61,6 @@ test("the person opens a page, sees it, and picks an element for the next reply"
   await stage.hover(corner);
   await expect(browser.getByTestId("browser-hover-box")).toContainText('button "Save"');
   await stage.click(corner);
-  await expect(page.getByTestId("pick-chip")).toHaveText(/button "Save"/);
+  // The pick waits under the page, to go with the next reply.
+  await expect(browser.getByTestId("browser-pick-item")).toContainText('button "Save"');
 });
