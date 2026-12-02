@@ -292,7 +292,8 @@ function onListKeydown(event: KeyboardEvent): void {
       >
     </div>
   {/if}
-  <aside>
+  <!-- Not a landmark: inside the dialog the pane list is its nav. -->
+  <div class="side">
     {#if !board}
       <button
         type="button"
@@ -333,9 +334,10 @@ function onListKeydown(event: KeyboardEvent): void {
       {/snippet}
       {#if board && !found}
         <ul>
+          <!-- A list holds only its items: the rule between groups is drawn, not read. -->
           {#each listed as item (item.id)}{@render row(item)}{#if item.id === "access" || item.id === "extras"}<li
                 class="rule"
-                role="separator"
+                aria-hidden="true"
               ></li>{/if}{/each}
         </ul>
       {:else if found}
@@ -358,7 +360,7 @@ function onListKeydown(event: KeyboardEvent): void {
         {/each}
       {/if}
     </nav>
-  </aside>
+  </div>
     {#if pane}
       <section class="pane" aria-labelledby="settings-pane-title" data-testid={`settings-${pane.id}`}>
         <!-- The title stays in place; only the fields under it scroll. -->
@@ -540,7 +542,7 @@ function onListKeydown(event: KeyboardEvent): void {
   .window:focus {
     outline: none;
   }
-  aside {
+  .side {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
@@ -868,7 +870,7 @@ function onListKeydown(event: KeyboardEvent): void {
     width: var(--ctl);
     height: var(--ctl);
   }
-  .board aside {
+  .board .side {
     gap: var(--sp-1);
     padding: var(--pad-dialog) var(--sp-3);
     background: var(--s1);

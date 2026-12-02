@@ -525,6 +525,12 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
 
   const general = await show("general");
   expect(general?.textContent).toContain("Follows your system");
+  // The pane list holds only items (its rules are drawn, not read), and no unnamed landmark sits beside it.
+  expect(
+    [...target.querySelectorAll("#settings-panes ul > *")].every((c) => c.tagName === "LI" && !c.hasAttribute("role")),
+  ).toBe(true);
+  expect(target.querySelectorAll("#settings-panes ul > li.rule[aria-hidden=true]").length).toBeGreaterThan(0);
+  expect(target.querySelector("aside")).toBeNull();
   expect(general?.querySelector("[data-testid=notifications-state]")).not.toBeNull();
   expect(rows(general)).toEqual(["Editor", "Keyboard", "Accessibility", "About", "Servers", "Copies"]);
   expect(general?.textContent).toContain("This project · demo");
