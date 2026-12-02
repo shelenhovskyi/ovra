@@ -477,6 +477,7 @@ $effect(() => {
     flex-direction: column;
   }
   .centre {
+    container: centre-room / inline-size;
     display: flex;
     gap: var(--gap-island);
     min-width: 0;
@@ -511,6 +512,19 @@ $effect(() => {
   }
   .centre.sized > :global(.side) {
     flex: 0 1 calc(var(--side-share) * 100%);
+  }
+  /* Where the conversation and the side cannot both keep their least widths
+     (split.ts: CENTRE_MIN + HANDLE + SIDE_MIN = 688 px), the side takes the
+     centre's place while it is open, instead of squeezing the conversation to
+     a sliver; hiding it brings the conversation back. */
+  @container centre-room (max-width: 687px) {
+    .beside > .centre-main,
+    .beside > .handle {
+      display: none;
+    }
+    .centre.beside > :global(.side) {
+      flex: 1 1 auto;
+    }
   }
   /* The selected tab or segment is a filled capsule, never an underline. */
   .places :global([role="tab"]) {

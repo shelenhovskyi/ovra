@@ -178,12 +178,13 @@ function search(): void {
     transition: none;
   }
   /*
-   * Narrow (200% zoom on a laptop): the search and Settings fold to their
-   * icons, so the project's name and the Needs you count keep their place
-   * instead of lying under each other (A11Y-14). Their names stay for
-   * screen readers.
+   * Narrow (200% zoom on a laptop, or a window under 960 px): the search and
+   * Settings fold to their icons, so the project's name and the Needs you
+   * count keep their place instead of lying under each other (A11Y-14) or
+   * the name shrinking to its first letter. Their names stay for screen
+   * readers.
    */
-  @media (max-width: 760px) {
+  @media (max-width: 960px) {
     .bar {
       grid-template-columns: minmax(0, 1fr) auto max-content;
     }

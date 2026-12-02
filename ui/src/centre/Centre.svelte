@@ -167,6 +167,16 @@ const headingId = `centre-title-${++centres}`;
     flex: none;
     min-width: 0;
   }
+  /* In a very short window (640x400, a laptop at 200% zoom) an approval in the
+     dock can be taller than the centre: the dock then scrolls, so its answers
+     stay within reach instead of being cut off below the island. */
+  @media (max-height: 520px) {
+    .dock {
+      flex-shrink: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+  }
   /* The live line, a review's servers and the footer, each --sp-2 apart: the
      live line never sits on the composer's edge. */
   .dock .col {
