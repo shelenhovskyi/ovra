@@ -34,6 +34,49 @@ function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): C
   return [...entries, entry].sort((a, b) => a.id - b.id);
 }
 
+const DRAFTS = "ovra.coordinator.drafts";
+
+/** A project's text in the Coordinator box, kept in the browser's storage so a reload keeps it ("Draft kept"). */
+export class Drafts extends SvelteMap<ProjectId, string> {
+  readonly #store: Storage | null;
+
+  constructor(store: Storage | null = storage()) {
+    super();
+    this.#store = store;
+    try {
+      const kept: unknown = JSON.parse(store?.getItem(DRAFTS) ?? "{}");
+      if (kept && typeof kept === "object")
+        for (const [id, text] of Object.entries(kept)) if (typeof text === "string" && text) super.set(id, text);
+    } catch {
+      // Unreadable: start empty.
+    }
+  }
+
+  override set(project: ProjectId, text: string): this {
+    if (text === (this.get(project) ?? "")) return this;
+    if (text) super.set(project, text);
+    else super.delete(project);
+    this.#save();
+    return this;
+  }
+
+  #save(): void {
+    try {
+      this.#store?.setItem(DRAFTS, JSON.stringify(Object.fromEntries(this)));
+    } catch {
+      // A full or blocked storage only costs the draft after a reload.
+    }
+  }
+}
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export class CoordinatorThreads {
   readonly #logs = new SvelteMap<ProjectId, Log>();
   readonly #watched = new Set<ProjectId>();
@@ -42,7 +85,7 @@ export class CoordinatorThreads {
   /** Whether the Coordinator page is on screen: lines that arrive then are read at once. */
   onScreen = $state<ProjectId | null>(null);
   /** What the box holds for each project, so the row can say "Draft kept". */
-  readonly drafts = new SvelteMap<ProjectId, string>();
+  readonly drafts = new Drafts();
 
   constructor(private readonly transport: Transport) {
     transport.onEvent((event) => this.apply(event));

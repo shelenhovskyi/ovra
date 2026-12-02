@@ -38,13 +38,15 @@ $effect(() => {
 
 // The row says "Draft kept" while the box holds text. The draft is the
 // project's: another project opens with its own (or none), never this one's.
+// Drafts are kept in the browser's storage, so a reload brings them back.
 let draftOf: string | null = null;
 $effect(() => {
   const id = project?.id ?? null;
   const text = box.composer.text;
   untrack(() => {
     if (id !== draftOf) {
-      if (draftOf !== null) box.composer.text = id ? (threads.drafts.get(id) ?? "") : "";
+      // The first project shown takes its kept draft too (after a reload), unless the box already holds text.
+      if (draftOf !== null || !box.composer.text) box.composer.text = id ? (threads.drafts.get(id) ?? "") : "";
       draftOf = id;
     }
     if (id) threads.drafts.set(id, box.composer.text);

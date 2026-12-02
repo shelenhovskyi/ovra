@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import type { CoordinatorEntry } from "../lib/protocol";
 import type { Need } from "../needs/queue";
-import { CoordinatorThreads, rowStatus, startedBy } from "./thread.svelte";
+import { CoordinatorThreads, Drafts, rowStatus, startedBy } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -65,5 +65,23 @@ describe("the Coordinator conversation", () => {
       ["b", "Check failed", "Look"],
     ]);
     expect([awayWords(60_000), awayWords(40 * 60_000)]).toEqual([null, "While you were away (40 minutes)."]);
+  });
+});
+
+describe("Coordinator drafts", () => {
+  it("survive a reload, and an emptied box forgets its draft", () => {
+    const kept = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+    } as unknown as Storage;
+    const first = new Drafts(store);
+    first.set("p1", "Rate-limit the public API");
+    first.set("p2", "");
+    const again = new Drafts(store);
+    expect([...again]).toEqual([["p1", "Rate-limit the public API"]]);
+    again.set("p1", "");
+    expect([...new Drafts(store)]).toEqual([]);
+    expect(rowStatus(0, new Drafts(store).get("p1") ?? "").text).toBe("Tell it what to do");
   });
 });
