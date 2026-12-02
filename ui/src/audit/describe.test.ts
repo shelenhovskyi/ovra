@@ -205,6 +205,16 @@ group("describe", () => {
     ]);
   });
 
+  it("shows the person's own commands as theirs, under Commands", () => {
+    const ran = entry(9, { kind: "person_command", command: "pnpm test auth" });
+    expect(describe(ran)).toMatchObject({
+      title: "You ran a command",
+      input: "pnpm test auth",
+      tone: "plain",
+    });
+    expect([shows("commands", ran), shows("other", ran)]).toEqual([true, false]);
+  });
+
   it("filters to commands, files, what asked the person, refusals and the rest", () => {
     const allowed = entry(1, bash(true));
     const refused = entry(2, bash(false));

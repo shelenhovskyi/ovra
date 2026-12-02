@@ -32,6 +32,7 @@ import type {
 } from "../lib/protocol";
 import { MAX_QUEUED, type QueuedMessage } from "../lib/protocol/agents";
 import { CoreError, type Transport } from "../lib/transport";
+import { commandOf, taskCommands } from "./commands.svelte";
 
 /** What went wrong, in the core's words when the core said it. */
 export function errorText(err: unknown): string {
@@ -135,15 +136,32 @@ export class OpenTask {
   });
   /** The reply is a side question (`/btw …`), answered without stopping the agent. */
   readonly sideQuestion = $derived(this.canAside && asideQuestion(this.reply) !== null);
+  /**
+   * The reply is a command (`!` first) for the task's sandbox
+   * (docs/specs/person-commands.md); a research task changes nothing, so
+   * there `!` is plain text.
+   */
+  readonly command = $derived(this.current && this.current.mode !== "research" ? commandOf(this.reply) : null);
+  /** A command of the open task runs: the next one waits for it. */
+  readonly commandRuns = $derived.by(() => {
+    const id = this.current?.id;
+    return id ? taskCommands(this.#d.transport).running(id) : false;
+  });
   /** As many replies wait as the core holds. */
   readonly queueFull = $derived((this.current?.queue?.length ?? 0) >= MAX_QUEUED);
 
   /** The reply box's button: what it says, what it does, and whether it can now. */
-  readonly sendLabel = $derived(this.sideQuestion ? "Ask now" : this.canQueue ? "Send after this step" : "Send");
+  readonly sendLabel = $derived(
+    this.command !== null ? "Run" : this.sideQuestion ? "Ask now" : this.canQueue ? "Send after this step" : "Send",
+  );
   readonly sendTitle = $derived.by(() => {
     const current = this.current;
     if (!current) return undefined;
     const name = this.#d.names.name(current.agent);
+    if (this.command !== null)
+      return this.commandRuns
+        ? "Another command runs: stop it or wait for it"
+        : "Runs in this task's folder, in its sandbox";
     if (this.sideQuestion) return `${name} answers without stopping`;
     if (this.canResume)
       return this.#d.drafts.items(current.id).length > 0
@@ -155,6 +173,7 @@ export class OpenTask {
     const id = this.current?.id;
     if (!id) return false;
     if (this.sideQuestion) return !!asideQuestion(this.reply) && !this.#d.asides.answering(id);
+    if (this.command !== null) return !this.busy && this.command !== "" && !this.commandRuns;
     return (
       !this.busy &&
       (this.canReply ||
@@ -195,6 +214,15 @@ export class OpenTask {
       void this.#d.asides.ask(id, question);
       return Promise.resolve();
     }
+    const command = this.command;
+    if (command !== null) {
+      if (!command) return Promise.resolve();
+      // Its output goes with the next message; @-context stays for that message.
+      return this.run(async () => {
+        await taskCommands(this.#d.transport).run(id, command);
+        this.#replies.delete(id);
+      });
+    }
     const { drafts, picks, sessions } = this.#d;
     if (drafts.unconfirmed(id).length > 0) {
       this.error = "Choose Send anyway or remove the marked item first.";
@@ -220,6 +248,7 @@ export class OpenTask {
       }
       this.#replies.delete(id);
       drafts.clear(id);
+      taskCommands(this.#d.transport).sent(id);
     });
   }
 
@@ -273,6 +302,7 @@ export class OpenTask {
     return this.run(async () => {
       await this.#d.sessions.resume(id, body);
       this.#replies.delete(id);
+      taskCommands(this.#d.transport).sent(id);
     });
   }
 

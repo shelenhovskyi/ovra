@@ -36,9 +36,21 @@ function contextItems(text: string): string {
     .trim();
 }
 
+/** How the core's note with the person's commands begins. */
+const COMMANDS_HEADER = "The person ran th";
+
 function note(text: string): Note {
   // The person knows what they added: one line, the items folded under it.
   if (text.startsWith(CONTEXT_HEADER)) return { line: "Context sent", rest: contextItems(text) };
+  // The output of the person's `!` commands (docs/specs/person-commands.md, the core's `shell::note`).
+  if (text.startsWith(COMMANDS_HEADER)) {
+    const rest = contextItems(text);
+    const count = rest.match(/^\$ .*\n\(/gm)?.length ?? 0;
+    return {
+      line: count === 1 ? "Your command's output sent" : `Output of your ${count} commands sent`,
+      rest,
+    };
+  }
   const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
   const end = plain.indexOf("\n");
   return end < 0 ? { line: plain, rest: "" } : { line: plain.slice(0, end), rest: plain.slice(end + 1).trim() };

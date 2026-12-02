@@ -28,6 +28,8 @@ import type {
   Request,
   ResponseFor,
   ReviewItem,
+  RunEnd,
+  RunInfo,
   Said,
   SandboxReport,
   SessionId,
@@ -142,6 +144,8 @@ export class FakeAgentCore implements Transport {
   checkpoints: Checkpoint[] = [];
   /** What `agents.go_back` and `agents.undo_go_back` report. */
   wentBack: { restored: string[]; conflicts: string[] } = { restored: [], conflicts: [] };
+  /** The person's `!` commands: `shell.run` starts one running, `finishRun` ends it. */
+  runs: RunInfo[] = [];
   /** Makes the next call of this method fail with this error. */
   failNext = new Map<Request["method"], CoreError>();
   private listeners = new Set<(event: CoreEvent) => void>();
@@ -179,6 +183,20 @@ export class FakeAgentCore implements Transport {
   private unread(project: ProjectId): number {
     const log = this.coordinator.get(project);
     return log ? log.entries.filter((e) => e.id > log.read && e.kind !== "you").length : 0;
+  }
+
+  /** Ends run `id` with `end`, after it printed `lines`. */
+  finishRun(id: number, end: RunEnd, lines: string[] = [], ms = 420): void {
+    const run = this.runs.find((r) => r.id === id);
+    if (!run || run.state.state !== "running") return;
+    if (lines.length > 0)
+      this.emit({
+        type: "shell.output",
+        data: { session: run.session, run: id, lines },
+      });
+    run.lines = [...run.lines, ...lines];
+    run.state = { state: "ended", end, ms };
+    this.emit({ type: "shell.changed", data: { ...run } });
   }
 
   emit(event: CoreEvent): void {
@@ -554,6 +572,46 @@ export class FakeAgentCore implements Transport {
         return { type: "ok" };
       case "catalog.list":
         return { type: "catalog.items", data: { items: [...this.catalog] } };
+      case "shell.run": {
+        const { session, command } = request.params;
+        if (this.runs.some((r) => r.session === session && r.state.state === "running"))
+          throw new CoreError({
+            code: "conflict",
+            message: "a command of this task still runs",
+          });
+        const run: RunInfo = {
+          id: this.runs.length + 1,
+          session,
+          command: command.trim(),
+          state: { state: "running" },
+          lines: [],
+          dropped: 0,
+          after_seq: 0,
+          started_ms: 0,
+          to_agent: "waits",
+        };
+        this.runs.push(run);
+        this.emit({ type: "shell.changed", data: { ...run } });
+        return { type: "shell.run", data: { ...run } };
+      }
+      case "shell.list":
+        return {
+          type: "shell.runs",
+          data: {
+            runs: this.runs.filter((r) => r.session === request.params.session),
+          },
+        };
+      case "shell.stop":
+        this.finishRun(request.params.run, { kind: "stopped" });
+        return { type: "ok" };
+      case "shell.leave_out": {
+        const run = this.runs.find((r) => r.id === request.params.run);
+        if (run) {
+          run.to_agent = "left_out";
+          this.emit({ type: "shell.changed", data: { ...run } });
+        }
+        return { type: "ok" };
+      }
       default:
         throw new CoreError({ code: "unavailable", message: `${request.method} is not faked` });
     }

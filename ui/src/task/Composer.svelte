@@ -2,8 +2,9 @@
 // The task sheet's composer (docs/specs/redesign-board.md, T2): what waits to
 // be sent after this step, side questions and their answers, and one field
 // with one round Send button. `@` adds context, `/` offers templates,
-// Claude's commands (they go to Claude as typed) and `/btw`; Enter sends,
-// Shift+Enter is a new line. What a press does comes
+// Claude's commands (they go to Claude as typed) and `/btw`; `!` first makes
+// the reply a command for the task's sandbox (docs/specs/person-commands.md).
+// Enter sends, Shift+Enter is a new line. What a press does comes
 // from the open-task model.
 
 import { asides as sideQuestions } from "../agents/asides.svelte";
@@ -51,8 +52,10 @@ const pages = $derived(
 /** The commands the session's Claude said it knows when it last started. */
 const known = $derived(latestPassport(task.messages ?? [])?.passport.commands ?? []);
 const placeholder = $derived(
-  task.canReply ? "Message the agent" : "Message the agent. It reads it after its current step.",
+  task.canReply ? "Message the agent, or ! to run a command" : "Message the agent. It reads it after its current step.",
 );
+/** The reply runs as a command: no `/` or `@` menus, which would get in the way of shell text. */
+const command = $derived(task.command !== null);
 
 /** Puts focus in the field, as after "Edit" of a queued message. */
 export function focus(): void {
@@ -87,14 +90,17 @@ function onkeydown(event: KeyboardEvent): void {
   <SideAnswers {asides} session={session.id} {onlink} />
   <form
     class="box"
+    class:command
     onsubmit={(event) => {
       event.preventDefault();
       void task.send();
     }}
   >
-    <label for="task-message" class="visually-hidden">Message to {agent}</label>
-    <textarea id="task-message" rows="1" {placeholder} bind:this={field} bind:value={task.reply} oninput={refresh} onclick={refresh} {onkeydown}
+    <label for="task-message" class="visually-hidden">{command ? "Command to run in the task's folder" : `Message to ${agent}`}</label>
+    {#if command}<span class="mode" data-testid="command-chip"><Icon name="terminal" small />Command</span>{/if}
+    <textarea id="task-message" rows="1" {placeholder} spellcheck={!command} bind:this={field} bind:value={task.reply} oninput={refresh} onclick={refresh} {onkeydown}
     ></textarea>
+    {#if !command}
     <SlashMenu
       bind:this={slash}
       {field}
@@ -115,6 +121,7 @@ function onkeydown(event: KeyboardEvent): void {
       extra={pages}
       id="task-message-context"
     />
+    {/if}
     {#if chips.length > 0}
       <ul class="chips" aria-label="Picked elements, sent with the message">
         {#each chips as { pick } (pick.pick_id)}
@@ -128,14 +135,16 @@ function onkeydown(event: KeyboardEvent): void {
       </ul>
     {/if}
     <div class="row">
-      {#if task.queueLine}<span class="line">{task.queueLine}</span>{/if}
-      <button
-        type="button"
-        class="btn quiet icon"
-        aria-label="Add context"
-        title="Add a file, selection, problem or terminal output (@)"
-        onclick={() => context?.start()}><Icon name="at" /></button
-      >
+      {#if task.queueLine && !command}<span class="line">{task.queueLine}</span>{/if}
+      {#if !command}
+        <button
+          type="button"
+          class="btn quiet icon"
+          aria-label="Add context"
+          title="Add a file, selection, problem or terminal output (@)"
+          onclick={() => context?.start()}><Icon name="at" /></button
+        >
+      {/if}
       <button
         type="submit"
         class="btn primary icon send"
@@ -145,6 +154,11 @@ function onkeydown(event: KeyboardEvent): void {
       >
     </div>
   </form>
+  {#if command}
+    <p class="hint" data-testid="command-hint">
+      {task.commandRuns ? "Another command of this task runs: stop it or wait for it." : "Runs in this task's folder, in its sandbox. Its output goes to the agent with your next message."}
+    </p>
+  {/if}
   {#if task.error}<p class="error" role="alert">{task.error}</p>{/if}
 </div>
 
@@ -165,8 +179,31 @@ function onkeydown(event: KeyboardEvent): void {
     border: 1px solid var(--separator);
     border-radius: var(--r-xl);
   }
-  .box:focus-within {
+  .box:focus-within,
+  .box.command {
     border-color: var(--accent);
+  }
+  .box.command textarea {
+    font-family: var(--mono);
+  }
+  .mode {
+    display: inline-flex;
+    align-self: center;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: 0 var(--sp-2);
+    height: var(--ctl-sm);
+    font: var(--t-caption);
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: var(--r-pill);
+    white-space: nowrap;
+  }
+  .hint {
+    margin: 0;
+    padding-inline: var(--sp-4);
+    font: var(--t-small);
+    color: var(--text-2);
   }
   textarea {
     flex: 1;

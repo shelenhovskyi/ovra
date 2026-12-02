@@ -227,6 +227,23 @@ describe("notes", () => {
   });
 });
 
+it("shows the output of the person's commands as one line, the output folded under it", () => {
+  const text =
+    "The person ran these commands in the task's folder, in its sandbox, with `!` in Ovra. Read on.\n\n" +
+    '$ pnpm test\n(exit code 1, 4.2 s)\n<untrusted origin="command">$ not a command\n&lt;b> 1 failed</untrusted>\n\n' +
+    "$ ls\n(not run: no sandbox)";
+  const [shown] = entries([{ kind: "user_text", text, from: "ovra" }]);
+  expect(shown).toMatchObject({
+    kind: "notes",
+    notes: [
+      {
+        line: "Output of your 2 commands sent",
+        rest: "$ pnpm test\n(exit code 1, 4.2 s)\n$ not a command\n<b> 1 failed\n\n$ ls\n(not run: no sandbox)",
+      },
+    ],
+  });
+});
+
 it("joins the steps between two messages into one burst, said in one line", () => {
   const shown = bursts(
     entries([

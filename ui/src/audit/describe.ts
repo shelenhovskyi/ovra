@@ -40,14 +40,17 @@ const FILE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit", "Read", "Glob"
 /** The log's filters, one row of chips: what each keeps. */
 export const FILTERS = {
   all: { label: "All", keeps: () => true },
-  commands: { label: "Commands", keeps: (e: AuditEvent) => e.kind === "tool_decided" && e.tool === "Bash" },
+  commands: {
+    label: "Commands",
+    keeps: (e: AuditEvent) => (e.kind === "tool_decided" && e.tool === "Bash") || e.kind === "person_command",
+  },
   files: { label: "Files", keeps: (e: AuditEvent) => e.kind === "tool_decided" && FILE_TOOLS.includes(e.tool) },
   asked: {
     label: "Asked you",
     keeps: (e: AuditEvent) => e.kind === "tool_decided" && (e.by.kind === "person" || e.by.kind === "phone"),
   },
   refused: { label: "Refused", keeps: null },
-  other: { label: "Other", keeps: (e: AuditEvent) => e.kind !== "tool_decided" },
+  other: { label: "Other", keeps: (e: AuditEvent) => e.kind !== "tool_decided" && e.kind !== "person_command" },
 } as const satisfies Record<string, { label: string; keeps: ((event: AuditEvent) => boolean) | null }>;
 
 export type Filter = keyof typeof FILTERS;
@@ -335,6 +338,14 @@ export function describe(entry: AuditEntry): Described {
         title: "The Coordinator started a task instead of answering",
         detail: `Why: ${event.reason}${/[.!?…]$/.test(event.reason) ? "" : "."}`,
         input: null,
+        raw: null,
+        tone: "plain",
+      };
+    case "person_command":
+      return {
+        title: "You ran a command",
+        detail: "With ! in the task's reply box, in the task's sandbox.",
+        input: event.command,
         raw: null,
         tone: "plain",
       };

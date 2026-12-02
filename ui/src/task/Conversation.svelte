@@ -4,7 +4,8 @@
 // every burst of work folded into one line that opens to its steps and their
 // output (the one the agent is in stays open while it works), "Go back to here" under
 // the person's messages with its result and Undo, and the items of a
-// numbered answer under it. What the agent does now sits above the composer.
+// numbered answer under it, then the person's `!` commands that have not gone
+// to the agent. What the agent does now sits above the composer.
 
 import ItemTasks from "../agents/ItemTasks.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -12,6 +13,8 @@ import { isBusy } from "../agents/status";
 import Transcript from "../agents/Transcript.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import CommandRuns from "./CommandRuns.svelte";
+import { taskCommands } from "./commands.svelte";
 import type { OpenTask } from "./open-task.svelte";
 
 let {
@@ -30,7 +33,11 @@ let {
   onlink?: (href: string) => void;
 } = $props();
 
-const sessions = agentSessions(useOvra().transport);
+const { transport } = useOvra();
+const sessions = agentSessions(transport);
+const commands = taskCommands(transport);
+$effect(() => void commands.load(session.id).catch(() => {}));
+const runs = $derived(commands.shown(session.id));
 let picker = $state<ItemTasks>();
 const capacity = $derived(sessions.capacity.get(session.project));
 /** Places free under the agent limit; agents already in line take theirs first. */
@@ -54,12 +61,16 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     undone={task.undone}
     ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
     {onlink}
-    tail={task.items.length > 0 ? items : undefined}
+    tail={task.items.length > 0 || runs.length > 0 ? after : undefined}
     onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
     bursts
     live={false}
   />
+  {#snippet after()}
+    {#if task.items.length > 0}{@render items()}{/if}
+    {#if runs.length > 0}<CommandRuns {runs} {agent} />{/if}
+  {/snippet}
   {#snippet items()}
     {#key session.id}
       <ItemTasks

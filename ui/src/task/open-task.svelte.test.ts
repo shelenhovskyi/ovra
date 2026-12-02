@@ -9,6 +9,7 @@ import { taskBoards } from "../board/boards.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import type { AgentStatus } from "../lib/protocol";
 import { MAX_QUEUED } from "../lib/protocol/agents";
+import { taskCommands } from "./commands.svelte";
 import { OpenTask, partSetup } from "./open-task.svelte";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -529,4 +530,42 @@ it("takes no message for an ended session that cannot go on", async () => {
   const { task } = await openTask(session({ state: "failed", message: "claude exited with code 1" }));
   task.reply = "go on";
   expect([task.canResume, task.canSend]).toEqual([false, false]);
+});
+
+it("runs a reply that starts with ! as a command, and hides what was left out once a message goes", async () => {
+  const core = session({ state: "idle" });
+  const { task } = await openTask(core);
+  const commands = taskCommands(core);
+  task.reply = "!  pnpm test ";
+  expect([task.command, task.sendLabel, task.canSend]).toEqual(["pnpm test", "Run", true]);
+  await task.send();
+  await settle();
+  expect(core.sent("shell.run").map((c) => c.params)).toEqual([{ session: "s1", command: "pnpm test" }]);
+  expect(core.sent("agents.send")).toEqual([]);
+  expect(task.reply).toBe("");
+  // One at a time.
+  task.reply = "!ls";
+  expect([task.commandRuns, task.canSend]).toEqual([true, false]);
+
+  core.finishRun(1, { kind: "exited", code: 1 }, ["1 failed"]);
+  await settle();
+  expect(task.canSend).toBe(true);
+  expect(commands.shown("s1").map((r) => [r.lines, r.to_agent])).toEqual([[["1 failed"], "waits"]]);
+  await commands.leaveOut("s1", 1);
+  await settle();
+  expect(commands.shown("s1").map((r) => r.to_agent)).toEqual(["left_out"]);
+  task.reply = "go on";
+  expect(task.command).toBeNull();
+  await task.send();
+  await settle();
+  expect(commands.shown("s1")).toEqual([]);
+});
+
+it("keeps ! as plain text in a research task", async () => {
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Read", { state: "idle" });
+  info.mode = "research";
+  const { task } = await openTask(core);
+  task.reply = "!ls";
+  expect([task.command, task.sendLabel]).toEqual([null, "Send"]);
 });
