@@ -23,23 +23,28 @@ repository), one folder per persona, plus `after-fixes/`.
 
 ## Fixed in this round (on `main`)
 
-| Finding(s)                                         | Fix                                                                                                         |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| First run (starter)                                | The start screen sat in a second grid column beside an empty one; `.places` and `.whole` share one column    |
-| NEW-1, DEV-2, ADHD-3, KEY-2 (blocker)              | "Review <part>", Show changes, Mod+J, the Needs you list and a toast's Review open the task and its Changes  |
-| NEW-2, A11Y-7, KEY-9                               | Earlier tasks opens in the centre (`agents.history` registered in the new window)                           |
-| ADHD-1, DEV-1 (blocker)                            | Text typed while the previous task starts is kept as the next task, not cut                                 |
-| ADHD-2 (blocker)                                   | Each task keeps its own unsent reply; a draft is never sent to another task                                 |
-| SEC-1 (blocker), SEC-2                             | The access menu opens upward from the dock and scrolls inside; the risk box takes the focus, not its yes     |
-| SEC-3                                              | After Always allow the dock says the rule was saved, not "Allowed once"                                      |
-| NEW-3, ADHD-9 (part)                               | Discarding a copy no longer promises an Undo that does not exist                                            |
-| NEW-6, ADHD-7, A11Y-3 (part), DEV-14               | One Needs you count (the top bar's); a part's row in its list reads "Task · part"                            |
-| NEW-7, ADHD-6, A11Y-6, SEC-4, DEV-9, KEY-7 (part)  | Toasts lie over the list's foot, never over the task's header, request box or Keep                          |
-| NEW-9, DEV-13 (part)                               | No "1 min" on a row in its first minute                                                                     |
-| KEY-1, A11Y-11, ADHD-13                            | An opened project puts the focus in the Coordinator box                                                     |
-| KEY-3                                              | Mod+Shift+K in a text field no longer keeps the task's changes                                              |
-| A11Y-1, KEY-11 (part)                              | Discard's question is read out and takes the focus; Cancel gives it back to Discard                         |
-| A11Y-2                                             | Undo says what happened and leaves the focus on the decision bar                                            |
+Some rows landed from the parallel parity walk while this round ran
+(85eb2f6: the new window opens what shared areas send to a sheet, Earlier
+tasks; 573f95e: toasts over the list; 8853387: the start screen; 247052d:
+one way to say how long); they are marked "parity walk".
+
+| Finding(s)                                        | Fix                                                                                                      |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| First run (starter)                               | Parity walk: the start screen takes the whole width, not a second grid column                            |
+| NEW-1, DEV-2, ADHD-3, KEY-2 (blocker)             | Parity walk: "Review <part>", Show changes, Mod+J, the Needs you list and a toast's Review open the task |
+| NEW-2, A11Y-7, KEY-9                              | Parity walk: Earlier tasks opens in the centre                                                           |
+| ADHD-1, DEV-1 (blocker)                           | Text typed while the previous task starts is kept as the next task, not cut                              |
+| ADHD-2 (blocker)                                  | Each task keeps its own unsent reply; a draft is never sent to another task                              |
+| SEC-1 (blocker), SEC-2                            | The access menu opens upward from the dock and scrolls inside; the risk box takes the focus, not its yes |
+| SEC-3                                             | After Always allow the dock says the rule was saved, not "Allowed once"                                  |
+| NEW-3, ADHD-9 (part)                              | Discarding a copy no longer promises an Undo that does not exist                                         |
+| NEW-6, ADHD-7, A11Y-3 (part), DEV-14              | One Needs you count (the top bar's); a part's row in its list reads "Task · part"                        |
+| NEW-7, ADHD-6, A11Y-6, SEC-4, DEV-9, KEY-7 (part) | Parity walk: toasts lie over the list, never over the task's header, request box or Keep                 |
+| NEW-9, DEV-13                                     | Parity walk: one way to say how long ("under 1 min", not "1 min" a second after the start)               |
+| KEY-1, A11Y-11, ADHD-13                           | An opened project puts the focus in the Coordinator box                                                  |
+| KEY-3                                             | Mod+Shift+K in a text field no longer keeps the task's changes                                           |
+| A11Y-1, KEY-11 (part)                             | Discard's question is read out and takes the focus; Cancel gives it back to Discard                      |
+| A11Y-2                                            | Undo says what happened and leaves the focus on the decision bar                                         |
 
 ## Still open, ranked
 
