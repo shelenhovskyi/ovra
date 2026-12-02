@@ -201,7 +201,14 @@ function typing(): boolean {
 $effect(() =>
   keys
     ? registerBoardCommand("review.keep", () => {
-        if (!typing()) return keep();
+        if (typing()) return;
+        // Keep waits for the changes to be on screen: the key opens them and says so, never nothing (KEY-13).
+        if (!shown && keeps.length > 0) {
+          announce("Look at the changes first: they are open now.");
+          showChanges();
+          return;
+        }
+        return keep();
       })
     : undefined,
 );

@@ -169,12 +169,10 @@ describe("a task's Review tab", () => {
       [...target.querySelectorAll(".decide > button, .decide .more > button")].map((b) => b.textContent?.trim());
     expect(buttons()).toEqual(["Discard", "", "Ask for changes", "Show changes"]);
     expect(text("review-decision")).toContain("Look at the changes first: 12 files. Then you can keep them.");
+    // The Keep key before the changes were on screen keeps nothing: it opens them and says so.
     press("KeyK", { key: "K", ctrlKey: true, shiftKey: true });
     await settle();
     expect(core.sent("review.approve")).toHaveLength(0);
-
-    named("Show changes")?.click();
-    await settle();
     expect(asked).toBe(1);
     expect(text("review-decision")).toContain("0 of 12 read. Keep adds these changes");
     named("Keep changes")?.click();
