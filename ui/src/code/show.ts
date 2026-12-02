@@ -13,7 +13,11 @@ import type { SidebarView, Workspace } from "../shell/workspace.svelte";
  * Board | Both | Code (`wide`; left out, the last choice stays). Opened from
  * a task's sheet, closing it goes back to that task.
  */
-export function showCode(workspace: Workspace, pane?: SidebarView, wide?: boolean): void {
+export function showCode(
+  workspace: Pick<Workspace, "sidebar" | "project" | "place" | "openSheet">,
+  pane?: SidebarView,
+  wide?: boolean,
+): void {
   leaveFocus();
   if (pane) workspace.sidebar = pane;
   if (!workspace.project) return;

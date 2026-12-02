@@ -41,9 +41,16 @@ describe("palette commands", () => {
     // Keyboard shortcuts lists the commands with keys.
     const off = registerCommand({ id: "t.rules", title: "Rules", keys: "Mod+,", run: () => {} });
     const labels = async (mode: PaletteMode) =>
-      (await source(mode, {} as Transport, { ...workspace, mode: "view", openFile: () => {} }).entries()).map(
-        (e) => e.label,
-      );
+      (
+        await source(mode, {} as Transport, {
+          ...workspace,
+          mode: "view",
+          openFile: () => {},
+          sidebar: "files",
+          place: { sheet: null, settings: null },
+          openSheet: () => {},
+        }).entries()
+      ).map((e) => e.label);
     expect(await labels("shortcuts")).toEqual(["Go to file", "Rules", "Search or run", "Show all commands"]);
     off();
 

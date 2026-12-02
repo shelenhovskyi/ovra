@@ -25,6 +25,7 @@ import Splitter from "../shell/Splitter.svelte";
 import type { SidebarView } from "../shell/workspace.svelte";
 import Terminals from "../terminal/Terminals.svelte";
 import Tree from "../tree/Tree.svelte";
+import { codeHost } from "./host.svelte";
 import { showCode } from "./show";
 import { addAsk, askInto } from "./task-asks.svelte";
 
@@ -88,6 +89,16 @@ const groupColumns = $derived(`minmax(0, ${groups}fr) ${GROUP_HANDLE}px minmax(0
 /** The terminals show in the drawer; their panel owns the shells and its keys (Ctrl+`). */
 let terminalOpen = $state(false);
 let terminals = $state<ReturnType<typeof Terminals>>();
+// The list layout keeps this Code hidden until asked (host.svelte.ts): it shows it when the terminal opens.
+$effect(() => {
+  codeHost.terminalOpen = terminalOpen;
+});
+$effect(() => {
+  codeHost.showTerminal = async () => terminals?.show();
+  return () => {
+    codeHost.showTerminal = null;
+  };
+});
 /** The drawer's height once the person dragged it; null: its share of the editor's height. */
 let drawer = $state<number | null>(null);
 let editorHeight = $state(0);

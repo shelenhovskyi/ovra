@@ -1,5 +1,6 @@
 // What each palette mode lists and what choosing an entry does.
 
+import { showCode } from "../code/show";
 import { modeOf, tabs } from "../editor/open-files.svelte";
 import { peekFrom } from "../focus/mode.svelte";
 import { type Command, listCommands } from "../keys/commands";
@@ -8,6 +9,7 @@ import type { Transport } from "../lib/transport";
 import { settingsWindow } from "../settings/window.svelte";
 import { focusOpenFile, mainView } from "../shell/main-view.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
+import { whichShell } from "../shell/which";
 import type { TextSpot, Workspace } from "../shell/workspace.svelte";
 import { searchExtras } from "./extras";
 import { projectFiles } from "./files";
@@ -50,7 +52,10 @@ export type Source = {
   lines?: boolean;
 };
 
-type Target = Pick<Workspace, "project" | "openPath" | "mode" | "openFile" | "paletteOpen">;
+type Target = Pick<
+  Workspace,
+  "project" | "openPath" | "mode" | "openFile" | "paletteOpen" | "sidebar" | "place" | "openSheet"
+>;
 
 /** What an empty "Search or run" suggests while a project is open, when registered. */
 const SUGGESTED = ["approvals.focus", "inbox.toggle", "agents.new_session"];
@@ -104,6 +109,8 @@ async function files(transport: Transport, workspace: Target, project: Project, 
     mainView.close(false);
     settingsWindow.close(false);
     peekFrom("file");
+    // The new windows keep the project's Code out of sight until asked: the file brings it up.
+    if (whichShell() !== "classic") showCode(workspace);
     // Picking the file already shown keeps its preview tab, as Enter in the tree does.
     if (workspace.openPath === path) tabs.current?.makePermanent(path);
     // An open file comes back in the mode its tab had; a new one keeps

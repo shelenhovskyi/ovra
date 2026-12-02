@@ -112,3 +112,15 @@ describe("the list layout's place", () => {
     expect(workspace.side.open).toBe(false);
   });
 });
+
+describe("the list layout's centre", () => {
+  test("picking a task or the Coordinator puts a sheet over the centre away", () => {
+    const workspace = new Workspace();
+    workspace.openSheet({ kind: "earlier" });
+    workspace.openCoordinator();
+    expect(workspace.place.sheet).toBeNull();
+    workspace.openSheet({ kind: "view", name: "audit" });
+    workspace.openTask("s1");
+    expect([workspace.place.sheet, workspace.selected]).toEqual([null, "s1"]);
+  });
+});

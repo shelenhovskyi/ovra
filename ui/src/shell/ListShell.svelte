@@ -12,6 +12,8 @@ import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import TaskCentre from "../centre/TaskCentre.svelte";
+import CodeSheet from "../code/CodeSheet.svelte";
+import { codeHost } from "../code/host.svelte";
 import Page from "../coordinator/Page.svelte";
 import QuickBox from "../coordinator/QuickBox.svelte";
 import { quickBox } from "../coordinator/quick.svelte";
@@ -19,6 +21,7 @@ import { coordinatorThread } from "../coordinator/thread.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { escapeInnermost } from "../keys/board-commands";
+import { registerCommand } from "../keys/commands";
 import Keybindings from "../keys/Keybindings.svelte";
 import Announcer from "../kit/Announcer.svelte";
 import type { Transport } from "../lib/transport";
@@ -33,6 +36,8 @@ import { OpenReview } from "../review/open-review.svelte";
 import { registerSettingsCommands } from "../settings/commands";
 import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
+import SheetHost from "../sheet/SheetHost.svelte";
+import { registerViewSheets } from "../sheet/views";
 import Side from "../side/Side.svelte";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
@@ -40,7 +45,7 @@ import { rememberedProject, rememberProject, restoreProject } from "./last-proje
 import TopBar from "./TopBar.svelte";
 import WindowState from "./WindowState.svelte";
 import { registerShellSwitch } from "./which";
-import { Workspace } from "./workspace.svelte";
+import { type SideTab, type TaskTab, Workspace } from "./workspace.svelte";
 
 let { transport, workspace = new Workspace() }: { transport: Transport; workspace?: Workspace } = $props();
 
@@ -81,6 +86,61 @@ $effect(() => {
   untrack(() => workspace.openCoordinator());
 });
 
+// The areas shared with the board still open sheets (a task on a tab, the
+// project's Code); this window has none of those, so it shows the same thing
+// in its own places: the task in the centre with its side on that tab, the
+// Code in the side over the whole window. Earlier tasks and the small views
+// take the centre until a task or the Coordinator is picked.
+const SIDE_TAB: Partial<Record<TaskTab, { tab: SideTab; scope?: "task" }>> = {
+  review: { tab: "changes" },
+  code: { tab: "files", scope: "task" },
+  preview: { tab: "preview" },
+  terminal: { tab: "terminal" },
+};
+$effect(() => {
+  const sheet = workspace.place.sheet;
+  if (sheet?.kind !== "task" && sheet?.kind !== "code") return;
+  untrack(() => {
+    workspace.place.sheet = null;
+    workspace.back = null;
+    if (sheet.kind === "code") {
+      const tab = workspace.sidebar === "git" ? "changes" : "files";
+      workspace.setSide({ open: true, tab, scope: "project", width: "full" });
+      return;
+    }
+    workspace.openTask(sheet.part ?? sheet.session);
+    const side = SIDE_TAB[sheet.tab];
+    if (side) workspace.setSide({ open: true, ...side });
+  });
+});
+// The terminal opened from anywhere (Ctrl+`, New terminal): the side shows the project's terminal. A drawer
+// the project reopens as it was left keeps the side closed.
+let terminalWas = codeHost.terminalOpen;
+let settled = false;
+$effect(() => {
+  void workspace.project?.id;
+  settled = false;
+  const timer = setTimeout(() => {
+    settled = true;
+  });
+  return () => clearTimeout(timer);
+});
+$effect(() => {
+  const open = codeHost.terminalOpen;
+  untrack(() => {
+    const opened = open && !terminalWas && settled;
+    terminalWas = open;
+    const side = workspace.side;
+    const shown = side.open && (side.scope === "project" || workspace.selected === "coordinator");
+    if (opened && !(shown && side.tab !== "activity" && side.tab !== "preview"))
+      workspace.setSide({ open: true, tab: "terminal", scope: "project", width: "full" });
+  });
+});
+/** Earlier tasks or a small view, shown in the centre instead of the selection. */
+const centreSheet = $derived.by(() => {
+  const sheet = workspace.place.sheet;
+  return sheet?.kind === "earlier" || sheet?.kind === "view" ? sheet : null;
+});
 const connection = new Connection();
 $effect(() => untrack(() => connection.watch(transport)));
 /** What takes the whole window instead of the list and centre, if anything. */
@@ -123,7 +183,19 @@ function onEscape(event: KeyboardEvent): void {
 
 $effect(() => {
   document.addEventListener("keydown", onEscape);
-  const off = [registerSettingsCommands(true), registerMachineCommands(), registerShellSwitch("new")];
+  const off = [
+    registerSettingsCommands(true),
+    registerMachineCommands(),
+    registerShellSwitch("new"),
+    registerViewSheets(workspace),
+    registerCommand({
+      id: "agents.history",
+      title: "Earlier tasks",
+      category: "Agents",
+      keywords: ["history", "archived", "past tasks", "search", "resume", "continue"],
+      run: () => workspace.openSheet({ kind: "earlier" }),
+    }),
+  ];
   return () => {
     document.removeEventListener("keydown", onEscape);
     for (const unregister of off) unregister();
@@ -142,10 +214,12 @@ $effect(() => {
       <div class="centre" class:with-side={side.open} data-side-half>
         <main
           class="centre-main"
-          aria-label={workspace.selected === "coordinator" ? "Coordinator" : "Task"}
+          aria-label={centreSheet ? undefined : workspace.selected === "coordinator" ? "Coordinator" : "Task"}
           data-testid="centre-place"
         >
-          {#if workspace.selected === "coordinator"}
+          {#if centreSheet}
+            <SheetHost target={centreSheet} />
+          {:else if workspace.selected === "coordinator"}
             <Page />
           {:else}
             <TaskCentre session={workspace.selected} />
@@ -160,6 +234,12 @@ $effect(() => {
       </div>
     {/if}
   </div>
+  <!-- The project's one Code: kept while the side is closed; the side's Files tab shows it in place. -->
+  {#if workspace.project}
+    <div class="code-home" hidden bind:this={codeHost.home}>
+      <div class="code" bind:this={codeHost.node}><CodeSheet /></div>
+    </div>
+  {/if}
   {#if whole}
     <div class="whole"><WindowState kind={whole} wasOpen={connection.wasOpen} /></div>
   {/if}
@@ -241,6 +321,13 @@ $effect(() => {
   /* The selected tab or segment is a filled capsule, never an underline. */
   .places :global([role="tab"]) {
     border-bottom-color: transparent;
+  }
+  .code {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
   }
   /* Over the list and centre, which stay as they were under it. */
   .whole {

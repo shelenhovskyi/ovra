@@ -25,6 +25,13 @@ function pressEscape(): KeyboardEvent {
   return event;
 }
 
+// jsdom has no ResizeObserver; the side and the project's Code (mounted with a project) measure with one.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 describe("ListShell", () => {
   it("opens a project on the Coordinator, with the list and the centre, no side and no Board/Code switch", () => {
     const target = document.createElement("div");
@@ -46,12 +53,6 @@ describe("ListShell", () => {
   });
 
   it("lays Half over the centre and steps back on Escape: Half, then Side, then closed", () => {
-    // jsdom has no ResizeObserver; the side measures the places it covers.
-    globalThis.ResizeObserver ??= class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as unknown as typeof ResizeObserver;
     const target = document.createElement("div");
     document.body.append(target);
     const workspace = new Workspace();
@@ -77,6 +78,40 @@ describe("ListShell", () => {
     expect(target.querySelector("[data-testid=side]")).toBeNull();
     // Nothing left to close: Escape goes on to whoever else listens.
     expect(pressEscape().defaultPrevented).toBe(false);
+    unmount(app);
+    target.remove();
+  });
+
+  it("shows what the shared areas open as sheets in its own places", () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    expect(listCommands().some((c) => c.id === "agents.history")).toBe(true);
+    expect(listCommands().some((c) => c.id === "catalog.toggle")).toBe(true);
+    // A task's review: the task in the centre, its side on Changes.
+    workspace.openSheet({ kind: "task", session: "s2", tab: "review" });
+    flushSync();
+    expect([workspace.place.sheet, workspace.selected, workspace.side.open, workspace.side.tab]).toEqual([
+      null,
+      "s2",
+      true,
+      "changes",
+    ]);
+    // The project's Code: the side over the whole window, on the project's files (Search here)...
+    workspace.openCoordinator();
+    workspace.sidebar = "search";
+    workspace.openSheet({ kind: "code" });
+    flushSync();
+    expect(workspace.place.sheet).toBeNull();
+    expect(workspace.side).toMatchObject({ open: true, tab: "files", scope: "project", width: "full" });
+    // ...or on its changes for Git.
+    workspace.sidebar = "git";
+    workspace.openSheet({ kind: "code" });
+    flushSync();
+    expect(workspace.side.tab).toBe("changes");
     unmount(app);
     target.remove();
   });

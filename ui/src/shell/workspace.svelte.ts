@@ -107,13 +107,15 @@ export class Workspace {
     return this.sides[this.selected] ?? SIDE_CLOSED;
   }
 
-  /** Shows the task whose session (its coordinator, or its one agent) is `session` in the centre. */
+  /** Shows the task whose session (its coordinator, or its one agent) is `session` in the centre; a sheet over it goes. */
   openTask(session: SessionId): void {
+    this.place.sheet = null;
     this.selected = session;
   }
 
-  /** Shows the Coordinator page in the centre. */
+  /** Shows the Coordinator page in the centre; a sheet over it goes. */
   openCoordinator(): void {
+    this.place.sheet = null;
     this.selected = "coordinator";
   }
 

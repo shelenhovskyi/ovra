@@ -16,16 +16,15 @@
 // project's Code sheet, the Git panel, terminals, Preview, servers, the
 // activity log. `dock` is what the overlay shows under a task's changes (the
 // review's decision bar), so the person can decide without stepping back.
-import type { Snippet } from "svelte";
+import { type Snippet, untrack } from "svelte";
 import DidAlone from "../access/DidAlone.svelte";
 import AgentScreen from "../agents/AgentScreen.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
 import AuditLog from "../audit/AuditLog.svelte";
-import CodeSheet from "../code/CodeSheet.svelte";
+import { codeHost, codeSlot } from "../code/host.svelte";
 import TaskCode from "../code/TaskCode.svelte";
-import Git from "../git/Git.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import type { SessionId } from "../lib/protocol";
@@ -38,7 +37,6 @@ import Icon from "../shell/Icon.svelte";
 import type { Side, SideTab } from "../shell/workspace.svelte";
 import Preview from "../task/Preview.svelte";
 import { ownServers } from "../task/tabs";
-import Terminals from "../terminal/Terminals.svelte";
 import { changeCount, changedSessions, loadSides, saveSides, sideTabs } from "./model";
 
 let { dock }: { dock?: Snippet } = $props();
@@ -87,6 +85,20 @@ $effect(() => {
     .catch(() => {});
 });
 $effect(() => () => servers.dispose());
+
+// The project's Changes, Files and Terminal are the one Code of the window (code/host.svelte.ts): its Git pane,
+// its files, or its terminal drawer.
+$effect(() => {
+  if (!side.open || scope !== "project") return;
+  const changes = tab === "changes";
+  const files = tab === "files";
+  const terminal = tab === "terminal";
+  untrack(() => {
+    if (changes) workspace.sidebar = "git";
+    else if (files && workspace.sidebar === "git") workspace.sidebar = "files";
+    else if (terminal && !codeHost.terminalOpen) void codeHost.showTerminal?.();
+  });
+});
 
 function set(patch: Partial<Side>): void {
   workspace.setSide(patch);
@@ -201,9 +213,17 @@ const ids = $derived(`side-${selected}`);
 {#snippet body()}
   <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body">
     {#if tab === "changes"}
-      {#if scope === "task" && review}{@render parts()}<div class="fill"><ReviewTab {review} /></div>{:else}<Git />{/if}
+      {#if scope === "task" && review}{@render parts()}<div class="fill"><ReviewTab {review} /></div>{:else}<div
+          class="fill"
+          data-testid="side-code"
+          {@attach codeHost.node ? codeSlot : undefined}
+        ></div>{/if}
     {:else if tab === "files"}
-      {#if scope === "task" && shown}{@render parts()}<div class="fill"><TaskCode session={shown} /></div>{:else}<CodeSheet />{/if}
+      {#if scope === "task" && shown}{@render parts()}<div class="fill"><TaskCode session={shown} /></div>{:else}<div
+          class="fill"
+          data-testid="side-code"
+          {@attach codeHost.node ? codeSlot : undefined}
+        ></div>{/if}
     {:else if tab === "terminal"}
       {#if scope === "task" && info}
         {#if info.terminal}
@@ -214,7 +234,7 @@ const ids = $derived(`side-${selected}`);
           </p>
         {/if}
       {:else}
-        <Terminals open />
+        <div class="fill" data-testid="side-code" {@attach codeHost.node ? codeSlot : undefined}></div>
       {/if}
     {:else if tab === "preview"}
       {#if scope === "task" && info}
