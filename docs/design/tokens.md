@@ -184,11 +184,26 @@ Media queries:
 
 - Entries use `--ease-out` or `--spring`; exits take 70 % of the entry time,
   opacity only.
-- Where things move (owner, 2026-12-01: the window must not feel static):
-  the sheet slides in from 24 px to the right over `--dur-4`; popovers and context menus grow
-  from 97 % with a fade over `--dur-2`; toasts rise 8 px over `--dur-3`; a
-  result line fades in over `--dur-2`; buttons and cards fade their colour on
-  hover over `--dur-1` (not under reduced motion), and a pressed card gives to 99 %.
+- Style: "Calm" (owner's pick from the motion prototype, 2026-12-02,
+  `/mnt/project-files/ovra/redesign-2026-12/animations`): short ease-out
+  fades and small rises, no overshoot, nothing that loops except the working
+  ring and the thinking dots. Only transform, opacity and clip-path move, so
+  text never reflows on the way (FLIP, `ui/src/kit/motion.ts`).
+- Where things move: list rows glide to a new place over `--dur-3` and a new
+  row rises 6 px; the open row's fill slides to the row opened; a glyph that
+  just became ready or done pops in; the Needs you count rolls and the button
+  warms once when it grows. Another task in the centre fades in, its body
+  rising 4 px. The side comes in 12 px from the right; Half and Full open
+  from where the side was as a growing mask; another side tab fades in. An
+  approval or question rises 9 px and a warm ring widens once. New lines in
+  the Coordinator conversation and the agent's streaming text rise in; the
+  palette drops 6 px from 98 % and new results fade in; new search results
+  fade in. Settings rises 6 px from 97 % over `--dur-3`; popovers and context
+  menus grow from 97 % with a fade over `--dur-2`; toasts rise 8 px over
+  `--dur-3`; context chips grow from 90 % and the others close the gap.
+  Buttons and rows fade their colour on hover over `--dur-1` (not under
+  reduced motion). Typing and keyboard navigation (the palette's selection)
+  get none.
 - `prefers-reduced-motion: reduce`: all durations 0 except opacity fades of
   100 ms or less; loops (activity line, thinking dots, cursor) stand still.
 - Loops in the Agents column: activity line 1.8 s, thinking dots 1.4 s with

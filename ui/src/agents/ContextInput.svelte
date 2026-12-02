@@ -3,6 +3,8 @@
 // The box's textarea stays the parent's: it calls `keydown` first from its
 // own handler and `refresh` on input, and this component keeps the typed
 // `@query`, the popup above the field and the chips under it.
+import { flip } from "svelte/animate";
+import { duration } from "../kit/motion";
 import type { ContextWhat, ProjectId } from "../lib/protocol";
 import { CoreError, type WindowDrop } from "../lib/transport";
 import { projectFiles } from "../palette/files";
@@ -593,6 +595,7 @@ function choose(option: Row): void {
       {@const included = chip.warning !== null && chip.confirmed}
       {@const thumb = chip.what.kind === "image" ? thumbnail(project, chip.what.path) : undefined}
       <li
+        animate:flip={{ duration: duration("--dur-2") }}
         class="ctx-chip"
         class:waits
         class:included
@@ -687,7 +690,16 @@ function choose(option: Row): void {
     padding: 0;
     list-style: none;
   }
+  /* A new chip grows in from 90 %; when one goes, the others close the gap (flip). */
+  @keyframes chip-in {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+  }
   .ctx-chip {
+    animation: chip-in var(--dur-2) var(--ease-out);
+    transform-origin: left center;
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);

@@ -346,6 +346,14 @@ function copy(value: string): void {
   }
   .card.waits {
     border-color: var(--waits);
+    animation: ask-in var(--dur-3) var(--ease-out);
+  }
+  /* A question rises into place as an approval does (ApprovalBox). */
+  @keyframes ask-in {
+    from {
+      opacity: 0;
+      transform: translateY(9px);
+    }
   }
   .ask,
   .line,

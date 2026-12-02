@@ -3,6 +3,7 @@
 // streams in, and one line with what it does now and for how long, so a long
 // turn never looks frozen. Not a live region: the transcript's own region
 // speaks the agent's finished text.
+import { rise } from "../kit/motion";
 import type { AgentMessage, AgentStatus, Stuck } from "../lib/protocol";
 import AgentText from "./AgentText.svelte";
 import { elapsed, liveStep } from "./steps";
@@ -56,13 +57,13 @@ const time = $derived(now - since >= 1000 ? elapsed(now - since) : "");
 </script>
 
 {#if partial && status.state === "working"}
-  <li class="assistant_text streaming" data-testid="streaming-text">
+  <li class="assistant_text streaming" data-testid="streaming-text" in:rise={{ y: 4 }}>
     <span class="who">{agent}</span>
     <AgentText text={partial} streaming {onlink} />
   </li>
 {/if}
 {#if step}
-  <li class="live" data-testid="live-activity">
+  <li class="live" data-testid="live-activity" in:rise={{ y: 0 }}>
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="what">{step}</span>
     {#if time}<span class="time">· {time}</span>{/if}

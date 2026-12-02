@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { duration, glide, measure, RISE } from "./motion";
+import { appear, duration, glide, measure, RISE, reveal, rise } from "./motion";
 
 const rect = (left: number, top: number) => ({ left, top }) as DOMRect;
 const place = (left: number, top: number) => ({ left, top, x: left, y: top });
@@ -58,5 +58,48 @@ describe("motion", () => {
     const moved = node(rect(300, 40));
     expect(glide(new Map([["moved", moved]]), new Map([["moved", place(0, 0)]]))).toBe(0);
     expect(moved.animate).not.toHaveBeenCalled();
+  });
+
+  it("fades a thing in, rising when asked, and not under reduced motion", () => {
+    tokens({ "--dur-2": "160ms", "--ease-out": "ease-out" });
+    const box = node(rect(0, 0));
+    appear(box, 4);
+    expect(box.animate).toHaveBeenCalledWith(
+      [
+        { opacity: 0, transform: "translateY(4px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      expect.objectContaining({ duration: 160 }),
+    );
+    tokens({ "--dur-2": "0ms" });
+    const still = node(rect(0, 0));
+    appear(still);
+    expect(still.animate).not.toHaveBeenCalled();
+  });
+
+  it("opens a box that grows from where it was with a mask, and shows one that shrinks at once", () => {
+    tokens({ "--dur-3": "240ms", "--ease-out": "ease-out" });
+    const side = { top: 50, right: 1000, bottom: 700, left: 700 };
+    const half = { top: 50, right: 1000, bottom: 700, left: 300 };
+    const over = node(rect(300, 50));
+    expect(reveal(over, side, half, "16px")).toBe(true);
+    expect(over.animate).toHaveBeenCalledWith(
+      [{ clipPath: "inset(0px 0px 0px 400px round 16px)" }, { clipPath: "inset(0px 0px 0px 0px round 16px)" }],
+      expect.objectContaining({ duration: 240 }),
+    );
+    const back = node(rect(700, 50));
+    expect(reveal(back, half, side)).toBe(false);
+    expect(reveal(back, side, side)).toBe(false);
+    expect(back.animate).not.toHaveBeenCalled();
+  });
+
+  it("rises in as a transition over --dur-3, at once under reduced motion", () => {
+    tokens({ "--dur-3": "240ms" });
+    const shown = rise(document.createElement("li"), { y: 8 });
+    expect(shown.duration).toBe(240);
+    expect(shown.css(0, 1)).toBe("opacity: 0; transform: translateY(8px)");
+    expect(shown.css(1, 0)).toBe("opacity: 1; transform: translateY(0px)");
+    tokens({ "--dur-3": "0ms" });
+    expect(rise(document.createElement("li")).duration).toBe(0);
   });
 });

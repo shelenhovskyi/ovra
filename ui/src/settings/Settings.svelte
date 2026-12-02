@@ -451,7 +451,7 @@ function onListKeydown(event: KeyboardEvent): void {
     background: var(--s2);
     border-radius: var(--r-lg);
     box-shadow: var(--shadow);
-    animation: rise var(--dur-2) var(--ease-out);
+    animation: rise var(--dur-3) var(--ease-out);
   }
   .window:focus {
     outline: none;
@@ -565,10 +565,11 @@ function onListKeydown(event: KeyboardEvent): void {
       opacity: 0;
     }
   }
+  /* Calm motion: the window rises 6 px from 97 % as the scrim fades in. */
   @keyframes rise {
     from {
       opacity: 0;
-      transform: scale(0.98);
+      transform: translateY(6px) scale(0.97);
     }
   }
   @media (prefers-reduced-motion: reduce) {

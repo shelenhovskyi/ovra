@@ -14,6 +14,7 @@ import { chatLink } from "../agents/links";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import Centre from "../centre/Centre.svelte";
+import { rise } from "../kit/motion";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -156,17 +157,17 @@ export function focus(): void {
           </li>
           {#each entries as entry (entry.id)}
             {#if entry.kind === "you"}
-              <li class="you" data-entry={entry.id} tabindex="-1">
+              <li class="you" data-entry={entry.id} tabindex="-1" in:rise>
                 <p><span class="visually-hidden">{"You: "}</span>{entry.text}</p>
               </li>
             {:else if entry.kind === "reply"}
-              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-reply">
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
                 <p class="who">Coordinator</p>
                 <AgentText text={entry.text} onlink={openLink} />
               </li>
             {:else if entry.kind === "started"}
               {@const session = entry.session}
-              <li class="said" data-entry={entry.id} tabindex="-1">
+              <li class="said" data-entry={entry.id} tabindex="-1" in:rise>
                 <p class="who">Coordinator</p>
                 <p class="line">
                   <span>Started "{titleOf(session)}". I will say here when it needs you or is ready.</span>
@@ -181,21 +182,21 @@ export function focus(): void {
             {/if}
           {/each}
           {#if thinking}
-            <li class="said" data-testid="coordinator-thinking" aria-busy="true">
+            <li class="said" data-testid="coordinator-thinking" aria-busy="true" in:rise={{ y: 0 }}>
               <p class="who">Coordinator</p>
               <p class="thinking">Thinking…</p>
             </li>
           {/if}
           {#if waiting.length > 0 || away}
-            <li class="said" data-testid="coordinator-waits">
+            <li class="said" data-testid="coordinator-waits" in:rise>
               <p class="who">Coordinator</p>
               <p>
                 {away ? `${away} ` : ""}{waiting.length > 0 ? "These wait for you:" : "Nothing waits for you now."}
               </p>
               {#if waiting.length > 0}
                 <ul class="waits">
-                  {#each waiting as wait (wait.need.lead)}
-                    <li>
+                  {#each waiting as wait, n (wait.need.lead)}
+                    <li in:rise={{ delay: n * 30 }}>
                       <button type="button" onclick={() => workspace.openTask(wait.need.lead)}>
                         <span class="w">{wait.word}</span>
                         <span class="t" title={titleOf(wait.need.lead)}>{titleOf(wait.need.lead)}</span>

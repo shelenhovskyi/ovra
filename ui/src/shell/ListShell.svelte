@@ -28,6 +28,7 @@ import { escapeInnermost } from "../keys/board-commands";
 import { registerCommand } from "../keys/commands";
 import Keybindings from "../keys/Keybindings.svelte";
 import Announcer from "../kit/Announcer.svelte";
+import { appear } from "../kit/motion";
 import type { Transport } from "../lib/transport";
 import List from "../list/List.svelte";
 import { registerMachineCommands } from "../machines/commands";
@@ -182,6 +183,20 @@ const centreSheet = $derived.by(() => {
 });
 const connection = new Connection();
 $effect(() => untrack(() => connection.watch(transport)));
+
+// Another task or the Coordinator in the centre: it fades in, its body
+// rising a few pixels (Calm motion; nothing under reduced motion).
+let centreMain = $state<HTMLElement>();
+let shownPlace = untrack(() => workspace.selected);
+$effect(() => {
+  const now = workspace.selected;
+  if (now === shownPlace) return;
+  shownPlace = now;
+  void tick().then(() => {
+    appear(centreMain?.querySelector('[data-testid="centre"]') ?? centreMain);
+    appear(centreMain?.querySelector('[data-testid="centre-body"]'), 4);
+  });
+});
 /** What takes the whole window instead of the list and centre, if anything. */
 const whole = $derived(
   connection.status === "refused"
@@ -336,6 +351,7 @@ $effect(() => {
           class="centre-main"
           aria-label={centreSheet || browsers.shown ? undefined : workspace.selected === "coordinator" ? "Coordinator" : "Task"}
           data-testid="centre-place"
+          bind:this={centreMain}
         >
           {#if browsers.shown}
             <BrowserPane />

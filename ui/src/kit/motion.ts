@@ -74,3 +74,50 @@ export function glide(now: ReadonlyMap<string, HTMLElement>, before: ReadonlyMap
   }
   return moving;
 }
+
+/** `element` fades in over `--dur-2`, rising `rise` px; nothing under reduced motion. */
+export function appear(element: Element | null | undefined, rise = 0): void {
+  const ms = duration("--dur-2");
+  if (!element || ms === 0 || typeof element.animate !== "function") return;
+  const from = rise ? { opacity: 0, transform: `translateY(${rise}px)` } : { opacity: 0 };
+  element.animate([from, { opacity: 1, transform: "none" }], { duration: ms, easing: easing() });
+}
+
+/** A box: its edges in window coordinates. */
+export type Box = { top: number; right: number; bottom: number; left: number };
+
+/**
+ * `element`, now drawn at `to`, opens from `from` to its full size: a mask
+ * that grows, so nothing inside is laid out again on the way. Only a box that
+ * grows opens; one that shrinks shows at once, as exits do. Returns whether
+ * it moves.
+ */
+export function reveal(element: Element, from: Box, to: Box, radius = "0px"): boolean {
+  const ms = duration("--dur-3");
+  if (ms === 0 || typeof element.animate !== "function") return false;
+  const top = from.top - to.top;
+  const right = to.right - from.right;
+  const bottom = to.bottom - from.bottom;
+  const left = from.left - to.left;
+  if (Math.min(top, right, bottom, left) < -STILL || Math.max(top, right, bottom, left) < STILL) return false;
+  const inset = (t: number, r: number, b: number, l: number) => `inset(${t}px ${r}px ${b}px ${l}px round ${radius})`;
+  element.animate([{ clipPath: inset(top, right, bottom, left) }, { clipPath: inset(0, 0, 0, 0) }], {
+    duration: ms,
+    easing: easing(),
+  });
+  return true;
+}
+
+/**
+ * A Svelte `in:` transition: the element fades in, rising `y` px, over
+ * `--dur-3` (0 under reduced motion). Svelte plays it only for what comes
+ * after the first draw, so a page that opens shows its lines at once.
+ */
+export function rise(_node: Element, { y = RISE, delay = 0 }: { y?: number; delay?: number } = {}) {
+  return {
+    delay,
+    duration: duration("--dur-3"),
+    easing: (t: number) => 1 - (1 - t) ** 3,
+    css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * y}px)`,
+  };
+}

@@ -29,6 +29,7 @@ import { codeHost, codeSlot } from "../code/host.svelte";
 import TaskCode from "../code/TaskCode.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
+import { appear, type Box, reveal } from "../kit/motion";
 import type { SessionId } from "../lib/protocol";
 import { openReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
@@ -204,6 +205,32 @@ $effect.pre(() => {
     } else if (now.open && (inside || lost))
       (now.width === "side" ? slot : over)?.querySelector<HTMLElement>("[data-width-toggle]")?.focus();
   });
+});
+
+// Motion (Calm): Half and Full open from where the side was drawn, as a
+// mask that grows, so nothing inside is laid out again; going back to Side
+// shows at once. Another tab's content fades in.
+let drawn: Box | null = null;
+$effect(() => {
+  const node = over;
+  const at = place;
+  if (!node || !at) {
+    drawn = null;
+    return;
+  }
+  untrack(() => {
+    const to = node.getBoundingClientRect();
+    const from = drawn ?? slot?.getBoundingClientRect();
+    drawn = { top: to.top, right: to.right, bottom: to.bottom, left: to.left };
+    if (from) reveal(node, from, to, getComputedStyle(node).borderRadius);
+  });
+});
+let shownTab = untrack(() => tab);
+$effect(() => {
+  const now = tab;
+  if (now === shownTab) return;
+  shownTab = now;
+  void tick().then(() => appear((over ?? slot)?.querySelector('[data-testid="side-body"]'), 3));
 });
 
 /** Under the overlay nothing is reached: what it covers is inert until it goes. */
@@ -398,6 +425,14 @@ $effect(() => {
   .side {
     flex: 1;
     height: 100%;
+    animation: side-in var(--dur-3) var(--ease-out);
+  }
+  /* Opening, the side comes in 12 px from the right as it fades in. */
+  @keyframes side-in {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
   }
   .over {
     position: fixed;
