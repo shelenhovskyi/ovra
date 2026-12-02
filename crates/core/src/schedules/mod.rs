@@ -76,7 +76,11 @@ async fn clock(weak: WeakCore) {
         let Some(core) = weak.upgrade() else {
             return;
         };
-        tick(&core, agents::now_ms()).await;
+        let now = agents::now_ms();
+        tick(&core, now).await;
+        // The same clock takes the recommendation of questions that waited
+        // long enough (`docs/specs/deferred-questions.md`).
+        crate::orchestration::take_recommended(&core, now);
     }
 }
 

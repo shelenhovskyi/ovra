@@ -126,6 +126,13 @@ pub enum BoardRequest {
         question: EntryId,
         text: String,
     },
+    /// Whether Ovra takes the recommended answer of a question nobody
+    /// answered in 30 minutes (`docs/specs/deferred-questions.md`).
+    #[serde(rename = "board.take_recommended")]
+    TakeRecommended,
+    /// Turns that on or off; answers `board.take_recommended`.
+    #[serde(rename = "board.set_take_recommended")]
+    SetTakeRecommended { on: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +148,8 @@ pub enum BoardResponse {
     },
     #[serde(rename = "board.entry")]
     Entry(BoardEntry),
+    #[serde(rename = "board.take_recommended")]
+    TakeRecommended { on: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

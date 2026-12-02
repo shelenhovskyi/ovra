@@ -298,6 +298,83 @@ pub(super) fn handle(core: &Core, request: BoardRequest) -> Result<Response> {
             let entry = answer(core, &seat, &question, &text)?;
             Ok(Response::Board(BoardResponse::Entry(entry)))
         }
+        BoardRequest::TakeRecommended => Ok(Response::Board(BoardResponse::TakeRecommended {
+            on: core.project_store().agent_settings()?.take_recommended,
+        })),
+        BoardRequest::SetTakeRecommended { on } => {
+            crate::agents::change_settings(core.project_store(), |s| {
+                s.take_recommended = on;
+                Ok(())
+            })?;
+            Ok(Response::Board(BoardResponse::TakeRecommended { on }))
+        }
+    }
+}
+
+/// How long a question for the person waits before Ovra takes its
+/// recommendation, when the person turned that on.
+const TAKE_AFTER_MS: u64 = 30 * 60 * 1000;
+
+/// Answers, as Ovra, every question for the person that has a
+/// recommendation, is not `must_answer` and waited [`TAKE_AFTER_MS`] by
+/// `now`, when the person turned that on. The answer says so, so the
+/// agent knows the person may still change it.
+pub(crate) fn take_recommended(core: &Core, now: u64) {
+    if !core
+        .project_store()
+        .agent_settings()
+        .is_ok_and(|s| s.take_recommended)
+    {
+        return;
+    }
+    let due: Vec<(TaskId, EntryId, String)> = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .boards
+            .iter()
+            .flat_map(|(task, board)| {
+                board.entries.iter().filter_map(|e| {
+                    let EntryBody::Question {
+                        to: Recipient::Person,
+                        choices,
+                        ..
+                    } = &e.body
+                    else {
+                        return None;
+                    };
+                    let option = choices.options.get(choices.recommended?)?;
+                    let waited = e.at_ms.is_some_and(|at| at + TAKE_AFTER_MS <= now);
+                    (waited && !choices.must_answer && !answered(&board.entries, &e.id))
+                        .then(|| (task.clone(), e.id.clone(), option.clone()))
+                })
+            })
+            .collect()
+    };
+    for (task, question, option) in due {
+        let Ok(task) = tasks::find(core, &task) else {
+            continue;
+        };
+        let seat = Seat {
+            task,
+            author: Author::Ovra,
+        };
+        let body = EntryBody::Answer {
+            question: question.clone(),
+            text: format!(
+                "{option}. No answer from the person in 30 minutes, so Ovra took the \
+                 recommendation; the person may still change it."
+            ),
+        };
+        let added = push(core, &seat, body, |board| {
+            if answered(&board.entries, &question) {
+                return Err(conflict("that question has an answer already"));
+            }
+            Ok(())
+        });
+        if let Ok((_, index)) = added {
+            deliver(core, &seat.task, index, false);
+        }
     }
 }
 

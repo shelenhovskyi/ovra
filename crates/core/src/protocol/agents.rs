@@ -673,6 +673,10 @@ pub struct AgentSettings {
     /// Claude sessions start in a terminal, not over `claude -p`
     /// (`docs/specs/claude-terminal-fallback.md`); off by default.
     pub terminal: bool,
+    /// Ovra answers a question for the person with its recommendation
+    /// after 30 minutes without an answer
+    /// (`docs/specs/deferred-questions.md`); off by default.
+    pub take_recommended: bool,
 }
 
 /// The entries of a list that can be read.

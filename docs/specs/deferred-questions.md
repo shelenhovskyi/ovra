@@ -59,12 +59,16 @@ the open row. Keys match on `KeyboardEvent.code`. Mod+Enter sends.
 
 ### The 30-minute rule (off by default)
 
-Settings > Agents > **Take the recommended answer after 30 minutes**.
-When on, a question with a recommendation that nobody answered in 30
-minutes, and not marked `must_answer`, is answered by Ovra with the
-recommended option, as an entry from `ovra` that says so. The Coordinator
-page lists these under **Decided for you** with **Change** per item. Never
-applies to approvals.
+Settings > Extras > **Take the recommended answer after 30 minutes**
+(`board.take_recommended`, `board.set_take_recommended`, kept in the agent
+settings). When on, the schedules clock (every 30 s) answers, as Ovra, each
+question for the person that has a recommendation, is not `must_answer` and
+waited 30 minutes; the answer names the option and says the person may still
+change it. Never applies to approvals. The Coordinator page lists these for a
+day under "Decided for you after 30 minutes", one row each with the option
+taken and **Change** (other options; picking one posts the person's note
+"Changed my answer to b3 (…): …" on the task's board), and **Got it**, which
+puts the list away for this window.
 
 ### Phone companion
 

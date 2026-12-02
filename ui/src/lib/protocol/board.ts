@@ -54,7 +54,10 @@ export type BoardRequest =
   /** The person's note. */
   | { method: "board.post"; params: { task: TaskId; text: string } }
   /** The person's answer to a question. */
-  | { method: "board.answer"; params: { task: TaskId; question: EntryId; text: string } };
+  | { method: "board.answer"; params: { task: TaskId; question: EntryId; text: string } }
+  /** Whether Ovra takes the recommendation of a question nobody answered in 30 minutes. */
+  | { method: "board.take_recommended" }
+  | { method: "board.set_take_recommended"; params: { on: boolean } };
 
 export type BoardResponse =
   | {
@@ -67,10 +70,13 @@ export type BoardResponse =
         open_for_person: EntryId[];
       };
     }
-  | { type: "board.entry"; data: BoardEntry };
+  | { type: "board.entry"; data: BoardEntry }
+  | { type: "board.take_recommended"; data: { on: boolean } };
 
 export type BoardEvent = { type: "board.changed"; data: { project: ProjectId; task: TaskId; entry: BoardEntry } };
 
 export type BoardResponseFor<M extends BoardRequest["method"]> = M extends "board.list"
   ? Extract<BoardResponse, { type: "board.entries" }>
-  : Extract<BoardResponse, { type: "board.entry" }>;
+  : M extends "board.take_recommended" | "board.set_take_recommended"
+    ? Extract<BoardResponse, { type: "board.take_recommended" }>
+    : Extract<BoardResponse, { type: "board.entry" }>;

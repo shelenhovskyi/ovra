@@ -134,6 +134,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         research_limit: Some(4),
         schedules_enabled: true,
         terminal: true,
+        take_recommended: true,
         schedules: Vec::new(),
         schedules_made: 2,
     };

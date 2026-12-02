@@ -4307,3 +4307,68 @@ async fn a_kept_look_is_shown_but_never_kept() {
     f.wt.put(&worker.worktree, "new.rs", "three\n");
     assert_ne!(fingerprint(reviews(&f.core).await), now);
 }
+
+#[tokio::test]
+async fn ovra_takes_the_recommendation_after_30_minutes_only_when_the_person_turned_it_on() {
+    use super::take_recommended;
+    use crate::protocol::board::{Author, BoardEntry, Choices, EntryBody};
+    let (f, _rx) = board_fx().await;
+    let lint = caller("s2", ToolRole::Worker);
+    let ask = |text: &str, recommended: Option<usize>, must_answer: bool| {
+        let choices = Choices {
+            options: vec!["Keep".into(), "Drop".into()],
+            recommended,
+            must_answer,
+            ..Choices::default()
+        };
+        f.core
+            .board_ask_choosing(&lint, "person", text, choices)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .0
+    };
+    let due = ask("Keep the flag?", Some(1), false);
+    ask("No favourite?", None, false);
+    ask("Delete the branch?", Some(0), true);
+    let at = due.at_ms.unwrap_or_default();
+    let answers = |core: &Core| -> Vec<BoardEntry> {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .boards
+            .values()
+            .flat_map(|b| b.entries.clone())
+            .filter(|e| matches!(e.body, EntryBody::Answer { .. }))
+            .collect()
+    };
+    // Off by default: nothing is taken.
+    take_recommended(&f.core, at + 31 * 60 * 1000);
+    assert!(answers(&f.core).is_empty());
+    let on = call(
+        &f.core,
+        json!({"method": "board.set_take_recommended", "params": {"on": true}}),
+    )
+    .await;
+    assert!(on.is_ok(), "{on:?}");
+    // Not yet 30 minutes.
+    take_recommended(&f.core, at + 29 * 60 * 1000);
+    assert!(answers(&f.core).is_empty());
+    // Then only the question with a recommendation that is not the person's alone; once.
+    take_recommended(&f.core, at + 30 * 60 * 1000);
+    take_recommended(&f.core, at + 40 * 60 * 1000);
+    let taken = answers(&f.core);
+    assert_eq!(taken.len(), 1, "{taken:?}");
+    assert_eq!(taken[0].author, Author::Ovra);
+    assert!(
+        matches!(&taken[0].body, EntryBody::Answer { question, text }
+            if *question == due.id && text.starts_with("Drop. No answer from the person in 30 minutes")),
+        "{taken:?}"
+    );
+    // It waits for the worker that asked, as the person's own answer does.
+    let state = f.core.orchestration_state();
+    let pending = state.lock().boards.values().any(|b| {
+        b.pending
+            .get(&crate::protocol::agents::SessionId("s2".into()))
+            .is_some_and(|p| !p.is_empty())
+    });
+    assert!(pending);
+}
