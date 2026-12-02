@@ -92,3 +92,11 @@ column added little. What changes in the decision above:
 - The new layout lives in `ui/src/list/`, `ui/src/coordinator/`,
   `ui/src/centre/` and `ui/src/side/`; `ui/src/home/` keeps only its models
   that are not layout until phase 4 deletes the board.
+
+## Amendment: one window (owner, 2026-12-02)
+
+The list window is the only window. The classic window (Tasks | Code, the
+Agents panel, Reviews), the board and the temporary switch between them are
+removed; a stored choice of either is ignored. Their features that the list
+window keeps live in the centre, the side and Settings
+(`docs/ux-reviews/2026-12-02-new-window-parity.md`).

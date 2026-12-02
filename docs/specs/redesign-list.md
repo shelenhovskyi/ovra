@@ -136,6 +136,13 @@ targets the list; X1 (new layout becomes the default) needs the owner's yes
 from screenshots; phase 4 also deletes `home/Board.svelte`, `Card.svelte`,
 `columns.svelte.ts`, `Composer.svelte`, `sheet/` and `BoardShell.svelte`.
 
+Status, 2026-12-02: X1 done on the owner's word (the list window is the only
+one, a stored old choice is ignored); the classic window, the board and
+their files and tests are deleted. `sheet/Sheet.svelte` stays: the centre
+still frames Earlier tasks and the small views with it. The `focus/` mode
+store and `shell/layout`, `main-view`, `ViewFrame` stay while Code and the
+side still read them.
+
 ## 5. What can run in parallel
 
 - C0: one agent (C0-3 can run beside C0-2 and C0-5 if one agent owns the core).

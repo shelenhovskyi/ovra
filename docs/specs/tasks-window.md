@@ -1,6 +1,6 @@
 # Tasks and Code: one window, two views
 
-> Superseded by `docs/specs/redesign-board.md` (ADR 0020); it describes the old UI until that is removed.
+> Superseded by `docs/specs/redesign-list.md` (ADR 0020); the window it describes was removed on 2026-12-02.
 
 Step 4 of the UI/UX direction the owner approved on 2026-11-29 (layout A,
 "Tasks home, code on demand"; research in the project files,
