@@ -88,6 +88,7 @@ $effect.pre(() => {
       class="row part more"
       data-row="more:{part.id}"
       tabindex="-1"
+      title="{part.count} more {part.count === 1 ? 'part' : 'parts'}"
       onclick={() => onopen(part.id)}
     >
       <StatusGlyph kind={WORD_GLYPH[part.word].kind} still={WORD_GLYPH[part.word].still} />
@@ -99,6 +100,7 @@ $effect.pre(() => {
       class="row part warm"
       data-row="ready:{part.id}"
       tabindex="-1"
+      title="{part.count} parts ready"
       onclick={() => onopen(part.id)}
     >
       <StatusGlyph kind={WORD_GLYPH["ready-for-review"].kind} still={WORD_GLYPH["ready-for-review"].still} />

@@ -34,6 +34,7 @@ import { ProjectServers } from "../servers/servers.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { SideTab } from "../shell/workspace.svelte";
+import { changesSide } from "../side/changes-width";
 import { changeCount } from "../side/model";
 import AfterLine from "../task/AfterLine.svelte";
 import Conversation from "../task/Conversation.svelte";
@@ -183,7 +184,10 @@ function onlink(href: string): void {
 }
 
 function show(tab: SideTab): void {
-  workspace.toggleSide(tab);
+  const side = workspace.side;
+  // The changes open as wide as they open from Show changes (side/changes-width.ts).
+  if (tab === "changes" && !(side.open && side.tab === "changes")) workspace.setSide(changesSide());
+  else workspace.toggleSide(tab);
 }
 </script>
 

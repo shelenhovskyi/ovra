@@ -6,7 +6,9 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
 import type { SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import { openReview } from "../review/open-review.svelte";
 import { Workspace } from "../shell/workspace.svelte";
+import { changesWidth } from "./changes-width";
 import { changeCount, changedSessions, loadSide, saveSide, sideTabs } from "./model";
 import TestHost from "./TestHost.svelte";
 
@@ -240,5 +242,55 @@ it("says how to get a task's preview when the project has no dev server, and tak
   none?.querySelector<HTMLButtonElement>("button")?.click();
   flushSync();
   expect(workspace.side.scope).toBe("project");
+  target.remove();
+});
+
+it("widens and narrows on its key, opens a task's changes Full on their first file and keeps the pick for the next Show changes", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  reviewInbox(transport).items = [
+    review("r1", { session: "wide-t4", files: [change("src/a.ts"), change("src/b.ts")] }),
+  ];
+  agentSessions(transport).byId.set("wide-t4", {
+    id: "wide-t4",
+    project: "p1",
+    title: "Export invoices",
+    status: { state: "idle" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("wide-t4");
+  workspace.setSide({ open: true, tab: "changes", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const expand = () =>
+    void listCommands()
+      .find((c) => c.id === "side.expand")
+      ?.run();
+
+  expect(target.querySelector("[data-testid=side-expand]")?.getAttribute("title")).toMatch(
+    /Over the whole window \(.+Enter\)/,
+  );
+  expand();
+  flushSync();
+  expect(workspace.side.width).toBe("full");
+  // Full is where the diff has room: it begins on the first file, not on the summary.
+  const opened = openReview(reviewInbox(transport), "wide-t4", () => []);
+  expect(opened.file?.file.path).toBe("src/a.ts");
+  opened.close();
+  // In a wide window changes open beside the conversation, until the person widened them.
+  expect(changesWidth()).toBe("full");
+  expand();
+  flushSync();
+  expect(workspace.side.width).toBe("side");
+  expect(changesWidth()).toBe("side");
+  // A closed side opens Full on the key.
+  workspace.setSide({ open: false });
+  expand();
+  flushSync();
+  expect(workspace.side).toMatchObject({ open: true, width: "full" });
   target.remove();
 });

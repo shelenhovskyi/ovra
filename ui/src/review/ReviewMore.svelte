@@ -19,7 +19,16 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { OpenReview } from "./open-review.svelte";
 
-let { review, sessions }: { review: OpenReview; sessions?: AgentSessions } = $props();
+let {
+  review,
+  sessions,
+  moved = [],
+}: {
+  review: OpenReview;
+  sessions?: AgentSessions;
+  /** Choices a narrow bar moves in here, above the rest (Ask for changes, Discard). */
+  moved?: { label: string; danger?: boolean; run: () => void }[];
+} = $props();
 
 const { transport } = useOvra();
 const names = providers(transport);
@@ -127,6 +136,9 @@ async function discardRest(): Promise<void> {
           </form>
         {:else}
           <div role="menu" aria-label="More">
+            {#each moved as item (item.label)}
+              <button type="button" role="menuitem" class:danger={item.danger} onclick={() => { close(); item.run(); }}>{item.label}</button>
+            {/each}
             {#if one}<button type="button" role="menuitem" onclick={commitFirst}>Keep and commit…</button>{/if}
             {#if prItem}
               <button type="button" role="menuitem" title="Pushes a branch (git push) and opens a pull request" onclick={() => { prFor = prItem; close(); }}
@@ -197,6 +209,9 @@ async function discardRest(): Promise<void> {
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
+  }
+  [role="menuitem"].danger {
+    color: var(--danger);
   }
   [role="menuitem"]:hover,
   [role="menuitem"]:focus-visible {

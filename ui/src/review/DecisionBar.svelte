@@ -27,6 +27,7 @@ import ResultLine from "../kit/ResultLine.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { changesSide, NARROW } from "../side/changes-width";
 import { sidePick } from "../side/pick.svelte";
 import { bigReadLine, decidedLine, failedCheck, keepLine, keepWaits, protectedTick, showFirstLine } from "./decision";
 import type { OpenReview } from "./open-review.svelte";
@@ -117,6 +118,33 @@ const keepKeys = formatShortcut("Mod+Shift+K", isApple());
 
 let asking = $state(false);
 let barEl = $state<HTMLDivElement>();
+/**
+ * In a narrow window (a small laptop, a zoomed window: side/changes-width.ts)
+ * or a narrow bar, it keeps one row: Keep and More, with Ask for changes and
+ * Discard first in More and the sentence in Keep's tooltip, so the changes
+ * above keep the room.
+ */
+const COMPACT = 520;
+let barWidth = $state(0);
+let windowWidth = $state(0);
+/** Keeps `barWidth` as the bar's; where nothing lays out (no ResizeObserver), it stays 0. */
+function measure(node: HTMLElement): (() => void) | undefined {
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => {
+    barWidth = node.clientWidth;
+  });
+  observer.observe(node);
+  return () => observer.disconnect();
+}
+const compact = $derived((barWidth > 0 && barWidth < COMPACT) || (windowWidth > 0 && windowWidth < NARROW));
+const moved = $derived(
+  compact
+    ? [
+        { label: "Ask for changes", run: () => void ask() },
+        { label: "Discard", danger: true, run: () => void discard() },
+      ]
+    : [],
+);
 let draft = $state("");
 let confirming = $state(false);
 let discardButton = $state<HTMLButtonElement>();
@@ -155,7 +183,7 @@ function showChanges(): void {
   if (review.split) sidePick.part = review.unseenPart;
   if (onshow) onshow();
   else if (sheet?.kind === "task") workspace.openSheet({ ...sheet, tab: "review" });
-  else workspace.setSide({ open: true, tab: "changes", scope: "task" });
+  else workspace.setSide(changesSide());
 }
 
 /** Nothing is left to decide: the bar goes, and its result line with it, so the footer says it. */
@@ -186,7 +214,7 @@ async function discard(): Promise<void> {
 async function keepIt(): Promise<void> {
   confirming = false;
   await tick();
-  discardButton?.focus();
+  (discardButton ?? barEl?.querySelector<HTMLElement>('[data-testid="review-more"]'))?.focus();
 }
 
 async function discardForGood(): Promise<void> {
@@ -220,7 +248,9 @@ async function send(): Promise<void> {
 async function cancelAsk(): Promise<void> {
   asking = false;
   await tick();
-  barEl?.querySelector<HTMLElement>("[data-ask]")?.focus();
+  (
+    barEl?.querySelector<HTMLElement>("[data-ask]") ?? barEl?.querySelector<HTMLElement>('[data-testid="review-more"]')
+  )?.focus();
 }
 
 async function fix(): Promise<void> {
@@ -278,7 +308,8 @@ $effect(() => {
 const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}` : undefined);
 </script>
 
-<div class="bar" data-testid="review-decision" bind:this={barEl}>
+<svelte:window bind:innerWidth={windowWidth} />
+<div class="bar" class:compact data-testid="review-decision" bind:this={barEl} {@attach measure}>
   {#if open.length === 0}
     {#each partly as item (item.id)}
       <div class="case" role="group" aria-label="Not copied">
@@ -334,9 +365,9 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
       </div>
     {:else}
       <div class="row decide">
-        <button type="button" class="btn lg danger" aria-disabled={busy || confirming} bind:this={discardButton} onclick={() => void discard()}
-          >Discard</button
-        >
+        {#if !compact}<button type="button" class="btn lg danger" aria-disabled={busy || confirming} bind:this={discardButton} onclick={() => void discard()}
+            >Discard</button
+          >{/if}
         <div class="line">
           {#if confirming}
             <span>{DISCARD_WARNING}</span>
@@ -357,9 +388,9 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             <span class="say" title={`${readFirst}${keepTitle}`}>{readFirst}{keepLine(keeps, null)}</span>
           {/if}
         </div>
-        <ReviewMore {review} {sessions} />
+        <ReviewMore {review} {sessions} {moved} />
         {#if stuck}
-          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}>Ask for changes</button>
+          {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}>Ask for changes</button>{/if}
           <button type="button" class="btn lg primary" data-testid="review-open-part" data-need={needKey} onclick={() => workspace.openTask(stuck.session)}
             >Open {review.nameOf(stuck)}</button
           >
@@ -369,9 +400,9 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           {:else}
             <button type="button" class="btn lg" onclick={showChanges}>Show changes</button>
           {/if}
-          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
-            >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
-          >
+          {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
+              >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
+            >{/if}
           <button type="button" class="btn lg primary" data-testid="review-bring-in" data-need={needKey} aria-disabled={busy} onclick={() => void bringIn()}
             >Bring in project changes</button
           >
@@ -385,16 +416,16 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             >Ask the agent to fix it</button
           >
         {:else}
-          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
-            >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
-          >
+          {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
+              >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
+            >{/if}
           {#if shown}
             <button
               type="button"
               class="btn lg primary"
               data-testid="review-keep"
               aria-disabled={busy || waits !== null || keeps.length === 0}
-              title={keepKeys}
+              title={compact ? `${readFirst}${keepTitle} (${keepKeys})` : keepKeys}
               data-need={needKey}
               onclick={() => void keep()}
             >
@@ -463,6 +494,14 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
     .decide > .danger {
       margin-inline-end: auto;
     }
+  }
+  /* One row: More on the left, the main button on the right; the plain sentence goes to the tooltip. A
+     question (Discard for good) or a result still takes its own row above. */
+  .compact .decide > .line:has(> .say) {
+    display: none;
+  }
+  .compact .decide > :global(.more) {
+    margin-inline-end: auto;
   }
   .case {
     display: flex;
