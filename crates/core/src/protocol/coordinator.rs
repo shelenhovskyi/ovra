@@ -41,6 +41,49 @@ pub enum Said {
     /// The task for the person's line `reply_to` could not start, in words
     /// for people.
     NotStarted { reply_to: u64, message: String },
+    /// Tasks the Coordinator started settled (`docs/specs/coordinator-lead.md`):
+    /// what each came to, and the tasks still working then.
+    Report {
+        items: Vec<ReportItem>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        working: Vec<SessionId>,
+    },
+    /// The person's line `reply_to` was passed on, unchanged, to the
+    /// running task `task`, led by `session`.
+    Forwarded {
+        reply_to: u64,
+        task: TaskId,
+        session: SessionId,
+    },
+}
+
+/// One settled task in a [`Said::Report`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportItem {
+    pub task: TaskId,
+    /// The session its page opens on: its lead.
+    pub session: SessionId,
+    pub outcome: Outcome,
+    /// The lead's last words, cut to three sentences, or the open question;
+    /// written by an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// What a settled task came to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Outcome {
+    /// It ended its turn with nothing for the person to decide.
+    Done,
+    /// Its changes wait for Keep or Discard.
+    Review,
+    /// One of its sessions waits for an approval.
+    Approval,
+    /// A question to the person is open on its board.
+    Question,
+    /// Its lead failed; `retried` when Ovra had already resumed it once.
+    Failed { message: String, retried: bool },
 }
 
 impl Said {
@@ -52,10 +95,11 @@ impl Said {
     /// The person's line this one answers.
     pub(crate) fn reply_to(&self) -> Option<u64> {
         match self {
-            Self::You { .. } => None,
+            Self::You { .. } | Self::Report { .. } => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
-            | Self::NotStarted { reply_to, .. } => Some(*reply_to),
+            | Self::NotStarted { reply_to, .. }
+            | Self::Forwarded { reply_to, .. } => Some(*reply_to),
         }
     }
 }
@@ -171,6 +215,39 @@ mod tests {
                 message: "Split into parts needs a git repository".into(),
             },
         };
+        let report = Entry {
+            id: 5,
+            at_ms: 1_500,
+            said: Said::Report {
+                items: vec![
+                    ReportItem {
+                        task: TaskId("t1".into()),
+                        session: SessionId("s1".into()),
+                        outcome: Outcome::Review,
+                        text: Some("Added the theme switch.".into()),
+                    },
+                    ReportItem {
+                        task: TaskId("t2".into()),
+                        session: SessionId("s4".into()),
+                        outcome: Outcome::Failed {
+                            message: "API error".into(),
+                            retried: true,
+                        },
+                        text: None,
+                    },
+                ],
+                working: vec![SessionId("s7".into())],
+            },
+        };
+        let forwarded = Entry {
+            id: 7,
+            at_ms: 1_700,
+            said: Said::Forwarded {
+                reply_to: 6,
+                task: TaskId("t1".into()),
+                session: SessionId("s1".into()),
+            },
+        };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
                 Request::Coordinator(CoordinatorRequest::History { project: project.clone() }),
@@ -186,7 +263,7 @@ mod tests {
                 }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {
-                entries: vec![you, started.clone(), failed, reply],
+                entries: vec![you, started.clone(), failed, reply, report, forwarded],
                 unread: 3,
                 answering: vec![5],
             }))],

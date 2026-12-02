@@ -15,7 +15,27 @@ export type Said =
   /** A task started for the person's line `reply_to`; its title is its session's name. */
   | { kind: "started"; reply_to: number; task: TaskId; session: SessionId }
   /** The task for the person's line `reply_to` could not start, in words for people. */
-  | { kind: "not_started"; reply_to: number; message: string };
+  | { kind: "not_started"; reply_to: number; message: string }
+  /** Tasks it started settled (docs/specs/coordinator-lead.md): what each came to, and those still working. */
+  | { kind: "report"; items: ReportItem[]; working?: SessionId[] }
+  /** The person's line `reply_to` was passed on, unchanged, to the running task led by `session`. */
+  | { kind: "forwarded"; reply_to: number; task: TaskId; session: SessionId };
+
+/** What a settled task came to. */
+export type Outcome =
+  | { state: "done" | "review" | "approval" | "question" }
+  /** Its lead failed; `retried` when Ovra had already resumed it once. */
+  | { state: "failed"; message: string; retried: boolean };
+
+/** One settled task in a report. */
+export type ReportItem = {
+  task: TaskId;
+  /** Its lead: the session its page opens on. */
+  session: SessionId;
+  outcome: Outcome;
+  /** The lead's last words (three sentences at most) or the open question; written by an agent. */
+  text?: string;
+};
 
 export type CoordinatorEntry = {
   /** 1, 2, ... in the order the project's lines were written. */

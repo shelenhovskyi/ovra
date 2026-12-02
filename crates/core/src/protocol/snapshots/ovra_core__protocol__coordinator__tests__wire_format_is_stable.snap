@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/coordinator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, access:\n        None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries: vec![you, started.clone(), failed, reply], unread: 3,\n        answering: vec![5],\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), unread: 1, answering:\n        vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    { project, entry: None, unread: 0, answering: Vec::new(), }),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, access:\n        None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries: vec![you, started.clone(), failed, reply, report, forwarded],\n        unread: 3, answering: vec![5],\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), unread: 1, answering:\n        vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    { project, entry: None, unread: 0, answering: Vec::new(), }),],\n})"
 ---
 {
   "events": [
@@ -86,6 +86,41 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
             "kind": "reply",
             "reply_to": 1,
             "text": "You are on `main`."
+          },
+          {
+            "at_ms": 1500,
+            "id": 5,
+            "items": [
+              {
+                "outcome": {
+                  "state": "review"
+                },
+                "session": "s1",
+                "task": "t1",
+                "text": "Added the theme switch."
+              },
+              {
+                "outcome": {
+                  "message": "API error",
+                  "retried": true,
+                  "state": "failed"
+                },
+                "session": "s4",
+                "task": "t2"
+              }
+            ],
+            "kind": "report",
+            "working": [
+              "s7"
+            ]
+          },
+          {
+            "at_ms": 1700,
+            "id": 7,
+            "kind": "forwarded",
+            "reply_to": 6,
+            "session": "s1",
+            "task": "t1"
           }
         ],
         "unread": 3
