@@ -160,7 +160,6 @@ test("one agent's copy is explained, gets a second opinion and is kept from the 
   const dock = page.getByTestId("centre-dock");
   await dock.getByTestId("review-show-changes").click();
   const review = page.getByTestId("side").getByTestId("review-tab");
-  const files = review.getByRole("navigation", { name: "Changed files" });
 
   // Explain: a read-only agent's plain words, on the summary.
   const more = dock.getByRole("button", { name: "More" });
