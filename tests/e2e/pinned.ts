@@ -35,9 +35,9 @@ export function scrollingHeaders(within: string | null): ScrollingHeader[] {
     }
     // A tab's own Close button scrolls with its tab strip, as it should.
     if (header.closest(content) || header.closest("[role=tab], [role=tablist]")) continue;
-    // The nearest box that scrolls it, unless something on the way is sticky.
+    // The nearest box that scrolls it, unless it or something on the way is sticky.
     let scroller: Element | null = null;
-    for (let el = header.parentElement; el && el !== document.body; el = el.parentElement) {
+    for (let el: Element | null = header; el && el !== document.body; el = el.parentElement) {
       if (getComputedStyle(el).position === "sticky") break;
       // A box that only scrolls in a window too short for its view, which pins its own title.
       if (scrolls(el) && !el.hasAttribute("data-scroll-fallback")) {

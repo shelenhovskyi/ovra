@@ -335,7 +335,11 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     padding: 0 var(--sp-2) var(--sp-2);
     overflow: auto;
   }
+  /* A group's name stays at the top while its rows scroll under it. */
   .group {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     flex: none;
     align-items: center;
@@ -346,6 +350,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     color: var(--text-2);
     font: var(--t-caption);
     font-weight: 600;
+    background: var(--s1);
   }
   .group.warm {
     color: var(--warn);
@@ -385,5 +390,16 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   }
   .grow {
     flex: 1;
+  }
+  /* Forced colours drop the fill and the ring: the open Coordinator row keeps an outline in Highlight. */
+  @media (forced-colors: active) {
+    .coordinator {
+      border: 1px solid CanvasText;
+    }
+    .coordinator[aria-current="page"] {
+      /* Thin and inside: the focus ring stays the 2 px ring outside. */
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
   }
 </style>
