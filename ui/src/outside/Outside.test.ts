@@ -99,11 +99,15 @@ it("sets the shortcut, says why the app refused one, records other keys and turn
   refuse("Another app uses these keys. Choose other keys.");
   button("Use")?.click();
   await settle();
-  expect(shortcuts.at(-1)).toBe("Alt+Space");
+  // Tried, refused, then back to none.
+  expect(shortcuts.slice(-2)).toEqual(["Alt+Space", null]);
   expect(target.querySelector("[role=alert]")?.textContent).toBe("Another app uses these keys. Choose other keys.");
+  // Back to the keys that work (none yet), so the next start does not try them again.
+  expect(outsidePrefs.shortcut).toBeNull();
+  expect(button("Use")).toBeDefined();
 
   refuse(null);
-  button("Change")?.click();
+  button("Other keys")?.click();
   await settle();
   const recorder = field("outside-shortcut-record");
   expect(document.activeElement).toBe(recorder);
@@ -115,6 +119,19 @@ it("sets the shortcut, says why the app refused one, records other keys and turn
   expect(shortcuts.at(-1)).toBe("Alt+Shift+K");
   expect(target.querySelector("[role=alert]")).toBeNull();
   expect(document.activeElement).toBe(button("Change"));
+
+  // Refused keys leave the working ones in place.
+  refuse("Another app uses these keys. Choose other keys.");
+  button("Change")?.click();
+  await settle();
+  field("outside-shortcut-record")?.dispatchEvent(
+    new KeyboardEvent("keydown", { code: "Space", altKey: true, bubbles: true }),
+  );
+  await settle();
+  expect(shortcuts.slice(-2)).toEqual(["Alt+Space", "Alt+Shift+K"]);
+  expect(outsidePrefs.shortcut).toBe("Alt+Shift+K");
+  expect(target.querySelector("[role=alert]")).not.toBeNull();
+  refuse(null);
 
   button("Turn off")?.click();
   await settle();

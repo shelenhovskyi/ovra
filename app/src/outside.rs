@@ -60,6 +60,7 @@ pub(crate) enum Line {
 
 const TELL_ID: &str = "outside.tell";
 const OPEN_ID: &str = "outside.open";
+const QUIT_ID: &str = "outside.quit";
 const NEED_PREFIX: &str = "need:";
 
 /// The icon's menu for `attention`.
@@ -130,27 +131,39 @@ pub(crate) enum Pick<'a> {
     Need(&'a str),
     Tell,
     Open,
+    Quit,
 }
 
 pub(crate) fn pick(id: &str) -> Option<Pick<'_>> {
     match id {
         TELL_ID => Some(Pick::Tell),
         OPEN_ID => Some(Pick::Open),
+        QUIT_ID => Some(Pick::Quit),
         _ => id.strip_prefix(NEED_PREFIX).map(Pick::Need),
     }
 }
 
 /// The keys in Tauri's notation, from the window's (`Alt+Space`, `Mod` for
 /// Cmd on a Mac and Ctrl elsewhere). Refused unless they hold Alt or two
-/// modifiers: one alone (Cmd+C, Ctrl+Space) would take keys other apps and
-/// the system use.
+/// modifiers: one alone (Cmd+C, Ctrl+Space) would take keys most apps use.
+/// A few system keys that pass that rule are refused by name (`SYSTEM`);
+/// others the person may still pick, and the system may then refuse them.
 pub(crate) fn accelerator(keys: &str) -> Result<String, String> {
+    accelerator_on(keys, cfg!(target_os = "macos"))
+}
+
+/// System keys the modifier rule lets through: close a window, and the
+/// Mac's screenshots.
+const SYSTEM: &[&str] = &["Alt+F4"];
+const SYSTEM_MAC: &[&str] = &["Mod+Shift+3", "Mod+Shift+4", "Mod+Shift+5"];
+
+fn accelerator_on(keys: &str, mac: bool) -> Result<String, String> {
     let parts: Vec<&str> = keys.split('+').collect();
-    let (key, mods) = parts.split_last().ok_or_else(|| refused(keys))?;
+    let (key, mods) = parts.split_last().ok_or_else(refused)?;
     let mut seen = Vec::new();
     for part in mods {
         if !matches!(*part, "Mod" | "Ctrl" | "Alt" | "Shift") || seen.contains(part) {
-            return Err(refused(keys));
+            return Err(refused());
         }
         seen.push(*part);
     }
@@ -160,21 +173,25 @@ pub(crate) fn accelerator(keys: &str) -> Result<String, String> {
             .strip_prefix('F')
             .and_then(|n| n.parse::<u8>().ok())
             .is_some_and(|n| (1..=12).contains(&n));
-    if !key_ok {
-        return Err(refused(keys));
+    // Off a Mac, Mod is Ctrl: Mod+Ctrl+C would be Ctrl+C.
+    if !key_ok || (!mac && seen.contains(&"Mod") && seen.contains(&"Ctrl")) {
+        return Err(refused());
     }
-    let strong = seen.iter().filter(|m| **m != "Shift").count();
-    if !(seen.contains(&"Alt") || seen.len() >= 2) || strong == 0 {
+    if SYSTEM.contains(&keys) || (mac && SYSTEM_MAC.contains(&keys)) {
+        return Err("The system uses these keys. Choose other keys.".to_owned());
+    }
+    // Without duplicates, two modifiers always hold one that is not Shift.
+    if !(seen.contains(&"Alt") || seen.len() >= 2) {
         return Err(
             "Use Alt, or two modifier keys, so the shortcut does not take one other apps use."
                 .to_owned(),
         );
     }
-    crate::menu::accelerator(keys).ok_or_else(|| refused(keys))
+    crate::menu::accelerator(keys).ok_or_else(refused)
 }
 
 /// The window shows the keys itself, in the person's notation (`⌥Space`).
-fn refused(_keys: &str) -> String {
+fn refused() -> String {
     "Ovra cannot use these keys as a shortcut.".to_owned()
 }
 
@@ -264,7 +281,16 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, lines: &[Line]) -> tauri::Result<M
                     None::<&str>,
                 )?)?;
             }
-            Line::Quit => menu.append(&PredefinedMenuItem::quit(app, Some("Quit Ovra"))?)?,
+            // A menu item of its own: GTK has no predefined Quit.
+            Line::Quit => {
+                menu.append(&MenuItem::with_id(
+                    app,
+                    QUIT_ID,
+                    "Quit Ovra",
+                    true,
+                    None::<&str>,
+                )?)?;
+            }
             Line::Separator => menu.append(&PredefinedMenuItem::separator(app)?)?,
         }
     }
@@ -276,11 +302,15 @@ fn on_pick<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let Some(pick) = pick(id) else {
         return;
     };
+    if pick == Pick::Quit {
+        app.exit(0);
+        return;
+    }
     bring_up(app);
     let message = match pick {
         Pick::Need(key) => serde_json::json!({ "need": key }),
         Pick::Tell => serde_json::json!({ "menu": "agents.new_session" }),
-        Pick::Open => return,
+        Pick::Open | Pick::Quit => return,
     };
     if let Some(mailboxes) = app.try_state::<crate::mailbox::Mailboxes>() {
         mailboxes.send("main", message);
@@ -314,21 +344,31 @@ pub(crate) fn set_shortcut<R: Runtime>(
     app: &AppHandle<R>,
     keys: Option<&str>,
 ) -> Result<(), String> {
-    let accelerator = keys.map(accelerator).transpose()?;
+    let shortcut: Option<Shortcut> = keys
+        .map(|keys| accelerator(keys)?.parse().map_err(|_| refused()))
+        .transpose()?;
     let shortcuts = app.global_shortcut();
-    shortcuts
-        .unregister_all()
-        .map_err(|err| format!("Ovra could not change the shortcut: {err}"))?;
-    let Some(accelerator) = accelerator else {
-        return Ok(());
-    };
-    let shortcut: Shortcut = accelerator
-        .parse()
-        .map_err(|_| refused(keys.unwrap_or_default()))?;
-    shortcuts
-        .register(shortcut)
-        .map_err(|_| "Another app uses these keys. Choose other keys.".to_owned())
+    // The new keys first: when the system refuses them, the old ones still work.
+    if let Some(shortcut) = shortcut {
+        if shortcuts.is_registered(shortcut) {
+            return Ok(());
+        }
+        shortcuts
+            .register(shortcut)
+            .map_err(|_| "Another app uses these keys. Choose other keys.".to_owned())?;
+    }
+    let mut old = OLD.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(previous) = old.take()
+        && Some(previous) != shortcut
+    {
+        let _ = shortcuts.unregister(previous);
+    }
+    *old = shortcut;
+    Ok(())
 }
+
+/// The shortcut registered now, to drop when the person picks another.
+static OLD: Mutex<Option<Shortcut>> = Mutex::new(None);
 
 #[cfg(test)]
 mod tests {
@@ -432,6 +472,7 @@ mod tests {
         assert_eq!(pick("need:tool:7"), Some(Pick::Need("tool:7")));
         assert_eq!(pick(TELL_ID), Some(Pick::Tell));
         assert_eq!(pick(OPEN_ID), Some(Pick::Open));
+        assert_eq!(pick(QUIT_ID), Some(Pick::Quit));
         assert_eq!(pick("note:0"), None);
     }
 
@@ -452,6 +493,13 @@ mod tests {
         ] {
             assert!(accelerator(taken).is_err(), "{taken} was taken");
         }
+        // Off a Mac, Mod is Ctrl: Mod+Ctrl+C is Ctrl+C.
+        assert!(accelerator_on("Mod+Ctrl+C", false).is_err());
+        assert!(accelerator_on("Mod+Ctrl+C", true).is_ok());
+        // System keys the rule lets through.
+        assert!(accelerator_on("Alt+F4", true).is_err());
+        assert!(accelerator_on("Mod+Shift+4", true).is_err());
+        assert!(accelerator_on("Mod+Shift+4", false).is_ok());
         // One modifier and Shift is still one modifier.
         assert!(accelerator("Shift+Alt+K").is_ok());
         assert!(accelerator("Mod+Shift+K").is_ok());
