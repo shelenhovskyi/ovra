@@ -180,6 +180,20 @@ let explaining = $state(false);
 let note = $state("");
 let noteField = $state<HTMLInputElement>();
 let box = $state<HTMLElement>();
+/** The request's text: four lines high, and cut (`cut`) when it holds more, until shown whole (SEC-8). */
+let code = $state<HTMLPreElement>();
+let cut = $state(false);
+let whole = $state(false);
+$effect(() => {
+  const node = code;
+  void text.code;
+  if (!node || whole) return;
+  const measure = () => (cut = node.scrollHeight > node.clientHeight + 1);
+  measure();
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+  observer?.observe(node);
+  return () => observer?.disconnect();
+});
 /** The Deny carried the person's reason, for the result line. */
 let explained = $state(false);
 
@@ -355,7 +369,13 @@ function keydown(event: KeyboardEvent): void {
     {/if}
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <pre class="code" tabindex="0" aria-label="What it wants to do">{text.code}</pre>
+  <pre class="code" class:cut={cut && !whole} class:whole tabindex="0" aria-label="What it wants to do" bind:this={code}>{text.code}</pre>
+  <!-- Its end is where a second command or host would be: a cut request says so, and shows the rest in place. -->
+  {#if cut}
+    <button type="button" class="btn quiet sm more" data-testid="approval-whole" aria-expanded={whole} onclick={() => (whole = !whole)}
+      >{whole ? "Show less" : "Show all of it: more follows"}</button
+    >
+  {/if}
   {#if text.says}
     <p class="line" class:wrap={compact}>{#if compact}The agent says: {text.says}{:else}<Cut text="The agent says: {text.says}" />{/if}</p>
   {/if}
@@ -401,7 +421,27 @@ function keydown(event: KeyboardEvent): void {
         <button type="button" class="btn quiet" data-testid="approval-saved-answers-cancel" onclick={() => void cancelOptIn()}
           >Cancel</button
         >
-      {:else if offer}
+      {/if}
+      <span class="grow"></span>
+      <button
+        type="button"
+        class="btn"
+        aria-disabled={!armed}
+        aria-keyshortcuts={apple ? "Meta+Backspace" : "Control+Backspace"}
+        title="Deny ({formatShortcut('Mod+Backspace', apple)}, while this box has focus)"
+        onclick={() => void answer("deny")}>Deny</button
+      >
+      <button
+        type="button"
+        class="btn primary"
+        aria-disabled={!armed}
+        aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
+        title="{allowLabel(asked)} ({formatShortcut('Mod+Enter', apple)}, while this box has focus)"
+        onclick={() => void answer("allow")}
+        >{allowLabel(asked)}{#if !compact}<kbd>{formatShortcut("Mod+Enter", apple)}</kbd>{/if}</button
+      >
+      <!-- After Allow once in the Tab order: Tab then Enter never reaches the widest answer first (KEY-6). Drawn on the left. -->
+      {#if !confirming && offer}
         <span class="always">
           <button
             type="button"
@@ -451,24 +491,6 @@ function keydown(event: KeyboardEvent): void {
           {/if}
         </span>
       {/if}
-      <span class="grow"></span>
-      <button
-        type="button"
-        class="btn"
-        aria-disabled={!armed}
-        aria-keyshortcuts={apple ? "Meta+Backspace" : "Control+Backspace"}
-        title="Deny ({formatShortcut('Mod+Backspace', apple)}, while this box has focus)"
-        onclick={() => void answer("deny")}>Deny</button
-      >
-      <button
-        type="button"
-        class="btn primary"
-        aria-disabled={!armed}
-        aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
-        title="{allowLabel(asked)} ({formatShortcut('Mod+Enter', apple)}, while this box has focus)"
-        onclick={() => void answer("allow")}
-        >{allowLabel(asked)}{#if !compact}<kbd>{formatShortcut("Mod+Enter", apple)}</kbd>{/if}</button
-      >
     {/if}
   </div>
 </div>
@@ -531,6 +553,16 @@ function keydown(event: KeyboardEvent): void {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* Fades out at its foot while more follows below. */
+  .code.cut {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5lh), transparent);
+  }
+  .code.whole {
+    max-height: none;
+  }
+  .more {
+    align-self: flex-start;
+  }
   .line {
     display: flex;
     min-width: 0;
@@ -571,6 +603,7 @@ function keydown(event: KeyboardEvent): void {
     border-radius: var(--r-control);
   }
   .always {
+    order: -1;
     position: relative;
     display: flex;
     min-width: 0;

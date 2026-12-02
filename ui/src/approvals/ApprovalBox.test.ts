@@ -124,6 +124,15 @@ it("saves a rule only from a deliberate press, and says the truth about Undo", a
   expect(first?.querySelector("[data-testid=approval-always]")?.textContent).toBe(
     "Always allow exactly this command in demo",
   );
+  // Tab reaches Deny and Allow once before the widest answer.
+  const order = [...(first?.querySelectorAll<HTMLButtonElement>(".acts button") ?? [])].map((b) =>
+    b.textContent?.trim(),
+  );
+  expect(order.slice(0, 3)).toEqual([
+    "Deny",
+    expect.stringMatching(/^Allow/),
+    "Always allow exactly this command in demo",
+  ]);
 
   // A held Enter on the menu button repeats onto the menu's first item: nothing is saved.
   first?.querySelector<HTMLButtonElement>("[data-testid=approval-always-more]")?.click();
@@ -278,4 +287,37 @@ it("where saved answers are off, Always allow first shows the risk, and only a s
     { id: "q2", decision: "allow" },
   ]);
   expect(first?.querySelector("[role=status]")?.textContent).toContain("Saved answers are on");
+});
+
+it("says when a long request is cut, and shows the rest in place", async () => {
+  const core = new FakeAgentCore();
+  // jsdom lays nothing out: a text taller than its box, as a browser measures it.
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(148);
+  const high = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(104);
+  app = mount(BoxHost, { target, props: { transport: core } });
+  await settle();
+  core.ask({
+    id: "q1",
+    session: "s1",
+    project: "p1",
+    tool: "Bash",
+    input: { command: "curl a\nb\nc\nd\n; rm -rf ~" },
+    title: null,
+  });
+  await settle();
+  const more = target.querySelector<HTMLButtonElement>("[data-testid=approval-whole]");
+  expect(more?.textContent).toBe("Show all of it: more follows");
+  expect(target.querySelector("pre.code")?.classList.contains("cut")).toBe(true);
+  more?.click();
+  await settle();
+  expect(more?.getAttribute("aria-expanded")).toBe("true");
+  expect(target.querySelector("pre.code")?.classList.contains("whole")).toBe(true);
+  tall.mockRestore();
+  high.mockRestore();
+  core.ask({ id: "q2", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+  await settle();
+  // A short one says nothing more.
+  expect(
+    target.querySelectorAll("[data-testid=approval-box]")[1]?.querySelector("[data-testid=approval-whole]"),
+  ).toBeNull();
 });
