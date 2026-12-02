@@ -565,7 +565,7 @@ it("lists the extras that were on first, and a switch flipped now stays in its r
   agentPrefs.secondOpinion = true;
   const target = document.createElement("div");
   document.body.append(target);
-  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), board: true } });
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
   cleanup.push(() => {
     unmount(app);
     target.remove();
