@@ -117,6 +117,35 @@ export function renderChat(text: string): string {
   return doc.body.innerHTML;
 }
 
+/** How many characters (text and HTML) the kept renders hold at most: about 4 MB. */
+const KEPT_CHARS = 2_000_000;
+/** Finished texts as rendered, the least recently used first. */
+const kept = new Map<string, string>();
+let keptChars = 0;
+
+/**
+ * `renderChat` for a finished text, kept: going back to a task shows its
+ * answers without parsing them again (Markdown was a third of the time
+ * a task took to open). Texts that still stream are not kept.
+ */
+export function renderChatKept(text: string): string {
+  const hit = kept.get(text);
+  if (hit !== undefined) {
+    kept.delete(text);
+    kept.set(text, hit);
+    return hit;
+  }
+  const html = renderChat(text);
+  kept.set(text, html);
+  keptChars += text.length + html.length;
+  for (const [old, done] of kept) {
+    if (keptChars <= KEPT_CHARS) break;
+    kept.delete(old);
+    keptChars -= old.length + done.length;
+  }
+  return html;
+}
+
 /**
  * The agent's headings sit under the task's own (an h3), so they never
  * join the page outline at the app's levels: `#` becomes an h4, `##` an h5,

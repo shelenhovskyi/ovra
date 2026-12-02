@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { plainChat, renderChat, tidyLists } from "./markdown";
+import { expect, it, vi } from "vitest";
+import { plainChat, renderChat, renderChatKept, tidyLists } from "./markdown";
 
 it("shows lists, emphasis, code and headings", () => {
   const html = renderChat("## Plan\n\n- **one** and `two`\n- _three_\n\n```rust\nfn main() {}\n```");
@@ -76,4 +76,14 @@ it("leaves lists, numbers in text and code blocks as they are", () => {
   ]) {
     expect(tidyLists(text)).toBe(text);
   }
+});
+
+it("keeps a finished text's render: the second time it is not parsed again", () => {
+  const text = "Kept **once**, read twice";
+  const first = renderChatKept(text);
+  expect(first).toBe(renderChat(text));
+  const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
+  expect(renderChatKept(text)).toBe(first);
+  expect(parse).not.toHaveBeenCalled();
+  parse.mockRestore();
 });

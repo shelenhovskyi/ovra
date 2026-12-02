@@ -4,7 +4,7 @@
 // a click hands the link to `onlink`. `streaming` skips code colours while
 // the text still grows.
 import { paintCodeBlocks } from "../viewers/paint-code";
-import { renderChat } from "./markdown";
+import { renderChat, renderChatKept } from "./markdown";
 
 /**
  * While the text streams in, it is rendered again at most this often (ms)…
@@ -43,7 +43,7 @@ $effect.pre(() => {
   const timer = setTimeout(render, wait);
   return () => clearTimeout(timer);
 });
-const html = $derived(streaming ? streamed : renderChat(text));
+const html = $derived(streaming ? streamed : renderChatKept(text));
 let root = $state<HTMLElement>();
 
 $effect(() => {
