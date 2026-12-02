@@ -3,7 +3,8 @@
 //
 //   just ux tests/e2e/ux/overflow.ts
 //
-// Each screen is measured at 1100x700 and 1440x900 in dark and light with the
+// Each screen is measured at every size in SIZES (the app's smallest window
+// up to 1920, short and tall ones) in dark and light with the
 // checks of harsh-kit.ts (nothing spills out of its island or the window,
 // nothing covers a control, cut text has an ellipsis) and of boxed.ts (no
 // control reaches past the box drawn around it: a card, a warning panel, a
@@ -11,6 +12,7 @@
 // button out of the access menu's warning panel and out of the menu.
 // Findings go to <out>/findings.json and the session log, screenshots to
 // <out>/<size>-<theme>-<screen>.png. Not part of `just e2e` or its budget.
+// OVRA_UX_SIZES=1100x700,1440x900 narrows the walk to those sizes.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -21,10 +23,13 @@ import { contentAtEdge, PADDED } from "../edges.ts";
 import { call, type Finding, measure, report, until } from "./harsh-kit.ts";
 import type { Session } from "./run.ts";
 
-const SIZES = [
-  { width: 1100, height: 700 },
-  { width: 1440, height: 900 },
-] as const;
+// 640x400 is the smallest window app/tauri.conf.json allows.
+const SIZES = (process.env.OVRA_UX_SIZES ?? "640x400,900x600,1100x700,1280x600,1280x800,1440x900,1920x1080,1100x1200")
+  .split(",")
+  .map((s) => {
+    const [width, height] = s.split("x").map(Number);
+    return { width: width ?? 0, height: height ?? 0 };
+  });
 
 const ISLANDS =
   "header.bar, .list.island, [data-testid=centre], aside[data-testid=side], [data-testid=side-over], [role=dialog], [role=menu], .popover";
@@ -73,7 +78,7 @@ export default async function overflow(session: Session): Promise<void> {
       await context.addInitScript((id) => localStorage.setItem("ovra.project", id), project);
       const page = await context.newPage();
       page.on("pageerror", (e) => found.push({ screen: "page", check: "page-error", what: e.message }));
-      const tag = `${size.width}-${scheme}`;
+      const tag = `${size.width}x${size.height}-${scheme}`;
       const screen = async (label: string): Promise<void> => {
         await page.waitForTimeout(300);
         await page.mouse.move(size.width - 2, size.height - 2);
@@ -101,120 +106,127 @@ export default async function overflow(session: Session): Promise<void> {
         await page.keyboard.press("Escape");
         await page.waitForTimeout(150);
       };
-      const list = page.getByRole("navigation", { name: "Tasks" });
-      const row = (text: string) => list.locator("[data-row]").filter({ hasText: text }).first();
-      await page.goto(session.url);
-      await row("Stream the notes").waitFor({ timeout: 20000 });
-      await screen("coordinator");
+      // One size that cannot finish its walk still leaves the others to measure.
+      try {
+        const list = page.getByRole("navigation", { name: "Tasks" });
+        const row = (text: string) => list.locator("[data-row]").filter({ hasText: text }).first();
+        await page.goto(session.url);
+        await row("Stream the notes").waitFor({ timeout: 20000 });
+        await screen("coordinator");
 
-      // The title bar's menus.
-      const bar = page.getByTestId("top-bar");
-      await press("project-menu", () => bar.getByTestId("project-name").click());
-      await press("branch-menu", () => bar.getByTestId("top-branch").click());
-      await press("needs", () => bar.getByTestId("needs-button").click());
-      await press("search", () => bar.getByTestId("search-field").click());
-      await press(
-        "new-tasks-access",
-        () => page.getByRole("main", { name: "Coordinator" }).getByTestId("new-tasks-access").click(),
-        async () => {
-          for (const level of ["full_access", "work_alone"]) {
-            const button = page.getByTestId(`access-level-${level}`);
-            if (!(await button.isVisible())) continue;
-            await button.click();
-            if (await page.getByTestId("access-risk").isVisible()) {
-              await screen(`new-tasks-access-${level}`);
-              await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
+        // The title bar's menus.
+        const bar = page.getByTestId("top-bar");
+        await press("project-menu", () => bar.getByTestId("project-name").click());
+        await press("branch-menu", () => bar.getByTestId("top-branch").click());
+        await press("needs", () => bar.getByTestId("needs-button").click());
+        await press("search", () => bar.getByTestId("search-field").click());
+        await press(
+          "new-tasks-access",
+          () => page.getByRole("main", { name: "Coordinator" }).getByTestId("new-tasks-access").click(),
+          async () => {
+            for (const level of ["full_access", "work_alone"]) {
+              const button = page.getByTestId(`access-level-${level}`);
+              if (!(await button.isVisible())) continue;
+              await button.click();
+              if (await page.getByTestId("access-risk").isVisible()) {
+                await screen(`new-tasks-access-${level}`);
+                await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
+              }
             }
-          }
-        },
-      );
-      await press("quick-box", () => page.keyboard.press("Alt+KeyN"));
+          },
+        );
+        await press("quick-box", () => page.keyboard.press("Alt+KeyN"));
 
-      // A task that writes: its live line, the composer, its menus and the side.
-      await row("Stream the notes").click();
-      const centre = page.getByTestId("centre-place");
-      await centre.getByTestId("task-live").waitFor({ timeout: 10000 });
-      await screen("task-working");
-      await press(
-        "task-access",
-        () => centre.getByTestId("task-access").click(),
-        async () => {
-          for (const level of ["full_access", "work_alone", "edit_files"]) {
-            const button = page.getByTestId(`access-level-${level}`);
-            if (!(await button.isVisible())) continue;
-            await button.click();
-            if (await page.getByTestId("access-risk").isVisible()) {
-              await screen(`task-access-${level}`);
-              await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
+        // A task that writes: its live line, the composer, its menus and the side.
+        await row("Stream the notes").click();
+        const centre = page.getByTestId("centre-place");
+        await centre.getByTestId("task-live").waitFor({ timeout: 10000 });
+        await screen("task-working");
+        await press(
+          "task-access",
+          () => centre.getByTestId("task-access").click(),
+          async () => {
+            for (const level of ["full_access", "work_alone", "edit_files"]) {
+              const button = page.getByTestId(`access-level-${level}`);
+              if (!(await button.isVisible())) continue;
+              await button.click();
+              if (await page.getByTestId("access-risk").isVisible()) {
+                await screen(`task-access-${level}`);
+                await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
+              }
             }
+          },
+        );
+        await press("task-more", () => centre.getByRole("button", { name: /^More/ }).first().click());
+        await press("composer-at", async () => {
+          await centre.getByTestId("task-composer").locator("textarea").fill("@");
+        });
+        await centre.getByTestId("task-composer").locator("textarea").fill("");
+        await page.getByTestId("centre-side").click();
+        const side = page.getByTestId("side");
+        await side.waitFor();
+        for (const scope of ["Task's copy", "Your project"]) {
+          await side.getByRole("radio", { name: scope }).click();
+          for (const tab of await side.getByRole("tab").all()) {
+            const name = ((await tab.textContent()) ?? "tab").trim().split(/\s/)[0]?.toLowerCase();
+            await tab.click();
+            await screen(`side-${scope.startsWith("Task") ? "task" : "project"}-${name}`);
           }
-        },
-      );
-      await press("task-more", () => centre.getByRole("button", { name: /^More/ }).first().click());
-      await press("composer-at", async () => {
-        await centre.getByTestId("task-composer").locator("textarea").fill("@");
-      });
-      await centre.getByTestId("task-composer").locator("textarea").fill("");
-      await page.getByTestId("centre-side").click();
-      const side = page.getByTestId("side");
-      await side.waitFor();
-      for (const scope of ["Task's copy", "Your project"]) {
-        await side.getByRole("radio", { name: scope }).click();
-        for (const tab of await side.getByRole("tab").all()) {
-          const name = ((await tab.textContent()) ?? "tab").trim().split(/\s/)[0]?.toLowerCase();
-          await tab.click();
-          await screen(`side-${scope.startsWith("Task") ? "task" : "project"}-${name}`);
         }
-      }
-      // The project's git diff of a new file with long lines, scrolled sideways: the line numbers stay.
-      await side.getByRole("radio", { name: "Your project" }).click();
-      await side.getByRole("tab", { name: /^Changes/ }).click();
-      await press("git-diff", async () => {
-        await page.getByTestId("side-code").getByText("Git", { exact: true }).first().click();
-        await page.locator('[data-path$="LongName.swift"]:visible').first().click();
-        await page
-          .getByTestId("git-diff")
-          .locator(".hunks")
-          .evaluate((el) => {
-            el.scrollLeft = 240;
-          });
-      });
-      await page.getByRole("button", { name: "Hide the side" }).click();
+        // The project's git diff of a new file with long lines, scrolled sideways: the line numbers stay.
+        await side.getByRole("radio", { name: "Your project" }).click();
+        await side.getByRole("tab", { name: /^Changes/ }).click();
+        await press("git-diff", async () => {
+          await page.locator('[data-path$="LongName.swift"]:visible').first().click();
+          await page
+            .getByTestId("git-diff")
+            .locator(".hunks")
+            .evaluate((el) => {
+              el.scrollLeft = 240;
+            });
+        });
+        // Escape after the diff may have closed the side already.
+        const hide = page.getByRole("button", { name: "Hide the side" });
+        if (await hide.isVisible()) await hide.click();
 
-      // A task waiting on a command: the approval box in the dock.
-      await row("Harsh 1").click();
-      await centre
-        .getByRole("button", { name: /^Allow once/ })
-        .first()
-        .waitFor({ timeout: 10000 })
-        .catch(() => {});
-      await screen("approval");
+        // A task waiting on a command: the approval box in the dock.
+        await row("Harsh 1").click();
+        await centre
+          .getByRole("button", { name: /^Allow once/ })
+          .first()
+          .waitFor({ timeout: 10000 })
+          .catch(() => {});
+        await screen("approval");
 
-      // Settings: every group page and every page behind its rows.
-      await bar.getByTestId("open-settings").click();
-      const settings = page.getByTestId("settings");
-      await settings.waitFor();
-      const panes = await settings
-        .locator("nav [data-pane]")
-        .evaluateAll((els) => els.map((el) => el.getAttribute("data-pane") ?? ""));
-      for (const pane of panes) {
-        await settings.locator(`nav [data-pane="${pane}"]`).click();
-        await screen(`settings-${pane}`);
-        const rows = await settings
-          .locator(".pane [data-testid^='open-'], .pane [data-testid^='access-open-']")
-          .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid") ?? ""));
-        for (const id of rows) {
-          // Servers, Skills and the activity log are sheets over the window, not Settings pages.
-          if (/(servers|skills|log)$/.test(id)) continue;
-          await settings
-            .getByTestId(id)
-            .click()
-            .catch(() => {});
-          await screen(`settings-${pane}-${id.replace(/^(access-)?open-/, "")}`);
+        // Settings: every group page and every page behind its rows.
+        await bar.getByTestId("open-settings").click();
+        const settings = page.getByTestId("settings");
+        await settings.waitFor();
+        const panes = await settings
+          .locator("nav [data-pane]")
+          .evaluateAll((els) => els.map((el) => el.getAttribute("data-pane") ?? ""));
+        for (const pane of panes) {
           await settings.locator(`nav [data-pane="${pane}"]`).click();
+          await screen(`settings-${pane}`);
+          const rows = await settings
+            .locator(".pane [data-testid^='open-'], .pane [data-testid^='access-open-']")
+            .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid") ?? ""));
+          for (const id of rows) {
+            // Servers, Skills and the activity log are sheets over the window, not Settings pages.
+            if (/(servers|skills|log)$/.test(id)) continue;
+            await settings
+              .getByTestId(id)
+              .click()
+              .catch(() => {});
+            await screen(`settings-${pane}-${id.replace(/^(access-)?open-/, "")}`);
+            await settings.locator(`nav [data-pane="${pane}"]`).click();
+          }
         }
+        await page.keyboard.press("Escape");
+      } catch (err) {
+        await page.screenshot({ path: join(out, `${tag}-failed.png`) }).catch(() => {});
+        found.push({ screen: tag, check: "walk", what: String(err).split("\n")[0] ?? "" });
       }
-      await page.keyboard.press("Escape");
       await context.close();
     }
   }

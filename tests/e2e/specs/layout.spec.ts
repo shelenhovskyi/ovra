@@ -120,3 +120,32 @@ test("the window never scrolls, the list holds still as the side opens and widen
   await expect(again.getByRole("tab", { name: /file-079\.txt/ })).toBeVisible();
   expect(await at(list)).toEqual(listAt);
 });
+
+test("in the smallest window the side takes the centre's place and a menu stays inside its island", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 400 });
+  const dir = mkdtempSync(join(tmpdir(), "ovra-layout-small-"));
+  writeFileSync(join(dir, "README.md"), "notes\n");
+  await loadProject(page, dir);
+  const coordinator = page.getByRole("main", { name: "Coordinator" });
+  await expect(coordinator).toBeVisible();
+
+  // The access menu opened beside the list moves into the centre's island instead of being cut by it.
+  await coordinator.getByTestId("new-tasks-access").click();
+  const menu = page.getByRole("dialog", { name: "Access" });
+  await expect(menu).toBeVisible();
+  const [island, box] = [await at(page.getByTestId("centre-place")), await at(menu)];
+  expect(box[0]).toBeGreaterThanOrEqual(island[0] ?? 0);
+  expect((box[0] ?? 0) + (box[2] ?? 0)).toBeLessThanOrEqual((island[0] ?? 0) + (island[2] ?? 0));
+  await page.keyboard.press("Escape");
+
+  // The side cannot sit beside a usable conversation here: it takes the centre's place, its close on its tabs' line.
+  const side = await openSide(page, { tab: "files", width: "side" });
+  await expect(coordinator).toBeHidden();
+  const close = side.getByRole("button", { name: "Hide the side" });
+  const tabs = side.getByRole("tablist", { name: "Side" });
+  expect(Math.abs(((await close.boundingBox())?.y ?? 0) - ((await tabs.boundingBox())?.y ?? 99))).toBeLessThan(8);
+  await close.click();
+  await expect(coordinator).toBeVisible();
+});
