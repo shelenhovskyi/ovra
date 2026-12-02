@@ -494,3 +494,37 @@ it("keeps each task's unsent reply with its task, and sends it only there", asyn
   expect(core.sent("agents.send")[0]?.params).toMatchObject({ session: "s1" });
   expect(task.reply).toBe("");
 });
+
+it("sends from the composer to a lead that stopped while its parts wait: the message resumes it", async () => {
+  const core = session({ state: "stopped" });
+  const [info] = core.sessions;
+  if (info) info.resumable = true;
+  const { task } = await openTask(core);
+  expect(task.canSend).toBe(false);
+  task.reply = "go on";
+  expect([task.canResume, task.canSend]).toEqual([true, true]);
+  expect(task.sendLabel).toBe("Send");
+  expect(task.sendTitle).toBe("Starts Claude again with this message");
+  await task.send();
+  await settle();
+  expect(core.sent("agents.resume").map((c) => c.params)).toEqual([{ session: "s1", prompt: "go on" }]);
+  expect([core.sent("agents.send"), core.sent("agents.queue")]).toEqual([[], []]);
+  expect(task.reply).toBe("");
+
+  // Added context cannot go with a message that resumes: it says so, and nothing is lost.
+  core.status("s1", { state: "stopped" });
+  if (info) info.resumable = true;
+  await agentSessions(core).show("p1");
+  await contextDrafts(core).add("p1", "s1", { kind: "file", path: "src/a.ts" });
+  task.reply = "and this";
+  await task.send();
+  expect(core.sent("agents.resume")).toHaveLength(1);
+  expect(task.error).toMatch(/Remove the added context first/);
+  expect(task.reply).toBe("and this");
+});
+
+it("takes no message for an ended session that cannot go on", async () => {
+  const { task } = await openTask(session({ state: "failed", message: "claude exited with code 1" }));
+  task.reply = "go on";
+  expect([task.canResume, task.canSend]).toEqual([false, false]);
+});

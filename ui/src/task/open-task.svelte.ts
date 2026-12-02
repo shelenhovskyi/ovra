@@ -119,6 +119,15 @@ export class OpenTask {
     const current = this.current;
     return current !== null && !isEnded(current.status) && current.status.state !== "idle";
   });
+  /**
+   * The session ended but can go on: a reply resumes it. A task's lead stops
+   * when Ovra closes while its parts' reviews still wait, and the composer
+   * under "N parts wait for review" must still send.
+   */
+  readonly canResume = $derived.by(() => {
+    const current = this.current;
+    return current !== null && isEnded(current.status) && current.resumable;
+  });
   /** `/btw` is offered: the agent works and can answer from a branch of its conversation. */
   readonly canAside = $derived.by(() => {
     const current = this.current;
@@ -136,6 +145,7 @@ export class OpenTask {
     if (!current) return undefined;
     const name = this.#d.names.name(current.agent);
     if (this.sideQuestion) return `${name} answers without stopping`;
+    if (this.canResume) return `Starts ${name} again with this message`;
     return this.canQueue ? `Waits until ${name} finishes this step, then sends` : undefined;
   });
   readonly canSend = $derived.by(() => {
@@ -144,7 +154,7 @@ export class OpenTask {
     if (this.sideQuestion) return !!asideQuestion(this.reply) && !this.#d.asides.answering(id);
     return (
       !this.busy &&
-      (this.canReply || (this.canQueue && !this.queueFull)) &&
+      (this.canReply || this.canResume || (this.canQueue && !this.queueFull)) &&
       this.reply.trim() !== "" &&
       this.#d.drafts.unconfirmed(id).length === 0
     );
@@ -186,6 +196,14 @@ export class OpenTask {
       return Promise.resolve();
     }
     const queue = this.canQueue;
+    if (this.canResume) {
+      // Resuming carries the message only: added context waits for the next one.
+      if (drafts.items(id).length > 0) {
+        this.error = "Remove the added context first: a message that resumes the task goes without it.";
+        return Promise.resolve();
+      }
+      return this.resume();
+    }
     return this.run(async () => {
       if (queue) {
         // It waits for the turn to end; picks go with the next message sent.

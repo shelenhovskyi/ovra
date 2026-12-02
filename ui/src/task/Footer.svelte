@@ -72,7 +72,8 @@ $effect.pre(() => {
  * is never out of sight.
  */
 const withComposer = $derived(
-  WITH_COMPOSER.has(box.kind) ||
+  // An ended task that cannot go on takes no message: no field whose Send never works.
+  (WITH_COMPOSER.has(box.kind) && (!ENDED.has(session.status.state) || session.resumable)) ||
     (box.kind === "decision" && task.reply.trim() !== "") ||
     // A result line never takes the field's place for good while the task
     // still runs: once the line lets go of the answered box's height, the
