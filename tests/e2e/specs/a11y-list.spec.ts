@@ -47,6 +47,12 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     );
     await expect(field).toBeFocused();
     await expect(page.getByTestId("needs-button")).toHaveText(/3/);
+    // At 200% zoom (640 px) the project's name and the Needs you count never lie under each other.
+    await page.setViewportSize({ width: 640, height: 400 });
+    const name = await page.getByTestId("project-name").boundingBox();
+    const needs = await page.getByTestId("needs-button").boundingBox();
+    expect(name && needs && name.x + name.width <= needs.x && name.width >= 24).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 720 });
     // Open on the Started line goes with the page it is on: the focus lands on the task's title.
     await centre.getByRole("button", { name: "Open", exact: true }).press("Enter");
     await expect(centre.getByRole("heading", { level: 2, name: "Write the notes" })).toBeFocused();

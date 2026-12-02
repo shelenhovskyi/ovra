@@ -105,7 +105,7 @@ function search(): void {
       class="btn quiet sm"
       data-testid="open-settings"
       aria-pressed={settingsWindow.open}
-      onclick={() => settingsWindow.toggle()}><Icon name="settings" small />Settings</button
+      onclick={() => settingsWindow.toggle()}><Icon name="settings" small /><span class="word">Settings</span></button
     >
   </div>
 </header>
@@ -225,6 +225,32 @@ function search(): void {
   .bar :global(.tip[data-hush]::after) {
     opacity: 0;
     transition: none;
+  }
+  /*
+   * Narrow (200% zoom on a laptop): the search and Settings fold to their
+   * icons, so the project's name and the Needs you count keep their place
+   * instead of lying under each other (A11Y-14). Their names stay for
+   * screen readers.
+   */
+  @media (max-width: 760px) {
+    .bar {
+      grid-template-columns: minmax(0, 1fr) auto max-content;
+    }
+    .search .label,
+    .search kbd,
+    .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .search {
+      width: var(--ctl);
+      justify-content: center;
+      padding: 0;
+    }
   }
   .visually-hidden {
     position: absolute;
