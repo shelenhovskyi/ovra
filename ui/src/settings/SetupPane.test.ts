@@ -154,6 +154,7 @@ it("says it is ready first, keeps notes as rows and folds every check that passe
     configurable: true,
     value: { writeText: (text: string) => (copied.push(text), Promise.resolve()) },
   });
+  cleanup.push(() => Reflect.deleteProperty(navigator, "clipboard"));
   const transport: Transport = {
     call: ((request: Request) => {
       if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: ready });
