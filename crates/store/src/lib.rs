@@ -113,7 +113,8 @@ impl Store {
         let file = data_dir.join(DB_FILE);
         owner_only(&file)?;
         let mut db = Connection::open(&file).map_err(db_error)?;
-        // Not waiting: a store in use stays in use.
+        // Not waiting: a store in use stays in use, and once this connection
+        // holds the exclusive lock nothing else can hold it.
         db.busy_timeout(std::time::Duration::ZERO)
             .map_err(db_error)?;
         // Before the first read: in shared locking mode WAL keeps its index
@@ -134,8 +135,6 @@ impl Store {
                 _ => db_error(e),
             })?;
         db.pragma_update(None, "foreign_keys", true)
-            .map_err(db_error)?;
-        db.busy_timeout(std::time::Duration::from_secs(2))
             .map_err(db_error)?;
         migrate(&mut db)?;
         Ok(Self { db: Mutex::new(db) })
@@ -214,12 +213,18 @@ impl Json {
 fn owner_only(file: &Path) -> Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let failed = |e: std::io::Error| internal(format!("protecting {}: {e}", file.display()));
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
+    // Opened only to create it: closing any descriptor of the file drops
+    // every lock this process holds on it, the store's exclusive lock too.
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
         .mode(0o600)
         .open(file)
-        .map_err(failed)?;
+    {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(failed(e)),
+    }
     std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).map_err(failed)?;
     // Journal files left by an earlier run keep the mode they were made with.
     for suffix in ["-wal", "-shm"] {

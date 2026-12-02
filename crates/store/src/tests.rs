@@ -569,11 +569,38 @@ fn files_changed_underneath_never_crash_the_app() {
 }
 
 #[test]
-fn a_second_ovra_cannot_open_the_store_in_use() {
+fn a_store_in_use_is_refused_and_says_why() {
     let data = TempDir::new().expect("temp dir");
     let first = Store::open(data.path()).expect("open");
+    let shm = data.path().join(format!("{DB_FILE}-shm"));
+    assert!(!shm.exists(), "the WAL index must not be a shared mapping");
     let err = Store::open(data.path()).expect_err("must refuse");
     assert!(err.message.contains("another Ovra"), "{}", err.message);
     drop(first);
     Store::open(data.path()).expect("open once the first is gone");
+}
+
+#[test]
+fn a_crashed_shared_mode_store_is_recovered() {
+    let (live, copy) = (
+        TempDir::new().expect("temp dir"),
+        TempDir::new().expect("temp dir"),
+    );
+    drop(Store::open(live.path()).expect("create"));
+    // An older Ovra: shared locking, rows still only in the WAL.
+    let db = Connection::open(live.path().join(DB_FILE)).expect("open");
+    db.pragma_update(None, "wal_autocheckpoint", 0)
+        .expect("no checkpoint");
+    db.execute(
+        "INSERT INTO projects (id, root, name, added_ms) VALUES ('p1', '/r', 'kept', 1)",
+        [],
+    )
+    .expect("insert");
+    // Copied while it is open, as a crash leaves the files.
+    for suffix in ["", "-wal", "-shm"] {
+        let name = format!("{DB_FILE}{suffix}");
+        std::fs::copy(live.path().join(&name), copy.path().join(&name)).expect("copy");
+    }
+    let store = Store::open(copy.path()).expect("recover");
+    assert_eq!(names(&store.list().expect("list")), ["kept"]);
 }
