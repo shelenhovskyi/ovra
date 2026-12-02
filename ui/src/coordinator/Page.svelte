@@ -8,6 +8,7 @@
 import { tick, untrack } from "svelte";
 import NewTasksChip from "../access/NewTasksChip.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import Centre from "../centre/Centre.svelte";
 import { announce } from "../kit/announce.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -27,8 +28,10 @@ const project = $derived(workspace.project);
 const entries = $derived(project ? threads.entries(project.id) : []);
 const waiting = $derived(project ? waits(needs.list, (lead) => sessions.byId.get(lead)?.project === project.id) : []);
 
-let scroller = $state<HTMLElement>();
-let dock = $state<Box>();
+let talk = $state<HTMLElement>();
+let field = $state<Box>();
+/** The frame's scrolling body. */
+const scroller = $derived(talk?.closest<HTMLElement>('[data-testid="centre-body"]') ?? null);
 
 $effect(() => {
   const id = project?.id ?? null;
@@ -50,10 +53,14 @@ $effect(() => {
 
 // New lines show at the bottom; a line asked for ("From your message") is
 // brought into view and focused instead.
+let drawn = 0;
 $effect(() => {
   const count = entries.length;
   const shown = threads.shown;
-  if (count === 0 && shown === null) return;
+  // The frame brings back where the person left the page; only a new line moves it.
+  const grew = count > drawn && drawn > 0;
+  drawn = count;
+  if (!grew && shown === null) return;
   void tick().then(() => {
     if (shown !== null) {
       const line = scroller?.querySelector<HTMLElement>(`[data-entry="${shown}"]`);
@@ -86,23 +93,18 @@ function started(_session: string, title: string): void {
 
 /** Puts the focus in the dock (`Mod+N` on this page). */
 export function focus(): void {
-  dock?.focus();
+  field?.focus();
 }
 </script>
 
 <svelte:document onvisibilitychange={visibility} />
 
 {#if project}
-  <section class="page" aria-label="Coordinator">
-    <header>
-      <div class="head">
-        <h1>Coordinator</h1>
-        <p class="sub">{project.name}</p>
-      </div>
-      <NewTasksChip {project} />
-    </header>
-    <div class="scroll" bind:this={scroller}>
-      <ol class="talk" role="log" aria-label="Conversation with the Coordinator">
+  <Centre label="Coordinator" place="coordinator">
+    {#snippet meta()}<span class="sub">{project.name}</span>{/snippet}
+    {#snippet actions()}<NewTasksChip {project} />{/snippet}
+    {#snippet body()}
+      <ol class="talk" role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
         <li class="said">
           <p class="who">Coordinator</p>
           <p>
@@ -153,53 +155,18 @@ export function focus(): void {
           </li>
         {/if}
       </ol>
-    </div>
-    <div class="dock">
-      <Box bind:this={dock} {project} id="coordinator-dock" onstarted={started} />
-    </div>
-  </section>
+    {/snippet}
+    {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" onstarted={started} />{/snippet}
+  </Centre>
 {/if}
 
 <style>
-  .page {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    height: 100%;
-    min-height: 0;
-  }
-  header,
-  .talk,
-  .dock {
-    width: 100%;
-    max-width: calc(var(--sp-16) * 13);
-    margin: 0 auto;
-    padding-inline: var(--pad-panel);
-  }
-  header {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--gap-ctl);
-    padding-block: var(--sp-5) var(--sp-4);
-    border-bottom: 1px solid var(--separator);
-  }
-  .head {
-    flex: 1;
-    min-width: 0;
-  }
-  h1 {
-    margin: 0;
-    font: var(--t-title3);
-  }
   .sub {
-    margin: var(--sp-1) 0 0;
     color: var(--text-2);
     font: var(--t-small);
   }
-  .scroll {
-    min-height: 0;
-    overflow: auto;
-  }
   .talk {
+    padding-inline: var(--centre-inset);
     display: flex;
     flex-direction: column;
     gap: var(--sp-5);
@@ -278,9 +245,5 @@ export function focus(): void {
     flex: none;
     color: var(--text-2);
     font: var(--t-caption);
-  }
-  .dock {
-    padding-block: var(--sp-3) var(--sp-4);
-    border-top: 1px solid var(--separator);
   }
 </style>
