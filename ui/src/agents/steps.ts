@@ -52,6 +52,11 @@ function note(text: string): Note {
     };
   }
   const plain = text.startsWith("Ovra: ") ? text.slice("Ovra: ".length) : text;
+  // Parts that changed the same files (the core's `overlap::tell_changes`): the person
+  // reads who and which files; the rest is for the coordinator.
+  const both = overlaps(plain);
+  if (both.length > 0)
+    return { line: both.map((o) => `Workers ${o.names.join(" and ")} both changed ${o.files}.`).join(" "), rest: "" };
   const end = plain.indexOf("\n");
   return end < 0 ? { line: plain, rest: "" } : { line: plain.slice(0, end), rest: plain.slice(end + 1).trim() };
 }
@@ -76,6 +81,16 @@ function said(line: string): Said | null {
   return { name, what, you: BY_PERSON.find(([pattern]) => pattern.test(what))?.[1] ?? null };
 }
 
+type Overlap = { names: string[]; files: string };
+
+/** "Workers lint and docs both changed NOTES.md." sentences at the start of an Ovra note. */
+function overlaps(text: string): Overlap[] {
+  return [...text.matchAll(/(?:^| )Workers (\S+) and (\S+) both changed (.+?)\.(?= |$)/gm)].map((m) => ({
+    names: [m[1] ?? "", m[2] ?? ""],
+    files: m[3] ?? "",
+  }));
+}
+
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 function sentence(names: string[], what: Said): string {
@@ -95,6 +110,16 @@ export function noteLine(line: string): string {
  * review · You kept lint`), the others keep their own line.
  */
 export function notesLabel(notes: Note[]): string {
+  // Parts that changed the same files say so once: "3 parts changed NOTES.md. You can keep one version."
+  const both = new Map<string, Set<string>>();
+  const rest: Note[] = [];
+  for (const n of notes) {
+    const found = overlaps(n.line);
+    if (found.length === 0) rest.push(n);
+    for (const o of found) for (const name of o.names) both.set(o.files, (both.get(o.files) ?? new Set()).add(name));
+  }
+  const changed = [...both].map(([files, names]) => `${names.size} parts changed ${files}. You can keep one version`);
+  if (changed.length > 0) return [...changed, ...(rest.length > 0 ? [notesLabel(rest)] : [])].join(" · ");
   const runs: { what: Said | null; names: string[]; line: string }[] = [];
   for (const { line } of notes) {
     const what = said(line);

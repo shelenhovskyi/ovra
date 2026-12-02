@@ -278,7 +278,6 @@ export function focus(): void {
             <div class="up">
               <Popover label="How should it run?" onclose={() => (menu = null)}>
                 <div class="menu">
-                  <p class="cap">How should it run?</p>
                   {#each ways as option (option.id)}
                     <button
                       type="button"

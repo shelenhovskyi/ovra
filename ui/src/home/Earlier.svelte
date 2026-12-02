@@ -164,7 +164,7 @@ function undo(): void {
               </span>
             </button>
             {#if !sessions.closed.has(s.id) && !isBusy(live.status) && live.status.state !== "queued"}
-              <button type="button" class="btn quiet sm" onclick={() => archive(live)}>Archive</button>
+              <button type="button" class="btn quiet sm archive" onclick={() => archive(live)}>Archive</button>
             {/if}
           </li>
         {/each}
@@ -228,6 +228,12 @@ function undo(): void {
   }
   .row:hover {
     background: var(--s2);
+  }
+  /* Archive shows on the row under the pointer or the keyboard, not on every row. */
+  @media (hover: hover) {
+    li:not(:hover):not(:focus-within) .archive {
+      opacity: 0;
+    }
   }
   .title,
   .snippet {

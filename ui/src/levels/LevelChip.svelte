@@ -9,6 +9,7 @@ import Popover from "../kit/Popover.svelte";
 import type { Level, SessionInfo } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import LevelMenu from "./LevelMenu.svelte";
 import { levelWord, taskWord } from "./words";
 
@@ -27,6 +28,8 @@ const parts = $derived(
   }),
 );
 const shown = $derived(taskWord(session, parts));
+/** Nobody chose a model: the default goes unsaid, and the chip is only its icon. */
+const plain = $derived(shown.word === levelWord({}));
 
 async function choose(level: Level): Promise<void> {
   try {
@@ -57,9 +60,10 @@ async function compact(): Promise<void> {
       class="btn quiet sm word"
       aria-haspopup="dialog"
       aria-expanded={open}
-      title="Model and effort: why, and change"
+      title={plain ? `${shown.word}: change` : "Model and effort: why, and change"}
+      aria-label={plain ? `Model and effort: ${shown.word}` : undefined}
       data-testid="task-level"
-      onclick={() => (open = !open)}>{shown.word}</button
+      onclick={() => (open = !open)}>{#if plain}<Icon name="sliders" small />{:else}{shown.word}{/if}</button
     >
     {#if open}
       <div class="place">

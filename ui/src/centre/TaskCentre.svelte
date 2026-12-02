@@ -74,7 +74,7 @@ const whole = $derived(
   role?.kind === "worker" && role.coordinator ? (sessions.byId.get(role.coordinator) ?? null) : null,
 );
 const messages = $derived(sessions.transcripts.get(session) ?? []);
-// "From your message": the person's line in the Coordinator conversation that started this task.
+// "Your message" in More: the person's line in the Coordinator conversation that started this task.
 $effect(() => {
   if (info) coordinator.watch(info.project);
 });
@@ -209,6 +209,12 @@ function show(tab: SideTab): void {
         {agent}
         {kept}
         tabs={more}
+        places={[
+          ...(fromLine
+            ? [{ label: "Your message", run: () => fromLine && coordinator.show(workspace, fromLine.id) }]
+            : []),
+          ...(whole ? [{ label: `Open “${whole.title}”`, run: () => whole && workspace.openTask(whole.id) }] : []),
+        ]}
         onarchived={() => workspace.openCoordinator()}
         onshow={show}
       />
@@ -230,20 +236,6 @@ function show(tab: SideTab): void {
         repos={review.list.repos.flatMap((r) => (r.name ? [r.name] : []))}
       />
       <UndoDecision {review} />
-      {#if fromLine}
-        <button
-          type="button"
-          class="btn quiet sm"
-          data-testid="task-from-message"
-          title="Open the Coordinator conversation at your message"
-          onclick={() => fromLine && coordinator.show(workspace, fromLine.id)}>From your message</button
-        >
-      {/if}
-      {#if whole}
-        <button type="button" class="btn quiet sm link" onclick={() => workspace.openTask(whole.id)}
-          >Part of<span class="name">“{whole.title}”</span></button
-        >
-      {/if}
       <LevelChip session={info} />
       {#if info.mode === "direct"}
         <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
@@ -257,8 +249,8 @@ function show(tab: SideTab): void {
         type="button"
         class="btn"
         aria-expanded={opener.open}
+        class:away={opener.open}
         data-testid="centre-side"
-        title={opener.open ? "Hide the side" : undefined}
         onclick={() => show(opener.tab)}
         ><Icon name="review" small />{opener.label}{#if opener.count !== null}<span class="count">{opener.count}</span
           >{/if}</button
@@ -296,16 +288,9 @@ function show(tab: SideTab): void {
   .access {
     margin-left: auto;
   }
-  /* The quotes go with the name inside one span, so the button's gap falls only after "Part of". */
-  .link {
-    min-width: 0;
-    max-width: calc(var(--sp-16) * 4);
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  /* The open side has the same tabs and its own close: the button waits out of sight, where the focus comes back to. */
+  .away {
+    visibility: hidden;
   }
   .count {
     color: var(--text-2);

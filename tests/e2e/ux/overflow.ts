@@ -179,7 +179,7 @@ export default async function overflow(session: Session): Promise<void> {
             el.scrollLeft = 240;
           });
       });
-      await page.getByTestId("centre-side").click();
+      await page.getByRole("button", { name: "Hide the side" }).click();
 
       // A task waiting on a command: the approval box in the dock.
       await row("Harsh 1").click();

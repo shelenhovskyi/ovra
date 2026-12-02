@@ -54,10 +54,11 @@ export function decidedLine(items: readonly ReviewItem[]): string {
 
 /** Why Keep is not offered yet: the changes were not on screen. */
 export function showFirstLine(review: TaskReview): string {
-  const count = review.files.length === 1 ? "1 file" : `${review.files.length} files`;
+  const count = review.files.length === 1 ? "1 file changed" : `${review.files.length} files changed`;
   const names = review.repos.flatMap((r) => (r.name ? [r.name] : []));
   const where = names.length > 0 ? ` in ${names.join(" and ")}` : "";
-  return `Look at the changes first: ${count}${where}. Then you can keep them.`;
+  // Show changes stands beside it: the line does not say what to do.
+  return `${count}${where}.`;
 }
 
 /** "4 of 30 read." for a big change, else null. */

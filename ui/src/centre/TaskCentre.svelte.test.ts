@@ -5,6 +5,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { coordinatorThread } from "../coordinator/thread.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
+import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -70,8 +71,13 @@ it("shows the task with its state, Stop and the side's button in the header, the
   sessions.roles.delete("w1");
   flushSync();
 
-  // "From your message" opens the Coordinator conversation at the person's line.
-  document.querySelector<HTMLButtonElement>("[data-testid=task-from-message]")?.click();
+  // "Your message" in More opens the Coordinator conversation at the person's line.
+  document.querySelector<HTMLButtonElement>("[aria-label=More]")?.click();
+  const item = contextMenu.open?.entries.find(
+    (e): e is MenuItem => !!e && e !== "separator" && e.label === "Your message",
+  );
+  item?.run();
+  closeContextMenu(false);
   expect([workspace.selected, coordinatorThread(core).shown]).toEqual(["coordinator", 1]);
   workspace.openTask("s1");
   flushSync();

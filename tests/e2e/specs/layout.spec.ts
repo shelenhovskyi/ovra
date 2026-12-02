@@ -49,7 +49,7 @@ test("the window never scrolls, the list holds still as the side opens and widen
   await side.getByRole("treeitem", { name: /file-079\.txt/ }).focus();
   await expectNoScroll(page);
   // Closed and opened again, the tree comes back where it was, its rows drawn (it used to come back empty).
-  await page.getByTestId("centre-side").click();
+  await page.getByRole("button", { name: "Hide the side" }).click();
   await expect(side).toBeHidden();
   await page.getByTestId("centre-side").click();
   await expect(side.getByRole("treeitem", { name: /file-079\.txt/ })).toBeInViewport();

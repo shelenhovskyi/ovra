@@ -13,6 +13,7 @@ import {
   keepSame,
   liveStep,
   noteLine,
+  notesLabel,
   nowLine,
   type Step,
   stepIcon,
@@ -210,6 +211,19 @@ describe("notes", () => {
     expect(noteLine("Worker lint had its work rejected by the person; its changes were discarded.")).toBe(
       "You discarded lint",
     );
+  });
+
+  it("says once that several parts changed the same file, without the coordinator's part", () => {
+    const told = (a: string, b: string) =>
+      `Ovra: Workers ${a} and ${b} both changed NOTES.md. Only one version of each file can be kept without a conflict, and Ovra does not repeat this for the same workers.\nFor the coordinator: the agent_ids are s2 and s3. Tell one of them to leave these files, or split the work differently.`;
+    const shown = entries([
+      { kind: "user_text", text: told("lint", "docs"), from: "ovra" },
+      { kind: "user_text", text: told("tests", "docs"), from: "ovra" },
+      { kind: "user_text", text: "Ovra: Worker lint had its work approved by the person.", from: "ovra" },
+    ]);
+    expect(shown).toMatchObject([{ kind: "notes", notes: [{ rest: "" }, { rest: "" }, {}] }]);
+    const notes = shown[0]?.kind === "notes" ? shown[0].notes : [];
+    expect(notesLabel(notes)).toBe("3 parts changed NOTES.md. You can keep one version · You kept lint");
   });
 
   it("shows the person's @ context as one line, the message folded under it", () => {

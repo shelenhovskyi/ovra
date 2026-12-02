@@ -1,7 +1,7 @@
 // The Coordinator conversation of each project (docs/specs/redesign-list.md,
 // track P), kept current from `coordinator.message`: one per transport, read
 // by the Coordinator page, the list's pinned row ("2 new replies") and a
-// task's "From your message" link. The person's message goes out with
+// task's "Your message" in More. The person's message goes out with
 // `coordinator.send` (or `orchestration.start` and `from_coordinator` for a
 // task that runs another way; the box in `dock.svelte.ts`); the core writes
 // both the person's line and the one that answers it.
@@ -22,7 +22,7 @@ export function rowStatus(unread: number, draft: string): RowStatus {
   return { text: draft.trim() ? "Draft kept" : "", fresh: false };
 }
 
-/** The person's line that started the task led by `session`, for "From your message"; null without one. */
+/** The person's line that started the task led by `session`, for "Your message"; null without one. */
 export function startedBy(entries: readonly CoordinatorEntry[], session: SessionId): CoordinatorEntry | null {
   const started = entries.find((e) => e.kind === "started" && e.session === session);
   if (started?.kind !== "started") return null;
@@ -133,7 +133,7 @@ export class CoordinatorThreads {
     });
   }
 
-  /** Shows the Coordinator page at line `id` (a task's "From your message"). */
+  /** Shows the Coordinator page at line `id` (a task's "Your message"). */
   show(workspace: Workspace, id: number): void {
     this.shown = id;
     workspace.openCoordinator();

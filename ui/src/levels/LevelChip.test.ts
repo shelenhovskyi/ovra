@@ -114,3 +114,14 @@ it("says how full the context is only with usage displays on, and compacts an id
   unmount(app);
   target.remove();
 });
+
+it("the default model goes unsaid: the chip is only its icon", () => {
+  const transport = { call: () => new Promise(() => {}), onEvent: () => () => {} } as unknown as Transport;
+  const session = { id: "s1", project: "p1", agent: "claude", status: { state: "idle" } } as unknown as SessionInfo;
+  const target = document.createElement("div");
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), session } });
+  flushSync();
+  const chip = target.querySelector<HTMLButtonElement>("[data-testid=task-level]");
+  expect([chip?.textContent, chip?.getAttribute("aria-label")]).toEqual(["", "Model and effort: Default model"]);
+  unmount(app);
+});

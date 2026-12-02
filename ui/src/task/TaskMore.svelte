@@ -1,6 +1,7 @@
 <script lang="ts">
 // "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
 // (who pays, how it runs, what it used), What it did without asking, Rename,
+// where it came from (your message, the task it is part of),
 // the task's Terminal and Preview tabs while it has them, "Continue in terminal" once it stopped
 // (docs/specs/terminal-sessions.md), "Upload and open a pull request" once its changes were kept,
 // "Next task on top of this…" while one agent's changes wait for review (docs/specs/task-after-task.md),
@@ -37,6 +38,7 @@ let {
   agent,
   kept,
   tabs,
+  places = [],
   onarchived,
   onshow,
 }: {
@@ -48,6 +50,8 @@ let {
   kept: ReviewItem | null;
   /** The tabs the task has besides its conversation, review and code. */
   tabs: TaskTab[];
+  /** Where the task came from: the person's message, the task it is part of. */
+  places?: { label: string; run: () => void }[];
   /** The task went to the archive: the sheet closes. */
   onarchived: () => void;
   /** Where Terminal, Preview and the whole log open; without it, in the task's sheet. */
@@ -194,6 +198,7 @@ function menu(): void {
         open = "rename";
       },
     },
+    ...places,
     tabs.includes("terminal") && { label: "Terminal", run: () => show("terminal") },
     tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
     toTerminal && { label: "Continue in terminal", run: () => void continueInTerminal() },
