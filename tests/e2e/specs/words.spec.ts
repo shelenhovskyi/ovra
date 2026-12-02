@@ -16,11 +16,12 @@ import { expect, loadProject, openSide, test } from "../test";
 // Folders row on 2026-12-01 (folders outside the project, 51). The new
 // window's pages, set 2026-12-02 a little above what they said: the
 // Coordinator page with its greeting and the list said 83; Access, which
-// took over Safety's levels with a line each, said 307 and wants a copy cut.
+// took over Safety's levels with a line each, said 307 and, with Folders and
+// what always asks folded and More's rows down to their names, 76.
 const BUDGET = {
   "coordinator page": 90,
   "settings agents": 110,
-  "settings access": 310,
+  "settings access": 80,
   "settings rules": 50,
   "git panel": 25,
 };
@@ -114,7 +115,12 @@ test("the Coordinator page, the git panel and Settings > Agents, Access and Rule
   await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Access" }).click();
   const access = settings.getByRole("region", { name: "Access" });
   await expect(access.getByTestId("access-open-rules")).toBeVisible();
-  await expectWords("settings access", [access]);
+  // Without a sandbox (a container, a Mac for now) Access says so in more lines, and offers its yeses.
+  await expectWords(
+    "settings access",
+    [access],
+    [access.getByTestId("access-sandbox"), access.getByTestId("access-no-sandbox")],
+  );
   await access.getByTestId("access-open-rules").click();
   const rules = settings.getByRole("region", { name: "Rules" });
   await expect(rules).toBeVisible();

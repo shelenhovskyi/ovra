@@ -47,7 +47,7 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
 /** The one grey line under the levels that never goes away (ROUND-2 rule 1). */
 export function sandboxSentence(here: Here): string {
   return here.sandbox
-    ? "Agents here run in a sandbox: outside their folders and allowed sites nothing is reachable."
+    ? "Agents here run in a sandbox, kept to their folders and allowed sites."
     : `${capital(here.computer)} has no sandbox yet (a fence the system puts around an agent). Ovra checks what the agent names, but cannot contain what a command does once it runs.`;
 }
 

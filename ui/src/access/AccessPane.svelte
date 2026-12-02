@@ -5,6 +5,7 @@
 // fixed row "Everything else on this computer"; what always asks, even with
 // full access; the answers the person saved, removable; and the pages for
 // sites, keys, the project's own agent settings, all rules and the log.
+// Folders and what always asks are folded: the page leads with the level.
 import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
@@ -135,9 +136,9 @@ function log(): void {
   </label>
 {/snippet}
 
-{#snippet link(id: PaneId, title: string, line: string)}
+{#snippet link(id: PaneId, title: string)}
   <button type="button" class="row link" onclick={() => page(id)} data-testid="access-open-{id}"
-    ><span class="text"><strong>{title}</strong><span class="line">{line}</span></span><Icon
+    ><span class="text"><strong>{title}</strong></span><Icon
       name="chevron-right"
       small
     /></button
@@ -152,7 +153,7 @@ function log(): void {
       <h3>New tasks start with</h3>
       <div class="box">
         <AccessMenu
-          heading="You can change it for one task from the task itself."
+          heading="A task can change its own."
           levels={policy.levels}
           current={level}
           {here}
@@ -169,7 +170,7 @@ function log(): void {
     </section>
 
     {#if computer.known && !here.sandbox}
-      <section>
+      <section data-testid="access-no-sandbox">
         <h3>Without a sandbox</h3>
         <div class="box">
           {@render toggle(
@@ -213,8 +214,8 @@ function log(): void {
       </section>
     {/if}
 
-    <section>
-      <h3>Folders</h3>
+    <details>
+      <summary><h3>Folders</h3></summary>
       <div class="box">
         <p class="line">A rule you made stricter stays, even for a task with full access.</p>
         <div class="row">
@@ -227,22 +228,22 @@ function log(): void {
         </div>
       </div>
       {#if checksOnly(here)}<p class="line after">{checksOnly(here)}</p>{/if}
-    </section>
+    </details>
 
-    <section>
-      <h3>Always asks, even with full access</h3>
+    <details>
+      <summary><h3>Always asks, even with full access</h3></summary>
       <div class="box">
         {#each ALWAYS_ASKS as row (row.title)}
           <div class="row"><span class="text"><strong>{row.title}</strong><span class="line">{row.line}</span></span></div>
         {/each}
       </div>
       {#if checksOnly(here)}<p class="line after">{checksOnly(here)}</p>{/if}
-    </section>
+    </details>
 
     <section>
       <h3>Never asks about</h3>
       <div class="box" data-testid="access-saved">
-        <p class="line">Answers you saved with “Always allow”. Exact, unless marked as a prefix rule.</p>
+        {#if saved.length > 0}<p class="line">Answers you saved with “Always allow”. Exact, unless marked as a prefix rule.</p>{/if}
         {#each saved as answer (answer.index)}
           <div class="row" data-testid="access-saved-row">
             {#if answer.prefix}<span class="mark">Prefix rule</span>{/if}
@@ -270,7 +271,7 @@ function log(): void {
           </span>
         {/if}
       </div>
-      <p class="line after">{onlyYou(here)}</p>
+      {#if saved.length > 0}<p class="line after">{onlyYou(here)}</p>{/if}
     </section>
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -278,12 +279,12 @@ function log(): void {
     <section>
       <h3>More</h3>
       <div class="box">
-        {@render link("network", "Sites the agent's own fetch may open without asking", "The hosts agents in a sandbox may reach.")}
-        {@render link("keys", "Keys", "Agents ask before the first use of each key.")}
-        {@render link("trust", "Project's own agent settings", "Whether agents load this project's hooks, rules and skills.")}
-        {@render link("rules", "All rules", "Every rule of this project, in the order they are checked.")}
+        {@render link("network", "Sites")}
+        {@render link("keys", "Keys")}
+        {@render link("trust", "Project's own agent settings")}
+        {@render link("rules", "All rules")}
         <button type="button" class="row link" onclick={log} data-testid="access-open-log"
-          ><span class="text"><strong>Activity log</strong><span class="line">Every command and file change, by task.</span></span><Icon
+          ><span class="text"><strong>Activity log</strong></span><Icon
             name="chevron-right"
             small
           /></button
@@ -299,10 +300,18 @@ function log(): void {
     flex-direction: column;
     gap: var(--sp-6);
   }
-  section {
+  section,
+  details[open] {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
+  }
+  /* What rarely changes is folded under its heading. */
+  summary {
+    cursor: default;
+  }
+  summary h3 {
+    display: inline;
   }
   h3 {
     margin: 0;
