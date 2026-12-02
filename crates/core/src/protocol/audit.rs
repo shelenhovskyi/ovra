@@ -154,6 +154,13 @@ pub enum AuditEvent {
     CoordinatorStartedTask {
         reason: String,
     },
+    /// The person ran `command` from the task's reply box with `!`
+    /// (`docs/specs/person-commands.md`), in the session's sandbox.
+    /// `command` is without header values or token-like words, cut to
+    /// 4 KiB.
+    PersonCommand {
+        command: String,
+    },
 }
 
 /// What kind of entry a board entry is.

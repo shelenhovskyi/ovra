@@ -138,6 +138,9 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Git(_)
         | Request::Lsp(_)
         | Request::Servers(_)
+        // A command runs on the computer: only the person there types one
+        // (docs/specs/person-commands.md).
+        | Request::Shell(_)
         | Request::Browser(_)
         | Request::Pr(_)
         | Request::Context(_)
@@ -193,6 +196,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Netproxy(_)
         | Event::Lsp(_)
         | Event::Servers(_)
+        | Event::Shell(_)
         | Event::Browser(_)
         | Event::Pr(_)
         | Event::Remote(_)

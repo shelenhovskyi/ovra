@@ -88,6 +88,9 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": "x"}}),
         json!({"method": "audit.list", "params": p}),
         json!({"method": "schedules.list", "params": p}),
+        // Commands run on the computer only.
+        json!({"method": "shell.run", "params": {"session": "s1", "command": "ls"}}),
+        json!({"method": "shell.list", "params": {"session": "s1"}}),
         json!({"method": "schedules.run_now", "params": {"id": "sc1"}}),
         json!({"method": "schedules.set_enabled", "params": {"enabled": true}}),
         // The phone starts no tasks, so it has no Coordinator conversation.

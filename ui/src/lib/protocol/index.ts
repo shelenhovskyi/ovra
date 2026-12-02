@@ -27,6 +27,7 @@ import type { SearchEvent, SearchRequest, SearchResponse } from "./search";
 import type { SecretsEvent, SecretsRequest, SecretsResponse } from "./secrets";
 import type { ServersEvent, ServersRequest, ServersResponse, ServersResponseFor } from "./servers";
 import type { SetupRequest, SetupResponse } from "./setup";
+import type { ShellEvent, ShellRequest, ShellResponse, ShellResponseFor } from "./shell";
 import type { SshEvent, SshRequest, SshResponse, SshResponseFor } from "./ssh";
 import type { TerminalsEvent, TerminalsRequest, TerminalsResponse } from "./terminals";
 
@@ -65,6 +66,7 @@ export type * from "./secrets";
 export type * from "./servers";
 export type { ServerId as DevServerId, ServerInfo as DevServerInfo } from "./servers";
 export type * from "./setup";
+export type * from "./shell";
 export type * from "./ssh";
 export type * from "./terminals";
 
@@ -96,6 +98,7 @@ export type Request =
   | CatalogRequest
   | SshRequest
   | SchedulesRequest
+  | ShellRequest
   | CoordinatorRequest;
 
 export type Response =
@@ -125,6 +128,7 @@ export type Response =
   | CatalogResponse
   | SshResponse
   | SchedulesResponse
+  | ShellResponse
   | CoordinatorResponse
   | { type: "ok" };
 
@@ -152,6 +156,7 @@ export type CoreEvent =
   | RemoteEvent
   | SshEvent
   | SchedulesEvent
+  | ShellEvent
   | CoordinatorEvent;
 
 export type ErrorCode = "bad_request" | "not_found" | "conflict" | "forbidden" | "unavailable" | "internal";
@@ -345,4 +350,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                             ? SchedulesResponseFor<R["method"]>
                             : R extends CoordinatorRequest
                               ? CoordinatorResponseFor<R["method"]>
-                              : never;
+                              : R extends ShellRequest
+                                ? ShellResponseFor<R["method"]>
+                                : never;

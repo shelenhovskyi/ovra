@@ -33,6 +33,7 @@ pub mod search;
 pub mod secrets;
 pub mod servers;
 pub mod setup;
+pub mod shell;
 pub mod ssh;
 pub mod terminals;
 
@@ -60,6 +61,7 @@ pub enum Request {
     Git(git::GitRequest),
     Lsp(lsp::LspRequest),
     Servers(servers::ServersRequest),
+    Shell(shell::ShellRequest),
     Browser(browser::BrowserRequest),
     Pr(pr::PrRequest),
     Power(power::PowerRequest),
@@ -93,6 +95,7 @@ pub enum Response {
     Git(git::GitResponse),
     Lsp(lsp::LspResponse),
     Servers(servers::ServersResponse),
+    Shell(shell::ShellResponse),
     Browser(browser::BrowserResponse),
     Pr(pr::PrResponse),
     Power(power::PowerResponse),
@@ -133,6 +136,7 @@ pub enum Event {
     Netproxy(netproxy::NetproxyEvent),
     Lsp(lsp::LspEvent),
     Servers(servers::ServersEvent),
+    Shell(shell::ShellEvent),
     Browser(browser::BrowserEvent),
     Pr(pr::PrEvent),
     Resources(resources::ResourcesEvent),
@@ -235,6 +239,12 @@ impl From<board::BoardEvent> for Event {
 impl From<coordinator::CoordinatorEvent> for Event {
     fn from(e: coordinator::CoordinatorEvent) -> Self {
         Self::Coordinator(e)
+    }
+}
+
+impl From<shell::ShellEvent> for Event {
+    fn from(e: shell::ShellEvent) -> Self {
+        Self::Shell(e)
     }
 }
 
