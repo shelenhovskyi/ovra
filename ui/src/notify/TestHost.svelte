@@ -5,10 +5,10 @@ import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
 import Notifications from "./Notifications.svelte";
 
-let { transport, workspace, board = false }: { transport: Transport; workspace: Workspace; board?: boolean } = $props();
+let { transport, workspace }: { transport: Transport; workspace: Workspace } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-<Notifications {board} />
+<Notifications />

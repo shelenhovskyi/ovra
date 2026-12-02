@@ -6,7 +6,6 @@
 // readers); while a modal covers the window, a banner over it says that
 // approvals wait, so a request is never hidden.
 import { tick, untrack } from "svelte";
-import { openReviews } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { registerCommand } from "../keys/commands";
 import type { PermissionId, SessionId } from "../lib/protocol";
@@ -15,59 +14,34 @@ import { toolKey } from "../needs/queue";
 import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { mainView } from "../shell/main-view.svelte";
 import { APPROVALS_KEY, watchAgents } from "./agent-events";
 import { Notifier, overlaps, type SystemNotifications, type Toast } from "./notifier.svelte";
 
-let {
-  system,
-  board = false,
-}: {
-  system?: SystemNotifications;
-  /** In the board's shell: a notification opens its task's sheet, and the title counts the Needs you list. */
-  board?: boolean;
-} = $props();
+/** A notification opens its task, and the title counts the Needs you list. */
+let { system }: { system?: SystemNotifications } = $props();
 
 const { transport, workspace } = useOvra();
 // svelte-ignore state_referenced_locally
-const needs = board ? liveNeeds(transport) : null;
+const needs = liveNeeds(transport);
 // svelte-ignore state_referenced_locally
 const notifier = new Notifier(system);
 
 /** Focuses the request the notification is about, not just the first one. */
 function review(id: PermissionId): void {
-  if (!needs) {
-    approvals.reveal(id);
-    return;
-  }
   const need = needs.list.find((n) => n.key === toolKey(id));
   if (need) void showNeed(workspace, need);
 }
 
-function openReview(lead: SessionId, changed: SessionId[]): void {
-  if (board) workspace.openSheet({ kind: "task", session: lead, tab: "review" });
-  else openReviews(changed);
+function openReview(lead: SessionId): void {
+  workspace.openSheet({ kind: "task", session: lead, tab: "review" });
 }
 
 $effect(() => watchAgents(transport, notifier, review, openReview));
 
-/** Reviews open, or on the board a task's Review tab: decisions sit at the bottom there. */
-const reviewing = $derived(
-  board
-    ? workspace.place.sheet?.kind === "task" && workspace.place.sheet.tab === "review"
-    : mainView.current === "reviews",
-);
-
-// Reviews open: its "to review" toasts would only cover the diff, and count down there.
-$effect(() => {
-  const open = reviewing;
-  untrack(() => notifier.stepAsideForReviews(open));
-});
-
-// Seen from another tab or window too: "(2) Ovra" while two requests wait (on the board: the Needs you count).
+// Seen from another tab or window too: "(2) Ovra" while two things wait in the Needs you list.
 const approvals = approvalQueue(transport);
 $effect(() => {
-  const waiting = needs ? needs.list.length : approvals.pending.length;
+  const waiting = needs.list.length;
   const base = document.title.replace(/^\(\d+\) /, "");
   document.title = waiting > 0 ? `(${waiting}) ${base}` : base;
   return () => {
@@ -165,37 +139,30 @@ function showApprovals(): void {
 const urgent = $derived(shown.filter((t) => t.level !== "info"));
 const polite = $derived(shown.filter((t) => t.level === "info"));
 
-/** Reviews keeps its decision (Keep changes, Discard) at the bottom: the stack sits at the top there. */
-const reviewsOpen = $derived(reviewing);
 /** The gaps under and over the stack, as in the styles. */
 const BOTTOM = 32;
 const TOP = 44;
-/** On the board: the gap between the stack and what it sits next to. */
+/** The gap between the stack and what it sits next to. */
 const GAP = 8;
 let stack = $state<HTMLElement>();
 /**
  * The stack moves to the top while, at the bottom, it would cover what has
- * focus (WCAG 2.4.11). In Reviews it starts at the top, and goes to the
- * bottom only while the top would cover focus.
+ * focus (WCAG 2.4.11).
  */
 let atTop = $state(false);
 
 /**
- * On the board the stack lies over column 1, just above the Coordinator
- * field (in the list layout: over the list, above its foot): the decisions sit at the bottom of the sheet (columns 2 and 3), and
- * the field is where the person types. With the board hidden, column 1 is
- * under the sheet: the stack goes to the top there.
+ * The stack lies over the list, just above its foot: the decisions sit at
+ * the bottom of the centre, and the box there is where the person types.
+ * With the list made inert (under something), the stack goes to the top.
  */
 let spot = $state<{ left: number; width: number; bottom: number; top: number; hidden: boolean } | null>(null);
 
-function boardSpot(): typeof spot {
-  // The board's column 1, or the list of the list layout: the stack sits over its foot there.
-  const column = document.querySelector<HTMLElement>('[data-column="needs"], [data-toasts-over]');
+function listSpot(): typeof spot {
+  const column = document.querySelector<HTMLElement>("[data-toasts-over]");
   if (!column) return null;
   const box = column.getBoundingClientRect();
-  const field = column
-    .querySelector<HTMLElement>("[data-testid=coordinator-field], [data-toasts-above]")
-    ?.getBoundingClientRect();
+  const field = column.querySelector<HTMLElement>("[data-toasts-above]")?.getBoundingClientRect();
   const bar = document.querySelector<HTMLElement>("[data-testid=top-bar]")?.getBoundingClientRect();
   return {
     left: box.left,
@@ -209,10 +176,9 @@ function boardSpot(): typeof spot {
 function place(): void {
   const focus = document.activeElement;
   if (!stack) return;
-  if (board) spot = boardSpot();
+  spot = listSpot();
   if (stack.contains(focus)) {
-    // Focus on a toast: it stays where it is, except off Reviews' decision.
-    if (reviewsOpen && !board) atTop = true;
+    // Focus on a toast: it stays where it is.
     return;
   }
   if (spot?.hidden) {
@@ -221,16 +187,14 @@ function place(): void {
   }
   const box = stack.getBoundingClientRect();
   const bottom = window.innerHeight - (spot?.bottom ?? BOTTOM);
-  const top = spot?.top ?? TOP;
   const left = spot?.left ?? box.left;
   const right = spot ? spot.left + spot.width : box.right;
   const low = { left, right, top: bottom - box.height, bottom };
-  const high = { left, right, top, bottom: top + box.height };
   // The focused control with its own row (a task box's Send, a card's Allow): the stack covers none of it.
   const around =
     focus instanceof HTMLElement && focus !== document.body ? (focus.closest("form, [role=group]") ?? focus) : null;
   const focused = around?.getBoundingClientRect() ?? null;
-  atTop = reviewsOpen && !board ? !(focused && overlaps(high, focused)) : !!focused && overlaps(low, focused);
+  atTop = !!focused && overlaps(low, focused);
 }
 
 // Shown again: look once the cards are back on the page.
@@ -238,9 +202,8 @@ $effect(() => {
   if (!approvals.hidden) void tick().then(look);
 });
 
-// On the board: again when the Coordinator field opens or closes and when the sheet hides the board.
+// Again when the list's foot changes size and when the list goes under something.
 $effect(() => {
-  if (!board) return;
   void workspace.project;
   void workspace.place.sheet;
   let gone = false;
@@ -249,8 +212,8 @@ $effect(() => {
   const again = () => untrack(place);
   void tick().then(() => {
     if (gone) return;
-    const column = document.querySelector('[data-column="needs"], [data-toasts-over]');
-    const field = column?.querySelector("[data-testid=coordinator-field], [data-toasts-above]");
+    const column = document.querySelector("[data-toasts-over]");
+    const field = column?.querySelector("[data-toasts-above]");
     // Not in every test DOM.
     if (field && typeof ResizeObserver !== "undefined") {
       resized = new ResizeObserver(again);
@@ -272,7 +235,6 @@ $effect(() => {
 // Again whenever the stack changes size, focus moves or the window resizes.
 $effect(() => {
   void shown.length;
-  void reviewsOpen;
   untrack(place);
 });
 

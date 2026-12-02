@@ -1,19 +1,15 @@
 import type { IconName } from "../shell/icons";
 import type { SettingsGroup } from "../shell/workspace.svelte";
 
-// The panes of the Settings window (docs/design/components.md, "Settings").
-// The old UI lists them in three groups: General, This project and Advanced
-// (owner's UI/UX direction, 2026-11-29), with Trust, Rules, Network and Keys
-// under the project's one Safety page. The board's UI (docs/specs/
-// redesign-board.md) lists five group pages instead, General, Access,
-// Agents, Extras and Devices, and every other pane sits under one of them.
+// The panes of the Settings window (docs/design/components.md, "Settings"):
+// five group pages, General, Access, Agents, Extras and Devices
+// (docs/specs/redesign-board.md), and every other pane sits under one of them.
 // Settings reopens on the pane it showed last; at first Agents, the one
 // people need most.
 
 export type PaneId =
   | SettingsGroup
   | "copies"
-  | "safety"
   | "trust"
   | "rules"
   | "folders"
@@ -22,10 +18,8 @@ export type PaneId =
   | "servers"
   | "schedules"
   | "editor"
-  | "claude"
   | "setup"
   | "keyboard"
-  | "notifications"
   | "phone"
   | "machines"
   | "accessibility"
@@ -46,17 +40,14 @@ export type Pane = {
   keywords: string[];
   /** Shown only while scheduled tasks are on (Settings > Agents). */
   optional?: boolean;
-  /** Only in one of the two UIs; in both when not set. */
-  only?: "old" | "board";
-  /** In the board's UI: the group page it sits under (a group page itself has none). */
+  /** The group page it sits under (a group page itself has none). */
   under?: SettingsGroup;
 };
 
 export const PANES: Pane[] = [
-  // The board's five group pages.
+  // The five group pages.
   {
     id: "general",
-    only: "board",
     title: "General",
     icon: "settings",
     line: "How Ovra looks and tells you things, and this project's servers and copies.",
@@ -65,7 +56,6 @@ export const PANES: Pane[] = [
   },
   {
     id: "access",
-    only: "board",
     title: "Access",
     icon: "shield-check",
     line: "What agents may do in this project without asking you.",
@@ -74,7 +64,6 @@ export const PANES: Pane[] = [
   },
   {
     id: "agents",
-    only: "board",
     title: "Agents",
     icon: "agent",
     line: "Who does your tasks, and how many at once.",
@@ -94,7 +83,6 @@ export const PANES: Pane[] = [
   },
   {
     id: "extras",
-    only: "board",
     title: "Extras",
     icon: "sparkles",
     line: "Everything here is off until you want it. Each one adds one thing where you use it.",
@@ -116,44 +104,13 @@ export const PANES: Pane[] = [
   },
   {
     id: "devices",
-    only: "board",
     title: "Devices",
     icon: "phone",
     line: "Your phone, and other computers that run agents.",
     group: "general",
     keywords: ["phone", "mobile", "pair", "remote machines", "ssh"],
   },
-  {
-    id: "claude",
-    only: "old",
-    title: "Agents",
-    icon: "sparkles",
-    line: "Who does your tasks, and how many at once.",
-    group: "general",
-    keywords: [
-      "account",
-      "billing",
-      "path",
-      "sign in",
-      "agents at once",
-      "parallel",
-      "limit",
-      "templates",
-      "model",
-      "passport",
-      "version",
-      "rule files",
-    ],
-  },
-  {
-    id: "notifications",
-    only: "old",
-    title: "Notifications",
-    icon: "bell",
-    line: "How Ovra tells you a task needs you.",
-    group: "general",
-    keywords: ["alerts", "toasts", "sound"],
-  },
+
   {
     id: "editor",
     under: "general",
@@ -163,15 +120,7 @@ export const PANES: Pane[] = [
     group: "general",
     keywords: ["font", "text size", "indent", "tab size", "wrap", "autosave", "auto save"],
   },
-  {
-    id: "safety",
-    only: "old",
-    title: "Safety",
-    icon: "shield",
-    line: "How freely Claude works here, and what it may reach.",
-    group: "project",
-    keywords: ["permissions", "approvals", "ask", "sandbox", "levels", "quiet mode"],
-  },
+
   {
     id: "trust",
     under: "access",
@@ -179,7 +128,6 @@ export const PANES: Pane[] = [
     icon: "shield",
     line: "Whether Claude loads this project's own settings: its hooks, rules, commands and skills.",
     group: "project",
-    parent: "safety",
     keywords: ["hooks", "project settings"],
   },
   {
@@ -189,7 +137,6 @@ export const PANES: Pane[] = [
     icon: "rules",
     line: "Exceptions to the Safety level, checked before it.",
     group: "project",
-    parent: "safety",
     keywords: ["policies", "permissions"],
   },
   {
@@ -199,7 +146,6 @@ export const PANES: Pane[] = [
     icon: "files",
     line: "Folders outside the project agents may read, or write, without asking.",
     group: "project",
-    parent: "safety",
     keywords: ["outside", "read only", "read and write", "other folders", "docs"],
   },
   {
@@ -209,7 +155,6 @@ export const PANES: Pane[] = [
     icon: "globe",
     line: "Hosts sandboxed agents may reach; everything else is refused.",
     group: "project",
-    parent: "safety",
     keywords: ["proxy", "hosts", "allowlist"],
   },
   {
@@ -219,7 +164,6 @@ export const PANES: Pane[] = [
     icon: "key",
     line: "Tokens agents use without seeing them. Ovra asks you before an agent uses one.",
     group: "project",
-    parent: "safety",
     keywords: ["secrets", "token", "api key", "github", "credentials"],
   },
   {
@@ -233,7 +177,6 @@ export const PANES: Pane[] = [
   },
   {
     id: "copies",
-    only: "board",
     under: "general",
     title: "Copies",
     icon: "files",
@@ -308,26 +251,18 @@ export const PANES: Pane[] = [
 ];
 
 /** The pane Settings shows, and whether Agents' extra features are unfolded; kept while the window is closed. */
-export const settings = $state<{ pane: PaneId; extra: boolean }>({ pane: "claude", extra: false });
+export const settings = $state<{ pane: PaneId; extra: boolean }>({ pane: "agents", extra: false });
 
 /**
  * The panes there are: the project's only with a project open, Schedules
- * only while they are on. With `board`, the board's: each pane's parent is
- * the group page it sits under.
+ * only while they are on. Each pane's parent is the group page it sits under.
  */
-export function panesFor(project: boolean, schedules = false, board = false): Pane[] {
-  return PANES.filter(
-    (pane) =>
-      (project || pane.group !== "project") && (!pane.optional || schedules) && pane.only !== (board ? "old" : "board"),
-  ).map((pane) => (board ? { ...pane, parent: pane.under } : pane));
+export function panesFor(project: boolean, schedules = false): Pane[] {
+  return PANES.filter((pane) => (project || pane.group !== "project") && (!pane.optional || schedules)).map((pane) => ({
+    ...pane,
+    parent: pane.under,
+  }));
 }
-
-/** The board's group page that shows `id`'s settings, for a pane the board has none of. */
-export const BOARD_HOME: Partial<Record<PaneId, SettingsGroup>> = {
-  claude: "agents",
-  safety: "access",
-  notifications: "general",
-};
 
 /** The panes whose title, line or keywords hold every word of `query`, titles that start with it first. */
 export function findPanes(panes: Pane[], query: string): Pane[] {

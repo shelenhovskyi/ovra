@@ -6,7 +6,7 @@ import { settings } from "./panes.svelte";
 import { settingsWindow } from "./window.svelte";
 
 it("on the board, Use another account… and Set path to claude… open Settings > Agents on what they ask for", async () => {
-  const off = registerSettingsCommands(true);
+  const off = registerSettingsCommands();
   const run = (id: string) =>
     listCommands()
       .find((c) => c.id === id)

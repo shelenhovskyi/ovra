@@ -6,7 +6,7 @@ import type { AgentSetup, Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import { openSettings } from "./commands";
-import { BOARD_HOME, findPanes, PANES, type PaneId, panesFor } from "./panes.svelte";
+import { findPanes, PANES, type PaneId, panesFor } from "./panes.svelte";
 import TestHost from "./TestHost.svelte";
 import { settingsWindow } from "./window.svelte";
 
@@ -66,7 +66,7 @@ const ACCOUNTS = {
 };
 
 it("shows a ready Claude as plain facts, with no repair form until something is wrong", async () => {
-  const pane = await show("claude", { "agents.setup": READY, "agents.accounts": ACCOUNTS });
+  const pane = await show("agents", { "agents.setup": READY, "agents.accounts": ACCOUNTS });
   const text = pane?.textContent ?? "";
   expect(text).toContain("Claude 2.1.0 is ready");
   expect(text).toContain("Usage counts against your Claude plan's limits.");
@@ -82,7 +82,7 @@ it("shows a ready Claude as plain facts, with no repair form until something is 
 });
 
 it("shows the setup card's repair steps when Claude is signed out", async () => {
-  const pane = await show("claude", {
+  const pane = await show("agents", {
     "agents.setup": { ...READY, state: { state: "signed_out" } },
     "agents.accounts": ACCOUNTS,
   });
@@ -154,18 +154,13 @@ it("finds panes by every word of a search, titles that start with it first", () 
   expect(ids("nothing like this")).toEqual([]);
 });
 
-it("gives the board five group pages, every other pane under one, and the old UI none of them", () => {
-  const board = panesFor(true, true, true);
+it("gives five group pages, every other pane under one", () => {
+  const board = panesFor(true, true);
   const pages = board.filter((pane) => !pane.parent);
   expect(pages.map((pane) => pane.id)).toEqual(["general", "access", "agents", "extras", "devices"]);
   for (const pane of board) if (pane.parent) expect(pages.map((p) => p.id)).toContain(pane.parent);
-  // What the old UI has a pane for, the board has a pane or a group page for.
-  for (const pane of panesFor(true, true)) {
-    expect(board.some((p) => p.id === pane.id) || BOARD_HOME[pane.id] !== undefined).toBe(true);
-    expect(pane.only).not.toBe("board");
-  }
   // Without a project there is no Access, and no project pane under General.
-  const none = panesFor(false, false, true);
+  const none = panesFor(false, false);
   expect(none.filter((pane) => !pane.parent).map((pane) => pane.id)).toEqual([
     "general",
     "agents",

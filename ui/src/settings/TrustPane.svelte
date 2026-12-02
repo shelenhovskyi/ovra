@@ -1,9 +1,9 @@
 <script lang="ts">
 // Settings > Trust: whether the open project's own Claude settings load,
 // and the full list of what they bring (hooks, rules, skills, ...). Trusting
-// stays on the trust card in the Agents column ("Check and trust…"), where
+// stays on the trust card on the Coordinator page ("Check and trust…"), where
 // Trust sits under the same list, armed after a moment; Stop trusting is
-// here too, since "Got it" takes the trusted card off the Tasks screen.
+// here too, since "Got it" takes the trusted card off that page.
 import { tick, untrack } from "svelte";
 import { changes, groups, KIND_LABELS, runsCode, summary, touchesConfig } from "../agents/setup/texts";
 import { trustSeen } from "../agents/setup/trust-seen.svelte";
@@ -120,8 +120,6 @@ async function reviewAndTrust(): Promise<void> {
       ?.run();
   // The card sits under Settings: Settings gives way to it.
   settingsWindow.close(false);
-  // The trust card lives in the Agents panel: from Code without its column, Tasks shows it.
-  if (document.querySelector("[data-testid=agents][data-hidden]")) await run("view.switch");
   await tick();
   await run("projects.review_trust");
 }

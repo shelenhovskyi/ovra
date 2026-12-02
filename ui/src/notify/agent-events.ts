@@ -6,7 +6,7 @@
 
 import { failedLabel } from "../agents/errors";
 import { agentPrefs } from "../agents/prefs.svelte";
-import { agentSessions, openReviews } from "../agents/sessions.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import { describeTool } from "../approvals/describe";
 import type { AgentStatus, PermissionId, PermissionRequest, ProjectId, SessionId, Task } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
@@ -24,7 +24,7 @@ export function watchAgents(
   transport: Transport,
   notifier: Notifier,
   review: (id: PermissionId) => void,
-  openReview: (lead: SessionId, sessions: SessionId[]) => void = (_, changed) => openReviews(changed),
+  openReview: (lead: SessionId, sessions: SessionId[]) => void,
 ): () => void {
   const sessions = agentSessions(transport);
   const last = new Map<SessionId, AgentStatus["state"]>();

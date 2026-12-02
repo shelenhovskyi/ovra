@@ -167,7 +167,7 @@ function choose(row: Row): void {
   query = null;
   if (row.kind === "settings") {
     value = value.slice(1 + typed.length);
-    openSettings("claude");
+    openSettings("agents");
     return;
   }
   const next = applyRow(row, value, typed);

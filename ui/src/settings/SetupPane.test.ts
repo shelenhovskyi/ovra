@@ -82,7 +82,7 @@ it("lists each check with its fix, checks again and opens the pane that fixes it
 
   button("Open Agents settings").click();
   flushSync();
-  expect(settings.pane).toBe("claude");
+  expect(settings.pane).toBe("agents");
 });
 
 it("checks again for a project opened during a check, and drops the earlier answer", async () => {

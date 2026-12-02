@@ -3,8 +3,6 @@
 // notifications (`agentSessions(transport)`).
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import { openInboxFor } from "../inbox/open";
-import { listCommands } from "../keys/commands";
 import type {
   AgentCapacity,
   AgentKind,
@@ -31,7 +29,6 @@ import type {
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { failedLabel } from "./errors";
-import { hints } from "./hints.svelte";
 import { providerName } from "./providers.svelte";
 import { pressureNote, waitingLabel } from "./resources";
 import { isBusy, isEnded, statusLabel } from "./status";
@@ -874,19 +871,6 @@ function waits(item: ReviewItem): boolean {
     item.state === "partly_approved" ||
     (item.state === "open" && (item.git_changes.length > 0 || item.files.some((f) => f.by !== "outside")))
   );
-}
-
-/**
- * Opens the review inbox on the waiting item of the first of `sessions`
- * that has one; without an inbox that can, through its command.
- */
-export function openReviews(sessions: SessionId[]): void {
-  hints.mark("reviewed");
-  // Reviews shows where the person is: over the task in Tasks, in the main area in Code.
-  if (openInboxFor(sessions)) return;
-  void listCommands()
-    .find((c) => c.id === "inbox.toggle")
-    ?.run();
 }
 
 const instances = new WeakMap<Transport, AgentSessions>();

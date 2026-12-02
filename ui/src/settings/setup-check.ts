@@ -27,7 +27,7 @@ export type CheckRow = {
   /** A web page that helps, opened through `open.url`. */
   link?: { label: string; url: string };
   /** The Settings pane where it is fixed. */
-  pane?: "claude";
+  pane?: "agents";
 };
 
 const GIT_URL = "https://git-scm.com/downloads";
@@ -62,7 +62,7 @@ function configured(agent: AgentCheck): boolean {
 
 function agentRow(agent: AgentCheck): CheckRow {
   const { id, name, setup } = agent;
-  const row = { id: `agent:${id}`, name, commands: [], pane: "claude" as const };
+  const row = { id: `agent:${id}`, name, commands: [], pane: "agents" as const };
   if (id === "claude") {
     const tip = advice(setup, name);
     const warning = billingText(setup).warning;

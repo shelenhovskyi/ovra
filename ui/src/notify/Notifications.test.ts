@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { approvalQueue } from "../approvals/queue.svelte";
 import type { PermissionRequest } from "../lib/protocol";
-import { mainView } from "../shell/main-view.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -28,7 +27,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  if (mainView.current) mainView.close(false);
   if (app) unmount(app);
   app = null;
   target.remove();
@@ -218,88 +216,6 @@ describe("Notifications", () => {
     expect(escaped).toBe(true);
   });
 
-  it("takes a review toast away while Reviews is open", async () => {
-    const core = new FakeAgentCore();
-    core.addSession("p1", "Fix the typo", { state: "working" });
-    core.reviews = [
-      {
-        id: "r1",
-        project: "p1",
-        session: "s1",
-        mode: "direct",
-        state: "open",
-        summary: null,
-        files: [
-          {
-            path: "README.md",
-            kind: "modified",
-            from: null,
-            by: "agent",
-            additions: 1,
-            deletions: 1,
-            blocked: false,
-            protected: false,
-          },
-        ],
-        can_undo: false,
-        not_copied: [],
-        can_undo_take: false,
-        can_undo_discard: false,
-        can_undo_keep: false,
-        can_publish_kept: false,
-        fingerprint: null,
-        git_changes: [],
-        git_unchecked: false,
-      },
-    ];
-    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
-    // The approvals load what waits first; what is asked next comes after.
-    await settle();
-    core.status("s1", { state: "working" });
-    core.status("s1", { state: "idle" });
-    await new Promise((resolve) => setTimeout(resolve));
-    await settle();
-    const toasts = () => [...target.querySelectorAll("[data-testid=toast] p")].map((p) => p.textContent);
-    expect(toasts()).toEqual(["Fix the typo is done: 1 file changed."]);
-    mainView.show("reviews");
-    flushSync();
-    expect(toasts()).toEqual([]);
-    mainView.close(false);
-    flushSync();
-  });
-
-  it("moves the stack to the top while Reviews is open, unless the top would cover focus", () => {
-    app = mount(TestHost, { target, props: { transport: new FakeAgentCore(), workspace: new Workspace() } });
-    flushSync();
-    const stack = target.querySelector<HTMLElement>("[data-testid=notifications]");
-    if (!stack) throw new Error("no stack");
-    const atTop = () => stack.classList.contains("top");
-    stack.getBoundingClientRect = () => DOMRect.fromRect({ x: 500, y: 0, width: 380, height: 60 });
-    expect(atTop()).toBe(false);
-    mainView.show("reviews");
-    flushSync();
-    expect(atTop()).toBe(true);
-
-    // A focused control just under the title bar, where the stack would sit.
-    const field = document.createElement("input");
-    field.getBoundingClientRect = () => DOMRect.fromRect({ x: 600, y: 60, width: 200, height: 24 });
-    target.append(field);
-    field.focus();
-    flushSync();
-    expect(atTop()).toBe(false);
-    // Focus moves on, out of the way: back to the top.
-    const other = document.createElement("button");
-    other.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 600, width: 80, height: 24 });
-    target.append(other);
-    other.focus();
-    flushSync();
-    expect(atTop()).toBe(true);
-
-    mainView.close(false);
-    flushSync();
-    expect(atTop()).toBe(false);
-  });
-
   it("moves the stack off the focused field's form, not only off the field", () => {
     app = mount(TestHost, { target, props: { transport: new FakeAgentCore(), workspace: new Workspace() } });
     flushSync();
@@ -320,18 +236,18 @@ describe("Notifications", () => {
     expect(stack.classList.contains("top")).toBe(true);
   });
 
-  it("on the board sits over column 1 above the Coordinator field, and at the top while the board is hidden", async () => {
+  it("sits over the list above its foot, and at the top while the list is under something", async () => {
     const column = document.createElement("section");
-    column.dataset.column = "needs";
+    column.dataset.toastsOver = "";
     column.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: 48, width: 420, height: 700 });
     const field = document.createElement("div");
-    field.dataset.testid = "coordinator-field";
+    field.dataset.toastsAbove = "";
     field.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: window.innerHeight - 64, width: 420, height: 56 });
     column.append(field);
     target.append(column);
     app = mount(TestHost, {
       target,
-      props: { transport: new FakeAgentCore(), workspace: new Workspace(), board: true },
+      props: { transport: new FakeAgentCore(), workspace: new Workspace() },
     });
     await settle();
     const stack = target.querySelector<HTMLElement>("[data-testid=notifications]");

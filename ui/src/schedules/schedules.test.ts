@@ -103,11 +103,12 @@ it("shows the Schedules pane once switched on, and adds a schedule in this compu
     unmount(app);
     target.remove();
   });
-  settings.pane = "claude";
+  settings.pane = "extras";
   settingsWindow.show();
   await settle();
-  const paneNames = () => [...target.querySelectorAll("nav button")].map((b) => b.textContent);
-  expect(paneNames()).not.toContain("Schedules");
+  // Extras' page lists its pages under its switches.
+  const paneNames = () => [...target.querySelectorAll(".pane [data-testid^=open-]")].map((b) => b.textContent?.trim());
+  expect(paneNames().some((name) => name?.startsWith("Schedules"))).toBe(false);
   const toggle = target.querySelector<HTMLInputElement>("[data-testid=schedules-switch]");
   expect(toggle?.checked).toBe(false);
   if (!toggle) throw new Error("no switch");
@@ -115,9 +116,9 @@ it("shows the Schedules pane once switched on, and adds a schedule in this compu
   toggle.dispatchEvent(new Event("change", { bubbles: true }));
   await settle();
   expect(state.on).toBe(true);
-  expect(paneNames()).toContain("Schedules");
+  expect(paneNames().some((name) => name?.startsWith("Schedules"))).toBe(true);
 
-  target.querySelector<HTMLButtonElement>("nav [data-pane=schedules]")?.click();
+  target.querySelector<HTMLButtonElement>("[data-testid=open-schedules]")?.click();
   await settle();
   const pane = () => target.querySelector("[data-testid=schedules-pane]");
   expect(pane()?.querySelector("[data-testid=schedules-empty]")).not.toBeNull();

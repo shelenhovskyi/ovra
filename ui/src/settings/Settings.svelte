@@ -17,10 +17,8 @@ import MachinesPane from "../machines/MachinesPane.svelte";
 import KeysPane from "../network/KeysPane.svelte";
 import NetworkPanel from "../network/NetworkPanel.svelte";
 import PolicyPanel from "../policy/PolicyPanel.svelte";
-import KeepAwakeField from "../power/KeepAwakeField.svelte";
 import PhonePane from "../remote/PhonePane.svelte";
 import SchedulesPane from "../schedules/SchedulesPane.svelte";
-import SchedulesSwitch from "../schedules/SchedulesSwitch.svelte";
 import { schedules } from "../schedules/schedules.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
 import { useOvra } from "../shell/context";
@@ -30,32 +28,19 @@ import { loadScreenReader } from "../terminal/prefs";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
 import ArchiveField from "./ArchiveField.svelte";
-import AttemptsField from "./AttemptsField.svelte";
 import CopiesPane from "./CopiesPane.svelte";
 import DevicesPane from "./DevicesPane.svelte";
 import EditorPane from "./EditorPane.svelte";
 import ExtrasPane from "./ExtrasPane.svelte";
 import FoldersPane from "./FoldersPane.svelte";
 import GeneralPane from "./GeneralPane.svelte";
-import ModelField from "./ModelField.svelte";
-import MultiRepoField from "./MultiRepoField.svelte";
-import NotifyFields from "./NotifyFields.svelte";
 import PaneLinks from "./PaneLinks.svelte";
-import PassportField from "./PassportField.svelte";
-import PlanFirstField from "./PlanFirstField.svelte";
 import ProviderCard from "./ProviderCard.svelte";
-import { BOARD_HOME, findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
-import ResourcesField from "./ResourcesField.svelte";
-import SafetyPane from "./SafetyPane.svelte";
-import SecondOpinionField from "./SecondOpinionField.svelte";
+import { findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
 import SetupPane from "./SetupPane.svelte";
-import TemplatesField from "./TemplatesField.svelte";
-import TerminalStartField from "./TerminalStartField.svelte";
 import TrustPane from "./TrustPane.svelte";
 import { settingsWindow } from "./window.svelte";
 
-/** `board`: the board's Settings, five group pages (docs/specs/redesign-board.md); else the old three groups. */
-const { board = false }: { board?: boolean } = $props();
 const { transport, workspace } = useOvra();
 const names = providers(transport);
 /** The Keyboard pane's group for the commands' shortcuts. */
@@ -63,57 +48,46 @@ const EVERYWHERE = "Everywhere";
 
 // The project panes change one project: its name says which.
 const projectLabel = $derived(`This project · ${workspace.project?.name ?? ""}`);
-const GROUPS = $derived([
-  { id: "general", name: "General" },
-  { id: "project", name: projectLabel },
-  { id: "advanced", name: "Advanced" },
-] as const);
 
 const scheduled = schedules(transport);
-const panes = $derived(panesFor(!!workspace.project, scheduled.on === true, board));
+const panes = $derived(panesFor(!!workspace.project, scheduled.on === true));
 /** What the search field holds; while it holds words, the list shows the panes that match. */
 let query = $state("");
 const found = $derived(query.trim() ? findPanes(panes, query) : null);
 /**
- * The remembered pane; on the board a pane it has none of shows on its group
- * page; else the first there is (a project's pane with no project open).
+ * The remembered pane, else the first there is (a project's pane with no project open).
  */
-const pane = $derived(
-  panes.find((p) => p.id === settings.pane) ??
-    (board ? panes.find((p) => p.id === (BOARD_HOME[settings.pane] ?? "agents")) : undefined) ??
-    panes[0],
-);
+const pane = $derived(panes.find((p) => p.id === settings.pane) ?? panes[0]);
 /** The list's rows: pages under another are reached from it. */
 const listed = $derived(panes.filter((p) => !p.parent));
 /** The row that stands for the pane shown: its own, or its parent's. */
 const current = $derived(pane?.parent ?? pane?.id);
 const parent = $derived(pane?.parent ? panes.find((p) => p.id === pane.parent) : undefined);
-/** On the board, a group page's panes: the rows it opens them from. */
+/** A group page's panes: the rows it opens them from. */
 const under = $derived(
   // Access's own page links its pages itself.
-  board && pane && !pane.parent && pane.id !== "access" ? panes.filter((p) => p.parent === pane.id) : [],
+  pane && !pane.parent && pane.id !== "access" ? panes.filter((p) => p.parent === pane.id) : [],
 );
 
-/** Skills and tools and the project's servers are sheets over the board; Settings gives way to them. */
+/** Skills and tools and the project's servers are sheets in the centre; Settings gives way to them. */
 function openSheet(name: "catalog" | "servers"): void {
   settingsWindow.close(false);
   workspace.openSheet({ kind: "view", name });
 }
 
-/** A group page's row: its pane, or on the board the Servers sheet. */
+/** A group page's row: its pane, or the Servers sheet. */
 function openRow(id: PaneId): void {
   if (id === "servers") openSheet("servers");
   else choose(id);
 }
 
-// On the board the workspace says which group lies over it (spec 2.3).
+// The workspace says which group lies over the window (spec 2.3).
 $effect(() => {
-  if (!board) return;
   const group = (current ?? null) as SettingsGroup | null;
   untrack(() => (workspace.place.settings = group));
 });
 $effect(() => () => {
-  if (board) workspace.place.settings = null;
+  workspace.place.settings = null;
 });
 
 let info = $state<CoreInfo | null>(null);
@@ -268,7 +242,6 @@ function onListKeydown(event: KeyboardEvent): void {
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="window"
-  class:board
   role="dialog"
   aria-modal="true"
   aria-label="Settings"
@@ -278,9 +251,8 @@ function onListKeydown(event: KeyboardEvent): void {
   bind:this={windowBox}
   onkeydown={onWindowKeydown}
 >
-  {#if board}
-    <!-- As in the Claude app: the window's own title bar, its close at the end. -->
-    <div class="top">
+  <!-- As in the Claude app: the window's own title bar, its close at the end. -->
+  <div class="top">
       <span class="top-title">Settings</span>
       <button
         type="button"
@@ -291,19 +263,8 @@ function onListKeydown(event: KeyboardEvent): void {
         onclick={() => settingsWindow.close()}><Icon name="close" /></button
       >
     </div>
-  {/if}
   <!-- Not a landmark: inside the dialog the pane list is its nav. -->
   <div class="side">
-    {#if !board}
-      <button
-        type="button"
-        class="close"
-        aria-label="Close settings"
-        title="Close (Escape)"
-        aria-keyshortcuts="Escape"
-        onclick={() => settingsWindow.close()}><Icon name="close" small /></button
-      >
-    {/if}
     <div class="find"><Icon name="search" small /><input
       type="search"
       class="search"
@@ -332,7 +293,7 @@ function onListKeydown(event: KeyboardEvent): void {
           >
         </li>
       {/snippet}
-      {#if board && !found}
+      {#if !found}
         <ul>
           <!-- A list holds only its items: the rule between groups is drawn, not read. -->
           {#each listed as item (item.id)}{@render row(item)}{#if item.id === "access" || item.id === "extras"}<li
@@ -348,16 +309,6 @@ function onListKeydown(event: KeyboardEvent): void {
         {:else}
           <p class="none" role="status">No settings match “{query.trim()}”.</p>
         {/if}
-      {:else}
-        {#each GROUPS as group (group.id)}
-          {@const own = listed.filter((p) => p.group === group.id)}
-          {#if own.length > 0}
-            <h3 class="group" title={group.name}>{group.name}</h3>
-            <ul>
-              {#each own as item (item.id)}{@render row(item)}{/each}
-            </ul>
-          {/if}
-        {/each}
       {/if}
     </nav>
   </div>
@@ -371,12 +322,9 @@ function onListKeydown(event: KeyboardEvent): void {
             >
           {/if}
           <h2 id="settings-pane-title" class="title">{pane.title}</h2>
-          {#if !board}<p class="line">{pane.line}</p>{/if}
         </header>
         <div class="body" bind:this={body} onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
-        {#if pane.id === "safety"}
-          <SafetyPane />
-        {:else if pane.id === "access"}
+        {#if pane.id === "access"}
           <AccessPane />
         {:else if pane.id === "trust"}
           <TrustPane />
@@ -409,38 +357,6 @@ function onListKeydown(event: KeyboardEvent): void {
               </p>
             {/if}
           </div>
-        {:else if pane.id === "claude"}
-          <div class="box">
-            <AgentsPane />
-            {#each (names.list ?? []).filter((p) => p.id !== "claude") as other (other.id)}
-              <ProviderCard id={other.id} />
-            {/each}
-          </div>
-          <div class="box">
-            <AgentLimitField />
-            <PlanFirstField />
-            <KeepAwakeField />
-          </div>
-          <!-- Power features stay out of the way until asked for (owner, 2026-11-26). -->
-          <details class="extra" bind:open={settings.extra} data-testid="extra-features">
-            <summary
-              ><Icon name="chevron-right" small /><span>Extra features</span><span class="what"
-                >Research, attempts, models, templates, schedules, repositories, second opinion, terminal start</span
-              ></summary
-            >
-            <div class="box">
-              <AgentLimitField research />
-              <ResourcesField />
-              <PassportField />
-              <AttemptsField />
-              <ModelField />
-              <TemplatesField />
-              <SchedulesSwitch />
-              <MultiRepoField />
-              <SecondOpinionField />
-              <TerminalStartField />
-            </div>
-          </details>
         {:else if pane.id === "setup"}
           <SetupPane />
         {:else if pane.id === "rules"}
@@ -455,8 +371,6 @@ function onListKeydown(event: KeyboardEvent): void {
           <ServersPanel />
         {:else if pane.id === "schedules"}
           <SchedulesPane />
-        {:else if pane.id === "notifications"}
-          <div class="box"><NotifyFields /></div>
         {:else if pane.id === "phone"}
           <PhonePane />
         {:else if pane.id === "machines"}
@@ -596,15 +510,6 @@ function onListKeydown(event: KeyboardEvent): void {
     padding-right: var(--sp-2);
     overflow-y: auto;
   }
-  .group {
-    margin: var(--sp-3) 0 var(--sp-1) var(--sp-2);
-    font: var(--t-caption);
-    font-weight: 600;
-    color: var(--text-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .none {
     margin: var(--sp-2);
     font: var(--t-small);
@@ -720,42 +625,6 @@ function onListKeydown(event: KeyboardEvent): void {
   .body :global(.box > .note) {
     margin: 0;
   }
-  .extra {
-    margin-top: var(--sp-4);
-  }
-  .extra summary {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-1);
-    list-style: none;
-    border-radius: var(--r-sm);
-    cursor: default;
-  }
-  .extra summary > span:first-of-type {
-    flex: none;
-    font-weight: 500;
-  }
-  .extra summary::-webkit-details-marker {
-    display: none;
-  }
-  .extra summary :global(.icon) {
-    color: var(--text-2);
-    transition: transform var(--dur-1) var(--ease-out);
-  }
-  .extra[open] summary :global(.icon) {
-    transform: rotate(90deg);
-  }
-  .extra summary:hover {
-    background: var(--s3);
-  }
-  .what {
-    overflow: hidden;
-    font: var(--t-small);
-    color: var(--text-2);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
   .back {
     display: inline-flex;
     align-items: center;
@@ -777,11 +646,6 @@ function onListKeydown(event: KeyboardEvent): void {
     margin: 0;
     font: var(--t-title2);
     letter-spacing: -0.02em;
-  }
-  .line {
-    margin: var(--sp-1) 0 0;
-    font: var(--t-small);
-    color: var(--text-2);
   }
   .field {
     display: flex;
@@ -841,12 +705,12 @@ function onListKeydown(event: KeyboardEvent): void {
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
   }
-  /* The board's Settings, laid out as the Claude app's: a title bar across
+  /* Settings laid out as the Claude app's: a title bar across
      the window with the close at its end, the sections on the left in
      groups split by a rule, and on the right plain rows (a name and a grey
      line on the left, the control on the right) split by hairlines, with
      no cards inside the window. */
-  .window.board {
+  .window {
     grid-template-columns: calc(var(--sp-16) * 4 - var(--sp-4)) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     width: min(calc(var(--sp-16) * 15), calc(100vw - var(--sp-8)));
@@ -870,27 +734,27 @@ function onListKeydown(event: KeyboardEvent): void {
     width: var(--ctl);
     height: var(--ctl);
   }
-  .board .side {
+  .window .side {
     gap: var(--sp-1);
     padding: var(--pad-dialog) var(--sp-3);
     background: var(--s1);
     border-right: 1px solid var(--separator);
   }
-  .board .find {
+  .window .find {
     margin: 0 0 var(--sp-3);
   }
-  .board nav button {
+  .window nav button {
     gap: var(--sp-3);
     height: var(--sp-10);
     padding: 0 var(--sp-3);
     font: var(--t-body);
     border-radius: var(--r-sm);
   }
-  .board nav button[aria-current="page"] {
+  .window nav button[aria-current="page"] {
     font-weight: 400;
     background: var(--s3);
   }
-  .board nav button[aria-current="page"] .tile {
+  .window nav button[aria-current="page"] .tile {
     color: var(--text);
   }
   .rule {
@@ -898,31 +762,31 @@ function onListKeydown(event: KeyboardEvent): void {
     margin: var(--sp-3) var(--sp-3);
     background: var(--separator);
   }
-  .board .head {
+  .window .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
     padding: var(--pad-dialog) var(--pad-dialog) var(--sp-2);
   }
-  .board .head .back {
+  .window .head .back {
     flex-basis: 100%;
     margin: 0 0 0 calc(-1 * var(--sp-1));
     justify-content: flex-start;
   }
-  .board .title {
+  .window .title {
     font: var(--t-title3);
     letter-spacing: 0;
   }
-  .board .body {
+  .window .body {
     padding: 0 var(--pad-dialog) var(--pad-dialog);
     font: var(--t-body);
   }
-  .board .body > :global(*) {
+  .window .body > :global(*) {
     max-width: none;
   }
   /* A group of fields is a run of rows, not a card. */
-  .board .body :global(.box) {
+  .window .body :global(.box) {
     gap: var(--sp-2);
     padding: var(--sp-4) 0;
     font: var(--t-body);
@@ -931,17 +795,17 @@ function onListKeydown(event: KeyboardEvent): void {
     box-shadow: none;
     border-bottom: 1px solid var(--separator);
   }
-  .board .body :global(.box + .box) {
+  .window .body :global(.box + .box) {
     margin-top: 0;
   }
-  .board .body :global(h3) {
+  .window .body :global(h3) {
     margin: var(--sp-4) 0 0;
     font: var(--t-small);
     font-weight: 600;
     color: var(--text-2);
   }
   /* A row: its name on the left in the text colour, its value or control at the end. */
-  .board .body :global(.field) {
+  .window .body :global(.field) {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -949,15 +813,15 @@ function onListKeydown(event: KeyboardEvent): void {
     max-width: none;
     min-height: var(--ctl);
   }
-  .board .body :global(.field > span:first-child) {
+  .window .body :global(.field > span:first-child) {
     min-width: 0;
     color: var(--text);
   }
-  .board .body :global(*) {
+  .window .body :global(*) {
     max-width: none;
   }
   /* An on/off setting: its name on the left, a switch at the end of the row. */
-  .board .body :global(label:has(> input[role="switch"])) {
+  .window .body :global(label:has(> input[role="switch"])) {
     display: flex;
     flex-direction: row-reverse;
     align-items: center;
@@ -965,7 +829,7 @@ function onListKeydown(event: KeyboardEvent): void {
     gap: var(--sp-4);
     min-height: var(--ctl);
   }
-  .board .body :global(input[type="checkbox"][role="switch"]) {
+  .window .body :global(input[type="checkbox"][role="switch"]) {
     flex: none;
     width: var(--sp-10);
     height: var(--sp-6);
@@ -979,14 +843,14 @@ function onListKeydown(event: KeyboardEvent): void {
       background-color var(--dur-1) var(--ease-out),
       background-position var(--dur-1) var(--ease-out);
   }
-  .board .body :global(input[type="checkbox"][role="switch"]:checked) {
+  .window .body :global(input[type="checkbox"][role="switch"]:checked) {
     background: var(--accent) radial-gradient(circle at 28px 50%, var(--accent-ink) 7px, transparent 7.5px) no-repeat;
     box-shadow: none;
   }
-  .board .body :global(input[type="checkbox"][role="switch"]:disabled) {
+  .window .body :global(input[type="checkbox"][role="switch"]:disabled) {
     opacity: 0.5;
   }
-  .board .body :global(.note) {
+  .window .body :global(.note) {
     color: var(--text-2);
     font: var(--t-small);
   }

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentPrefs } from "../agents/prefs.svelte";
-import { handleOpenFor } from "../inbox/open";
 import { watchAgents } from "./agent-events";
 import { INFO_MS, Notifier, overlaps, type SystemNotifications } from "./notifier.svelte";
 import { doneSound } from "./sound";
@@ -34,24 +33,6 @@ describe("Notifier", () => {
     expect(notifier.toasts).toEqual([]);
   });
 
-  it("keeps toasts that point to Reviews out of sight while Reviews is open", () => {
-    const { api, shown } = system(true, false);
-    const notifier = new Notifier(api);
-    const review = { key: "task:t1", level: "info" as const, text: "Add notes: 3 changes to review", review: true };
-    notifier.notify(review);
-    notifier.notify({ level: "error", text: "lint failed" });
-    notifier.stepAsideForReviews(true);
-    expect(notifier.toasts.map((t) => t.text)).toEqual(["lint failed"]);
-    // A count that changes there (after a Keep) does not come back on top of it.
-    notifier.notify({ ...review, text: "Add notes: 2 changes to review" });
-    expect(notifier.toasts.map((t) => t.text)).toEqual(["lint failed"]);
-    // In the background, the system still says it.
-    expect(shown.map((n) => n.body)).toContain("Add notes: 2 changes to review");
-    notifier.stepAsideForReviews(false);
-    notifier.notify({ ...review, text: "Add notes: 1 change to review" });
-    expect(notifier.toasts.map((t) => t.text)).toEqual(["lint failed", "Add notes: 1 change to review"]);
-  });
-
   it("uses system notifications only when allowed and Ovra is in the background", () => {
     const back = system(true, false);
     new Notifier(back.api).notify({ level: "info", text: "done" }, "Agent");
@@ -79,7 +60,7 @@ describe("watchAgents", () => {
     const back = system(true, false);
     const notifier = new Notifier(back.api);
     const review = vi.fn();
-    watchAgents(core, notifier, review);
+    watchAgents(core, notifier, review, vi.fn());
     core.emit({ type: "agents.status", data: { session: "s1", project: "p1", status: { state: "starting" } } });
 
     core.ask({ id: "perm1", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
@@ -116,7 +97,7 @@ describe("watchAgents", () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
     const notifier = new Notifier(system(false, true).api);
-    watchAgents(core, notifier, vi.fn());
+    watchAgents(core, notifier, vi.fn(), vi.fn());
     const toasts = async () => {
       await vi.advanceTimersByTimeAsync(0);
       return notifier.toasts.map((t) => [t.level, t.text]);
@@ -142,7 +123,7 @@ describe("watchAgents", () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
     const play = vi.spyOn(doneSound, "play").mockImplementation(() => {});
-    watchAgents(core, new Notifier(system(false, true).api), vi.fn());
+    watchAgents(core, new Notifier(system(false, true).api), vi.fn(), vi.fn());
     const turn = async (end: () => void) => {
       core.status("s1", { state: "working" });
       end();
@@ -165,7 +146,7 @@ describe("watchAgents", () => {
   it("gives no toast for a request answered before its name was known", async () => {
     const core = new FakeAgentCore();
     const notifier = new Notifier(system(false, true).api);
-    watchAgents(core, notifier, vi.fn());
+    watchAgents(core, notifier, vi.fn(), vi.fn());
     core.ask({ id: "perm1", session: "s9", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
     core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "allow" } });
     await vi.advanceTimersByTimeAsync(0);
@@ -207,7 +188,7 @@ describe("watchAgents", () => {
       },
     ];
     const notifier = new Notifier(system(false, true).api);
-    watchAgents(core, notifier, vi.fn());
+    watchAgents(core, notifier, vi.fn(), vi.fn());
     core.status("s1", { state: "working" });
     core.status("s1", { state: "idle" });
     await vi.advanceTimersByTimeAsync(0);
@@ -235,7 +216,8 @@ describe("watchAgents", () => {
       spent_micro_usd: 0,
     });
     const notifier = new Notifier(system(false, true).api);
-    watchAgents(core, notifier, vi.fn());
+    const opened = vi.fn();
+    watchAgents(core, notifier, vi.fn(), opened);
     const texts = async () => {
       await vi.advanceTimersByTimeAsync(0);
       return notifier.toasts.map((t) => t.text);
@@ -291,11 +273,8 @@ describe("watchAgents", () => {
     expect(notifier.toasts[0]?.action?.label).toBe("Review");
     expect(notifier.toasts[0]?.review).toBe(true);
     // On the task's workers' items, not the one chosen last.
-    const asked = vi.fn();
-    const off = handleOpenFor(asked);
     void notifier.toasts[0]?.action?.run();
-    off();
-    expect(asked).toHaveBeenCalledWith(["s2"]);
+    expect(opened.mock.calls[0]?.[1]).toEqual(["s2"]);
     // Work starts again: the toast no longer holds.
     core.status("s2", { state: "working" });
     expect(await texts()).toEqual([]);
@@ -323,7 +302,7 @@ describe("watchAgents", () => {
       spent_micro_usd: 0,
     });
     const notifier = new Notifier(system(false, true).api);
-    watchAgents(core, notifier, vi.fn());
+    watchAgents(core, notifier, vi.fn(), vi.fn());
     const toasts = async () => {
       await vi.advanceTimersByTimeAsync(0);
       return notifier.toasts.map((t) => [t.level, t.text]);

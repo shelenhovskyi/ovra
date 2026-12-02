@@ -69,17 +69,21 @@ it("opens on a pane from its command, moves with the arrow keys and reopens on t
   (body() as HTMLElement).scrollTop = 120;
   current()?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
   flushSync();
-  expect(current()?.textContent).toBe("Phone");
+  // Keyboard sits under General; without a project there is no Access.
+  expect(current()?.textContent).toBe("Agents");
   expect(body()?.scrollTop).toBe(0);
   expect(document.activeElement).toBe(current());
   current()?.dispatchEvent(new KeyboardEvent("keydown", { code: "End", bubbles: true }));
+  await settle();
+  expect(current()?.textContent).toBe("Devices");
+  await run("settings.about");
   await settle();
   expect(pane()?.textContent).toContain("ovra 1.2.3");
 
   settingsWindow.close(false);
   await run("settings.open");
   flushSync();
-  expect(current()?.textContent).toBe("About");
+  expect(pane()?.querySelector("h2")?.textContent).toBe("About");
   // The key that opened it closes it again.
   await run("settings.open");
   flushSync();
@@ -178,21 +182,14 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   await settle();
   expect(pane()).toContain("Not trusted");
 
-  // "Check and trust…" closes Settings, which lies over the card, and goes to
-  // Tasks from Code without Agents before it opens the trust card there.
+  // "Check and trust…" closes Settings, which lies over the card, and opens the trust card.
   const ran: string[] = [];
-  const column = document.createElement("div");
-  column.dataset.testid = "agents";
-  column.dataset.hidden = "";
-  document.body.append(column);
   cleanup.push(
-    () => column.remove(),
-    registerCommand({ id: "view.switch", title: "Agents", run: () => void ran.push("unfold") }),
     registerCommand({ id: "projects.review_trust", title: "Trust", run: () => void ran.push("trust card") }),
   );
   [...target.querySelectorAll("button")].find((b) => b.textContent === "Check and trust…")?.click();
   await settle();
-  expect(ran).toEqual(["unfold", "trust card"]);
+  expect(ran).toEqual(["trust card"]);
   expect(settingsWindow.open).toBe(false);
   await listCommands()
     .find((c) => c.id === "settings.trust")
@@ -207,8 +204,6 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   workspace.project = project("p2");
   await settle();
   expect(pane()).toContain("Reading the project's settings");
-  // The project panes name the project they change.
-  expect(target.querySelectorAll("nav h3")[1]?.textContent).toBe("This project · p2");
   expect(asked.map((a) => a.project)).toEqual(["p1", "p1", "p1", "p2"]);
   asked[3]?.answer(config([]));
   asked[2]?.answer(skills);
@@ -246,7 +241,7 @@ it("sets how many agents work at once and shows what the core kept", async () =>
     target.remove();
   });
   await listCommands()
-    .find((c) => c.id === "settings.claude")
+    .find((c) => c.id === "settings.agents")
     ?.run();
   await settle();
   const field = () => target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input");
@@ -308,13 +303,13 @@ it("offers the terminal start only where the runtime can do it, and keeps the co
     target.remove();
   });
   await listCommands()
-    .find((c) => c.id === "settings.claude")
+    .find((c) => c.id === "settings.extras")
     ?.run();
   await settle();
   await settle();
   const toggle = () => target.querySelector<HTMLInputElement>("[data-testid=terminal-start]");
   expect(toggle()?.checked).toBe(false);
-  expect(target.querySelector("[data-testid=extra-features]")?.textContent).toContain("Start Claude in a terminal");
+  expect(target.querySelector("[data-testid=settings-extras]")?.textContent).toContain("Start Claude in a terminal");
   const input = toggle();
   if (!input) throw new Error("no switch");
   input.checked = true;
@@ -350,7 +345,7 @@ it("hides the terminal start where the runtime cannot do it", async () => {
     target.remove();
   });
   await listCommands()
-    .find((c) => c.id === "settings.claude")
+    .find((c) => c.id === "settings.extras")
     ?.run();
   await settle();
   await settle();
@@ -368,7 +363,7 @@ it("turns the agents' resource usage on and off, off at first", async () => {
     agentPrefs.attempts = false;
   });
   await listCommands()
-    .find((c) => c.id === "settings.claude")
+    .find((c) => c.id === "settings.extras")
     ?.run();
   await settle();
   const toggle = target.querySelector<HTMLInputElement>("[data-testid=show-resources]");
@@ -410,7 +405,7 @@ it("sets how many research agents work at once, apart from the other agents", as
     target.remove();
   });
   await listCommands()
-    .find((c) => c.id === "settings.claude")
+    .find((c) => c.id === "settings.extras")
     ?.run();
   await settle();
   const box = () => target.querySelector("[data-testid=research-limit]");
@@ -418,7 +413,6 @@ it("sets how many research agents work at once, apart from the other agents", as
   expect(box()?.textContent).toContain("Research agents at once");
   expect(box()?.textContent).toContain("0 turns research off");
   expect(field()?.value).toBe("2");
-  expect(target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input")?.value).toBe("3");
   const input = field();
   if (!input) throw new Error("no field");
   input.value = "0";
@@ -466,18 +460,18 @@ it("opens as a window that finds panes by their words, closes on Escape and give
   // The first Escape empties the search, the next one closes the window.
   press("Escape");
   flushSync();
-  expect([search.value, listed().length > 5]).toEqual(["", true]);
+  expect([search.value, listed()]).toEqual(["", ["General", "Agents", "Extras", "Devices"]]);
   press("Escape");
   flushSync();
   expect(target.querySelector("[role=dialog]")).toBeNull();
   expect(document.activeElement).toBe(before);
 });
 
-it("on the board lists five groups, opens a pane from its group page and goes back to it", async () => {
+it("lists five groups, opens a pane from its group page and goes back to it", async () => {
   const target = document.body.appendChild(document.createElement("div"));
   const workspace = new Workspace();
-  const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
-  cleanup.push(registerSettingsCommands(true), () => {
+  const app = mount(TestHost, { target, props: { transport, workspace } });
+  cleanup.push(registerSettingsCommands(), () => {
     unmount(app);
     target.remove();
   });
@@ -485,9 +479,8 @@ it("on the board lists five groups, opens a pane from its group page and goes ba
     listCommands()
       .find((c) => c.id === id)
       ?.run();
-  // The old UI's Agents pane opens the board's Agents page.
   expect(listCommands().some((c) => c.id === "settings.claude")).toBe(false);
-  settings.pane = "claude";
+  settings.pane = "agents";
   await run("settings.open");
   await settle();
   const names = () => [...target.querySelectorAll("nav button")].map((b) => b.textContent);
@@ -519,7 +512,7 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
   const target = document.body.appendChild(document.createElement("div"));
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: true };
-  const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
+  const app = mount(TestHost, { target, props: { transport, workspace } });
   cleanup.push(() => {
     unmount(app);
     target.remove();
