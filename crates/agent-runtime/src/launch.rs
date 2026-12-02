@@ -54,8 +54,9 @@ pub(crate) fn command(executable: &Path, config_dir: Option<&Path>) -> Command {
 }
 
 /// The session's command line before a sandbox wraps it: `args` for
-/// `executable` in `cwd`, minus [`NESTED_SESSION_VARS`], in the account's
-/// folder `config_dir` if given.
+/// `executable` in `cwd`, minus [`NESTED_SESSION_VARS`], with
+/// [`NO_PROMPTS_ENV`] so its commands never wait for a terminal, in the
+/// account's folder `config_dir` if given.
 pub(crate) fn line(
     executable: &Path,
     args: Vec<OsString>,
@@ -65,6 +66,11 @@ pub(crate) fn line(
     let mut env: Vec<(OsString, Option<OsString>)> = NESTED_SESSION_VARS
         .iter()
         .map(|name| (OsString::from(name), None))
+        .chain(
+            NO_PROMPTS_ENV
+                .iter()
+                .map(|(name, value)| (OsString::from(name), Some(OsString::from(value)))),
+        )
         .collect();
     if let Some(dir) = config_dir {
         env.push((CONFIG_DIR_VAR.into(), Some(dir.as_os_str().to_owned())));
@@ -103,6 +109,7 @@ pub(crate) fn spawnable(line: &CommandLine) -> Command {
     command
 }
 
+use ovra_core::no_prompts::NO_PROMPTS_ENV;
 use ovra_core::protocol::agents::SessionMode;
 use ovra_core::protocol::levels::{AgentContext, COMPACT_EARLY_TOKENS, Level, model_arg};
 use ovra_core::services::{AgentSpec, AgentState, CommandLine, SandboxProfile, ToolRole};
@@ -455,6 +462,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_sessions_commands_never_wait_for_a_terminal() {
+        let line = line(Path::new("claude"), Vec::new(), Path::new("/"), None);
+        for (name, value) in NO_PROMPTS_ENV {
+            let set = (OsString::from(name), Some(OsString::from(value)));
+            assert!(line.env.contains(&set), "{name}");
+        }
+        // Without a sandbox they are set on top of the allowlist too.
+        let line = crate::env::unsandboxed(line, [OsString::from("GIT_EDITOR")], false);
+        let editor = line.env.iter().rev().find(|(name, _)| name == "GIT_EDITOR");
+        assert_eq!(editor, Some(&("GIT_EDITOR".into(), Some("true".into()))));
+    }
+
+    #[test]
     fn a_wrapped_line_still_removes_the_nested_session_markers() {
         let mut wrapped = line(
             Path::new("claude"),
@@ -507,7 +527,12 @@ pub(crate) mod tests {
         ));
         let all = envs(&spawned);
         assert!(all.contains(&set));
-        assert_eq!(all.len(), NESTED_SESSION_VARS.len() + 1);
+        // The account's folder is the only change; the no-prompt variables
+        // are there for every session.
+        assert_eq!(
+            all.len(),
+            NESTED_SESSION_VARS.len() + NO_PROMPTS_ENV.len() + 1
+        );
         let default = line(Path::new("claude"), Vec::new(), Path::new("/w"), None);
         assert!(!default.env.iter().any(|(n, _)| n == CONFIG_DIR_VAR));
     }

@@ -24,6 +24,7 @@ use std::sync::Arc;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
+use ovra_core::no_prompts::NO_PROMPTS_ENV;
 use ovra_core::protocol::agents::{
     AgentKind, AgentSetup, AgentStatus, ProjectAgentConfig, ProviderInfo, SandboxNetwork,
     SandboxReport, SessionMode, SetupState,
@@ -291,6 +292,18 @@ fn untrusted_env(agent: &AcpAgent, spec: &AgentSpec) -> Vec<(OsString, Option<Os
         .collect()
 }
 
+/// The session's own variables: [`untrusted_env`], then
+/// [`NO_PROMPTS_ENV`], so the agent's commands never wait for a terminal.
+fn session_env(agent: &AcpAgent, spec: &AgentSpec) -> Vec<(OsString, Option<OsString>)> {
+    let no_prompts = NO_PROMPTS_ENV
+        .iter()
+        .map(|(name, value)| (OsString::from(name), Some(OsString::from(value))));
+    untrusted_env(agent, spec)
+        .into_iter()
+        .chain(no_prompts)
+        .collect()
+}
+
 /// The first of the agent's project settings folders that would load in a
 /// session in a project the person does not trust: in the work dir or any
 /// folder above it up to its repository's root (the first with `.git`), as
@@ -487,7 +500,7 @@ async fn session(
     let line = CommandLine {
         program,
         args,
-        env: untrusted_env(&agent, &spec),
+        env: session_env(&agent, &spec),
         cwd: spec.cwd.clone(),
     };
     // An agent whose policy Ovra cannot enforce never runs unsandboxed.
