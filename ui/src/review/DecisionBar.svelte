@@ -18,6 +18,7 @@ import { updatedText } from "../inbox/behind";
 import { notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
+import { announce } from "../kit/announce.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -90,6 +91,8 @@ const keepKeys = formatShortcut("Mod+Shift+K", isApple());
 let asking = $state(false);
 let draft = $state("");
 let confirming = $state(false);
+let discardButton = $state<HTMLButtonElement>();
+let forGoodButton = $state<HTMLButtonElement>();
 /** The failed check an ask to fix was sent for: the button waits until it changes. */
 let fixedFor = $state<string | null>(null);
 let box = $state<HTMLTextAreaElement>();
@@ -118,11 +121,30 @@ function decided(): void {
   if (review.said && review.open.length === 0) ondecided?.(review.said);
 }
 
-/** Discard acts at once where Undo can take it back; a copy's asks once, in the middle of the bar. */
+const DISCARD_WARNING = "Discard removes the changes from its copy. This cannot be undone.";
+
+/**
+ * Discard acts at once where Undo can take it back; a copy's asks once, in
+ * the middle of the bar. The question is read out and takes the focus, as the
+ * pressed Discard is off while it waits.
+ */
 async function discard(): Promise<void> {
   if (busy || confirming) return;
-  if (!review.discardUndoes) confirming = true;
-  else if (await review.discard()) decided();
+  if (review.discardUndoes) {
+    if (await review.discard()) decided();
+    return;
+  }
+  confirming = true;
+  announce(DISCARD_WARNING);
+  await tick();
+  forGoodButton?.focus();
+}
+
+/** Cancel gives the focus back to Discard. */
+async function keepIt(): Promise<void> {
+  confirming = false;
+  await tick();
+  discardButton?.focus();
 }
 
 async function discardForGood(): Promise<void> {
@@ -238,12 +260,16 @@ $effect(() => {
       </div>
     {:else}
       <div class="row decide">
-        <button type="button" class="btn lg danger" aria-disabled={busy || confirming} onclick={() => void discard()}>Discard</button>
+        <button type="button" class="btn lg danger" aria-disabled={busy || confirming} bind:this={discardButton} onclick={() => void discard()}
+          >Discard</button
+        >
         <div class="line">
           {#if confirming}
-            <span>Discard removes the changes from its copy. This cannot be undone.</span>
-            <button type="button" class="btn sm danger" onclick={() => void discardForGood()}>Discard for good</button>
-            <button type="button" class="btn sm quiet" onclick={() => (confirming = false)}>Cancel</button>
+            <span>{DISCARD_WARNING}</span>
+            <button type="button" class="btn sm danger" bind:this={forGoodButton} onclick={() => void discardForGood()}
+              >Discard for good</button
+            >
+            <button type="button" class="btn sm quiet" onclick={() => void keepIt()}>Cancel</button>
           {:else if review.said}
             <ResultLine text={review.said} />
           {:else if clash && !failed}

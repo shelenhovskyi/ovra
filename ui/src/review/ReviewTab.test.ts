@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
+import { announced } from "../kit/announce.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { OpenReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
@@ -84,6 +85,9 @@ describe("a task's Review tab", () => {
     await settle();
     expect(core.sent("review.undo_keep")).toHaveLength(1);
     expect(named("Keep changes")).toBeTruthy();
+    // The gone Undo says what happened and leaves the focus on the decision bar, not the page.
+    expect(announced.text).toBe("Undone. The changes wait for your decision again.");
+    expect(document.activeElement?.closest("[data-testid=review-decision]")).toBeTruthy();
   });
 
   it("makes fixing a failed check the main button, ticks protected files once seen, and asks once before discarding a copy", async () => {
@@ -116,6 +120,14 @@ describe("a task's Review tab", () => {
     await settle();
     expect(core.sent("review.reject")).toHaveLength(0);
     expect(text("review-decision")).toContain("This cannot be undone.");
+    // The question is read out and takes the focus; Cancel gives it back to Discard.
+    expect(announced.text).toContain("This cannot be undone.");
+    expect(document.activeElement).toBe(named("Discard for good"));
+    named("Cancel")?.click();
+    await settle();
+    expect(document.activeElement).toBe(named("Discard"));
+    named("Discard")?.click();
+    await settle();
     named("Discard for good")?.click();
     await settle();
     expect(core.sent("review.reject")).toHaveLength(1);
