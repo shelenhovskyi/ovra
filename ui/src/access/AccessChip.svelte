@@ -99,6 +99,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
             commands={policy.unsandboxedCommands}
             commandsReach={commandsReach(here, workspace.project?.name ?? "this project")}
             stored={session.mode === "direct" ? null : stored}
+            direct={session.mode === "direct"}
             reach={optInReach(here, workspace.project?.name ?? "this project", policy.newTasks)}
             waiting={{ count: waiting.length, commands: waiting.every((r) => r.tool === "Bash") }}
             note={session.mode === "direct" ? OWN_FOLDER : null}

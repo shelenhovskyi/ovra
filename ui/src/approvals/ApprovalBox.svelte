@@ -51,12 +51,19 @@ import { ARM_MS, approvalQueue } from "./queue.svelte";
 let {
   asked,
   where = "",
+  runs = "",
   compact = false,
   onanswer,
 }: {
   asked: Asked;
   /** The folder or repository it works in: "in its copy of spark-api". */
   where?: string;
+  /**
+   * Where the request runs, said on the box: "your folder spark-api" or "its
+   * copy of spark-api". The same Allow edits a scratch copy in one task and
+   * the person's own files in another. Shown in place of `where`.
+   */
+  runs?: string;
   /** Inside the Needs you list: no key hints, the agent's words may wrap. */
   compact?: boolean;
   /**
@@ -332,7 +339,7 @@ function keydown(event: KeyboardEvent): void {
   <div class="top">
     <span class="head" class:waits={answered === null && !gone}>{answered === null && !gone ? text.head : text.past}</span>
     {#if same > 1}<span class="where" title="{same} identical requests, answered one at a time">× {same}</span>{/if}
-    {#if where}<span class="where"><Cut text="in {where}" /></span>{/if}
+    {#if runs || where}<span class="where" data-testid="approval-runs"><Cut text="in {runs || where}" /></span>{/if}
     {#if asked.kind === "tool" && answered === null && !gone && !explaining}
       <span class="grow"></span>
       {#if lead}<AccessChip session={lead} label="Change access…" />{/if}

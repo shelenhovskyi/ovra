@@ -109,6 +109,11 @@ describe("words", () => {
     expect(riskSentence("work_alone", LINUX, false)).toBeNull();
     expect(riskSentence("work_alone", MAC, true)).toMatch(/^On this Mac nothing contains a command/);
     expect(riskSentence("full_access", MAC, true)).not.toMatch(/sandbox/);
+    // A task in the person's own folder has no copy, and nothing to Discard.
+    expect(riskSentence("full_access", MAC, true, true)).toMatch(
+      /your project folder itself: there is no copy to discard\.$/,
+    );
+    expect(riskSentence("full_access", MAC, true, true)).not.toMatch(/Discard cannot/);
     // A full-access task leaves the sandbox at its next start (AC5c).
     expect(riskSentence("full_access", LINUX, true)).toMatch(/leaves the sandbox from its next start/);
     expect(levelLine("full_access", LINUX, true)).toBe("Asks only about 3 things. Works as you, outside the sandbox.");

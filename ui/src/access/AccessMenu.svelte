@@ -39,6 +39,7 @@ let {
   note = null,
   stay = [],
   stored = null,
+  direct = false,
   reach = null,
   commandsReach = null,
   onchoose,
@@ -66,6 +67,8 @@ let {
   stay?: string[];
   /** The level as stored, when it differs from the one in force (it counts once levels are on). */
   stored?: AccessLevel | null;
+  /** The task works in the person's project folder itself, not a copy. */
+  direct?: boolean;
   /** What the yes to levels without a sandbox changes beyond this menu, said in the box. */
   reach?: string | null;
   /** What the second press for commands at Work alone changes beyond this menu, said in the box. */
@@ -105,7 +108,7 @@ function optsIn(level: AccessLevel): boolean {
 /** What the box says before the second press; none: one press is enough. */
 function boxLines(level: AccessLevel): string[] {
   const lines: string[] = [];
-  const risk = riskSentence(level, here, counts);
+  const risk = riskSentence(level, here, counts, direct);
   if (risk) lines.push(risk);
   if (reach && optsIn(level)) lines.push(reach);
   if (commandsReach && turnsOnCommands(level)) lines.push(commandsReach);

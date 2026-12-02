@@ -61,7 +61,8 @@ export function suggested(here: Here): string {
  * press is enough. Without a sandbox, a level above Ask first needs the
  * person's yes once (`Policy.unsandboxed`), since nothing else lets it count.
  */
-export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolean): string | null {
+/** `direct`: the task works in the person's project folder itself, with no copy to discard. */
+export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolean, direct = false): string | null {
   switch (level) {
     case "ask_first":
       return null;
@@ -74,7 +75,7 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
         ? null
         : `On ${here.computer} nothing contains a command once it runs. A wrong or tricked command can reach beyond these folders.`;
     case "full_access":
-      return `The agent can change or delete anything your account can and use the network, without asking. Discard cannot undo what it changes outside its copy.${here.sandbox ? " A task leaves the sandbox from its next start, and the project's tools and hooks then run as you too." : ""}`;
+      return `The agent can change or delete anything your account can and use the network, without asking. ${direct ? "It changes your project folder itself: there is no copy to discard." : "Discard cannot undo what it changes outside its copy."}${here.sandbox ? " A task leaves the sandbox from its next start, and the project's tools and hooks then run as you too." : ""}`;
   }
 }
 

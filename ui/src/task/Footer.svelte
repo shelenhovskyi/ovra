@@ -141,6 +141,12 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
   }
 }
 
+/** Where a request of the task (or of one of its parts) runs: the person's folder, or a copy. */
+function runsIn(id: string): string {
+  const name = workspace.project?.name ?? "the project";
+  return (sessions.byId.get(id) ?? session).mode === "direct" ? `your folder ${name}` : `its copy of ${name}`;
+}
+
 function copy(value: string): void {
   navigator.clipboard?.writeText(value).catch(() => {});
 }
@@ -152,7 +158,7 @@ function copy(value: string): void {
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
-      <ApprovalBox {asked} onanswer={(_, __, said) => footer.answer(said)} />
+      <ApprovalBox {asked} runs={runsIn(box.request.session)} onanswer={(_, __, said) => footer.answer(said)} />
     {:else if box.kind === "question"}
       {@const entry = box.entry}
       {@const body = entry.body.kind === "question" ? entry.body : null}
