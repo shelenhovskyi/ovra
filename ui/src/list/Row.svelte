@@ -2,6 +2,7 @@
 // One task in the list: a glyph, the title and a state line (the word, since
 // when, full access), then its part rows (groups.ts folds them). Only a
 // word that waits for the person is warm.
+import { untrack } from "svelte";
 import { type Card, sinceText } from "../home/cards";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
@@ -34,6 +35,8 @@ const time = $derived(sinceText(card, now));
 const state = $derived(`${WORD[card.word]}${time ? ` · ${time}` : ""}`);
 const parts = $derived(partRows(card, selected));
 const warm = $derived(waits(card));
+/** The task reached its state a moment ago (the row is drawn anew when it changes group): its glyph pops in. */
+const fresh = untrack(() => card.since !== null && Date.now() - card.since < 3000);
 </script>
 
 <button
@@ -51,7 +54,7 @@ const warm = $derived(waits(card));
     if (isMenuKey(event)) onmenu?.(event, card.id);
   }}
 >
-  <StatusGlyph kind={glyph.kind} still={glyph.still} />
+  <StatusGlyph kind={glyph.kind} still={glyph.still} enter={fresh} />
   <span class="text">
     <span class="title">{card.title}</span>
     <span class="state">
@@ -127,19 +130,15 @@ const warm = $derived(waits(card));
   .row:hover {
     background: var(--s2);
   }
-  .row[aria-current="page"] {
-    background: var(--sel);
+  @media (prefers-reduced-motion: no-preference) {
+    .row {
+      transition: background-color var(--dur-1);
+    }
   }
-  /* The open row's mark: a short bar at the list's edge, never an underline. */
-  .row[aria-current="page"]::before {
-    position: absolute;
-    top: calc(50% - var(--sp-2));
-    left: 0;
-    width: 3px;
-    height: var(--sp-4);
-    background: var(--accent);
-    border-radius: 0 var(--r-pill) var(--r-pill) 0;
-    content: "";
+  /* The list draws the open row's fill and bar (List.svelte, .mark) so they can slide. */
+  .row[aria-current="page"],
+  .row[aria-current="page"]:hover {
+    background: transparent;
   }
   .text {
     display: flex;
@@ -197,9 +196,6 @@ const warm = $derived(waits(card));
       /* Thin and inside, and not while focused: the focus ring is the 2 px ring outside. */
       outline: 1px solid Highlight;
       outline-offset: -1px;
-    }
-    .row[aria-current="page"]::before {
-      background: Highlight;
     }
   }
 </style>

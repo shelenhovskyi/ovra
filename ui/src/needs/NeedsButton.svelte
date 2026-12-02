@@ -42,6 +42,23 @@ $effect(() => {
   return () => clearTimeout(wait);
 });
 
+// The count rolls to its new number (up when it grows, down when it shrinks)
+// and the button warms once when something new needs the person.
+let before = untrack(() => count);
+let rolled = $state(false);
+let rose = $state(false);
+let bumps = $state(0);
+$effect.pre(() => {
+  const next = count;
+  untrack(() => {
+    if (next === before) return;
+    rolled = true;
+    rose = next > before;
+    if (rose) bumps += 1;
+    before = next;
+  });
+});
+
 $effect(() => {
   if (!opened) return;
   now = Date.now();
@@ -91,7 +108,10 @@ $effect(() =>
     data-testid="needs-button"
     aria-expanded={opened !== null}
     aria-haspopup="dialog"
-    onclick={toggle}>Needs you · {count}</button
+    onclick={toggle}
+    >Needs you · <span class="count"
+      >{#key count}<span class="n" class:rolled class:rose>{count}</span>{/key}</span
+    >{#key bumps}{#if bumps > 0}<span class="glow" aria-hidden="true"></span>{/if}{/key}</button
   >
   {#if opened}
     <div class="place">
@@ -110,8 +130,51 @@ $effect(() =>
     display: flex;
     min-width: 0;
   }
+  .needs {
+    position: relative;
+  }
   .needs.waits {
     color: var(--waits);
+  }
+  .count {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: bottom;
+  }
+  .n {
+    display: inline-block;
+  }
+  .n.rolled {
+    animation: roll-down var(--dur-2) var(--ease-out);
+  }
+  .n.rolled.rose {
+    animation-name: roll-up;
+  }
+  @keyframes roll-up {
+    from {
+      opacity: 0;
+      transform: translateY(60%);
+    }
+  }
+  @keyframes roll-down {
+    from {
+      opacity: 0;
+      transform: translateY(-60%);
+    }
+  }
+  .glow {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--warn);
+    opacity: 0;
+    pointer-events: none;
+    animation: glow calc(var(--dur-3) * 2.5) ease-out;
+  }
+  @keyframes glow {
+    from {
+      opacity: 0.22;
+    }
   }
   .place {
     position: absolute;

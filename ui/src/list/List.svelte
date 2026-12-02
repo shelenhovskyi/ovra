@@ -19,6 +19,7 @@ import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
+import { type Place as Drawn, glide, measure } from "../kit/motion";
 import type { SessionId } from "../lib/protocol";
 import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
@@ -105,6 +106,49 @@ $effect(() => {
     for (const task of going)
       if (task !== open && known(sessions, task) && !archive.needed(task)) void archive.take(id, task);
   });
+});
+
+// Motion (owner chose "Calm", 2026-12-02): a row that changes place glides
+// there, a new row rises in, and the open row's fill slides to the row it
+// went to. Nothing moves while the person is in the list (`held` above).
+let body: HTMLElement | undefined = $state();
+let before = new Map<string, Drawn>();
+/** The open row's fill: where it is, and whether it slides there or just appears. */
+let mark = $state({ on: false, slide: false, x: 0, y: 0, w: 0, h: 0 });
+const rowsOf = (box: HTMLElement) =>
+  new Map([...box.querySelectorAll<HTMLElement>("[data-row]")].map((row) => [row.dataset.row ?? "", row]));
+function placeMark(slide: boolean): void {
+  const row = body?.querySelector<HTMLElement>('[data-row][aria-current="page"]');
+  if (!row) {
+    mark = { ...mark, on: false };
+    return;
+  }
+  const next = { x: row.offsetLeft, y: row.offsetTop, w: row.offsetWidth, h: row.offsetHeight };
+  if (mark.on && mark.x === next.x && mark.y === next.y && mark.w === next.w && mark.h === next.h) return;
+  mark = { on: true, slide: slide && mark.on, ...next };
+}
+$effect.pre(() => {
+  void needs;
+  void other;
+  void selected;
+  if (body) before = measure(rowsOf(body));
+});
+$effect(() => {
+  void needs;
+  void other;
+  void selected;
+  const box = body;
+  if (!box) return;
+  untrack(() => {
+    if (before.size > 0) glide(rowsOf(box), before);
+    placeMark(true);
+  });
+});
+$effect(() => {
+  if (!body || typeof ResizeObserver !== "function") return;
+  const watch = new ResizeObserver(() => placeMark(false));
+  watch.observe(body);
+  return () => watch.disconnect();
 });
 
 function run(id: string): void {
@@ -242,7 +286,16 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       <kbd aria-hidden="true">{hint("Mod+N")}</kbd>
     </button>
   </div>
-  <div class="body">
+  <div class="body" bind:this={body}>
+    <span
+      class="mark"
+      class:on={mark.on}
+      class:slide={mark.slide}
+      style:transform="translate({mark.x}px, {mark.y}px)"
+      style:width="{mark.w}px"
+      style:height="{mark.h}px"
+      aria-hidden="true"
+    ></span>
     {#if needs.length > 0}
       <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
       <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
@@ -338,6 +391,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     font: var(--t-caption);
   }
   .body {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -345,6 +399,35 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     min-height: 0;
     padding: 0 var(--sp-2) var(--sp-2);
     overflow: auto;
+  }
+  /* The open row's fill and its short bar at the list's edge, drawn under the
+     rows so it can slide from one to the next. */
+  .mark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    visibility: hidden;
+    background: var(--sel);
+    border-radius: var(--r-sm);
+    pointer-events: none;
+  }
+  .mark.on {
+    visibility: visible;
+  }
+  .mark.slide {
+    transition:
+      transform var(--dur-3) var(--ease-out),
+      height var(--dur-3) var(--ease-out);
+  }
+  .mark::before {
+    position: absolute;
+    top: calc(50% - var(--sp-2));
+    left: 0;
+    width: 3px;
+    height: var(--sp-4);
+    background: var(--accent);
+    border-radius: 0 var(--r-pill) var(--r-pill) 0;
+    content: "";
   }
   /* A group's name stays at the top while its rows scroll under it. */
   .group {
@@ -404,6 +487,12 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   }
   /* Forced colours drop the fill and the ring: the open Coordinator row keeps an outline in Highlight. */
   @media (forced-colors: active) {
+    .mark {
+      background: transparent;
+    }
+    .mark::before {
+      background: Highlight;
+    }
     .coordinator {
       border: 1px solid CanvasText;
     }

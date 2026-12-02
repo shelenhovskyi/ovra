@@ -3,10 +3,19 @@
 // it says the state, so it is never told by colour or shape alone.
 import type { GlyphKind } from "./status";
 
-let { kind, still = false }: { kind: GlyphKind; still?: boolean } = $props();
+let {
+  kind,
+  still = false,
+  enter = false,
+}: {
+  kind: GlyphKind;
+  still?: boolean;
+  /** The state is new: a ready or done glyph pops in and its check draws (not under reduced motion). */
+  enter?: boolean;
+} = $props();
 </script>
 
-<span class="glyph {kind}" class:still data-status={kind} aria-hidden="true"></span>
+<span class="glyph {kind}" class:still class:enter data-status={kind} aria-hidden="true"></span>
 
 <style>
   .glyph {
@@ -65,6 +74,25 @@ let { kind, still = false }: { kind: GlyphKind; still?: boolean } = $props();
   .failed {
     background: var(--danger-soft);
     border: 1.5px solid var(--danger);
+  }
+  .enter.ready,
+  .enter.done {
+    animation: pop var(--dur-3) var(--ease-out);
+  }
+  .enter.ready::after,
+  .enter.done::after {
+    animation: pop-check var(--dur-3) var(--ease-out) var(--dur-1) backwards;
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+  }
+  @keyframes pop-check {
+    from {
+      opacity: 0;
+    }
   }
   @keyframes spin {
     to {
