@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { levelLine } from "../../../ui/src/access/words";
+import type { AccessLevel } from "../../../ui/src/lib/protocol";
 import { expect, loadProject, openSide, test } from "../test";
 
 // How much the screens say, and whether they say it in the glossary's words
@@ -18,6 +20,10 @@ import { expect, loadProject, openSide, test } from "../test";
 // Coordinator page with its greeting and the list said 83; Access, which
 // took over Safety's levels with a line each, said 307 and, with Folders and
 // what always asks folded and More's rows down to their names, 76.
+// Counts are as on a computer with a sandbox (CI's): lines that only a
+// computer without one shows, or that come when the setup check answers, are
+// left out, so the same copy passes or fails everywhere (Coordinator 81,
+// Access 78 on 2026-12-02).
 const BUDGET = {
   "coordinator page": 90,
   "settings agents": 110,
@@ -42,21 +48,56 @@ function retired(): string[] {
 
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Words on screen in `regions` (what a person reads: visible text, not tooltips). */
-async function words(regions: Locator[]): Promise<string> {
-  // biome-ignore lint/performance/useDomNodeTextContent: only what is rendered and visible counts.
-  const texts = await Promise.all(regions.map((r) => r.innerText()));
-  return texts.join("\n");
+/**
+ * Text on screen in `regions` (what a person reads: visible text, not
+ * tooltips), and the text of the lines in them with a `besides` test id:
+ * those show only on some computers (no sandbox here), some only once a check
+ * answers, so both are read at the same moment and the lines left out of the count.
+ */
+async function words(regions: Locator[], besides: string[]): Promise<{ text: string; besides: string }> {
+  const read = await Promise.all(
+    regions.map((r) =>
+      r.evaluate(
+        (el, ids) => ({
+          // biome-ignore lint/performance/useDomNodeTextContent: only what is rendered and visible counts.
+          text: (el as HTMLElement).innerText,
+          besides: ids
+            .flatMap((id) => [...el.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)])
+            // biome-ignore lint/performance/useDomNodeTextContent: the same rendered text as above.
+            .map((line) => line.innerText)
+            .join("\n"),
+        }),
+        besides,
+      ),
+    ),
+  );
+  return { text: read.map((r) => r.text).join("\n"), besides: read.map((r) => r.besides).join("\n") };
 }
 
 const wordCount = (text: string) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
-/** `besides`: lines that show only on some computers (no sandbox here), left out of the count. */
-async function expectWords(name: keyof typeof BUDGET, regions: Locator[], besides: Locator[] = []): Promise<void> {
-  const text = await words(regions);
-  const shownBesides = [];
-  for (const b of besides) if (await b.isVisible()) shownBesides.push(b);
-  const count = wordCount(text) - wordCount(await words(shownBesides));
+/**
+ * The level lines in Settings > Access as a computer with a sandbox says
+ * them: without one, some say more (Work alone runs only commands that read),
+ * so the budget would hold on one computer and fail on another.
+ */
+function asWithSandbox(text: string): string {
+  const levels: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access"];
+  const none = { sandbox: false, computer: "this computer" };
+  const sandbox = { sandbox: true, computer: "this computer" };
+  return levels.reduce(
+    (said, level) =>
+      [false, true]
+        .flatMap((counts) => [false, true].map((commands) => levelLine(level, none, counts, commands)))
+        .reduce((t, line) => t.replace(line, levelLine(level, sandbox, true)), said),
+    text,
+  );
+}
+
+async function expectWords(name: keyof typeof BUDGET, regions: Locator[], besides: string[] = []): Promise<void> {
+  const read = await words(regions, besides);
+  const text = asWithSandbox(read.text);
+  const count = wordCount(text) - wordCount(read.besides);
   const found = retired()
     .filter((word) => !NOT_YET.includes(word))
     .filter((word) => new RegExp(`(?<![\\p{L}\\p{N}])${literal(word)}(?![\\p{L}\\p{N}])`, "u").test(text));
@@ -98,7 +139,15 @@ test("the Coordinator page, the git panel and Settings > Agents, Access and Rule
   const dir = await openProject(page);
   const coordinator = page.getByRole("main", { name: "Coordinator" });
   await expect(coordinator.getByRole("textbox", { name: "Tell the Coordinator what to do" })).toBeVisible();
-  await expectWords("coordinator page", [coordinator, page.getByRole("navigation", { name: "Tasks" })]);
+  await expect(
+    coordinator.getByRole("log", { name: "Conversation with the Coordinator" }).getByRole("listitem"),
+  ).toHaveCount(1);
+  // The notes from the setup check depend on the computer and come when the check answers, any time after the page starts.
+  await expectWords(
+    "coordinator page",
+    [coordinator, page.getByRole("navigation", { name: "Tasks" })],
+    ["coordinator-setup", "coordinator-trust", "coordinator-api-key"],
+  );
 
   // The git panel with one new file (README.md is committed).
   writeFileSync(join(dir, "notes.md"), "notes\n");
@@ -116,11 +165,7 @@ test("the Coordinator page, the git panel and Settings > Agents, Access and Rule
   const access = settings.getByRole("region", { name: "Access" });
   await expect(access.getByTestId("access-open-rules")).toBeVisible();
   // Without a sandbox (a container, a Mac for now) Access says so in more lines, and offers its yeses.
-  await expectWords(
-    "settings access",
-    [access],
-    [access.getByTestId("access-sandbox"), access.getByTestId("access-no-sandbox")],
-  );
+  await expectWords("settings access", [access], ["access-sandbox", "access-no-sandbox"]);
   await access.getByTestId("access-open-rules").click();
   const rules = settings.getByRole("region", { name: "Rules" });
   await expect(rules).toBeVisible();
