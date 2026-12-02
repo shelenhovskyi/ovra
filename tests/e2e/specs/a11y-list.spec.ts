@@ -24,7 +24,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   const list = page.getByRole("navigation", { name: "Tasks" });
   const centre = page.getByTestId("centre-place");
   const field = centre.getByRole("textbox", { name: "Tell the Coordinator what to do" });
-  const level = page.getByTestId("top-bar").getByTestId("new-tasks-access");
+  const level = page.getByRole("main", { name: "Coordinator" }).getByTestId("new-tasks-access");
   // In a browser tab Mod+N and Mod+J belong to the browser: Alt stands in.
   const next = async () => {
     await page.clock.fastForward(600);

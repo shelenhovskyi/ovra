@@ -26,17 +26,10 @@ it("says what waits in one line, with the task's word", () => {
   });
 });
 
-it("says for how long it waits, in the largest whole unit", () => {
+it("says for how long it waits once it is an hour or more, in the largest whole unit", () => {
   const now = 10 * 24 * 3600_000;
   expect(
     [0, 59_000, 12 * 60_000, 3 * 3600_000, 26 * 3600_000, 3 * 24 * 3600_000].map((ago) => waited(now - ago, now)),
-  ).toEqual([
-    "waiting under 1 min",
-    "waiting under 1 min",
-    "waiting 12 min",
-    "waiting 3 h",
-    "waiting 1 day",
-    "waiting 3 days",
-  ]);
+  ).toEqual(["", "", "", "waiting 3 h", "waiting 1 day", "waiting 3 days"]);
   expect(waited(null, now)).toBe("");
 });

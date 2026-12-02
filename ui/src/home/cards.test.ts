@@ -336,7 +336,8 @@ it("words since when a card waits or works, and where a settled card goes", () =
     follows: null,
     after: null,
   };
-  expect(sinceText(base, 9 * 60_000 + 5_000)).toBe("waiting 9 min");
+  expect(sinceText(base, 9 * 60_000 + 5_000)).toBe("");
+  expect(sinceText(base, 125 * 60_000)).toBe("waiting 2 h");
   expect(sinceText({ ...base, column: "working", word: "working" }, 65 * 60_000)).toBe("1 h");
   expect(sinceText({ ...base, column: "working", word: "queued" }, 65 * 60_000)).toBe("");
   expect(sinceText({ ...base, column: "finished", word: "kept" }, 120 * 60_000)).toBe("");

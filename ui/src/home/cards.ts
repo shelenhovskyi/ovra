@@ -316,11 +316,14 @@ export function duration(since: number, now: number): string {
   return span(Math.max(0, now - since));
 }
 
-/** The state line's time: `waiting 9 min` under Needs you, `12 min` of work under Working, nothing else. */
+/** A wait shorter than this goes unsaid (CLAUDE.md, "Minimalism first"). */
+export const LONG_WAIT = 60 * 60_000;
+
+/** The state line's time: `waiting 2 h` under Needs you once it is long, `12 min` of work under Working, nothing else. */
 export function sinceText(card: Card, now: number): string {
   if (card.since === null) return "";
   if (card.word === "waits-for-plan") return `until ${aheadText(card.since, now)}`;
-  if (card.column === "needs") return `waiting ${duration(card.since, now)}`;
+  if (card.column === "needs") return now - card.since < LONG_WAIT ? "" : `waiting ${duration(card.since, now)}`;
   if (card.column === "working" && card.word === "working") return duration(card.since, now);
   return "";
 }

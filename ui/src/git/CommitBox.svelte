@@ -137,7 +137,8 @@ function onkeydown(event: KeyboardEvent): void {
     aria-disabled={!!why || model.busy}
     aria-describedby={why && tried ? "git-commit-why" : undefined}
     aria-keyshortcuts={isApple() ? "Meta+Enter" : "Control+Enter"}
-    onclick={commit}>{label}<kbd aria-hidden="true">{shortcut}</kbd></button
+    title="{label} ({shortcut})"
+    onclick={commit}>{label}</button
   >
   <!-- Each message shows once, here, and is read out from here. -->
   <div class="said" role="status">

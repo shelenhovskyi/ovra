@@ -197,8 +197,8 @@ function move(e: KeyboardEvent): void {
   </header>
   <div class="rest">
   <div class="choose">
-    <button type="button" class="btn primary lg pick" data-pick bind:this={pickButton} disabled={opener.busy} onclick={() => void opener.pick()}>
-      <Icon name="folder" />Choose folder…<kbd aria-hidden="true">{pickKeys}</kbd>
+    <button type="button" class="btn primary lg pick" data-pick bind:this={pickButton} disabled={opener.busy} title={pickKeys ? `Choose folder (${pickKeys})` : undefined} onclick={() => void opener.pick()}>
+      <Icon name="folder" />Choose folder…
     </button>
     <button type="button" class="btn lg" bind:this={newButton} disabled={opener.busy} onclick={() => void startNew()} data-testid="new-project"
       ><Icon name="plus" />New project…</button
@@ -485,12 +485,6 @@ function move(e: KeyboardEvent): void {
   }
   /* The one primary action: the kit's primary, a size up (lg). */
   /* An outline, not a tint: the key keeps the button's own contrast. */
-  kbd {
-    padding: 1px var(--sp-2);
-    font: 500 12px var(--font);
-    border: 1px solid color-mix(in srgb, var(--accent-ink) 45%, transparent);
-    border-radius: 6px;
-  }
   .link {
     margin-left: calc(-1 * var(--sp-3));
   }

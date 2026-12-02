@@ -325,7 +325,9 @@ describe("ProjectList with the system's folder dialog", () => {
     const t = mountList(new DialogCore());
     await settle();
     const pick = t.target.querySelector<HTMLButtonElement>("button.pick");
-    expect(pick?.textContent).toBe("Choose folder…Ctrl+O");
+    // Its key is in the tooltip, not the label.
+    expect(pick?.textContent).toBe("Choose folder…");
+    expect(pick?.title).toBe("Choose folder (Ctrl+O)");
     expect(document.activeElement).toBe(pick);
     expect(t.target.textContent).toContain("or drop one here");
     pick?.click();

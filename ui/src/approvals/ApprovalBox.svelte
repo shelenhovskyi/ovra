@@ -470,7 +470,7 @@ function pageKeydown(event: KeyboardEvent): void {
         aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
         title="{allowLabel(asked)} ({formatShortcut('Mod+Enter', apple)}{page ? '' : ', while this box has focus'})"
         onclick={() => void answer("allow")}
-        >{allowLabel(asked)}{#if !compact}<kbd>{formatShortcut("Mod+Enter", apple)}</kbd>{/if}</button
+        >{allowLabel(asked)}</button
       >
       <!-- After Allow once in the Tab order: Tab then Enter never reaches the widest answer first (KEY-6). Drawn on the left on purpose (order: -1): do not move it back before Deny. -->
       {#if !confirming && offer}
@@ -713,10 +713,5 @@ function pageKeydown(event: KeyboardEvent): void {
   .hint {
     color: var(--text-2);
     font: var(--t-caption);
-  }
-  kbd {
-    color: inherit;
-    font: inherit;
-    font-weight: 400;
   }
 </style>

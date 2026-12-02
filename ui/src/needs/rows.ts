@@ -2,6 +2,7 @@
 // line of what waits, and for how long. Pure.
 
 import { boxText } from "../approvals/box";
+import { LONG_WAIT } from "../home/cards";
 import type { Word } from "../kit/status";
 import { span } from "../kit/time";
 import type { Need } from "./queue";
@@ -56,7 +57,8 @@ export function rowText(need: Need): RowText {
   return { word: wordOf(need), line: lineOf(need) };
 }
 
-/** "waiting 12 min"; empty when nobody knows since when. */
+/** "waiting 3 h"; empty when nobody knows since when, or for a wait under an hour. */
 export function waited(since: number | null, now: number): string {
-  return since === null ? "" : `waiting ${span(Math.max(0, now - since))}`;
+  if (since === null || now - since < LONG_WAIT) return "";
+  return `waiting ${span(now - since)}`;
 }

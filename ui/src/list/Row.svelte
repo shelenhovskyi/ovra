@@ -118,7 +118,8 @@ $effect.pre(() => {
     >
       <StatusGlyph kind={g.kind} still={g.still} />
       <span class="name"><Cut text={part.name} /></span>
-      <span class="word">{part.word === "ready-for-review" ? "Ready" : WORD[part.word]}</span>
+      <!-- A part says its state only when it differs from its task's (docs/glossary.md). -->
+      {#if part.word !== card.word}<span class="word">{part.word === "ready-for-review" ? "Ready" : WORD[part.word]}</span>{/if}
     </button>
   {/if}
 {/each}

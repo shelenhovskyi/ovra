@@ -430,8 +430,8 @@ $effect(() => {
     >
       <div class="head">
         <div class="row">
-          <button type="button" class="btn quiet sm back" aria-keyshortcuts="Escape" onclick={() => workspace.stepBackSide()}
-            >{info ? "Back to the task" : "Back to the Coordinator"}<kbd aria-hidden="true">Esc</kbd></button
+          <button type="button" class="btn quiet sm back" aria-keyshortcuts="Escape" title="Esc" onclick={() => workspace.stepBackSide()}
+            >{info ? "Back to the task" : "Back to the Coordinator"}</button
           >
           {@render tabList()}
           <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>

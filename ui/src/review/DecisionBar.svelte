@@ -340,7 +340,6 @@ $effect(() => {
           {#if shown}
             <button type="button" class="btn lg primary" aria-disabled={busy || waits !== null} title={keepKeys} onclick={() => void keep()}>
               {keeps.length === 1 && open.length > 1 ? `Keep ${review.name(keeps[0]?.project ?? "")}` : "Keep changes"}
-              <kbd>{keepKeys}</kbd>
             </button>
           {:else}
             <button type="button" class="btn lg primary" data-testid="review-show-changes" onclick={showChanges}>Show changes</button>
@@ -437,9 +436,5 @@ $effect(() => {
     background: var(--s1);
     border: 1px solid var(--separator);
     border-radius: var(--r-sm);
-  }
-  kbd {
-    font: var(--t-caption);
-    opacity: 0.8;
   }
 </style>

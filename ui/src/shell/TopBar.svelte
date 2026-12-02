@@ -1,12 +1,11 @@
 <script lang="ts">
 // The window's top bar (docs/specs/redesign-board.md, 2.2): the project and
-// its menu, its git branch, the "Needs you" count and the access chip, "Search or run",
+// its menu, its git branch, the "Needs you" count (only when something waits), "Search or run",
 // and Settings. It is always there, over the list and the centre. When
 // the window narrows, the branch gives way first, then the project name, then the search
 // field; the buttons on the right never shrink. In the desktop app on macOS
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
-import NewTasksChip from "../access/NewTasksChip.svelte";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import RemoteChip from "../machines/RemoteChip.svelte";
@@ -62,7 +61,6 @@ function search(): void {
     <span data-tauri-drag-region></span>
   {/if}
   <div class="trail" data-tauri-drag-region>
-    {#if workspace.project}<NewTasksChip project={workspace.project} />{/if}
     <PairingPrompt />
     <button
       type="button"

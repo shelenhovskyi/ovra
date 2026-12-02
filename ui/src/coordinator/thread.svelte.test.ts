@@ -10,7 +10,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 describe("the Coordinator conversation", () => {
   it("words the row: unread replies first, then a kept draft", () => {
     expect([rowStatus(0, ""), rowStatus(0, " x "), rowStatus(1, "x"), rowStatus(2, "")]).toEqual([
-      { text: "Tell it what to do", fresh: false },
+      { text: "", fresh: false },
       { text: "Draft kept", fresh: false },
       { text: "1 new reply", fresh: true },
       { text: "2 new replies", fresh: true },
@@ -82,6 +82,6 @@ describe("Coordinator drafts", () => {
     expect([...again]).toEqual([["p1", "Rate-limit the public API"]]);
     again.set("p1", "");
     expect([...new Drafts(store)]).toEqual([]);
-    expect(rowStatus(0, new Drafts(store).get("p1") ?? "").text).toBe("Tell it what to do");
+    expect(rowStatus(0, new Drafts(store).get("p1") ?? "").text).toBe("");
   });
 });

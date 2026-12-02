@@ -31,7 +31,7 @@ import { type Arrangement, arrange, keepSame, nest, type Place, placeOf, toEarli
 import Row from "./Row.svelte";
 
 let {
-  coordinator = { text: "Tell it what to do", fresh: false },
+  coordinator = { text: "", fresh: false },
 }: {
   /** The Coordinator row's status line (`coordinator/thread.svelte.ts`); `fresh` marks new replies. */
   coordinator?: { text: string; fresh: boolean };
@@ -297,9 +297,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       <span class="badge"><Icon name="network" /></span>
       <span class="text">
         <span class="title">Coordinator</span>
-        <span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>
+        {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
       </span>
-      <kbd aria-hidden="true">{hint("Mod+N")}</kbd>
     </button>
   </div>
   <div class="body" bind:this={body}>
@@ -328,7 +327,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       <h2 class="group">Nothing needs you</h2>
     {/if}
     {#if other.length > 0}
-      <h2 class="group">Other tasks</h2>
+      <!-- No heading: the gap after Needs you sets the other tasks apart. -->
+      <div class="gap" aria-hidden="true"></div>
       {#each other as card (card.id)}<Row
           {card}
           {selected}
@@ -340,16 +340,12 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         />{/each}
     {/if}
     {#if all.length === 0}
-      <p class="empty">No tasks yet. Tell the Coordinator what to do, and its tasks show here.</p>
+      <p class="empty">No tasks yet.</p>
     {/if}
   </div>
   <div class="foot" data-toasts-above>
     <button type="button" class="row" onclick={() => run("agents.history")}>
       <Icon name="clock" /><span class="grow">Earlier tasks</span>
-    </button>
-    <button type="button" class="row" onclick={() => run("settings.open")}>
-      <Icon name="sliders" /><span class="grow">Settings</span>
-      <kbd aria-hidden="true">{hint("Mod+,")}</kbd>
     </button>
   </div>
 </nav>
@@ -417,11 +413,6 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   .status.fresh {
     color: var(--accent);
   }
-  kbd {
-    flex: none;
-    color: var(--text-2);
-    font: var(--t-caption);
-  }
   .body {
     position: relative;
     display: flex;
@@ -477,6 +468,10 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     font: var(--t-caption);
     font-weight: 600;
     background: var(--s1);
+  }
+  .gap {
+    flex: none;
+    height: var(--sp-3);
   }
   .group.warm {
     color: var(--warn);

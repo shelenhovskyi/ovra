@@ -112,7 +112,9 @@ $effect(() =>
 );
 </script>
 
+<!-- Shown only when something waits (or its list is open): a zero says nothing to act on. -->
 <div class="anchor">
+  {#if count > 0 || opened}
   <button
     type="button"
     class="btn needs"
@@ -125,6 +127,7 @@ $effect(() =>
       >{#key count}<span class="n" class:rolled class:rose>{count}</span>{/key}</span
     >{#key bumps}{#if bumps > 0}<span class="glow" aria-hidden="true"></span>{/if}{/key}</button
   >
+  {/if}
   {#if opened}
     <div class="place">
       <Popover label="Needs you" onclose={close}>

@@ -35,12 +35,13 @@ let {
 {#if rows.length === 0}
   <p class="empty">Nothing is waiting for you.</p>
 {:else}
-  <p class="cap">Waiting for you, longest first in each kind</p>
   <ul class="rows">
     {#each rows as row (row.need.key)}
       {@const text = rowText(row.need)}
       {@const glyph = WORD_GLYPH[text.word]}
       {@const risk = row.need.kind === "approval" && !row.settled ? mark(row.need.session) : null}
+      {@const boxed = openTask !== row.need.lead && (row.need.what === "tool" || row.need.what === "site")}
+      {@const since = row.settled ? "no longer waits" : waited(row.need.since, now)}
       <li class="row" data-testid="needs-row" data-settled={row.settled}>
         <button
           type="button"
@@ -55,9 +56,9 @@ let {
           {/if}
           <span class="what"
             ><Cut text={row.need.session === row.need.lead ? title(row.need.lead) : `${title(row.need.lead)} · ${title(row.need.session)}`} />{" "}<span class="line"
-              ><Cut text={text.line} />{#if risk}<span class="risk" data-testid="needs-risk">· {risk}</span>{/if}<span
-                class="since">· {row.settled ? "no longer waits" : waited(row.need.since, now)}</span
-              ></span
+              ><!-- The box below says what it wants: the line does not say it again. -->{#if !boxed}<Cut text={text.line} />{/if}{#if risk}<span class="risk" data-testid="needs-risk">{boxed ? "" : "· "}{risk}</span>{/if}{#if since}<span
+                class="since">· {since}</span
+              >{/if}</span
             ></span
           >
         </button>
@@ -74,7 +75,6 @@ let {
 {/if}
 
 <style>
-  .cap,
   .empty {
     margin: 0;
     padding: var(--sp-2) var(--sp-3);

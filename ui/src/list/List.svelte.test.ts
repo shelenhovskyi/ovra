@@ -44,9 +44,11 @@ it("pins the Coordinator, groups what waits, opens rows and walks them by keys",
   const coordinator = target.querySelector<HTMLElement>('[data-row="coordinator"]');
   expect(coordinator?.getAttribute("aria-current")).toBe("page");
   expect(coordinator?.querySelector(".status.fresh")?.textContent).toBe("2 new replies");
-  // The hint is the key that works here: in a browser tab the browser keeps Ctrl+N.
-  expect(coordinator?.querySelector("kbd")?.textContent).toBe("Alt+N");
-  expect(text(".group")).toEqual(["Needs you", "Other tasks"]);
+  // The hint is the key that works here (in a browser tab the browser keeps Ctrl+N), in the tooltip only.
+  expect(coordinator?.querySelector("kbd")).toBeNull();
+  expect(coordinator?.title).toContain("Alt+N");
+  // The other tasks follow the warm group without a heading of their own.
+  expect(text(".group")).toEqual(["Needs you"]);
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Bump the lockfile", "Fix the login form"]);
   expect(target.querySelector('[data-need-lead="s2"]')).not.toBeNull();
   expect(target.querySelector('[data-row="s2"]')?.classList.contains("warm")).toBe(true);
@@ -76,7 +78,7 @@ it("pins the Coordinator, groups what waits, opens rows and walks them by keys",
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Bump the lockfile", "Fix the login form"]);
   (document.activeElement as HTMLElement).blur();
   await settle();
-  expect(text(".group")).toEqual(["Nothing needs you", "Other tasks"]);
+  expect(text(".group")).toEqual(["Nothing needs you"]);
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Bump the lockfile"]);
 });
 

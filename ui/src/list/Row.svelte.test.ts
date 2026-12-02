@@ -66,3 +66,20 @@ it("pops the glyph of a task that just became ready, not of one that was ready l
   flushSync();
   expect(glyph()?.classList.contains("enter")).toBe(false);
 });
+
+it("names a part's state only when it differs from its task's", () => {
+  const task: Card = {
+    ...card("wants-approval", null),
+    parts: [
+      { id: "p1", name: "docs", word: "wants-approval" },
+      { id: "p2", name: "lint", word: "ready-for-review" },
+    ],
+  };
+  app = mount(Row, {
+    target,
+    props: { card: task, selected: "s1", now: Date.now(), stop: null, onopen: () => {} },
+  });
+  flushSync();
+  const words = [...target.querySelectorAll(".row.part")].map((r) => r.querySelector(".word")?.textContent ?? null);
+  expect(words).toEqual([null, "Ready"]);
+});

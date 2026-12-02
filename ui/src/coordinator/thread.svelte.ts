@@ -16,10 +16,10 @@ type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[] };
 /** The row's quiet line: `fresh` while replies wait unread, drawn in the accent. */
 export type RowStatus = { text: string; fresh: boolean };
 
-/** The pinned row's line: replies the person has not seen first, then a kept draft. */
+/** The pinned row's line: replies the person has not seen first, then a kept draft; else none. */
 export function rowStatus(unread: number, draft: string): RowStatus {
   if (unread > 0) return { text: unread === 1 ? "1 new reply" : `${unread} new replies`, fresh: true };
-  return { text: draft.trim() ? "Draft kept" : "Tell it what to do", fresh: false };
+  return { text: draft.trim() ? "Draft kept" : "", fresh: false };
 }
 
 /** The person's line that started the task led by `session`, for "From your message"; null without one. */

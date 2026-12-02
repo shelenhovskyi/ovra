@@ -115,7 +115,7 @@ export default async function overflow(session: Session): Promise<void> {
       await press("search", () => bar.getByTestId("search-field").click());
       await press(
         "new-tasks-access",
-        () => bar.getByTestId("new-tasks-access").click(),
+        () => page.getByRole("main", { name: "Coordinator" }).getByTestId("new-tasks-access").click(),
         async () => {
           for (const level of ["full_access", "work_alone"]) {
             const button = page.getByTestId(`access-level-${level}`);
