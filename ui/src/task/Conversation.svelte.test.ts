@@ -62,7 +62,7 @@ it("folds a burst of work into one line, says what runs now with Stop, and sends
   expect(core.sent("agents.interrupt")).toHaveLength(1);
 
   const field = document.querySelector<HTMLTextAreaElement>("#task-message");
-  expect(field?.placeholder).toBe("Message the agent. It reads it after its current step.");
+  expect(field?.placeholder).toBe("Message the agent");
   const send = document.querySelector<HTMLButtonElement>("[data-testid=task-composer] button[type=submit]");
   expect([send?.disabled, send?.getAttribute("aria-label")]).toEqual([true, "Send after this step"]);
   if (field) {

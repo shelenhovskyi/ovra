@@ -17,9 +17,8 @@ function toggle(id: string): void {
 
 <div class="commands" data-testid="agent-commands">
   {#if commands.length === 0}
-    <p class="line">It has not run a command yet. Your own shells are under Your project.</p>
+    <p class="line">No commands yet.</p>
   {:else}
-    <p class="line">What its agent ran, read only. Your own shells are under Your project.</p>
     <ol>
       {#each commands as c (c.id)}
         {@const shown = open.includes(c.id)}

@@ -51,9 +51,7 @@ const pages = $derived(
 );
 /** The commands the session's Claude said it knows when it last started. */
 const known = $derived(latestPassport(task.messages ?? [])?.passport.commands ?? []);
-const placeholder = $derived(
-  task.canReply ? "Message the agent, or ! to run a command" : "Message the agent. It reads it after its current step.",
-);
+const placeholder = $derived(task.canReply ? "Message the agent, or ! to run a command" : "Message the agent");
 /** The reply runs as a command: no `/` or `@` menus, which would get in the way of shell text. */
 const command = $derived(task.command !== null);
 
