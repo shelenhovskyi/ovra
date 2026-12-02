@@ -71,3 +71,74 @@ async fn a_level_set_on_a_part_holds_for_the_whole_task() {
     assert!(f.core.spawn_agent(&boss, "v", "y", false).await.is_ok());
     assert_eq!(levels(&f.core).await[2], ("s3".to_owned(), alone));
 }
+
+/// The project's new tasks at full access, as the person sets it.
+async fn new_tasks_full_access(core: &Core) {
+    let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": {
+        "rules": [], "quiet": true, "ask_commands": true, "unsandboxed": true,
+        "new_tasks": "full_access"}}});
+    ok(core, set).await;
+}
+
+#[tokio::test]
+async fn a_coordinator_job_and_every_part_it_starts_take_the_projects_full_access() {
+    let f = fx(say()).await;
+    new_tasks_full_access(&f.core).await;
+    // From the Coordinator conversation: the job starts without a level.
+    if let Ok(mut error) = f.agent.answer_error.lock() {
+        *error = Some("no answer".into());
+    }
+    let mut events = f.core.subscribe();
+    let send = json!({"method": "coordinator.send", "params": {
+        "project": "p1", "text": "triage the feedback"}});
+    ok(&f.core, send).await;
+    while levels(&f.core).await.is_empty() {
+        let _ = Core::next_event(&mut events).await;
+    }
+    let boss = caller("s1", ToolRole::Coordinator);
+    for name in ["a", "b"] {
+        assert!(f.core.spawn_agent(&boss, name, "x", false).await.is_ok());
+    }
+    let full = Some(AccessLevel::FullAccess);
+    assert_eq!(
+        levels(&f.core).await,
+        [
+            ("s1".to_owned(), full),
+            ("s2".to_owned(), full),
+            ("s3".to_owned(), full)
+        ]
+    );
+    // A part decides at full access: a command runs without asking.
+    let part = crate::agents::AgentHost::new(
+        sid("s2"),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    let test = crate::fakes::tool("Bash", json!({"command": "npm test"}));
+    assert_eq!(
+        part.ask(test, None, None).await.decision,
+        crate::protocol::permissions::Decision::Allow
+    );
+}
+
+#[tokio::test]
+async fn a_job_started_before_full_access_keeps_its_level_until_the_person_raises_it() {
+    let f = fx(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    // Looser new tasks never reach a running job (ADR 0019).
+    new_tasks_full_access(&f.core).await;
+    assert!(f.core.spawn_agent(&boss, "v", "y", false).await.is_ok());
+    let edit = Some(AccessLevel::EditFiles);
+    assert!(levels(&f.core).await.iter().all(|(_, l)| *l == edit));
+    // Raised from a part's own approval ("Change access…"), the whole job has it.
+    let set = json!({"method": "agents.set_access", "params": {
+        "session": "s3", "level": "full_access"}});
+    ok(&f.core, set).await;
+    let full = Some(AccessLevel::FullAccess);
+    assert!(levels(&f.core).await.iter().all(|(_, l)| *l == full));
+}

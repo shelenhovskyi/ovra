@@ -5,7 +5,7 @@
 use super::*;
 use crate::protocol::agents::{SandboxNetwork, SandboxReport};
 use crate::protocol::audit::AuditEvent;
-use crate::protocol::permissions::Decision;
+use crate::protocol::permissions::{Decision, PermissionReason};
 use crate::protocol::policy::{AccessLevel, PolicyResponse};
 use crate::protocol::projects::ProjectId;
 
@@ -497,4 +497,74 @@ async fn only_a_full_access_session_runs_outside_the_sandbox() {
         outside.push(super::lock_started(&agent, 0).outside_sandbox);
     }
     assert_eq!(outside, [false, false, true]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn at_full_access_the_box_says_ovras_reason_not_the_agents() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .terminals(Arc::new(EchoTerminals::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .build();
+    project(&core).await;
+    // A folder the person made Read only, set before the task starts: a
+    // stricter project would lower it.
+    let rules = json!({"rules": [
+        {"tool": "ReadFolder", "match": "/Users/me/Downloads", "action": "auto"},
+        {"tool": "WriteFolder", "match": "/Users/me/Downloads", "action": "deny"},
+    ]});
+    let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": rules}});
+    ok(&core, set).await;
+    let mut rx = core.subscribe();
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("full_access");
+    ok(&core, begin).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    host(&core).status(AgentStatus::Working);
+    let mut rx = core.subscribe();
+    let theirs = || {
+        Some(PermissionReason {
+            text: "A variable in this command can't be checked before it runs".into(),
+            kind: Some("other".into()),
+        })
+    };
+    let mut said = Vec::new();
+    for command in [
+        "TMP=$(mktemp -d); unzip -q /Users/me/Downloads/a.zip -d \"$TMP/a\"",
+        "git push origin main",
+        "gh pr list",
+        "cd .. && ls",
+    ] {
+        let asking = host(&core);
+        let request = crate::fakes::tool("Bash", json!({ "command": command }));
+        let answer = tokio::spawn(async move { asking.ask(request, None, theirs()).await });
+        let request = loop {
+            if let Some(Event::Permissions(PermissionsEvent::Requested(r))) =
+                Core::next_event(&mut rx).await
+            {
+                break r;
+            }
+        };
+        let deny = json!({"method": "permissions.answer",
+            "params": {"id": request.id.0, "decision": "deny"}});
+        ok(&core, deny).await;
+        let _ = answer.await;
+        said.push(format!(
+            "{command}: {}",
+            request.reason.map(|r| r.text).unwrap_or_default()
+        ));
+    }
+    // What no item of the list names runs, whatever the agent's reason.
+    let plain = crate::fakes::tool("Bash", json!({"command": "TMP=$(mktemp -d); echo $TMP"}));
+    assert_eq!(
+        host(&core).ask(plain, None, theirs()).await.decision,
+        Decision::Allow
+    );
+    insta::assert_snapshot!(said.join("\n"), @r#"
+    TMP=$(mktemp -d); unzip -q /Users/me/Downloads/a.zip -d "$TMP/a": This names /Users/me/Downloads, which your folder rule keeps Read only. Full access keeps folder rules; change it in Settings > Access > Folders.
+    git push origin main: Full access still asks before a push.
+    gh pr list: Full access still asks before gh, hub or glab: they act with your login.
+    cd .. && ls: Full access still asks when a command leaves the task's folder first: Ovra cannot tell which files it then names.
+    "#);
 }

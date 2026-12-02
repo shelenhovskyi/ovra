@@ -260,3 +260,93 @@ fn removing_a_folder_that_holds_ovras_data_or_a_stricter_folder_asks() {
         assert!(!runs("Bash", bash(command)), "{command}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_command_that_names_its_own_copy_by_its_full_path_stays_in_it() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let work = data.join("worktrees/c9c0395e7e9cc80d/t15/feedback-triage");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+    };
+    let asks = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        super::asks(&guard, "Bash", &call, &work)
+    };
+    let own = work.display();
+    for command in [
+        format!(
+            "cd \"{own}\"; git status --short | head; git check-ignore -q .build/x && echo ignored"
+        ),
+        format!("git -C \"{own}\" status"),
+        format!("ls \"{own}\" && cd \"{own}/src/..\" && cat a.txt"),
+    ] {
+        assert_eq!(asks(&command), None, "{command}");
+    }
+    // Its own copy is its to remove, as in the person's folder; Ovra's data
+    // around it is not.
+    for command in ["rm -rf .".to_owned(), format!("rm -rf \"{own}\"")] {
+        assert_eq!(asks(&command), None, "{command}");
+    }
+    // Its parent is Ovra's data, and another copy beside it.
+    for command in [
+        format!("rm -rf \"{own}/..\""),
+        format!("cd \"{own}/..\" && ls"),
+        format!("ls \"{own}/../other\""),
+    ] {
+        assert!(asks(&command).is_some(), "{command}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn each_question_at_full_access_says_why() {
+    use crate::policy::folders::{READ_FOLDER, WRITE_FOLDER};
+    let policy = Policy {
+        rules: vec![
+            folder(READ_FOLDER, "/data/ro", PolicyAction::Auto),
+            folder(WRITE_FOLDER, "/data/ro", PolicyAction::Deny),
+            folder(READ_FOLDER, "/data/ask", PolicyAction::Auto),
+        ],
+        ..Policy::default()
+    };
+    let data = Path::new("/home/me/.local/share/ovra");
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+    };
+    let lines: Vec<String> = [
+        ("Read", json!({"file_path": ".env"})),
+        ("Bash", bash("git push")),
+        ("Bash", bash("gh pr list")),
+        ("Edit", json!({"file_path": ".claude/settings.json"})),
+        ("Bash", bash("sqlite3 /home/me/.local/share/ovra/ovra.db")),
+        ("Bash", bash("unzip /data/ro/a.zip -d /tmp/x")),
+        ("Edit", json!({"file_path": "/data/ask/a.txt"})),
+        ("Bash", bash("cd /elsewhere && make")),
+        ("Bash", json!({})),
+    ]
+    .into_iter()
+    .map(|(tool, input)| {
+        let call = crate::fakes::tool(tool, input.clone()).call;
+        let why = super::asks(&guard, tool, &call, Path::new(WORK));
+        format!(
+            "{tool} {input}: {}",
+            why.map(|w| w.reason()).unwrap_or_default()
+        )
+    })
+    .collect();
+    insta::assert_snapshot!(lines.join("\n"), @r#"
+    Read {"file_path":".env"}: Full access still asks before keys and passwords.
+    Bash {"command":"git push"}: Full access still asks before a push.
+    Bash {"command":"gh pr list"}: Full access still asks before gh, hub or glab: they act with your login.
+    Edit {"file_path":".claude/settings.json"}: Full access still asks before Ovra's own rules and data and the agent's settings.
+    Bash {"command":"sqlite3 /home/me/.local/share/ovra/ovra.db"}: Full access still asks before Ovra's own rules and data and the agent's settings.
+    Bash {"command":"unzip /data/ro/a.zip -d /tmp/x"}: This names /data/ro, which your folder rule keeps Read only. Full access keeps folder rules; change it in Settings > Access > Folders.
+    Edit {"file_path":"/data/ask/a.txt"}: This names /data/ask, which your folder rule keeps Read, ask before writing. Full access keeps folder rules; change it in Settings > Access > Folders.
+    Bash {"command":"cd /elsewhere && make"}: Full access still asks when a command leaves the task's folder first: Ovra cannot tell which files it then names.
+    Bash {}: Full access still asks about a tool Ovra does not know.
+    "#);
+}

@@ -53,6 +53,10 @@ pub(crate) use requests::{
 pub(crate) use transcript::MAX_TEXT_BYTES;
 use transcript::Transcript;
 
+/// What a rule (or a level) decided about a call, and by which rule;
+/// `None` when nothing did.
+type Decided = Option<(PolicyAction, String)>;
+
 /// The rule the audit log names when a policy could not be read.
 const UNREADABLE_POLICY: &str = "the policy could not be read";
 
@@ -1024,7 +1028,14 @@ impl AgentHost {
     /// folder and sandbox as the runtime reported them, quiet mode included. `Err` when the
     /// policy or the session cannot be read: callers then never skip a
     /// question, and the hook refuses.
-    fn policy(&self, tool: &ToolRequest) -> Result<Option<(PolicyAction, String)>, ()> {
+    fn policy(&self, tool: &ToolRequest) -> Result<Decided, ()> {
+        self.policy_and_why(tool).map(|(decided, _)| decided)
+    }
+
+    /// [`Self::policy`], with why full access still asks when the task has
+    /// it and nothing else decided: the person reads Ovra's reason, not the
+    /// agent's (`policy::full::Asks`).
+    fn policy_and_why(&self, tool: &ToolRequest) -> Result<(Decided, Option<String>), ()> {
         let core = self.sessions.core().ok_or(())?;
         let (cwd, sandbox, mode, access) = self
             .sessions
@@ -1075,33 +1086,39 @@ impl AgentHost {
                 mode,
             );
         if quiet {
-            return Ok(Some((
-                PolicyAction::Auto,
-                crate::policy::quiet::QUIET_RULE.to_owned(),
-            )));
+            return Ok((
+                Some((
+                    PolicyAction::Auto,
+                    crate::policy::quiet::QUIET_RULE.to_owned(),
+                )),
+                None,
+            ));
         }
         // Full access runs what no rule decided, but the "Always asks" list
         // (ADR 0019, AC5); never across repositories, as quiet mode.
         let full = decided.is_none()
             && !across
             && access == Some(crate::protocol::policy::AccessLevel::FullAccess)
-            && !core.on_remote_machine()
-            && crate::policy::full::allows(
-                &crate::policy::full::Guard {
-                    policy: &policy,
-                    data_dir: core.data_dir(),
-                },
-                &tool.name,
-                &tool.call,
-                &cwd,
-            );
+            && !core.on_remote_machine();
         if full {
-            return Ok(Some((
-                PolicyAction::Auto,
-                crate::policy::full::FULL_ACCESS_RULE.to_owned(),
-            )));
+            let guard = crate::policy::full::Guard {
+                policy: &policy,
+                data_dir: core.data_dir(),
+            };
+            return Ok(
+                match crate::policy::full::asks(&guard, &tool.name, &tool.call, &cwd) {
+                    None => (
+                        Some((
+                            PolicyAction::Auto,
+                            crate::policy::full::FULL_ACCESS_RULE.to_owned(),
+                        )),
+                        None,
+                    ),
+                    Some(why) => (None, Some(why.reason())),
+                },
+            );
         }
-        Ok(decided)
+        Ok((decided, None))
     }
 
     /// The runtime ran the session as `report` says (`None`: without a
@@ -1429,7 +1446,10 @@ impl AgentHost {
                 None => PermissionAnswer::deny("Ovra is shutting down"),
             };
         }
-        let mut decided = self.policy(&tool);
+        let (mut decided, full_asks) = match self.policy_and_why(&tool) {
+            Ok((decided, why)) => (Ok(decided), why),
+            Err(()) => (Err(()), None),
+        };
         // Quiet, or a folder rule, without a sandbox: only where links keep
         // the call inside.
         let checked = match &decided {
@@ -1502,11 +1522,14 @@ impl AgentHost {
             };
             crate::policy::offer::offer(policy, &tool.name, &tool.call, cwd, sandbox)
         };
-        let reason = match hold {
-            plan::Hold::Ask => Some(PermissionReason {
+        let reason = match (hold, full_asks) {
+            (plan::Hold::Ask, _) => Some(PermissionReason {
                 text: plan::ASKS.to_owned(),
                 kind: None,
             }),
+            // At full access the agent's own reason ("a variable can't be
+            // checked") is not why it asks: the "Always asks" list is.
+            (_, Some(text)) => Some(PermissionReason { text, kind: None }),
             _ => reason,
         };
         self.ask_person(&tool, title, reason, always).await

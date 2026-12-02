@@ -35,32 +35,104 @@ pub(crate) struct Guard<'a> {
     pub(crate) data_dir: Option<&'a Path>,
 }
 
+/// Why full access asks about something: the "Always asks" list, or a
+/// folder rule the person made stricter. Its [`Self::reason`] is what the
+/// person reads under the request, in place of the agent's own reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Asks {
+    /// A key or password file, or a stored key.
+    Key,
+    /// A `git push` (or Ovra's own push tool).
+    Push,
+    /// `gh`, `hub` or `glab`, which act with the person's login.
+    Forge,
+    /// Ovra's rules or data, or an agent's own settings.
+    Settings,
+    /// A folder whose rule lets agents read but not write there.
+    Folder { folder: String, read_only: bool },
+    /// A command that leaves the task's folder first.
+    LeavesFolder,
+    /// A tool whose effect Ovra does not know.
+    Unknown,
+}
+
+impl Asks {
+    /// One sentence for "Why it asks:".
+    pub(crate) fn reason(&self) -> String {
+        match self {
+            Self::Key => "Full access still asks before keys and passwords.".to_owned(),
+            Self::Push => "Full access still asks before a push.".to_owned(),
+            Self::Forge => {
+                "Full access still asks before gh, hub or glab: they act with your login."
+                    .to_owned()
+            }
+            Self::Settings => {
+                "Full access still asks before Ovra's own rules and data and the agent's settings."
+                    .to_owned()
+            }
+            Self::Folder { folder, read_only } => {
+                let level = if *read_only {
+                    "Read only"
+                } else {
+                    "Read, ask before writing"
+                };
+                format!(
+                    "This names {folder}, which your folder rule keeps {level}. Full access keeps \
+                     folder rules; change it in Settings > Access > Folders."
+                )
+            }
+            Self::LeavesFolder => "Full access still asks when a command leaves the task's \
+                 folder first: Ovra cannot tell which files it then names."
+                .to_owned(),
+            Self::Unknown => "Full access still asks about a tool Ovra does not know.".to_owned(),
+        }
+    }
+}
+
 /// Whether full access runs `call` of `tool`, in a session working in
 /// `work_dir`, without asking.
+#[cfg(test)]
 pub(crate) fn allows(guard: &Guard<'_>, tool: &str, call: &ToolCall, work_dir: &Path) -> bool {
+    asks(guard, tool, call, work_dir).is_none()
+}
+
+/// Why full access asks about `call` of `tool`, in a session working in
+/// `work_dir`; `None` when it runs without asking.
+pub(crate) fn asks(
+    guard: &Guard<'_>,
+    tool: &str,
+    call: &ToolCall,
+    work_dir: &Path,
+) -> Option<Asks> {
     // Ovra's own push and key tools keep their own questions.
-    if tool == super::PUSH_TOOL || tool == super::keys::KEY_TOOL {
-        return false;
+    if tool == super::PUSH_TOOL {
+        return Some(Asks::Push);
+    }
+    if tool == super::keys::KEY_TOOL {
+        return Some(Asks::Key);
     }
     let changes = matches!(
         call.kind,
         ToolKind::Edit | ToolKind::Delete | ToolKind::Move
     );
-    let paths_ok = call.paths.iter().all(|p| {
+    let removes = matches!(call.kind, ToolKind::Delete | ToolKind::Move);
+    let path = call.paths.iter().find_map(|p| {
         let path = Named {
             text: p,
             shell: false,
         };
-        let removes = matches!(call.kind, ToolKind::Delete | ToolKind::Move);
-        !always_asks(guard, work_dir, &path, changes, removes)
+        always_asks(guard, work_dir, &path, changes, removes)
     });
+    if path.is_some() {
+        return path;
+    }
     match call.kind {
-        ToolKind::Execute => call
-            .command
-            .as_deref()
-            .is_some_and(|c| paths_ok && !always_asks_command(guard, work_dir, c)),
-        ToolKind::Other => false,
-        _ => paths_ok,
+        ToolKind::Execute => match call.command.as_deref() {
+            Some(c) => always_asks_command(guard, work_dir, c),
+            None => Some(Asks::Unknown),
+        },
+        ToolKind::Other => Some(Asks::Unknown),
+        _ => None,
     }
 }
 
@@ -135,6 +207,17 @@ impl Named<'_> {
     }
 }
 
+/// [`super::inside`], with the folder itself as `""`: an agent that names
+/// its own folder by its full path (`cd /…/worktrees/t1`) stays in it.
+fn in_folder(work_dir: &Path, path: &Path) -> Option<String> {
+    super::inside(work_dir, path).or_else(|| {
+        // A name in `path` is inside as that name alone only where
+        // `path` is the folder itself.
+        let name = "ovra-probe";
+        (super::inside(work_dir, &path.join(name)).as_deref() == Some(name)).then(String::new)
+    })
+}
+
 /// The names of `path` with `..` taken away as written.
 fn lexical(path: &Path) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
@@ -170,11 +253,11 @@ fn always_asks(
     path: &Named<'_>,
     changes: bool,
     removes: bool,
-) -> bool {
+) -> Option<Asks> {
     let unix = path.text.replace('\\', "/");
     let bare = unix.strip_prefix("./").unwrap_or(&unix);
     let inside = (!bare.starts_with(['~', '$', '%']))
-        .then(|| super::inside(work_dir, Path::new(bare)))
+        .then(|| in_folder(work_dir, Path::new(bare)))
         .flatten();
     let named = inside.clone().unwrap_or_else(|| bare.to_owned());
     let protected = |p: &str| {
@@ -184,23 +267,57 @@ fn always_asks(
             crate::protected::changes(p, None)
         }
     };
-    crate::context::may_name_secret(&named)
+    let secret = crate::context::may_name_secret(&named);
+    // An agent's settings folder counts as secret as a whole; its
+    // `settings.json` is said as settings, its credentials as a key.
+    let own_name = named.rsplit('/').next().unwrap_or(&named);
+    if secret && !(agent_state(path) && !crate::context::may_name_secret(own_name)) {
+        return Some(Asks::Key);
+    }
+    let settings = secret
         || agent_state(path)
         || guard
             .data_dir
             .is_some_and(|data| path.reaches(data, work_dir) && inside.is_none())
         || (changes
-            && (inside
+            && inside
                 .as_deref()
-                .is_some_and(|p| !p.is_empty() && protected(p))
-                || read_only_folder(guard.policy, work_dir, path)))
+                .is_some_and(|p| !p.is_empty() && protected(p)))
         || (removes
-            && (guard
+            && guard
                 .data_dir
-                .is_some_and(|data| path.holds(data, work_dir))
-                || stricter(guard.policy)
-                    .iter()
-                    .any(|folder| path.holds(Path::new(folder), work_dir))))
+                .is_some_and(|data| path.holds(data, work_dir)));
+    if settings {
+        return Some(Asks::Settings);
+    }
+    let folder = if changes {
+        read_only_folder(guard.policy, work_dir, path)
+    } else {
+        None
+    };
+    let folder = folder.or_else(|| {
+        removes
+            .then(|| {
+                stricter(guard.policy)
+                    .into_iter()
+                    .find(|folder| path.holds(Path::new(folder), work_dir))
+            })
+            .flatten()
+    })?;
+    Some(Asks::Folder {
+        folder: folder.to_owned(),
+        read_only: never_writes(guard.policy, folder),
+    })
+}
+
+/// Whether `folder`'s rules refuse writes there ("Read only"), rather
+/// than ask ("Read, ask before writing").
+fn never_writes(policy: &Policy, folder: &str) -> bool {
+    policy.rules.iter().any(|r| {
+        r.tool == super::folders::WRITE_FOLDER
+            && r.action == PolicyAction::Deny
+            && r.pattern.as_deref() == Some(folder)
+    })
 }
 
 /// The folders whose rules let agents read but not write there.
@@ -223,10 +340,10 @@ fn stricter(policy: &Policy) -> Vec<&str> {
         .collect()
 }
 
-/// Whether `path` may name a folder (or a path in it) that a folder rule
-/// lets agents read but not write: "Read only" or "Read, ask before
-/// writing". A "Read and write" folder in it frees a path inside that.
-fn read_only_folder(policy: &Policy, work_dir: &Path, path: &Named<'_>) -> bool {
+/// The folder a folder rule lets agents read but not write ("Read only"
+/// or "Read, ask before writing") that `path` may name (or a path in).
+/// A "Read and write" folder in it frees a path inside that.
+fn read_only_folder<'p>(policy: &'p Policy, work_dir: &Path, path: &Named<'_>) -> Option<&'p str> {
     let rules = || {
         policy.rules.iter().filter(|r| {
             r.tool == super::folders::READ_FOLDER || r.tool == super::folders::WRITE_FOLDER
@@ -245,7 +362,7 @@ fn read_only_folder(policy: &Policy, work_dir: &Path, path: &Named<'_>) -> bool 
     rules()
         .filter_map(|r| r.pattern.as_deref())
         .filter(|folder| !writable(folder))
-        .any(|folder| {
+        .find(|folder| {
             path.reaches(Path::new(folder), work_dir)
                 && !(!path.is_glob()
                     && rules()
@@ -277,12 +394,12 @@ fn agent_state(path: &Named<'_>) -> bool {
     })
 }
 
-/// A command that pushes, names a secret, an agent's settings, Ovra's
-/// rules or data or a folder agents may not write, or moves relative
-/// paths out of the folder (`cd`, `-C`): those still ask.
-fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> bool {
+/// Why a command asks: it pushes, names a secret, an agent's settings,
+/// Ovra's rules or data or a folder agents may not write, or moves
+/// relative paths out of the folder (`cd`, `-C`).
+fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Option<Asks> {
     if super::offer::refused(command) == Some(crate::protocol::permissions::AlwaysRefused::Secret) {
-        return true;
+        return Some(Asks::Key);
     }
     let parts = shell_words(command);
     let words: Vec<&String> = parts.iter().flatten().collect();
@@ -290,44 +407,52 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> boo
     // Any git push: Ovra's own push asks beyond the task's branch. A
     // forge's own tool acts with the person's login.
     let git = words.iter().any(|w| programs(w).iter().any(|n| n == "git"));
-    let pushes = git
+    if git
         && words
             .iter()
-            .any(|w| matches!(w.as_str(), "push" | "send-pack" | "http-push"));
+            .any(|w| matches!(w.as_str(), "push" | "send-pack" | "http-push"))
+    {
+        return Some(Asks::Push);
+    }
     let forge = words.iter().any(|w| {
         programs(w)
             .iter()
             .any(|n| FORGE_PROGRAMS.contains(&n.as_str()))
     });
+    if forge {
+        return Some(Asks::Forge);
+    }
     let outside = |w: &str| {
         w.starts_with(['~', '$', '%'])
             || w.contains(['*', '?', '[', '{'])
-            || super::inside(work_dir, Path::new(w)).is_none()
+            || in_folder(work_dir, Path::new(w)).is_none()
     };
-    pushes
-        || forge
-        || parts.iter().any(|part| moves_away(part, &outside))
-        || parts
-            .iter()
-            .flat_map(|part| {
-                let removes = part
+    if parts.iter().any(|part| moves_away(part, &outside)) {
+        return Some(Asks::LeavesFolder);
+    }
+    parts
+        .iter()
+        .flat_map(|part| {
+            let removes = part
+                .iter()
+                .any(|w| programs(w).iter().any(|n| REMOVERS.contains(&n.as_str())))
+                || part
                     .iter()
-                    .any(|w| programs(w).iter().any(|n| REMOVERS.contains(&n.as_str())))
-                    || part
-                        .iter()
-                        .any(|w| w == "-delete" || w.starts_with("--delete"));
-                part.iter().map(move |w| (w, removes))
+                    .any(|w| w == "-delete" || w.starts_with("--delete"));
+            part.iter().map(move |w| (w, removes))
+        })
+        .find_map(|(w, removes)| {
+            let word = Named {
+                text: w,
+                shell: true,
+            };
+            always_asks(guard, work_dir, &word, true, removes).or_else(|| {
+                guard
+                    .data_dir
+                    .is_some_and(|data| names_last(&word, data) && outside(w))
+                    .then_some(Asks::Settings)
             })
-            .any(|(w, removes)| {
-                let word = Named {
-                    text: w,
-                    shell: true,
-                };
-                always_asks(guard, work_dir, &word, true, removes)
-                    || guard
-                        .data_dir
-                        .is_some_and(|data| names_last(&word, data) && outside(w))
-            })
+        })
 }
 
 /// Whether a word of `part`, one simple command, may name `folder`'s own
