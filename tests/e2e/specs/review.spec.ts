@@ -105,6 +105,13 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   // A small change in the narrow side reads as one stream: the summary, then each file's diff.
   await expect(review).toContainText("Wrote NOTES.md.");
   await expect(review).toContainText("Notes from a worker.");
+  // In a narrow window the side takes the conversation's place, and the decision comes with it.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 960, height: 700 });
+  await expect(dock).toBeHidden();
+  await expect(side.getByTestId("side-dock").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  if (wide) await page.setViewportSize(wide);
+  await expect(side.getByTestId("side-dock")).toBeHidden();
   await dock.getByRole("button", { name: /^Keep changes/ }).click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
   await expect(task.getByText(/^Kept\./)).toBeVisible();

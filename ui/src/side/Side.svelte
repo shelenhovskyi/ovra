@@ -414,7 +414,11 @@ $effect(() => {
       </div>
       {@render titleLine()}
     </div>
-    {#if side.width === "side"}{@render body()}{/if}
+    {#if side.width === "side"}
+      {@render body()}
+      <!-- Shown only where the side takes the centre's place (a narrow window): the decision stays beside the diff. -->
+      {#if dock && info && tab === "changes" && scope === "task"}<div class="dock in-place" data-testid="side-dock">{@render dock()}</div>{/if}
+    {/if}
   </aside>
   {#if side.width !== "side" && place}
     <div
@@ -611,6 +615,15 @@ $effect(() => {
     flex: none;
     padding: var(--sp-3) var(--pad-panel) var(--pad-panel);
     border-top: 1px solid var(--separator);
+  }
+  /* Beside the conversation the task's own dock holds the decision; only where the side has taken its place does this one show. */
+  .dock.in-place {
+    display: none;
+  }
+  @container centre-room (max-width: 687px) {
+    .dock.in-place {
+      display: block;
+    }
   }
   @media (forced-colors: active) {
     .seg :global(.btn[aria-selected="true"]),
