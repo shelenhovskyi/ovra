@@ -50,6 +50,37 @@ function rank(card: Card): number {
 }
 
 /**
+ * `next` with every card that did not change replaced by the one drawn
+ * before, so only the rows of cards that changed update: each step of an
+ * agent makes new cards for every task.
+ */
+export function keepSame(before: ReadonlyMap<SessionId, Card>, next: Card[]): Card[] {
+  return next.map((card) => {
+    const old = before.get(card.id);
+    return old && same(old, card) ? old : card;
+  });
+}
+
+function same(a: Card, b: Card): boolean {
+  return (
+    a.title === b.title &&
+    a.word === b.word &&
+    a.needs === b.needs &&
+    a.line === b.line &&
+    a.since === b.since &&
+    a.column === b.column &&
+    a.full === b.full &&
+    a.repos.length === b.repos.length &&
+    a.repos.every((repo, i) => repo === b.repos[i]) &&
+    a.parts.length === b.parts.length &&
+    a.parts.every((p, i) => {
+      const q = b.parts[i];
+      return q !== undefined && p.id === q.id && p.name === q.name && p.word === q.word;
+    })
+  );
+}
+
+/**
  * The part rows under `card`. All of them while the task or one of its parts
  * is open; otherwise only the parts that wait for the person, and one
  * "N more parts" row for the rest.

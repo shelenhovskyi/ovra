@@ -108,6 +108,10 @@ const warm = $derived(waits(card));
     border: 0;
     border-radius: var(--r-sm);
     cursor: pointer;
+    /* Rows out of sight skip style and layout: a box that opens over the
+       window recalculates the style of all of it, and many tasks made that slow. */
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--row);
   }
   .row:hover {
     background: var(--s2);

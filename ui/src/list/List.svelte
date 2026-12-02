@@ -14,7 +14,7 @@ import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { coordinatorBox } from "../coordinator/dock.svelte";
 import { finishedAt, known } from "../home/archive";
-import { cards, factsOf } from "../home/cards";
+import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
@@ -26,7 +26,7 @@ import { provideSearchExtras } from "../palette/extras";
 import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { type Arrangement, arrange, toEarlier } from "./groups";
+import { type Arrangement, arrange, keepSame, toEarlier } from "./groups";
 import Row from "./Row.svelte";
 
 let {
@@ -46,7 +46,13 @@ const apple = isApple();
 const hint = (keys: string) => formatShortcut(liveKeys(keys, inBrowserTab()), apple);
 
 const project = $derived(workspace.project);
-const all = $derived(project ? cards(factsOf(sessions, approvals, boards, project.id, waiting.list)) : []);
+/** The cards last drawn, by task: a card that did not change keeps its object, and its row stays as it is. */
+let drawn = new Map<SessionId, Card>();
+const all = $derived.by(() => {
+  const next = project ? keepSame(drawn, cards(factsOf(sessions, approvals, boards, project.id, waiting.list))) : [];
+  drawn = new Map(next.map((c) => [c.id, c]));
+  return next;
+});
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 const selected = $derived(workspace.selected);
 const now = $derived(clock.now);

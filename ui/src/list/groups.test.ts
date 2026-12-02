@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Card } from "../home/cards";
-import { arrange, partRows, toEarlier, waits } from "./groups";
+import { arrange, keepSame, partRows, toEarlier, waits } from "./groups";
 
 const HOUR = 3_600_000;
 
@@ -76,4 +76,19 @@ it("sends kept and discarded tasks older than the set hours to Earlier, never a 
   const at = (id: string) => (id.startsWith("old") || id === "working" ? now - 30 * HOUR : now - HOUR);
   expect(toEarlier(cards, at, 24, now).sort()).toEqual(["old-discarded", "old-kept"]);
   expect(toEarlier(cards, at, 0, now)).toEqual([]);
+});
+
+it("keeps the card drawn before when nothing on it changed, so only changed rows update", () => {
+  const before = [card("a", { parts: [{ id: "a1", name: "Part", word: "working" }] }), card("b")];
+  const drawn = new Map(before.map((c) => [c.id, c]));
+  const next = keepSame(drawn, [
+    card("a", { parts: [{ id: "a1", name: "Part", word: "working" }] }),
+    card("b", { line: "Running the tests" }),
+    card("c"),
+  ]);
+  expect(next[0]).toBe(before[0]);
+  expect(next[1]).not.toBe(before[1]);
+  expect(next[1]?.line).toBe("Running the tests");
+  expect(next[2]?.id).toBe("c");
+  expect(keepSame(drawn, [card("a", { parts: [{ id: "a1", name: "Part", word: "kept" }] })])[0]).not.toBe(before[0]);
 });
