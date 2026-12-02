@@ -11,7 +11,10 @@ import { scrollingHeaders } from "./pinned";
 // already has (`obj.toString = f`) throws there and blanks the window, while a
 // plain browser lets it pass. Uncaught page errors fail the test for the same
 // reason: in the window nothing else would show them.
-export const test = base.extend<object, { daemon: string }>({
+export const test = base.extend<{ ui: "classic" | "new" }, { daemon: string }>({
+  // Which window the pages open (ui/src/shell/which.ts): the classic one
+  // until each spec moves to the new list window (redesign-list.md, C3).
+  ui: ["classic", { option: true }],
   // One daemon per worker, started before the worker's first test: a page
   // gets the events of every project its daemon holds, so a worker's pages
   // do not also handle the other workers' agents, approvals and toasts.
@@ -25,8 +28,9 @@ export const test = base.extend<object, { daemon: string }>({
     },
     { scope: "worker", auto: true },
   ],
-  context: async ({ context }, use) => {
+  context: async ({ context, ui }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
+    if (ui === "new") await context.addInitScript(() => localStorage.setItem("ovra.ui", "new"));
     // A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are about Code,
     // with the Agents column beside it, which Code hides until the person shows it.
     await context.addInitScript(() => {
@@ -115,12 +119,23 @@ async function callCore(url: string, calls: { method: string; params: unknown }[
   }
 }
 
-/** Opens the folder `dir` from the start screen by typing its path, as a person would. */
+/** Opens the folder `dir` from the start screen by typing its path, as a person would, without a first task. */
 export async function openByPath(page: Page, dir: string): Promise<void> {
   const start = page.getByTestId("project-list");
   await start.getByRole("button", { name: "Type a path instead" }).click();
   await start.getByRole("textbox", { name: "Folder path" }).fill(dir);
   await start.getByRole("button", { name: "Open", exact: true }).click();
+  await skipFirstTask(page);
+}
+
+/**
+ * Opens the project just chosen without a first task: the new window's first
+ * run (no project known yet) offers one before the project opens.
+ */
+export async function skipFirstTask(page: Page): Promise<void> {
+  const skip = page.getByRole("button", { name: /^Open the .* without a task$/ });
+  await expect(skip.or(page.getByTestId("project-name"))).toBeVisible();
+  if (await skip.isVisible()) await skip.click();
 }
 
 /** Adds `root` to the daemon's projects over its WebSocket; resolves with the project's id. */
@@ -169,16 +184,57 @@ export async function stopAgents(page: Page, url = daemonUrl()): Promise<void> {
  * project of the last visit: about 0.1 s faster than the start page's form,
  * which tests of that form (tree.spec.ts, shell.spec.ts) still use.
  */
-export async function loadProject(page: Page, dir: string, url = daemonUrl()): Promise<void> {
+export async function loadProject(
+  page: Page,
+  dir: string,
+  url = daemonUrl(),
+  { side }: { side?: SideAt } = {},
+): Promise<void> {
   const id = await addProject(url, dir);
   // Only on the first load: a later reload opens what the test left open.
-  await page.addInitScript((project) => {
-    if (sessionStorage.getItem("e2e.project")) return;
-    sessionStorage.setItem("e2e.project", project);
-    localStorage.setItem("ovra.project", project);
-  }, id);
+  await page.addInitScript(
+    ({ project, side }) => {
+      if (sessionStorage.getItem("e2e.project")) return;
+      sessionStorage.setItem("e2e.project", project);
+      localStorage.setItem("ovra.project", project);
+      // The new window's side, kept per selection (ui/src/side/model.ts); a project opens on the Coordinator.
+      if (side)
+        localStorage.setItem("ovra.sides", JSON.stringify({ coordinator: { open: true, scope: "project", ...side } }));
+    },
+    { project: id, side },
+  );
   await page.goto(url);
   await expect(page.getByRole("button", { name: `Project ${basename(dir)}, switch project` })).toBeVisible();
+}
+
+/** Where the new window's side shows: its tab and its width (Side beside the centre; Half and Full over the window). */
+export type SideAt = {
+  tab: "changes" | "files" | "terminal" | "preview" | "activity";
+  width: "side" | "half" | "full";
+};
+
+/**
+ * The new window's side, opened on `tab` at `width` if it is not there yet:
+ * the way to the project's files, editor, git, terminals and servers.
+ * Resolves with the element that holds the side's tabs and body.
+ */
+export async function openSide(page: Page, { tab, width }: SideAt): Promise<Locator> {
+  const slot = page.getByTestId("side");
+  if (!(await slot.isVisible())) {
+    await page.keyboard.press("ControlOrMeta+Shift+P");
+    await page.getByRole("combobox", { name: "Type a command" }).fill("Show or hide the side");
+    await page.keyboard.press("Enter");
+  }
+  await slot
+    .getByRole("group", { name: "Width" })
+    .getByRole("button", { name: new RegExp(`^${width}$`, "i") })
+    .click();
+  const at = width === "side" ? slot : page.getByTestId("side-over");
+  await at
+    .getByRole("tablist", { name: "Side" })
+    .getByRole("tab", { name: new RegExp(`^${tab}`, "i") })
+    .click();
+  return at;
 }
 
 /**
