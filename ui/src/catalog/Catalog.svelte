@@ -8,6 +8,7 @@
 // "Teach the project" (Teach.svelte) writes AGENTS.md from the person's
 // answers, in place of the detail.
 import { untrack } from "svelte";
+import { showCode } from "../code/show";
 import type { CatalogItem } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { openSettings } from "../settings/commands";
@@ -15,6 +16,7 @@ import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import { mainView } from "../shell/main-view.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
+import { whichShell } from "../shell/which";
 import MarkdownView from "../viewers/MarkdownView.svelte";
 import ServerSwitch from "./ServerSwitch.svelte";
 import Teach from "./Teach.svelte";
@@ -114,6 +116,8 @@ function message(err: unknown): string {
 
 function open(path: string): void {
   workspace.openFile(path);
+  // The board and the new window show files in the project's Code, which takes the view's place.
+  if (whichShell() !== "classic") showCode(workspace);
   // The same file open already: nothing else closes the view.
   mainView.close(false);
 }

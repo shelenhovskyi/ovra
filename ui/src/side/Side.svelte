@@ -155,7 +155,8 @@ const ids = $derived(`side-${selected}`);
  * that only came back with another task: opening puts it on the chosen tab,
  * Half and Full on their own width button in the overlay (and back), closing
  * gives it back to what opened the side, else to "Changes N" in the header.
- * Nothing moves while the focus is elsewhere and stays there.
+ * Nothing moves while the focus is elsewhere and stays there, or when what
+ * the side opened on took it already.
  */
 let over = $state<HTMLElement>();
 let opener: HTMLElement | null = null;
@@ -169,9 +170,13 @@ $effect.pre(() => {
   const inside = !!focus && (!!slot?.contains(focus) || !!over?.contains(focus));
   if (now.open && !before.open) opener = focus;
   void tick().then(() => {
-    const lost = !document.activeElement || document.activeElement === document.body;
-    if (now.open && !before.open) tabButtons[tab]?.focus();
-    else if (!now.open && (inside || lost)) {
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    // Something the side shows took the focus itself (the terminal Ctrl+` opened): it keeps it.
+    const taken = !!active && !lost && (!!slot?.contains(active) || !!over?.contains(active));
+    if (now.open && !before.open) {
+      if (!taken) tabButtons[tab]?.focus();
+    } else if (!now.open && (inside || lost)) {
       const back = opener?.isConnected ? opener : null;
       opener = null;
       (back ?? document.querySelector<HTMLElement>('[data-testid="centre-side"]'))?.focus();
