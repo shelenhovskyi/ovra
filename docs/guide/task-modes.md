@@ -13,8 +13,10 @@ remembers your last choice for each project.
 ## Which one to pick
 
 - **In this folder** for small, quick changes you want to watch. Only one
-  task at a time works in the folder itself. In a folder that is not a git
-  repository it still works, but Ovra cannot show or discard its changes.
+  task at a time works in the folder itself; a finished one that left
+  nothing for you to decide makes room for the next. In a folder that is
+  not a git repository it still works, but Ovra cannot show or discard its
+  changes.
 - **Separate copy** for anything larger, or when you want to keep working
   while Claude works. Several tasks can each have their own copy. The
   project must be a git repository.

@@ -18,6 +18,7 @@ use crate::protocol::permissions::{
 };
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::{Project, ProjectId};
+use crate::protocol::review::ChangedBy;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{
     AgentImage, AgentRuntime, AgentSpec, EventSink, ProfileNetwork, ProjectStore, SandboxProfile,
@@ -953,6 +954,48 @@ fn check_room(ctx: &Ctx<'_>, project: &ProjectId, mode: SessionMode) -> Result<R
     })
 }
 
+/// A finished folder task gives the folder to the next one: each other
+/// direct session of `project` that waits idle with nothing of its agent's
+/// left for the person (no changes, or all kept or undone) is stopped, and
+/// `agents.resume` continues it later. One with changes that wait keeps
+/// the folder.
+async fn free_folder(ctx: &Ctx<'_>, project: &ProjectId, besides: Option<&SessionId>) {
+    let direct = &ctx.sessions.direct;
+    for session in ctx.sessions.idle_writers(project, besides) {
+        // Not tracked (no baseline): nothing of its agent's can wait.
+        let waits = direct
+            .files(&session)
+            .await
+            .is_ok_and(|files| files.iter().any(|f| f.by != ChangedBy::Outside));
+        if waits {
+            continue;
+        }
+        // Checked again under the sessions' lock: a message may have
+        // started a turn meanwhile, and that one keeps the folder.
+        let stopping = ctx.sessions.find(&session, |s| {
+            (*s.status() == AgentStatus::Idle && !s.stopping()).then(|| {
+                let denied = s.begin_stop();
+                (s.process(), denied)
+            })
+        });
+        let Ok(Some((process, denied))) = stopping else {
+            continue;
+        };
+        let host = AgentHost::new(
+            session.clone(),
+            project.clone(),
+            ctx.sessions.clone(),
+            ctx.sink.clone(),
+        );
+        host.resolved(denied, Decision::Deny);
+        direct.session_ended(&session);
+        match process {
+            Some(process) => process.stop(),
+            None => host.status(AgentStatus::Stopped),
+        }
+    }
+}
+
 /// Whether a person's start found a place.
 enum Room {
     /// Hold the place until the session is in the list with its status,
@@ -1015,6 +1058,9 @@ pub(super) async fn prepare(
     // A coordinator only reads the main checkout, so it does not take the
     // direct writer's place (docs/specs/orchestration.md).
     let writes_main = mode == SessionMode::Direct && tools != Some(ToolRole::Coordinator);
+    if writes_main {
+        free_folder(ctx, project, id).await;
+    }
     if writes_main && ctx.sessions.direct_writer(project, id) {
         return Err(conflict(
             "another agent already works in this project's main checkout",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ContextDrafts } from "../agents/context.svelte";
 import { FakeAgentCore } from "../agents/fake-core";
 import { AgentSessions } from "../agents/sessions.svelte";
@@ -213,13 +213,19 @@ describe("the Coordinator field", () => {
   });
   it("says before Start that the folder is taken or research is full, with the way on", () => {
     const { core, composer, sessions } = setup();
-    const holder = core.addSession("p1", "Fix the typo", { state: "idle" });
+    const holder = core.addSession("p1", "Fix the typo", { state: "working" });
     sessions.byId.set(holder.id, holder);
     composer.how = "folder";
     expect(composer.blocker).toEqual({
       text: '"Fix the typo" works in your folder. One task at a time works there.',
       action: { label: "Open it", open: holder.id },
     });
+    // Finished with nothing waiting: the folder is free (the core stops it on Start).
+    sessions.byId.set(holder.id, { ...holder, status: { state: "idle" } });
+    expect(composer.blocker).toBeNull();
+    const waits = vi.spyOn(sessions, "waitsForReview").mockReturnValue(true);
+    expect(composer.blocker?.text).toBe('Keep or undo "Fix the typo" first: its changes wait in your folder.');
+    waits.mockRestore();
     sessions.byId.set(holder.id, { ...holder, status: { state: "stopped" } });
     expect(composer.blocker).toBeNull();
 

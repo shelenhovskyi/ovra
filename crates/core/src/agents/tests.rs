@@ -269,6 +269,27 @@ async fn one_direct_session_per_project() {
 }
 
 #[tokio::test]
+async fn a_finished_direct_session_gives_the_folder_to_the_next() {
+    let core = core_with(ScriptedAgent::new(vec![vec![Step::Say("done")]]));
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("first")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    // Idle with nothing of its agent's waiting: the next one starts, and
+    // the first stops (`agents.resume` continues it).
+    ok(&core, start("second")).await;
+    until(&mut rx, AgentStatus::Stopped).await;
+    let list = sessions(&core).await;
+    let first = list.iter().find(|s| s.title == "first");
+    let first = first.unwrap_or_else(|| panic!("no first session"));
+    assert_eq!(first.status, AgentStatus::Stopped);
+    assert!(
+        list.iter()
+            .any(|s| s.title == "second" && !s.status.is_ended())
+    );
+}
+
+#[tokio::test]
 async fn an_ended_session_drops_its_permission_requests() {
     let core = core_with(ScriptedAgent::default());
     project(&core).await;

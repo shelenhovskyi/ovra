@@ -474,13 +474,48 @@ impl Sessions {
     /// waits to: a direct session other than a coordinator, which only
     /// reads, and other than `besides`.
     pub(crate) fn direct_writer(&self, project: &ProjectId, besides: Option<&SessionId>) -> bool {
-        lock(&self.list).iter().any(|s| {
-            !s.info.status.is_ended()
-                && Some(&s.info.id) != besides
-                && &s.info.project == project
-                && s.info.mode == SessionMode::Direct
-                && s.launch.as_ref().and_then(|l| l.tools) != Some(ToolRole::Coordinator)
-        })
+        // An idle one being stopped runs no turn: it already gave the folder up.
+        self.writes_main(project, besides)
+            .iter()
+            .any(|(_, idle, stopping)| !(*idle && *stopping))
+    }
+
+    /// The other sessions of `project` that write in its main checkout and
+    /// wait idle for a message: a new one there may stop them
+    /// (`requests::free_folder`).
+    pub(crate) fn idle_writers(
+        &self,
+        project: &ProjectId,
+        besides: Option<&SessionId>,
+    ) -> Vec<SessionId> {
+        self.writes_main(project, besides)
+            .into_iter()
+            .filter(|(_, idle, stopping)| *idle && !*stopping)
+            .map(|(id, _, _)| id)
+            .collect()
+    }
+
+    /// The live sessions of `project` but `besides` that write in its main
+    /// checkout: each with whether it is idle and whether it is stopping.
+    fn writes_main(
+        &self,
+        project: &ProjectId,
+        besides: Option<&SessionId>,
+    ) -> Vec<(SessionId, bool, bool)> {
+        lock(&self.list)
+            .iter()
+            .filter(|s| {
+                !s.info.status.is_ended()
+                    && Some(&s.info.id) != besides
+                    && &s.info.project == project
+                    && s.info.mode == SessionMode::Direct
+                    && s.launch.as_ref().and_then(|l| l.tools) != Some(ToolRole::Coordinator)
+            })
+            .map(|s| {
+                let idle = s.info.status == AgentStatus::Idle;
+                (s.info.id.clone(), idle, s.stopping)
+            })
+            .collect()
     }
 
     /// Whether any session of any project is queued, starting, working or

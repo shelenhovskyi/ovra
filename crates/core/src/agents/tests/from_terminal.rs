@@ -154,7 +154,14 @@ async fn a_terminal_in_the_main_checkout_waits_for_its_writer() {
     until(&mut rx, AgentStatus::Stopped).await;
     ok(&core, start("write")).await;
     until(&mut rx, AgentStatus::Idle).await;
-    // A direct agent writes the main checkout: a research task's terminal waits too.
+    // A direct agent at work writes the main checkout: a research task's terminal waits too.
+    let writer = crate::agents::AgentHost::new(
+        crate::protocol::agents::SessionId("s2".into()),
+        crate::protocol::projects::ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    );
+    writer.status(AgentStatus::Working);
     assert_eq!(code(&core, in_terminal("s1")).await, ErrorCode::Conflict);
     assert!(terminals.open_terminals().is_empty());
 }

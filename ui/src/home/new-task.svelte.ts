@@ -163,7 +163,10 @@ export class Composer {
     return null;
   }
 
-  /** One task at a time works in the folder; research has places of its own (ADR 0005, 0013). */
+  /**
+   * One task at a time works in the folder; research has places of its own (ADR 0005, 0013). A finished folder
+   * task with nothing waiting gives the folder up: the core stops it when the next one starts.
+   */
   private get placeBlocker(): Blocker | null {
     const project = this.project();
     if (!project) return null;
@@ -171,11 +174,18 @@ export class Composer {
       const holder = this.sessions
         .inProject(project)
         .find(
-          (s) => s.mode === "direct" && this.sessions.roles.get(s.id)?.kind !== "coordinator" && !isEnded(s.status),
+          (s) =>
+            s.mode === "direct" &&
+            this.sessions.roles.get(s.id)?.kind !== "coordinator" &&
+            !isEnded(s.status) &&
+            (s.status.state !== "idle" || this.sessions.waitsForReview(s.id)),
         );
       if (holder)
         return {
-          text: `"${holder.title}" works in your folder. One task at a time works there.`,
+          text:
+            holder.status.state === "idle"
+              ? `Keep or undo "${holder.title}" first: its changes wait in your folder.`
+              : `"${holder.title}" works in your folder. One task at a time works there.`,
           action: { label: "Open it", open: holder.id },
         };
     }
