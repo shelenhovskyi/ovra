@@ -1286,6 +1286,24 @@ async fn a_resumed_session_reports_its_sandbox_anew() {
 }
 
 #[tokio::test]
+async fn a_command_that_would_wait_for_a_terminal_is_turned_back() {
+    use crate::agents::BeforeTool;
+    let core = core_with(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
+    project(&core).await;
+    ok(&core, start("x")).await;
+    let host = host(&core);
+    let bash = |command: &str| json!({"tool_use_id": "t1", "tool_name": "Bash", "tool_input": {"command": command}});
+    assert!(matches!(
+        crate::fakes::before_hook(&host, &bash("git commit")).await,
+        BeforeTool::Deny(why) if why.contains("pass -m")
+    ));
+    assert_eq!(
+        crate::fakes::before_hook(&host, &bash("git commit -m Fix")).await,
+        BeforeTool::Proceed
+    );
+}
+
+#[tokio::test]
 async fn the_projects_policy_decides_before_the_person_is_asked() {
     use crate::agents::BeforeTool;
     use crate::protocol::agents::{SandboxNetwork, SandboxReport};
