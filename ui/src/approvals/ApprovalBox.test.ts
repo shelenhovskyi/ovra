@@ -34,7 +34,14 @@ const key = (on: Element, code: string, init: KeyboardEventInit = {}) =>
 
 it("answers only when meant: armed, from its own buttons or keys while it has focus, once", async () => {
   const core = new FakeAgentCore();
-  app = mount(BoxHost, { target, props: { transport: core } });
+  const answers: [string, string | undefined][] = [];
+  app = mount(BoxHost, {
+    target,
+    props: {
+      transport: core,
+      onanswer: (decision, asked) => answers.push([decision, asked.kind === "tool" ? asked.request.id : undefined]),
+    },
+  });
   await settle();
   core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
   core.ask({ id: "q2", session: "s1", project: "p1", tool: "Bash", input: { command: "rm -rf build" }, title: null });
@@ -62,6 +69,8 @@ it("answers only when meant: armed, from its own buttons or keys while it has fo
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "q2", decision: "deny" }]);
   expect(second?.textContent).toContain("Denied. The agent looks for another way.");
+  // The answer comes back with the request as it was asked, for places that are gone by then.
+  expect(answers).toEqual([["deny", "q2"]]);
 
   allow()?.click();
   allow()?.click();

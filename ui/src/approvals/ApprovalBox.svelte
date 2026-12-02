@@ -59,8 +59,12 @@ let {
   where?: string;
   /** Inside the Needs you list: no key hints, the agent's words may wrap. */
   compact?: boolean;
-  /** After the core took the answer. */
-  onanswer?: (decision: Decision) => void;
+  /**
+   * After the core took the answer, with the request as it was asked: the
+   * place that drew this box may be gone by then (the request resolved),
+   * and its own values with it.
+   */
+  onanswer?: (decision: Decision, asked: Asked) => void;
 } = $props();
 
 const { transport } = useOvra();
@@ -246,13 +250,14 @@ async function answer(decision: Decision, always = false, prefix = false, reason
   if (!always) stopOptIn();
   failed = null;
   sending = true;
+  const what = asked;
   const sent = await send(decision, always, prefix, reasonText);
   sending = false;
   if (sent) {
     if (always) saved = { prefix };
     explained = reasonText !== undefined;
     answered = decision;
-    onanswer?.(decision);
+    onanswer?.(decision, what);
   }
 }
 

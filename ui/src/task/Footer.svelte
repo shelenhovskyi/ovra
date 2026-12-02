@@ -144,7 +144,7 @@ function copy(value: string): void {
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
-      <ApprovalBox {asked} onanswer={(decision) => footer.answer(resultText(decision, asked))} />
+      <ApprovalBox {asked} onanswer={(decision, was) => footer.answer(resultText(decision, was))} />
     {:else if box.kind === "question"}
       {@const entry = box.entry}
       {@const body = entry.body.kind === "question" ? entry.body : null}
