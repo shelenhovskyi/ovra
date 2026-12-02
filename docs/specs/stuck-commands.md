@@ -29,7 +29,7 @@ fallback).
 From the stream-json events, the process tree it already samples for
 `resources.sample`, and exit codes:
 
-1. Sure: a child of the agent is an editor, pager or password prompt
+1. Sure: a child of the agent is an editor or password prompt
    (vim, nano, less, ssh-askpass, sudo, ...) with no terminal and no CPU
    for 20 s.
 2. Sure: the command text will ask before it runs (`git commit` without
@@ -59,8 +59,33 @@ editor variable set in the command itself run as usual; so does anything
 the reader does not follow (`$(...)`, here documents, subshells). The
 variables above are the backstop for what the reader misses.
 
-## Stopped while they wait (variant C, next)
+## Stopped while they wait (variant C, done)
 
-For a sure case at run time: a child of the agent that is an editor,
-pager or password prompt, using no CPU for 20 s, is stopped (only that
-process), and the agent is told why. The rest stays a quiet hint (A).
+The resource sampler (`crates/core/src/resources/`, every 2 s while a
+session runs) also lists, per agent tree, the processes named in
+`ovra_core::no_prompts::PROMPT_PROGRAMS` (editors and password prompts;
+`ResourceSample::prompting`). Pagers are not on it: without a terminal
+they print like `cat` and sit idle only while what feeds them is slow, so
+stopping one would break a working pipeline. One that uses at most 1 % CPU for
+20 s while its agent works through Ovra (not in a terminal session, not
+waiting for an approval) is stopped through `ResourceMonitor::stop`, which
+ends only that pid, and only if it is still in that agent's tree and still
+that program. Ovra never stops the agent itself.
+
+Then:
+
+- the transcript gets `command_stopped { program, seconds }`, shown as one
+  quiet line ("Ovra stopped vim after 20 s: it waited for input");
+- the agent is told why: Claude through the `ovra_after` hook, registered
+  for `PostToolUse` and `PostToolUseFailure` (the call usually fails),
+  whose added context Ovra fills once; an ACP agent only sees its command
+  fail.
+
+The program is killed, not asked to end: nobody typed anything into it,
+and one that ignores a polite signal would otherwise be "stopped" again
+every 20 s. A batch editor (`vim -es`) that waits on slow input for 20 s
+would be stopped too; agents rarely run one.
+
+Busy CPU, the program ending, or the agent leaving `working` starts the
+20 s again. Everything less sure (a long command, silence) stays the
+existing quiet hint (`docs/specs/stuck-and-resume.md`).

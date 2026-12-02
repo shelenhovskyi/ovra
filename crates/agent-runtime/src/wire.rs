@@ -13,6 +13,11 @@ use serde_json::{Value, json};
 pub(crate) const INIT_ID: &str = "init";
 /// Callback id of the `PreToolUse` hook registered at `initialize`.
 pub(crate) const POLICY_HOOK: &str = "ovra_policy";
+/// The hook after each call, registered for `PostToolUse` and
+/// `PostToolUseFailure` (a command whose program Ovra stopped usually
+/// fails): tells the agent when Ovra stopped a program its call started
+/// (`docs/specs/stuck-commands.md`).
+pub(crate) const AFTER_HOOK: &str = "ovra_after";
 /// The name of Ovra's in-process MCP server in `--mcp-config`.
 pub(crate) const IDE_SERVER: &str = "ovra";
 
@@ -458,8 +463,25 @@ pub(crate) fn limit_reset_in(error: &str) -> Option<u64> {
 pub(crate) fn initialize() -> Value {
     json!({"type": "control_request", "request_id": INIT_ID, "request": {
         "subtype": "initialize",
-        "hooks": {"PreToolUse": [{"matcher": null, "hookCallbackIds": [POLICY_HOOK]}]},
+        "hooks": {
+            "PreToolUse": [{"matcher": null, "hookCallbackIds": [POLICY_HOOK]}],
+            "PostToolUse": [{"matcher": null, "hookCallbackIds": [AFTER_HOOK]}],
+            "PostToolUseFailure": [{"matcher": null, "hookCallbackIds": [AFTER_HOOK]}],
+        },
     }})
+}
+
+/// The answer to the [`AFTER_HOOK`] for `event` (`PostToolUse`, or
+/// `PostToolUseFailure` for a call that failed): Ovra's `note` for the
+/// agent, if it has one.
+pub(crate) fn after_tool(event: &str, note: Option<&str>) -> Value {
+    match note {
+        Some(note) => json!({"hookSpecificOutput": {
+            "hookEventName": event,
+            "additionalContext": note,
+        }}),
+        None => json!({}),
+    }
 }
 
 /// A user message: its text, then its images as base64 image blocks.
@@ -528,6 +550,20 @@ pub(crate) fn deny(message: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_after_hook_gives_ovras_note_for_the_event_it_answers() {
+        let failed = after_tool("PostToolUseFailure", Some("Ovra stopped vim"));
+        insta::assert_json_snapshot!(failed, @r#"
+        {
+          "hookSpecificOutput": {
+            "additionalContext": "Ovra stopped vim",
+            "hookEventName": "PostToolUseFailure"
+          }
+        }
+        "#);
+        assert_eq!(after_tool("PostToolUse", None), json!({}));
+    }
 
     #[test]
     fn images_follow_the_text_as_base64_blocks() {

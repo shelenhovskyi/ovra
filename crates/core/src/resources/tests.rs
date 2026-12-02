@@ -102,11 +102,15 @@ fn status(core: &Core, session: &str) -> AgentStatus {
 }
 
 async fn core_with(resources: Arc<FakeResources>) -> Core {
+    core_running(resources, vec![Step::Say("on it")]).await
+}
+
+async fn core_running(resources: Arc<FakeResources>, steps: Vec<Step>) -> Core {
     let worktrees = Arc::new(MemoryWorktrees::default());
     worktrees.put(ROOT, "a.rs", "one\n");
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
-        .agents(Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]])))
+        .agents(Arc::new(ScriptedAgent::new(vec![steps])))
         .worktrees(worktrees)
         .worktrees_dir(PathBuf::from(crate::test_path!("/data/worktrees")))
         .resources(resources)
@@ -257,4 +261,61 @@ async fn after_a_shortage_a_worker_waiting_only_for_a_place_does_not_slow_the_re
     }
     assert!(!super::holds_back(&core));
     assert_eq!(status(&core, "s5"), AgentStatus::Queued);
+}
+
+/// An editor that waits for keys under a working agent is stopped, and
+/// the person and the agent both learn why (`docs/specs/stuck-commands.md`).
+#[tokio::test(start_paused = true)]
+async fn an_editor_waiting_under_a_working_agent_is_stopped() {
+    use crate::protocol::agents::AgentMessage;
+    let resources = Arc::new(FakeResources::default());
+    resources.set_system(16 * GIB, 8 * GIB, 10);
+    let session = SessionId("s1".into());
+    let pid = fake_pid(&session);
+    resources.set_prompting(pid, 7, "vim", 0);
+    let core = core_running(resources.clone(), vec![Step::Wait(120_000)]).await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "agents.start", "params": {
+            "project": "p1", "agent": "claude", "mode": "direct", "prompt": "commit it"}}),
+    )
+    .await;
+    until(&mut rx, "s1", AgentStatus::Working).await;
+    // Each sample moves the clock on to the next one.
+    let start = tokio::time::Instant::now();
+    let stopped = loop {
+        match Core::next_event(&mut rx).await {
+            Some(Event::Resources(ResourcesEvent::Sample { .. })) => {
+                assert!(
+                    start.elapsed() < super::prompting::WAITS * 2,
+                    "never stopped"
+                );
+                tokio::time::advance(super::INTERVAL).await;
+            }
+            Some(Event::Agents(AgentsEvent::Message {
+                message: AgentMessage::CommandStopped { program, seconds },
+                ..
+            })) => break (program, seconds),
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    };
+    assert!(start.elapsed() >= super::prompting::WAITS);
+    assert_eq!(resources.stopped(), [(pid, 7, "vim".to_owned())]);
+    assert_eq!(stopped, ("vim".to_owned(), 20));
+    let host = crate::agents::AgentHost::new(
+        session,
+        ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    );
+    let note = host.after_tool().expect("a note for the agent");
+    assert!(note.contains("Ovra stopped vim"), "{note}");
+    assert_eq!(host.after_tool(), None, "told once");
+    assert_eq!(
+        status(&core, "s1"),
+        AgentStatus::Working,
+        "the agent goes on"
+    );
 }

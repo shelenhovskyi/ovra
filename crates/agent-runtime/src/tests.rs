@@ -360,14 +360,14 @@ async fn a_subagents_messages_name_their_parent() {
     insta::assert_json_snapshot!(transcript);
 }
 
-const INIT: &str = r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}]}}}}
+const INIT: &str = r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}],"PostToolUse":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"PostToolUseFailure":[{"matcher":null,"hookCallbackIds":["ovra_after"]}]}}}}
 {"cli":{"type":"control_response","response":{"subtype":"success","request_id":"init","response":{}}}}"#;
 
 #[tokio::test]
 async fn a_failed_initialize_fails_the_session() {
     let runtime = Arc::new(Replay {
         steps: steps(concat!(
-            r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}]}}}}"#,
+            r#"{"ovra":{"type":"control_request","request_id":"init","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["ovra_policy"]}],"PostToolUse":[{"matcher":null,"hookCallbackIds":["ovra_after"]}],"PostToolUseFailure":[{"matcher":null,"hookCallbackIds":["ovra_after"]}]}}}}"#,
             "\n",
             r#"{"cli":{"type":"control_response","response":{"subtype":"error","request_id":"init","error":"bad hooks"}}}"#,
         )),
@@ -400,6 +400,44 @@ async fn the_hook_refuses_what_the_projects_policy_denies() {
                 r#"{"cli":{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"ovra_policy","input":{"hook_event_name":"PreToolUse","tool_name":"WebFetch","tool_input":{"url":"https://example.com"},"tool_use_id":"toolu_01"}}}}"#,
                 "\n",
                 r#"{"ovra":{"response":{"request_id":"h1","response":{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The project's policy refuses this (WebFetch). Ask the person if it is needed."}},"subtype":"success"},"type":"control_response"}}"#,
+                "\n",
+                r#"{"core":{"method":"agents.stop","params":{"session":"s1"}}}"#,
+                "\n",
+                r#"{"ovra":{"request":{"subtype":"interrupt"},"request_id":"interrupt1","type":"control_request"}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_response","response":{"subtype":"success","request_id":"interrupt1","response":{"still_queued":[]}}}}"#,
+            )
+        )),
+        ..Replay::default()
+    });
+    let core = core_with(runtime.clone());
+    let _ = runtime.core.set(core.clone());
+    let mut rx = core.subscribe();
+    start(&core, ROOT, "hi").await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
+    assert_eq!(end(&mut rx).await, AgentStatus::Stopped);
+}
+
+/// After each call the CLI asks whether Ovra has words for the agent; with
+/// nothing stopped there are none (`docs/specs/stuck-commands.md`).
+#[tokio::test]
+async fn the_after_hook_adds_nothing_when_ovra_stopped_nothing() {
+    let runtime = Arc::new(Replay {
+        steps: steps(&format!(
+            "{INIT}\n{}",
+            concat!(
+                r#"{"ovra":{"type":"user","message":{"role":"user","content":"hi"}}}"#,
+                "\n",
+                r#"{"cli":{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"ovra_after","input":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"tool_use_id":"toolu_01"}}}}"#,
+                "\n",
+                r#"{"ovra":{"response":{"request_id":"h1","response":{},"subtype":"success"},"type":"control_response"}}"#,
                 "\n",
                 r#"{"core":{"method":"agents.stop","params":{"session":"s1"}}}"#,
                 "\n",

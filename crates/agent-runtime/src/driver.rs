@@ -268,6 +268,13 @@ impl Driver {
                         BeforeTool::Proceed => policy::pre_tool_use(&self.cwd, &input),
                     };
                     wire::success(&request_id, verdict.to_hook_output())
+                } else if callback_id == wire::AFTER_HOOK {
+                    let event = input
+                        .get("hook_event_name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("PostToolUse");
+                    let note = self.host.after_tool();
+                    wire::success(&request_id, wire::after_tool(event, note.as_deref()))
                 } else {
                     wire::error(&request_id, &format!("unknown hook {callback_id}"))
                 };
