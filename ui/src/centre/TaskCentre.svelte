@@ -257,7 +257,9 @@ function show(tab: SideTab): void {
   .access {
     margin-left: auto;
   }
+  /* "Part of “name”" is one phrase: no button gap between the words and the quoted name. */
   .link {
+    gap: 0;
     min-width: 0;
     max-width: calc(var(--sp-16) * 4);
   }

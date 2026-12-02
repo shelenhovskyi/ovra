@@ -5,14 +5,18 @@
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
+import { approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
 import { byDay, timeLabel } from "../history/days";
 import ResultLine from "../kit/ResultLine.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, word } from "../kit/status";
 import type { HistoryEntry, ProjectId, SessionInfo } from "../lib/protocol";
+import { liveNeeds } from "../needs/live.svelte";
 import { openTask } from "../sheet/memory.svelte";
 import Sheet from "../sheet/Sheet.svelte";
 import { useOvra } from "../shell/context";
+import { cards, factsOf } from "./cards";
 import { PAUSE_MS, PastTasks } from "./past.svelte";
 
 let { project }: { project: ProjectId } = $props();
@@ -45,7 +49,18 @@ $effect(() => {
   return () => clearTimeout(timer);
 });
 
+// A task still in the list says what the list says: a Coordinator whose parts work or wait is not "Stopped".
+const approvals = approvalQueue(transport);
+const boards = taskBoards(transport);
+const waiting = liveNeeds(transport);
+// svelte-ignore state_referenced_locally
+const shown = $derived(
+  new Map(cards(factsOf(sessions, approvals, boards, project, waiting.list)).map((c) => [c.id, c])),
+);
+
 function wordOf(s: SessionInfo) {
+  const card = shown.get(s.id);
+  if (card) return card.word;
   const live = sessions.byId.get(s.id) ?? s;
   return word(live.status, sessions.reviews.get(s.id)?.state ?? null, null);
 }

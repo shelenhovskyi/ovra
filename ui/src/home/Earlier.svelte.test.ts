@@ -85,3 +85,26 @@ it("lists, finds and opens earlier tasks, and archives one at once with Undo", a
   flushSync();
   expect(workspace.place.sheet).toEqual({ kind: "task", session: "s2", tab: "conversation" });
 });
+
+it("says what the list says of a Coordinator whose parts still work", async () => {
+  const core = new HistoryCore();
+  core.addSession("p1", "Write the notes", { state: "idle" });
+  core.addSession("p1", "docs", { state: "working" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: "s1",
+    workers: [{ session: "s2", name: "docs", branch: "ovra/t1/docs", worktree: "/wt/t1/docs", kept: null }],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const sessions = agentSessions(core);
+  await sessions.load("p1");
+  app = mount(TestHost, { target, props: { transport: core, workspace, view: "earlier" } });
+  await settle();
+  const row = [...target.querySelectorAll("li")].find((li) => li.textContent?.includes("Write the notes"));
+  expect(row?.textContent).toContain("Working");
+  expect(row?.textContent).not.toContain("Stopped");
+});
