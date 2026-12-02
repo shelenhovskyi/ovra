@@ -22,13 +22,16 @@ $effect(() => {
     .catch(() => undefined);
 });
 
-async function set(on: boolean): Promise<void> {
+async function set(input: HTMLInputElement): Promise<void> {
   try {
-    const { data } = await transport.call({ method: "orchestration.set_ready", params: { project, on } });
+    const { data } = await transport.call({
+      method: "orchestration.set_ready",
+      params: { project, on: input.checked },
+    });
     ready = data;
   } catch {
     // The switch shows what the core still says.
-    if (ready) ready = { ...ready };
+    if (ready) input.checked = ready.on;
   }
 }
 </script>
@@ -36,20 +39,19 @@ async function set(on: boolean): Promise<void> {
 {#if ready?.needed}
   <div class="xrow">
     <span class="text">
-      <label for="ready-copy">Keep a copy ready</label>
-      <span class="hint" id="ready-copy-why" data-testid="ready-copy-hint"
-        >{ready.on && ready.state === "ready" && ready.disk
-          ? `The next task starts in it, set up. Uses ${diskLabel(ready.disk)}.`
-          : "The next task starts in it, set up."}</span
+      <label for="ready-copy" title="Ovra sets up the next task's copy ahead, so its agent starts at once."
+        >Keep a copy ready</label
       >
+      {#if ready.on && ready.state === "ready" && ready.disk}
+        <span class="hint" data-testid="ready-copy-hint">Uses {diskLabel(ready.disk)}.</span>
+      {/if}
     </span>
     <input
       id="ready-copy"
       type="checkbox"
       role="switch"
       checked={ready.on}
-      onchange={(event) => void set(event.currentTarget.checked)}
-      aria-describedby="ready-copy-why"
+      onchange={(event) => void set(event.currentTarget)}
       data-testid="ready-copy"
     />
   </div>

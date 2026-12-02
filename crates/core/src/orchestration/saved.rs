@@ -113,6 +113,7 @@ pub(crate) fn restore(core: &Core) {
             );
         }
     }
+    super::ready::restore(core, &mut state);
     orchestration.save(&state);
 }
 

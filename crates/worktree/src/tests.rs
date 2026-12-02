@@ -611,7 +611,24 @@ async fn a_ready_copy_moves_to_the_project_as_it_is_now_and_keeps_its_setup() {
         .await
         .unwrap_or_else(|e| panic!("{e:?}"));
 
-    let taken = w.reuse(root.clone(), wt.clone(), "ovra/t2/solo".into(), now.clone());
+    // HEAD must be the copy's own branch: nothing else is reset.
+    let other = w.reuse(
+        root.clone(),
+        wt.clone(),
+        "main".into(),
+        "ovra/t2/solo".into(),
+        now.clone(),
+    );
+    assert_eq!(other.await.err().map(|e| e.code), Some(ErrorCode::Conflict));
+    assert_eq!(read(&wt, "a.txt").as_deref(), Some("a\n"));
+
+    let taken = w.reuse(
+        root.clone(),
+        wt.clone(),
+        BRANCH.into(),
+        "ovra/t2/solo".into(),
+        now.clone(),
+    );
     assert!(taken.await.is_ok());
     assert_eq!(
         git(&wt, &["symbolic-ref", "--short", "HEAD"]),
@@ -626,7 +643,13 @@ async fn a_ready_copy_moves_to_the_project_as_it_is_now_and_keeps_its_setup() {
     assert_eq!(read(&wt, "made.txt").as_deref(), Some("by setup\n"));
 
     // A branch that is taken already is refused.
-    let again = w.reuse(root.clone(), wt.clone(), "ovra/t2/solo".into(), now);
+    let again = w.reuse(
+        root.clone(),
+        wt.clone(),
+        "ovra/t2/solo".into(),
+        "ovra/t2/solo".into(),
+        now,
+    );
     assert_eq!(again.await.err().map(|e| e.code), Some(ErrorCode::Conflict));
 }
 

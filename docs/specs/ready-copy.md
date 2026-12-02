@@ -24,8 +24,9 @@ every time.
    skipped. The copy stays where it is, so paths the setup wrote into its
    files stay true; its block of ports goes with it.
    - When anything the setup reads changed since the copy was made
-     (`.ovra/`, `.worktreeinclude`, `.gitignore`, a package manifest or lock
-     file, a toolchain file), the copy is removed and the worker makes its
+     (`.ovra/`, `.worktreeinclude`, a `.gitignore`, a file the setup steps
+     name such as a script, a package manifest or lock file, a toolchain
+     file), the copy is removed and the worker makes its
      own, as before.
    - A task that follows another one, a task across several repositories,
      a worker that waits for disk space and a task in the project's folder
@@ -55,7 +56,10 @@ every time.
    `git worktree prune` leaves it, and it is not listed under "Copies left
    behind". A copy that cannot be removed (a file the setup made that git
    ignores, outside an ignored folder) is left there and listed, for the
-   person to remove.
+   person to remove. While a worker takes it, the copy stays on record as
+   taken, so it is never listed in between. A copy left half made or half
+   taken when Ovra stopped is removed when Ovra starts again, and a removed
+   project's copy goes with it.
 
 ## Protocol
 

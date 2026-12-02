@@ -1589,18 +1589,20 @@ pub trait Worktrees: Send + Sync + Debug {
     /// Undoes [`Worktrees::lock`]; an unlocked worktree is fine.
     fn unlock(&self, root: PathBuf, dir: PathBuf) -> BoxFuture<'_, Result<()>>;
     /// Hands the worktree at `dir`, made ahead with no task
-    /// (`docs/specs/ready-copy.md`), to a task: its branch is renamed to
-    /// `branch`, which must not exist, and its branch, index and tracked
-    /// files are reset to `base`, a snapshot of the repository at `root`.
-    /// Ignored and untracked files stay; no hook runs.
+    /// (`docs/specs/ready-copy.md`), to a task: its branch `from`, which
+    /// must be what it has checked out, and its index and tracked files
+    /// are reset to `base`, a snapshot of the repository at `root`, then
+    /// the branch is renamed to `branch`, which must not exist. Ignored
+    /// and untracked files stay; no hook runs.
     fn reuse(
         &self,
         root: PathBuf,
         dir: PathBuf,
+        from: String,
         branch: String,
         base: String,
     ) -> BoxFuture<'_, Result<()>> {
-        let _ = (root, dir, branch, base);
+        let _ = (root, dir, from, branch, base);
         Box::pin(async {
             Err(ProtocolError::new(
                 ErrorCode::Unavailable,

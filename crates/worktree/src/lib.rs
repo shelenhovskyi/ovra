@@ -302,9 +302,11 @@ fn unlock(root: &Path, dir: &Path) -> Result<()> {
 }
 
 /// See [`Worktrees::reuse`]. The worktree's `.git` file and git folder are
-/// out of the setup's reach (both are read-only in its sandbox), so git
-/// finds the right repository from `dir`.
-fn reuse(root: &Path, dir: &Path, branch: &str, base: &str) -> Result<()> {
+/// out of the setup's reach (both are read-only in its sandbox); HEAD is
+/// still checked to be `from` before anything moves, so that no other
+/// branch is reset or renamed. Reset first, rename last: a failed reset
+/// leaves the copy's branch as it was, for its removal.
+fn reuse(root: &Path, dir: &Path, from: &str, branch: &str, base: &str) -> Result<()> {
     let base = git::commit_id(root, base)?;
     let existing = Git::new(root, "rev-parse")
         .args(["--verify", "--quiet"])
@@ -316,15 +318,20 @@ fn reuse(root: &Path, dir: &Path, branch: &str, base: &str) -> Result<()> {
             format!("branch {branch} already exists"),
         ));
     }
-    let old = Git::new(dir, "symbolic-ref")
-        .args(["--quiet", "--short", "HEAD"])
-        .try_text()?
-        .ok_or_else(|| git::internal(format!("{} is not on a branch", dir.display())))?;
-    Git::without_hooks(root, "branch")
-        .args(["--quiet", "-m", &old, branch])
-        .run()?;
+    let head = Git::new(dir, "symbolic-ref")
+        .args(["--quiet", "HEAD"])
+        .try_text()?;
+    if head.as_deref() != Some(format!("refs/heads/{from}").as_str()) {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!("{} is not on branch {from}", dir.display()),
+        ));
+    }
     Git::without_hooks(dir, "reset")
         .args(["--hard", "--quiet", &base])
+        .run()?;
+    Git::without_hooks(root, "branch")
+        .args(["--quiet", "-m", from, branch])
         .run()
         .map(|_| ())
 }
@@ -520,10 +527,11 @@ impl Worktrees for GitWorktrees {
         &self,
         root: PathBuf,
         dir: PathBuf,
+        from: String,
         branch: String,
         base: String,
     ) -> BoxFuture<'_, Result<()>> {
-        blocking(move || reuse(&root, &dir, &branch, &base))
+        blocking(move || reuse(&root, &dir, &from, &branch, &base))
     }
 
     // Windows keeps the default (unavailable) until it is asked there.

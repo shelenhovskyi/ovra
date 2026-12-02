@@ -800,7 +800,7 @@ impl Core {
             }
             ProjectsRequest::Remove { id } => {
                 let changing = self.changing_secrets().await;
-                store.get(&id)?;
+                let root = std::path::PathBuf::from(store.get(&id)?.root);
                 // A task across repositories still has its copy of it.
                 crate::orchestration::refuse_linked(self, &id)?;
                 // Its id is never reused, so its secrets could not be
@@ -812,6 +812,7 @@ impl Core {
                 agents::stop_project(&self.agents_ctx(), &id);
                 crate::lsp::stop_project(self, &id);
                 crate::schedules::forget_project(self, &id);
+                crate::orchestration::forget_ready_copy(self, &id, &root);
                 // Clients still holding it let go of nothing when they close.
                 if lock(&self.inner.open).remove(&id).is_some() {
                     self.inner.fs.unwatch(&id);

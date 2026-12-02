@@ -11,10 +11,11 @@ afterEach(() => {
   cleanup = [];
 });
 
-function show(ready: ReadyCopy, calls: Request[] = []): HTMLElement {
+function show(ready: ReadyCopy, calls: Request[] = [], fails = false): HTMLElement {
   const transport = {
     call: (request: Request) => {
       calls.push(request);
+      if (fails && request.method === "orchestration.set_ready") return Promise.reject(new Error("refused"));
       const data =
         request.method === "orchestration.set_ready"
           ? { ...ready, on: request.params.on, state: "none", disk: undefined }
@@ -60,7 +61,7 @@ it("shows the switch only for projects with setup steps, with the copy's size on
   await settle();
   const toggle = made.querySelector<HTMLInputElement>("[data-testid=ready-copy]");
   expect(toggle?.checked).toBe(true);
-  expect(made.querySelector("[data-testid=ready-copy-hint]")?.textContent).toContain("Uses up to 1.2 GB on disk.");
+  expect(made.querySelector("[data-testid=ready-copy-hint]")?.textContent).toBe("Uses up to 1.2 GB on disk.");
 
   toggle?.click();
   await settle();
@@ -69,5 +70,14 @@ it("shows the switch only for projects with setup steps, with the copy's size on
     params: { project: "p1", on: false },
   });
   expect(toggle?.checked).toBe(false);
-  expect(made.querySelector("[data-testid=ready-copy-hint]")?.textContent).toBe("The next task starts in it, set up.");
+  expect(made.querySelector("[data-testid=ready-copy-hint]")).toBeNull();
+});
+
+it("puts the switch back when the core refuses", async () => {
+  const shown = show({ needed: true, on: true, state: "none" }, [], true);
+  await settle();
+  const toggle = shown.querySelector<HTMLInputElement>("[data-testid=ready-copy]");
+  toggle?.click();
+  await settle();
+  expect(toggle?.checked).toBe(true);
 });

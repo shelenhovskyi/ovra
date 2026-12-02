@@ -55,6 +55,8 @@ pub struct MemoryWorktrees {
     /// `(dir, branch, base)` of every `reuse` call; the tree becomes
     /// `base`'s files.
     pub reused: Mutex<Vec<(PathBuf, String, String)>>,
+    /// When set, `reuse` refuses with this reason.
+    pub refuse_reuse: Mutex<Option<String>>,
 }
 
 impl MemoryWorktrees {
@@ -639,10 +641,14 @@ impl Worktrees for MemoryWorktrees {
         &self,
         _root: PathBuf,
         dir: PathBuf,
+        _from: String,
         branch: String,
         base: String,
     ) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
+            if let Some(reason) = lock(&self.refuse_reuse).clone() {
+                return Err(ProtocolError::new(ErrorCode::Conflict, reason));
+            }
             let files = self.commit_files(&base)?;
             lock(&self.dirs)
                 .get_mut(&dir)

@@ -252,7 +252,7 @@ async fn a_ready_server_is_granted_to_the_sessions_of_its_work_dir_only() {
         ])
     );
     // Each pod has its own work dir, profile and netproxy.
-    let pods: Vec<(PathBuf, Vec<u16>, String)> = f
+    let pods: Vec<(PathBuf, Vec<u16>, String, usize)> = f
         .dev
         .running
         .lock()
@@ -263,11 +263,15 @@ async fn a_ready_server_is_granted_to_the_sessions_of_its_work_dir_only() {
                         s.pod.work_dir.clone(),
                         s.pod.profile.expose.clone(),
                         format!("{:?} {:?}", s.pod.profile.network, s.pod.profile.kind),
+                        s.pod.profile.read.len(),
                     )
                 })
                 .collect()
         })
         .unwrap_or_default();
+    // The main checkout's pod reads nothing more; a worktree's reads the
+    // repository's history, as its worker does.
+    assert_eq!((pods[0].3, pods[1].3), (0, 1));
     assert_eq!(pods[0].0, PathBuf::from(ROOT));
     assert_eq!(pods[0].1, [5173, 8080]);
     assert!(pods[0].2.contains("fake-proxy:pod-1"), "{}", pods[0].2);

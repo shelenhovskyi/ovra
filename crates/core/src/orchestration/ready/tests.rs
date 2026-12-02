@@ -11,6 +11,7 @@ use crate::fakes::{
 };
 use crate::protocol::orchestration::{OrchestrationResponse, ReadyCopy, ReadyState, Task};
 use crate::protocol::{Request, Response};
+use crate::services::SetupEnd;
 
 const ROOT: &str = crate::test_path!("/work/a");
 const WORKTREES: &str = crate::test_path!("/data/worktrees");
@@ -30,7 +31,7 @@ async fn fx() -> Fx {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");
     let fs = Arc::new(MemoryFs::default());
-    for dir in [PathBuf::from(ROOT), copy(1), copy(2), own("t1")] {
+    for dir in [PathBuf::from(ROOT), copy(1), copy(2), copy(3), own("t1")] {
         fs.put(&dir, ".ovra/worktree.json", SETUP);
     }
     let dev = Arc::new(FakeDevServers::default());
@@ -203,27 +204,113 @@ async fn a_changed_lock_file_makes_the_task_set_up_its_own_copy() {
 
 #[test]
 fn what_the_setup_reads_is_told_apart() {
+    let named = ["scripts/bootstrap.sh".to_owned()];
     for path in [
         ".ovra/setup.sh",
         ".worktreeinclude",
+        "web/.gitignore",
         "package.json",
         "web/package.json",
         "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "bun.lockb",
         "Cargo.lock",
+        ".cargo/config.toml",
         "requirements-dev.txt",
         "rust-toolchain.toml",
+        "build.gradle.kts",
+        "scripts/bootstrap.sh",
     ] {
-        assert!(super::shapes_setup(path), "{path}");
+        assert!(super::shapes_setup(path, &named), "{path}");
     }
-    for path in ["src/main.rs", "README.md", "docs/package.md", "locks/x.rs"] {
-        assert!(!super::shapes_setup(path), "{path}");
+    for path in [
+        "src/main.rs",
+        "README.md",
+        "docs/package.md",
+        "locks/x.rs",
+        "scripts/x.sh",
+    ] {
+        assert!(!super::shapes_setup(path, &named), "{path}");
     }
+}
+
+#[tokio::test]
+async fn a_copy_that_cannot_be_moved_leaves_the_task_its_own() {
+    let f = fx().await;
+    solo(&f.core).await;
+    until(&f.core, ReadyState::Ready).await;
+    f.fs.put(&own("t2"), ".ovra/worktree.json", SETUP);
+    *f.wt.refuse_reuse.lock().unwrap_or_else(|e| e.into_inner()) = Some("in the way".into());
+    let second = solo(&f.core).await;
+    assert_eq!(second.workers[0].worktree, own("t2").to_string_lossy());
+    let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
+    assert!(removed.iter().any(|(dir, _)| dir == &copy(1)));
+}
+
+#[tokio::test]
+async fn a_copy_made_ahead_is_no_leftover() {
+    let f = fx().await;
+    solo(&f.core).await;
+    until(&f.core, ReadyState::Ready).await;
+    let left = ok(
+        &f.core,
+        json!({"method": "orchestration.leftovers", "params": {"project": "p1"}}),
+    )
+    .await;
+    assert_eq!(
+        left,
+        Response::Orchestration(OrchestrationResponse::Leftovers(Vec::new()))
+    );
+}
+
+#[tokio::test]
+async fn a_failed_setup_leaves_no_copy() {
+    let f = fx().await;
+    let ended = SetupEnd::Failed {
+        step: 0,
+        code: Some(1),
+        reason: None,
+    };
+    *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) = Some(ended);
+    ok(
+        &f.core,
+        json!({"method": "orchestration.set_ready", "params": {"project": "p1", "on": true}}),
+    )
+    .await;
+    while f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true) {
+        tokio::task::yield_now().await;
+    }
+    let none = until(&f.core, ReadyState::None).await;
+    assert!(none.on);
+    let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
+    assert_eq!(removed[0].0, copy(1));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_heavy_setup_keeps_no_copy_until_the_person_turns_it_on_and_off_removes_it() {
     let f = fx().await;
-    solo(&f.core).await;
+    // By default a setup of six minutes keeps no copy.
+    f.dev.hold_setup.store(true, Ordering::SeqCst);
+    let core = f.core.clone();
+    let first = tokio::spawn(async move { solo(&core).await });
+    while f.dev.setups.lock().map(|s| s.len()).unwrap_or_default() < 2 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::advance(Duration::from_secs(6 * 60)).await;
+    f.dev.finish_setup();
+    f.dev.finish_setup();
+    assert!(first.await.is_ok());
+    while f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true) {
+        tokio::task::yield_now().await;
+    }
+    let off = until(&f.core, ReadyState::None).await;
+    assert!(!off.on);
+    f.dev.hold_setup.store(false, Ordering::SeqCst);
+    ok(
+        &f.core,
+        json!({"method": "orchestration.set_ready", "params": {"project": "p1", "on": true}}),
+    )
+    .await;
     until(&f.core, ReadyState::Ready).await;
     // Off removes it at once.
     let off = ok(
@@ -236,16 +323,16 @@ async fn a_heavy_setup_keeps_no_copy_until_the_person_turns_it_on_and_off_remove
     };
     assert_eq!((off.on, off.state), (false, ReadyState::None));
     let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
-    assert!(removed.iter().any(|(dir, _)| dir == &copy(1)));
+    assert!(removed.iter().any(|(dir, _)| dir == &copy(2)));
 
-    // Back on; this setup takes six minutes, so by default it is off now.
+    // Back on; this setup takes six minutes too.
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     ok(
         &f.core,
         json!({"method": "orchestration.set_ready", "params": {"project": "p1", "on": true}}),
     )
     .await;
-    while f.dev.setups.lock().map(|s| s.len()).unwrap_or_default() < 3 {
+    while f.dev.setups.lock().map(|s| s.len()).unwrap_or_default() < 4 {
         tokio::task::yield_now().await;
     }
     tokio::time::advance(Duration::from_secs(6 * 60)).await;
@@ -272,4 +359,27 @@ async fn a_project_without_setup_steps_gets_no_copy_ahead() {
     let none = ready(&f.core).await;
     assert_eq!((none.needed, none.state), (false, ReadyState::None));
     assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or_default(), 1);
+}
+
+#[tokio::test]
+async fn a_copy_left_half_made_or_half_taken_goes_after_a_restart() {
+    let f = fx().await;
+    solo(&f.core).await;
+    until(&f.core, ReadyState::Ready).await;
+    {
+        let state = f.core.orchestration_state();
+        let mut guard = state.lock();
+        for ready in guard.ready.values_mut() {
+            if let Some(copy) = ready.copy.as_mut() {
+                copy.taken = true;
+            }
+        }
+        super::restore(&f.core, &mut guard);
+        assert!(guard.ready.values().all(|r| r.copy.is_none()));
+    }
+    while f.wt.removed.lock().map(|r| r.is_empty()).unwrap_or(true) {
+        tokio::task::yield_now().await;
+    }
+    let removed = f.wt.removed.lock().map(|r| r.clone()).unwrap_or_default();
+    assert_eq!(removed[0].0, copy(1));
 }

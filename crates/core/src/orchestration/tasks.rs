@@ -581,6 +581,7 @@ pub(crate) async fn start_solo(
     let result = create_worker(core, &entry, &worktrees_dir, new).await;
     {
         let mut guard = state.lock();
+        super::ready::settle(&mut guard, &project);
         match &result {
             Ok((worker, _, prep, _)) => {
                 if let Some(task) = guard.tasks.iter_mut().find(|t| t.id == entry.id) {
@@ -1013,6 +1014,7 @@ pub(super) async fn spawn(
     let result = create_worker(core, &entry, &worktrees_dir, new).await;
     {
         let mut guard = state.lock();
+        super::ready::settle(&mut guard, &entry.project);
         if let Some(task) = guard.tasks.iter_mut().find(|t| t.id == entry.id) {
             task.starting.retain(|s| s.name != name);
             task.failed.retain(|f| f.name != name);
