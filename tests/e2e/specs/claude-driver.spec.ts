@@ -1,12 +1,9 @@
 import { copyFileSync, cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { binary, root, startDaemon } from "../daemon";
 import { expect, loadProject, test } from "../test";
-
-// The classic window: the recordings expect the classic task box.
-test.use({ ui: "classic" });
 
 // The real claude driver against `fake-claude`, which plays the recorded
 // session (crates/agent-runtime/fixtures) whose prompt each test sends: the
@@ -34,79 +31,74 @@ test.beforeAll(async () => {
 
 test.afterAll(() => daemon?.stop());
 
-/** Approvals wait 500 ms before they can be answered; skip that wait. */
-async function allow(page: Page, name: RegExp): Promise<void> {
-  const card = page.getByTestId("approvals").getByRole("group", { name });
-  await expect(card).toBeVisible();
+/** Approvals wait 500 ms before they can be answered; skip that wait. `head` is the request's kind, `what` its subject. */
+async function allow(page: Page, head: string, what: RegExp): Promise<void> {
+  const box = page.getByTestId("centre-dock").getByRole("group", { name: `Approval: ${head}` });
+  await expect(box).toContainText(what);
   await page.clock.fastForward(600);
-  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await box.getByRole("button", { name: /^Allow once/ }).click();
 }
 
-/** Opens a new project with a README and starts Claude on `prompt`. */
-async function start(page: Page, prompt: string): Promise<void> {
+/** Opens a new project with a README and starts Claude on `prompt`, in the folder, with no Coordinator. */
+async function start(page: Page, prompt: string): Promise<Locator> {
   if (!daemon) throw new Error("the daemon did not start");
   const dir = mkdtempSync(join(tmpdir(), "ovra-driver-"));
   writeFileSync(join(dir, "README.md"), "# Demo\n\nThis is teh demo.\n");
   cpSync(resolve(root, "crates/agent-runtime/fixtures"), join(dir, fixtures), { recursive: true });
   await page.clock.install();
   await loadProject(page, dir, daemon.url);
-  await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
+  await page.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Work in my folder, not in a copy" }).click();
+  await page.keyboard.press("Escape");
   // The recording's prompts, word for word: fake-claude checks every line.
-  await page.getByRole("textbox", { name: "Describe a task" }).fill(prompt);
-  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill(prompt);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page
+    .getByRole("navigation", { name: "Tasks" })
+    .getByRole("button")
+    .filter({ hasText: prompt.slice(0, 24) })
+    .click();
+  return page.getByRole("main", { name: "Task" });
 }
 
-/** Stops the session; a mismatch with the recording would have made fake-claude exit 2: Failed. */
-async function stop(page: Page): Promise<void> {
-  const session = page.getByTestId("agent-session");
-  await page.keyboard.press("ControlOrMeta+Shift+P");
-  await page.getByRole("combobox", { name: "Type a command" }).fill("Stop the agent");
-  await page.keyboard.press("Enter");
-  await expect(session.getByRole("status")).toHaveText("Stopped");
+/** Sends `text` to the agent from the task's own box. */
+async function reply(task: Locator, text: string): Promise<void> {
+  await task.getByRole("textbox", { name: "Message to Claude" }).fill(text);
+  await task.getByRole("button", { name: "Send" }).click();
 }
 
 test("a recorded Claude session runs through the real driver", async ({ page }) => {
-  await start(
+  const task = await start(
     page,
     "Fix the typo in README.md with the Edit tool. Do not run commands and do not change anything else.",
   );
-  await allow(page, /^Edit .*README\.md$/);
+  await allow(page, "Wants to change a file", /README\.md/);
 
-  const transcript = page.getByTestId("transcript");
+  const transcript = task.getByTestId("transcript");
   await expect(transcript).toContainText(/I fixed the typo in `?README\.md`? line 3/);
-  const session = page.getByTestId("agent-session");
-  await expect(session.getByRole("status")).toHaveText("Done");
-
-  await session
-    .getByRole("textbox", { name: "Reply" })
-    .fill("Now run `echo ok > done.txt` with the Bash tool once, then say done.");
-  await session.getByRole("button", { name: "Send" }).click();
-  await allow(page, /^Run echo ok > done\.txt$/);
+  // A folder without git has no review: the task's own box takes the next turn.
+  await reply(task, "Now run `echo ok > done.txt` with the Bash tool once, then say done.");
+  await allow(page, "Wants to run a command", /echo ok > done\.txt/);
   await expect(transcript).toContainText(/Claude\s*Done\./);
-  await expect(session.getByRole("status")).toHaveText("Done");
-
-  // A Done session shows no End task button; the palette still stops it.
-  await expect(session.getByRole("button", { name: "End task" })).toHaveCount(0);
-  await stop(page);
+  // A mismatch with the recording would have made fake-claude exit 2: the task would say Failed.
+  await expect(task).not.toContainText("Failed");
 });
 
 test("an interrupted turn says the person stopped it, and the session goes on", async ({ page }) => {
-  await start(
+  const task = await start(
     page,
     "Run the shell command `ping -c 120 127.0.0.1` with the Bash tool in the foreground (not in the background), then tell me its last line.",
   );
-  await allow(page, /^Run ping -c 120 127\.0\.0\.1$/);
-  const session = page.getByTestId("agent-session");
-  await session.getByRole("button", { name: "Stop", exact: true }).click();
+  await allow(page, "Wants to run a command", /ping -c 120 127\.0\.0\.1/);
+  await task.getByTestId("task-stop").click();
 
-  const transcript = page.getByTestId("transcript");
+  const transcript = task.getByTestId("transcript");
   await expect(transcript).toContainText("You interrupted this turn.");
   await expect(transcript.locator("li.error")).toHaveCount(0);
   await expect(transcript.getByRole("button", { name: "Retry" })).toHaveCount(0);
-  await expect(session.getByRole("status")).toHaveText("Done");
 
-  await session.getByRole("textbox", { name: "Reply" }).fill("Never mind. Reply with just the word: ready");
-  await session.getByRole("button", { name: "Send" }).click();
+  await reply(task, "Never mind. Reply with just the word: ready");
   await expect(transcript).toContainText(/Claude\s*ready/);
-  await stop(page);
+  await expect(task).not.toContainText("Failed");
 });
