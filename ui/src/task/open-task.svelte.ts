@@ -138,10 +138,16 @@ export class OpenTask {
   readonly sideQuestion = $derived(this.canAside && asideQuestion(this.reply) !== null);
   /**
    * The reply is a command (`!` first) for the task's sandbox
-   * (docs/specs/person-commands.md); a research task changes nothing, so
-   * there `!` is plain text.
+   * (docs/specs/person-commands.md); a research task and a task's
+   * coordinator change nothing, so there `!` is plain text.
    */
-  readonly command = $derived(this.current && this.current.mode !== "research" ? commandOf(this.reply) : null);
+  readonly command = $derived.by(() => {
+    const current = this.current;
+    // A task's coordinator only reads, as a research task does.
+    if (!current || current.mode === "research" || this.#d.sessions.roles.get(current.id)?.kind === "coordinator")
+      return null;
+    return commandOf(this.reply);
+  });
   /** A command of the open task runs: the next one waits for it. */
   readonly commandRuns = $derived.by(() => {
     const id = this.current?.id;

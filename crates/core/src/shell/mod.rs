@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use tokio::task::AbortHandle;
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use crate::Core;
@@ -21,6 +21,7 @@ use crate::protocol::shell::{
     RunEnd, RunId, RunInfo, RunState, ShellEvent, ShellRequest, ShellResponse, ToAgent,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
+use crate::services::ToolRole;
 use crate::services::{CommandLine, SetupEnd, SetupSink, SetupStep};
 
 type Result<T> = std::result::Result<T, ProtocolError>;
@@ -30,15 +31,16 @@ const MAX_COMMAND: usize = 4096;
 /// A command is killed after this long.
 const TIMEOUT: Duration = Duration::from_secs(3600);
 /// Runs kept per session; the oldest finished ones go first.
-const KEPT_RUNS: usize = 20;
+const KEPT_RUNS: usize = 10;
 /// Lines kept per run...
 const KEPT_LINES: usize = 400;
 /// ...each cut to this many characters.
-const MAX_LINE: usize = 2000;
+const MAX_LINE: usize = 1000;
 /// What goes to the agent: the last lines of each run...
 const AGENT_LINES: usize = 200;
-/// ...and at most this many characters of output in all.
-const AGENT_CHARS: usize = 30_000;
+/// ...and at most this many bytes of output in all, as the agent reads it
+/// (escaped), and never more than the message has room for.
+const AGENT_BYTES: usize = 30_000;
 
 #[derive(Debug, Default)]
 pub(crate) struct State {
@@ -55,7 +57,12 @@ struct Inner {
 struct Run {
     info: RunInfo,
     started: Instant,
-    task: Option<AbortHandle>,
+    /// Wakes the run's task to kill the command; the task records the end
+    /// once the command is gone.
+    stop: Arc<Notify>,
+    /// Its output is in a message being sent: it cannot be left out now,
+    /// and no other message takes it.
+    taken: bool,
 }
 
 impl State {
@@ -115,9 +122,21 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
             "a research session changes nothing, so it runs no commands",
         ));
     }
+    // A task's coordinator only reads: a command in its folder would reach
+    // further than its agent does.
+    let tools = core
+        .sessions()
+        .find(&session, |s| s.launch().and_then(|l| l.tools))?;
+    if tools == Some(ToolRole::Coordinator) {
+        return Err(ProtocolError::new(
+            ErrorCode::Forbidden,
+            "a task's coordinator changes nothing, so it runs no commands",
+        ));
+    }
     let place = crate::servers::place(core, &info.project, Some(&session))?;
     let runtime = tokio::runtime::Handle::try_current()
         .map_err(|_| ProtocolError::new(ErrorCode::Internal, "no runtime"))?;
+    let stop = Arc::new(Notify::new());
     let run = {
         let mut state = core.shell().lock();
         let runs = state.sessions.entry(session.clone()).or_default();
@@ -146,7 +165,8 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
         runs.push_back(Run {
             info: info.clone(),
             started: Instant::now(),
-            task: None,
+            stop: stop.clone(),
+            taken: false,
         });
         forget_old(runs);
         info
@@ -174,24 +194,23 @@ fn run(core: &Core, session: SessionId, command: String) -> Result<RunInfo> {
         run: run.id,
     });
     let (core2, session2, id) = (core.clone(), session.clone(), run.id);
-    let task = runtime.spawn(async move {
-        let end = crate::servers::run_steps(
+    runtime.spawn(async move {
+        let steps = crate::servers::run_steps(
             &core2,
             &place.project,
             place.session.as_ref(),
             place.dir.clone(),
             vec![step],
             sink,
-        )
-        .await;
-        finish(&core2, &session2, id, ended(end));
+        );
+        // A stop drops the steps' future, which kills the command with its
+        // group, before the end is recorded and the next command may start.
+        let end = tokio::select! {
+            end = steps => ended(end),
+            () = stop.notified() => RunEnd::Stopped,
+        };
+        finish(&core2, &session2, id, end);
     });
-    if let Some(r) = core.shell().lock().run(&session, run.id) {
-        // Unless it already finished.
-        if matches!(r.info.state, RunState::Running) {
-            r.task = Some(task.abort_handle());
-        }
-    }
     core.emit(ShellEvent::Changed(run.clone()));
     Ok(run)
 }
@@ -236,7 +255,6 @@ fn finish(core: &Core, session: &SessionId, id: RunId, end: RunEnd) {
         if !matches!(run.info.state, RunState::Running) {
             return;
         }
-        run.task = None;
         let ms = u64::try_from(run.started.elapsed().as_millis()).unwrap_or(u64::MAX);
         run.info.state = RunState::Ended { end, ms };
         run.info.clone()
@@ -245,15 +263,10 @@ fn finish(core: &Core, session: &SessionId, id: RunId, end: RunEnd) {
 }
 
 fn stop(core: &Core, session: &SessionId, id: RunId) {
-    let task = core
-        .shell()
-        .lock()
-        .run(session, id)
-        .and_then(|r| r.task.take());
-    if let Some(task) = task {
-        // Dropping the run's future kills the command with its group.
-        task.abort();
-        finish(core, session, id, RunEnd::Stopped);
+    let stop = core.shell().lock().run(session, id).map(|r| r.stop.clone());
+    // `notify_one` keeps the wake for a task that does not wait yet.
+    if let Some(stop) = stop {
+        stop.notify_one();
     }
 }
 
@@ -265,6 +278,12 @@ fn leave_out(core: &Core, session: &SessionId, id: RunId) -> Result<()> {
             .ok_or_else(|| ProtocolError::new(ErrorCode::NotFound, "no such command"))?;
         match run.info.to_agent {
             ToAgent::LeftOut => return Ok(()),
+            ToAgent::Waits if run.taken => {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "its output is going to the agent now",
+                ));
+            }
             ToAgent::Sent => {
                 return Err(ProtocolError::new(
                     ErrorCode::Conflict,
@@ -279,34 +298,51 @@ fn leave_out(core: &Core, session: &SessionId, id: RunId) -> Result<()> {
     Ok(())
 }
 
-/// The finished runs whose output waits for the person's next message,
-/// as one note for the agent, with their ids; `None` when none waits.
-/// A run that still runs waits for a later message.
-pub(crate) fn pending(core: &Core, session: &SessionId) -> Option<(String, Vec<RunId>)> {
-    let state = core.shell().lock();
-    let runs: Vec<&RunInfo> = state
+/// Takes the finished runs whose output waits for the person's next
+/// message, as one note for the agent of at most `room` bytes, with their
+/// ids; `None` when none waits. A run that still runs waits for a later
+/// message. The runs stay taken until [`settle`] says whether the message
+/// went.
+pub(crate) fn take(core: &Core, session: &SessionId, room: usize) -> Option<(String, Vec<RunId>)> {
+    let mut state = core.shell().lock();
+    let runs: Vec<&mut Run> = state
         .sessions
-        .get(session)?
-        .iter()
-        .map(|r| &r.info)
-        .filter(|r| r.to_agent == ToAgent::Waits && !matches!(r.state, RunState::Running))
+        .get_mut(session)?
+        .iter_mut()
+        .filter(|r| {
+            r.info.to_agent == ToAgent::Waits
+                && !r.taken
+                && !matches!(r.info.state, RunState::Running)
+        })
         .collect();
     if runs.is_empty() {
         return None;
     }
-    let ids = runs.iter().map(|r| r.id).collect();
-    Some((note(&runs), ids))
+    let infos: Vec<&RunInfo> = runs.iter().map(|r| &r.info).collect();
+    let text = note(&infos, room);
+    let ids = infos.iter().map(|r| r.id).collect();
+    for run in runs {
+        run.taken = true;
+    }
+    Some((text, ids))
 }
 
-/// The runs `ids` went to the agent.
-pub(crate) fn sent(core: &Core, session: &SessionId, ids: &[RunId]) {
+/// The message with the runs `ids` went (`sent`), or did not: then their
+/// output waits again.
+pub(crate) fn settle(core: &Core, session: &SessionId, ids: &[RunId], sent: bool) {
     let changed: Vec<RunInfo> = {
         let mut state = core.shell().lock();
         ids.iter()
             .filter_map(|id| {
                 let run = state.run(session, *id)?;
-                run.info.to_agent = ToAgent::Sent;
-                Some(run.info.clone())
+                if !run.taken {
+                    return None;
+                }
+                run.taken = false;
+                sent.then(|| {
+                    run.info.to_agent = ToAgent::Sent;
+                    run.info.clone()
+                })
             })
             .collect()
     };
@@ -315,18 +351,24 @@ pub(crate) fn sent(core: &Core, session: &SessionId, ids: &[RunId]) {
     }
 }
 
+/// Room for the note's own words and each run's header.
+const NOTE_WORDS: usize = 400;
+
 /// What the agent reads about `runs`: each command, how it ended and the
-/// end of its output as untrusted data, at most [`AGENT_CHARS`] of output
-/// in all, the newest run's first.
-fn note(runs: &[&RunInfo]) -> String {
-    let mut budget = AGENT_CHARS;
+/// end of its output as untrusted data, at most [`AGENT_BYTES`] and `room`
+/// bytes in all, the newest output first to fit.
+fn note(runs: &[&RunInfo], room: usize) -> String {
+    let mut budget = AGENT_BYTES.min(room.saturating_sub(NOTE_WORDS));
     let mut parts: Vec<String> = runs
         .iter()
         .rev()
         .map(|run| {
+            let head = head(run);
+            budget = budget.saturating_sub(head.len() + 64);
             let mut lines: Vec<&str> = Vec::new();
             for line in run.lines.iter().rev().take(AGENT_LINES) {
-                let cost = line.len() + 1;
+                // As the agent reads it: `<`, `>` and `&` escaped.
+                let cost = crate::untrusted::untrusted("", line).len() + 1;
                 if cost > budget {
                     break;
                 }
@@ -336,7 +378,7 @@ fn note(runs: &[&RunInfo]) -> String {
             lines.reverse();
             let left = run.lines.len() - lines.len();
             let cut = u64::try_from(left).unwrap_or(u64::MAX) + run.dropped;
-            block(run, &lines, cut)
+            block(head, &lines, cut)
         })
         .collect();
     parts.reverse();
@@ -352,7 +394,8 @@ fn note(runs: &[&RunInfo]) -> String {
     )
 }
 
-fn block(run: &RunInfo, lines: &[&str], cut: u64) -> String {
+/// The command and how it ended; a reason from the sandbox is data too.
+fn head(run: &RunInfo) -> String {
     let how = match &run.state {
         RunState::Running => "still running".to_owned(),
         RunState::Ended { end, ms } => {
@@ -362,11 +405,22 @@ fn block(run: &RunInfo, lines: &[&str], cut: u64) -> String {
                 RunEnd::Exited { code: None } => format!("ended by a signal, {took}"),
                 RunEnd::Stopped => format!("the person stopped it after {took}"),
                 RunEnd::TimedOut { after_s } => format!("killed after {after_s} s"),
-                RunEnd::NotRun { reason } => format!("not run: {reason}"),
+                RunEnd::NotRun { reason } => format!(
+                    "not run: {}",
+                    crate::untrusted::untrusted("sandbox", &one_line(reason))
+                ),
             }
         }
     };
-    let mut text = format!("$ {}\n({how})", run.command);
+    format!("$ {}\n({how})", one_line(&run.command))
+}
+
+fn one_line(text: &str) -> String {
+    text.replace(['\n', '\r'], " ")
+}
+
+fn block(head: String, lines: &[&str], cut: u64) -> String {
+    let mut text = head;
     if cut > 0 {
         text.push_str(&format!("\n({cut} earlier lines left out)"));
     }
@@ -393,7 +447,7 @@ impl SetupSink for Sink {
         let Some(core) = self.core.upgrade() else {
             return;
         };
-        let lines: Vec<String> = lines.into_iter().map(|l| cut_line(&l)).collect();
+        let lines: Vec<String> = lines.into_iter().map(|l| cut_line(&plain(&l))).collect();
         {
             let mut state = core.shell().lock();
             let Some(run) = state.run(&self.session, self.run) else {
@@ -413,6 +467,31 @@ impl SetupSink for Sink {
             lines,
         });
     }
+}
+
+/// `line` without terminal escapes (colours, cursor moves) and characters
+/// that hide text.
+fn plain(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                // Parameters, then one final byte in `@`..=`~`.
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if !crate::untrusted::hides_text(c) {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn cut_line(line: &str) -> String {

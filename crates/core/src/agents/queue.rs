@@ -107,7 +107,11 @@ pub(super) fn queue(
         changed(ctx, session);
         Ok(())
     } else {
-        super::requests::send_parts(ctx, session.clone(), parts, images)
+        let mut parts = parts;
+        let commands = super::requests::with_commands(ctx, session, &mut parts);
+        let sent = super::requests::send_parts(ctx, session.clone(), parts, images);
+        super::requests::commands_settled(ctx, session, &commands, sent.is_ok());
+        sent
     }
 }
 
@@ -140,16 +144,18 @@ impl AgentHost {
             return;
         };
         let ctx = core.agents_ctx();
-        let Ok(Some((parts, images))) = self.sessions.find(&self.session, |s| s.next_queued())
+        let Ok(Some((mut parts, images))) = self.sessions.find(&self.session, |s| s.next_queued())
         else {
             return;
         };
         changed(&ctx, &self.session);
+        // The person's commands' output goes with the message now.
+        let commands = super::requests::with_commands(&ctx, &self.session, &mut parts);
         // Checked when queued; a session that ended meanwhile refuses, and
         // the transcript says what did not go.
-        if let Err(err) =
-            super::requests::send_parts(&ctx, self.session.clone(), parts.clone(), images)
-        {
+        let sent = super::requests::send_parts(&ctx, self.session.clone(), parts.clone(), images);
+        super::requests::commands_settled(&ctx, &self.session, &commands, sent.is_ok());
+        if let Err(err) = sent {
             let text = parts.first().map(|(t, _)| t.as_str()).unwrap_or_default();
             let line: String = text.lines().next().unwrap_or("").chars().take(80).collect();
             self.message(crate::protocol::agents::AgentMessage::Error {

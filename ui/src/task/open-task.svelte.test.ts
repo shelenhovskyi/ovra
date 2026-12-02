@@ -569,3 +569,14 @@ it("keeps ! as plain text in a research task", async () => {
   task.reply = "!ls";
   expect([task.command, task.sendLabel]).toEqual([null, "Send"]);
 });
+
+it("keeps the last 400 lines of a long command, counting the rest", async () => {
+  const core = session({ state: "idle" });
+  await openTask(core);
+  const commands = taskCommands(core);
+  await commands.run("s1", "pnpm dev");
+  for (let i = 0; i < 5; i++)
+    core.emit({ type: "shell.output", data: { session: "s1", run: 1, lines: Array.from({ length: 100 }, () => "x") } });
+  const [run] = commands.shown("s1");
+  expect([run?.lines.length, run?.dropped]).toEqual([400, 100]);
+});

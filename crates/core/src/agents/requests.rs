@@ -231,9 +231,9 @@ pub(crate) async fn agents(
         AgentsRequest::Resume { session, prompt } => {
             let mut parts = vec![(prompt, MessageFrom::Person)];
             let commands = with_commands(ctx, &session, &mut parts);
-            let info = resume(ctx, session.clone(), parts).await?;
-            commands_sent(ctx, &session, &commands);
-            Ok(Response::Agents(AgentsResponse::Session(info)))
+            let info = resume(ctx, session.clone(), parts).await;
+            commands_settled(ctx, &session, &commands, info.is_ok());
+            Ok(Response::Agents(AgentsResponse::Session(info?)))
         }
         AgentsRequest::ResumeInterrupted { project, session } => {
             let (resumed, left) = resume_interrupted(ctx, &project, session.as_ref()).await?;
@@ -254,11 +254,12 @@ pub(crate) async fn agents(
             }
             let (mut parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             let commands = with_commands(ctx, &session, &mut parts);
-            send_parts(ctx, session.clone(), parts, images)?;
+            let sent = send_parts(ctx, session.clone(), parts, images);
+            commands_settled(ctx, &session, &commands, sent.is_ok());
+            sent?;
             if let (Some(core), Some(count)) = (sessions.core(), picks) {
                 crate::browser::sent(&core, &session, count);
             }
-            commands_sent(ctx, &session, &commands);
             Ok(OK)
         }
         AgentsRequest::Queue {
@@ -276,13 +277,13 @@ pub(crate) async fn agents(
             }
             let (parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             // Picked elements go with the next message the person sends.
-            let mut parts = match picks {
+            // Picks and commands' output go with the message when it is
+            // sent (`send_queued`), so a queued message taken back loses neither.
+            let parts = match picks {
                 Some(_) => parts[..parts.len() - 1].to_vec(),
                 None => parts,
             };
-            let commands = with_commands(ctx, &session, &mut parts);
             super::queue::queue(ctx, &session, parts, images)?;
-            commands_sent(ctx, &session, &commands);
             Ok(OK)
         }
         AgentsRequest::Aside { session, question } => {
@@ -1461,10 +1462,14 @@ async fn person_parts(
     Ok((parts, images, count))
 }
 
+/// Room the marks around each part take for the agent (`provenance`).
+const PART_MARKS: usize = 512;
+
 /// Adds the output of the person's finished `!` commands that waits for
-/// their next message (`docs/specs/person-commands.md`) as Ovra's note;
-/// the ids to mark sent once the message went.
-fn with_commands(
+/// their next message (`docs/specs/person-commands.md`) as Ovra's note,
+/// cut to the room `parts` leave; the ids to settle once the message went
+/// or did not ([`commands_settled`]).
+pub(super) fn with_commands(
     ctx: &Ctx<'_>,
     session: &SessionId,
     parts: &mut Parts,
@@ -1472,7 +1477,10 @@ fn with_commands(
     let Some(core) = ctx.sessions.core() else {
         return Vec::new();
     };
-    match crate::shell::pending(&core, session) {
+    let used: usize = parts.iter().map(|(t, _)| t.len() + PART_MARKS).sum();
+    // The board's entries and notes may join too.
+    let room = MAX_TEXT_BYTES.saturating_sub(used + 4 * PART_MARKS) / 2;
+    match crate::shell::take(&core, session, room) {
         Some((note, ids)) => {
             parts.push((note, MessageFrom::Ovra));
             ids
@@ -1481,9 +1489,14 @@ fn with_commands(
     }
 }
 
-fn commands_sent(ctx: &Ctx<'_>, session: &SessionId, ids: &[crate::protocol::shell::RunId]) {
+pub(super) fn commands_settled(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    ids: &[crate::protocol::shell::RunId],
+    sent: bool,
+) {
     if let (Some(core), false) = (ctx.sessions.core(), ids.is_empty()) {
-        crate::shell::sent(&core, session, ids);
+        crate::shell::settle(&core, session, ids, sent);
     }
 }
 

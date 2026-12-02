@@ -80,7 +80,7 @@ export class TaskCommands {
       if (!runs?.some((r) => r.id === run)) return;
       this.bySession.set(
         session,
-        runs.map((r) => (r.id === run ? { ...r, lines: [...r.lines, ...lines] } : r)),
+        runs.map((r) => (r.id === run ? kept(r, lines) : r)),
       );
     }
   }
@@ -94,6 +94,16 @@ export class TaskCommands {
       next.sort((a, b) => a.id - b.id),
     );
   }
+}
+
+/** Lines kept per run, as the core keeps them. */
+const KEPT_LINES = 400;
+
+/** `run` with `lines` added, its oldest lines over [`KEPT_LINES`] dropped. */
+function kept(run: RunInfo, lines: string[]): RunInfo {
+  const all = [...run.lines, ...lines];
+  const over = Math.max(0, all.length - KEPT_LINES);
+  return { ...run, lines: over > 0 ? all.slice(over) : all, dropped: run.dropped + over };
 }
 
 /** How a run ended, in a few words. */

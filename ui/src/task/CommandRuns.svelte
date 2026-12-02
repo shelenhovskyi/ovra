@@ -54,8 +54,8 @@ function tone(run: RunInfo): "running" | "ok" | "failed" | "warn" {
           <p class="why">{run.state.end.reason}</p>
         {/if}
         {#if run.lines.length > 0}
-          <pre class="out">{#if earlier > 0}<span class="earlier">… {earlier} earlier lines
-</span>{/if}{run.lines.slice(-SHOWN).join("\n")}</pre>
+          <pre class="out">{#if earlier > 0}… {earlier} earlier lines
+{/if}{run.lines.slice(-SHOWN).join("\n")}</pre>
         {/if}
         {#if run.state.state === "ended"}
           <div class="foot">
@@ -143,9 +143,6 @@ function tone(run: RunInfo): "running" | "ok" | "failed" | "warn" {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     border-top: 1px solid var(--separator);
-  }
-  .earlier {
-    color: var(--text-3);
   }
   .foot {
     display: flex;

@@ -43,9 +43,18 @@ with `@`. Checking "does the test pass now?" takes four steps.
 - Where pods are unavailable (no sandbox: Windows today, macOS until its
   sandbox is verified) the command is not run and the block says why. It
   never falls back to running outside a sandbox.
-- A research session changes nothing, so it refuses commands.
+- A research session and a task's coordinator change nothing, so they
+  refuse commands: in their folder a command would reach further than
+  their agent.
 - The command line is `/bin/sh -c <text>` inside the sandbox. The text is
   at most 4 KiB.
+- What the command printed reaches the agent inside
+  `<untrusted origin="command">`, without terminal escapes and characters
+  that hide text, as Ovra's note, never as the person's words.
+- The pod runs one setup at a time: while a person's command runs, the
+  check before review and a worktree's setup in that folder fail with "the
+  work dir's setup is running", and the other way round the command is
+  not run with that reason.
 
 ## How it works
 
@@ -58,21 +67,25 @@ with `@`. Checking "does the test pass now?" takes four steps.
   setup at a time).
 - `shell.stop {session, run}` kills it (`ok`); the run ends as `stopped`.
 - `shell.leave_out {session, run}` keeps a finished run's output from the
-  agent (`ok`).
+  agent (`ok`); `conflict` once it went, or while a message carrying it
+  is being sent.
 - `shell.list {session}` answers `shell.runs` with the session's runs, for
   a window that opens later.
 - Events: `shell.output {session, run, lines}` while it runs, and
   `shell.changed` with the whole `RunInfo` when its state changes.
 
-Runs live in the core's memory, at most 20 per session and the last 400
-lines of each, and are gone after Ovra restarts; what went to the agent
+Runs live in the core's memory, at most 10 per session and the last 400
+lines of each (1000 characters a line), and are gone after Ovra restarts; what went to the agent
 stays in the transcript. Each run carries the transcript's `seq` when it
 started, so the UI places it after that message.
 
-When the person sends (`agents.send`, `agents.queue`, resuming an ended
-session), the core adds the finished runs that wait, oldest first, as one
-part from Ovra: each command, how it ended and the last 200 lines (at most
-30 000 characters), and marks them sent.
+When a message of the person goes to the agent (`agents.send`, a queued
+message when it is delivered, resuming an ended session), the core adds
+the finished runs that wait, oldest first, as one part from Ovra: each
+command, how it ended and the last 200 lines, at most 30 000 bytes as the
+agent reads them and never more than the message has room for (older
+lines go first). They are marked sent once the message went; if it did
+not, they wait again. A queued message taken back takes no output with it.
 
 ## Not now
 
