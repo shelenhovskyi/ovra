@@ -1012,6 +1012,37 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                 Step::Say("Report: 33 items in 6 areas, two questions for the designer."),
             ]],
         );
+    // Tasks that start with "Questions" ask the person two questions on the
+    // board and keep working (docs/specs/deferred-questions.md).
+    let questions = ScriptedAgent::new(Vec::new()).for_role(
+        ovra_core::services::ToolRole::Coordinator,
+        vec![vec![
+            Step::Use {
+                tool: "mcp__ovra__ask",
+                input: serde_json::json!({
+                    "to": "person",
+                    "question": "#08 Tab bar icons look blurry on iPhone SE. Redraw or switch?",
+                    "options": ["Switch to SF Symbols", "Redraw at @3x", "Leave as is"],
+                    "consequences": ["Sharp at every size; 3 icons change shape slightly", "Keeps the look; needs the designer's files", "Ships 2.4 with the blur"],
+                    "recommended": 0,
+                    "reason": "Same look as the system, no files to wait for.",
+                    "meanwhile": "fixing #10 to #14, spacing",
+                    "waits_on": "#08 and #09"
+                }),
+            },
+            Step::Use {
+                tool: "mcp__ovra__ask",
+                input: serde_json::json!({
+                    "to": "person",
+                    "question": "Dark screenshots too, or light only?",
+                    "options": ["Light only", "Light and dark"],
+                    "consequences": ["Ready now", "About 40 minutes more"],
+                    "recommended": 0
+                }),
+            },
+            Step::Say("Two questions wait for you; I go on with the rest."),
+        ]],
+    );
     // Tasks that start with "Broken" fail as an overloaded API does, also
     // when Ovra resumes them once (docs/specs/coordinator-lead.md).
     let fail = || vec![Step::Fail("API Error: 529 Overloaded")];
@@ -1020,6 +1051,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         script,
         broken,
         triage,
+        questions,
         harsh,
         split,
         long,
@@ -1130,6 +1162,8 @@ struct FakeAgent {
     broken: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Triage", and their part.
     triage: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Questions".
+    questions: ovra_core::fakes::ScriptedAgent,
     claude: ClaudeCli,
 }
 
@@ -1174,6 +1208,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Triage") || spec.prompt.contains("Sort the feedback") {
             return self.triage.start(spec, host);
+        }
+        if spec.prompt.starts_with("Questions") {
+            return self.questions.start(spec, host);
         }
         if spec.prompt.starts_with("Broken") || spec.prompt.contains("529 Overloaded") {
             return self.broken.start(spec, host);
