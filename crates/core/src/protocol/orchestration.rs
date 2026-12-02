@@ -306,6 +306,13 @@ pub enum OrchestrationRequest {
     /// person asks. Answers `ok`.
     #[serde(rename = "orchestration.remove_leftover")]
     RemoveLeftover { project: ProjectId, path: String },
+    /// The project's copy made ahead (`docs/specs/ready-copy.md`).
+    #[serde(rename = "orchestration.ready")]
+    Ready { project: ProjectId },
+    /// The person's "Keep a copy ready": off removes the copy, on makes
+    /// one when there is room. Answers `orchestration.ready`.
+    #[serde(rename = "orchestration.set_ready")]
+    SetReady { project: ProjectId, on: bool },
     /// Ends a task's link to the task it follows
     /// (`docs/specs/task-after-task.md`): `drop` stops it and discards its
     /// open changes; otherwise it starts from the project now (an `on_top`
@@ -332,6 +339,32 @@ pub enum OrchestrationResponse {
     List(Vec<Task>),
     #[serde(rename = "orchestration.leftovers")]
     Leftovers(Vec<Leftover>),
+    #[serde(rename = "orchestration.ready")]
+    Ready(ReadyCopy),
+}
+
+/// A project's copy made and set up ahead, which the next task takes
+/// (`docs/specs/ready-copy.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadyCopy {
+    /// The project's copies run setup steps (`.ovra/worktree.json`); a
+    /// project without them gets no copy made ahead.
+    pub needed: bool,
+    /// Ovra keeps one: the person's choice, or by default unless the
+    /// project's setup is heavy (over 5 minutes, or a copy over 2 GiB).
+    pub on: bool,
+    pub state: ReadyState,
+    /// The copy's size on disk once it is ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk: Option<DiskUsage>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadyState {
+    None,
+    Making,
+    Ready,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

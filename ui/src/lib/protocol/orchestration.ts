@@ -104,6 +104,17 @@ export type Leftover = {
   disk: DiskUsage | null;
 };
 
+/** A project's copy made and set up ahead, which the next task takes (docs/specs/ready-copy.md). */
+export type ReadyCopy = {
+  /** The project's copies run setup steps; without them no copy is made ahead. */
+  needed: boolean;
+  /** Ovra keeps one: the person's choice, or by default unless setup is heavy. */
+  on: boolean;
+  state: "none" | "making" | "ready";
+  /** Its size on disk once it is ready. */
+  disk?: DiskUsage;
+};
+
 /** A worker the coordinator asked for that could not start. */
 export type FailedWorker = {
   /** The label the coordinator gave it. */
@@ -185,13 +196,17 @@ export type OrchestrationRequest =
   | { method: "orchestration.retry_setup"; params: { session: SessionId; skip_setup?: boolean } }
   | { method: "orchestration.leftovers"; params: { project: ProjectId } }
   | { method: "orchestration.remove_leftover"; params: { project: ProjectId; path: string } }
+  | { method: "orchestration.ready"; params: { project: ProjectId } }
+  /** The person's "Keep a copy ready"; answers `orchestration.ready`. */
+  | { method: "orchestration.set_ready"; params: { project: ProjectId; on: boolean } }
   /** Ends the link to the task it follows: `drop` stops it and discards its changes, else it starts from the project. */
   | { method: "orchestration.unlink"; params: { task: TaskId; drop?: boolean } };
 
 export type OrchestrationResponse =
   | { type: "orchestration.task"; data: Task }
   | { type: "orchestration.list"; data: Task[] }
-  | { type: "orchestration.leftovers"; data: Leftover[] };
+  | { type: "orchestration.leftovers"; data: Leftover[] }
+  | { type: "orchestration.ready"; data: ReadyCopy };
 
 export type OrchestrationEvent =
   | { type: "orchestration.changed"; data: { project: ProjectId; task: TaskId } }

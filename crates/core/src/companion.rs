@@ -108,6 +108,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | OrchestrationRequest::RetrySetup { .. }
             | OrchestrationRequest::Leftovers { .. }
             | OrchestrationRequest::RemoveLeftover { .. }
+            | OrchestrationRequest::Ready { .. }
+            | OrchestrationRequest::SetReady { .. }
             | OrchestrationRequest::Unlink { .. } => false,
         },
         Request::Review(r) => match r {
