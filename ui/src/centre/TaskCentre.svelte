@@ -30,6 +30,7 @@ import { ProjectServers } from "../servers/servers.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { SideTab } from "../shell/workspace.svelte";
+import { changeCount } from "../side/model";
 import Conversation from "../task/Conversation.svelte";
 import Footer from "../task/Footer.svelte";
 import LiveLine from "../task/LiveLine.svelte";
@@ -157,7 +158,10 @@ const more = $derived(
 const kept = $derived(review.items.find((i) => i.state === "approved" || i.state === "partly_approved") ?? null);
 /** Stop ends the agent's step; the task then waits for the person's reply. */
 const stoppable = $derived(info !== null && isBusy(info.status) && info.status.state !== "queued");
-const opener = $derived(cornerButton(review.list.files.length, workspace.side));
+// A split task's changes are its parts': counted as the side's Changes tab counts them.
+const opener = $derived(
+  cornerButton(changeCount([session, ...sessions.workers(session)], inbox.items), workspace.side),
+);
 
 /** The folder the task works in, for its links. */
 function folder(): string | null {
