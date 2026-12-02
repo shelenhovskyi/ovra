@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Card } from "../home/cards";
-import { arrange, keepSame, partRows, toEarlier, waits } from "./groups";
+import { arrange, keepSame, partRows, placeOf, toEarlier, waits } from "./groups";
 
 const HOUR = 3_600_000;
 
@@ -42,6 +42,24 @@ it("moves no known row while held; new tasks join their group's end; gone ones l
   expect(arrange(cards, held)).toEqual({ needs: ["c", "b", "e"], other: ["a", "f"] });
   // Let go, every task goes to its true group.
   expect(arrange(cards, null)).toEqual({ needs: ["c", "a", "e"], other: ["b", "f"] });
+});
+
+it("leaves the open task where it was drawn once decided, until the person leaves it", () => {
+  const drawn = { needs: ["b", "c"], other: ["a"] };
+  const open = placeOf(drawn, "b");
+  expect(open).toEqual({ id: "b", group: "needs", at: 0 });
+  expect(placeOf(drawn, "x")).toBeNull();
+  // "b" was kept: it no longer waits, but stays first under Needs you while open.
+  const cards = [
+    card("a"),
+    card("b", { word: "kept", column: "finished" }),
+    card("c", { needs: "review", word: "ready-for-review", column: "needs" }),
+  ];
+  expect(arrange(cards, null, open)).toEqual({ needs: ["b", "c"], other: ["a"] });
+  // Left, it goes to its true group.
+  expect(arrange(cards, null)).toEqual({ needs: ["c"], other: ["a", "b"] });
+  // A task that is gone is not brought back.
+  expect(arrange([card("a")], null, open)).toEqual({ needs: [], other: ["a"] });
 });
 
 it("folds parts unless the task is open; a waiting part always shows", () => {

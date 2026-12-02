@@ -26,7 +26,7 @@ import { provideSearchExtras } from "../palette/extras";
 import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { type Arrangement, arrange, keepSame, toEarlier } from "./groups";
+import { type Arrangement, arrange, keepSame, type Place, placeOf, toEarlier } from "./groups";
 import Row from "./Row.svelte";
 
 let {
@@ -62,8 +62,17 @@ let pointer = $state(false);
 let focus = $state(false);
 const held = $derived(pointer || focus);
 let last: Arrangement | null = null;
+/** The open task (a part's task for a part): it keeps its place until the person leaves it. */
+const openTask = $derived(
+  selected === "coordinator"
+    ? null
+    : (all.find((c) => c.id === selected || c.parts.some((p) => p.id === selected))?.id ?? null),
+);
+/** Where the open task was when the person opened it, or when it first showed while open. */
+let openPlace: Place | null = null;
 const shown = $derived.by(() => {
-  const next = arrange(all, held ? last : null);
+  if (openPlace?.id !== openTask) openPlace = openTask ? placeOf(last, openTask) : null;
+  const next = arrange(all, held ? last : null, openPlace);
   last = next;
   return next;
 });

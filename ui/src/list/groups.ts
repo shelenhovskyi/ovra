@@ -32,9 +32,10 @@ export type PartRow =
  * in the order of the "needs you" list, the rest in the order they came.
  * Held (the person is in the list): every known task stays where it was
  * drawn, so no row moves under the pointer or the keyboard; new tasks join
- * their true group at its end.
+ * their true group at its end. `open`: the open task, where it was drawn; it
+ * stays there while fresh.
  */
-export function arrange(cards: readonly Card[], held: Arrangement | null): Arrangement {
+export function arrange(cards: readonly Card[], held: Arrangement | null, open: Place | null = null): Arrangement {
   const ids = new Set(cards.map((c) => c.id));
   if (held) {
     const needs = held.needs.filter((id) => ids.has(id));
@@ -48,7 +49,35 @@ export function arrange(cards: readonly Card[], held: Arrangement | null): Arran
     .filter(({ card }) => card.needs !== null)
     .sort((a, b) => rank(a.card) - rank(b.card) || a.at - b.at)
     .map(({ card }) => card.id);
-  return { needs: waiting, other: cards.filter((c) => c.needs === null).map((c) => c.id) };
+  const fresh = { needs: waiting, other: cards.filter((c) => c.needs === null).map((c) => c.id) };
+  return open ? settle(fresh, open) : fresh;
+}
+
+/** Where a task was drawn: its group and its place in it. */
+export type Place = { id: SessionId; group: keyof Arrangement; at: number };
+
+/** Where `id` is in `drawn`; null when it is not there. */
+export function placeOf(drawn: Arrangement | null, id: SessionId): Place | null {
+  if (!drawn) return null;
+  for (const group of ["needs", "other"] as const) {
+    const at = drawn[group].indexOf(id);
+    if (at >= 0) return { id, group, at };
+  }
+  return null;
+}
+
+/**
+ * `fresh` with the open task left where it was drawn: a task the person
+ * decided, or that changed while they look at it, settles in place and moves
+ * only once they leave it.
+ */
+function settle(fresh: Arrangement, open: Place): Arrangement {
+  if (!fresh.needs.includes(open.id) && !fresh.other.includes(open.id)) return fresh;
+  const needs = fresh.needs.filter((t) => t !== open.id);
+  const other = fresh.other.filter((t) => t !== open.id);
+  const into = open.group === "needs" ? needs : other;
+  into.splice(Math.min(open.at, into.length), 0, open.id);
+  return { needs, other };
 }
 
 function rank(card: Card): number {
