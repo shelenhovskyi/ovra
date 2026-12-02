@@ -12,6 +12,7 @@ use crate::Core;
 use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, NotResumed, SessionId};
 use crate::protocol::coordinator::{Outcome, ReportItem, Said};
 use crate::protocol::orchestration::TaskId;
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::untrusted::untrusted;
 
@@ -79,6 +80,9 @@ struct Inner {
     /// Looks not taken yet, per task: a task that just changed may still
     /// be about to work (or be retried), so others' results wait for it.
     pending: BTreeMap<TaskId, u32>,
+    /// One-agent tasks the person had started again as new tasks, by
+    /// their old session: never twice.
+    restarted: BTreeSet<SessionId>,
 }
 
 impl Lead {
@@ -590,40 +594,64 @@ pub(super) struct GoneOn {
     pub(super) resumed: Vec<SessionId>,
     /// Sessions that could not, with why.
     pub(super) left: Vec<NotResumed>,
-    /// Tasks of one session whose copy is gone (stopped with no changes,
-    /// so Ovra cleaned it up): each starts again as a new task from what
-    /// the person first asked of it, at the access level it had.
+    /// Tasks of one agent whose copy is gone (stopped with no changes, so
+    /// Ovra removed it): each starts again as one agent in a new copy, from
+    /// what the person first asked of it.
     pub(super) anew: Vec<Again>,
 }
 
-/// A stopped task to start again: what the person first asked, and how it ran.
+/// A stopped one-agent task to start again: what the person first asked,
+/// and how it ran.
 #[derive(Debug)]
 pub(super) struct Again {
     pub(super) session: SessionId,
     pub(super) prompt: String,
-    pub(super) with: super::tasks::Split,
+    pub(super) agent: crate::protocol::agents::AgentKind,
+    pub(super) levels: crate::protocol::levels::TaskLevels,
+    pub(super) access: AccessLevel,
 }
 
-/// The person asked the Coordinator, in `text`, to go on with `asked`:
-/// each ended session of them continues, a task's lead before its parts.
-/// A task's lead brings its ended parts along; a part whose copy was
-/// already cleaned up is settled work and stays as it is, and the lead may
-/// hand its work out again. Each continues as it was set up, at its own
-/// access level (`agents::resume`); a one-session task whose copy is gone
-/// starts again from its first ask at the same level.
-pub(super) async fn resume_asked(core: &Core, asked: &[SessionId], text: &str) -> GoneOn {
+/// The person asked the Coordinator, in `text`, to go on with `asked`.
+/// Each ended session of them continues its own conversation, copy,
+/// account and rules (`agents::resume`), a task's lead before its parts;
+/// a lead brings its task's ended parts along. A one-agent task whose copy
+/// is gone starts again from its first ask, once. Nothing goes on above
+/// `ceiling` (the level the person's box gives new tasks), and nothing at
+/// Full access: that is given per task by the person's own press (ADR
+/// 0019). Every session named that does not go on is in `left`, with why.
+pub(super) async fn resume_asked(
+    core: &Core,
+    asked: &[SessionId],
+    text: &str,
+    ceiling: AccessLevel,
+) -> GoneOn {
     let mut leads = Vec::new();
     let mut parts = Vec::new();
     let mut gone = Vec::new();
+    let mut out = GoneOn::default();
+    let leave = |out: &mut GoneOn, session: &SessionId, reason: &str| {
+        if !out.left.iter().any(|l| &l.session == session) {
+            out.left.push(NotResumed {
+                session: session.clone(),
+                reason: reason.to_owned(),
+            });
+        }
+    };
     {
         let state = core.orchestration_state();
         let state = state.lock();
         for session in asked {
             match state.tasks.iter().find(|t| t.has_session(session)) {
-                // A solo task: its one worker is the task, and its copy went.
                 Some(task) if task.cleaned.contains(session) => {
+                    // A one-agent task: its one worker is the task.
                     if task.workers.len() == 1 && task.workers[0].session == task.coordinator {
                         gone.push(session.clone());
+                    } else {
+                        leave(
+                            &mut out,
+                            session,
+                            "its copy was removed; its task can hand the work out again",
+                        );
                     }
                 }
                 Some(task) if &task.coordinator == session => {
@@ -640,25 +668,84 @@ pub(super) async fn resume_asked(core: &Core, asked: &[SessionId], text: &str) -
             }
         }
     }
-    let ended = |session: &SessionId| status(core, session).is_some_and(|s| s.is_ended());
+    let project_level = |session: &SessionId| {
+        let project = core.sessions().find(session, |s| s.info().project).ok()?;
+        let policy = core.project_store().policy(&project).ok()?;
+        Some(crate::policy::access::level(&policy))
+    };
+    // Why `session` may not go on now; `None` when it may.
+    let refused = |session: &SessionId, named: bool| -> Option<&'static str> {
+        let (status, access) = core
+            .sessions()
+            .find(session, |s| (s.status().clone(), s.info().access))
+            .ok()?;
+        if !status.is_ended() {
+            // A part that works on is not news when its lead was named.
+            return named.then_some("it has not stopped");
+        }
+        let level = access.or_else(|| project_level(session))?;
+        if level == AccessLevel::FullAccess {
+            return Some("it runs with Full access; open it to continue it yourself");
+        }
+        (level > ceiling).then_some(
+            "its access level is above the one new tasks get now; open it to continue it yourself",
+        )
+    };
+    let lead = &core.orchestration_state().lead;
     let mut seen = BTreeSet::new();
-    let mut out = GoneOn::default();
     for session in gone {
-        if !seen.insert(session.clone()) || !ended(&session) {
+        if !seen.insert(session.clone()) {
             continue;
         }
-        match again(core, &session) {
-            Some(again) => out.anew.push(again),
-            None => out.left.push(NotResumed {
-                session,
-                reason:
-                    "its copy was removed when it stopped, and Ovra does not know what it was asked"
-                        .into(),
-            }),
+        if lead.with(|i| i.restarted.contains(&session)) {
+            leave(
+                &mut out,
+                &session,
+                "it was already started again as a new task",
+            );
+            continue;
+        }
+        if let Some(why) = refused(&session, true) {
+            leave(&mut out, &session, why);
+            continue;
+        }
+        let level = core
+            .sessions()
+            .find(&session, |s| s.info().access)
+            .ok()
+            .flatten()
+            .or_else(|| project_level(&session))
+            .unwrap_or(AccessLevel::AskFirst);
+        match again(core, &session, level) {
+            Some(again) => {
+                lead.with(|i| i.restarted.insert(session.clone()));
+                out.anew.push(again);
+            }
+            None => leave(
+                &mut out,
+                &session,
+                "its copy was removed when it stopped, and Ovra does not know what it was asked",
+            ),
         }
     }
-    for session in leads.into_iter().chain(parts) {
-        if !seen.insert(session.clone()) || !ended(&session) {
+    for (session, named) in leads
+        .into_iter()
+        .map(|s| (s, true))
+        .chain(parts.into_iter().map(|s| {
+            let named = asked.contains(&s);
+            (s, named)
+        }))
+    {
+        if !seen.insert(session.clone()) {
+            continue;
+        }
+        if let Some(why) = refused(&session, named) {
+            if named || core.sessions().find(&session, |s| s.status().is_ended()) == Ok(true) {
+                leave(&mut out, &session, why);
+            }
+            continue;
+        }
+        if core.sessions().find(&session, |s| s.status().is_ended()) != Ok(true) {
             continue;
         }
         let note = vec![
@@ -667,18 +754,15 @@ pub(super) async fn resume_asked(core: &Core, asked: &[SessionId], text: &str) -
         ];
         match review::continue_session(core, &session, note).await {
             Ok(()) => out.resumed.push(session),
-            Err(error) => out.left.push(NotResumed {
-                session,
-                reason: error.message,
-            }),
+            Err(error) => leave(&mut out, &session, &error.message),
         }
     }
     out
 }
 
 /// `session` as a new task: the person's first message to it, with its
-/// agent, account, model and access level.
-fn again(core: &Core, session: &SessionId) -> Option<Again> {
+/// agent, model and access level.
+fn again(core: &Core, session: &SessionId, access: AccessLevel) -> Option<Again> {
     let (info, transcript) = core
         .sessions()
         .find(session, |s| (s.info(), s.transcript()))
@@ -697,12 +781,9 @@ fn again(core: &Core, session: &SessionId) -> Option<Again> {
     Some(Again {
         session: session.clone(),
         prompt,
-        with: super::tasks::Split {
-            agent: info.agent,
-            levels,
-            access: info.access,
-            account: info.account,
-        },
+        agent: info.agent,
+        levels,
+        access,
     })
 }
 

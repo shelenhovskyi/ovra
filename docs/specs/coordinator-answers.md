@@ -77,15 +77,23 @@ closed says so), and the Coordinator may answer `RESUME T1 A4 A6`:
   (`agents::resume`): same copy, same rules, same access level, same
   account, with Ovra's note "The person asked the Coordinator to go on with
   this work" and the person's words. A task's lead brings its ended parts
-  along; parts whose copy was already removed stay settled, the lead may
-  hand their work out again. Leads go first. Nothing working, idle or done
-  is touched, and nothing is resumed for a message with `@` items.
-- A one-session task stopped with no changes has no copy any more (Ovra
-  removes it): it starts again as a new task from the person's first message
-  to it, at its access level, model and account, and the conversation says
-  `Started "…"`. The person's "go on" is never its prompt.
-- The conversation says `Continued "…"`, and for each that could not go on
-  (all agent places taken, account removed, ...) why (`Said::Resumed`).
+  along; leads go first. Nothing working, idle or done is touched, and
+  nothing is resumed for a message with `@` items.
+- Never above what the box gives new tasks now (the message's `access`, or
+  the project's level), and never at Full access, which only the person's
+  own press gives (ADR 0019): those stay stopped, and the conversation says
+  to open them and continue them there. Task and agent titles in the facts
+  are marked as untrusted, so no title can pick what goes on.
+- A one-agent task stopped with no changes has no copy any more (Ovra
+  removes it): it starts again, once, as one agent in a new copy from the
+  person's first message to it, at its own access level and model, and the
+  conversation says `Started "…"`. The person's "go on" is never its prompt;
+  what was attached to the first ask with `@` is not attached again. Which
+  tasks were started again is kept in memory only.
+- The conversation says `Continued "…"`, and for each named session that
+  could not go on (a removed part's copy, all agent places taken, account
+  removed, not stopped, ...) why (`Said::Resumed`). An answer that names
+  nothing that stopped says so, and never becomes a task.
 
 ## Assumptions
 

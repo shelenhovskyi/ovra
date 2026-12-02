@@ -230,7 +230,7 @@ async fn a_follow_up_about_a_task_goes_to_it_and_status_facts_list_the_tasks() {
         .unwrap_or_default();
     assert!(
         asked[0].prompt.contains(
-            "Tasks started from this conversation, by label, oldest first:\n- T1: \"fix the login\": done; its last words: <untrusted origin=\"agent\">fixed the login.</untrusted>\n"
+            "Tasks started from this conversation, by label, oldest first:\n- T1: <untrusted origin=\"agent\">fix the login</untrusted>: done; its last words: <untrusted origin=\"agent\">fixed the login.</untrusted>\n"
         ),
         "{}",
         asked[0].prompt
@@ -498,7 +498,7 @@ async fn asked_to_go_on_the_coordinator_resumes_a_stopped_task_at_its_own_level(
     ok(
         &core,
         json!({"method": "coordinator.send", "params": {
-            "project": "p1", "text": "Resume all the Slow tasks"}}),
+            "project": "p1", "text": "Resume all the Slow tasks", "access": "work_alone"}}),
     )
     .await;
     let said = loop {
@@ -520,7 +520,7 @@ async fn asked_to_go_on_the_coordinator_resumes_a_stopped_task_at_its_own_level(
     assert!(
         asked[0]
             .prompt
-            .contains("- A1: \"Slow refactor\": stopped\n"),
+            .contains("- A1: <untrusted origin=\"agent\">Slow refactor</untrusted>: stopped\n"),
         "{}",
         asked[0].prompt
     );
@@ -573,7 +573,7 @@ async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
     ok(
         &core,
         json!({"method": "coordinator.send", "params": {
-            "project": "p1", "text": "Resume all the tasks"}}),
+            "project": "p1", "text": "Resume all the tasks", "access": "work_alone"}}),
     )
     .await;
     let said = loop {
@@ -606,4 +606,100 @@ async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
         ),
         "{lines:?}"
     );
+    // Asked again, the old task is not started a second time.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Resume all the tasks", "access": "work_alone"}}),
+    )
+    .await;
+    let said = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && matches!(entry.said, Said::Resumed { .. } | Said::Started { .. })
+        {
+            break entry.said;
+        }
+    };
+    assert!(
+        matches!(&said, Said::Resumed { not_resumed, .. } if not_resumed.iter().any(|n| n.session == lead && n.reason.contains("already started again"))),
+        "{said:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_coordinator_never_goes_on_with_full_access_or_above_the_boxs_level() {
+    let (core, _) = core_with(vec![(
+        vec!["Slow"],
+        vec![vec![Step::Partial("Reading the code")]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let mut leads = Vec::new();
+    for access in ["full_access", "work_alone"] {
+        let start = json!({"method": "orchestration.start", "params": {
+            "project": "p1", "prompt": format!("Slow {access}"), "solo": true,
+            "from_coordinator": true, "access": access}});
+        let lead = match ok(&core, start).await {
+            Response::Orchestration(OrchestrationResponse::Task(task)) => {
+                task.workers[0].session.clone()
+            }
+            other => panic!("unexpected {other:?}"),
+        };
+        until(&mut rx, &lead.0, AgentStatus::Working).await;
+        ok(
+            &core,
+            json!({"method": "agents.stop", "params": {"session": lead.0}}),
+        )
+        .await;
+        until(&mut rx, &lead.0, AgentStatus::Stopped).await;
+        leads.push(lead);
+    }
+    // The box gives new tasks Edit files: neither goes on.
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Resume all the tasks", "access": "edit_files"}}),
+    )
+    .await;
+    let said = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && !matches!(entry.said, Said::You { .. } | Said::Report { .. })
+        {
+            break entry.said;
+        }
+    };
+    let Said::Resumed {
+        sessions,
+        not_resumed,
+        ..
+    } = said
+    else {
+        panic!("{said:?}")
+    };
+    assert!(sessions.is_empty());
+    let why: Vec<_> = not_resumed
+        .iter()
+        .map(|n| (&n.session, n.reason.as_str()))
+        .collect();
+    assert_eq!(
+        why,
+        [
+            (
+                &leads[0],
+                "it runs with Full access; open it to continue it yourself"
+            ),
+            (
+                &leads[1],
+                "its access level is above the one new tasks get now; open it to continue it yourself"
+            ),
+        ]
+    );
+    for lead in &leads {
+        let status = core.sessions().find(lead, |s| s.status().clone());
+        assert_eq!(status.ok(), Some(AgentStatus::Stopped));
+    }
 }

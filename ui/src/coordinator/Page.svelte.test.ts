@@ -88,6 +88,11 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   const resumed = target.querySelector('[data-testid="coordinator-resumed"]');
   expect(resumed?.textContent?.replace(/\s+/g, " ")).toContain('Continued "Add a health check endpoint". Open');
   expect(resumed?.textContent).toContain(": every agent place in this project is taken");
+  core.say("p1", { kind: "resumed", reply_to: 5, sessions: [started, "gone"] });
+  await settle();
+  const several = target.querySelectorAll('[data-testid="coordinator-resumed"]')[1];
+  expect(several?.textContent).toContain("Continued 2 tasks:");
+  expect(several?.querySelectorAll(".report-row")).toHaveLength(2);
 
   // Over a task, Mod+N opens the box there; the task stays selected.
   const task = core.sessions[0]?.id ?? "";

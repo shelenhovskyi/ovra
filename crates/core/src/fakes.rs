@@ -1175,9 +1175,8 @@ pub struct ScriptedAgent {
     /// `<message>` marks) that ends with `?` is answered `Answer: <message>`
     /// and the facts' git line if it names a branch; one that starts with
     /// "Also" goes to the last task the facts label (`TASK Tn`); one that
-    /// starts with "Resume" goes on with every stopped or failed line of
-    /// the project's tasks and agents (`RESUME A1 A3`); any other asks for
-    /// a task.
+    /// starts with "Resume" goes on with every stopped or failed line the
+    /// facts label (`RESUME T1 A1 A3`); any other asks for a task.
     pub answered_once: Mutex<Vec<AgentSpec>>,
     /// Set, `answer_once` fails with it.
     pub answer_error: Mutex<Option<String>>,
@@ -1427,9 +1426,12 @@ impl AgentRuntime for ScriptedAgent {
         let ended: Vec<String> = spec
             .prompt
             .lines()
-            .filter_map(|l| l.strip_prefix("- A")?.split_once(':'))
-            .filter(|(_, rest)| rest.contains(": stopped") || rest.contains(": failed"))
-            .map(|(n, _)| format!("A{n}"))
+            .filter_map(|l| {
+                let (kind, rest) = l.strip_prefix("- ")?.split_at_checked(1)?;
+                let (n, rest) = rest.split_once(':')?;
+                let ended = rest.contains(": stopped") || rest.contains(": failed");
+                (matches!(kind, "A" | "T") && ended).then(|| format!("{kind}{n}"))
+            })
             .collect();
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {

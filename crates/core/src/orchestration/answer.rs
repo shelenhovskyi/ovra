@@ -111,7 +111,27 @@ async fn answer(core: &Core, message: Message) {
             );
         }
         Ok(Answer::Resume(asked)) => {
-            let gone_on = lead::resume_asked(core, &asked, &text).await;
+            // Nothing goes on above what the box gives new tasks now.
+            let ceiling = match access {
+                Some(level) => Some(level),
+                None => core
+                    .project_store()
+                    .policy(&project)
+                    .ok()
+                    .map(|p| crate::policy::access::level(&p)),
+            };
+            let gone_on = match ceiling {
+                Some(ceiling) => lead::resume_asked(core, &asked, &text, ceiling).await,
+                None => lead::GoneOn::default(),
+            };
+            if gone_on.resumed.is_empty() && gone_on.left.is_empty() && gone_on.anew.is_empty() {
+                let said = Said::NotStarted {
+                    reply_to,
+                    message: "the Coordinator named nothing that had stopped".into(),
+                };
+                coordinator::say(core, &project, said);
+                return;
+            }
             if !gone_on.resumed.is_empty() || !gone_on.left.is_empty() {
                 let said = Said::Resumed {
                     reply_to,
@@ -120,12 +140,22 @@ async fn answer(core: &Core, message: Message) {
                 };
                 coordinator::say(core, &project, said);
             }
-            // A task whose copy is gone starts again, as the person first
-            // asked it: never with the person's "go on" as its prompt.
+            // A task whose copy is gone starts again as one agent in a new
+            // copy, as the person first asked it: never with the person's
+            // "go on" as its prompt. What was attached with @ to the first
+            // ask is not attached again.
             for again in gone_on.anew {
                 tracing::info!(session = %again.session.0, "the Coordinator starts a stopped task again");
-                let task =
-                    tasks::start_split(core, project.clone(), again.prompt, &[], again.with).await;
+                let solo = tasks::Solo {
+                    agent: again.agent,
+                    attempt_of: None,
+                    levels: again.levels,
+                    plan_first: false,
+                    schedule: None,
+                    repos: Vec::new(),
+                    access: Some(again.access),
+                };
+                let task = tasks::start_solo(core, project.clone(), again.prompt, None, solo).await;
                 coordinator::started(core, &project, reply_to, &task);
             }
         }
@@ -224,7 +254,6 @@ async fn answered(
         // starts a task of its own, as for `TASK Tn`.
         let sessions: Vec<SessionId> = asked
             .iter()
-            .filter(|_| context.is_empty())
             .filter_map(|label| match label {
                 Label::Task(n) => labels
                     .tasks
@@ -234,9 +263,11 @@ async fn answered(
                 Label::Agent(n) => labels.agents.get(n.wrapping_sub(1)).cloned(),
             })
             .collect();
-        if sessions.is_empty() {
-            return Err("the Coordinator named nothing it could go on with".into());
+        if !context.is_empty() {
+            return Err("a message with @ items starts a task of its own".into());
         }
+        // Labels that name nothing leave nothing to go on with: said so,
+        // never a task with "go on" as its prompt.
         return Ok(Answer::Resume(sessions));
     }
     if let Some(label) = pass_label(&answer) {
@@ -270,28 +301,28 @@ enum Label {
     Agent(usize),
 }
 
-/// The labels of a `RESUME T1 A3` answer; `None` for any other answer, or
-/// one that names no label it can read.
+/// The labels of a `RESUME T1 A3` answer; `None` for any other answer.
 fn resume_labels(answer: &str) -> Option<Vec<Label>> {
     let first = answer.trim().lines().next()?.trim().trim_matches('`');
     let rest = first.strip_prefix(RESUME)?;
     if !rest.is_empty() && !rest.starts_with([' ', ':']) {
         return None;
     }
-    let labels: Option<Vec<Label>> = rest
-        .split([' ', ',', ':'])
-        .filter(|w| !w.is_empty())
-        .map(|w| {
-            let (kind, n) = w.split_at_checked(1)?;
-            let n = n.parse().ok()?;
-            match kind {
-                "T" => Some(Label::Task(n)),
-                "A" => Some(Label::Agent(n)),
-                _ => None,
-            }
-        })
-        .collect();
-    labels.filter(|l| !l.is_empty())
+    // A word that is no label is left out: the answer still asked to go
+    // on, so it is never shown as a reply or made a task.
+    Some(
+        rest.split([' ', ',', ':'])
+            .filter_map(|w| {
+                let (kind, n) = w.split_at_checked(1)?;
+                let n = n.parse().ok()?;
+                match kind {
+                    "T" => Some(Label::Task(n)),
+                    "A" => Some(Label::Agent(n)),
+                    _ => None,
+                }
+            })
+            .collect(),
+    )
 }
 
 /// The first 1000 characters of an error, for the log.
@@ -412,9 +443,9 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
             };
             labels.agents.push(info.id.clone());
             out.push_str(&format!(
-                "- A{}: \"{}\": {}{interrupted}\n",
+                "- A{}: {}: {}{interrupted}\n",
                 labels.agents.len(),
-                escaped(&info.title),
+                crate::untrusted::untrusted("agent", &info.title),
                 words(&info.status)
             ));
         }
@@ -425,9 +456,9 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
         for (n, (task, state)) in followed.into_iter().enumerate() {
             let title = labels_title(core, &task);
             out.push_str(&format!(
-                "- T{}: \"{}\": {}\n",
+                "- T{}: {}: {}\n",
                 n + 1,
-                escaped(&title),
+                crate::untrusted::untrusted("agent", &title),
                 state
             ));
             labels.tasks.push(task);
@@ -541,8 +572,8 @@ mod tests {
             resume_labels(" `RESUME: A2, A10`\nall stopped"),
             Some(vec![Label::Agent(2), Label::Agent(10)])
         );
-        assert_eq!(resume_labels("RESUME"), None);
-        assert_eq!(resume_labels("RESUME T1 X2"), None);
+        assert_eq!(resume_labels("RESUME"), Some(Vec::new()));
+        assert_eq!(resume_labels("RESUME T1 X2"), Some(vec![Label::Task(1)]));
         assert_eq!(resume_labels("RESUMED T1"), None);
         assert_eq!(resume_labels("I will RESUME T1"), None);
     }
