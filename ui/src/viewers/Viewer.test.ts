@@ -145,7 +145,8 @@ describe("Viewer", () => {
     const { target } = show({ "a.txt": { kind: "text", text: "<b>hi</b>" } }, "a.txt");
     await settle();
     expect(target.querySelector("[data-testid=text-view]")?.textContent).toBe("<b>hi</b>");
-    expect(target.querySelector(".path")?.textContent).toBe("a.txt");
+    // The tab names a file at the top of the project: no path says it again.
+    expect(target.querySelector(".path")?.textContent).toBe("");
     expect(target.querySelector("b")).toBeNull();
   });
 

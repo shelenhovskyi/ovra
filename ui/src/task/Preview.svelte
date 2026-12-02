@@ -76,7 +76,6 @@ async function show(server: ServerInfo): Promise<void> {
   {:else}
     <div class="none" data-testid="preview-none">
       <h3>No dev server yet</h3>
-      <p class="line">Add the command that starts your app. Then you and its agent see the app here.</p>
       {#if onsetup}<button type="button" class="btn primary" onclick={onsetup}>Set up a dev server</button>{/if}
     </div>
   {/if}

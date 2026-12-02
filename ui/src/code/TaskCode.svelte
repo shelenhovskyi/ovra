@@ -2,8 +2,8 @@
 // A task's Code tab (docs/specs/redesign-board.md, K2 and D8): the task's
 // changes, read-only, one file at a time. On the left the changed files of
 // one repository (a tab per repository for a task across several); on the
-// right the chosen file's diff. No git here: the footer says the changes
-// reach the project only through Keep. Files and Search of the task's copy
+// right the chosen file's diff. No git here: the changes reach the project
+// only through Keep, from the review. Files and Search of the task's copy
 // wait for the core to list and search a copy (O2); "Open the whole project"
 // opens the project's Code sheet over the task.
 import { message, reviewInbox } from "../inbox/reviews.svelte";
@@ -126,7 +126,7 @@ function chooseRepo(project: ProjectId): void {
   <section class="file" aria-label={file ? `Changes in ${file.path}` : "Changes"}>
     <div class="file-head">
       <Icon name="file" small />
-      <span class="path"><Cut text={file?.path ?? "No file chosen"} middle /></span>
+      <span class="path">{#if file}<Cut text={file.path} middle />{/if}</span>
       <button
         type="button"
         class="btn quiet sm"
@@ -142,18 +142,16 @@ function chooseRepo(project: ProjectId): void {
       {/if}
     </div>
   </section>
-  <div class="foot">
-    {#if inFolder}
-      <span class="say">These changes are in your folder already.</span>
-    {:else}
-      <span class="say">These reach your project only through Keep.</span>
-    {/if}
-    <button
-      type="button"
-      class="btn sm"
-      onclick={() => workspace.openSheet({ kind: "task", session, tab: "review" })}>Open review</button
-    >
-  </div>
+  <!-- A task in the person's folder has nothing to keep: its heading says where the changes are. -->
+  {#if !inFolder}
+    <div class="foot">
+      <button
+        type="button"
+        class="btn sm"
+        onclick={() => workspace.openSheet({ kind: "task", session, tab: "review" })}>Open review</button
+      >
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -289,6 +287,7 @@ function chooseRepo(project: ProjectId): void {
     display: flex;
     gap: var(--gap-ctl);
     align-items: center;
+    justify-content: flex-end;
     min-width: 0;
     min-height: var(--ctl-lg);
     padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--pad-panel);
@@ -298,10 +297,6 @@ function chooseRepo(project: ProjectId): void {
     border-top: 1px solid var(--separator);
   }
   /* Short enough for the narrow side; wraps rather than cut. */
-  .say {
-    flex: 1;
-    min-width: 0;
-  }
   /* In a narrow place (the side at Side width) the list sits above the file, as the project's Code does. */
   @container code-place (max-width: 640px) {
     .task-code {

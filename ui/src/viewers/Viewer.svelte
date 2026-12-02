@@ -180,7 +180,8 @@ async function openExternal() {
     <div class="start"><StartPanel /></div>
   {:else}
     <div class="bar">
-      <span class="path" title={workspace.openPath}>{workspace.openPath}</span>
+      <!-- The tab names the file: the path says more only for a file in a folder. -->
+      <span class="path" title={workspace.openPath}>{workspace.openPath.includes("/") ? workspace.openPath : ""}</span>
       {#if lspHint}<span class="lsp-hint" data-testid="lsp-edit-hint">{lspHint} in Edit</span>{/if}
       {#if editable}
         <button

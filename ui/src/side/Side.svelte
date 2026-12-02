@@ -283,7 +283,7 @@ $effect(() => {
         onkeydown={(event) => tabKey(event, index)}
         title={each.label}
         onclick={() => set(pick(each.id))}
-        ><Icon name={each.icon} small /><span class="visually-hidden">{each.label}</span
+        ><Icon name={each.icon} small /><span class={each.id === tab ? undefined : "visually-hidden"}>{each.label}</span
         >{#if each.id === "changes" && scope === "task" && count > 0}<span class="n">{count}</span>{/if}</button
       >
     {/each}
@@ -311,10 +311,10 @@ $effect(() => {
 
 <!-- What the open tab shows, in words, and whose files: the tabs above are icons alone. -->
 {#snippet titleLine()}
-  <div class="row named">
-    <span class="named-tab" data-testid="side-title">{tabs.find((t) => t.id === tab)?.label}</span>
-    <span class="spacer"></span>{@render scopeSeg()}
-  </div>
+  <!-- The open tab says its own name: no title repeats it. -->
+  {#if info}
+    <div class="row named"><span class="spacer"></span>{@render scopeSeg()}</div>
+  {/if}
 {/snippet}
 
 {#snippet widthToggle()}
@@ -493,9 +493,6 @@ $effect(() => {
   }
   .spacer {
     flex: 1;
-  }
-  .named-tab {
-    font: var(--t-headline);
   }
   /* The way back keeps its words and key; the title gives way. */
   .back {

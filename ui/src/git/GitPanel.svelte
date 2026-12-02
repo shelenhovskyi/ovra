@@ -309,7 +309,7 @@ async function dismissGot(): Promise<void> {
       <EmptyState
         testid="git-clean"
         headline="Everything is saved"
-        line="No changes since your last commit. Edit files, or give an agent a task, and they show up here."
+        line="No changes since the last commit."
       />
       {#if model.committed && !model.amend}
         <p class="ok" role="status" data-testid="git-committed">

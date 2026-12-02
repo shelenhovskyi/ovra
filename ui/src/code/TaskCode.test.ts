@@ -122,5 +122,6 @@ it("says a task in the person's folder changed the folder, not a copy", async ()
   app = mount(TaskCodeHost, { target, props: { transport, workspace, session: "s1" } });
   flushSync();
   expect(target.querySelector("h3")?.textContent?.replace(/\s+/g, " ").trim()).toBe("1 changed file in your folder");
-  expect(target.querySelector(".say")?.textContent).toBe("These changes are in your folder already.");
+  // The heading says it once: nothing to keep, so no footer.
+  expect(target.querySelector(".foot")).toBeNull();
 });
