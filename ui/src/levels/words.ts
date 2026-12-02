@@ -1,0 +1,64 @@
+// The words for a task's model, effort and context (docs/specs/model-effort.md):
+// one quiet word in the task's header, and why in its menu.
+
+import type { AgentContext, AgentEffort, AgentModel, Level, LevelPick, SessionInfo } from "../lib/protocol";
+
+export const MODEL_NAMES: Record<AgentModel, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+export const EFFORT_NAMES: Record<AgentEffort, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
+};
+export const CONTEXT_NAMES: Record<AgentContext, string> = {
+  auto: "Auto",
+  long: "Long",
+  compact_early: "Compact early",
+};
+
+/** What a session asks for. */
+export function levelOf(info: SessionInfo): Level {
+  return {
+    ...(info.model ? { model: info.model } : {}),
+    ...(info.effort ? { effort: info.effort } : {}),
+    ...(info.context_size && info.context_size !== "auto" ? { context: info.context_size } : {}),
+  };
+}
+
+/** "Sonnet · medium", "Opus · long", "Default model". */
+export function levelWord(level: Level): string {
+  const words = [level.model ? MODEL_NAMES[level.model] : "Default model"];
+  if (level.effort) words.push(EFFORT_NAMES[level.effort].toLowerCase());
+  if (level.context === "long") words.push("long");
+  return words.join(" · ");
+}
+
+/** Who chose it and why, as the menu's first line. */
+export function whyLine(pick: LevelPick | undefined): string {
+  switch (pick?.by) {
+    case "person":
+      return "You chose this for the task.";
+    case "settings":
+      return "Set in Settings › Agents.";
+    case "coordinator":
+      return pick.why ? `Picked by the Coordinator: ${pick.why}` : "Picked by the Coordinator.";
+    case "cap":
+      return pick.why
+        ? `Held at your ceiling in Settings. The Coordinator asked for more: ${pick.why}`
+        : "Your ceiling in Settings.";
+    default:
+      return "Your account's own model and effort.";
+  }
+}
+
+/**
+ * The header's word for a task: a split task whose parts the Coordinator picks for says "Auto", with each
+ * part's level in the menu; otherwise the session's own.
+ */
+export function taskWord(info: SessionInfo, parts: readonly SessionInfo[]): { word: string; auto: boolean } {
+  const fixed = info.pick?.by === "person" || info.pick?.by === "settings";
+  const picked = parts.some((p) => p.pick?.by === "coordinator" || p.pick?.by === "cap");
+  if (!fixed && picked) return { word: "Auto", auto: true };
+  return { word: levelWord(levelOf(info)), auto: false };
+}

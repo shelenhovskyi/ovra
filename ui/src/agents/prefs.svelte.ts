@@ -2,6 +2,8 @@
 // survive a reload. Storage errors only mean a choice lasts until the
 // window closes. Settings > Agents changes them.
 
+import { AUTO, type LevelRule, ruleFrom } from "../levels/rule";
+
 const KEY = "ovra.agents.prefs";
 
 /** A task text the person saved to start from again (`docs/specs/task-commands.md`). */
@@ -41,6 +43,7 @@ export class AgentPrefs {
   #showResources = $state(false);
   #attempts = $state(false);
   #pickModel = $state(false);
+  #levelRule = $state<LevelRule>(AUTO);
   #templates = $state<Template[]>([]);
   #planFirst = $state(false);
   #multiRepo = $state(false);
@@ -57,6 +60,7 @@ export class AgentPrefs {
         if ("showResources" in stored) this.#showResources = stored.showResources === true;
         if ("attempts" in stored) this.#attempts = stored.attempts === true;
         if ("pickModel" in stored) this.#pickModel = stored.pickModel === true;
+        if ("levelRule" in stored) this.#levelRule = ruleFrom(stored.levelRule);
         if ("templates" in stored) this.#templates = templatesFrom(stored.templates);
         if ("planFirst" in stored) this.#planFirst = stored.planFirst === true;
         if ("multiRepo" in stored) this.#multiRepo = stored.multiRepo === true;
@@ -105,6 +109,16 @@ export class AgentPrefs {
 
   set pickModel(on: boolean) {
     this.#pickModel = on;
+    this.save();
+  }
+
+  /** How new Claude tasks choose a model and effort (docs/specs/model-effort.md); Auto by default. */
+  get levelRule(): LevelRule {
+    return this.#levelRule;
+  }
+
+  set levelRule(rule: LevelRule) {
+    this.#levelRule = rule;
     this.save();
   }
 
@@ -233,6 +247,7 @@ export class AgentPrefs {
           showResources: this.#showResources,
           attempts: this.#attempts,
           pickModel: this.#pickModel,
+          levelRule: this.#levelRule,
           templates: this.#templates,
           planFirst: this.#planFirst,
           multiRepo: this.#multiRepo,

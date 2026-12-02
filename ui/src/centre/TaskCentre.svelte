@@ -23,6 +23,7 @@ import { coordinatorThread, startedBy } from "../coordinator/thread.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
 import { wordStatus } from "../kit/status";
+import LevelChip from "../levels/LevelChip.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
@@ -241,6 +242,7 @@ function show(tab: SideTab): void {
           >Part of<span class="name">“{whole.title}”</span></button
         >
       {/if}
+      <LevelChip session={info} />
       {#if info.mode === "direct"}
         <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
           >In your folder</span

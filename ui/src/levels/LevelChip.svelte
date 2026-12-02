@@ -1,0 +1,90 @@
+<script lang="ts">
+// A Claude task's model and effort as one quiet word in its header
+// (docs/specs/model-effort.md, variant A, owner's pick 2026-12-02): "Sonnet ·
+// medium", or "Auto" while the Coordinator picks for each part. Pressing it
+// opens why, and the choices for the whole task.
+import { agentSessions } from "../agents/sessions.svelte";
+import { announce } from "../kit/announce.svelte";
+import Popover from "../kit/Popover.svelte";
+import type { Level, SessionInfo } from "../lib/protocol";
+import { CoreError } from "../lib/transport";
+import { useOvra } from "../shell/context";
+import LevelMenu from "./LevelMenu.svelte";
+import { levelWord, taskWord } from "./words";
+
+let { session }: { session: SessionInfo } = $props();
+
+const { transport } = useOvra();
+const sessions = agentSessions(transport);
+
+let open = $state(false);
+let error = $state<string | null>(null);
+
+const parts = $derived(
+  sessions.workers(session.id).flatMap((id) => {
+    const part = sessions.byId.get(id);
+    return part ? [part] : [];
+  }),
+);
+const shown = $derived(taskWord(session, parts));
+
+async function choose(level: Level): Promise<void> {
+  try {
+    await transport.call({ method: "agents.set_level", params: { session: session.id, level } });
+    error = null;
+    announce(`${session.title} now uses ${levelWord(level)}.`);
+  } catch (err) {
+    error = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
+  }
+}
+</script>
+
+{#if session.agent === "claude"}
+  <span class="level">
+    <button
+      type="button"
+      class="btn quiet sm word"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      title="Model and effort: why, and change"
+      data-testid="task-level"
+      onclick={() => (open = !open)}>{shown.word}</button
+    >
+    {#if open}
+      <div class="place">
+        <Popover label="Model and effort" onclose={() => (open = false)}>
+          <LevelMenu {session} {parts} auto={shown.auto} onchoose={(level) => void choose(level)} />
+          {#if error}<p class="error" role="alert">{error}</p>{/if}
+        </Popover>
+      </div>
+    {/if}
+  </span>
+{/if}
+
+<style>
+  .level {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+  }
+  .word {
+    min-width: 0;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .place {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 3;
+    width: min(360px, 80vw);
+    max-height: 70vh;
+    overflow-y: auto;
+    margin-top: var(--sp-1);
+  }
+  .error {
+    margin: var(--sp-2) 0 0;
+    color: var(--danger);
+    font: var(--t-small);
+  }
+</style>

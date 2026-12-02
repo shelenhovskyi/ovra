@@ -3,6 +3,7 @@
 // notifications (`agentSessions(transport)`).
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { startLevels } from "../levels/rule";
 import type {
   AgentCapacity,
   AgentKind,
@@ -25,10 +26,12 @@ import type {
   SetupProgress,
   Task,
   TaskId,
+  TaskLevels,
   TurnUsage,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { failedLabel } from "./errors";
+import { agentPrefs } from "./prefs.svelte";
 import { providerName } from "./providers.svelte";
 import { pressureNote, waitingLabel } from "./resources";
 import { isBusy, isEnded, statusLabel } from "./status";
@@ -62,9 +65,15 @@ export type SessionRole =
       attempt: { first: TaskId; number: number } | null;
     };
 
-/** The `model` param for a start: only Claude takes one, and none means the account's default. */
-function modelFor(agent: AgentKind, model: AgentModel | null): { model?: AgentModel } {
-  return agent === "claude" && model ? { model } : {};
+/**
+ * The `model` and `levels` params for a start: only Claude takes them. A model the person picked wins; otherwise
+ * Settings' rule for models and effort (docs/specs/model-effort.md), and none means the account's own.
+ */
+function modelFor(agent: AgentKind, model: AgentModel | null): { model?: AgentModel; levels?: TaskLevels } {
+  if (agent !== "claude") return {};
+  if (model) return { model };
+  const levels = startLevels(agentPrefs.levelRule);
+  return levels ? { levels } : {};
 }
 
 export class AgentSessions {
@@ -824,6 +833,14 @@ export class AgentSessions {
       this.patch(event.data.session, { planning: event.data.planning });
     } else if (event.type === "agents.renamed") {
       this.patch(event.data.session, { title: event.data.title });
+    } else if (event.type === "agents.level") {
+      const { level, pick } = event.data;
+      this.patch(event.data.session, {
+        model: level.model,
+        effort: level.effort,
+        context_size: level.context,
+        pick,
+      });
     } else if (event.type === "agents.sandbox") {
       const known = this.byId.get(event.data.session);
       if (known) this.byId.set(event.data.session, { ...known, sandbox: event.data.sandbox, sandbox_reported: true });
