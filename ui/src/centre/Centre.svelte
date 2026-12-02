@@ -116,7 +116,10 @@ const headingId = `centre-title-${++centres}`;
     gap: var(--gap-ctl);
     min-width: 0;
   }
+  /* On a narrow centre the facts wrap (the access chip to its own line), never cut. */
   .r2 {
+    flex-wrap: wrap;
+    row-gap: var(--sp-1);
     margin-top: var(--sp-1);
     color: var(--text-2);
     font: var(--t-small);
