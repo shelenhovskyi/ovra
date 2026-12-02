@@ -168,3 +168,50 @@ it("takes the focus to the chosen tab, into the overlay and back, covers what li
   expect(focused()).toBe(opener);
   target.remove();
 });
+
+it("shows a split task's parts by their own names, without a count of nothing, and switches between them", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  reviewInbox(transport).items = [
+    review("r1", { session: "w1", files: [change("src/a.ts"), change("src/b.ts")] }),
+    review("r2", { session: "w2", files: [] }),
+  ];
+  const sessions = agentSessions(transport);
+  sessions.byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Take in all the feedback",
+    status: { state: "idle" },
+  } as unknown as SessionInfo);
+  for (const [id, name] of [
+    ["w1", "feedback-triage"],
+    ["w2", "top-bar-ios27"],
+  ] as const) {
+    sessions.byId.set(id, { id, project: "p1", title: name, status: { state: "idle" } } as unknown as SessionInfo);
+    sessions.roles.set(id, { kind: "worker", name, coordinator: "t1" } as never);
+  }
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "changes", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+
+  const parts = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label='Changes of'] button")];
+  // Each part by its own name; the task's title is on hover only, and no "0" stands beside a part.
+  expect(parts().map((b) => b.textContent)).toEqual(["feedback-triage2", "top-bar-ios27"]);
+  expect(parts().map((b) => b.title)).toEqual([
+    "feedback-triage · Take in all the feedback",
+    "top-bar-ios27 · Take in all the feedback",
+  ]);
+  // No track around them: they are the kit's capsules, the picked one pressed.
+  expect(target.querySelector("[aria-label='Changes of']")?.classList.contains("seg")).toBe(false);
+  expect(parts().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+  parts()[1]?.click();
+  flushSync();
+  expect(parts().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  target.remove();
+});

@@ -117,6 +117,12 @@ $effect(() => {
     });
 });
 
+/** A part by its own name (its task is the one open beside it); the full name shows on hover. */
+function partName(id: SessionId): string {
+  const role = sessions.roles.get(id);
+  return role?.kind === "worker" ? role.name : sessions.name(id);
+}
+
 function set(patch: Partial<Side>): void {
   workspace.setSide(patch);
 }
@@ -327,10 +333,16 @@ $effect(() => {
 
 {#snippet parts()}
   {#if changed.length > 1}
-    <div class="seg parts" role="group" aria-label="Changes of">
+    <div class="parts" role="group" aria-label="Changes of">
       {#each changed as each (each)}
-        <button type="button" class="btn quiet sm" aria-pressed={each === shown} onclick={() => (picked = each)}
-          >{sessions.name(each)}<span class="n">{changeCount([each], inbox.items)}</span></button
+        {@const files = changeCount([each], inbox.items)}
+        <button
+          type="button"
+          class="btn sm part"
+          aria-pressed={each === shown}
+          title={sessions.name(each)}
+          onclick={() => (picked = each)}
+          ><span class="name">{partName(each)}</span>{#if files > 0}<span class="n">{files}</span>{/if}</button
         >
       {/each}
     </div>
@@ -507,14 +519,31 @@ $effect(() => {
   .seg > :global(:is(.btn, #kit)[role="radio"]) {
     padding-inline: var(--sp-2);
   }
+  /* The parts are a row of capsules that wraps, on the side's own background: no track around them. */
   .parts {
+    display: flex;
+    flex: none;
     flex-wrap: wrap;
+    gap: var(--sp-1);
     padding: var(--sp-2) var(--pad-panel) 0;
   }
+  /* The kit's look (a secondary capsule; the picked one is a toggle that is on); a long name is cut, never the row. */
+  .part {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .n {
+    flex: none;
     margin-left: var(--sp-1);
     color: var(--text-2);
     font: var(--t-caption);
+    font-variant-numeric: tabular-nums;
   }
   .body {
     display: flex;
