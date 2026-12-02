@@ -102,6 +102,8 @@ describe("the Coordinator field", () => {
     composer.plan = true;
     composer.text = "Rename the flag";
     await composer.start();
+    // Chosen for one task: the next one goes to a copy through the Coordinator again.
+    expect(composer.how).toBe("coordinator");
     composer.how = "research";
     composer.text = "How does sync work?";
     await composer.start();
@@ -109,6 +111,7 @@ describe("the Coordinator field", () => {
       ["direct", true],
       ["research", false],
     ]);
+    expect(composer.how).toBe("coordinator");
   });
 
   it("says why it cannot start, with one way on, and does not send", async () => {

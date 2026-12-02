@@ -64,6 +64,14 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   expect(changes?.getAttribute("aria-selected")).toBe("true");
   expect(changes?.textContent).toBe("Changes2");
   expect(target.querySelector("[data-testid=review-tab]")).not.toBeNull();
+  const scopes = () =>
+    [...target.querySelectorAll("[aria-label='Show files of'] [role=radio]")].map((b) => b.textContent);
+  expect(scopes()).toEqual(["Task's copy", "Your project"]);
+  // A task in the person's own folder has no copy to speak of.
+  const t1 = agentSessions(transport).byId.get("t1") as SessionInfo;
+  agentSessions(transport).byId.set("t1", { ...t1, mode: "direct" });
+  flushSync();
+  expect(scopes()).toEqual(["This task", "Your project"]);
 
   const half = [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Half");
   half?.click();

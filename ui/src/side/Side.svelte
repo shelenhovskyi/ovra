@@ -225,7 +225,8 @@ $effect(() => {
 {#snippet scopeSeg()}
   {#if info}
     <div class="seg" role="radiogroup" aria-label="Show files of">
-      {#each [["task", "Task's copy"], ["project", "Your project"]] as const as [id, name] (id)}
+      <!-- A task in the person's own folder has no copy: its half says "This task". -->
+      {#each [["task", info.mode === "direct" ? "This task" : "Task's copy"], ["project", "Your project"]] as const as [id, name] (id)}
         <button
           type="button"
           role="radio"

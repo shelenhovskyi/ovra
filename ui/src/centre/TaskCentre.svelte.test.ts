@@ -43,6 +43,8 @@ it("shows the task with its state, Stop and the side's button in the header, the
   expect(centre?.querySelector("h2")?.textContent?.trim()).toBe("Fix the export");
   expect(centre?.getAttribute("aria-labelledby")).toBe(centre?.querySelector("h2")?.id);
   expect(centre?.querySelector("[data-testid=task-state]")?.textContent).toContain("Working");
+  // It works in the person's folder, not a copy: the header says so.
+  expect(centre?.querySelector("[data-testid=task-in-folder]")?.textContent).toBe("In your folder");
   expect(centre?.querySelector("[data-testid=centre-dock] #task-message")).not.toBeNull();
   // One Stop, in the header: the live line above the dock has none.
   expect(document.querySelectorAll("[data-testid=task-live] .stop")).toHaveLength(0);
@@ -156,4 +158,17 @@ it("after Go back to here, shows the message put back in the composer, also unde
   await settle();
   await settle();
   expect(document.querySelector<HTMLTextAreaElement>("#task-message")?.value).toBe("Write one");
+});
+
+it("marks nothing on a task that works in its own copy", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" }).mode = "isolated";
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  expect(document.querySelector("[data-testid=centre] h2")?.textContent?.trim()).toBe("Fix the export");
+  expect(document.querySelector("[data-testid=task-in-folder]")).toBeNull();
 });

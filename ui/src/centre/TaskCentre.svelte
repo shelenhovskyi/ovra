@@ -235,6 +235,11 @@ function show(tab: SideTab): void {
           >Part of<span class="name">“{whole.title}”</span></button
         >
       {/if}
+      {#if info.mode === "direct"}
+        <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
+          >In your folder</span
+        >
+      {/if}
       <span class="access"><AccessChip session={info} /></span>
     {/snippet}
     {#snippet corner()}
@@ -266,6 +271,11 @@ function show(tab: SideTab): void {
 {/if}
 
 <style>
+  /* Warm: no copy stands between this task and the person's files. */
+  .folder {
+    color: var(--warn);
+    white-space: nowrap;
+  }
   .access {
     margin-left: auto;
   }

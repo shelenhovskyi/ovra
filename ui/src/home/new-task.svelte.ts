@@ -213,6 +213,8 @@ export class Composer {
         await this.accounts.setProject(project, this.account);
       const id = await this.begin(project, body, context, model);
       this.started = { id, title: body.split("\n")[0] ?? body };
+      // Working in the person's own folder (or reading only) is chosen for one task: the next goes to a copy again.
+      if (this.how === "folder" || this.how === "research") this.how = "coordinator";
       this.drafts.clear(this.target);
       this.repos = [];
       return id;
