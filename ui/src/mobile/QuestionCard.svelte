@@ -4,7 +4,7 @@
 // each leads to, the recommended one first in the accent. One tap answers;
 // the options wait ARM_MS after the card appears, as approvals do, so the
 // tap that opened the task cannot answer it. A question without options
-// takes an answer in words, sent to the board as well.
+// takes an answer in words, sent to the board.
 import { onDestroy } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";

@@ -139,9 +139,10 @@ Done (2026-11-26): `crates/remote/src/push`. Endpoints only on
 and `*.notify.windows.com`, https on the default port. Only to paired
 phones that are not connected; one push per kind per 30 s and 30 an hour
 per phone. `approval` comes from `permissions.requested`, `failed` from
-a session that failed, and `review` from `review.requested`, and `question` from a
-board question to the person; the core emits `review.requested` once per `request_review` (never from `review.changed`, which
-comes for every file change, Keep and Discard too). Home lists that work
+a session that failed, `question` from a board question to the person,
+and `review` from `review.requested`, which the core emits once per
+`request_review` (never from `review.changed`, which comes for every file
+change, Keep and Discard too). Home lists that work
 under Ready for review, read-only.
 
 Home Screen: on an iPhone, push works only in the Home Screen app, and
