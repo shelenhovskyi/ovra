@@ -117,6 +117,51 @@ describe("ListShell", () => {
     target.remove();
   });
 
+  it("shows the agent browser over the centre until hidden, or until the person goes to another task", () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    const browser = () => target.querySelector("main[data-testid=centre-place] [data-testid=browser]");
+    const toggle = listCommands().find((c) => c.id === "browser.toggle");
+    expect(toggle?.title).toBe("Agent browser");
+    toggle?.run();
+    flushSync();
+    expect(browser()).not.toBeNull();
+    workspace.openTask("s1");
+    flushSync();
+    expect(browser()).toBeNull();
+    toggle?.run();
+    flushSync();
+    expect(browser()).not.toBeNull();
+    toggle?.run();
+    flushSync();
+    expect(browser()).toBeNull();
+    unmount(app);
+    target.remove();
+  });
+
+  it("shows the servers that run, with Output and Stop, under the Servers sheet's definitions", () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    listCommands()
+      .find((c) => c.id === "servers.toggle")
+      ?.run();
+    flushSync();
+    const running = target.querySelector<HTMLElement>("main[data-testid=centre-place] [data-testid=servers]");
+    expect(running?.hidden).toBe(false);
+    expect(running?.querySelector("h2")?.textContent).toBe("Started");
+    expect(running?.querySelector("[aria-label='Hide servers']")).toBeNull();
+    unmount(app);
+    target.remove();
+  });
+
   it("keeps Mod+Shift+K with the dock's decision bar when the widened side's copy goes", async () => {
     const core = new FakeAgentCore();
     const task = core.addSession("p1", "Fix the typo", { state: "idle" });

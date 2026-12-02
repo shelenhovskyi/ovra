@@ -7,6 +7,7 @@
 import AuditLog from "../audit/AuditLog.svelte";
 import Catalog from "../catalog/Catalog.svelte";
 import Earlier from "../home/Earlier.svelte";
+import ServersDock from "../servers/ServersDock.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
 import { useOvra } from "../shell/context";
 import type { SheetTarget } from "../shell/workspace.svelte";
@@ -32,7 +33,9 @@ const label = $derived(
 <Sheet {label}>
   {#snippet body()}
     {#if target.kind === "view"}
-      {#if target.name === "audit"}<AuditLog />{:else if target.name === "catalog"}<Catalog />{:else}<ServersPanel />{/if}
+      {#if target.name === "audit"}<AuditLog />{:else if target.name === "catalog"}<Catalog />{:else}
+        <!-- What runs, with its output, Restart and Stop, under the definitions that start it. -->
+        <ServersPanel /><ServersDock />{/if}
     {/if}
   {/snippet}
 </Sheet>

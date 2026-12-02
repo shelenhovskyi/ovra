@@ -11,6 +11,9 @@
 import { tick, untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
+import BrowserButton from "../browser/BrowserButton.svelte";
+import BrowserPane from "../browser/BrowserPane.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import TaskCentre from "../centre/TaskCentre.svelte";
 import CodeSheet from "../code/CodeSheet.svelte";
 import { codeHost } from "../code/host.svelte";
@@ -172,6 +175,19 @@ $effect(() => {
 });
 let places: HTMLElement | null = null;
 
+// svelte-ignore state_referenced_locally
+const browsers = sessionBrowsers(transport);
+// The agent browser (Agent browser, Mod+Shift+B, or Try it) lies over the centre until hidden; going to another
+// task, the Coordinator or a sheet hides it.
+let leftAt: unknown[] | null = null;
+$effect(() => {
+  const at = [workspace.selected, workspace.place.sheet];
+  untrack(() => {
+    if (leftAt && (leftAt[0] !== at[0] || leftAt[1] !== at[1])) browsers.shown = false;
+    leftAt = at;
+  });
+});
+
 /**
  * A focus lost to the page lands on the centre's title: the control that had
  * it went with the centre it was in (a Started line's Open), or the Mod+N
@@ -232,6 +248,8 @@ $effect(() => {
 </script>
 
 <Keybindings />
+<!-- Registers Agent browser (Mod+Shift+B); the pane shows in the centre. -->
+<BrowserButton trigger={false} />
 <div class="list-shell" data-testid="list-shell">
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <TopBar views={false} />
@@ -242,10 +260,12 @@ $effect(() => {
       <div class="centre" class:with-side={side.open} data-side-half>
         <main
           class="centre-main"
-          aria-label={centreSheet ? undefined : workspace.selected === "coordinator" ? "Coordinator" : "Task"}
+          aria-label={centreSheet || browsers.shown ? undefined : workspace.selected === "coordinator" ? "Coordinator" : "Task"}
           data-testid="centre-place"
         >
-          {#if centreSheet}
+          {#if browsers.shown}
+            <BrowserPane />
+          {:else if centreSheet}
             <SheetHost target={centreSheet} />
           {:else if workspace.selected === "coordinator"}
             <Page />

@@ -106,3 +106,22 @@ it("names what the setup check found, and the API key warning until Got it", asy
   expect(target.querySelector("[data-testid=coordinator-api-key]")).toBeNull();
   expect(localStorage.getItem("ovra.api-key-seen")).toBe("1");
 });
+
+it("says when the project's own Claude settings are off, and Check and trust opens the card", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.config = {
+    fingerprint: "f1",
+    items: [{ path: ".claude/settings.json", kind: "broad_allow_rules", entries: ["Bash(*)"] }],
+  };
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const note = target.querySelector("[data-testid=coordinator-trust]");
+  expect(note?.textContent).toContain("This project's own Claude settings are off until you trust them (1 warning).");
+  note?.querySelector<HTMLButtonElement>("button")?.click();
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-trust]")).toBeNull();
+  expect(target.textContent).toContain("This project has its own Claude settings");
+});

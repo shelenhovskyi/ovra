@@ -3,7 +3,10 @@
 // warning badge, `agents/Attention.svelte`): what the setup check found that
 // would get in the way of a task, leading to Settings > Setup check, and the
 // ANTHROPIC_API_KEY warning (ADR 0006) once, until the person says Got it.
+// It also says when the project's own Claude settings are off or changed
+// while the trust card above is folded away (`trust-state`), and opens it.
 import { untrack } from "svelte";
+import { trustWaiting } from "../agents/setup/trust-state.svelte";
 import { openSettings } from "../settings/commands";
 import { checkRows } from "../settings/setup-check";
 import { useOvra } from "../shell/context";
@@ -74,6 +77,19 @@ $effect(() => {
         : ""}.</span
     >
     <button type="button" class="btn sm" onclick={() => openSettings("setup")}>Check setup</button>
+  </p>
+{/if}
+{#if trustWaiting.waiting && !trustWaiting.shown}
+  <p class="note" data-testid="coordinator-trust">
+    <Icon name="shield-alert" small />
+    <span class="text"
+      >{trustWaiting.changed
+        ? "This project's own Claude settings changed, so they stay off until you check them"
+        : "This project's own Claude settings are off until you trust them"}{trustWaiting.warnings > 0
+        ? ` (${trustWaiting.warnings} ${trustWaiting.warnings === 1 ? "warning" : "warnings"})`
+        : ""}.</span
+    >
+    <button type="button" class="btn sm" onclick={() => trustWaiting.open?.()}>Check and trust…</button>
   </p>
 {/if}
 {#if keyWarning && !keySeen}

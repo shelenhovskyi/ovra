@@ -115,8 +115,10 @@ export function focus(): void {
     {#snippet actions()}<NewTasksChip {project} />{/snippet}
     {#snippet body()}
       <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
-      <div class="trust"><ProjectTrust /></div>
-      <SetupNote />
+      <div class="notes">
+        <div class="trust"><ProjectTrust /></div>
+        <SetupNote />
+      </div>
       <!-- A log holds the list: a list itself cannot be a log (its items would lose their list). -->
       <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
         <ol class="talk">
@@ -180,6 +182,10 @@ export function focus(): void {
 {/if}
 
 <style>
+  /* In the conversation's column, as its lines are. */
+  .notes {
+    padding-inline: var(--centre-inset);
+  }
   .trust:empty {
     display: none;
   }

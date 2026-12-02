@@ -9,6 +9,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { registerCommand } from "../keys/commands";
 import type { DevServerId as ServerId, DevServerInfo as ServerInfo, StartedBy } from "../lib/protocol";
 import { openSettings } from "../settings/commands";
+import { inSheet } from "../sheet/views";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import Icon from "../shell/Icon.svelte";
@@ -19,6 +20,9 @@ import { exitDetail, ProjectServers, running } from "./servers.svelte";
 const { transport, workspace } = useOvra();
 const servers = new ProjectServers(transport);
 const sessions = agentSessions(transport);
+/** Under the Servers sheet's definitions (the list layout): always shown, and the sheet owns the command and Escape. */
+const framed = inSheet();
+const visible = $derived(framed || serversDock.shown);
 
 const KEYS = "Mod+Alt+S";
 type Action = "Stop" | "Restart";
@@ -41,16 +45,17 @@ const workers = $derived(
 const started = $derived([...(servers.list?.servers ?? [])].reverse());
 
 $effect(() => () => servers.dispose());
-$effect(() =>
-  registerCommand({
+$effect(() => {
+  if (framed) return;
+  return registerCommand({
     id: "servers.toggle",
     title: "Show servers",
     keys: KEYS,
     category: "View",
     keywords: ["dev servers"],
     run: toggle,
-  }),
-);
+  });
+});
 
 // Follow the project and the work dirs the tab shows, also while it is hidden: the status bar counts what runs.
 $effect(() => {
@@ -95,7 +100,7 @@ $effect(() => {
 // A status change can disable the focused button: focus moves on to the row's next one.
 $effect(() => {
   void servers.list;
-  if (serversDock.shown) void tick().then(placeFocus);
+  if (visible) void tick().then(placeFocus);
 });
 
 function heading(): HTMLElement | null {
@@ -172,7 +177,7 @@ function where(server: ServerInfo): string {
 }
 
 function onkeydown(event: KeyboardEvent): void {
-  if (event.code !== "Escape" || event.defaultPrevented) return;
+  if (framed || event.code !== "Escape" || event.defaultPrevented) return;
   event.preventDefault();
   hide();
 }
@@ -182,13 +187,13 @@ function onkeydown(event: KeyboardEvent): void {
 <section
   class="servers-dock"
   aria-labelledby="servers-dock-title"
-  hidden={!serversDock.shown}
+  hidden={!visible}
   data-testid="servers"
   bind:this={panel}
   {onkeydown}
 >
   <div class="bar">
-    <h2 id="servers-dock-title" tabindex="-1">Servers</h2>
+    <h2 id="servers-dock-title" tabindex="-1">{framed ? "Started" : "Servers"}</h2>
     {#if project && (workers.length > 0 || choice !== "all")}
       <!-- Only a choice once a worker has its own copy of the project. -->
       <label>
@@ -202,9 +207,11 @@ function onkeydown(event: KeyboardEvent): void {
         </select>
       </label>
     {/if}
-    <button type="button" class="hide" aria-label="Hide servers" title="Hide servers (Escape)" onclick={hide}
-      ><Icon name="chevron" small /></button
-    >
+    {#if !framed}
+      <button type="button" class="hide" aria-label="Hide servers" title="Hide servers (Escape)" onclick={hide}
+        ><Icon name="chevron" small /></button
+      >
+    {/if}
   </div>
   <div class="body">
     {#if servers.unavailable}
@@ -217,8 +224,10 @@ function onkeydown(event: KeyboardEvent): void {
     {#if project && servers.list && started.length === 0 && !servers.unavailable}
       <EmptyState
         headline="No servers running"
-        line="Start a server from Settings > Servers; agents can start them too."
-        actions={[{ label: "Server settings", run: () => openSettings("servers") }]}
+        line={framed
+          ? "Start one above; agents can start them too."
+          : "Start a server from Settings > Servers; agents can start them too."}
+        actions={framed ? [] : [{ label: "Server settings", run: () => openSettings("servers") }]}
       />
     {:else if started.length > 0}
       <ul aria-label="Started servers">

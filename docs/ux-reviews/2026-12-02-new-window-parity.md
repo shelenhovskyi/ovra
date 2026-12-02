@@ -104,3 +104,17 @@ It now shows the Code with its Git pane.
    (a Coordinator whose parts work reads Working, not Stopped).
 6. The side's close button on its own row: left to the side track (it wraps
    with the width buttons by design of `.row`).
+
+## Found by the bug hunt, closed after
+
+1. **Running dev servers**: the Servers sheet lists what was started under
+   the definitions, with status, Output, Restart and Stop (the classic
+   window's Servers dock, framed by the sheet).
+2. **The agent browser**: Agent browser (Mod+Shift+B) and Try it show it in
+   the centre, with the address field, the navigations to allow and the
+   element picker; Hide or Escape closes it, and going to another task or
+   the Coordinator hides it.
+3. **Project settings off or changed**: while the trust card is folded, the
+   Coordinator page says so in one line ("This project's own Claude settings
+   are off until you trust them"), and Check and trust… opens the card. The
+   notes now sit in the conversation's column.
