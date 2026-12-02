@@ -33,6 +33,13 @@ installed and signed in to, as ADR 0006 does for `claude`.
   over https or ssh only (`protocol.allow`, `GIT_ALLOW_PROTOCOL`), with
   no hook, no submodule and no user part in an https address. The new
   project opens untrusted; phones and agents cannot clone.
+  Amended 2026-12-02 on the owner's choice (ADR 0017, event schedules):
+  while scheduled tasks are on and an event schedule is on, Ovra runs
+  `gh pr list --author @me` and `gh issue list --label <label>` for
+  `origin`'s repository without a click, every 5 minutes per schedule and
+  less often after failures, and for an event it starts a run for,
+  `gh issue view` or `gh run view --log-failed`. Only reads; the text goes
+  to the agent as untrusted context the person's schedule asked for.
 - Ovra never reads, copies or passes on GitHub credentials (`gh`'s hosts
   file, the keychain, `GH_TOKEN`, `GITHUB_TOKEN`, git credential stores),
   never calls GitHub's API itself and never passes `--show-token`. The

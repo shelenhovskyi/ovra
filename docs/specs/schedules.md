@@ -32,6 +32,13 @@ every morning. Today the person must start each run themselves.
 - A scheduled session's row in the agents list and History says
   "Scheduled · <name>".
 
+- The form's **Starts**: "At set times" (days and time), "When a check
+  fails on my pull requests" or "When an issue gets a label" (with a Label
+  field; Separate copy is off there: "Not for issues: anyone can write
+  one."). An event's row says "When an issue has the label “bug”" and
+  "Looks at GitHub every 5 minutes", and has no Run now. A look that
+  failed shows as "Could not start …: Could not read GitHub: …".
+
 ## Core
 
 - Protocol domain `schedules.*` (`protocol/schedules.rs`):
@@ -59,6 +66,23 @@ every morning. Today the person must start each run themselves.
 - Skips: the last run's session is starting, preparing, queued, working or
   waiting for approval; or, for an own-copy run, its review item is open.
 
+- Event schedules (ADR 0017, amended 2026-12-02): a draft has `when:
+  null` and `on: {event: "checks_failed"}` or `{event: "issue_labeled",
+  label}` (one label, at most 50 characters, no comma or quote, not
+  starting with `-`; research only). The clock looks at a due event schedule through
+  `Forge::my_pulls` or `Forge::issues(label)` and sets the next look 5
+  minutes on (10, 20, 40, 60 after failures in a row). `Schedule::seen`
+  keeps the latest 200 handled events (`pr#N@commit`, `issue#N`); `None`
+  makes the next look only note what is there, and is set on save,
+  resume and switching on. The oldest unseen event starts one run with
+  `context::event` (the issue or log as an untrusted item after the
+  prompt). It stays unseen while the last run still works or waits in
+  Reviews, while research places are full, and while its text cannot be
+  read (failed after three looks); a pull request with a check still
+  running is not an event yet (one whose required status never
+  reports stays pending, so it never starts a run). Events a run started for are also kept in
+  memory, so a record that failed to save does not start them again.
+
 ## Tests
 
 - Next run: every day, chosen days, a time already passed today, a DST
@@ -76,5 +100,8 @@ every morning. Today the person must start each run themselves.
 
 - Runs while Ovra is closed or the computer sleeps.
 - Other repeat rules (every N hours, monthly).
+- Other events (a review asked of me, a release); other remotes than
+  `origin`; an own-copy run that starts from the failed pull request's
+  branch (after "task after task" lands).
 - A coordinator ("Split into parts") or a direct session on a schedule.
 - `@` context in a scheduled prompt.

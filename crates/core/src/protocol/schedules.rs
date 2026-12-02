@@ -35,7 +35,22 @@ pub struct ScheduleTime {
     pub time_zone: String,
 }
 
-/// What the person fills in.
+/// An event on GitHub that starts a run instead of a time (ADR 0017,
+/// amended 2026-12-02). Ovra reads `origin`'s repository with the person's
+/// `gh`, only reading, every few minutes while scheduled tasks are on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum ScheduleEvent {
+    /// A check failed on an open pull request the person opened: one run
+    /// per pull request and commit. Research or own copy.
+    ChecksFailed,
+    /// An open issue has this label: one run per issue. Research only,
+    /// as anyone may write an issue's text.
+    IssueLabeled { label: String },
+}
+
+/// What the person fills in: `when` for a schedule that runs at times, or
+/// `on` for one that runs on an event; exactly one of them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleDraft {
     pub name: String,
@@ -44,7 +59,10 @@ pub struct ScheduleDraft {
     pub kind: ScheduleKind,
     #[serde(default)]
     pub agent: AgentKind,
-    pub when: ScheduleTime,
+    #[serde(default)]
+    pub when: Option<ScheduleTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<ScheduleEvent>,
 }
 
 /// How a run went.
@@ -84,8 +102,9 @@ pub struct Schedule {
     pub draft: ScheduleDraft,
     #[serde(default)]
     pub paused: bool,
-    /// The next run, in ms since the Unix epoch; `None` while paused or
-    /// while scheduled tasks are off.
+    /// The next run, or for an event schedule the next look at GitHub, in
+    /// ms since the Unix epoch; `None` while paused or while scheduled
+    /// tasks are off.
     #[serde(default)]
     pub next_ms: Option<u64>,
     #[serde(default)]
@@ -94,6 +113,12 @@ pub struct Schedule {
     /// are skipped.
     #[serde(default)]
     pub last_session: Option<SessionId>,
+    /// An event schedule's events already handled (`pr#12@<commit>`,
+    /// `issue#34`), oldest first, the latest 200. `None` until its first
+    /// look, which only notes what is there: events from before it was
+    /// saved, resumed or switched on start nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,7 +151,7 @@ pub enum SchedulesRequest {
     Remove { id: ScheduleId },
     /// The person starts a run now, even while paused or switched off; the
     /// skip rules still hold. Answers `schedules.schedule` with the run in
-    /// `last`.
+    /// `last`. Refused for an event schedule.
     #[serde(rename = "schedules.run_now")]
     RunNow { id: ScheduleId },
 }
@@ -168,6 +193,25 @@ mod tests {
         let schedule: Schedule =
             serde_json::from_value(json.clone()).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(schedule.draft.kind, ScheduleKind::OwnCopy);
+        assert_eq!(serde_json::to_value(&schedule).unwrap_or_default(), json);
+    }
+
+    #[test]
+    fn an_event_schedule_has_no_time() {
+        let json = serde_json::json!({
+            "id": "sc2", "project": "p1", "name": "Triage", "prompt": "Look",
+            "kind": "research", "agent": "claude", "when": null,
+            "on": {"event": "issue_labeled", "label": "bug"},
+            "paused": false, "next_ms": 7, "last": null, "last_session": null,
+            "seen": ["issue#3"],
+        });
+        let schedule: Schedule =
+            serde_json::from_value(json.clone()).unwrap_or_else(|e| panic!("{e}"));
+        let label = "bug".to_owned();
+        assert_eq!(
+            schedule.draft.on,
+            Some(ScheduleEvent::IssueLabeled { label })
+        );
         assert_eq!(serde_json::to_value(&schedule).unwrap_or_default(), json);
     }
 }

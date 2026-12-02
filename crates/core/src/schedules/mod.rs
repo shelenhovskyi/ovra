@@ -3,6 +3,7 @@
 //! days and times, while Ovra runs and only once the person turned them on.
 //! They are kept in [`AgentSettings`]; a clock task fires the due ones.
 
+mod events;
 mod time;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,6 +50,13 @@ pub(crate) struct State {
     /// Set while a remote core has no client: nothing scheduled starts
     /// then (`docs/specs/ssh-remotes.md`, section 6).
     pub(crate) unattended: AtomicBool,
+    /// Looks at GitHub that failed in a row, by event schedule: the next
+    /// look waits longer. Not saved.
+    failures: Mutex<std::collections::BTreeMap<ScheduleId, u32>>,
+    /// Per event schedule, the events a run started for or that were given
+    /// up, so one whose record failed to save is not started again, and
+    /// how often reading each event's text failed. Not saved.
+    events: Mutex<std::collections::BTreeMap<ScheduleId, events::Memory>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -105,6 +113,25 @@ fn bad(message: &str) -> ProtocolError {
     ProtocolError::new(ErrorCode::BadRequest, message)
 }
 
+/// When a schedule saved, resumed or switched on at `now` is next due: its
+/// next time, or for an event schedule a first look at the next tick.
+fn first_due(draft: &ScheduleDraft, now: u64) -> Option<u64> {
+    match (&draft.when, &draft.on) {
+        (Some(when), _) => time::next_after(when, now),
+        (None, Some(_)) => Some(now),
+        (None, None) => None,
+    }
+}
+
+/// Makes `schedule` due as from `now`; an event schedule forgets what it
+/// saw, so its next look only notes what is there.
+fn restart(schedule: &mut Schedule, now: u64) {
+    schedule.next_ms = first_due(&schedule.draft, now);
+    if schedule.draft.on.is_some() {
+        schedule.seen = None;
+    }
+}
+
 /// The draft as it is kept: trimmed, days sorted once each.
 fn checked(draft: ScheduleDraft) -> Result<ScheduleDraft> {
     let name = draft.name.trim().to_owned();
@@ -115,7 +142,11 @@ fn checked(draft: ScheduleDraft) -> Result<ScheduleDraft> {
         return Err(bad("the name is longer than 80 characters"));
     }
     agents::check_text(&draft.prompt)?;
-    let mut when = draft.when;
+    let mut when = match (draft.when.clone(), draft.on.clone()) {
+        (None, Some(on)) => return events::checked(name, on, draft),
+        (Some(when), None) => when,
+        _ => return Err(bad("a schedule runs either at times or on an event")),
+    };
     when.days.sort_unstable();
     when.days.dedup();
     if when.days.is_empty() || when.days.iter().any(|d| !(1..=7).contains(d)) {
@@ -129,7 +160,8 @@ fn checked(draft: ScheduleDraft) -> Result<ScheduleDraft> {
     }
     Ok(ScheduleDraft {
         name,
-        when,
+        when: Some(when),
+        on: None,
         ..draft
     })
 }
@@ -148,13 +180,15 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
                 if enabled && !s.schedules_enabled {
                     // Times that passed while they were off are not runs.
                     for schedule in &mut s.schedules {
-                        schedule.next_ms = time::next_after(&schedule.draft.when, now);
+                        restart(schedule, now);
                     }
                 }
                 s.schedules_enabled = enabled;
                 Ok(())
             })?;
             lock(&core.schedules().busy).clear();
+            lock(&core.schedules().failures).clear();
+            lock(&core.schedules().events).clear();
             core.emit(SchedulesEvent::Changed { project: None });
             reply(SchedulesResponse::Enabled { enabled })
         }
@@ -173,7 +207,7 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
             let _firing = core.schedules().firing.lock().await;
             core.project_store().get(&project)?;
             let draft = checked(draft)?;
-            let next_ms = time::next_after(&draft.when, agents::now_ms());
+            let now = agents::now_ms();
             let (saved, enabled) = change(core, |s| {
                 let saved = match &id {
                     Some(id) => {
@@ -183,7 +217,7 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
                             .find(|x| &x.id == id && x.project == project)
                             .ok_or_else(|| not_found(id))?;
                         schedule.draft = draft;
-                        schedule.next_ms = next_ms;
+                        restart(schedule, now);
                         schedule.clone()
                     }
                     None => {
@@ -192,6 +226,7 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
                             return Err(bad("a project can have at most 20 schedules"));
                         }
                         s.schedules_made += 1;
+                        let next_ms = first_due(&draft, now);
                         let schedule = Schedule {
                             id: ScheduleId(format!("sc{}", s.schedules_made)),
                             project: project.clone(),
@@ -200,6 +235,7 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
                             next_ms,
                             last: None,
                             last_session: None,
+                            seen: None,
                         };
                         s.schedules.push(schedule.clone());
                         schedule
@@ -207,6 +243,7 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
                 };
                 Ok((saved, s.schedules_enabled))
             })?;
+            forget_looks(core, &saved.id);
             core.emit(SchedulesEvent::Changed {
                 project: Some(project),
             });
@@ -222,11 +259,12 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
                     .find(|x| x.id == id)
                     .ok_or_else(|| not_found(&id))?;
                 if schedule.paused && !paused {
-                    schedule.next_ms = time::next_after(&schedule.draft.when, now);
+                    restart(schedule, now);
                 }
                 schedule.paused = paused;
                 Ok((schedule.clone(), s.schedules_enabled))
             })?;
+            forget_looks(core, &id);
             core.emit(SchedulesEvent::Changed {
                 project: Some(saved.project.clone()),
             });
@@ -244,6 +282,7 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
             })?;
             lock(&core.schedules().busy).remove(&id);
             lock(&core.schedules().fired).remove(&id);
+            forget_looks(core, &id);
             core.emit(SchedulesEvent::Changed {
                 project: Some(project),
             });
@@ -252,14 +291,17 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
         SchedulesRequest::RunNow { id } => {
             let _firing = core.schedules().firing.lock().await;
             let schedule = find(core, &id)?;
+            let Some(when) = schedule.draft.when.clone() else {
+                return Err(bad("this schedule runs when its event happens"));
+            };
             let now = agents::now_ms();
-            let (outcome, next) = match run(core, &schedule).await {
+            let (outcome, next) = match run(core, &schedule, None).await {
                 // A run due now, or by the next tick, is this one.
                 Run::Done(outcome @ RunOutcome::Started { .. })
                     if schedule.next_ms.is_some_and(|at| at <= now + TICK_MS) =>
                 {
                     lock(&core.schedules().busy).remove(&id);
-                    (outcome, Some(time::next_after(&schedule.draft.when, now)))
+                    (outcome, Some(time::next_after(&when, now)))
                 }
                 Run::Done(outcome) => (outcome, None),
                 Run::Busy(reason) => (RunOutcome::Skipped { reason }, None),
@@ -269,6 +311,13 @@ pub(crate) async fn handle(core: &Core, request: SchedulesRequest) -> Result<Res
             reply(SchedulesResponse::Schedule(Box::new(view(&saved, enabled))))
         }
     }
+}
+
+/// Forgets an event schedule's failed looks and handled events: it starts
+/// over, its next look only noting what is there.
+fn forget_looks(core: &Core, id: &ScheduleId) {
+    lock(&core.schedules().failures).remove(id);
+    lock(&core.schedules().events).remove(id);
 }
 
 /// Sets when the next run is due, keeping the last run as it was.
@@ -340,8 +389,12 @@ pub(crate) async fn tick(core: &Core, now: u64) {
         .into_iter()
         .filter(|s| !s.paused && s.next_ms.is_some_and(|at| at <= now));
     for schedule in due {
+        let Some(when) = schedule.draft.when.clone() else {
+            events::look(core, schedule, now).await;
+            continue;
+        };
         let at = schedule.next_ms.unwrap_or(now);
-        let next = Some(time::next_after(&schedule.draft.when, now));
+        let next = Some(time::next_after(&when, now));
         let state = core.schedules();
         if lock(&state.fired).get(&schedule.id) == Some(&at) {
             // Handled already, but its record could not be saved: only
@@ -355,7 +408,7 @@ pub(crate) async fn tick(core: &Core, now: u64) {
             let busy = lock(&state.busy).remove(&schedule.id);
             busy.map_or(RunOutcome::Missed, |reason| RunOutcome::Skipped { reason })
         } else {
-            match run(core, &schedule).await {
+            match run(core, &schedule, None).await {
                 Run::Done(outcome) => outcome,
                 Run::Busy(reason) => {
                     lock(&state.busy).insert(schedule.id.clone(), reason);
@@ -378,22 +431,13 @@ enum Run {
 }
 
 /// Starts one run of `schedule`, as the person's start would, unless its
-/// last run still works or still waits in Reviews.
-async fn run(core: &Core, schedule: &Schedule) -> Run {
-    let skipped = |reason: &str| {
-        Run::Done(RunOutcome::Skipped {
+/// last run still works or still waits in Reviews. `context`: what an
+/// event schedule read from GitHub, after the prompt.
+async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::Context>) -> Run {
+    if let Some(reason) = last_run_holds(core, schedule).await {
+        return Run::Done(RunOutcome::Skipped {
             reason: reason.to_owned(),
-        })
-    };
-    if let Some(session) = &schedule.last_session {
-        if still_works(core, session) {
-            return skipped("The last run is still working.");
-        }
-        if schedule.draft.kind == ScheduleKind::OwnCopy
-            && orchestration::waits_for_review(core, session).await
-        {
-            return skipped("The last run's changes still wait in Reviews.");
-        }
+        });
     }
     let draft = &schedule.draft;
     let project = schedule.project.clone();
@@ -416,7 +460,7 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
                 agent: draft.agent,
                 mode: SessionMode::Research,
                 prompt: draft.prompt.clone(),
-                context: None,
+                context,
                 cwd: None,
                 tools: None,
                 // The person wrote it when they saved the schedule.
@@ -444,7 +488,7 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
                 repos: Vec::new(),
                 access: None,
             };
-            orchestration::start_solo(core, project, draft.prompt.clone(), None, solo)
+            orchestration::start_solo(core, project, draft.prompt.clone(), context, solo)
                 .await
                 .and_then(|task| {
                     task.workers
@@ -462,6 +506,21 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
             message: err.message,
         },
     })
+}
+
+/// Why a new run must wait for the last one: it still works, or its
+/// changes still wait in Reviews.
+async fn last_run_holds(core: &Core, schedule: &Schedule) -> Option<&'static str> {
+    let session = schedule.last_session.as_ref()?;
+    if still_works(core, session) {
+        return Some("The last run is still working.");
+    }
+    if schedule.draft.kind == ScheduleKind::OwnCopy
+        && orchestration::waits_for_review(core, session).await
+    {
+        return Some("The last run's changes still wait in Reviews.");
+    }
+    None
 }
 
 /// Whether `session` has not finished its turn: it waits, starts, works or
