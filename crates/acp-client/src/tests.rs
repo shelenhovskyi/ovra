@@ -618,7 +618,9 @@ async fn no_agent_runs_without_the_sandbox() {
 
 #[tokio::test]
 async fn a_panic_in_a_session_still_ends_it() {
-    let status = guarded(async { panic!("a bug") }).await;
+    // Unwinds as a panic does, without the panic hook's backtrace
+    // (~150 ms of CPU when RUST_BACKTRACE is set).
+    let status = guarded(async { std::panic::resume_unwind(Box::new("a bug")) }).await;
     let AgentStatus::Failed { message } = status else {
         panic!("unexpected {status:?}");
     };

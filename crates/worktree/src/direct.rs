@@ -83,7 +83,8 @@ impl Checkout {
         text.push_str(
             "[user]\n\tname = Test\n\temail = test@example.com\n\
              [commit]\n\tgpgsign = false\n\
-             [core]\n\tautocrlf = false\n\thooksPath = no-hooks\n",
+             [core]\n\tautocrlf = false\n\thooksPath = no-hooks\n\
+             [maintenance]\n\tauto = false\n",
         );
         fs::write(&config, text).unwrap_or_else(|e| panic!("{e}"));
         for (path, bytes) in committed {

@@ -17,8 +17,11 @@ fn ok<T, E: std::fmt::Debug>(result: Result<T, E>) -> T {
 }
 
 /// Runs the test's own git (not through the forge) and returns stdout.
+/// Its commits are not signed and start no background maintenance, whatever
+/// the machine's git config says: both cost processes, not coverage.
 fn git(dir: &Path, args: &[&str]) -> String {
     let mut command = Command::new("git");
+    command.args(["-c", "commit.gpgsign=false", "-c", "maintenance.auto=false"]);
     for (role, value) in [("NAME", "P"), ("EMAIL", "p@example.com")] {
         command.env(format!("GIT_AUTHOR_{role}"), value);
         command.env(format!("GIT_COMMITTER_{role}"), value);
@@ -48,6 +51,10 @@ impl Repo {
             dir.path(),
             &["init", "-q", "--bare", "-b", "main", "remote.git"],
         );
+        // A push into it starts no `gc --auto` afterwards.
+        let config = remote.join("config");
+        let text = ok(std::fs::read_to_string(&config)) + "[receive]\n\tautogc = false\n";
+        ok(std::fs::write(&config, text));
         git(dir.path(), &["init", "-q", "-b", "main", "work"]);
         git(
             &work,

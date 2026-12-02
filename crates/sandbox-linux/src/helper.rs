@@ -563,7 +563,9 @@ mod tests {
         let failing = Ended(ended, 5173);
         let thread = std::thread::spawn(move || {
             let _ended = failing;
-            panic!("the listener failed");
+            // Unwinds as a panic does, without the panic hook's backtrace
+            // (~130 ms of CPU when RUST_BACKTRACE is set).
+            std::panic::resume_unwind(Box::new("the listener failed"));
         });
         assert!(thread.join().is_err());
         assert_eq!(first.recv().ok(), Some(5173));
