@@ -45,6 +45,12 @@ describe("ListShell", () => {
   });
 
   it("lays Half over the centre and steps back on Escape: Half, then Side, then closed", () => {
+    // jsdom has no ResizeObserver; the side measures the places it covers.
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
     const target = document.createElement("div");
     document.body.append(target);
     const workspace = new Workspace();
@@ -57,9 +63,10 @@ describe("ListShell", () => {
     expect(target.querySelector("main[data-testid=centre-place]")?.getAttribute("aria-label")).toBe("Task");
     // The task's own centre (track CT) fills the slot.
     expect(target.querySelector("main[data-testid=centre-place] [data-testid=centre]")).not.toBeNull();
-    expect(target.querySelector("[data-testid=side]")?.getAttribute("data-width")).toBe("half");
+    expect(target.querySelector("[data-testid=side-over]")).not.toBeNull();
     expect(pressEscape().defaultPrevented).toBe(true);
-    expect(target.querySelector("[data-testid=side]")?.getAttribute("data-width")).toBe("side");
+    expect(target.querySelector("[data-testid=side-over]")).toBeNull();
+    expect(target.querySelector("[data-testid=side]")).not.toBeNull();
     expect(pressEscape().defaultPrevented).toBe(true);
     expect(target.querySelector("[data-testid=side]")).toBeNull();
     // Nothing left to close: Escape goes on to whoever else listens.

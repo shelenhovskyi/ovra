@@ -16,6 +16,7 @@ import { escapeInnermost } from "../keys/board-commands";
 import Keybindings from "../keys/Keybindings.svelte";
 import Announcer from "../kit/Announcer.svelte";
 import type { Transport } from "../lib/transport";
+import List from "../list/List.svelte";
 import { registerMachineCommands } from "../machines/commands";
 import LinkBanner from "../machines/LinkBanner.svelte";
 import ContextMenu from "../menu/ContextMenu.svelte";
@@ -24,9 +25,9 @@ import Palette from "../palette/Palette.svelte";
 import { registerSettingsCommands } from "../settings/commands";
 import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
+import Side from "../side/Side.svelte";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
-import Icon from "./Icon.svelte";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
 import TopBar from "./TopBar.svelte";
 import WindowState from "./WindowState.svelte";
@@ -110,22 +111,11 @@ $effect(() => {
 <div class="list-shell" data-testid="list-shell">
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <TopBar views={false} />
-  <div class="places" inert={!!whole} bind:this={places}>
+  <div class="places" inert={!!whole} data-side-full bind:this={places}>
     {#if workspace.project}
-      <!-- Slot L: list/List.svelte. -->
-      <nav class="list island" aria-label="Tasks" data-testid="list">
-        <button
-          type="button"
-          class="coordinator"
-          aria-current={workspace.selected === "coordinator" ? "page" : undefined}
-          data-testid="coordinator-row"
-          onclick={() => workspace.openCoordinator()}
-        >
-          <span class="glyph"><Icon name="sparkles" small /></span>
-          <span class="name">Coordinator</span>
-        </button>
-      </nav>
-      <div class="centre" class:with-side={side.open && side.width === "side"}>
+      <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->
+      <div class="list island"><List /></div>
+      <div class="centre" class:with-side={side.open} data-side-half>
         <main
           class="centre-main"
           aria-label={workspace.selected === "coordinator" ? "Coordinator" : "Task"}
@@ -138,10 +128,8 @@ $effect(() => {
             <TaskCentre session={workspace.selected} />
           {/if}
         </main>
-        {#if side.open}
-          <!-- Slot SD: side/Side.svelte. Side sits beside the centre; Half and Full lie over the window. -->
-          <aside class="side island" data-width={side.width} aria-label="Side" data-testid="side"></aside>
-        {/if}
+        <!-- The side (track SD): nothing while closed; Half and Full lie over the marked places. -->
+        <Side />
       </div>
     {/if}
   </div>
@@ -189,50 +177,13 @@ $effect(() => {
     padding: 0 var(--gap-island) var(--gap-island);
   }
   .island {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
     overflow: clip;
     background: var(--s1);
     border-radius: var(--r-lg);
-  }
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    padding: var(--sp-2);
-  }
-  .coordinator {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    width: 100%;
-    min-height: var(--sp-12);
-    padding: var(--sp-2) var(--sp-3);
-    font: inherit;
-    font-weight: 600;
-    text-align: left;
-    color: var(--text);
-    background: var(--s2);
-    border: 0;
-    border-radius: var(--r-md);
-    box-shadow: inset 0 0 0 1px var(--separator);
-  }
-  .coordinator:hover {
-    background: var(--s3);
-  }
-  .coordinator[aria-current="page"] {
-    background: var(--sel);
-  }
-  .glyph {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--sp-8);
-    height: var(--sp-8);
-    color: var(--accent);
-    background: var(--accent-soft);
-    border-radius: var(--r-pill);
   }
   .centre {
     display: flex;
@@ -254,26 +205,9 @@ $effect(() => {
     font-size: var(--fs-ui);
     font-weight: 600;
   }
-  /* Side: the rest of the centre's island, beside a centre at its reading width. */
+  /* With the side open the centre keeps its reading width; the side takes the rest. */
   .with-side .centre-main {
     flex: 0 1 calc(640px + 2 * var(--pad-panel));
-  }
-  .side {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-  }
-  /* Half lies over the centre, Full over the list too; nothing under it moves. */
-  .side:not([data-width="side"]) {
-    position: absolute;
-    z-index: 1;
-    inset: 0 var(--gap-island) var(--gap-island) calc(var(--list-w) + 2 * var(--gap-island));
-    background: var(--s1);
-    border-radius: var(--r-lg);
-    box-shadow: inset 0 0 0 1px var(--separator), var(--card-shadow);
-  }
-  .side[data-width="full"] {
-    left: var(--gap-island);
   }
   /* The selected tab or segment is a filled capsule, never an underline. */
   .places :global([role="tab"]) {
