@@ -1,0 +1,117 @@
+# Questions that wait
+
+Status: approved by the owner (2026-12-02): variant "B · Calm" of the
+prototypes, with the one-by-one walk as its keyboard mode and the 30-minute
+rule as a switch that is off by default. Prototype (not in the repo):
+`/mnt/project-files/ovra/redesign-2026-12/deferred-questions/`.
+
+## Problem
+
+When the person steps away, an agent that reaches a choice either stops and
+waits, or guesses. The person wants it to write the question down and keep
+working on everything that does not depend on the answer, and to find all the
+questions in one place on return, ready to answer in a minute.
+
+Most of the plumbing exists: the board's `ask` tool (ADR 0012,
+`docs/specs/task-board.md`) returns at once, takes 2–4 options, a recommended
+one and a reason, and its questions show in Needs you. What is missing is the
+shape of a good question, one calm place to answer them all, and agents that
+reliably ask instead of stopping.
+
+## What the person sees
+
+The owner found the first prototypes too busy, so the rule for this feature
+is: one line per question, details only on request, one accent colour.
+
+### Questions on the Coordinator page
+
+The Coordinator page's last line, under the "While you were away" words
+(kept as they are, with their counts), lists every open question for the
+person from the project's tasks:
+
+- Grouped by task, in the Needs you order; the task's name is a small grey
+  label above its group.
+- One row per question: its text on one line (cut with an ellipsis, the
+  whole text on hover and for screen readers) and, at the right, the answer
+  that will be sent, which starts as the recommendation, then a chevron.
+- Opening a row shows, in the row: the options as capsule rows with their
+  one-line consequences, the current one selected; then one grey line with
+  the reason and what the agent does meanwhile. Picking an option changes
+  the row's answer; nothing is sent yet.
+- A question without options or without a recommendation shows **Reply**
+  at the right instead, which opens its task.
+- Under the groups: one grey line, "Each row shows the answer that will be
+  sent. Open a row to change it.", and one accent button, **Send N
+  answers**. It answers every question that has an answer shown, on each
+  task's board, as the person (`board.answer`), and the rows leave.
+- No figures, no tags, no warm or red tint on this block. Approvals,
+  reviews and failures keep today's "These wait for you" rows above it,
+  without questions (a task whose only wait is questions is not listed
+  there twice).
+- Rows do not move while the pointer or the focus is in the block; new
+  questions join at the end of their group.
+
+### One by one (keyboard)
+
+With the focus on a row: `ArrowDown`/`ArrowUp` move between rows,
+`Enter` or `Space` opens and closes one, `Digit1`–`Digit4` pick an option of
+the open row. Keys match on `KeyboardEvent.code`. Mod+Enter sends.
+
+### The 30-minute rule (off by default)
+
+Settings > Agents > **Take the recommended answer after 30 minutes**.
+When on, a question with a recommendation that nobody answered in 30
+minutes, and not marked `must_answer`, is answered by Ovra with the
+recommended option, as an entry from `ovra` that says so. The Coordinator
+page lists these under **Decided for you** with **Change** per item. Never
+applies to approvals.
+
+### Phone companion
+
+The same rows; options can be picked and sent. Approvals keep today's phone
+rules. One contentless push per break, "N questions are waiting".
+
+## What agents do
+
+### The `ask` tool grows (`tools.json`, security review)
+
+New optional fields, all text the agent writes and the UI shows; they give
+the agent no new reach:
+
+- `consequences`: one line per option (≤120 chars), same count as `options`.
+- `meanwhile`: one line, what the agent works on while it waits.
+- `waits_on`: one line, what depends on the answer.
+- `must_answer`: true for choices that change the goal or cannot be undone;
+  never taken by the 30-minute rule.
+
+Other agents read them in the question's board entry ("Leads to: …",
+"Meanwhile: …", "Waits on it: …", "Only the person answers this.").
+
+### The prompt rule
+
+Worker and coordinator prompts (`agents/roles/`): when you need the
+person's decision, do not stop; `ask` with options, consequences, a
+recommendation and why, what you do meanwhile and what waits on it, then go
+on with everything that does not depend on the answer; stop only when all
+that is left does; set `must_answer` when the choice changes the goal or
+cannot be undone.
+
+### What still stops an agent
+
+Permission requests and anything the approval rules ask about (push,
+upload, delete, …) stay approvals, outside this feature.
+
+## Steps
+
+1. Protocol, `tools.json` fields, board text, prompt rule (reviewer verdict).
+2. UI: the questions block on the Coordinator page, Send, keyboard.
+3. 30-minute rule: core timer with a fake clock, Settings switch, Decided
+   for you.
+4. Phone companion rows and the single push.
+
+## Assumptions
+
+- Questions come from tasks run by a Coordinator (they have a board); a
+  session without IDE tools keeps asking in its transcript.
+- Claude's own question tool stays on for now; the prompt rule points to
+  `ask`. Turning it off is a follow-up once real runs show it is used.
