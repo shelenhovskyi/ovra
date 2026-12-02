@@ -72,8 +72,16 @@ puts the list away for this window.
 
 ### Phone companion
 
-The same rows; options can be picked and sent. Approvals keep today's phone
-rules. One contentless push per break, "N questions are waiting".
+A task with open questions for the person is listed under Needs you
+("2 questions"); its page shows one card per question with the options as
+buttons (the recommended one in the accent, each with its consequence), and
+one tap answers it after the card arms, as approvals do. A question without
+options is answered in the reply box. The phone may read a board
+(`board.list`), answer as the person (`board.answer`) and hear
+`board.changed`; it cannot post notes or change the 30-minute rule.
+Approvals keep today's phone rules. The push is contentless like the others
+("An agent has a question for you.", kind `question`); the per-kind
+throttle makes a burst of questions one push.
 
 ## What agents do
 
@@ -117,5 +125,7 @@ upload, delete, …) stay approvals, outside this feature.
 
 - Questions come from tasks run by a Coordinator (they have a board); a
   session without IDE tools keeps asking in its transcript.
-- Claude's own question tool stays on for now; the prompt rule points to
-  `ask`. Turning it off is a follow-up once real runs show it is used.
+- Workers run without Claude's own question tool (`--disallowedTools
+  AskUserQuestion`): it would reach the person as an approval and stop the
+  worker. A coordinator already has only read tools; a plain session without
+  IDE tools keeps it.

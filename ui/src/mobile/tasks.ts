@@ -9,12 +9,14 @@ import { describeTool, verbAndObject } from "../approvals/describe";
 import { type Needs, type StatusKind, statusKind, type Word, word, wordStatus } from "../kit/status";
 import type {
   AgentStatus,
+  BoardEntry,
   PermissionRequest,
   Project,
   ReviewItem,
   SessionId,
   SessionInfo,
   Task,
+  TaskId,
 } from "../lib/protocol";
 import { type Need, needs, needsOf } from "../needs/queue";
 
@@ -25,6 +27,8 @@ export type TaskSource = {
   readonly reviews: ReviewItem[];
   readonly projects: Project[];
   readonly approvals: { readonly pending: PermissionRequest[] };
+  /** Each task's open questions for the person. */
+  readonly questions?: ReadonlyMap<TaskId, readonly BoardEntry[]>;
 };
 
 export type PhoneTask = {
@@ -47,6 +51,8 @@ export type PhoneTask = {
   asking: PermissionRequest[];
   /** Changes that wait for review on the computer. */
   reviews: ReviewItem[];
+  /** Questions its agents asked the person on the task's board, oldest first. */
+  questions: readonly BoardEntry[];
 };
 
 export type TaskGroups = Record<"needs" | "working" | "finished", PhoneTask[]>;
@@ -70,6 +76,7 @@ export function phoneNeeds(source: TaskSource): Need[] {
     tasks: source.tasks,
     reviews: source.reviews,
     approvals: source.approvals.pending,
+    questions: source.questions,
   });
 }
 
@@ -148,7 +155,9 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
   const reviews = source.reviews.filter((r) => r.state === "open" && mine.has(r.session));
   const waits = new Set(reviews.map((r) => r.session));
   const kinds = sessions.map((s) => ({ s, kind: statusKind(s.status, waits.has(s.id)) }));
-  const kind: StatusKind = asking.length ? "needs-you" : (ORDER.find((k) => kinds.some((x) => x.kind === k)) ?? "done");
+  const questions = (task && source.questions?.get(task.id)) || [];
+  const kind: StatusKind =
+    asking.length || questions.length ? "needs-you" : (ORDER.find((k) => kinds.some((x) => x.kind === k)) ?? "done");
   const leadInfo = byId.get(lead);
   const [first] = asking;
   const status =
@@ -165,10 +174,17 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
     kind,
     word: status ? word(status, review?.state ?? null, needs) : "stopped",
     needs,
-    note: withProject(source, note(kind, asking, reviews, kinds), leadInfo?.project ?? task?.project),
+    note: withProject(
+      source,
+      !asking.length && questions.length
+        ? `${questions.length} ${questions.length === 1 ? "question" : "questions"}`
+        : note(kind, asking, reviews, kinds),
+      leadInfo?.project ?? task?.project,
+    ),
     code: kind === "needs-you" && first ? verbAndObject(describeTool(first.tool, first.input, first.call)).object : "",
     asking,
     reviews,
+    questions,
   };
 }
 

@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
-import type { CoreEvent, PermissionRequest, Request, SessionInfo } from "../lib/protocol";
+import type { BoardEntry, CoreEvent, PermissionRequest, Request, SessionInfo, Task } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import App from "./App.svelte";
 import ApprovalCard from "./ApprovalCard.svelte";
@@ -8,6 +8,7 @@ import { memoryStore } from "./identity";
 import { pairLink } from "./pair";
 import { Phone } from "./phone.svelte";
 import { pushSupport } from "./push";
+import QuestionCard from "./QuestionCard.svelte";
 import { parseRoute } from "./route";
 import { groupTasks, phoneTasks } from "./tasks";
 
@@ -31,7 +32,12 @@ const ask = (id: string, on: string): PermissionRequest => ({
   title: null,
 });
 
-function fake(sessions: SessionInfo[], pending: PermissionRequest[] = []) {
+function fake(
+  sessions: SessionInfo[],
+  pending: PermissionRequest[] = [],
+  tasks: Task[] = [],
+  board: BoardEntry[] = [],
+) {
   const sent: Request[] = [];
   const listeners = new Set<(e: CoreEvent) => void>();
   const transport: Transport = {
@@ -50,6 +56,16 @@ function fake(sessions: SessionInfo[], pending: PermissionRequest[] = []) {
             return pending;
           case "agents.capacity":
             return { working: 1, limit: 3, queued: 0, research_working: 0, research_limit: 2, waiting: [] };
+          case "orchestration.list":
+            return tasks;
+          case "board.list":
+            return { entries: board, next: board.length, open_for_person: [] };
+          case "board.answer":
+            return {
+              id: "b9",
+              author: { kind: "person" },
+              body: { kind: "answer", question: request.params.question, text: request.params.text },
+            };
           case "agents.transcript":
             return { messages: [{ kind: "user_text", text: "Fix it", from: "person" }], seq: 1 };
           default:
@@ -142,6 +158,58 @@ it("arms Allow only after 500 ms and never sends Always allow", async () => {
   await vi.waitFor(() =>
     expect(sent.at(-1)).toEqual({ method: "permissions.answer", params: { id: "r1", decision: "allow" } }),
   );
+  target.remove();
+});
+
+it("shows a task's questions for the person and answers one with a tap, after the card arms", async () => {
+  vi.useFakeTimers();
+  const question: BoardEntry = {
+    id: "b1",
+    author: { kind: "coordinator" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Keep the flag?",
+      options: ["Keep", "Drop"],
+      recommended: 1,
+      reason: "Nobody uses it",
+      consequences: ["Old configs work", "Less to test"],
+    },
+  };
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport, sent, emit } = fake([session("c", "idle")], [], tasks, [question]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.questions.get("t1")).toEqual([question]));
+  expect(groupTasks(phoneTasks(phone)).needs.map((t) => t.note)).toEqual(["1 question"]);
+
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(QuestionCard, { target, props: { phone, task: "t1", entry: question } });
+  flushSync();
+  const buttons = [...target.querySelectorAll("button")];
+  expect(buttons.map((b) => [b.textContent?.trim(), b.classList.contains("primary")])).toEqual([
+    ["Keep Old configs work", false],
+    ["Drop Less to test", true],
+  ]);
+  buttons[1]?.click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent.some((r) => r.method === "board.answer")).toBe(false);
+  await vi.advanceTimersByTimeAsync(500);
+  buttons[1]?.click();
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({ method: "board.answer", params: { task: "t1", question: "b1", text: "Drop" } }),
+  );
+  await vi.waitFor(() => expect(phone.questions.size).toBe(0));
+  // Another window's answer arrives as an event and is not added twice.
+  emit({
+    type: "board.changed",
+    data: {
+      project: "p1",
+      task: "t1",
+      entry: { id: "b9", author: { kind: "person" }, body: { kind: "answer", question: "b1", text: "Drop" } },
+    },
+  });
+  expect(phone.boards.get("t1")).toHaveLength(2);
   target.remove();
 });
 

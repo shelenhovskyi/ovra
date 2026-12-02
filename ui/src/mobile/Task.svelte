@@ -15,6 +15,7 @@ import ApprovalCard from "./ApprovalCard.svelte";
 import { renderPhoneChat } from "./chat";
 import Header from "./Header.svelte";
 import type { Phone } from "./phone.svelte";
+import QuestionCard from "./QuestionCard.svelte";
 import { href } from "./route";
 import { files, phrase, taskOf } from "./tasks";
 
@@ -127,6 +128,13 @@ function who(requestSession: string): string | undefined {
   {#each task.asking as request (request.id)}
     <ApprovalCard {phone} {request} who={who(request.session)} />
   {/each}
+
+  {#if task.task}
+    {@const board = task.task.id}
+    {#each task.questions as entry (entry.id)}
+      <QuestionCard {phone} task={board} {entry} />
+    {/each}
+  {/if}
 
   {#if task.word === "ready-for-review"}
     <section class="card" aria-labelledby="ready-title" data-testid="ready">

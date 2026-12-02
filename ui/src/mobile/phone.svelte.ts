@@ -7,6 +7,7 @@ import { ApprovalQueue } from "../approvals/queue.svelte";
 import type {
   AgentCapacity,
   AgentMessage,
+  BoardEntry,
   CoreEvent,
   KeepAwakeMode,
   PowerState,
@@ -17,6 +18,7 @@ import type {
   SessionId,
   SessionInfo,
   Task,
+  TaskId,
 } from "../lib/protocol";
 import { type ConnectionStatus, CoreError, type Transport } from "../lib/transport";
 
@@ -52,6 +54,8 @@ export class Phone {
   /** The number of the last message in each of `transcripts`: a message event at or below it is already there. */
   private readonly seqs = new Map<SessionId, number>();
   readonly approvals: ApprovalQueue;
+  /** Each coordinator task's board, for its questions to the person (docs/specs/deferred-questions.md). */
+  readonly boards = new SvelteMap<TaskId, BoardEntry[]>();
   error = $state<string | null>(null);
   loaded = $state(false);
 
@@ -103,6 +107,14 @@ export class Phone {
       this.transport.call({ method: "agents.capacity", params: { project } }),
     ]);
     this.capacity.set(project, capacity.data);
+    await Promise.all(
+      tasks.data
+        .filter((t) => t.coordinator)
+        .map(async (t) => {
+          const { data } = await this.transport.call({ method: "board.list", params: { task: t.id } });
+          this.boards.set(t.id, data.entries);
+        }),
+    );
     return { sessions: sessions.data, tasks: tasks.data, reviews: reviews.data };
   }
 
@@ -138,6 +150,32 @@ export class Phone {
   /** Sends `text` to the agent as the person's reply; `false` if it failed. */
   async reply(session: SessionId, text: string): Promise<boolean> {
     return this.run(() => this.transport.call({ method: "agents.send", params: { session, text } }));
+  }
+
+  /** Each task's questions for the person that nobody answered yet, oldest first. */
+  get questions(): Map<TaskId, BoardEntry[]> {
+    const out = new Map<TaskId, BoardEntry[]>();
+    for (const [task, entries] of this.boards) {
+      const answered = new Set(entries.flatMap((e) => (e.body.kind === "answer" ? [e.body.question] : [])));
+      const open = entries.filter(
+        (e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id),
+      );
+      if (open.length > 0) out.set(task, open);
+    }
+    return out;
+  }
+
+  /** Answers a question on `task`'s board as the person; `false` if it failed. */
+  answer(task: TaskId, question: string, text: string): Promise<boolean> {
+    return this.run(async () => {
+      const { data } = await this.transport.call({ method: "board.answer", params: { task, question, text } });
+      this.add(task, data);
+    });
+  }
+
+  private add(task: TaskId, entry: BoardEntry): void {
+    const entries = this.boards.get(task) ?? [];
+    if (!entries.some((e) => e.id === entry.id)) this.boards.set(task, [...entries, entry]);
   }
 
   /** Stops the turn that runs now; the session stays. */
@@ -195,6 +233,9 @@ export class Phone {
         return;
       case "agents.limit_changed":
         for (const project of this.capacity.keys()) void this.reloadProject(project);
+        return;
+      case "board.changed":
+        this.add(event.data.task, event.data.entry);
         return;
       case "power.changed":
         this.power = event.data;

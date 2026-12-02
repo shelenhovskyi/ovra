@@ -1,0 +1,93 @@
+<script lang="ts">
+// One question an agent asked the person on its task's board
+// (docs/specs/deferred-questions.md): the question, its options with what
+// each leads to, the recommended one first in the accent. One tap answers;
+// the options wait ARM_MS after the card appears, as approvals do, so the
+// tap that opened the task cannot answer it. Answers in words go in the
+// reply box below.
+import { onDestroy } from "svelte";
+import { ARM_MS } from "../approvals/queue.svelte";
+import type { BoardEntry, TaskId } from "../lib/protocol";
+import type { Phone } from "./phone.svelte";
+
+let { phone, task, entry }: { phone: Phone; task: TaskId; entry: BoardEntry } = $props();
+
+const body = $derived(entry.body.kind === "question" ? entry.body : null);
+const options = $derived(body?.options ?? []);
+let armed = $state(false);
+let sending = $state(false);
+const timer = setTimeout(() => (armed = true), ARM_MS);
+onDestroy(() => clearTimeout(timer));
+
+async function pick(option: string): Promise<void> {
+  if (!armed || sending) return;
+  sending = true;
+  await phone.answer(task, entry.id, option);
+  sending = false;
+}
+</script>
+
+{#if body}
+  <article class="card" aria-labelledby="q-{task}-{entry.id}" data-testid="question">
+    <h2 id="q-{task}-{entry.id}">{body.text}</h2>
+    {#if options.length > 0}
+      <div class="options">
+        {#each options as option, i (i)}
+          <button
+            type="button"
+            class="btn"
+            class:primary={body.recommended === i}
+            aria-disabled={!armed || sending}
+            onclick={() => void pick(option)}
+          >
+            <span>{option}</span>
+            {#if body.consequences?.[i]}<span class="c">{body.consequences[i]}</span>{/if}
+          </button>
+        {/each}
+      </div>
+      {#if body.reason}<p class="fine">Recommended: {body.reason}</p>{/if}
+    {:else}
+      <p class="fine">Answer in the reply box below.</p>
+    {/if}
+  </article>
+{/if}
+
+<style>
+  .card {
+    display: grid;
+    gap: var(--sp-3);
+    padding: var(--sp-4);
+    background: var(--s2);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-lg);
+  }
+  h2 {
+    margin: 0;
+    font: var(--t-headline);
+    overflow-wrap: anywhere;
+  }
+  .options {
+    display: grid;
+    gap: var(--sp-2);
+  }
+  .options .btn {
+    display: grid;
+    justify-items: start;
+    height: auto;
+    min-height: var(--ctl-lg);
+    padding: var(--sp-2) var(--sp-4);
+    text-align: start;
+    white-space: normal;
+    border-radius: var(--r-md);
+  }
+  .c {
+    font: var(--t-caption);
+    font-weight: 400;
+    opacity: 0.8;
+  }
+  .fine {
+    margin: 0;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+</style>

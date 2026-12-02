@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { PermissionRequest, Project, ReviewItem, SessionInfo, Task } from "../lib/protocol";
+import type { BoardEntry, PermissionRequest, Project, ReviewItem, SessionInfo, Task } from "../lib/protocol";
 import { groupTasks, phoneNeeds, phoneTasks, type TaskSource, taskOf } from "./tasks";
 
 const session = (id: string, state: SessionInfo["status"]["state"], project = "p1"): SessionInfo =>
@@ -98,4 +98,31 @@ it("leaves out the sessions a panel starts to read its answer, as the desktop do
   const research = { ...session("look", "idle"), mode: "research" } as SessionInfo;
   const rows = phoneTasks(source({ sessions: [helper, research, session("s", "working")] }));
   expect(rows.map((r) => r.lead)).toEqual(["look", "s"]);
+});
+
+it("lists a task whose agents asked the person questions under needs you, with how many", () => {
+  const question: BoardEntry = {
+    id: "b1",
+    author: { kind: "coordinator" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Keep the flag?",
+      options: ["Keep", "Drop"],
+      recommended: 1,
+    },
+  };
+  const src = source({
+    sessions: [session("c", "idle"), session("w1", "working")],
+    tasks: [task("t", "c", ["w1"])],
+    questions: new Map([["t", [question]]]),
+  });
+  const [row] = phoneTasks(src);
+  expect([row?.kind, row?.needs, row?.note, row?.questions]).toEqual([
+    "needs-you",
+    "question",
+    "1 question",
+    [question],
+  ]);
+  expect(groupTasks(phoneTasks(src)).needs.map((r) => r.lead)).toEqual(["c"]);
 });
