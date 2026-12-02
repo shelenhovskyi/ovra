@@ -881,7 +881,13 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":1,"output_tok
         start(&core, &dir.0.to_string_lossy(), "hi").await;
         wait_idle(&mut rx).await;
         assert_eq!(dir.read("claude.sandbox").trim(), "1");
-        let profiles = lock(&sandbox.wrapped).clone();
+        // The session's own line; the one-off ask for the task's name, which
+        // may run alongside its first turn, only reads.
+        let profiles: Vec<_> = lock(&sandbox.wrapped)
+            .iter()
+            .filter(|p| !p.work_dir_read_only)
+            .cloned()
+            .collect();
         assert_eq!(profiles.len(), 1);
         assert_eq!(profiles[0].work_dir, dir.0);
         // `claude`'s own state, in the default account's folder.
@@ -984,8 +990,12 @@ esac"#;
         // The session, its naming and the side question, the last two read-only.
         assert_eq!(profiles.len(), 3);
         assert!(!profiles[0].work_dir_read_only);
-        assert!(profiles[1].work_dir_read_only && profiles[2].work_dir_read_only);
-        assert_eq!(profiles[2].work_dir, dir.0);
+        // Naming starts with the first turn, so either of the two may come first.
+        assert!(
+            profiles[1..]
+                .iter()
+                .all(|p| p.work_dir_read_only && p.work_dir == dir.0)
+        );
     }
 
     #[tokio::test]

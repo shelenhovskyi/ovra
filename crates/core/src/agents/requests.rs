@@ -748,7 +748,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         agent: new.agent,
         mode: new.mode,
         status: status.clone(),
-        title: title(&new.prompt),
+        title: task_title(&new.prompt),
         named: false,
         usage: TurnUsage::default(),
         resumable: false,
@@ -1618,6 +1618,76 @@ pub(super) fn title(prompt: &str) -> String {
     }
 }
 
+/// How long a task's first title may be, in characters.
+const TASK_TITLE: usize = 60;
+
+/// A task's title until the agent names it: the first sentence of the
+/// prompt's first line, cut at a word to at most 60 characters. The
+/// agent's name replaces it once its answer comes (`naming.rs`).
+pub(super) fn task_title(prompt: &str) -> String {
+    let line = title(prompt);
+    let line = line.trim_end_matches('…');
+    // The first sentence: up to a full stop, question or exclamation mark
+    // followed by a space and no small letter (not "e.g. a"), after two
+    // words at least.
+    let sentence = line
+        .char_indices()
+        .find(|&(at, c)| {
+            matches!(c, '.' | '?' | '!' | ';')
+                && line[..at].contains(' ')
+                && line[at + c.len_utf8()..]
+                    .strip_prefix(' ')
+                    .and_then(|rest| rest.chars().next())
+                    .is_some_and(|next| !next.is_lowercase())
+        })
+        .map_or(
+            line,
+            |(at, c)| {
+                if c == '?' { &line[..=at] } else { &line[..at] }
+            },
+        );
+    let Some((cut, _)) = sentence.char_indices().nth(TASK_TITLE) else {
+        return sentence.trim().to_owned();
+    };
+    let head = &sentence[..cut];
+    let head = head
+        .rfind(char::is_whitespace)
+        .filter(|&at| at >= TASK_TITLE / 2)
+        .map_or(head, |at| &head[..at]);
+    format!("{}…", head.trim_end_matches([',', ':', ' ', '-']))
+}
+
 fn shutting_down() -> ProtocolError {
     ProtocolError::new(ErrorCode::Unavailable, "Ovra is shutting down")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::task_title;
+
+    #[test]
+    fn a_task_title_is_the_first_sentence_cut_at_a_word() {
+        assert_eq!(
+            task_title(
+                "Triage the TestFlight feedback. Group it by area and say what to fix first."
+            ),
+            "Triage the TestFlight feedback"
+        );
+        assert_eq!(
+            task_title("\n  Why does login fail? Look at auth.rs"),
+            "Why does login fail?"
+        );
+        assert_eq!(task_title("Fix the build"), "Fix the build");
+        assert_eq!(task_title("Use e.g. a map here"), "Use e.g. a map here");
+        assert_eq!(
+            task_title(
+                "Go through every screen of the settings window and make the spacing between groups the same everywhere"
+            ),
+            "Go through every screen of the settings window and make the…"
+        );
+        assert_eq!(
+            task_title("x".repeat(70).as_str()),
+            format!("{}…", "x".repeat(60))
+        );
+    }
 }

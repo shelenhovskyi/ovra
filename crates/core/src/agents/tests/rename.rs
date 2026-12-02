@@ -59,7 +59,7 @@ async fn renamed(rx: &mut tokio::sync::broadcast::Receiver<Event>) -> String {
 }
 
 #[tokio::test]
-async fn after_its_first_turn_the_agent_names_a_task_once() {
+async fn as_its_first_turn_starts_the_agent_names_a_task_once() {
     let agent = Arc::new(ScriptedAgent::new(vec![
         vec![Step::Say("hi")],
         vec![Step::Say("again")],
@@ -113,6 +113,11 @@ async fn the_agent_never_names_over_the_person() {
     let mut rx = core.subscribe();
     ok(&core, start("go")).await;
     until(&mut rx, AgentStatus::WaitingForApproval).await;
+    // The agent's name comes while the first turn works…
+    while sessions(&core).await[0].title != "Agent name" {
+        tokio::task::yield_now().await;
+    }
+    // …and the person's replaces it, for good.
     ok(&core, rename("Mine")).await;
     let id = pending_id(&core).await;
     let deny = json!({"method": "permissions.answer", "params": {"id": id, "decision": "deny"}});
@@ -120,21 +125,21 @@ async fn the_agent_never_names_over_the_person() {
     until(&mut rx, AgentStatus::Idle).await;
     let info = &sessions(&core).await[0];
     assert_eq!((info.title.as_str(), info.named), ("Mine", true));
-    assert!(agent.asked_once.lock().expect("lock").is_empty());
+    assert_eq!(agent.asked_once.lock().expect("lock").len(), 1);
 }
 
 #[tokio::test]
-async fn a_runtime_that_cannot_name_leaves_the_first_line() {
+async fn a_runtime_that_cannot_name_leaves_the_first_sentence() {
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("hi")]]));
     let core = core_of(&agent);
     project(&core).await;
     let mut rx = core.subscribe();
-    ok(&core, start("go on\nwith it")).await;
+    ok(&core, start("Go on with it. Then stop\nand more")).await;
     until(&mut rx, AgentStatus::Idle).await;
     while agent.asked_once.lock().expect("lock").is_empty() {
         tokio::task::yield_now().await;
     }
     tokio::task::yield_now().await;
     let info = &sessions(&core).await[0];
-    assert_eq!((info.title.as_str(), info.named), ("go on", false));
+    assert_eq!((info.title.as_str(), info.named), ("Go on with it", false));
 }

@@ -746,8 +746,8 @@ impl SessionView<'_> {
         self.session.info.named = true;
         self.save();
     }
-    /// Whether Ovra should ask the agent to name it now: once, after a
-    /// turn, unless it is named or runs in a terminal.
+    /// Whether Ovra should ask the agent to name it now: once, as its
+    /// first turn starts, unless it is named or runs in a terminal.
     /// Returns what to ask with: the run's spec and the first message.
     fn wants_name(&mut self) -> Option<(AgentSpec, String)> {
         let session = &mut *self.session;
@@ -1339,6 +1339,7 @@ impl AgentHost {
             self.sessions.record_turns(&self.session);
         }
         let idle = status == AgentStatus::Idle;
+        let working = status == AgentStatus::Working;
         let changed = self.set_status(status);
         if changed && ended {
             let dropped = self.sessions.permissions.drop_session(&self.session);
@@ -1352,9 +1353,15 @@ impl AgentHost {
         }
         if changed && idle {
             self.send_queued();
-            if let Some(core) = self.sessions.core() {
-                naming::after_turn(&core, &self.session);
-            }
+        }
+        // Named as its first turn starts, so a long first turn already
+        // shows a short name; after a turn too, for a turn never reported
+        // as working. Asked once either way.
+        if changed
+            && (idle || working)
+            && let Some(core) = self.sessions.core()
+        {
+            naming::name_once(&core, &self.session);
         }
     }
 

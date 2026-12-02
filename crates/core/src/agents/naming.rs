@@ -1,6 +1,6 @@
 //! Task names: Claude Code names only the sessions it runs in a terminal,
-//! so a task's title is the first line of its first message. After the
-//! first turn, Ovra asks the agent once, on its smallest model and without
+//! so a task's title starts as the first sentence of its first message
+//! (`requests::task_title`). As the first turn starts, Ovra asks the agent once, on its smallest model and without
 //! tools, for a name of two to six words. A name the person gave
 //! (`agents.rename`) is never replaced, before or after.
 
@@ -16,8 +16,8 @@ Reply with the name alone, without quotes or a full stop.";
 /// How much of the request goes with it.
 const MAX_ASK: usize = 4000;
 
-/// After a turn of `session`: names it if it has no name yet.
-pub(super) fn after_turn(core: &Core, session: &SessionId) {
+/// As a turn of `session` starts or ends: names it if it has no name yet.
+pub(super) fn name_once(core: &Core, session: &SessionId) {
     let Ok(Some((mut spec, ask))) = core.sessions().find(session, |s| s.wants_name()) else {
         return;
     };
@@ -43,11 +43,15 @@ pub(super) fn after_turn(core: &Core, session: &SessionId) {
     spec.sandbox.expose.clear();
     let (core, session) = (core.downgrade(), session.clone());
     runtime.spawn(async move {
-        let Some(answer) = (match core.upgrade() {
-            Some(core) => core.agents_ctx().runtime.ask_once(spec).await.ok(),
-            None => None,
-        }) else {
-            return;
+        let Some(asked) = core.upgrade() else { return };
+        let answer = asked.agents_ctx().runtime.ask_once(spec).await;
+        drop(asked);
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(e) => {
+                tracing::warn!(session = %session.0, "the agent could not name the task: {}", e.message);
+                return;
+            }
         };
         let name = cleaned(&answer);
         let Some(core) = core.upgrade() else { return };
