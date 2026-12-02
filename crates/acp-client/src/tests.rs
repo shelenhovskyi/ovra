@@ -1018,6 +1018,15 @@ fn geminis_project_settings_stay_off_until_the_project_is_trusted() {
 }
 
 #[test]
+fn an_agents_commands_never_wait_for_a_terminal() {
+    // A trusted project: no untrusted-project variables, the no-prompt ones only.
+    let env = session_env(&crate::codex(), &spec());
+    let editor = (OsString::from("GIT_EDITOR"), Some(OsString::from("true")));
+    assert!(env.contains(&editor), "{env:?}");
+    assert_eq!(env.len(), ovra_core::no_prompts::NO_PROMPTS_ENV.len());
+}
+
+#[test]
 fn codex_refuses_an_untrusted_project_with_its_own_codex_settings() {
     let dir = std::env::temp_dir().join(format!("ovra-acp-codex-{}", std::process::id()));
     let repo = dir.join("repo");

@@ -20,6 +20,7 @@ pub mod fakes;
 mod git;
 mod lsp;
 pub mod netproxy;
+pub mod no_prompts;
 mod orchestration;
 pub mod path;
 mod policy;
