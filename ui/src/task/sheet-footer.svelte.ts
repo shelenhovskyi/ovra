@@ -60,6 +60,7 @@ export class SheetFooter {
       decision: first ?? null,
       partsReview: parts,
       turnFailed: task.turnFailed,
+      planWait: task.planWait,
       report: task.report !== null,
       answered,
       moved: answered !== null && answered.mark !== this.#mark(),

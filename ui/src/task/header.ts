@@ -3,7 +3,7 @@
 // the person or has worked, and which repositories it changes.
 
 import { type Needs, WORD, type Word, word } from "../kit/status";
-import { span } from "../kit/time";
+import { aheadText, span } from "../kit/time";
 import type { AgentStatus } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import type { PermissionRequest } from "../lib/protocol/permissions";
@@ -22,6 +22,8 @@ export type HeaderInput = {
   failed: boolean;
   /** What failed is a part's copy that could not be set up: the word is Setup failed. */
   setupFailed?: boolean;
+  /** When Ovra continues it by itself: its plan hit its usage limit (`SessionInfo.plan_wait_ms`). */
+  planWait?: number | null;
   /** What of the task waits, from the Needs you list (as its card says); undefined: judged from the fields above. */
   needs?: Needs | null;
   now: number;
@@ -43,7 +45,10 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
             : reviewWaits && idle
               ? "review"
               : null;
-  const shown = word(input.status, input.review?.state ?? null, needs, input.setupFailed === true);
+  const planWait = input.planWait ?? null;
+  const shown = word(input.status, input.review?.state ?? null, needs, input.setupFailed === true, planWait !== null);
+  if (shown === "waits-for-plan" && planWait !== null)
+    return { word: shown, line: `${WORD[shown]} · until ${aheadText(planWait, input.now)}` };
   const since =
     needs === "approval"
       ? input.approval?.asked_ms

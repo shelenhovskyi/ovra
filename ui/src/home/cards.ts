@@ -10,7 +10,7 @@ import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import { itemSummary } from "../inbox/describe";
 import { type Needs, WORD, type Word, word, wordStatus } from "../kit/status";
-import { span } from "../kit/time";
+import { aheadText, span } from "../kit/time";
 import type {
   AgentCapacity,
   AgentStatus,
@@ -181,9 +181,18 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   }
 
   const status = liveStatus(all);
-  const shown = word(status, reviewState(reviews), needs, failed !== undefined && setupOnly(facts, failed));
-  const column: Column = needs ? "needs" : shown === "working" || shown === "queued" ? "working" : "finished";
-  if (column === "working") {
+  const planWait = all.find((s) => s.plan_wait_ms)?.plan_wait_ms ?? null;
+  const setup = failed !== undefined && setupOnly(facts, failed);
+  const shown = word(status, reviewState(reviews), needs, setup, planWait !== null);
+  const column: Column = needs
+    ? "needs"
+    : shown === "working" || shown === "queued" || shown === "waits-for-plan"
+      ? "working"
+      : "finished";
+  if (shown === "waits-for-plan" && planWait !== null) {
+    line = "Its plan reached its usage limit. It goes on by itself when the limit resets.";
+    since = planWait;
+  } else if (column === "working") {
     // The core's activity, said as the live line says it; nothing reported yet is the busy line.
     const now =
       head.activity && head.status.state === "working" ? nowLine(head.status, head.activity, [], false) : null;
@@ -222,7 +231,8 @@ function part(facts: Facts, s: SessionInfo): Part {
       : facts.waitsForReview(s.id)
         ? "review"
         : null;
-  const shown = word(wordStatus(s), facts.reviews.get(s.id)?.state ?? null, needs, setupOnly(facts, s));
+  const review = facts.reviews.get(s.id)?.state ?? null;
+  const shown = word(wordStatus(s), review, needs, setupOnly(facts, s), Boolean(s.plan_wait_ms));
   return { id: s.id, name, word: shown };
 }
 
@@ -289,6 +299,7 @@ export function duration(since: number, now: number): string {
 /** The state line's time: `waiting 9 min` under Needs you, `12 min` of work under Working, nothing else. */
 export function sinceText(card: Card, now: number): string {
   if (card.since === null) return "";
+  if (card.word === "waits-for-plan") return `until ${aheadText(card.since, now)}`;
   if (card.column === "needs") return `waiting ${duration(card.since, now)}`;
   if (card.column === "working" && card.word === "working") return duration(card.since, now);
   return "";

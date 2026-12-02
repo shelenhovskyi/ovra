@@ -8,6 +8,7 @@
 import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
+import { aheadText } from "../kit/time";
 import type { AgentMessage, AgentStatus, Billing, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import AgentText from "./AgentText.svelte";
@@ -515,6 +516,10 @@ const lastError = $derived.by(() => {
         {:else if message.kind === "cleared"}
           <span class="divider" title="{agent} remembers nothing from above this line" data-testid="conversation-cleared"
             >New conversation</span
+          >
+        {:else if message.kind === "plan_limit"}
+          <span class="divider" title={message.message} data-testid="plan-limit"
+            >Plan limit reached · resets {aheadText(message.resets_at_ms, Date.now())}</span
           >
         {:else if isInterrupt(message)}
           <p>You interrupted this turn.</p>

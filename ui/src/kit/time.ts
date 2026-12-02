@@ -6,6 +6,17 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** A moment ahead, short: "18:40" today, "tomorrow 18:40", or "Fri 18:40" within the week; this computer's time. */
+export function aheadText(ms: number, now: number): string {
+  const at = new Date(ms);
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(at) - day(new Date(now))) / DAY);
+  if (days <= 0) return time;
+  if (days === 1) return `tomorrow ${time}`;
+  return `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${time}`;
+}
+
 /** A span in one rounded-down unit; under a minute is "under 1 min". */
 export function span(ms: number): string {
   if (ms < MINUTE) return "under 1 min";

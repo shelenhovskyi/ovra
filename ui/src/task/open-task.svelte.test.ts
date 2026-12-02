@@ -580,3 +580,15 @@ it("keeps the last 400 lines of a long command, counting the rest", async () => 
   const [run] = commands.shown("s1");
   expect([run?.lines.length, run?.dropped]).toEqual([400, 100]);
 });
+
+it("says when a task whose plan hit its limit goes on, and cancels that on request", async () => {
+  const core = session({ state: "idle" });
+  const info = core.sessions[0];
+  if (info) info.plan_wait_ms = 99_000;
+  const { task } = await openTask(core);
+  expect(task.planWait).toBe(99_000);
+  await task.cancelPlanWait();
+  await settle();
+  expect(core.sent("agents.cancel_plan_wait").map((c) => c.params)).toEqual([{ session: "s1" }]);
+  expect(task.planWait).toBe(null);
+});

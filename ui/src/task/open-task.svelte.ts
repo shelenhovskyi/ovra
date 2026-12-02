@@ -277,6 +277,16 @@ export class OpenTask {
     return this.run(() => this.#d.sessions.unqueue(id, message.id));
   }
 
+  /** When Ovra continues the open session by itself: its plan hit its usage limit. */
+  readonly planWait = $derived(this.current?.plan_wait_ms ?? null);
+
+  /** Ovra does not continue the open session by itself when the limit resets. */
+  cancelPlanWait(): Promise<void> {
+    const id = this.current?.id;
+    if (!id) return Promise.resolve();
+    return this.run(() => this.#d.sessions.cancelPlanWait(id));
+  }
+
   /** The plan is good: the agent may change files now. */
   approvePlan(): Promise<void> {
     const id = this.current?.id;

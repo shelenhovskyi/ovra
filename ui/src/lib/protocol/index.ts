@@ -244,6 +244,7 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                                                             | "agents.screen_resize"
                                                             | "agents.queue"
                                                             | "agents.unqueue"
+                                                            | "agents.cancel_plan_wait"
                                                             | "agents.approve_plan"
                                                             | "agents.rename"
                                                             | "agents.interrupt"

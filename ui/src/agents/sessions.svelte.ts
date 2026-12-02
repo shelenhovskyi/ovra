@@ -665,6 +665,11 @@ export class AgentSessions {
   }
 
   /** Takes a queued message back; fails once it was sent. */
+  /** Ovra will not continue the session by itself when its plan's limit resets. */
+  async cancelPlanWait(session: SessionId): Promise<void> {
+    await this.transport.call({ method: "agents.cancel_plan_wait", params: { session } });
+  }
+
   async unqueue(session: SessionId, id: number): Promise<void> {
     await this.transport.call({ method: "agents.unqueue", params: { session, id } });
   }
@@ -822,6 +827,8 @@ export class AgentSessions {
         account: null,
       });
       void this.load(project).catch(() => {});
+    } else if (event.type === "agents.plan_wait") {
+      this.patch(event.data.session, { plan_wait_ms: event.data.until_ms ?? null });
     } else if (event.type === "agents.stuck") {
       this.patch(event.data.session, { stuck: event.data.stuck });
     } else if (event.type === "agents.billing") {
