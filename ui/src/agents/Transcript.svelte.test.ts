@@ -184,17 +184,15 @@ it("folds Ovra's notes in a row into one quiet line, and a tool's raw answer beh
   expect(items.map((li) => li.className.split(" ")[0])).toEqual(["steps", "notes", "assistant_text", "notes"]);
   // In the person's words: what they did is "You".
   expect(items[1]?.querySelector("summary")?.textContent).toBe(
-    "Workers docs, tests and lint asked for review · You kept lint",
+    "Parts docs, tests and lint asked for review · You kept lint",
   );
   expect([...(items[1]?.querySelectorAll(".cards > p:not(.detail)") ?? [])].map((p) => p.textContent)).toEqual([
-    "Worker docs asked for review",
-    "Worker tests asked for review",
-    "Worker lint asked for review",
+    "Part docs asked for review",
+    "Part tests asked for review",
+    "Part lint asked for review",
     "You kept lint",
   ]);
-  expect(items[3]?.querySelector("summary")?.textContent).toBe(
-    "Worker docs stopped · Worker lint failed: claude exited",
-  );
+  expect(items[3]?.querySelector("summary")?.textContent).toBe("Part docs stopped · Part lint failed: claude exited");
   expect(items[1]?.querySelector("details")?.hasAttribute("open")).toBe(false);
   // The spawn result's JSON is folded under its plain sentence.
   const body = items[0]?.querySelector(".body");
@@ -425,4 +423,25 @@ it("shows the person's own messages as bubbles without a visible name, others wi
   expect(mine?.classList.contains("mine")).toBe(true);
   // Screen readers still hear who wrote it.
   expect(mine?.querySelector(".who.visually-hidden")?.textContent).toBe("You");
+});
+
+it("shows a step's command in mono, where l and I differ, and its description in text", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        {
+          kind: "tool_use",
+          id: "t1",
+          name: "Bash",
+          input: { command: "ls -la", description: "List files" },
+          call: { kind: "execute", command: "ls -la" },
+        },
+        { kind: "tool_result", tool_use_id: "t1", output: "README.md", is_error: false },
+      ],
+    },
+  });
+  flushSync();
+  const details = [...document.querySelectorAll("[data-testid=tool-detail]")];
+  expect(details.map((d) => d.querySelector("code.literal")?.textContent ?? null)).toEqual(["ls -la", null]);
 });

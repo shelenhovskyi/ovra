@@ -330,6 +330,19 @@ const lastError = $derived.by(() => {
   }
   return undefined;
 });
+
+/** Details that are literal text (commands, paths, edited strings): shown in mono, as in the request box. */
+const LITERAL: ReadonlySet<string> = new Set([
+  "command",
+  "file",
+  "path",
+  "url",
+  "pattern",
+  "old string",
+  "new string",
+  "content",
+  "Input",
+]);
 </script>
 
 {#snippet card(step: Step)}
@@ -360,7 +373,10 @@ const lastError = $derived.by(() => {
     <div class="body">
       {#if summary}
         {#each summary.details as detail}
-          <p class="detail" data-testid="tool-detail"><span class="label">{capital(detail.label)}:</span> {detail.text}</p>
+          <p class="detail" data-testid="tool-detail">
+            <span class="label">{capital(detail.label)}:</span>
+            {#if LITERAL.has(detail.label)}<code class="literal">{detail.text}</code>{:else}{detail.text}{/if}
+          </p>
         {/each}
       {/if}
       {#if plain && step.result}
@@ -855,6 +871,12 @@ const lastError = $derived.by(() => {
   }
   .detail .label {
     color: var(--text-2);
+  }
+  /* Read character by character: l and I, 0 and O must differ. */
+  .detail .literal {
+    font-family: var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .detail {
     color: var(--text);
