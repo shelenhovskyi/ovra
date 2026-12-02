@@ -100,10 +100,12 @@ async function startNew(): Promise<void> {
 /** Where a new or cloned project goes: the home folder, as the core sees it, until changed. */
 async function homeParent(): Promise<void> {
   if (parent) return;
-  parent = await transport
+  const home = await transport
     .call({ method: "projects.folders", params: {} })
     .then((r) => r.data.path)
     .catch(() => "");
+  // A folder typed or picked while the core answered stays.
+  if (!parent) parent = home;
 }
 
 async function startClone(): Promise<void> {
