@@ -229,7 +229,7 @@ function show(tab: SideTab): void {
       {/if}
       {#if whole}
         <button type="button" class="btn quiet sm link" onclick={() => workspace.openTask(whole.id)}
-          >Part of “<span class="name">{whole.title}</span>”</button
+          >Part of<span class="name">“{whole.title}”</span></button
         >
       {/if}
       <span class="access"><AccessChip session={info} /></span>

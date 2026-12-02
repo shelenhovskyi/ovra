@@ -10,6 +10,7 @@ import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import { itemSummary } from "../inbox/describe";
 import { type Needs, WORD, type Word, word } from "../kit/status";
+import { span } from "../kit/time";
 import type {
   AgentCapacity,
   AgentStatus,
@@ -274,12 +275,9 @@ function earliest(times: (number | undefined)[]): number | null {
   return known.length > 0 ? Math.min(...known) : null;
 }
 
-/** `9 min`, `1 h 5 min`: how long since `since`, at least a minute. */
+/** `9 min`, `1 h`: how long since `since`, in the words of `kit/time.ts` (the task header says the same). */
 export function duration(since: number, now: number): string {
-  const minutes = Math.max(1, Math.floor((now - since) / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  const rest = minutes % 60;
-  return rest === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
+  return span(Math.max(0, now - since));
 }
 
 /** The state line's time: `waiting 9 min` under Needs you, `12 min` of work under Working, nothing else. */

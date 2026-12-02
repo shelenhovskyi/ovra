@@ -3,6 +3,7 @@
 
 import { boxText } from "../approvals/box";
 import type { Word } from "../kit/status";
+import { span } from "../kit/time";
 import type { Need } from "./queue";
 
 export type RowText = { word: Word; line: string };
@@ -53,12 +54,5 @@ export function rowText(need: Need): RowText {
 
 /** "waiting 12 min"; empty when nobody knows since when. */
 export function waited(since: number | null, now: number): string {
-  if (since === null) return "";
-  const minutes = Math.floor(Math.max(0, now - since) / 60_000);
-  if (minutes < 1) return "waiting under a minute";
-  if (minutes < 60) return `waiting ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `waiting ${hours} h`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "waiting 1 day" : `waiting ${days} days`;
+  return since === null ? "" : `waiting ${span(Math.max(0, now - since))}`;
 }

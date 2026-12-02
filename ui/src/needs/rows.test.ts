@@ -30,8 +30,8 @@ it("says for how long it waits, in the largest whole unit", () => {
   expect(
     [0, 59_000, 12 * 60_000, 3 * 3600_000, 26 * 3600_000, 3 * 24 * 3600_000].map((ago) => waited(now - ago, now)),
   ).toEqual([
-    "waiting under a minute",
-    "waiting under a minute",
+    "waiting under 1 min",
+    "waiting under 1 min",
     "waiting 12 min",
     "waiting 3 h",
     "waiting 1 day",
