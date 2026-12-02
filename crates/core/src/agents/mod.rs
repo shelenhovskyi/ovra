@@ -13,6 +13,7 @@ mod naming;
 mod net;
 mod permissions;
 mod plan;
+mod plan_wait;
 mod queue;
 mod requests;
 mod screen;
@@ -276,12 +277,19 @@ impl Sessions {
             // still can be undone.
             session.info.can_undo_go_back = direct.can_undo_go_back(&session.info.id);
             session.info.stuck = None;
+            // Waiting for the plan's limit needs a running Ovra: such a
+            // session is offered to continue like one cut off.
+            let waited = session.info.plan_wait_ms.take().is_some();
             if !session.info.status.is_ended() {
                 // Cut off in the middle of its work: it can go on from there.
-                session.info.interrupted = matches!(
-                    session.info.status,
-                    AgentStatus::Starting | AgentStatus::Working | AgentStatus::WaitingForApproval
-                ) && session.agent_session.is_some();
+                session.info.interrupted = (waited
+                    || matches!(
+                        session.info.status,
+                        AgentStatus::Starting
+                            | AgentStatus::Working
+                            | AgentStatus::WaitingForApproval
+                    ))
+                    && session.agent_session.is_some();
                 session.info.status = AgentStatus::Stopped;
                 // It stopped with Ovra: the last sign of it is the nearest.
                 session.info.status_since_ms = session.info.active_ms;
@@ -1314,6 +1322,10 @@ impl AgentHost {
 
     /// Adds a message to the transcript and shows it.
     pub fn message(&self, message: AgentMessage) {
+        let limit = match &message {
+            AgentMessage::PlanLimit { resets_at_ms, .. } => Some(*resets_at_ms),
+            _ => None,
+        };
         if let AgentMessage::ToolResult { tool_use_id, .. } = &message {
             self.sessions.direct.tool_ended(&self.session, tool_use_id);
         }
@@ -1342,6 +1354,9 @@ impl AgentHost {
             if let Some(stuck) = stuck {
                 self.stuck(stuck);
             }
+        }
+        if let Some(resets_at_ms) = limit {
+            self.plan_limit(resets_at_ms);
         }
     }
 
@@ -1435,6 +1450,11 @@ impl AgentHost {
         let changed = told.is_some();
         if let Some(told) = told {
             self.sink.emit(told);
+            // A turn started, or the session ended: nothing waits for the
+            // plan's limit any more.
+            if status == AgentStatus::Working || status.is_ended() {
+                self.clear_plan_wait();
+            }
             if let Some(stuck) = stuck {
                 self.stuck(stuck);
             }

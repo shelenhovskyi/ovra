@@ -95,6 +95,9 @@ struct Driver {
     passport: Option<SessionPassport>,
     /// A new conversation started (`/clear`): the next `init` names its id.
     cleared: bool,
+    /// When the plan's usage limit resets, while the CLI says it is
+    /// reached (`rate_limit_event`): a failed turn then waits for it.
+    limit_resets_ms: Option<u64>,
 }
 
 /// Who the conversation is for: the session's folder, its host, its IDE
@@ -202,6 +205,10 @@ impl Driver {
                 }
             }
             Incoming::TextDelta(text) => self.host.text_delta(text),
+            Incoming::RateLimit {
+                rejected,
+                resets_at_ms,
+            } => self.limit_resets_ms = resets_at_ms.filter(|_| rejected),
             Incoming::Compacted {
                 trigger,
                 tokens_before,
@@ -226,7 +233,16 @@ impl Driver {
                     self.host.message(AgentMessage::Interrupted);
                 }
                 if let Some(message) = error {
-                    self.host.message(AgentMessage::Error { message });
+                    let resets = self
+                        .limit_resets_ms
+                        .or_else(|| wire::limit_reset_in(&message));
+                    self.host.message(match resets {
+                        Some(resets_at_ms) => AgentMessage::PlanLimit {
+                            resets_at_ms,
+                            message,
+                        },
+                        None => AgentMessage::Error { message },
+                    });
                 }
                 self.host.message(AgentMessage::TurnEnd { usage });
                 self.host.status(AgentStatus::Idle);
@@ -397,6 +413,7 @@ pub(crate) async fn run(
         rules,
         passport: None,
         cleared: false,
+        limit_resets_ms: None,
     };
     driver.write(wire::initialize());
     let mut stdout = stdout.lines();

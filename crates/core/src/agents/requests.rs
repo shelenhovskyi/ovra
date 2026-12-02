@@ -226,11 +226,11 @@ pub(crate) async fn agents(
                 access,
             };
             let info = start(ctx, new).await?;
-            Ok(Response::Agents(AgentsResponse::Session(info)))
+            Ok(Response::Agents(AgentsResponse::Session(Box::new(info))))
         }
         AgentsRequest::Resume { session, prompt } => {
             let info = resume(ctx, session, vec![(prompt, MessageFrom::Person)]).await?;
-            Ok(Response::Agents(AgentsResponse::Session(info)))
+            Ok(Response::Agents(AgentsResponse::Session(Box::new(info))))
         }
         AgentsRequest::ResumeInterrupted { project, session } => {
             let (resumed, left) = resume_interrupted(ctx, &project, session.as_ref()).await?;
@@ -281,6 +281,10 @@ pub(crate) async fn agents(
         AgentsRequest::Aside { session, question } => {
             let answer = super::aside::ask(ctx, &session, question).await?;
             Ok(Response::Agents(AgentsResponse::Aside { answer }))
+        }
+        AgentsRequest::CancelPlanWait { session } => {
+            super::plan_wait::cancel(ctx, &session)?;
+            Ok(OK)
         }
         AgentsRequest::Unqueue { session, id } => {
             super::queue::unqueue(ctx, &session, id)?;
@@ -783,6 +787,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         turn_stopped: false,
         terminal: target.terminal,
         stuck: None,
+        plan_wait_ms: None,
         schedule: new.schedule.as_deref().map(Into::into),
         activity: None,
         access: Some(access),

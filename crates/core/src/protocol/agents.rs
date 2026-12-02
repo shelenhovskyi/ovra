@@ -253,6 +253,13 @@ pub struct SessionInfo {
     /// replies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stuck: Option<Box<Stuck>>,
+    /// When Ovra continues it by itself, in ms since the Unix epoch: its
+    /// last turn hit the plan's usage limit, which resets then. `None` when
+    /// nothing waits; a message from the person, a stop or
+    /// `agents.cancel_plan_wait` clears it (`agents.plan_wait` sends
+    /// changes). Not kept across restarts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_wait_ms: Option<u64>,
     /// The name of the schedule that started it (ADR 0017); `None` for a
     /// person's start. A boxed `str`: `SessionInfo` is near clippy's
     /// size limit for the responses that carry it.
@@ -465,6 +472,14 @@ pub enum AgentMessage {
         passport: SessionPassport,
     },
     Error {
+        message: String,
+    },
+    /// The turn failed because the account's plan reached its usage limit,
+    /// which resets at `resets_at_ms` (ms since the Unix epoch). Ovra
+    /// continues the session by itself then (`SessionInfo::plan_wait_ms`).
+    PlanLimit {
+        resets_at_ms: u64,
+        /// The agent's own words about it.
         message: String,
     },
 }
@@ -1058,6 +1073,11 @@ pub enum AgentsRequest {
     /// `ok`.
     #[serde(rename = "agents.unqueue")]
     Unqueue { session: SessionId, id: u32 },
+    /// Ovra no longer continues the session by itself when its plan's limit
+    /// resets (`SessionInfo::plan_wait_ms`). Answers `ok`, also when
+    /// nothing waited.
+    #[serde(rename = "agents.cancel_plan_wait")]
+    CancelPlanWait { session: SessionId },
     /// The person approves the plan of a session in plan first: Ovra lets
     /// it change files again and tells it to go ahead. Refused (`conflict`)
     /// while a turn runs. Answers `ok`.
@@ -1171,8 +1191,9 @@ pub enum AgentsResponse {
     List(Vec<SessionInfo>),
     #[serde(rename = "agents.history")]
     History(Vec<HistoryEntry>),
+    /// Boxed: a session is far larger than the other answers.
     #[serde(rename = "agents.session")]
-    Session(SessionInfo),
+    Session(Box<SessionInfo>),
     #[serde(rename = "agents.transcript")]
     Transcript(SessionTranscript),
     #[serde(rename = "agents.capacity")]
@@ -1308,6 +1329,14 @@ pub enum AgentsEvent {
     /// The person renamed the task (`SessionInfo::title`).
     #[serde(rename = "agents.renamed")]
     Renamed { session: SessionId, title: String },
+    /// Ovra will continue the session by itself at `until_ms`, or no longer
+    /// will (`None`): `SessionInfo::plan_wait_ms`.
+    #[serde(rename = "agents.plan_wait")]
+    PlanWait {
+        session: SessionId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until_ms: Option<u64>,
+    },
     /// A working session may be stuck, or no longer looks so (`None`).
     #[serde(rename = "agents.stuck")]
     Stuck {

@@ -41,6 +41,12 @@ pub(crate) enum Incoming {
         trigger: CompactTrigger,
         tokens_before: Option<u64>,
     },
+    /// `rate_limit_event`: the plan's usage limit, `rejected` once reached,
+    /// and when its window resets (ms since the Unix epoch), if it says.
+    RateLimit {
+        rejected: bool,
+        resets_at_ms: Option<u64>,
+    },
     /// Transcript entries from an `assistant` or `user` message.
     Messages(Vec<AgentMessage>),
     /// The next piece of the text the agent is writing
@@ -214,6 +220,7 @@ pub(crate) fn parse(line: &str) -> Incoming {
         "assistant" | "user" => Incoming::Messages(messages(&v)),
         "stream_event" => text_delta(&v),
         "result" => turn_end(&v),
+        "rate_limit_event" => rate_limit(&v),
         "conversation_reset" => Incoming::Cleared,
         "control_request" => control_request(&v),
         "control_response" => {
@@ -397,6 +404,32 @@ fn turn_end(v: &Value) -> Incoming {
     }
 }
 
+fn rate_limit(v: &Value) -> Incoming {
+    let Some(info) = v.get("rate_limit_info") else {
+        return Incoming::Ignored;
+    };
+    Incoming::RateLimit {
+        rejected: info.get("status").and_then(Value::as_str) == Some("rejected"),
+        resets_at_ms: info
+            .get("resetsAt")
+            .and_then(Value::as_u64)
+            .map(|s| s.saturating_mul(1000)),
+    }
+}
+
+/// The reset time in an older CLI's limit failure, `Claude AI usage limit
+/// reached|<seconds>`, in ms since the Unix epoch.
+pub(crate) fn limit_reset_in(error: &str) -> Option<u64> {
+    let (words, at) = error.rsplit_once('|')?;
+    if !words.to_lowercase().contains("limit") {
+        return None;
+    }
+    at.trim()
+        .parse::<u64>()
+        .ok()
+        .map(|s| s.saturating_mul(1000))
+}
+
 // Lines Ovra writes.
 
 pub(crate) fn initialize() -> Value {
@@ -531,6 +564,32 @@ mod tests {
                 tokens_before: None
             }
         );
+    }
+
+    #[test]
+    fn the_plans_limit_and_its_reset_are_read() {
+        assert_eq!(
+            parse(
+                r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1795000000}}"#
+            ),
+            Incoming::RateLimit {
+                rejected: true,
+                resets_at_ms: Some(1_795_000_000_000)
+            }
+        );
+        assert_eq!(
+            parse(r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning"}}"#),
+            Incoming::RateLimit {
+                rejected: false,
+                resets_at_ms: None
+            }
+        );
+        assert_eq!(
+            super::limit_reset_in("Claude AI usage limit reached|1795000000"),
+            Some(1_795_000_000_000)
+        );
+        assert_eq!(super::limit_reset_in("a|b"), None);
+        assert_eq!(super::limit_reset_in("exit code|1"), None);
     }
 
     #[test]
