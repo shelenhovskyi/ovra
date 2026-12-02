@@ -151,8 +151,7 @@ test("the Coordinator page, the git panel and Settings > Agents, Access and Rule
 
   // The git panel with one new file (README.md is committed).
   writeFileSync(join(dir, "notes.md"), "notes\n");
-  const side = await openSide(page, { tab: "files", width: "full" });
-  await side.getByRole("tablist", { name: "Code panes" }).getByRole("tab", { name: "Git" }).click();
+  const side = await openSide(page, { tab: "changes", width: "full" });
   const git = side.getByTestId("git");
   await expect(git.getByRole("button", { name: "notes.md , new file" })).toBeVisible();
   await expectWords("git panel", [git]);

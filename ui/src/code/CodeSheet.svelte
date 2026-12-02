@@ -37,6 +37,11 @@ const PANES: { id: SidebarView; name: string }[] = [
   { id: "search", name: "Search" },
   { id: "git", name: "Git" },
 ];
+/**
+ * The pane tabs over the files: Files and Search. Git is the side's own
+ * Changes tab, so it shows alone, without a row that would repeat the side's tabs.
+ */
+const TABBED = PANES.filter((pane) => pane.id !== "git");
 
 /** The git diff shown instead of the open file, if it is of this project. */
 const gitDiff = $derived(workspace.gitDiff?.project === workspace.project?.id ? workspace.gitDiff : null);
@@ -50,11 +55,11 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
     event.code === "Home"
       ? 0
       : event.code === "End"
-        ? PANES.length - 1
+        ? TABBED.length - 1
         : step
-          ? (index + step + PANES.length) % PANES.length
+          ? (index + step + TABBED.length) % TABBED.length
           : null;
-  const pane = to === null ? undefined : PANES[to]?.id;
+  const pane = to === null ? undefined : TABBED[to]?.id;
   if (!pane) return;
   event.preventDefault();
   showCode(workspace, pane);
@@ -103,6 +108,8 @@ $effect(() => {
 });
 /** The side's Terminal tab: the terminals fill the place, nothing else of the Code shows. */
 const terminalView = $derived(codeHost.view === "terminal");
+/** Nothing open in the editor: the files take the whole place, with no empty editor under them. */
+const bare = $derived(!terminalView && !gitDiff && !workspace.openPath && !workspace.other);
 /** The drawer's height once the person dragged it; null: its share of the editor's height. */
 let drawer = $state<number | null>(null);
 let editorHeight = $state(0);
@@ -120,11 +127,11 @@ function resizeGroups(width: number): void {
 }
 </script>
 
-<div class="code" class:terminal-view={terminalView} data-testid="code-sheet">
+<div class="code" class:terminal-view={terminalView} class:bare data-testid="code-sheet">
   <section class="side" aria-label="Project files, search and git">
-    <div class="side-head">
+    <div class="side-head" hidden={workspace.sidebar === "git"}>
       <div class="panes" role="tablist" aria-label="Code panes">
-        {#each PANES as pane, index (pane.id)}
+        {#each TABBED as pane, index (pane.id)}
           {@const selected = workspace.sidebar === pane.id}
           <button
             type="button"
@@ -252,6 +259,20 @@ function resizeGroups(width: number): void {
   .terminal-view .drawer {
     flex: 1 1 auto;
     border-top: 0;
+  }
+  /* Nothing open: the files, search or git fill the place; the editor's empty welcome stays hidden. */
+  .code.bare {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .bare > .editor {
+    display: none;
+  }
+  .bare > .side {
+    border: 0;
+  }
+  .side-head[hidden] {
+    display: none;
   }
   .code {
     flex: 1;

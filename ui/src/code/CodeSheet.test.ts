@@ -68,23 +68,29 @@ it("shows one pane at a time, the editor beside it, a changed file's diff in its
   flushSync();
   expect(shown()).toEqual(["code-pane-search"]);
   expect(workspace.place.sheet).toEqual({ kind: "code" });
-  // Arrows move along the tabs as a tab list does, and wrap.
+  // Arrows move along the tabs as a tab list does, and wrap. Git is the side's own Changes tab, not one of them.
   $("#code-pane-tab-search")?.dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true }),
   );
   flushSync();
-  expect(selected()).toBe("Git");
-  expect(document.activeElement?.id).toBe("code-pane-tab-git");
-  $("#code-pane-tab-git")?.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true }),
-  );
-  flushSync();
   expect(selected()).toBe("Files");
+  expect(document.activeElement?.id).toBe("code-pane-tab-files");
+  expect($("#code-pane-tab-git")).toBeNull();
+  // Git shows alone, with no tab row over it.
+  workspace.sidebar = "git";
+  flushSync();
+  expect(shown()).toEqual(["code-pane-git"]);
+  expect($(".side-head")?.hidden).toBe(true);
+  workspace.sidebar = "files";
+  flushSync();
 
-  // A changed file's diff takes the open file's place.
+  // Nothing open: the files fill the place, without the editor's empty welcome under them.
   expect($("#ovra-tabpanel")?.getAttribute("aria-label")).toBe("No file open");
+  expect($("[data-testid=code-sheet]")?.classList.contains("bare")).toBe(true);
+  // A changed file's diff takes the open file's place.
   workspace.gitDiff = { project: "p1", path: "a.ts", staged: false };
   flushSync();
+  expect($("[data-testid=code-sheet]")?.classList.contains("bare")).toBe(false);
   expect($("#ovra-tabpanel")?.getAttribute("aria-label")).toBe("Diff of a.ts");
   expect($(".file")?.hidden).toBe(true);
 
