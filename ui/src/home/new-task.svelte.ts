@@ -89,17 +89,6 @@ export class Composer {
     return this.extras.prefs.planFirst && (this.runs === "solo" || this.runs === "folder");
   }
 
-  /** The task options that wait to be turned on in Settings > Extras. */
-  get offInExtras(): string[] {
-    const { prefs } = this.extras;
-    return [
-      prefs.planFirst ? "" : "Show me a plan first",
-      prefs.attempts ? "" : "Several attempts",
-      prefs.pickModel ? "" : "Choose the model",
-      prefs.multiRepo ? "" : "Change other repositories too",
-    ].filter(Boolean);
-  }
-
   /** Several attempts are on in Extras and it runs alone in a copy of one repository. */
   get offersAttempts(): boolean {
     return this.extras.prefs.attempts && this.runs === "solo" && this.repos.length === 0;

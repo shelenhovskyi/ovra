@@ -48,9 +48,8 @@ async function start(page: Page, prompt: string): Promise<Locator> {
   await page.clock.install();
   await loadProject(page, dir, daemon.url);
   await expect(page.getByTestId("project-name")).toBeVisible();
-  await page.getByRole("button", { name: "Options" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Work in my folder, not in a copy" }).click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^How it runs/ }).click();
+  await page.getByRole("menuitemradio", { name: /^In my folder/ }).click();
   // The recording's prompts, word for word: fake-claude checks every line.
   await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill(prompt);
   await page.keyboard.press("ControlOrMeta+Enter");

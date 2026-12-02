@@ -259,6 +259,12 @@ Works in this folder, without a sandbox. Asks before risky steps.
 - "Split into parts" without git shows "Needs git · Set up git" before Start.
 - Context chips 24 px, `--r-sm`, mono paths. "/" opens a command popover.
 - Mod+Enter sends; keys match on `KeyboardEvent.code`.
+- Under the field, one chip per question (owner's pick, Menus B,
+  2026-12-02): how it runs, agent, Claude account, model, attempts, other
+  repositories, Plan first. A chip shows only when it is a choice now; each
+  opens a short menu with one question, 2 to 4 answers with a check, and an
+  answer closes it. Plan first toggles in place. No "turn on in Settings"
+  items in menus: features that are off are not mentioned.
 
 ## Settings
 
@@ -289,6 +295,13 @@ Works in this folder, without a sandbox. Asks before risky steps.
   fields at most 600 px, one primary; secondary actions are `btn`
   capsules, never bare words. Explanations behind one disclosure
   per section. Security warnings at the top of their pane, never folded.
+- Settings B (owner's pick, 2026-12-02): pages are islands of rows (`--s2`,
+  `--r-md`, 44 px rows, a hairline between them): a short name, one short
+  line in `--text-2`, the switch or value at the end. A page that reports
+  state (Setup check) opens with the answer ("Ovra is ready to work"), then
+  one card for each thing to fix with its command and Copy, then notes, and
+  every check that passed folded into one line. Red only for what stops
+  tasks. Extras lists what was on when the page opened first.
 
 ## Empty states
 

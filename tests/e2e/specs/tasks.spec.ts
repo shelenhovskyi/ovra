@@ -47,16 +47,16 @@ function box(page: Page): Locator {
   return page.getByRole("textbox", { name: "Tell the Coordinator what to do" });
 }
 
-/** Picks the box's options for the next task, then closes the menu. */
-async function options(page: Page, ...names: string[]): Promise<void> {
-  await page.getByRole("button", { name: "Options" }).click();
-  for (const name of names) await page.getByRole("menuitemcheckbox", { name }).click();
-  await page.keyboard.press("Escape");
+/** Picks how the next task runs from the box's chip, and turns on the box's other chips named in `more`. */
+async function options(page: Page, how: string, ...more: string[]): Promise<void> {
+  await page.getByRole("button", { name: /^How it runs/ }).click();
+  await page.getByRole("menuitemradio", { name: new RegExp(`^${how}`) }).click();
+  for (const name of more) await page.getByRole("button", { name, pressed: false }).click();
 }
 
 /** A task in the person's folder: one agent, no copy, no Coordinator. */
 async function startInFolder(page: Page, text: string, ...more: string[]): Promise<void> {
-  await options(page, "Work in my folder, not in a copy", ...more);
+  await options(page, "In my folder", ...more);
   await box(page).fill(text);
   await page.keyboard.press("ControlOrMeta+Enter");
   await page
@@ -256,7 +256,7 @@ test("plan first holds the agent's changes until the person approves its plan", 
   await page.addInitScript(() => localStorage.setItem("ovra.agents.prefs", JSON.stringify({ planFirst: true })));
   const dir = await openProject(page, "ovra-tasks-plan-");
   // Turned on in Settings > Extras, it is offered for one agent's tasks.
-  await startInFolder(page, "Plan the typo fix", "Show me a plan first");
+  await startInFolder(page, "Plan the typo fix", "Plan first");
   const task = page.getByRole("main", { name: "Task" });
   // Even a command the fake agent's settings would allow comes to the person, and says why.
   const run = approval(page, "Wants to run a command");
@@ -289,7 +289,7 @@ test("a file and an issue added with @ go with the task, and always allow adds a
   page,
 }) => {
   await openProject(page, "ovra-tasks-context-");
-  await options(page, "Work in my folder, not in a copy");
+  await options(page, "In my folder");
   // Tasks that start with "Sandboxed" run `npm test` twice in a fake sandbox with a limited network.
   const field = box(page);
   await field.fill("Sandboxed: run the tests for ");

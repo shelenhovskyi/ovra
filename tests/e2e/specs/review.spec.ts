@@ -56,12 +56,11 @@ function readIfThere(path: string): string | null {
   return existsSync(path) ? readFileSync(path, "utf8") : null;
 }
 
-/** Starts `text` from the Coordinator's box with the box's `options` picked. */
-async function start(page: Page, text: string, ...options: string[]): Promise<void> {
-  if (options.length > 0) {
-    await page.getByRole("button", { name: "Options" }).click();
-    for (const name of options) await page.getByRole("menuitemcheckbox", { name }).click();
-    await page.keyboard.press("Escape");
+/** Starts `text` from the Coordinator's box, run the way `how` names when given. */
+async function start(page: Page, text: string, how?: string): Promise<void> {
+  if (how) {
+    await page.getByRole("button", { name: /^How it runs/ }).click();
+    await page.getByRole("menuitemradio", { name: new RegExp(`^${how}`) }).click();
   }
   await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill(text);
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -149,7 +148,7 @@ test("one agent's copy is explained, gets a second opinion and is kept from the 
   // The second opinion is turned on in Settings > Extras; here before the page loads.
   await page.addInitScript(() => localStorage.setItem("ovra.agents.prefs", JSON.stringify({ secondOpinion: true })));
   const dir = await openGitProject(page, "ovra-review-own-");
-  await start(page, "Write the notes", "One agent, no Coordinator");
+  await start(page, "Write the notes", "One agent");
   await allowWrites(page, 1, /Wants approval/);
   // It wrote its own copy, not the project's folder.
   expect(readIfThere(join(dir, "NOTES.md"))).toBeNull();
@@ -185,7 +184,7 @@ test("one agent's copy is explained, gets a second opinion and is kept from the 
 // gives each pull request three checks: build passed, test failed, lint runs.
 test("a copy's changes open as a draft pull request whose checks show with its changes", async ({ page }) => {
   await openGitProject(page, "ovra-review-pr-");
-  await start(page, "Write the notes", "One agent, no Coordinator");
+  await start(page, "Write the notes", "One agent");
   await allowWrites(page, 1, /Wants approval/);
   const dock = page.getByTestId("centre-dock");
   await expect(dock.getByTestId("review-decision")).toBeVisible();
@@ -215,7 +214,7 @@ test("a copy's changes open as a draft pull request whose checks show with its c
 
 test("a research task changes nothing, its report is saved as a doc, and a schedule runs one", async ({ page }) => {
   const dir = await openGitProject(page, "ovra-review-research-");
-  await start(page, "How does the readme read?", "Research only, change nothing");
+  await start(page, "How does the readme read?", "Research only");
   // The fake agent asks to run `ls -la` and edit README.md: research refuses both without asking.
   await row(page, "How does the readme read").click();
   const task = page.getByRole("main", { name: "Task" });
@@ -288,7 +287,7 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
 });
 test("a task in your folder: files that can run code and git hooks need a look before Keep", async ({ page }) => {
   const dir = await openGitProject(page, "ovra-review-protected-");
-  await start(page, "Fix the typo", "Work in my folder, not in a copy");
+  await start(page, "Fix the typo", "In my folder");
   await row(page, "Fix the typo").click();
   const dock = page.getByTestId("centre-dock");
   for (const head of ["Wants to run a command", "Wants to change a file"])
@@ -329,7 +328,7 @@ test("a task in your folder: files that can run code and git hooks need a look b
 test("an agent's answer ends with a three-line summary, and Earlier tasks finds it once archived", async ({ page }) => {
   await openGitProject(page, "ovra-review-history-");
   const word = `zebra${Date.now()}`;
-  await start(page, `Write a README.md about ${word}`, "Work in my folder, not in a copy");
+  await start(page, `Write a README.md about ${word}`, "In my folder");
   await row(page, "Write a README.md").click();
   const task = page.getByRole("main", { name: "Task" });
   const summary = task.getByTestId("transcript");
@@ -355,7 +354,7 @@ test("go back to a message: its file is gone and the message is back in the box;
 }) => {
   // Tasks that start with "Checkpoint" write one.txt, then two.txt on the reply.
   const dir = await openGitProject(page, "ovra-review-checkpoints-");
-  await start(page, "Checkpoint: write one", "Work in my folder, not in a copy");
+  await start(page, "Checkpoint: write one", "In my folder");
   await row(page, "Checkpoint").click();
   const task = page.getByRole("main", { name: "Task" });
   const dock = page.getByTestId("centre-dock");
@@ -395,7 +394,7 @@ test("go back to a message: its file is gone and the message is back in the box;
 test("a folder task's part is undone in the editor, from the line above it", async ({ page }) => {
   // The "Checkpoint" agent writes one.txt over what is there.
   const dir = await openGitProject(page, "ovra-review-parts-", { "one.txt": "first\nsecond\n" });
-  await start(page, "Checkpoint: write one", "Work in my folder, not in a copy");
+  await start(page, "Checkpoint: write one", "In my folder");
   await row(page, "Checkpoint").click();
   const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));

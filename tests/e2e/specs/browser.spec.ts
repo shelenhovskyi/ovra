@@ -14,9 +14,8 @@ test("the person opens a page, sees it, and picks an element for the next reply"
   writeFileSync(join(dir, "README.md"), "readme\n");
   await loadProject(page, dir, url);
   await expect(page.getByTestId("project-name")).toBeVisible();
-  await page.getByRole("button", { name: "Options" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Work in my folder, not in a copy" }).click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^How it runs/ }).click();
+  await page.getByRole("menuitemradio", { name: /^In my folder/ }).click();
   await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill("Browse the page");
   await page.keyboard.press("ControlOrMeta+Enter");
   await page

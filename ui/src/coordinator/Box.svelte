@@ -2,8 +2,10 @@
 // The new-task box (track P): the Coordinator page's dock and the `Mod+N`
 // box draw this same form over the window's one `CoordinatorBox`. `@` adds
 // files and issues, `/` the project's commands; Enter starts, Shift+Enter
-// is a new line. Why a task cannot start is one line with one button,
-// before the press. After Start the box is empty and keeps the focus.
+// is a new line. Under the field, one chip per question about how the task
+// runs (owner's pick, Menus B, 2026-12-02); a chip shows only when it is a
+// choice. Why a task cannot start is one line with one button, before the
+// press. After Start the box is empty and keeps the focus.
 import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
@@ -17,6 +19,7 @@ import { settings as settingsPane } from "../settings/panes.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import type { IconName } from "../shell/icons";
 import { coordinatorBox } from "./dock.svelte";
 
 let {
@@ -42,8 +45,9 @@ const accounts = claudeAccounts(transport);
 let field = $state<HTMLTextAreaElement>();
 let slash = $state<SlashMenu>();
 let context = $state<ContextInput>();
-/** Which of the box's menus is open. */
-let menu = $state<"more" | "repos" | null>(null);
+type Menu = "agent" | "how" | "account" | "model" | "tries" | "repos";
+/** Which chip's menu is open. */
+let menu = $state<Menu | null>(null);
 
 /** Other projects a task could change too (ADR 0018): with none, there is one repository and no chip. */
 let others = $state(0);
@@ -63,19 +67,14 @@ $effect(() => {
   };
 });
 
-const HOW: { id: How; label: string; tip: string }[] = [
-  {
-    id: "coordinator",
-    label: "Coordinator",
-    tip: "Splits the task and gives the parts to agents, each in its own copy",
-  },
-  { id: "solo", label: "One agent, no Coordinator", tip: "One agent works on it in its own copy" },
-  {
-    id: "folder",
-    label: "Work in my folder, not in a copy",
-    tip: "Changes your files directly; edits and commands ask first",
-  },
-  { id: "research", label: "Research only, change nothing", tip: "Reads the project and the web and reports back" },
+/** How a task runs: one short name and one short line each (Settings B / Menus B, 2026-12-02). */
+type Way = { id: How; label: string; line: string; icon: IconName };
+const COORDINATOR: Way = { id: "coordinator", label: "Coordinator", line: "Splits it among agents", icon: "branch" };
+const HOW: Way[] = [
+  COORDINATOR,
+  { id: "solo", label: "One agent", line: "Works alone in its own copy", icon: "agent" },
+  { id: "folder", label: "In my folder", line: "Changes your files directly", icon: "folder" },
+  { id: "research", label: "Research only", line: "Reads, changes nothing", icon: "search" },
 ];
 const MODELS: { id: AgentModel | null; label: string }[] = [
   { id: null, label: "Account's default" },
@@ -93,21 +92,30 @@ const ways = $derived(
       (h.id === "folder" && agents.info(composer.agent)?.capabilities.enforced_policy === true),
   ),
 );
-const switches = $derived(ways.slice(1));
-/** The line beside Options: where it runs, how, and who. */
-const summary = $derived(
-  [
-    composer.repos.length > 0 ? `${project.name} and ${composer.repos.length} more` : `All of ${project.name}`,
-    composer.how !== "coordinator" ? HOW.find((h) => h.id === composer.how)?.label.split(",")[0] : "",
-    agents.name(composer.agent),
-    composer.agent === "claude" && accounts.list.length > 1
-      ? accounts.name(composer.account ?? accounts.projectAccount)
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · "),
+const way = $derived(HOW.find((h) => h.id === composer.runs) ?? COORDINATOR);
+const account = $derived(composer.account ?? accounts.projectAccount);
+const modelName = $derived(
+  composer.model === null ? "Default model" : (MODELS.find((m) => m.id === composer.model)?.label ?? ""),
 );
 const blocker = $derived(composer.blocker);
+
+/** Opens one chip's menu, or closes it when it is open. */
+function toggle(which: Menu): void {
+  menu = menu === which ? null : which;
+}
+
+/** An answer closes its menu: each menu asks one question. */
+function pick(set: () => void): void {
+  set();
+  menu = null;
+}
+
+/** Why an account cannot start a task now, as a short line; null when it can. */
+function accountLine(id: string): string | null {
+  const state = accounts.list.find((a) => a.account.id === id);
+  if (!state || accountStatus(state).ok) return id === accounts.projectAccount ? "Default for this project" : null;
+  return state.setup.state.state === "signed_out" ? "Signed out" : "Not ready";
+}
 
 function openSettings(group: "agents" | "extras"): void {
   menu = null;
@@ -118,6 +126,7 @@ function openSettings(group: "agents" | "extras"): void {
 function pickAgent(agent: AgentKind): void {
   composer.agent = agent;
   if (!ways.some((h) => h.id === composer.how)) composer.how = ways[0]?.id ?? "solo";
+  menu = null;
 }
 
 function refresh(): void {
@@ -206,119 +215,209 @@ export function focus(): void {
     <p class="note" role="alert">{composer.error}</p>
   {/if}
   <div class="row">
-    <span class="anchor">
-      <button
-        type="button"
-        class="btn sm"
-        aria-haspopup="dialog"
-        aria-expanded={menu === "more"}
-        onclick={() => (menu = menu === "more" ? null : "more")}>Options<Icon name="chevron" small /></button
-      >
-      {#if menu === "more"}
-        <div class="up">
-          <Popover label="For this task" onclose={() => (menu = null)}>
-            <div class="menu">
-              {#if agents.startable.length > 1}
-                <p class="cap">Agent</p>
-                {#each agents.startable as agent (agent)}
-                  <button
-                    type="button"
-                    class="item"
-                    role="menuitemradio"
-                    aria-checked={composer.agent === agent}
-                    onclick={() => pickAgent(agent)}>{agents.name(agent)}</button
-                  >
-                {/each}
-              {/if}
-              <p class="cap">For this task</p>
-              {#if composer.offersPlan}
-                <button
-                  type="button"
-                  class="item"
-                  role="menuitemcheckbox"
-                  aria-checked={composer.plan}
-                  onclick={() => (composer.plan = !composer.plan)}
-                  ><span class="grow">Show me a plan first</span><span class="sw" aria-hidden="true"></span></button
-                >
-              {/if}
-              {#each switches as way (way.id)}
-                <button
-                  type="button"
-                  class="item"
-                  role="menuitemcheckbox"
-                  aria-checked={composer.how === way.id}
-                  title={way.tip}
-                  onclick={() => (composer.how = composer.how === way.id ? (ways[0]?.id ?? "solo") : way.id)}
-                  ><span class="grow">{way.label}</span><span class="sw" aria-hidden="true"></span></button
-                >
-              {/each}
-              {#if composer.offersRepos && others > 0}
-                <button type="button" class="item" onclick={() => (menu = "repos")}
-                  ><span class="grow">Other repositories too</span><Icon name="chevron-right" small /></button
-                >
-              {/if}
-              {#if composer.agent === "claude" && accounts.list.length > 1}
-                <p class="cap">Claude account</p>
-                {#each accounts.list as state (state.account.id)}
-                  <button
-                    type="button"
-                    class="item"
-                    role="menuitemradio"
-                    aria-checked={(composer.account ?? accounts.projectAccount) === state.account.id}
-                    onclick={() => (composer.account = state.account.id)}
-                    >{state.account.name}{#if state.account.id === accounts.projectAccount}<span class="aside"
-                        >default</span
-                      >{/if}{#if !accountStatus(state).ok}<span class="aside"
-                        >{state.setup.state.state === "signed_out" ? "signed out" : "not ready"}</span
-                      >{/if}</button
-                  >
-                {/each}
-              {/if}
-              {#if composer.offersModel}
-                <p class="cap">Model</p>
-                {#each MODELS as model (model.label)}
-                  <button
-                    type="button"
-                    class="item"
-                    role="menuitemradio"
-                    aria-checked={composer.model === model.id}
-                    onclick={() => (composer.model = model.id)}>{model.label}</button
-                  >
-                {/each}
-              {/if}
-              {#if composer.offersAttempts}
-                <p class="cap">Attempts, each in its own copy</p>
-                {#each [1, 2, 3] as tries (tries)}
-                  <button
-                    type="button"
-                    class="item"
-                    role="menuitemradio"
-                    aria-checked={composer.tries === tries}
-                    onclick={() => (composer.tries = tries)}>{tries === 1 ? "1 attempt" : `${tries} attempts`}</button
-                  >
-                {/each}
-              {/if}
-              {#if composer.offInExtras.length > 0}
-                <hr />
-                <p class="cap">Turn on in Settings › Extras</p>
-                {#each composer.offInExtras as name (name)}
-                  <button type="button" class="item quiet" onclick={() => openSettings("extras")}
-                    ><span class="grow">{name}</span><Icon name="chevron-right" small /></button
-                  >
-                {/each}
-              {/if}
+    <div class="chips" role="group" aria-label="How this task runs">
+      {#if agents.startable.length > 1}
+        <span class="anchor">
+          <button
+            type="button"
+            class="chip"
+            aria-haspopup="dialog"
+            aria-expanded={menu === "agent"}
+            aria-label="Agent: {agents.name(composer.agent)}"
+            onclick={() => toggle("agent")}>{agents.name(composer.agent)}<Icon name="chevron" small /></button
+          >
+          {#if menu === "agent"}
+            <div class="up">
+              <Popover label="Agent" onclose={() => (menu = null)}>
+                <div class="menu">
+                  <p class="cap">Agent</p>
+                  {#each agents.startable as agent (agent)}
+                    <button
+                      type="button"
+                      class="item"
+                      role="menuitemradio"
+                      aria-checked={composer.agent === agent}
+                      onclick={() => pickAgent(agent)}
+                      ><span class="grow">{agents.name(agent)}</span><span class="tick"
+                        >{#if composer.agent === agent}<Icon name="check" small />{/if}</span
+                      ></button
+                    >
+                  {/each}
+                </div>
+              </Popover>
             </div>
-          </Popover>
-        </div>
-      {:else if menu === "repos"}
-        <div class="up">
-          <Popover label="Repositories for this task" onclose={() => (menu = null)}>
-            <LinkedRepos project={project.id} bind:picked={composer.repos} />
-          </Popover>
-        </div>
+          {/if}
+        </span>
       {/if}
-    </span>
-    <span class="summary" title={summary}>{summary}</span>
+      {#if ways.length > 1}
+        <span class="anchor">
+          <button
+            type="button"
+            class="chip"
+            aria-haspopup="dialog"
+            aria-expanded={menu === "how"}
+            aria-label="How it runs: {way.label}"
+            onclick={() => toggle("how")}><Icon name={way.icon} small />{way.label}<Icon name="chevron" small /></button
+          >
+          {#if menu === "how"}
+            <div class="up">
+              <Popover label="How should it run?" onclose={() => (menu = null)}>
+                <div class="menu">
+                  <p class="cap">How should it run?</p>
+                  {#each ways as option (option.id)}
+                    <button
+                      type="button"
+                      class="item two"
+                      role="menuitemradio"
+                      aria-checked={composer.runs === option.id}
+                      onclick={() => pick(() => (composer.how = option.id))}
+                      ><span class="tile"><Icon name={option.icon} small /></span><span class="grow"
+                        >{option.label}<span class="line">{option.line}</span></span
+                      ><span class="tick">{#if composer.runs === option.id}<Icon name="check" small />{/if}</span></button
+                    >
+                  {/each}
+                </div>
+              </Popover>
+            </div>
+          {/if}
+        </span>
+      {/if}
+      {#if composer.agent === "claude" && accounts.list.length > 1}
+        <span class="anchor">
+          <button
+            type="button"
+            class="chip"
+            aria-haspopup="dialog"
+            aria-expanded={menu === "account"}
+            aria-label="Claude account: {accounts.name(account)}"
+            onclick={() => toggle("account")}
+            ><Icon name="person" small />{accounts.name(account)}<Icon name="chevron" small /></button
+          >
+          {#if menu === "account"}
+            <div class="up">
+              <Popover label="Claude account" onclose={() => (menu = null)}>
+                <div class="menu">
+                  <p class="cap">Claude account</p>
+                  {#each accounts.list as state (state.account.id)}
+                    {@const line = accountLine(state.account.id)}
+                    <button
+                      type="button"
+                      class="item"
+                      class:two={line !== null}
+                      class:off={!accountStatus(state).ok}
+                      role="menuitemradio"
+                      aria-checked={account === state.account.id}
+                      onclick={() => pick(() => (composer.account = state.account.id))}
+                      ><span class="grow"
+                        >{state.account.name}{#if line}<span class="line">{line}</span>{/if}</span
+                      ><span class="tick">{#if account === state.account.id}<Icon name="check" small />{/if}</span></button
+                    >
+                  {/each}
+                </div>
+              </Popover>
+            </div>
+          {/if}
+        </span>
+      {/if}
+      {#if composer.offersModel}
+        <span class="anchor">
+          <button
+            type="button"
+            class="chip"
+            aria-haspopup="dialog"
+            aria-expanded={menu === "model"}
+            aria-label="Model: {modelName}"
+            onclick={() => toggle("model")}>{modelName}<Icon name="chevron" small /></button
+          >
+          {#if menu === "model"}
+            <div class="up">
+              <Popover label="Model" onclose={() => (menu = null)}>
+                <div class="menu">
+                  <p class="cap">Model</p>
+                  {#each MODELS as model (model.label)}
+                    <button
+                      type="button"
+                      class="item"
+                      role="menuitemradio"
+                      aria-checked={composer.model === model.id}
+                      onclick={() => pick(() => (composer.model = model.id))}
+                      ><span class="grow">{model.label}</span><span class="tick"
+                        >{#if composer.model === model.id}<Icon name="check" small />{/if}</span
+                      ></button
+                    >
+                  {/each}
+                </div>
+              </Popover>
+            </div>
+          {/if}
+        </span>
+      {/if}
+      {#if composer.offersAttempts}
+        <span class="anchor">
+          <button
+            type="button"
+            class="chip"
+            aria-haspopup="dialog"
+            aria-expanded={menu === "tries"}
+            onclick={() => toggle("tries")}
+            >{composer.tries === 1 ? "1 attempt" : `${composer.tries} attempts`}<Icon name="chevron" small /></button
+          >
+          {#if menu === "tries"}
+            <div class="up">
+              <Popover label="Attempts" onclose={() => (menu = null)}>
+                <div class="menu">
+                  <p class="cap">Attempts, each in its own copy</p>
+                  {#each [1, 2, 3] as tries (tries)}
+                    <button
+                      type="button"
+                      class="item"
+                      role="menuitemradio"
+                      aria-checked={composer.tries === tries}
+                      onclick={() => pick(() => (composer.tries = tries))}
+                      ><span class="grow">{tries === 1 ? "1 attempt" : `${tries} attempts`}</span><span class="tick"
+                        >{#if composer.tries === tries}<Icon name="check" small />{/if}</span
+                      ></button
+                    >
+                  {/each}
+                </div>
+              </Popover>
+            </div>
+          {/if}
+        </span>
+      {/if}
+      {#if composer.offersRepos && others > 0}
+        <span class="anchor">
+          <button
+            type="button"
+            class="chip"
+            class:on={composer.repos.length > 0}
+            aria-haspopup="dialog"
+            aria-expanded={menu === "repos"}
+            onclick={() => toggle("repos")}
+            >{composer.repos.length > 0 ? `${project.name} and ${composer.repos.length} more` : "Other repositories"}<Icon
+              name="chevron"
+              small
+            /></button
+          >
+          {#if menu === "repos"}
+            <div class="up">
+              <Popover label="Repositories for this task" onclose={() => (menu = null)}>
+                <LinkedRepos project={project.id} bind:picked={composer.repos} />
+              </Popover>
+            </div>
+          {/if}
+        </span>
+      {/if}
+      {#if composer.offersPlan}
+        <button
+          type="button"
+          class="chip"
+          class:on={composer.plan}
+          aria-pressed={composer.plan}
+          onclick={() => (composer.plan = !composer.plan)}>Plan first</button
+        >
+      {/if}
+    </div>
     <button type="submit" class="btn primary" disabled={!composer.canStart}>Start</button>
   </div>
 </form>
@@ -365,21 +464,45 @@ export function focus(): void {
   }
   .row {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: var(--btn-gap);
   }
-  .row .btn {
+  .row > .btn {
     flex: none;
-    gap: var(--sp-1);
   }
-  .summary {
+  /* The task's settings, one chip per question (Menus B): the chips are the summary. */
+  .chips {
+    display: flex;
     flex: 1;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-2);
     min-width: 0;
-    overflow: hidden;
-    color: var(--text-2);
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-2) 0 var(--sp-3);
+    color: var(--text);
     font: var(--t-caption);
     white-space: nowrap;
-    text-overflow: ellipsis;
+    background: var(--btn);
+    border: 0;
+    border-radius: var(--r-pill);
+  }
+  .chip:hover {
+    background: var(--btn-h);
+  }
+  .chip[aria-pressed] {
+    padding-right: var(--sp-3);
+  }
+  .chip.on {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .chip[aria-expanded="true"] {
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .anchor {
     position: relative;
@@ -396,23 +519,20 @@ export function focus(): void {
   .menu {
     display: flex;
     flex-direction: column;
-    min-width: calc(var(--sp-16) * 4);
+    min-width: calc(var(--sp-16) * 3);
   }
   .cap {
-    margin: var(--sp-2) var(--sp-3) var(--sp-1);
+    margin: var(--sp-1) var(--sp-3) var(--sp-1);
     color: var(--text-2);
     font: var(--t-caption);
     font-weight: 600;
   }
-  .cap:first-child {
-    margin-top: 0;
-  }
   .item {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
-    min-height: var(--ctl-sm);
-    padding: 0 var(--sp-3);
+    gap: var(--sp-3);
+    min-height: var(--ctl);
+    padding: var(--sp-1) var(--sp-3);
     color: var(--text);
     font: var(--t-small);
     text-align: start;
@@ -421,54 +541,40 @@ export function focus(): void {
     border-radius: var(--r-sm);
   }
   .item:hover {
-    background: var(--s3);
+    background: var(--sel-focus);
   }
-  .item[role="menuitemradio"][aria-checked="true"] {
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .item.quiet,
-  .aside {
+  .item.off {
     color: var(--text-2);
+  }
+  .line {
+    display: block;
+    color: var(--text-2);
+    font: var(--t-caption);
     font-weight: 400;
+  }
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--ctl-sm);
+    height: var(--ctl-sm);
+    color: var(--text-2);
+    background: var(--s3);
+    border-radius: var(--r-xs);
+  }
+  [aria-checked="true"] > .tile {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .tick {
+    display: grid;
+    flex: none;
+    width: var(--icon-sm);
+    color: var(--accent);
   }
   .grow {
     flex: 1;
     min-width: 0;
-  }
-  hr {
-    margin: var(--sp-2);
-    border: 0;
-    border-top: 1px solid var(--separator);
-  }
-  /* A switch, as in Settings: on is the accent with the knob at the end. */
-  .sw {
-    position: relative;
-    flex: none;
-    width: var(--sp-10);
-    height: var(--sp-6);
-    margin-left: var(--sp-3);
-    background: var(--sel);
-    border-radius: var(--r-pill);
-    box-shadow: inset 0 0 0 1px var(--text-3);
-  }
-  .sw::after {
-    content: "";
-    position: absolute;
-    top: var(--sp-1);
-    left: var(--sp-1);
-    width: var(--sp-4);
-    height: var(--sp-4);
-    background: var(--text-2);
-    border-radius: var(--r-pill);
-  }
-  [aria-checked="true"] > .sw {
-    background: var(--accent);
-    box-shadow: none;
-  }
-  [aria-checked="true"] > .sw::after {
-    background: var(--accent-ink);
-    transform: translateX(var(--sp-4));
   }
   @media (forced-colors: active) {
     .box {
@@ -478,6 +584,9 @@ export function focus(): void {
     .box:has(textarea:focus-visible) {
       outline: 2px solid Highlight;
       outline-offset: 1px;
+    }
+    .chip {
+      border: 1px solid ButtonText;
     }
   }
 </style>
