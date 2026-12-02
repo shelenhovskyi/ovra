@@ -3,6 +3,8 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
+import { change, review } from "../inbox/fake-review";
+import { reviewInbox } from "../inbox/reviews.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { RESULT_MS } from "./footer";
 import TestHost from "./TestHost.svelte";
@@ -120,4 +122,56 @@ it("says a saved rule was saved when the person pressed Always allow, not Allowe
   expect(core.sent("permissions.answer")[0]?.params).toMatchObject({ decision: "allow", always: true });
   const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
   expect(result?.textContent).toContain("Allowed and saved");
+});
+
+it("sends under 'N parts wait for review' to a lead that stopped, and offers no field to one that cannot go on", async () => {
+  for (const resumable of [true, false]) {
+    const core = new FakeAgentCore();
+    const lead = core.addSession("p1", "Take in the feedback", { state: "stopped" });
+    lead.resumable = resumable;
+    const parts = ["docs", "tests"].map((name) => ({ name, info: core.addSession("p1", name, { state: "idle" }) }));
+    core.tasks.push({
+      id: "t1",
+      project: "p1",
+      coordinator: lead.id,
+      workers: parts.map(({ name, info }) => ({
+        session: info.id,
+        name,
+        branch: `ovra/t1/${name}`,
+        worktree: `/wt/${name}`,
+        kept: null,
+      })),
+      limits: { max_workers: 3, budget_micro_usd: null },
+      spent_micro_usd: 0,
+    });
+    core.reviews = parts.map(({ info }, i) => review(`r${i}`, { session: info.id, files: [change("NOTES.md")] }));
+    const workspace = new Workspace();
+    workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+    await agentSessions(core).show("p1");
+    await reviewInbox(core).show("p1");
+    app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+    flushSync();
+    await Promise.resolve();
+    flushSync();
+    expect(document.querySelector("[data-testid=task-footer]")?.getAttribute("data-box")).toBe("parts-review");
+    const field = document.querySelector<HTMLTextAreaElement>("#task-message");
+    if (!resumable) {
+      expect(field).toBeNull();
+    } else {
+      const send = document.querySelector<HTMLButtonElement>("[data-testid=task-composer] button[type=submit]");
+      expect(send?.disabled).toBe(true);
+      if (field) {
+        field.value = "go on";
+        field.dispatchEvent(new Event("input"));
+      }
+      flushSync();
+      expect(send?.disabled).toBe(false);
+      send?.click();
+      await Promise.resolve();
+      expect(core.sent("agents.resume").map((c) => c.params)).toEqual([{ session: lead.id, prompt: "go on" }]);
+    }
+    unmount(app);
+    app = null;
+    document.body.replaceChildren();
+  }
 });

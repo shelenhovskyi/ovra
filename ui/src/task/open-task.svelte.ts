@@ -145,7 +145,10 @@ export class OpenTask {
     if (!current) return undefined;
     const name = this.#d.names.name(current.agent);
     if (this.sideQuestion) return `${name} answers without stopping`;
-    if (this.canResume) return `Starts ${name} again with this message`;
+    if (this.canResume)
+      return this.#d.drafts.items(current.id).length > 0
+        ? "Remove the added context first: a message that resumes the task goes without it"
+        : `Starts ${name} again with this message`;
     return this.canQueue ? `Waits until ${name} finishes this step, then sends` : undefined;
   });
   readonly canSend = $derived.by(() => {
@@ -154,7 +157,9 @@ export class OpenTask {
     if (this.sideQuestion) return !!asideQuestion(this.reply) && !this.#d.asides.answering(id);
     return (
       !this.busy &&
-      (this.canReply || this.canResume || (this.canQueue && !this.queueFull)) &&
+      (this.canReply ||
+        (this.canQueue && !this.queueFull) ||
+        (this.canResume && this.#d.drafts.items(id).length === 0)) &&
       this.reply.trim() !== "" &&
       this.#d.drafts.unconfirmed(id).length === 0
     );

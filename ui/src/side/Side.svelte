@@ -540,7 +540,6 @@ $effect(() => {
   }
   .n {
     flex: none;
-    margin-left: var(--sp-1);
     color: var(--text-2);
     font: var(--t-caption);
     font-variant-numeric: tabular-nums;

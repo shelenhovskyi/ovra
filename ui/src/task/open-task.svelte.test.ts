@@ -517,6 +517,8 @@ it("sends from the composer to a lead that stopped while its parts wait: the mes
   await agentSessions(core).show("p1");
   await contextDrafts(core).add("p1", "s1", { kind: "file", path: "src/a.ts" });
   task.reply = "and this";
+  expect(task.canSend).toBe(false);
+  expect(task.sendTitle).toMatch(/Remove the added context first/);
   await task.send();
   expect(core.sent("agents.resume")).toHaveLength(1);
   expect(task.error).toMatch(/Remove the added context first/);
