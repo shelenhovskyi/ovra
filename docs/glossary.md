@@ -85,11 +85,10 @@ while the card is there.
 
 ### Words of the board (redesign)
 
-The board UI (ADR 0020, `docs/specs/redesign-board.md`) is built beside the
-old one and uses these words. Until it replaces the old UI, the table above
-still holds for the old screens, so nothing in the right column here is in
-backticks: the words test does not check it yet. When the old UI goes
-(phase 4 of the spec), the two tables become one.
+The list window (ADR 0020, `docs/specs/redesign-list.md`), the only window
+since 2026-12-02, uses these words where they differ from the table above.
+Nothing in the right column here is in backticks: the words test does not
+check it yet. Merging the two tables is a follow-up.
 
 | Say                                                            | Not (on the board)                                                 |
 | -------------------------------------------------------------- | ------------------------------------------------------------------ |

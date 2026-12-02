@@ -13,7 +13,7 @@ const quiet: SystemNotifications = {
   inForeground: () => true,
 };
 
-it("opens what an agent changed where the shell asks: the board opens the task's sheet", async () => {
+it("opens what an agent changed where the shell asks", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the typo", { state: "working" });
   core.reviews = [
@@ -27,7 +27,7 @@ it("opens what an agent changed where the shell asks: the board opens the task's
   core.status("s1", { state: "idle" });
   await vi.waitFor(() => expect(notifier.toasts.map((t) => t.text)).toEqual(["Fix the typo is done: 1 file changed."]));
   notifier.toasts[0]?.action?.run();
-  expect(openReview).toHaveBeenCalledWith("s1", ["s1"]);
+  expect(openReview).toHaveBeenCalledWith("s1");
   stop();
 });
 

@@ -250,8 +250,8 @@ export const PANES: Pane[] = [
   },
 ];
 
-/** The pane Settings shows, and whether Agents' extra features are unfolded; kept while the window is closed. */
-export const settings = $state<{ pane: PaneId; extra: boolean }>({ pane: "agents", extra: false });
+/** The pane Settings shows; kept while the window is closed. */
+export const settings = $state<{ pane: PaneId }>({ pane: "agents" });
 
 /**
  * The panes there are: the project's only with a project open, Schedules

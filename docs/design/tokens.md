@@ -180,14 +180,11 @@ Media queries:
 
 - Entries use `--ease-out` or `--spring`; exits take 70 % of the entry time,
   opacity only.
-- Where things move in the board (owner, 2026-12-01: the board must not feel
-  static): the sheet slides in from 24 px to the right over `--dur-4`; Hide
-  board morphs it through a view transition; popovers and context menus grow
+- Where things move (owner, 2026-12-01: the window must not feel static):
+  the sheet slides in from 24 px to the right over `--dur-4`; popovers and context menus grow
   from 97 % with a fade over `--dur-2`; toasts rise 8 px over `--dur-3`; a
   result line fades in over `--dur-2`; buttons and cards fade their colour on
-  hover over `--dur-1` (not under reduced motion), and a pressed card gives to 99 %. A card that changes
-  column, or moves up when one above goes, glides there from where it was
-  over `--dur-4` (FLIP, `ui/src/kit/motion.ts`), and a new card rises in.
+  hover over `--dur-1` (not under reduced motion), and a pressed card gives to 99 %.
 - `prefers-reduced-motion: reduce`: all durations 0 except opacity fades of
   100 ms or less; loops (activity line, thinking dots, cursor) stand still.
 - Loops in the Agents column: activity line 1.8 s, thinking dots 1.4 s with

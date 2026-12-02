@@ -12,7 +12,7 @@ export type Toast = {
   level: Level;
   text: string;
   action?: { label: string; run: () => void };
-  /** It points to Reviews: out of sight while Reviews is open. */
+  /** It points to a task's changes: it goes once nothing waits there. */
   review?: boolean;
 };
 
@@ -42,7 +42,6 @@ export class Notifier {
   asked = $state<{ id: string; text: string } | null>(null);
   private nextId = 1;
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
-  /** Reviews is on screen: toasts that point there would only cover it. */
 
   constructor(readonly system: SystemNotifications = webNotifications()) {}
 

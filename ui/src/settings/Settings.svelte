@@ -253,16 +253,16 @@ function onListKeydown(event: KeyboardEvent): void {
 >
   <!-- As in the Claude app: the window's own title bar, its close at the end. -->
   <div class="top">
-      <span class="top-title">Settings</span>
-      <button
-        type="button"
-        class="close"
-        aria-label="Close settings"
-        title="Close (Escape)"
-        aria-keyshortcuts="Escape"
-        onclick={() => settingsWindow.close()}><Icon name="close" /></button
-      >
-    </div>
+    <span class="top-title">Settings</span>
+    <button
+      type="button"
+      class="close"
+      aria-label="Close settings"
+      title="Close (Escape)"
+      aria-keyshortcuts="Escape"
+      onclick={() => settingsWindow.close()}><Icon name="close" /></button
+    >
+  </div>
   <!-- Not a landmark: inside the dialog the pane list is its nav. -->
   <div class="side">
     <div class="find"><Icon name="search" small /><input

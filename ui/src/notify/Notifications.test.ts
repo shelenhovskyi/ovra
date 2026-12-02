@@ -1,8 +1,9 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
+import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
-import type { PermissionRequest } from "../lib/protocol";
+import type { PermissionRequest, ReviewItem } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -277,5 +278,25 @@ describe("Notifications", () => {
     core.emit({ type: "permissions.resolved", data: { id: "perm2", decision: "deny" } });
     await settle();
     expect(document.title).toBe("Ovra");
+  });
+
+  it("opens a done task's Review tab from its toast", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    core.reviews = [
+      { id: "r1", project: "p1", session: "s1", state: "open", files: [{ path: "a", by: "agent" }], git_changes: [] },
+    ] as unknown as ReviewItem[];
+    await agentSessions(core).show("p1");
+    const workspace = new Workspace();
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
+    await settle();
+    core.status("s1", { state: "working" });
+    core.status("s1", { state: "idle" });
+    await vi.waitFor(() => {
+      flushSync();
+      expect(target.textContent).toContain("Fix the typo is done: 1 file changed.");
+    });
+    [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Review")?.click();
+    expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "review" });
   });
 });

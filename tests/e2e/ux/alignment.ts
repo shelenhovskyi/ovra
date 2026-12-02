@@ -144,7 +144,7 @@ export default async function alignment(session: Session): Promise<void> {
   await audit(session, page, out, "06-keep-awake-tip", found);
   await page.mouse.move(0, 0);
 
-  // Every Settings page, and the pages under Safety.
+  // Every Settings page.
   await page.keyboard.press("ControlOrMeta+Comma");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const list = settings.getByRole("navigation", { name: "Settings panes" });
@@ -152,11 +152,6 @@ export default async function alignment(session: Session): Promise<void> {
   for (const id of ids) {
     await list.locator(`[data-pane="${id}"]`).click();
     await audit(session, page, out, `07-settings-${id}`, found);
-  }
-  for (const id of ["trust", "rules", "network", "keys"]) {
-    await list.locator('[data-pane="safety"]').click();
-    await settings.getByTestId(`safety-open-${id}`).click();
-    await audit(session, page, out, `07-settings-safety-${id}`, found);
   }
   await page.keyboard.press("Escape");
 

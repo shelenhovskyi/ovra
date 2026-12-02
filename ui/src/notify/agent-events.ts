@@ -18,13 +18,13 @@ export const APPROVALS_KEY = "permissions";
 
 /**
  * Listens until the returned function is called. `review` shows one pending request; `openReview`
- * shows what a task changed: `lead` is the session its sheet opens on, `sessions` the ones that changed.
+ * shows what a task changed: `lead` is the session it opens on.
  */
 export function watchAgents(
   transport: Transport,
   notifier: Notifier,
   review: (id: PermissionId) => void,
-  openReview: (lead: SessionId, sessions: SessionId[]) => void,
+  openReview: (lead: SessionId) => void,
 ): () => void {
   const sessions = agentSessions(transport);
   const last = new Map<SessionId, AgentStatus["state"]>();
@@ -91,7 +91,7 @@ export function watchAgents(
         ...(changed > 0
           ? {
               text: `${name(session)} is done: ${changed === 1 ? "1 file" : `${changed} files`} changed.`,
-              action: { label: "Review", run: () => openReview(session, [session]) },
+              action: { label: "Review", run: () => openReview(session) },
               review: true,
             }
           : { text: `${name(session)} is done.` }),
@@ -128,11 +128,7 @@ export function watchAgents(
             text: `${title}: ${waiting === 1 ? "1 change" : `${waiting} changes`} to review`,
             action: {
               label: "Review",
-              run: () =>
-                openReview(
-                  task.coordinator,
-                  task.workers.map((w) => w.session),
-                ),
+              run: () => openReview(task.coordinator),
             },
             review: true,
           }

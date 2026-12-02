@@ -272,9 +272,9 @@ describe("watchAgents", () => {
     expect(await texts()).toEqual(["Add notes: 1 change to review"]);
     expect(notifier.toasts[0]?.action?.label).toBe("Review");
     expect(notifier.toasts[0]?.review).toBe(true);
-    // On the task's workers' items, not the one chosen last.
+    // It opens the task on its coordinator, where its changes are.
     void notifier.toasts[0]?.action?.run();
-    expect(opened.mock.calls[0]?.[1]).toEqual(["s2"]);
+    expect(opened).toHaveBeenCalledExactlyOnceWith("s1");
     // Work starts again: the toast no longer holds.
     core.status("s2", { state: "working" });
     expect(await texts()).toEqual([]);
