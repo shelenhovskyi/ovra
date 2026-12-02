@@ -954,6 +954,38 @@ echo '{"type":"result","subtype":"success","usage":{"input_tokens":0,"output_tok
     }
 
     #[tokio::test]
+    async fn a_turn_stopped_by_the_plans_limit_says_when_it_resets() {
+        let dir = Dir::new("limit");
+        let claude = dir.claude(
+            "2.1.334",
+            r#"read init
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"init","response":{}}}'
+read prompt
+echo '{"type":"system","subtype":"init","session_id":"x"}'
+echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1795000000,"rateLimitType":"five_hour"}}'
+echo '{"type":"result","subtype":"success","is_error":true,"result":"You have hit your usage limit"}'
+cat > /dev/null"#,
+        );
+        let (_core, mut rx) = run(&dir, &claude).await;
+        let mut seen = Vec::new();
+        loop {
+            match Core::next_event(&mut rx).await {
+                Some(Event::Agents(AgentsEvent::Message { message, .. })) => seen.push(message),
+                Some(Event::Agents(AgentsEvent::Status {
+                    status: AgentStatus::Idle,
+                    ..
+                })) => break,
+                _ => {}
+            }
+        }
+        assert!(seen.contains(&AgentMessage::PlanLimit {
+            resets_at_ms: 1_795_000_000_000,
+            message: "You have hit your usage limit".into(),
+        }));
+        assert!(!seen.iter().any(|m| matches!(m, AgentMessage::Error { .. })));
+    }
+
+    #[tokio::test]
     async fn a_side_question_branches_the_running_conversation_in_its_sandbox() {
         use ovra_core::fakes::FakeSandbox;
         let dir = Dir::new("aside");

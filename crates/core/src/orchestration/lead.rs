@@ -177,14 +177,21 @@ fn asks(core: &Core, task: &Followed) -> Option<(Outcome, Option<String>)> {
     waits.then_some((Outcome::Approval, None))
 }
 
-/// Whether the task works on and nothing of it waits for the person.
+/// Whether the task works on and nothing of it waits for the person: a
+/// session that waits for the plan's limit to reset goes on by itself.
 fn working(core: &Core, task: &Followed) -> bool {
     (task.setting_up
         || task
             .sessions
             .iter()
-            .any(|s| status(core, s).is_some_and(|s| busy(&s))))
+            .any(|s| status(core, s).is_some_and(|s| busy(&s)) || waits_for_plan(core, s)))
         && asks(core, task).is_none()
+}
+
+fn waits_for_plan(core: &Core, session: &SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| s.info().plan_wait_ms.is_some())
+        .unwrap_or(false)
 }
 
 /// Whether the task works on for the hold of other tasks' results: also a
