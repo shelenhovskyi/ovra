@@ -237,6 +237,51 @@ async fn a_coordinator_reads_the_main_checkout_next_to_a_direct_session() {
 }
 
 #[tokio::test]
+async fn a_coordinator_is_refused_any_tool_but_reading_and_ovras_own() {
+    let f = fx(say()).await;
+    start_task(&f.core, 3).await;
+    let host = AgentHost::new(
+        SessionId("s1".into()),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    let write = crate::fakes::tool("Write", json!({"file_path": "a.rs", "content": "x"}));
+    assert!(matches!(
+        host.before_tool(None, &write).await,
+        crate::agents::BeforeTool::Deny(why) if why.starts_with("A coordinator only reads")
+    ));
+    let asked = host.ask(write, None, None).await;
+    assert_eq!(asked.decision, crate::protocol::permissions::Decision::Deny);
+    let read = crate::fakes::tool("Read", json!({"file_path": "a.rs"}));
+    assert_eq!(
+        host.before_tool(None, &read).await,
+        crate::agents::BeforeTool::Proceed
+    );
+    // Ovra's own tools keep their role rules, not this one.
+    let spawn = crate::fakes::tool("mcp__ovra__spawn_agent", json!({}));
+    assert!(!matches!(
+        host.before_tool(None, &spawn).await,
+        crate::agents::BeforeTool::Deny(why) if why.starts_with("A coordinator only reads")
+    ));
+    // Only a coordinator: a direct session next to it may still ask to write.
+    let direct = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "fix it"}});
+    ok(&f.core, direct).await;
+    let other = AgentHost::new(
+        SessionId("s2".into()),
+        ProjectId("p1".into()),
+        f.core.inner_sessions(),
+        f.core.sink(),
+    );
+    let write = crate::fakes::tool("Write", json!({"file_path": "a.rs", "content": "x"}));
+    assert!(!matches!(
+        other.before_tool(None, &write).await,
+        crate::agents::BeforeTool::Deny(why) if why.starts_with("A coordinator only reads")
+    ));
+}
+
+#[tokio::test]
 async fn workers_start_in_their_own_worktrees_within_the_limit() {
     let f = fx(say()).await;
     start_task(&f.core, 1).await;

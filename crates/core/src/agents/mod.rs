@@ -1158,6 +1158,7 @@ impl AgentHost {
         let name = tool.name.as_str();
         if let Some(why) = self
             .outside_research(tool)
+            .or_else(|| self.outside_coordinator(tool))
             .or_else(|| self.claimed_by_other(tool))
         {
             self.audit_tool(tool, false, DecidedBy::Role).await;
@@ -1369,6 +1370,7 @@ impl AgentHost {
     ) -> PermissionAnswer {
         if let Some(why) = self
             .outside_research(&tool)
+            .or_else(|| self.outside_coordinator(&tool))
             .or_else(|| self.claimed_by_other(&tool))
         {
             let answer = PermissionAnswer::deny(why);
@@ -1584,6 +1586,9 @@ impl AgentHost {
 /// no others, and the core refuses any other one it is asked about.
 pub(crate) const RESEARCH_TOOLS: [&str; 4] = ["Read", "Grep", "Glob", WEB_SEARCH];
 const WEB_SEARCH: &str = "WebSearch";
+/// What a coordinator may call besides Ovra's own tools: the runtime's
+/// `--tools` for it (`agent-runtime`, `launch.rs`).
+const COORDINATOR_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
 /// What an ACP agent may ask to do in a research session, by kind (its
 /// calls are named `acp:<kind>`): read, search and think, never run, edit,
 /// fetch or call an MCP server's tool (`acp:other`), with or without
@@ -1627,6 +1632,31 @@ impl AgentHost {
             .ok()
             .flatten()?;
         crate::orchestration::claimed_write(&core, &self.session, &tool.call, &cwd)
+    }
+
+    /// Why `tool` is refused, if this session is a task's coordinator and the
+    /// tool is not one of [`COORDINATOR_TOOLS`] or Ovra's own. The runtime
+    /// gives a coordinator only those (`--tools`); this holds even if an
+    /// agent asks for more, since a coordinator runs in the main checkout
+    /// with no baseline, so nothing it changed would come up for review.
+    fn outside_coordinator(&self, request: &ToolRequest) -> Option<String> {
+        let tool = request.name.as_str();
+        if tool.starts_with(crate::orchestration::IDE_TOOL_PREFIX)
+            || COORDINATOR_TOOLS.contains(&tool)
+        {
+            return None;
+        }
+        let Ok(coordinator) = self.sessions.find(&self.session, |s| {
+            s.launch().and_then(|l| l.tools) == Some(ToolRole::Coordinator)
+        }) else {
+            // Fails closed: a session that is gone runs nothing.
+            return Some("The session has ended.".to_owned());
+        };
+        coordinator.then(|| {
+            "A coordinator only reads the project and hands the work to its parts; ask a part to \
+             do this."
+                .to_owned()
+        })
     }
 
     /// Why `tool` is refused, if this is a research session and the tool is
