@@ -4,7 +4,7 @@
 // The side's Activity tab shows them grouped by that reason, so it is said
 // once, each call as a verb and its input on one line.
 
-import { describe, shortWhen, toolLabel, when } from "../audit/describe";
+import { callLine, describe, shortWhen, verbOf, when } from "../audit/describe";
 import type { AuditEntry, PolicyRule } from "../lib/protocol";
 import { ruleText } from "../policy/rules";
 
@@ -24,28 +24,6 @@ export type DidAlone = {
 const LEVEL_RULE = "quiet mode";
 /** The core's name for a call Full access allowed (`policy/full.rs`, `FULL_ACCESS_RULE`): not a rule the person wrote. */
 const FULL_RULE = "full access";
-
-/** Claude's tools as what they did. */
-const VERBS: Record<string, string> = {
-  Bash: "Ran",
-  BashOutput: "Read output",
-  KillShell: "Stopped",
-  Write: "Wrote",
-  Edit: "Edited",
-  MultiEdit: "Edited",
-  NotebookEdit: "Edited",
-  Read: "Read",
-  Glob: "Searched",
-  Grep: "Searched",
-  LS: "Listed",
-  WebFetch: "Fetched",
-  WebSearch: "Searched web",
-};
-
-/** A call as a verb: `Ran` for Bash, the tool's own name for others. */
-export function verbOf(tool: string): string {
-  return VERBS[tool] ?? toolLabel(tool);
-}
 
 /**
  * Why a call did not ask, from the rule the core names (`Bash(cargo test)`,
@@ -84,7 +62,7 @@ export function didAlone(entries: AuditEntry[], rules: PolicyRule[] = [], nowMs:
         at: shortWhen(entry.at_ms, nowMs),
         full: when(entry.at_ms),
         verb: verbOf(decided?.tool ?? ""),
-        input: describe(entry).input,
+        input: callLine(decided?.tool ?? "", describe(entry).input) || null,
         why: why(rule, rules),
       };
     });

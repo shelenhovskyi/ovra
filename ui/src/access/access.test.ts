@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { callLine, verbOf } from "../audit/describe";
 import type { AuditEntry, DecidedBy, SessionInfo } from "../lib/protocol";
-import { byReason, didAlone, verbOf } from "./did-alone";
+import { byReason, didAlone } from "./did-alone";
 import {
   fullAccessTasks,
   hereOf,
@@ -254,6 +255,7 @@ describe("what it did without asking", () => {
       ["Allowed by Full access", ["Ran 14:35", "Searched 1 Dec 09:05"]],
       ["Its access level allows this", ["Wrote 14:30"]],
     ]);
-    expect(verbOf("mcp__ovra__request_review")).toBe("Ovra: request review");
+    expect(verbOf("mcp__ovra__request_review")).toBe("Used");
+    expect(callLine("mcp__ovra__request_review", "Done")).toBe("Ovra: request review: Done");
   });
 });

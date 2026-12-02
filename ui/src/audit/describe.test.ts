@@ -145,7 +145,7 @@ group("describe", () => {
       "Server reachable on localhost:5173",
     );
     const revoked = entry(4, { kind: "loopback_revoked", server: "srv1", port: 5173, generation: 2 });
-    expect(shows("servers", false, revoked)).toBe(true);
+    expect(shows("other", revoked)).toBe(true);
   });
 
   it("describes language servers, and warns about one without a sandbox", () => {
@@ -162,7 +162,7 @@ group("describe", () => {
       title: "Language server rust-analyzer failed",
       detail: "the server exited with code 2",
     });
-    expect(shows("servers", false, entry(5, { ...stopped, reason: null }))).toBe(true);
+    expect(shows("other", entry(5, { ...stopped, reason: null }))).toBe(true);
   });
 
   it("describes browser navigations and counts refusals", () => {
@@ -172,7 +172,7 @@ group("describe", () => {
       detail: "The agent's browser was refused because nobody answered in time.",
       tone: "refused",
     });
-    expect(shows("network", true, refused)).toBe(true);
+    expect(shows("refused", refused)).toBe(true);
     const allowed = line({ kind: "browser_navigation", origin: "https://x.test", allowed: true, by: "person" });
     expect(allowed.detail).toBe("The agent's browser was allowed by a person.");
   });
@@ -194,7 +194,7 @@ group("describe", () => {
     expect(line({ ...question.event, author: { kind: "person" }, what: "note" } as AuditEvent).title).toBe(
       "A person wrote a note on a task board",
     );
-    expect(shows("board", false, question)).toBe(true);
+    expect(shows("other", question)).toBe(true);
   });
 
   it("says why the Coordinator started a task, ending the sentence once", () => {
@@ -205,13 +205,25 @@ group("describe", () => {
     ]);
   });
 
-  it("filters by kind and by refusals", () => {
+  it("filters to commands, files, what asked the person, refusals and the rest", () => {
     const allowed = entry(1, bash(true));
     const refused = entry(2, bash(false));
     const trust = entry(3, { kind: "trust_changed", trusted: true, fingerprint: null });
-    expect([allowed, refused, trust].filter((e) => shows("tools", false, e))).toEqual([allowed, refused]);
-    expect([allowed, refused, trust].filter((e) => shows("all", true, e))).toEqual([refused]);
-    expect([allowed, refused, trust].filter((e) => shows("settings", false, e))).toEqual([trust]);
+    const wrote = entry(4, {
+      kind: "tool_decided",
+      tool: "Write",
+      input: { kind: "file", path: "a.ts", sha256: null },
+      allowed: true,
+      by: { kind: "person" },
+    });
+    const all = [allowed, refused, trust, wrote];
+    const kept = (filter: Parameters<typeof shows>[0]) => all.filter((e) => shows(filter, e)).map((e) => e.seq);
+    expect(kept("all")).toEqual([1, 2, 3, 4]);
+    expect(kept("commands")).toEqual([1, 2]);
+    expect(kept("files")).toEqual([4]);
+    expect(kept("asked")).toEqual([1, 4]);
+    expect(kept("refused")).toEqual([2]);
+    expect(kept("other")).toEqual([3]);
   });
 
   it("writes local times without a locale", () => {

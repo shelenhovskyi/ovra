@@ -34,35 +34,56 @@ export type Described = {
   tone: "plain" | "refused" | "warn";
 };
 
-/** The filter choices, and which kinds each shows. */
+/** Claude's tools that change or read files, for the Files filter. */
+const FILE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit", "Read", "Glob", "Grep", "LS"];
+
+/** The log's filters, one row of chips: what each keeps. */
 export const FILTERS = {
-  all: { label: "Everything", kinds: null },
-  tools: { label: "Tool calls", kinds: ["tool_decided"] },
-  sessions: { label: "Agent starts", kinds: ["session_started"] },
-  settings: { label: "Trust and policy", kinds: ["trust_changed", "policy_changed", "access_changed", "rule_added"] },
-  reviews: { label: "Reviews", kinds: ["review_decided", "branch_pushed", "pull_request_opened"] },
-  network: { label: "Network and secrets", kinds: ["network_refused", "secret_used", "browser_navigation"] },
-  board: { label: "Task boards", kinds: ["board_entry"] },
-  servers: {
-    label: "Servers",
-    kinds: [
-      "server_started",
-      "server_stopped",
-      "loopback_granted",
-      "loopback_revoked",
-      "language_server_started",
-      "language_server_stopped",
-    ],
+  all: { label: "All", keeps: () => true },
+  commands: { label: "Commands", keeps: (e: AuditEvent) => e.kind === "tool_decided" && e.tool === "Bash" },
+  files: { label: "Files", keeps: (e: AuditEvent) => e.kind === "tool_decided" && FILE_TOOLS.includes(e.tool) },
+  asked: {
+    label: "Asked you",
+    keeps: (e: AuditEvent) => e.kind === "tool_decided" && (e.by.kind === "person" || e.by.kind === "phone"),
   },
-} as const satisfies Record<string, { label: string; kinds: readonly AuditEvent["kind"][] | null }>;
+  refused: { label: "Refused", keeps: null },
+  other: { label: "Other", keeps: (e: AuditEvent) => e.kind !== "tool_decided" },
+} as const satisfies Record<string, { label: string; keeps: ((event: AuditEvent) => boolean) | null }>;
 
 export type Filter = keyof typeof FILTERS;
 
-/** Whether the entry passes the filter; `refusedOnly` keeps refused calls and requests. */
-export function shows(filter: Filter, refusedOnly: boolean, entry: AuditEntry): boolean {
-  const kinds: readonly string[] | null = FILTERS[filter].kinds;
-  if (kinds && !kinds.includes(entry.event.kind)) return false;
-  return !refusedOnly || describe(entry).tone === "refused";
+/** Whether the entry passes the filter; Refused keeps refused calls and requests of every kind. */
+export function shows(filter: Filter, entry: AuditEntry): boolean {
+  const keeps: ((event: AuditEvent) => boolean) | null = FILTERS[filter].keeps;
+  return keeps ? keeps(entry.event) : describe(entry).tone === "refused";
+}
+
+/** Claude's tools as what they did. */
+const VERBS: Record<string, string> = {
+  Bash: "Ran",
+  BashOutput: "Read output",
+  KillShell: "Stopped",
+  Write: "Wrote",
+  Edit: "Edited",
+  MultiEdit: "Edited",
+  NotebookEdit: "Edited",
+  Read: "Read",
+  Glob: "Searched",
+  Grep: "Searched",
+  LS: "Listed",
+  WebFetch: "Fetched",
+  WebSearch: "Searched web",
+};
+
+/** A call as a verb: `Ran` for Bash, `Used` for a tool without one. */
+export function verbOf(tool: string): string {
+  return VERBS[tool] ?? "Used";
+}
+
+/** A call's line after its verb: the input, led by the tool's name when the verb does not say it. */
+export function callLine(tool: string, input: string | null): string {
+  if (VERBS[tool]) return input ?? "";
+  return input ? `${toolLabel(tool)}: ${input}` : toolLabel(tool);
 }
 
 const REVIEW: Record<ReviewAction, string> = {

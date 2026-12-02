@@ -40,8 +40,12 @@ async function setup() {
   return core;
 }
 
+/** Each row as it reads: a call's verb and input, else the entry's title. */
 const titles = () =>
-  [...target.querySelectorAll("[data-testid=audit-entry] strong")].map((el) => el.textContent?.trim());
+  [...target.querySelectorAll("[data-testid=audit-entry] .row")].map((el) =>
+    [...el.querySelectorAll(".verb, .input, .title")].map((part) => part.textContent?.trim()).join(" "),
+  );
+const chip = (id: string) => target.querySelector<HTMLButtonElement>(`[data-testid=audit-filter-${id}]`);
 
 describe("AuditLog", () => {
   it("opens on the project's entries, newest first, follows new ones and closes on Escape", async () => {
@@ -51,7 +55,7 @@ describe("AuditLog", () => {
     open?.click();
     await settle();
     expect(document.activeElement?.textContent).toBe("Activity log");
-    expect(titles()).toEqual(["Refused Bash", "Allowed Bash", "Agent started"]);
+    expect(titles()).toEqual(["Refused ls", "Ran ls", "Agent started"]);
     expect(target.querySelector("[data-testid=audit-entry]")?.className).toContain("refused");
 
     core.append(entry(4, { kind: "trust_changed", trusted: true, fingerprint: "9f2c" }));
@@ -65,7 +69,7 @@ describe("AuditLog", () => {
     expect(target.querySelector("[data-testid=audit]")).toBeNull();
   });
 
-  it("keeps the input's JSON behind Details, and an empty log without filters", async () => {
+  it("opens a row to who allowed it and the input's JSON behind Details, and an empty log without filters", async () => {
     const core = await setup();
     core.entries = [];
     target.querySelector<HTMLButtonElement>("[data-testid=open-audit]")?.click();
@@ -73,26 +77,28 @@ describe("AuditLog", () => {
     expect(target.querySelector("[data-testid=audit-empty]")?.textContent?.trim()).toMatch(
       /^Nothing recorded yet\s*Agent starts, approvals and tool calls appear here\.$/,
     );
-    expect(target.querySelector("[data-testid=audit-filter]")).toBeNull();
+    expect(chip("all")).toBeNull();
 
     core.append(entry(1, bash(true)));
     await settle();
     const first = target.querySelector("[data-testid=audit-entry]");
-    expect(first?.querySelector("pre.input")?.textContent).toBe("ls");
+    expect(first?.querySelector(".input")?.textContent).toBe("ls");
+    expect(first?.querySelector(".detail")).toBeNull();
+    first?.querySelector<HTMLButtonElement>(".row")?.click();
+    await settle();
+    expect(first?.querySelector(".detail")?.textContent).toBe("Allowed by a person.");
     expect(first?.querySelector("details:not([open]) pre")?.textContent).toContain('"command": "ls"');
-    expect(target.querySelector("[data-testid=audit-filter]")).not.toBeNull();
+    expect(chip("all")?.getAttribute("aria-checked")).toBe("true");
   });
 
   it("filters to refusals and by kind", async () => {
     await setup();
     target.querySelector<HTMLButtonElement>("[data-testid=open-audit]")?.click();
     await settle();
-    target.querySelector<HTMLInputElement>("[data-testid=audit-refused]")?.click();
+    chip("refused")?.click();
     await settle();
-    expect(titles()).toEqual(["Refused Bash"]);
-    const select = target.querySelector<HTMLSelectElement>("[data-testid=audit-filter]");
-    if (select) select.value = "sessions";
-    select?.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(titles()).toEqual(["Refused ls"]);
+    chip("files")?.click();
     await settle();
     expect(target.querySelector("[data-testid=audit-empty]")?.textContent?.trim()).toBe("No entries match.");
   });
@@ -103,14 +109,14 @@ describe("AuditLog", () => {
     core.entries = Array.from({ length: 501 }, (_, i) => entry(i + 1, bash(i !== 0 && i !== 500)));
     target.querySelector<HTMLButtonElement>("[data-testid=open-audit]")?.click();
     flushSync();
-    target.querySelector<HTMLInputElement>("[data-testid=audit-refused]")?.click();
+    chip("refused")?.click();
     await settle();
     const seqs = () => [...target.querySelectorAll("[data-testid=audit-entry] time")].map((el) => el.textContent);
-    expect(titles()).toEqual(["Refused Bash"]);
+    expect(titles()).toEqual(["Refused ls"]);
     const older = () => target.querySelector<HTMLButtonElement>("[data-testid=audit-older]");
     older()?.click();
     await settle();
-    expect(titles()).toEqual(["Refused Bash", "Refused Bash"]);
+    expect(titles()).toEqual(["Refused ls", "Refused ls"]);
     expect(new Set(seqs()).size).toBe(2);
     expect(older()).toBeNull();
     expect(target.querySelector("[data-testid=audit-older-note]")?.textContent).toBe("1 older entry loaded.");
@@ -121,7 +127,7 @@ describe("AuditLog", () => {
     core.entries = Array.from({ length: 501 }, (_, i) => entry(i + 1, bash(true)));
     target.querySelector<HTMLButtonElement>("[data-testid=open-audit]")?.click();
     flushSync();
-    target.querySelector<HTMLInputElement>("[data-testid=audit-refused]")?.click();
+    chip("refused")?.click();
     await settle();
     let release = () => {};
     const held = new Promise<void>((resolve) => {
@@ -152,7 +158,7 @@ describe("AuditLog", () => {
     });
     target.querySelector<HTMLButtonElement>("[data-testid=open-audit]")?.click();
     flushSync();
-    target.querySelector<HTMLInputElement>("[data-testid=audit-refused]")?.click();
+    chip("refused")?.click();
     await settle();
     const call = core.call.bind(core);
     core.call = (async (request) => {

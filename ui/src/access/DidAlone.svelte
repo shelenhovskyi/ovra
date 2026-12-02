@@ -144,7 +144,10 @@ function toggle(seq: number): void {
     opacity: 1;
   }
   .verb {
+    overflow: hidden;
     color: var(--text-2);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   code {
     overflow: hidden;

@@ -8,7 +8,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
-import { describe, FILTERS, type Filter, shows, when } from "./describe";
+import { callLine, describe, FILTERS, type Filter, shortWhen, shows, verbOf, when } from "./describe";
 import { AuditTrail } from "./trail.svelte";
 
 const { transport, workspace } = useOvra();
@@ -16,17 +16,38 @@ const trail = new AuditTrail(transport);
 const sessions = agentSessions(transport);
 
 let filter = $state<Filter>("all");
-let refusedOnly = $state(false);
+/** The rows the person opened to read who allowed them and their whole input. */
+let open = $state<number[]>([]);
 let list = $state<HTMLElement>();
 /** Read out when older entries arrive. */
 let olderNote = $state("");
 
 const shown = $derived(
   trail.entries
-    .filter((entry) => shows(filter, refusedOnly, entry))
+    .filter((entry) => shows(filter, entry))
     .reverse()
-    .map((entry) => ({ entry, ...describe(entry) })),
+    .map((entry) => {
+      const event = entry.event;
+      const described = describe(entry);
+      // A call reads as what it did and on what; anything else as its title.
+      const verb = event.kind === "tool_decided" ? (event.allowed ? verbOf(event.tool) : "Refused") : null;
+      const line = event.kind === "tool_decided" ? callLine(event.tool, described.input) : null;
+      return { entry, ...described, verb, line };
+    }),
 );
+/** Rows of one session in a run, under its name: who did it is said once. */
+const runs = $derived(
+  shown.reduce<{ session: string | null; rows: typeof shown }[]>((out, row) => {
+    const last = out.at(-1);
+    if (last && last.session === row.entry.session) last.rows.push(row);
+    else out.push({ session: row.entry.session, rows: [row] });
+    return out;
+  }, []),
+);
+
+function toggle(seq: number): void {
+  open = open.includes(seq) ? open.filter((s) => s !== seq) : [...open, seq];
+}
 
 $effect(() => () => trail.dispose());
 
@@ -53,18 +74,20 @@ function who(session: string | null): string {
 
 <ViewFrame testid="audit">
   {#snippet tools()}
-    <span class="muted">{workspace.project?.name ?? "No project"}</span>
     {#if trail.entries.length > 0 || trail.loading}
       <!-- Nothing to filter in an empty log. -->
-      <label>
-        Show
-        <select bind:value={filter} data-testid="audit-filter">
-          {#each Object.entries(FILTERS) as [value, { label }] (value)}
-            <option {value}>{label}</option>
-          {/each}
-        </select>
-      </label>
-      <label><input type="checkbox" bind:checked={refusedOnly} data-testid="audit-refused" /> Refused only</label>
+      <div class="chips" role="radiogroup" aria-label="Show">
+        {#each Object.entries(FILTERS) as [value, { label }] (value)}
+          <button
+            type="button"
+            role="radio"
+            class="btn quiet sm"
+            aria-checked={filter === value}
+            data-testid="audit-filter-{value}"
+            onclick={() => (filter = value as Filter)}>{label}</button
+          >
+        {/each}
+      </div>
     {/if}
   {/snippet}
   <div class="log" bind:this={list}>
@@ -85,28 +108,44 @@ function who(session: string | null): string {
     {:else if shown.length === 0}
       <p class="muted note" data-testid="audit-empty">No entries match.</p>
     {:else}
-      <p class="muted note">What agents did and who allowed it. Append-only, without file contents or tokens.</p>
-      <ol class="entries" aria-label="Audit entries, newest first">
-        {#each shown as row (row.entry.seq)}
-          <li class={row.tone} data-testid="audit-entry">
-            <div class="line">
-              <time datetime={new Date(row.entry.at_ms).toISOString()}>{when(row.entry.at_ms)}</time>
-              <span class="who">{who(row.entry.session)}</span>
-              <strong>{row.title}</strong>
-            </div>
-            <p class="detail">{row.detail}</p>
-            {#if row.input}
-              <pre class="input">{row.input}</pre>
-            {/if}
-            {#if row.raw}
-              <details>
-                <summary>Details</summary>
-                <pre>{row.raw}</pre>
-              </details>
-            {/if}
-          </li>
+      <p class="muted note">What agents did and who allowed it. Open a row to see who. Append-only, without file contents or tokens.</p>
+      <div class="entries" aria-label="Audit entries, newest first" role="group">
+        {#each runs as run (run.rows[0]?.entry.seq)}
+          <section class="run">
+          <h3 class="who">{who(run.session)}</h3>
+          <ol>
+          {#each run.rows as row (row.entry.seq)}
+            {@const shownWhole = open.includes(row.entry.seq)}
+            <li class="entry {row.tone}" data-testid="audit-entry">
+              <button type="button" class="row" aria-expanded={shownWhole} onclick={() => toggle(row.entry.seq)}>
+                {#if row.verb}
+                  <span class="verb">{row.verb}</span>
+                  <code class="input" class:whole={shownWhole}>{row.line}</code>
+                {:else}
+                  <span class="title">{row.title}</span>
+                {/if}
+                <time datetime={new Date(row.entry.at_ms).toISOString()} title={when(row.entry.at_ms)}
+                  >{shortWhen(row.entry.at_ms)}</time
+                >
+              </button>
+              {#if shownWhole}
+                <div class="open">
+                  <p class="detail">{row.detail}</p>
+                  {#if row.input && !row.verb}<pre>{row.input}</pre>{/if}
+                  {#if row.raw}
+                    <details>
+                      <summary>Details</summary>
+                      <pre>{row.raw}</pre>
+                    </details>
+                  {/if}
+                </div>
+              {/if}
+            </li>
+          {/each}
+          </ol>
+          </section>
         {/each}
-      </ol>
+      </div>
     {/if}
     {#if workspace.project && trail.older}
       <p class="more">
@@ -127,27 +166,27 @@ function who(session: string | null): string {
     flex-direction: column;
     min-height: 0;
   }
-  .muted,
-  label {
+  .muted {
     color: var(--text-2);
     font: var(--t-small);
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
   }
   .note {
     margin: var(--sp-1) var(--pad-panel) var(--sp-2);
   }
-  input,
-  select {
-    font: inherit;
-    padding: var(--sp-1) var(--sp-3);
+  /* One row of quiet chips, all one height; the chosen one is filled. */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1);
+    width: 100%;
+  }
+  .chips > :global(:is(.btn, #kit)) {
+    padding-inline: var(--sp-2);
+  }
+  .chips > :global(:is(.btn, #kit)[aria-checked="true"]) {
+    background: var(--sel);
     color: var(--text);
-    background: var(--s3);
-    border: 0;
-    border-radius: var(--r-control);
   }
   button[aria-busy="true"] {
     cursor: progress;
@@ -170,54 +209,91 @@ function who(session: string | null): string {
     white-space: nowrap;
   }
   .entries {
-    list-style: none;
-    display: grid;
-    align-content: start;
-    gap: var(--sp-1);
-    margin: 0;
+    display: flex;
+    flex-direction: column;
     padding: var(--sp-1) var(--pad-panel) var(--sp-4);
   }
-  li {
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--r-md);
-    background: var(--s1);
+  .who {
+    margin: var(--sp-3) 0 var(--sp-1);
+    overflow: hidden;
+    color: var(--text-2);
+    font: var(--t-caption);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
-  li.refused strong {
+  .run:first-child .who {
+    margin-top: 0;
+  }
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .entry {
+    margin: 0 calc(-1 * var(--sp-2));
+  }
+  /* One line: the verb, its input cut at the end, the time. */
+  .row {
+    display: grid;
+    grid-template-columns: 5.5em minmax(0, 1fr) auto;
+    gap: var(--sp-3);
+    align-items: baseline;
+    width: 100%;
+    padding: var(--sp-1) var(--sp-2);
+    color: var(--text);
+    font: var(--t-small);
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: var(--r-sm);
+  }
+  .row:hover {
+    background: var(--s2);
+  }
+  .title {
+    grid-column: 1 / 3;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .verb {
+    overflow: hidden;
+    color: var(--text-2);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .refused .verb,
+  .refused .title {
     color: var(--danger);
   }
-  li.warn strong {
+  .warn .title {
     color: var(--warn);
   }
-  .more {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: var(--sp-2) var(--pad-panel) var(--sp-4);
+  .input {
+    overflow: hidden;
+    font: 400 13px / 18px var(--mono);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
-  .line {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-    align-items: baseline;
+  .input.whole {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
-  strong {
-    font-weight: 600;
+  time {
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
-  time,
-  .who {
+  .open {
+    padding: 0 var(--sp-2) var(--sp-2) calc(5.5em + var(--sp-3) + var(--sp-2));
     color: var(--text-2);
     font: var(--t-small);
-    font-variant-numeric: tabular-nums;
   }
   .detail {
-    margin: 2px 0 0;
-    color: var(--text-2);
+    margin: 0;
   }
   details {
     margin-top: 2px;
-    font: var(--t-small);
-    color: var(--text-2);
   }
   pre {
     margin: var(--sp-1) 0 0;
@@ -227,14 +303,13 @@ function who(session: string | null): string {
     overflow-wrap: anywhere;
     font: 13px / 18px var(--mono);
     color: var(--text);
-    background: var(--s0);
-    padding: var(--sp-2) var(--sp-2);
+    background: var(--s2);
+    padding: var(--sp-2);
     border-radius: var(--r-sm);
   }
   @media (forced-colors: active) {
-    input,
-    select {
-      border: 1px solid ButtonText;
+    .chips [aria-checked="true"] {
+      outline: 1px solid Highlight;
     }
   }
 </style>

@@ -227,6 +227,9 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await expect(side.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
   await side.getByRole("radio", { name: "Your project" }).click();
   const entries = side.getByTestId("audit-entry");
+  await expect(entries.first()).toBeVisible();
+  // Each row is one line; opened, it says who allowed it.
+  for (const row of await entries.locator(".row").all()) await row.click();
   await expect(entries.first()).toContainText("Allowed by a person");
   await expect(side.getByTestId("side-body")).toContainText("SHA-256 of what it writes");
   await expect(side.getByTestId("side-body")).toContainText("no sandbox");
