@@ -81,12 +81,13 @@ function folders(): void {
   <button
     type="button"
     class="btn quiet sm"
+    class:full={level === "full_access"}
     aria-haspopup="dialog"
     aria-expanded={open}
     disabled={policy.rules === null}
     data-testid="new-tasks-access"
     onclick={() => (open = !open)}
-    ><Icon name="shield" small /><span class="label">New tasks: {LEVEL_NAMES[level]}</span></button
+    ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small /><span class="label">New tasks: {LEVEL_NAMES[level]}</span></button
   >
   {#if open}
     <div class="place">
@@ -126,6 +127,10 @@ function folders(): void {
 </span>
 
 <style>
+  /* Full access for every new task is a loosened state: warm, as on the task's own chip. */
+  .full {
+    color: var(--warn);
+  }
   .access {
     position: relative;
     display: inline-flex;

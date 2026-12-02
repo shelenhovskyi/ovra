@@ -56,6 +56,9 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
 
   expect($("task-access")?.textContent).toBe("Ask first· No sandbox");
+  // How it runs is a quiet fact with its meaning in the tooltip; only Full access is warm.
+  expect($("task-access-risk")?.getAttribute("title")).toMatch(/^Nothing contains this task's commands/);
+  expect($("task-access")?.classList.contains("full")).toBe(false);
   $("task-access")?.click();
   await settle();
   $("access-level-edit_files")?.click();

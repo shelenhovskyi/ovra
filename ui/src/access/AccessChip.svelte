@@ -17,7 +17,7 @@ import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
 import { type Choice, inForce, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
-import { commandsReach, LEVEL_NAMES, OWN_FOLDER, optInReach } from "./words";
+import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach } from "./words";
 
 /** `label`: a plain button with these words in the chip's place, as an approval's "Change access...". */
 let { session, label }: { session: SessionInfo; label?: string } = $props();
@@ -76,6 +76,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     <button
       type="button"
       class="btn quiet sm chip"
+      class:full={!label && level === "full_access"}
       aria-haspopup="dialog"
       aria-expanded={open}
       title="What this task may do without asking"
@@ -83,6 +84,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
       onclick={() => (open = !open)}
       >{#if label}{label}{:else}<Icon name={level === "full_access" ? "shield-alert" : "shield"} small />{LEVEL_NAMES[level]}{#if mark}<span
           class="risk"
+          title={MARK_MEANS[mark] ?? mark}
           data-testid="task-access-risk">· {mark}</span
         >{/if}{/if}</button
     >
@@ -122,9 +124,15 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     min-width: 0;
     white-space: nowrap;
   }
-  /* Warm only where it is a risk (P0-3): the mark, not the level. */
-  .risk {
+  /*
+   * Warm means it needs the person: Full access, a loosened state, is warm;
+   * how the agent runs is a fact in a quieter grey, said in its tooltip.
+   */
+  .chip.full {
     color: var(--warn);
+  }
+  .risk {
+    color: var(--text-2);
   }
   .place {
     position: absolute;
