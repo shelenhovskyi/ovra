@@ -119,9 +119,12 @@ const MAX_OUTPUT = 2000;
 const MAX_SPOKEN = 300;
 let box = $state<HTMLElement>();
 
+/** A long output's start and its end, where errors and summaries are; the middle is left out. */
 function clip(text: string): string {
   if (text.length <= MAX_OUTPUT) return text;
-  return `${text.slice(0, MAX_OUTPUT)}\n… ${text.length - MAX_OUTPUT} more characters`;
+  const head = MAX_OUTPUT / 4;
+  const tail = MAX_OUTPUT - head;
+  return `${text.slice(0, head)}\n… ${text.length - MAX_OUTPUT} characters left out …\n${text.slice(-tail)}`;
 }
 
 /** A tool call in words, with a worker's id replaced by its name and files relative to the session's folder. */

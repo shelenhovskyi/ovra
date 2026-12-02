@@ -29,9 +29,9 @@ export function agentCommands(messages: readonly AgentMessage[]): AgentCommand[]
   return out;
 }
 
-/** The first line of what a command printed, for its folded row. */
-export function firstLine(output: string | null): string {
+/** The last line of what a command printed, for its folded row: where an error or a test summary says how it ended. */
+export function lastLine(output: string | null): string {
   if (output === null) return "Running…";
-  const line = output.split("\n").find((l) => l.trim() !== "");
+  const line = output.split("\n").findLast((l) => l.trim() !== "");
   return line ?? "Printed nothing.";
 }

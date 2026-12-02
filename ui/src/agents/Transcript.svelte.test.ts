@@ -445,3 +445,21 @@ it("shows a step's command in mono, where l and I differ, and its description in
   const details = [...document.querySelectorAll("[data-testid=tool-detail]")];
   expect(details.map((d) => d.querySelector("code.literal")?.textContent ?? null)).toEqual(["ls -la", null]);
 });
+
+it("keeps the end of a long output, where the error is, and leaves out the middle", () => {
+  const output = `Traceback (most recent call last):\n${"  frame\n".repeat(400)}KeyError: 'price'\n`;
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "tool_use", id: "t1", name: "Bash", input: { command: "python clean.py" } },
+        { kind: "tool_result", tool_use_id: "t1", output, is_error: true },
+      ],
+    },
+  });
+  flushSync();
+  const shown = document.querySelector(".step pre")?.textContent ?? "";
+  expect(shown.startsWith("Traceback")).toBe(true);
+  expect(shown).toContain("characters left out");
+  expect(shown.trimEnd().endsWith("KeyError: 'price'")).toBe(true);
+});

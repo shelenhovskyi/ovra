@@ -2,7 +2,7 @@
 // The commands a task's agents ran, as a terminal's history to read: the
 // command, the first line it printed, and all of it on press.
 import type { AgentMessage } from "../lib/protocol";
-import { agentCommands, firstLine } from "./commands";
+import { agentCommands, lastLine } from "./commands";
 
 let { messages }: { messages: readonly AgentMessage[] } = $props();
 
@@ -26,7 +26,7 @@ function toggle(id: string): void {
           <button type="button" class="row" aria-expanded={shown} onclick={() => toggle(c.id)}>
             <span class="prompt" aria-hidden="true">$</span>
             <code class="cmd" class:whole={shown}>{c.command}</code>
-            {#if !shown}<span class="out">{c.failed ? "Failed: " : ""}{firstLine(c.output)}</span>{/if}
+            {#if !shown}<span class="out">{c.failed ? "Failed: " : ""}{lastLine(c.output)}</span>{/if}
           </button>
           {#if shown && c.output !== null}<pre>{c.output || "Printed nothing."}</pre>{/if}
         </li>
