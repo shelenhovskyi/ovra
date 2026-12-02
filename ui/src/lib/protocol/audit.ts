@@ -44,7 +44,16 @@ export type AuditEvent =
   /** The person opened a pull request of a worker's item. */
   | { kind: "pull_request_opened"; review: ReviewId; remote: string; number: number; url: string }
   /** An entry on a task's board; `text` without header values or token-like words, cut to 4 KiB. */
-  | { kind: "board_entry"; task: TaskId; entry: EntryId; author: Author; what: BoardEntryKind; text: string }
+  | {
+      kind: "board_entry";
+      task: TaskId;
+      entry: EntryId;
+      author: Author;
+      what: BoardEntryKind;
+      text: string;
+      /** The paired phone the person wrote it from. */
+      phone?: string;
+    }
   /** Whether the session's browser may load an origin that is not a granted server. */
   | { kind: "browser_navigation"; origin: string; allowed: boolean; by: NavigationBy }
   /** The person's message to the Coordinator became this task instead of an answer; `reason` says why (redacted, cut). */

@@ -18,7 +18,7 @@ use crate::Core;
 use crate::agents;
 use crate::path::RelPath;
 use crate::protocol::agents::{AgentStatus, SessionId, ToolCall, ToolKind};
-use crate::protocol::audit::{AuditEvent, BoardEntryKind};
+use crate::protocol::audit::{AuditEvent, BoardEntryKind, DecidedBy};
 use crate::protocol::board::{
     Author, BoardEntry, BoardEvent, BoardRequest, BoardResponse, Choices, EntryBody, EntryId,
     Recipient,
@@ -78,6 +78,8 @@ pub(super) struct Board {
 struct Seat {
     task: tasks::Entry,
     author: Author,
+    /// The paired phone the person wrote from (ADR 0014), for the audit log.
+    phone: Option<String>,
 }
 
 /// What `claim` found besides its entry.
@@ -263,7 +265,7 @@ impl Core {
 }
 
 /// `board.*` from the person's UI.
-pub(super) fn handle(core: &Core, request: BoardRequest) -> Result<Response> {
+pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Result<Response> {
     match request {
         BoardRequest::List { task, since } => {
             let task = tasks::find(core, &task)?;
@@ -284,7 +286,7 @@ pub(super) fn handle(core: &Core, request: BoardRequest) -> Result<Response> {
             }))
         }
         BoardRequest::Post { task, text } => {
-            let seat = person(core, &task)?;
+            let seat = person(core, &task, by)?;
             check_text(&text, false)?;
             let entry = add(core, &seat, EntryBody::Note { text }, false)?;
             Ok(Response::Board(BoardResponse::Entry(entry)))
@@ -294,7 +296,7 @@ pub(super) fn handle(core: &Core, request: BoardRequest) -> Result<Response> {
             question,
             text,
         } => {
-            let seat = person(core, &task)?;
+            let seat = person(core, &task, by)?;
             let entry = answer(core, &seat, &question, &text)?;
             Ok(Response::Board(BoardResponse::Entry(entry)))
         }
@@ -358,6 +360,7 @@ pub(crate) fn take_recommended(core: &Core, now: u64) {
         let seat = Seat {
             task,
             author: Author::Ovra,
+            phone: None,
         };
         let body = EntryBody::Answer {
             question: question.clone(),
@@ -387,6 +390,7 @@ pub(super) fn record(core: &Core, task: &TaskId, text: String) {
     let seat = Seat {
         task,
         author: Author::Ovra,
+        phone: None,
     };
     let _ = push(core, &seat, EntryBody::Ovra { text }, |_| Ok(()));
 }
@@ -487,7 +491,7 @@ fn push(
         task: seat.task.id.clone(),
         entry: entry.clone(),
     });
-    audited(core, &seat.task, &entry);
+    audited(core, seat, &entry);
     if matches!(
         entry.body,
         EntryBody::Question {
@@ -502,7 +506,9 @@ fn push(
 
 /// Records `entry` in the audit log, under the session of the agent that
 /// wrote it.
-fn audited(core: &Core, task: &tasks::Entry, entry: &BoardEntry) {
+fn audited(core: &Core, seat: &Seat, entry: &BoardEntry) {
+    let task = &seat.task;
+    let phone = seat.phone.clone();
     let (what, text) = match &entry.body {
         EntryBody::Claim { paths, note, .. } => (BoardEntryKind::Claim, {
             let paths = paths.join(", ");
@@ -537,6 +543,7 @@ fn audited(core: &Core, task: &tasks::Entry, entry: &BoardEntry) {
             author,
             what,
             text,
+            phone,
         },
     );
     // The secrets' values may take a keychain read: the entry does not wait.
@@ -822,6 +829,7 @@ fn seat(core: &Core, caller: &ToolCaller) -> Result<Seat> {
         ToolRole::Coordinator => Ok(Seat {
             task: tasks::of_coordinator(core, &caller.session)?,
             author: Author::Coordinator,
+            phone: None,
         }),
         ToolRole::Worker => {
             let task = tasks::of_worker(core, &caller.session)
@@ -835,15 +843,20 @@ fn seat(core: &Core, caller: &ToolCaller) -> Result<Seat> {
             Ok(Seat {
                 task,
                 author: Author::Worker { name },
+                phone: None,
             })
         }
     }
 }
 
-fn person(core: &Core, task: &TaskId) -> Result<Seat> {
+fn person(core: &Core, task: &TaskId, by: &DecidedBy) -> Result<Seat> {
     Ok(Seat {
         task: tasks::find(core, task)?,
         author: Author::Person,
+        phone: match by {
+            DecidedBy::Phone { device } => Some(device.clone()),
+            _ => None,
+        },
     })
 }
 

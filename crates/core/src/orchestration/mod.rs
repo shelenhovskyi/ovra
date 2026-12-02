@@ -233,8 +233,9 @@ pub(crate) fn board_delivered(core: &Core, session: &SessionId, waiting: BoardWa
 pub(crate) fn board(
     core: &Core,
     request: crate::protocol::board::BoardRequest,
+    by: &crate::protocol::audit::DecidedBy,
 ) -> Result<Response> {
-    board::handle(core, request)
+    board::handle(core, request, by)
 }
 
 pub(crate) async fn orchestration(core: &Core, request: OrchestrationRequest) -> Result<Response> {

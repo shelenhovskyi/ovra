@@ -136,6 +136,9 @@ pub enum AuditEvent {
         author: Author,
         what: BoardEntryKind,
         text: String,
+        /// The paired phone the person wrote it from (ADR 0014).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phone: Option<String>,
     },
     /// Whether a session's browser may load `origin`, which is neither a
     /// granted server nor decided before for the session (ADR 0009).

@@ -3637,6 +3637,38 @@ async fn board_entries_carry_their_time_and_go_into_the_audit_log() {
 }
 
 #[tokio::test]
+async fn an_answer_from_a_phone_is_logged_with_the_phones_name() {
+    let (f, mut rx) = board_fx().await;
+    let lint = caller("s2", ToolRole::Worker);
+    let (asked, _) = f
+        .core
+        .board_ask(&lint, "person", "Keep the old flag?")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let phone = f.core.connect_phone("Pixel");
+    let answer = serde_json::from_value(
+        json!({"method": "board.answer", "params": {"task": "t1", "question": asked.id, "text": "Keep"}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(phone.handle(answer).await.is_ok());
+    let logged = async {
+        loop {
+            if let Some(Event::Audit(crate::protocol::audit::AuditLogEvent::Appended(e))) =
+                Core::next_event(&mut rx).await
+                && let AuditEvent::BoardEntry {
+                    what: crate::protocol::audit::BoardEntryKind::Answer,
+                    phone,
+                    ..
+                } = e.event
+            {
+                return phone;
+            }
+        }
+    };
+    let phone = tokio::time::timeout(std::time::Duration::from_secs(2), logged).await;
+    assert_eq!(phone.ok().flatten().as_deref(), Some("Pixel"));
+}
+
+#[tokio::test]
 async fn a_change_to_a_file_another_worker_claimed_is_told_once() {
     let bash = Step::Use {
         tool: "Bash",
