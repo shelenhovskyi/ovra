@@ -301,6 +301,34 @@ fn unlock(root: &Path, dir: &Path) -> Result<()> {
     )))
 }
 
+/// See [`Worktrees::reuse`]. The worktree's `.git` file and git folder are
+/// out of the setup's reach (both are read-only in its sandbox), so git
+/// finds the right repository from `dir`.
+fn reuse(root: &Path, dir: &Path, branch: &str, base: &str) -> Result<()> {
+    let base = git::commit_id(root, base)?;
+    let existing = Git::new(root, "rev-parse")
+        .args(["--verify", "--quiet"])
+        .arg(format!("refs/heads/{branch}"))
+        .try_text()?;
+    if existing.is_some() {
+        return Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!("branch {branch} already exists"),
+        ));
+    }
+    let old = Git::new(dir, "symbolic-ref")
+        .args(["--quiet", "--short", "HEAD"])
+        .try_text()?
+        .ok_or_else(|| git::internal(format!("{} is not on a branch", dir.display())))?;
+    Git::without_hooks(root, "branch")
+        .args(["--quiet", "-m", &old, branch])
+        .run()?;
+    Git::without_hooks(dir, "reset")
+        .args(["--hard", "--quiet", &base])
+        .run()
+        .map(|_| ())
+}
+
 fn take(tree: &str, into: &Path, paths: &[RelPath], snapshot_ref: &Mutex<()>) -> Result<Taken> {
     let undo = snapshot(into, snapshot_ref)?;
     let skipped = files::take(tree, into, paths)?;
@@ -486,6 +514,16 @@ impl Worktrees for GitWorktrees {
 
     fn unlock(&self, root: PathBuf, dir: PathBuf) -> BoxFuture<'_, Result<()>> {
         blocking(move || unlock(&root, &dir))
+    }
+
+    fn reuse(
+        &self,
+        root: PathBuf,
+        dir: PathBuf,
+        branch: String,
+        base: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        blocking(move || reuse(&root, &dir, &branch, &base))
     }
 
     // Windows keeps the default (unavailable) until it is asked there.

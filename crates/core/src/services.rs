@@ -1588,6 +1588,26 @@ pub trait Worktrees: Send + Sync + Debug {
     fn lock(&self, root: PathBuf, dir: PathBuf, reason: String) -> BoxFuture<'_, Result<()>>;
     /// Undoes [`Worktrees::lock`]; an unlocked worktree is fine.
     fn unlock(&self, root: PathBuf, dir: PathBuf) -> BoxFuture<'_, Result<()>>;
+    /// Hands the worktree at `dir`, made ahead with no task
+    /// (`docs/specs/ready-copy.md`), to a task: its branch is renamed to
+    /// `branch`, which must not exist, and its branch, index and tracked
+    /// files are reset to `base`, a snapshot of the repository at `root`.
+    /// Ignored and untracked files stay; no hook runs.
+    fn reuse(
+        &self,
+        root: PathBuf,
+        dir: PathBuf,
+        branch: String,
+        base: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (root, dir, branch, base);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "a worktree cannot be reused here",
+            ))
+        })
+    }
     /// Bytes free for Ovra on the volume that holds `dir`, which exists;
     /// a new worktree waits while it is low (`docs/specs/worktree-setup.md`).
     /// `Unavailable` where it cannot be asked, which waits for nothing.

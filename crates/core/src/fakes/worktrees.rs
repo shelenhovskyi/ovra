@@ -52,6 +52,9 @@ pub struct MemoryWorktrees {
     pub slow_snapshot: AtomicBool,
     /// When set, the next `create` waits until its sender sends or drops.
     pub create_gate: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// `(dir, branch, base)` of every `reuse` call; the tree becomes
+    /// `base`'s files.
+    pub reused: Mutex<Vec<(PathBuf, String, String)>>,
 }
 
 impl MemoryWorktrees {
@@ -628,6 +631,24 @@ impl Worktrees for MemoryWorktrees {
     fn unlock(&self, _root: PathBuf, dir: PathBuf) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
             lock(&self.locked).remove(&dir);
+            Ok(())
+        })
+    }
+
+    fn reuse(
+        &self,
+        _root: PathBuf,
+        dir: PathBuf,
+        branch: String,
+        base: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            let files = self.commit_files(&base)?;
+            lock(&self.dirs)
+                .get_mut(&dir)
+                .map(|tree| *tree = files)
+                .ok_or_else(|| not_found(format!("working tree {}", dir.display())))?;
+            lock(&self.reused).push((dir, branch, base));
             Ok(())
         })
     }

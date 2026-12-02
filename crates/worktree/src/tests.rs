@@ -591,6 +591,46 @@ async fn a_lock_names_its_task_and_both_lock_and_unlock_can_repeat() {
 }
 
 #[tokio::test]
+async fn a_ready_copy_moves_to_the_project_as_it_is_now_and_keeps_its_setup() {
+    let repo = Repo::new(&[
+        ("a.txt", "a\n"),
+        ("gone.txt", "x\n"),
+        (".gitignore", "deps/\n"),
+    ]);
+    let w = GitWorktrees::new();
+    let root = &repo.root;
+    let (_, wt) = repo.worker(&w).await;
+    // What setup left: an ignored folder and a file of its own.
+    put(&wt, "deps/lib.js", "built\n");
+    put(&wt, "made.txt", "by setup\n");
+    put(root, "a.txt", "changed\n");
+    put(root, "new.txt", "new\n");
+    fs::remove_file(root.join("gone.txt")).unwrap_or_else(|e| panic!("{e}"));
+    let now = w
+        .snapshot(root.clone())
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+
+    let taken = w.reuse(root.clone(), wt.clone(), "ovra/t2/solo".into(), now.clone());
+    assert!(taken.await.is_ok());
+    assert_eq!(
+        git(&wt, &["symbolic-ref", "--short", "HEAD"]),
+        "ovra/t2/solo"
+    );
+    assert_eq!(git(&wt, &["rev-parse", "HEAD"]), now);
+    assert!(git_fails(root, &["rev-parse", "--verify", BRANCH]));
+    assert_eq!(read(&wt, "a.txt").as_deref(), Some("changed\n"));
+    assert_eq!(read(&wt, "new.txt").as_deref(), Some("new\n"));
+    assert_eq!(read(&wt, "gone.txt"), None);
+    assert_eq!(read(&wt, "deps/lib.js").as_deref(), Some("built\n"));
+    assert_eq!(read(&wt, "made.txt").as_deref(), Some("by setup\n"));
+
+    // A branch that is taken already is refused.
+    let again = w.reuse(root.clone(), wt.clone(), "ovra/t2/solo".into(), now);
+    assert_eq!(again.await.err().map(|e| e.code), Some(ErrorCode::Conflict));
+}
+
+#[tokio::test]
 async fn reverting_a_hunk_puts_back_only_its_lines() {
     let lines: String = (1..=10).map(|n| format!("{n}\n")).collect();
     let repo = Repo::new(&[("a.txt", lines.as_str())]);
