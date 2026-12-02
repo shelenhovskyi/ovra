@@ -29,13 +29,13 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
       // Reads inside its folders never ask where levels count (AC2); keys and passwords still do.
       return counts ? "Reads freely. Asks before every change." : "Asks before every change.";
     case "edit_files":
-      return "Edits files in its own copy. Asks before commands.";
+      return "Edits files in a separate copy. Asks before commands.";
     case "work_alone":
       // Without a sandbox, plain commands run only after the second press (AC6, `unsandboxed_commands`).
-      if (here.sandbox) return "Edits and runs commands in its own copy.";
+      if (here.sandbox) return "Edits and runs commands in a separate copy.";
       return commands
-        ? "Edits and runs plain commands in its own copy. Installs, network and deletes still ask."
-        : "Edits in its own copy and runs commands that only read. Other commands still ask.";
+        ? "Edits and runs plain commands in a separate copy. Installs, network and deletes still ask."
+        : "Edits in a separate copy and runs commands that only read. Other commands still ask.";
     case "full_access":
       // A full-access task starts outside the sandbox (AC5c); one raised while it runs leaves at its next start.
       return here.sandbox
@@ -69,7 +69,7 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
     case "edit_files":
       return here.sandbox || levelsCount
         ? null
-        : `On ${here.computer} levels count only once you say so. The agent then edits files in its own copy without asking; Ovra checks every path it names, and commands still ask.`;
+        : `On ${here.computer} levels count only once you say so. The agent then edits files in a separate copy without asking; Ovra checks every path it names, and commands still ask.`;
     case "work_alone":
       return here.sandbox
         ? null
@@ -176,7 +176,7 @@ export function savedAnswersSwitch(here: Here, on: boolean, count: number): stri
 export function commandsRow(here: Here): { title: string; line: string } {
   return {
     title: `Commands at Work alone on ${here.computer}`,
-    line: "On. Plain commands run in a task's own copy without asking; nothing contains what they then do. To turn it on again, choose Work alone.",
+    line: "On. Plain commands run in a task's separate copy without asking; nothing contains what they then do. To turn it on again, choose Work alone.",
   };
 }
 

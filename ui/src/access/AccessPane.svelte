@@ -218,7 +218,7 @@ function log(): void {
       <div class="box">
         <p class="line">A rule you made stricter stays, even for a task with full access.</p>
         <div class="row">
-          <span class="text"><strong>{name}</strong><span class="line">The project: each task works in its own copy, at its level.</span></span>
+          <span class="text"><strong>{name}</strong><span class="line">The project: each task works in a separate copy, at its level.</span></span>
         </div>
         <FoldersPane />
         <div class="row" data-testid="access-everything-else">

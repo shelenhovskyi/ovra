@@ -3,7 +3,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { expect, loadProject, test } from "../test";
+import { expect, loadProject, openSide, test } from "../test";
+
+test.use({ ui: "new" });
 
 // How much the screens say, and whether they say it in the glossary's words
 // (docs/glossary.md, "Words in the UI"). Each budget is the most words a
@@ -13,11 +15,14 @@ import { expect, loadProject, test } from "../test";
 // Set 2026-11-29 a little above what each screen said after the copy cut
 // (12, 100, 59, 23 words; before it 26, 190, 126, 23). Safety, new on
 // 2026-11-29, said 47; Rules lost its switch to it (44). Safety gained a
-// Folders row on 2026-12-01 (folders outside the project, 51).
+// Folders row on 2026-12-01 (folders outside the project, 51). The new
+// window's pages, set 2026-12-02 a little above what they said: the
+// Coordinator page with its greeting and the list said 83; Access, which
+// took over Safety's levels with a line each, said 307 and wants a copy cut.
 const BUDGET = {
-  "project start": 14,
+  "coordinator page": 90,
   "settings agents": 110,
-  "settings safety": 52,
+  "settings access": 310,
   "settings rules": 50,
   "git panel": 25,
 };
@@ -73,7 +78,7 @@ async function openProject(page: Page): Promise<string> {
   run("add", "README.md");
   run("-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", "commit", "-q", "-m", "start");
   await loadProject(page, dir, url);
-  await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
   return dir;
 }
 
@@ -86,34 +91,33 @@ async function openSettings(page: Page, pane: string): Promise<Locator> {
   return region;
 }
 
-// One test, so the page starts once: the project's start, then its git
-// panel, then Settings over both.
-test("the project start, the git panel and Settings > Agents, Safety and Rules stay within their words", async ({
+// One test, so the page starts once: the Coordinator page, then the
+// project's git panel in the side, then Settings over both.
+test("the Coordinator page, the git panel and Settings > Agents, Access and Rules stay within their words", async ({
   page,
 }) => {
   const dir = await openProject(page);
-  await expect(page.getByTestId("start")).toBeVisible();
-  await expectWords("project start", [page.getByTestId("main"), page.getByTestId("sidebar")]);
+  const coordinator = page.getByRole("main", { name: "Coordinator" });
+  await expect(coordinator.getByRole("textbox", { name: "Tell the Coordinator what to do" })).toBeVisible();
+  await expectWords("coordinator page", [coordinator, page.getByRole("navigation", { name: "Tasks" })]);
 
   // The git panel with one new file (README.md is committed).
   writeFileSync(join(dir, "notes.md"), "notes\n");
-  await page.getByRole("button", { name: "Git", exact: true }).click();
-  const git = page.getByTestId("sidebar").getByTestId("git");
+  const side = await openSide(page, { tab: "files", width: "full" });
+  await side.getByRole("tablist", { name: "Code panes" }).getByRole("tab", { name: "Git" }).click();
+  const git = side.getByTestId("git");
   await expect(git.getByRole("button", { name: "notes.md , new file" })).toBeVisible();
   await expectWords("git panel", [git]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
 
   await expectWords("settings agents", [await openSettings(page, "Agents")]);
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Safety" }).click();
-  const safety = settings.getByRole("region", { name: "Safety" });
-  await expect(safety.getByTestId("safety-open-rules")).toContainText("None");
-  // Without a sandbox (a container, a Mac for now) Safety says so in one more line, and offers its opt-in.
-  await expectWords(
-    "settings safety",
-    [safety],
-    [safety.getByTestId("safety-no-sandbox"), safety.getByTestId("safety-unsandboxed-row")],
-  );
-  await safety.getByTestId("safety-open-rules").click();
+  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Access" }).click();
+  const access = settings.getByRole("region", { name: "Access" });
+  await expect(access.getByTestId("access-open-rules")).toBeVisible();
+  await expectWords("settings access", [access]);
+  await access.getByTestId("access-open-rules").click();
   const rules = settings.getByRole("region", { name: "Rules" });
   await expect(rules).toBeVisible();
   await expectWords("settings rules", [rules]);

@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, expectAccessible, test } from "../test";
 
+test.use({ ui: "new" });
+
 const FINGERPRINT = `SHA256:${"A".repeat(43)}`;
 
 /**

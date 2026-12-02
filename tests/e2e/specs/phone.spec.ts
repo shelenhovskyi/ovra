@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../test";
 
+test.use({ ui: "new" });
+
 /**
  * Answers `remote.*` for this page alone and passes every other frame to
  * the daemon: phone access is Ovra-wide, so turning it on in the shared
@@ -51,14 +53,16 @@ async function fakePhoneAccess(page: Page): Promise<void> {
   });
 }
 
-test("phone access is turned on in Settings, shows a pairing code and says so in the footer", async ({ page }) => {
+test("phone access is turned on in Settings, shows a pairing code and says so in the top bar", async ({ page }) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   await fakePhoneAccess(page);
   await page.goto(url);
   await page.keyboard.press("ControlOrMeta+Comma");
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Phone" }).click();
+  // Phone sits under Devices.
+  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Devices" }).click();
+  await settings.getByTestId("open-phone").click();
   const pane = settings.getByTestId("phone-pane");
   const enabled = pane.getByTestId("phone-enabled");
   // Off until the person turns it on.

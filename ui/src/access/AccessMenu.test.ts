@@ -96,7 +96,7 @@ it("offers the second press again at Work alone while its commands still ask, an
   unmount(menu);
 
   menu = open(true);
-  expect(work()?.textContent).toContain("runs plain commands in its own copy");
+  expect(work()?.textContent).toContain("runs plain commands in a separate copy");
   work()?.click();
   flushSync();
   expect(target.querySelector("[data-testid=access-risk]")).toBeNull();

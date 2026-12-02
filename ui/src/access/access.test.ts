@@ -97,7 +97,7 @@ describe("words", () => {
     expect(suggested(MAC)).toBe("Suggested on this Mac");
     expect(levelLine("ask_first", MAC, true)).toBe("Reads freely. Asks before every change.");
     expect(levelLine("ask_first", MAC, false)).toBe("Asks before every change.");
-    expect(levelLine("work_alone", LINUX, true)).toBe("Edits and runs commands in its own copy.");
+    expect(levelLine("work_alone", LINUX, true)).toBe("Edits and runs commands in a separate copy.");
     expect(levelLine("work_alone", MAC, true)).toMatch(/Other commands still ask\.$/);
   });
 
