@@ -3,7 +3,9 @@ import { createRequire } from "node:module";
 import { basename } from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import type { AxeResults, RunOptions } from "axe-core";
+import { controlsOutOfBox } from "./boxed";
 import { startSharedDaemon } from "./daemon";
+import { contentAtEdge, PADDED } from "./edges";
 import { scrollingHeaders } from "./pinned";
 
 // The desktop window runs with Tauri's `freezePrototype` (app/tauri.conf.json),
@@ -256,8 +258,10 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
  * the page emulates. Each problem is listed with the elements it was found on.
  * `within` (a CSS selector) checks only that part of the page, which is faster
  * where the rest was checked already. It also fails on a title or Close/Hide
- * button that scrolls away with the content under it (pinned.ts): a cheap
- * look on every screen axe already visits.
+ * button that scrolls away with the content under it (pinned.ts) and, at
+ * every step, on a control that sticks out of the box drawn around it
+ * (boxed.ts) or text stuck to its island's edge (edges.ts): cheap looks on
+ * every screen axe already visits.
  */
 export async function expectAccessible(
   page: Page,
@@ -265,7 +269,11 @@ export async function expectAccessible(
   within?: string,
   steps: AxeStep[] = [{ name: "" }],
 ): Promise<void> {
-  if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(axeSource);
+  if (!(await page.evaluate(() => "axe" in window))) {
+    await page.evaluate(axeSource);
+    await page.evaluate(`window.ovraOutOfBox = ${controlsOutOfBox}`);
+    await page.evaluate(`window.ovraAtEdge = ${contentAtEdge}`);
+  }
   const options: RunOptions = {
     runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
     // The panel splitters sit between the landmarks, as grid cells of their
@@ -273,10 +281,12 @@ export async function expectAccessible(
     rules: { region: { enabled: false } },
     resultTypes: ["violations"],
   };
-  const violations = await page.evaluate(
-    async ({ given, within, steps }) => {
-      const { axe } = window as unknown as {
+  const { found: violations, boxed } = await page.evaluate(
+    async ({ given, within, steps, padded }) => {
+      const { axe, ovraOutOfBox, ovraAtEdge } = window as unknown as {
         axe: { run: (context: Document | Element, options: RunOptions) => Promise<AxeResults> };
+        ovraOutOfBox: typeof controlsOutOfBox;
+        ovraAtEdge: typeof contentAtEdge;
       };
       // axe settles each rule on a zero-delay timer. Under the page clock of
       // `page.clock.install()` those fire one after another, about 0.4 s per
@@ -295,6 +305,7 @@ export async function expectAccessible(
           return 0;
         }) as typeof window.setTimeout;
       const found: { step: string; id: string; impact: unknown; help: string; nodes: unknown[] }[] = [];
+      const boxed: string[] = [];
       // The clock holds animation frames too; a message is not held.
       const later = () =>
         new Promise<void>((done) => {
@@ -319,20 +330,25 @@ export async function expectAccessible(
           const { violations } = await axe.run(context, given);
           for (const { id, impact, help, nodes } of violations)
             found.push({ step: step.name, id, impact, help, nodes: nodes.map((n) => n.target) });
+          for (const o of ovraOutOfBox(within))
+            boxed.push(`${step.name ? `${step.name}: ` : ""}${o.control} out of ${o.box} by ${o.by}px`);
+          for (const e of ovraAtEdge(padded))
+            boxed.push(`${step.name ? `${step.name}: ` : ""}${e.what} ${e.gap}px from the edge of ${e.island}`);
         }
       } finally {
         window.setTimeout = timer;
         channel.port1.close();
       }
-      return found;
+      return { found, boxed };
     },
-    { given: options, within, steps },
+    { given: options, within, steps, padded: PADDED },
   );
   const found = violations.map(
     (v) =>
       `${v.step ? `${v.step}: ` : ""}${v.id} (${v.impact}): ${v.help}\n${(v.nodes as string[][]).map((target) => `    ${target.join(" ")}`).join("\n")}`,
   );
   expect(found, `accessibility problems ${where}`).toEqual([]);
+  expect(boxed, `controls out of their box or at its edge ${where}`).toEqual([]);
   const scrolling = await page.evaluate(scrollingHeaders, within ?? null);
   expect(scrolling, `headers that scroll with their content ${where}`).toEqual([]);
 }

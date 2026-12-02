@@ -190,11 +190,15 @@ export async function measure(page: Page, islandSelector: string): Promise<{ che
         )
           continue;
         // A layer over the window (a dialog, the side over the window) hides what is under it on purpose.
-        const layer = top.closest("[role=dialog], [data-testid=side-over]");
+        const layer = top.closest(
+          "[role=dialog], [role=menu], [role=listbox], .menu, .popover, .scrim, .backdrop, [data-testid=side-over]",
+        );
         if (layer && !layer.contains(el)) continue;
+        // A splitter's hit area straddles the edge it moves, drawing nothing over what it covers.
+        if (top.closest("[role=separator]")) continue;
         // A toast has to lie over something for a few seconds: over text it may, never over a control.
         const control = el.matches("button, input, textarea, [role=button], [role=tab], a[href]");
-        if (!control && top.closest("[data-testid=notifications]")) continue;
+        if (!control && top.closest("[data-testid=notifications], [data-testid=approvals-banner]")) continue;
         out.push({ check: "covered", what: `${name(el)} under ${name(top)}` });
         break;
       }
