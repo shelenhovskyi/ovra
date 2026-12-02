@@ -276,9 +276,12 @@ fn always_asks(
     }
     let settings = secret
         || agent_state(path)
-        || guard
-            .data_dir
-            .is_some_and(|data| path.reaches(data, work_dir) && inside.is_none())
+        || guard.data_dir.is_some_and(|data| {
+            // Only a task's own copy in Ovra's data frees paths inside
+            // it; a folder that holds Ovra's data does not.
+            path.reaches(data, work_dir)
+                && (inside.is_none() || super::inside(data, work_dir).is_none())
+        })
         || (changes
             && inside
                 .as_deref()

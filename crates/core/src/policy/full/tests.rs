@@ -350,3 +350,24 @@ fn each_question_at_full_access_says_why() {
     Bash {}: Full access still asks about a tool Ovra does not know.
     "#);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_holds_ovras_data_still_asks_for_it_by_a_relative_path() {
+    let data = Path::new("/home/me/.local/share/ovra");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+    };
+    // A project opened at the home folder.
+    let home = Path::new("/home/me");
+    let runs = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        allows(&guard, "Bash", &call, home)
+    };
+    assert!(runs("cat notes.txt"));
+    assert!(!runs("sqlite3 .local/share/ovra/ovra.db"));
+    let edit = crate::fakes::tool("Edit", json!({"file_path": ".local/share/ovra/x"})).call;
+    assert!(!allows(&guard, "Edit", &edit, home));
+}
