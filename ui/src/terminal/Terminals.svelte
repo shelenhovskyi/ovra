@@ -395,10 +395,12 @@ $effect(() => {
   .terminals[hidden] {
     display: none;
   }
+  /* The tabs are small: the shells under them are what the person reads. */
   .bar {
     display: flex;
     align-items: stretch;
     padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+    font: var(--t-small);
   }
   .tabs {
     display: flex;

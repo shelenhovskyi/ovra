@@ -260,6 +260,11 @@ function resizeGroups(width: number): void {
     flex: 1 1 auto;
     border-top: 0;
   }
+  /* The terminals take the drawer's whole width here (their own 40% is for a drawer they share). */
+  .terminal-view .drawer :global(.terminals) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
   /* Nothing open: the files, search or git fill the place; the editor's empty welcome stays hidden. */
   .code.bare {
     grid-template-columns: minmax(0, 1fr);

@@ -157,9 +157,13 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await page.keyboard.type("Z");
   await expect(text).toContainText("Zlet x = 1;");
 
-  // Back on the Terminal tab, the same shell and its output.
+  // Back on the Terminal tab, the same shell and its output, as wide as the side (less its padding).
   await side.getByTestId("side-tab-terminal").click();
   await expect(rows).toContainText("at src/main.rs:2:5 found-2");
+  const body = await side.getByTestId("side-body").boundingBox();
+  await expect
+    .poll(async () => ((await panel.locator(".xterm-screen").boundingBox())?.width ?? 0) / (body?.width ?? 1))
+    .toBeGreaterThan(0.85);
   await panel.getByRole("textbox", { name: "Terminal input" }).focus();
   await page.keyboard.press("Control+Shift+F");
   const find = panel.getByRole("textbox", { name: "Find in terminal" });
