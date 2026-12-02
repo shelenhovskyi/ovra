@@ -40,10 +40,15 @@ let open = $state(false);
 
 /** The task's own sandbox decides what holds for it, not only the computer's. */
 const here = $derived(taskHere(computer.here, session));
+/**
+ * Where the task's edits and commands happen: a coordinator only reads and hands
+ * the work to its parts, each in its own copy, so its task is decided as theirs.
+ */
+const mode = $derived(sessions.roles.get(session.id)?.kind === "coordinator" ? "isolated" : session.mode);
 const counts = $derived(levelsCount(here, policy.unsandboxed));
 const stored = $derived(taskLevel(session, policy.newTasks));
-const level = $derived(inForce(stored, counts, session.mode));
-const levels = $derived(offered(session.mode, policy.levels));
+const level = $derived(inForce(stored, counts, mode));
+const levels = $derived(offered(mode, policy.levels));
 const mark = $derived(riskMark(session));
 /** The task's sessions: its coordinator and every part. */
 const task = $derived(new Set([session.id, ...sessions.workers(session.id)]));
@@ -100,11 +105,11 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
             {counts}
             commands={policy.unsandboxedCommands}
             commandsReach={commandsReach(here, workspace.project?.name ?? "this project")}
-            stored={session.mode === "direct" ? null : stored}
-            direct={session.mode === "direct"}
+            stored={mode === "direct" ? null : stored}
+            direct={mode === "direct"}
             reach={optInReach(here, workspace.project?.name ?? "this project", policy.newTasks)}
             waiting={{ count: waiting.length, commands: waiting.every((r) => r.tool === "Bash") }}
-            note={session.mode === "direct" ? OWN_FOLDER : null}
+            note={mode === "direct" ? OWN_FOLDER : null}
             {stay}
             onchoose={choose}
           />

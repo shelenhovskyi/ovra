@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { expect, it } from "vitest";
+import { agentSessions } from "../agents/sessions.svelte";
 import type { PermissionRequest, Request, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { FakePolicyCore } from "../policy/fake-policy";
@@ -94,6 +95,59 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   await settle();
   expect(sent.filter((r) => r.method === "agents.set_access").at(-1)?.params).toMatchObject({ level: "work_alone" });
   expect([core.unsandboxed.has("p1"), core.unsandboxedCommands.has("p1")]).toEqual([true, true]);
+  unmount(app);
+  target.remove();
+});
+
+it("a Coordinator job's chip is decided as its parts' copies, and at Full access names the folder rules that still ask", async () => {
+  const core = new FakePolicyCore();
+  core.rules.set("p1", [
+    { tool: "ReadFolder", match: "/Users/me/Downloads", action: "auto" },
+    { tool: "WriteFolder", match: "/Users/me/Downloads", action: "deny" },
+  ]);
+  core.unsandboxed.add("p1");
+  const sandbox = { state: "unavailable", reason: "The macOS sandbox has not been tested yet." };
+  const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox };
+  // The coordinator works in the person's folder; its part in a copy.
+  const coordinator = {
+    id: "s1",
+    project: "p1",
+    title: "Triage the feedback",
+    mode: "direct",
+    access: "full_access",
+    status: { state: "working" },
+    sandbox: null,
+    sandbox_reported: true,
+  } as unknown as SessionInfo;
+  const part = { ...coordinator, id: "s2", mode: "isolated" } as SessionInfo;
+  const task = { id: "t1", project: "p1", coordinator: "s1", workers: [{ session: "s2", name: "a" }] };
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      if (request.method.startsWith("policy.")) return core.call(request);
+      if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: report });
+      if (request.method === "agents.list") return Promise.resolve({ type: "agents.list", data: [coordinator, part] });
+      if (request.method === "orchestration.list") return Promise.resolve({ type: "orchestration.list", data: [task] });
+      if (request.method === "permissions.pending") return Promise.resolve({ type: "permissions.pending", data: [] });
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => core.onEvent(listener),
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "spark", root: "/spark", last_opened_ms: null, trusted: true };
+  void agentSessions(transport).load("p1");
+  const app = mount(TestHost, { target, props: { transport, workspace, session: coordinator } });
+  await settle();
+  const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
+  $("task-access")?.click();
+  await settle();
+  // Every level, as a task in copies has; no line about the person's own folder.
+  expect($("access-level-edit_files")).not.toBeNull();
+  expect($("access-menu")?.textContent).not.toContain("not in a copy");
+  expect($("access-stay")?.textContent?.trim()).toBe(
+    "This folder rule still asks: /Users/me/Downloads. Change it in Settings > Access > Folders.",
+  );
   unmount(app);
   target.remove();
 });

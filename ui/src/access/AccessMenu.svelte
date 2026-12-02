@@ -22,6 +22,7 @@ import {
   SCHEDULED,
   STILL_ASKS,
   sandboxSentence,
+  stayLine,
   suggested,
   type Waiting,
 } from "./words";
@@ -270,6 +271,10 @@ function focusBox(node: HTMLElement): void {
     </div>
   {/if}
   {#if note}<p class="quiet">{note}</p>{/if}
+  <!-- At Full access, the folder rules that still ask, by name: the request's reason names the same folder. -->
+  {#if current === "full_access" && !pending && stay.length > 0}<p class="quiet" data-testid="access-stay">
+      {stayLine(stay)}
+    </p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p class="quiet sandbox" data-testid="access-sandbox">{sandboxSentence(here)}</p>
   {@render children?.()}

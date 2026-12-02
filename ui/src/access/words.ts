@@ -83,6 +83,12 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
 export const STILL_ASKS =
   "3 things still ask: keys and passwords, a git push or gh command, Ovra's own rules and folders you made stricter.";
 
+/** Under a task at Full access: the folders whose stricter rules still ask, set in Settings > Access > Folders. */
+export function stayLine(folders: string[]): string {
+  const rules = folders.length === 1 ? "This folder rule still asks" : "These folder rules still ask";
+  return `${rules}: ${folders.join(", ")}. Change ${folders.length === 1 ? "it" : "them"} in Settings > Access > Folders.`;
+}
+
 /** In the project's Full access box: a schedule never starts a task above Work alone (AC5). */
 export const SCHEDULED = "Scheduled tasks run at Work alone.";
 
