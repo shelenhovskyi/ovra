@@ -184,3 +184,22 @@ describe("ProjectSwitcher", () => {
     expect(workspace.project).toBeNull();
   });
 });
+
+describe("ProjectSwitcher and remote machines", () => {
+  it("leads to Remote machines where the window registers the way there", async () => {
+    const { registerMachineCommands } = await import("../machines/commands");
+    const { settings } = await import("../settings/panes.svelte");
+    const { settingsWindow } = await import("../settings/window.svelte");
+    const off = registerMachineCommands();
+    const core = new DesktopCore(new Map([["", []]]), [project("p1", "demo-app")]);
+    const { button, items } = await mountSwitcher(core);
+    button()?.click();
+    await settle();
+    const machines = items().find((item) => item.textContent?.includes("Open on a remote machine…"));
+    machines?.click();
+    await settle();
+    expect([settings.pane, settingsWindow.open]).toEqual(["machines", true]);
+    settingsWindow.close(false);
+    off();
+  });
+});

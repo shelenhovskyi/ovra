@@ -72,6 +72,13 @@ function openFolder(): void {
   void openAnotherFolder();
 }
 
+function openMachines(): void {
+  close(false);
+  void listCommands()
+    .find((c) => c.id === "machines.connect")
+    ?.run();
+}
+
 function closeProject(): void {
   close(false);
   void listCommands()
@@ -160,6 +167,12 @@ $effect(() => {
           {#if folderKeys}<kbd aria-hidden="true">{formatShortcut(folderKeys, isApple())}</kbd>{/if}
         </span>
       </button>
+      <!-- Another machine's window says where it is in the top bar; the laptop's offers the way there. -->
+      {#if !transport.remote && listCommands().some((c) => c.id === "machines.connect")}
+        <button type="button" role="menuitem" tabindex="-1" onclick={openMachines}>
+          <span class="name">Open on a remote machine…</span>
+        </button>
+      {/if}
       <button type="button" role="menuitem" tabindex="-1" onclick={closeProject}>
         <span class="name">Close project</span>
       </button>

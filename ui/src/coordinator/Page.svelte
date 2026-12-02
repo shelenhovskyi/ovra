@@ -16,6 +16,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import Box from "./Box.svelte";
 import { coordinatorBox } from "./dock.svelte";
+import SetupNote from "./SetupNote.svelte";
 import { coordinatorThread } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
 
@@ -110,6 +111,7 @@ export function focus(): void {
     {#snippet body()}
       <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
       <div class="trust"><ProjectTrust /></div>
+      <SetupNote />
       <ol class="talk" role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
         <li class="said">
           <p class="who">Coordinator</p>

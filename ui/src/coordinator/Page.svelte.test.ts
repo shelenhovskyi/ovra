@@ -62,3 +62,27 @@ it("starts from the dock into the conversation, and Mod+N over a task tells it w
   expect(core.sent("orchestration.start")).toHaveLength(2);
   expect(quickBox.close()).toBe(true);
 });
+
+it("names what the setup check found, and the API key warning until Got it", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.setupReport = {
+    agents: [{ id: "claude", name: "Claude", setup: { ...core.setup, api_key_in_env: true } }],
+    git: { state: "checked", found: { installed: false, version: null } },
+    gh: { state: "skipped" },
+    sandbox: { state: "unavailable", reason: "install bubblewrap (bwrap) to sandbox agents" },
+  };
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-setup]")?.textContent).toContain(
+    "This can get in the way of tasks: git is not installed, and 1 more.",
+  );
+  const key = target.querySelector("[data-testid=coordinator-api-key]");
+  expect(key?.textContent).toContain("ANTHROPIC_API_KEY");
+  key?.querySelector<HTMLButtonElement>("button")?.click();
+  flushSync();
+  expect(target.querySelector("[data-testid=coordinator-api-key]")).toBeNull();
+  expect(localStorage.getItem("ovra.api-key-seen")).toBe("1");
+});
