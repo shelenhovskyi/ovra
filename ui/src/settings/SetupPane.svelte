@@ -1,7 +1,9 @@
 <script lang="ts">
-// Settings > Setup check: everything Ovra needs on this computer in one
-// list (`setup.check`), each row with what was found and, for a problem,
-// one way to fix it. Checks again on request; nothing here changes anything.
+// Settings > Setup check: everything Ovra needs on this computer
+// (`setup.check`), fix first (owner's pick, Settings B, 2026-12-02): the
+// answer on top, then one card for each thing that needs the person, then
+// the notes, and every check that passed folded into one line. Checks again
+// on request; nothing here changes anything.
 import { untrack } from "svelte";
 import type { SetupReport } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -18,6 +20,12 @@ let error = $state<string | null>(null);
 let busy = $state(false);
 
 const rows = $derived(report ? checkRows(report) : []);
+/** What needs the person: a problem stops tasks, a warning is worth a look. */
+const todo = $derived(rows.filter((r) => r.level === "problem" || r.level === "warning"));
+const notes = $derived(rows.filter((r) => r.level === "note"));
+const passed = $derived(rows.filter((r) => r.level === "ok" || r.level === "skipped"));
+const ready = $derived(!rows.some((r) => r.level === "problem"));
+let copied = $state<string | null>(null);
 const project = $derived(workspace.project?.id ?? null);
 
 const ICON: Record<CheckLevel, IconName> = {
@@ -63,6 +71,13 @@ async function check(): Promise<void> {
   }
 }
 
+function copy(command: string): void {
+  navigator.clipboard
+    ?.writeText(command)
+    .then(() => (copied = command))
+    .catch(() => (copied = null));
+}
+
 function open(url: string): void {
   transport.call({ method: "open.url", params: { url } }).catch((err: unknown) => (error = text(err)));
 }
@@ -70,32 +85,43 @@ function open(url: string): void {
 
 <div class="setup" data-testid="setup-check" aria-busy={busy}>
   <div class="head">
-    <p class="summary" role="status">
-      {#if report}{summary(rows)}{:else if !error}Checking…{/if}
+    <p class="summary" role={ready && report ? undefined : "status"}>
+      {#if report}{#if !ready}{summary(rows)}{/if}{:else if !error}Checking…{/if}
     </p>
-    <button type="button" class="btn" disabled={busy} onclick={() => void check()}>Check again</button>
+    <button type="button" class="btn sm" disabled={busy} onclick={() => void check()}>Check again</button>
   </div>
   {#if error}<p class="error" role="alert">Could not check: {error}</p>{/if}
   {#if report}
-    <ul aria-label="Checks">
-      {#each rows as row (row.id)}
-        <li class={row.level} data-testid={`setup-${row.id}`}>
-          <span class="mark" role="img" aria-label={LABEL[row.level]}><Icon name={ICON[row.level]} small /></span>
-          <div class="body">
-            <p class="name">{row.name}</p>
-            <p class="title">{row.title}</p>
+    {#if ready}
+      <p class="ready" role="status">
+        <Icon name="check" small /><span
+          >Ovra is ready to work{#if todo.length > 0}<span class="line">{summary(rows)}</span>{/if}</span
+        >
+      </p>
+    {/if}
+    {#if todo.length > 0}
+      <h3>{ready ? "Worth a look" : "Fix to start tasks"}</h3>
+      <ul class="cards" aria-label="To fix">
+        {#each todo as row (row.id)}
+          <li class="card {row.level}" data-testid={`setup-${row.id}`}>
+            <p class="card-title">
+              <span class="tile" role="img" aria-label={LABEL[row.level]}><Icon name={ICON[row.level]} small /></span>
+              <span><span class="name">{row.name}: </span>{row.title}</span>
+            </p>
+            {#each row.commands as command (command.command)}
+              <div class="cmd">
+                {#if command.label}<span class="label">{command.label}</span>{/if}
+                <code>{command.command}</code>
+                <button
+                  type="button"
+                  class="btn sm"
+                  aria-label={`Copy ${command.command}`}
+                  onclick={() => copy(command.command)}>{copied === command.command ? "Copied" : "Copy"}</button
+                >
+              </div>
+            {/each}
             {#if row.fix}<p class="fix">{row.fix}</p>{/if}
-            {#if row.commands.length > 0}
-              <ul class="commands" aria-label={`Commands for ${row.name}`}>
-                {#each row.commands as command (command.command)}
-                  <li>
-                    {#if command.label}<span>{command.label}</span>{/if}
-                    <code>{command.command}</code>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-            {#if (row.level === "problem" || row.level === "warning") && (row.link || row.pane)}
+            {#if row.link || row.pane}
               <div class="actions">
                 {#if row.link}
                   {@const link = row.link}
@@ -107,10 +133,48 @@ function open(url: string): void {
                 {/if}
               </div>
             {/if}
-          </div>
-        </li>
-      {/each}
-    </ul>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if notes.length > 0 || passed.length > 0}
+      <ul class="rows" aria-label="Checks">
+        {#each notes as row (row.id)}
+          <li class="row note" data-testid={`setup-${row.id}`}>
+            <span class="tile" role="img" aria-label={LABEL[row.level]}><Icon name={ICON[row.level]} small /></span>
+            <span class="text"
+              ><span class="title">{row.title}</span>{#if row.fix}<span class="line">{row.fix}</span>{/if}</span
+            >
+          </li>
+        {/each}
+        {#if passed.length > 0}
+          <li class="row">
+            <details>
+              <summary
+                ><span class="tile ok" aria-hidden="true"><Icon name="check" small /></span><span class="text"
+                  ><span class="title"
+                    >{passed.length === 1 ? "1 check passed" : `${passed.length} checks passed`}</span
+                  ><span class="line">{passed.map((r) => r.name).join(", ")}</span></span
+                ><Icon name="chevron" small /></summary
+              >
+              <ul aria-label="Checks that passed">
+                {#each passed as row (row.id)}
+                  <li class="passed" data-testid={`setup-${row.id}`}>
+                    <span class="mark {row.level}" role="img" aria-label={LABEL[row.level]}
+                      ><Icon name={ICON[row.level]} small /></span
+                    >
+                    <span class="text"
+                      ><span class="title">{row.title}</span>{#if row.fix}<span class="line">{row.fix}</span
+                        >{/if}</span
+                    >
+                  </li>
+                {/each}
+              </ul>
+            </details>
+          </li>
+        {/if}
+      </ul>
+    {/if}
   {/if}
 </div>
 
@@ -121,8 +185,14 @@ function open(url: string): void {
     gap: var(--sp-3);
     max-width: 560px;
   }
-  p {
+  p,
+  h3 {
     margin: 0;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
   .head {
     display: flex;
@@ -131,69 +201,99 @@ function open(url: string): void {
     gap: var(--sp-3);
   }
   .summary {
-    font-weight: 600;
+    color: var(--text-2);
   }
   .error {
     color: var(--danger);
   }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  li {
-    display: flex;
-    gap: var(--sp-2);
-    padding: var(--sp-2) 0;
-  }
-  li + li {
-    border-top: 1px solid var(--separator);
-  }
-  .mark {
-    display: inline-flex;
-    flex: none;
-    padding-top: 1px;
-  }
-  .ok .mark {
-    color: var(--ok);
-  }
-  .warning .mark {
-    color: var(--warn);
-  }
-  .problem .mark {
-    color: var(--danger);
-  }
-  .note .mark,
-  .skipped .mark {
+  h3 {
+    margin: var(--sp-1) 0 calc(var(--sp-1) * -1) var(--sp-1);
     color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 600;
   }
-  .body {
+  .ready {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    color: var(--ok);
+    font: var(--t-headline);
+    background: var(--ok-soft);
+    border-radius: var(--r-md);
+  }
+  .ready .line {
+    display: block;
+  }
+  .cards {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
-    min-width: 0;
+    gap: var(--sp-2);
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--s2);
+    border-radius: var(--r-md);
+  }
+  .card-title {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    font: var(--t-headline);
+    overflow-wrap: anywhere;
   }
   .name {
-    font: var(--t-small);
+    font-weight: 400;
     color: var(--text-2);
   }
-  .title {
-    overflow-wrap: anywhere;
-  }
-  .fix {
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--ctl-sm);
+    height: var(--ctl-sm);
     color: var(--text-2);
-    overflow-wrap: anywhere;
+    background: var(--s3);
+    border-radius: var(--r-xs);
   }
-  .commands li {
+  .problem .tile {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+  .warning .tile {
+    color: var(--warn);
+    background: var(--warn-soft);
+  }
+  .tile.ok {
+    color: var(--ok);
+    background: var(--ok-soft);
+  }
+  .cmd {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--sp-2);
-    padding: 0;
-    border: 0;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+    background: var(--s3);
+    border-radius: var(--r-sm);
   }
-  .commands span {
-    font: var(--t-small);
+  .cmd code {
+    flex: 1;
+    min-width: 0;
+  }
+  .label {
     color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .fix,
+  .line {
+    color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 400;
+    overflow-wrap: anywhere;
   }
   code {
     font: 13px / 18px var(--mono);
@@ -202,6 +302,76 @@ function open(url: string): void {
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
+    gap: var(--btn-gap);
+  }
+  /* Notes and what passed: one island of rows, as everywhere in Settings. */
+  .rows {
+    background: var(--s2);
+    border-radius: var(--r-md);
+  }
+  .row {
+    display: flex;
+    align-items: center;
     gap: var(--sp-3);
+    min-height: 44px;
+    padding: var(--sp-2) var(--sp-4);
+  }
+  .row + .row {
+    border-top: 1px solid var(--separator);
+  }
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .title {
+    overflow-wrap: anywhere;
+  }
+  details {
+    flex: 1;
+    min-width: 0;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    color: var(--text);
+    cursor: default;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary > :global(.icon) {
+    color: var(--text-3);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  details[open] summary > :global(.icon) {
+    transform: rotate(180deg);
+  }
+  .passed {
+    display: flex;
+    gap: var(--sp-3);
+    padding: var(--sp-2) 0 0 var(--sp-1);
+  }
+  .mark {
+    flex: none;
+    padding-top: 2px;
+    width: calc(var(--ctl-sm) - var(--sp-1));
+  }
+  .mark.ok {
+    color: var(--ok);
+  }
+  .mark.skipped {
+    color: var(--text-2);
+  }
+  @media (forced-colors: active) {
+    .ready,
+    .card,
+    .rows {
+      border: 1px solid CanvasText;
+    }
   }
 </style>

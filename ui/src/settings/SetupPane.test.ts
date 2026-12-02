@@ -125,3 +125,50 @@ it("checks again for a project opened during a check, and drops the earlier answ
   expect(gh?.textContent).toContain("2.60.0");
   expect(gh?.textContent).not.toContain("1.0.0");
 });
+
+it("says it is ready first, keeps notes as rows and folds every check that passed into one line", async () => {
+  const ready: SetupReport = {
+    ...report,
+    agents: [
+      {
+        id: "claude",
+        name: "Claude",
+        setup: {
+          path: null,
+          executable: "claude",
+          version: "2.1.0",
+          state: { state: "ready" },
+          billing: { kind: "subscription" },
+          api_key_in_env: false,
+        },
+      },
+    ],
+    sandbox: { state: "unavailable", reason: "the macOS sandbox has not been tested on a Mac yet" },
+  } as SetupReport;
+  const transport: Transport = {
+    call: ((request: Request) => {
+      if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: ready });
+      return Promise.reject(new Error(`unexpected ${request.method}`));
+    }) as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  openSettings("setup");
+  await settle();
+  const pane = target.querySelector("[data-testid=setup-check]");
+  expect(pane?.querySelector("[role=status]")?.textContent?.trim()).toBe("Ovra is ready to work");
+  // Nothing to fix: no cards, no red, no buttons but Check again.
+  expect(pane?.querySelector("[aria-label='To fix']")).toBeNull();
+  expect([...(pane?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual(["Check again"]);
+  expect(pane?.querySelector("[data-testid=setup-sandbox]")?.closest("details")).toBeNull();
+  const folded = pane?.querySelector("details");
+  expect(folded?.open).toBe(false);
+  expect(folded?.querySelector("summary")?.textContent).toContain("3 checks passed");
+  expect(folded?.querySelector("[data-testid='setup-agent:claude']")).not.toBeNull();
+});
