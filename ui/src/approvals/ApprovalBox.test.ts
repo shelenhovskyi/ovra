@@ -259,6 +259,9 @@ it("where saved answers are off, Always allow first shows the risk, and only a s
   expect(first?.querySelector(".slot .cut, .slot [data-cut]")).toBeNull();
   expect(first?.querySelector(".acts")?.classList.contains("wrap")).toBe(true);
   expect(document.activeElement).toBe(turnOn());
+  // A screen reader hears the risk with the button that takes it.
+  const risk = document.getElementById(turnOn()?.getAttribute("aria-describedby") ?? "");
+  expect(risk).toBe(first?.querySelector(".slot"));
   // Cancel, then press again: the first press's timer does not arm the new button early.
   press(first, "approval-saved-answers-cancel");
   await settle(ARM_MS - 100);
