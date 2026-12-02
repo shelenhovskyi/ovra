@@ -241,12 +241,13 @@ function focusBox(node: HTMLElement): void {
       class="risk"
       role="group"
       aria-label={LEVEL_NAMES[pending]}
+      aria-describedby={box.map((_, i) => `${headingId}-risk-${i}`).join(" ")}
       tabindex="-1"
       data-testid="access-risk"
       onkeydown={boxKey}
       {@attach focusBox}
     >
-      {#each box as line, i (i)}<p class={i > 0 ? "quiet" : ""}>{line}</p>{/each}
+      {#each box as line, i (i)}<p id="{headingId}-risk-{i}" class={i > 0 ? "quiet" : ""}>{line}</p>{/each}
       <!-- Running tasks keep their level, but not their commands: the box says so above instead. -->
       {#if project && !turnsOnCommands(pending)}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       {#if pending === "full_access"}

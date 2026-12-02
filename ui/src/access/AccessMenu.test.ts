@@ -35,8 +35,10 @@ it("takes a second press for a level nothing contains, runs waiting work only wh
   expect(target.querySelector<HTMLElement>("[role=radiogroup]")?.inert).toBe(true);
   const confirm = target.querySelector<HTMLButtonElement>("[data-testid=access-confirm]");
   expect(confirm?.textContent).toBe("Use Work alone and run the 1 waiting command");
-  // The box holds the focus, not its yes: a repeated Enter does not confirm.
+  // The box holds the focus, not its yes: a repeated Enter does not confirm. Its risk is read with it.
   expect(document.activeElement).toBe(box);
+  const described = box?.getAttribute("aria-describedby")?.split(" ") ?? [];
+  expect(document.getElementById(described[0] ?? "")?.textContent).toMatch(/nothing contains a command/);
   box?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true, cancelable: true }));
   flushSync();
   expect(onchoose).toHaveBeenCalledTimes(1);
