@@ -109,7 +109,11 @@ $effect(() => {
 /** The side's Terminal tab: the terminals fill the place, nothing else of the Code shows. */
 const terminalView = $derived(codeHost.view === "terminal");
 /** Nothing open in the editor: the files take the whole place, with no empty editor under them. */
-const bare = $derived(!terminalView && !gitDiff && !workspace.openPath && !workspace.other);
+// Only beside the conversation: over the whole window the list keeps its column, so a
+// file opened from it does not move the rows under the pointer.
+const bare = $derived(
+  workspace.side.width !== "full" && !terminalView && !gitDiff && !workspace.openPath && !workspace.other,
+);
 /** The drawer's height once the person dragged it; null: its share of the editor's height. */
 let drawer = $state<number | null>(null);
 let editorHeight = $state(0);

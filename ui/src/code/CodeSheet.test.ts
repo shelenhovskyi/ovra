@@ -87,6 +87,12 @@ it("shows one pane at a time, the editor beside it, a changed file's diff in its
   // Nothing open: the files fill the place, without the editor's empty welcome under them.
   expect($("#ovra-tabpanel")?.getAttribute("aria-label")).toBe("No file open");
   expect($("[data-testid=code-sheet]")?.classList.contains("bare")).toBe(true);
+  // Over the whole window the files keep their column, so opening one moves no row.
+  workspace.setSide({ width: "full" });
+  flushSync();
+  expect($("[data-testid=code-sheet]")?.classList.contains("bare")).toBe(false);
+  workspace.setSide({ width: "side" });
+  flushSync();
   // A changed file's diff takes the open file's place.
   workspace.gitDiff = { project: "p1", path: "a.ts", staged: false };
   flushSync();

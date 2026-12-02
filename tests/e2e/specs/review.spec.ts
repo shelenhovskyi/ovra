@@ -102,12 +102,8 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await dock.getByTestId("review-show-changes").click();
   await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
   const review = side.getByTestId("review-tab");
-  // It opens on the summary: what was done, what was checked; each file opens its diff.
+  // A small change in the narrow side reads as one stream: the summary, then each file's diff.
   await expect(review).toContainText("Wrote NOTES.md.");
-  await review
-    .getByRole("navigation", { name: "Changed files" })
-    .getByRole("button", { name: /NOTES\.md/ })
-    .click();
   await expect(review).toContainText("Notes from a worker.");
   await dock.getByRole("button", { name: /^Keep changes/ }).click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
@@ -136,10 +132,6 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }));
   // The side is one for the window and still shows Changes: this part's are on screen already.
   await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
-  await review
-    .getByRole("navigation", { name: "Changed files" })
-    .getByRole("button", { name: /NOTES\.md/ })
-    .click();
   await expect(review).toContainText("Notes reworked after your comment.");
   // The project moved on with the docs part's Keep: Bring in is offered too.
   await expect(dock.getByTestId("review-bring-in")).toBeVisible();
@@ -311,14 +303,10 @@ test("a task in your folder: files that can run code and git hooks need a look b
   );
   await expect(review).toContainText("Keep and Discard don't touch them.");
   await expect(dock).toContainText("These changes are already in your folder; Keep accepts them.");
-  // Keep waits until each of those files was on screen.
+  // Keep waits until each of those files was on screen: the stream shows both, one under the other.
   const keep = dock.getByRole("button", { name: /^Keep changes/ });
-  await expect(keep).toHaveAttribute("aria-disabled", "true");
-  const files = review.getByRole("navigation", { name: "Changed files" });
-  await files.getByRole("button", { name: /\.envrc/ }).click();
   await expect(review).toContainText("echo hi");
-  await expect(keep).toHaveAttribute("aria-disabled", "true");
-  await files.getByRole("button", { name: /\.mcp\.json/ }).click();
+  await review.getByRole("heading", { name: ".mcp.json" }).scrollIntoViewIfNeeded();
   await expect(keep).toHaveAttribute("aria-disabled", "false");
   await keep.click();
   await expect(task.getByText(/^Kept\./)).toBeVisible();
