@@ -609,3 +609,33 @@ async fn workers_use_the_board_through_the_tools() {
     let (refused, error) = tool(&core, me, "ask", bad).await;
     assert!(error && refused.contains("2 to 4"), "{refused}");
 }
+
+#[tokio::test]
+async fn a_coordinator_gives_a_worker_its_level_and_says_why() {
+    let core = task().await;
+    let boss = caller(ToolRole::Coordinator);
+    let bad = json!({"task": "x", "name": "w", "effort": "huge"});
+    let (text, error) = tool(&core, boss.clone(), "spawn_agent", bad).await;
+    assert!(error && text.contains("unknown variant"), "{text}");
+    let asked = json!({"task": "x", "name": "careful", "model": "opus", "effort": "high",
+        "why": "Security code: needs the careful model."});
+    let (text, error) = tool(&core, boss, "spawn_agent", asked).await;
+    assert!(!error, "{text}");
+    let request: Request =
+        serde_json::from_value(json!({"method": "agents.list", "params": {"project": "p1"}}))
+            .unwrap_or_else(|e| panic!("{e}"));
+    let listed = core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
+    let listed = serde_json::to_value(listed).unwrap_or_else(|e| panic!("{e}"));
+    let worker = listed
+        .pointer("/data")
+        .and_then(Value::as_array)
+        .and_then(|all| all.iter().find(|s| s["id"] == "s2"))
+        .cloned()
+        .unwrap_or_else(|| panic!("no worker in {listed}"));
+    assert_eq!(worker["model"], "opus");
+    assert_eq!(worker["effort"], "high");
+    assert_eq!(
+        worker["pick"],
+        json!({"by": "coordinator", "why": "Security code: needs the careful model."})
+    );
+}

@@ -3,7 +3,8 @@
 
 use ovra_core::Core;
 use ovra_core::protocol::ProtocolError;
-use ovra_core::protocol::agents::SessionId;
+use ovra_core::protocol::agents::{AgentModel, SessionId};
+use ovra_core::protocol::levels::{AgentContext, AgentEffort, Level};
 use ovra_core::protocol::orchestration::{ShowTarget, Worker};
 use ovra_core::protocol::review::ReviewId;
 use ovra_core::provenance::escaped;
@@ -29,6 +30,15 @@ struct Spawn {
     /// The worker's first claim on the board.
     #[serde(default)]
     files: Vec<String>,
+    /// The worker's level and why (`docs/specs/model-effort.md`).
+    #[serde(default)]
+    model: Option<AgentModel>,
+    #[serde(default)]
+    effort: Option<AgentEffort>,
+    #[serde(default)]
+    context: AgentContext,
+    #[serde(default)]
+    why: String,
 }
 
 #[derive(Deserialize)]
@@ -100,9 +110,19 @@ pub(crate) async fn call(
                 name,
                 skip_setup,
                 files,
+                model,
+                effort,
+                context,
+                why,
             } = parse(arguments)?;
+            let level = Level {
+                model,
+                effort,
+                context,
+            };
+            let asked = (!level.is_default()).then_some((level, why));
             let worker = core
-                .spawn_agent(caller, &name, &task, skip_setup)
+                .spawn_agent_at(caller, &name, &task, skip_setup, asked)
                 .await
                 .map_err(failed)?;
             let mut answer = worker_json(&worker);

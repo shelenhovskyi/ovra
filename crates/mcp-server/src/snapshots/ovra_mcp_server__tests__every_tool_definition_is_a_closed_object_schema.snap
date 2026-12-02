@@ -8,6 +8,26 @@ expression: tools
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "context": {
+          "description": "long: the long-context model, for reading very many files (opus or sonnet only); compact_early: a short, focused conversation.",
+          "enum": [
+            "auto",
+            "long",
+            "compact_early"
+          ],
+          "type": "string"
+        },
+        "effort": {
+          "description": "How hard the worker thinks. Left out: yours.",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "type": "string"
+        },
         "files": {
           "description": "Paths or globs relative to the project root that the worker owns; they become its first claim on the task board.",
           "items": {
@@ -16,6 +36,15 @@ expression: tools
           },
           "maxItems": 50,
           "type": "array"
+        },
+        "model": {
+          "description": "The worker's model, by how hard its subtask is. Left out: yours.",
+          "enum": [
+            "opus",
+            "sonnet",
+            "haiku"
+          ],
+          "type": "string"
         },
         "name": {
           "description": "Short label shown in the UI and used in the branch name, e.g. fix-login.",
@@ -31,6 +60,11 @@ expression: tools
           "description": "The worker's first prompt: what to do, what done means, which files it owns.",
           "maxLength": 20000,
           "minLength": 1,
+          "type": "string"
+        },
+        "why": {
+          "description": "One short sentence the person sees: why this model and effort, e.g. A small change in 2 files; tests exist.",
+          "maxLength": 160,
           "type": "string"
         }
       },

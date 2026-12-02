@@ -26,6 +26,26 @@
           "type": "boolean",
           "default": false,
           "description": "Start without the project's worktree setup steps, e.g. after they failed and the task does not need them."
+        },
+        "model": {
+          "type": "string",
+          "enum": ["opus", "sonnet", "haiku"],
+          "description": "The worker's model, by how hard its subtask is. Left out: yours."
+        },
+        "effort": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "description": "How hard the worker thinks. Left out: yours."
+        },
+        "context": {
+          "type": "string",
+          "enum": ["auto", "long", "compact_early"],
+          "description": "long: the long-context model, for reading very many files (opus or sonnet only); compact_early: a short, focused conversation."
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "One short sentence the person sees: why this model and effort, e.g. A small change in 2 files; tests exist."
         }
       },
       "required": ["task", "name"],
