@@ -358,6 +358,27 @@ fn tool_output(content: Option<&Value>) -> String {
     }
 }
 
+/// What the conversation fills after the turn: everything the last model
+/// call read and wrote (`usage.iterations`, newest last).
+fn context_tokens(v: &Value) -> Option<u64> {
+    let last = v.pointer("/usage/iterations")?.as_array()?.last()?;
+    let n = |key: &str| last.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let total = n("input_tokens")
+        + n("cache_creation_input_tokens")
+        + n("cache_read_input_tokens")
+        + n("output_tokens");
+    (total > 0).then_some(total)
+}
+
+/// The largest context of the models the turn used (`modelUsage`).
+fn context_window(v: &Value) -> Option<u64> {
+    v.get("modelUsage")?
+        .as_object()?
+        .values()
+        .filter_map(|m| m.get("contextWindow").and_then(Value::as_u64))
+        .max()
+}
+
 fn turn_end(v: &Value) -> Incoming {
     let tokens = |key: &str| {
         v.pointer(&format!("/usage/{key}"))
@@ -375,6 +396,8 @@ fn turn_end(v: &Value) -> Incoming {
             + tokens("cache_read_input_tokens"),
         output_tokens: tokens("output_tokens"),
         cost_micro_usd,
+        context_tokens: context_tokens(v),
+        context_window: context_window(v),
     };
     let failed = v.get("is_error").and_then(Value::as_bool) == Some(true)
         || v.get("subtype")
@@ -564,6 +587,28 @@ mod tests {
                 tokens_before: None
             }
         );
+    }
+
+    #[test]
+    fn a_turn_says_how_full_its_context_is() {
+        let line = r#"{"type":"result","subtype":"success","usage":{"input_tokens":4,
+            "iterations":[{"input_tokens":9,"output_tokens":9},{"input_tokens":2,"output_tokens":116,
+            "cache_read_input_tokens":21149,"cache_creation_input_tokens":140}]},
+            "modelUsage":{"claude-haiku-5-5":{"contextWindow":200000},"claude-opus-5-5":{"contextWindow":1000000}}}"#
+            .replace('\n', "");
+        let Incoming::TurnEnd { usage, .. } = parse(&line) else {
+            panic!("not a turn end");
+        };
+        assert_eq!(
+            (usage.context_tokens, usage.context_window),
+            (Some(21_407), Some(1_000_000))
+        );
+        let Incoming::TurnEnd { usage, .. } =
+            parse(r#"{"type":"result","subtype":"success","usage":{"input_tokens":4}}"#)
+        else {
+            panic!("not a turn end");
+        };
+        assert_eq!((usage.context_tokens, usage.context_window), (None, None));
     }
 
     #[test]
@@ -759,6 +804,7 @@ mod tests {
                     input_tokens: 13,
                     output_tokens: 7,
                     cost_micro_usd: Some(12346),
+                    ..TurnUsage::default()
                 },
                 interrupted: false,
                 error: Some("The turn stopped: it reached its budget.".into()),
@@ -778,6 +824,7 @@ mod tests {
                     input_tokens: 2,
                     output_tokens: 5,
                     cost_micro_usd: None,
+                    ..TurnUsage::default()
                 },
                 interrupted: true,
                 error: None,

@@ -579,6 +579,7 @@ async fn sessions_add_up_their_usage() {
                 input_tokens: 100,
                 output_tokens: 20,
                 cost_micro_usd: cost,
+                ..TurnUsage::default()
             },
         });
     }
@@ -957,6 +958,7 @@ async fn sessions_survive_a_restart_and_resume() {
             input_tokens: 7,
             output_tokens: 3,
             cost_micro_usd: Some(40),
+            ..TurnUsage::default()
         },
     });
     // A status change saves the summed usage, as after every real turn.

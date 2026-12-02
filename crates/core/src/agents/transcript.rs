@@ -117,6 +117,10 @@ fn add(total: &mut TurnUsage, turn: &TurnUsage) {
     if let Some(cost) = turn.cost_micro_usd {
         total.cost_micro_usd = Some(total.cost_micro_usd.unwrap_or(0).saturating_add(cost));
     }
+    if turn.context_tokens.is_some() {
+        total.context_tokens = turn.context_tokens;
+        total.context_window = turn.context_window;
+    }
 }
 
 /// Cuts long texts so that one tool output cannot flood memory or the UI.
@@ -229,6 +233,7 @@ mod tests {
                 input_tokens: 10,
                 output_tokens: 2,
                 cost_micro_usd: cost,
+                ..TurnUsage::default()
             },
         };
         transcript.push(turn(None));
@@ -241,6 +246,7 @@ mod tests {
                 input_tokens: 30,
                 output_tokens: 6,
                 cost_micro_usd: Some(750),
+                ..TurnUsage::default()
             }
         );
     }

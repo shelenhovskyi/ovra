@@ -70,7 +70,9 @@ expression: transcript
     "usage": {
       "input_tokens": 64044,
       "output_tokens": 372,
-      "cost_micro_usd": 2379
+      "cost_micro_usd": 2379,
+      "context_tokens": 21634,
+      "context_window": 1000000
     }
   },
   {
@@ -106,7 +108,9 @@ expression: transcript
     "usage": {
       "input_tokens": 43506,
       "output_tokens": 96,
-      "cost_micro_usd": 532
+      "cost_micro_usd": 532,
+      "context_tokens": 21823,
+      "context_window": 1000000
     }
   }
 ]

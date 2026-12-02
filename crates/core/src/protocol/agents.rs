@@ -380,6 +380,13 @@ pub struct TurnUsage {
     pub output_tokens: u64,
     /// Estimated cost in millionths of a US dollar, if the agent reports one.
     pub cost_micro_usd: Option<u64>,
+    /// How much of its context the conversation fills after the turn, in
+    /// tokens, and how much the model holds, if the agent says. A sum of
+    /// turns keeps the latest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
 }
 
 /// Who wrote a message an agent was sent.
