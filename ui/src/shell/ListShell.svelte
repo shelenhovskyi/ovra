@@ -35,6 +35,7 @@ import { registerMachineCommands } from "../machines/commands";
 import LinkBanner from "../machines/LinkBanner.svelte";
 import ContextMenu from "../menu/ContextMenu.svelte";
 import Notifications from "../notify/Notifications.svelte";
+import Outside from "../outside/Outside.svelte";
 import Palette from "../palette/Palette.svelte";
 import DecisionBar from "../review/DecisionBar.svelte";
 import { openReview } from "../review/open-review.svelte";
@@ -408,6 +409,7 @@ $effect(() => {
   <!-- Mod+N: "Tell the Coordinator" over the current task (track P). -->
   <QuickBox />
   <Notifications />
+  <Outside />
   <ContextMenu />
   {#if workspace.paletteOpen}<Palette />{/if}
   <!-- The window's one live region: the Needs you count, "Started …" lines, Undo lines. -->
