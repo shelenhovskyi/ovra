@@ -1409,6 +1409,10 @@ pub(super) async fn clean_up(core: &Core, project: &ProjectId) {
                 task,
             });
         }
+        if removed {
+            // Tasks that follow it count it as discarded now.
+            after::decided(core, &worker.session);
+        }
     }
 }
 

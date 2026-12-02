@@ -380,3 +380,83 @@ async fn a_decision_on_the_first_task_tells_clients_of_the_ones_that_follow() {
     }
     assert!(told);
 }
+
+#[tokio::test]
+async fn on_top_is_refused_while_the_first_task_is_partly_kept() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let first = first(&f, &mut rx).await;
+    f.wt.put(&first.workers[0].worktree, ".envrc", "export X=1\n");
+    let items = reviews(&f.core).await;
+    let item = item_of(&items, &first.workers[0].session);
+    // Kept without its protected file: that one still waits in its copy.
+    ok(&f.core, approval(&f.core, &item, json!(null)).await).await;
+    let on_top = solo("next", json!({"task": first.id.0, "start": "on_top"}));
+    assert_eq!(code(call(&f.core, on_top).await), ErrorCode::Conflict);
+}
+
+#[tokio::test]
+async fn a_waiting_task_the_person_stopped_does_not_start_on_keep() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let first = first(&f, &mut rx).await;
+    let after = json!({"task": first.id.0, "start": "after_keep"});
+    let next = task_of(&f.core, solo("test the parser", after)).await;
+    ok(
+        &f.core,
+        json!({"method": "orchestration.stop", "params": {"task": next.id.0}}),
+    )
+    .await;
+    let items = reviews(&f.core).await;
+    let first_item = item_of(&items, &first.workers[0].session);
+    ok(&f.core, approval(&f.core, &first_item, json!(null)).await).await;
+    let Response::Orchestration(OrchestrationResponse::List(tasks)) = ok(
+        &f.core,
+        json!({"method": "orchestration.list", "params": {"project": "p1"}}),
+    )
+    .await
+    else {
+        panic!("no list");
+    };
+    assert_eq!(tasks.len(), 2, "{tasks:?}");
+    assert!(!f.wt.has(&next.workers[0].worktree));
+}
+
+#[tokio::test]
+async fn on_top_waits_until_the_first_agent_settles() {
+    let bash = Step::Use {
+        tool: "Bash",
+        input: json!({"command": "npm test"}),
+    };
+    let f = fx(vec![vec![bash]]).await;
+    let mut rx = f.core.subscribe();
+    let first = task_of(&f.core, solo("add a parser", json!(null))).await;
+    let session = first.workers[0].session.clone();
+    until(&mut rx, &session.0, AgentStatus::WaitingForApproval).await;
+    let on_top = || solo("next", json!({"task": first.id.0, "start": "on_top"}));
+    assert_eq!(code(call(&f.core, on_top()).await), ErrorCode::Conflict);
+    ok(
+        &f.core,
+        json!({"method": "orchestration.stop", "params": {"task": first.id.0}}),
+    )
+    .await;
+    until(&mut rx, &session.0, AgentStatus::Stopped).await;
+    // Settled: what the snapshot takes is what the check read.
+    let err = call(&f.core, on_top()).await.err();
+    assert_eq!(err.map(|e| e.code), None);
+}
+
+#[tokio::test]
+async fn on_top_of_a_task_kept_with_its_protected_files_is_fine() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let first = first(&f, &mut rx).await;
+    f.wt.put(&first.workers[0].worktree, ".envrc", "export X=1\n");
+    let items = reviews(&f.core).await;
+    let item = item_of(&items, &first.workers[0].session);
+    let mut keep = approval(&f.core, &item, json!(null)).await;
+    keep["params"]["include_protected"] = json!(true);
+    ok(&f.core, keep).await;
+    let on_top = solo("next", json!({"task": first.id.0, "start": "on_top"}));
+    assert!(call(&f.core, on_top).await.is_ok());
+}

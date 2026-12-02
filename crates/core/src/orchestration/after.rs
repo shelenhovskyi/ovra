@@ -7,7 +7,7 @@ use std::path::Path;
 use super::{Result, State, Workspace, conflict, review, slots, tasks};
 use crate::Core;
 use crate::agents;
-use crate::protocol::agents::{AgentMessage, MessageFrom, SessionId};
+use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::levels::TaskLevels;
 use crate::protocol::orchestration::{
     After, AfterStart, AfterState, OrchestrationEvent, Task, TaskId,
@@ -21,6 +21,32 @@ const ON_TOP_NOTE: &str = "Ovra: this copy starts from the changes of an earlier
 
 /// Where the task `entry` follows stands, from `state` as it is.
 pub(super) fn standing(core: &Core, state: &State, entry: &tasks::Entry) -> Option<AfterState> {
+    let first = first_standing(core, state, entry);
+    // Kept, but a restart stopped it while it waited: the person starts it
+    // again from the project.
+    if first.is_none() && cut_off(core, entry) {
+        return Some(AfterState::Waits);
+    }
+    first
+}
+
+/// An `after_keep` task whose session a restart stopped before its copy
+/// was made (a person's stop ends its task instead): its waiting first
+/// message did not outlive Ovra, so it can only start again as a new task.
+fn cut_off(core: &Core, entry: &tasks::Entry) -> bool {
+    !entry.after_done
+        && !entry.ended
+        && entry
+            .after
+            .as_ref()
+            .is_some_and(|a| a.start == AfterStart::AfterKeep)
+        && entry.workers.first().is_some_and(|w| {
+            ended(core, &w.session) && !entry.prep.iter().any(|p| p.session == w.session && p.made)
+        })
+}
+
+/// Where the task `entry` follows stands, by that task's decision alone.
+fn first_standing(core: &Core, state: &State, entry: &tasks::Entry) -> Option<AfterState> {
     let after = entry.after.as_ref().filter(|_| !entry.after_done)?;
     let waiting = match after.start {
         AfterStart::OnTop => AfterState::KeepFirst,
@@ -42,7 +68,11 @@ pub(super) fn standing(core: &Core, state: &State, entry: &tasks::Entry) -> Opti
         Some(ReviewState::Approved | ReviewState::PartlyApproved) => None,
         Some(ReviewState::Rejected) => Some(AfterState::Discarded),
         // Its copy went with nothing to decide: it ended without changes.
-        _ if first.cleaned.contains(&worker.session) => Some(AfterState::Discarded),
+        _ if first.cleaned.contains(&worker.session)
+            && !first.prep.iter().any(|p| p.session == worker.session) =>
+        {
+            Some(AfterState::Discarded)
+        }
         Some(ReviewState::Open | ReviewState::Published) => Some(waiting),
         // Its session never got a copy: it went away without changes.
         None if first.ended => Some(AfterState::Discarded),
@@ -98,28 +128,42 @@ pub(super) fn may_keep(core: &Core, session: &SessionId) -> Result<()> {
 /// the agent limit. One whose session ended meanwhile (Ovra restarted:
 /// a waiting first message is not kept) starts again as a new task.
 pub(super) async fn kept(core: &Core, project: &crate::protocol::projects::ProjectId) {
+    // Claimed under the lock that finds them, so two keeps start each once.
     let stale: Vec<tasks::Entry> = {
         let state = core.orchestration_state();
-        let guard = state.lock();
-        guard
+        let mut guard = state.lock();
+        let ids: Vec<TaskId> = guard
             .tasks
             .iter()
-            .filter(|t| &t.project == project && !t.after_done)
-            .filter(|t| {
-                t.after
-                    .as_ref()
-                    .is_some_and(|a| a.start == AfterStart::AfterKeep)
-            })
-            .filter(|t| standing(core, &guard, t).is_none())
-            .filter(|t| t.workers.first().is_some_and(|w| ended(core, &w.session)))
-            .cloned()
-            .collect()
+            .filter(|t| &t.project == project && cut_off(core, t))
+            .filter(|t| first_standing(core, &guard, t).is_none())
+            .map(|t| t.id.clone())
+            .collect();
+        let mut stale = Vec::new();
+        for task in guard.tasks.iter_mut().filter(|t| ids.contains(&t.id)) {
+            stale.push(task.clone());
+            task.after_done = true;
+        }
+        state.save(&guard);
+        stale
     };
     for entry in stale {
-        // A start that fails leaves the old task as it is, to unlink by hand.
-        let _ = again(core, &entry).await;
+        // A start that fails leaves the old task to start from its line.
+        if again(core, &entry).await.is_err() {
+            set_done(core, &entry.id, false);
+            changed(core, &entry);
+        }
     }
     slots::start_queued(core, project);
+}
+
+fn set_done(core: &Core, task: &TaskId, done: bool) {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    if let Some(t) = guard.tasks.iter_mut().find(|t| &t.id == task) {
+        t.after_done = done;
+    }
+    state.save(&guard);
 }
 
 /// The person decided on `session`'s work: the tasks that follow its task
@@ -184,32 +228,49 @@ pub(super) async fn check(
             "the copy of the task it follows was already removed",
         ));
     }
+    // Only a settled copy: an agent at work, or setup steps still running,
+    // could change it after the check below.
+    let settled = core
+        .sessions()
+        .find(&worker.session, |s| {
+            matches!(s.status(), AgentStatus::Idle) || s.status().is_ended()
+        })
+        .unwrap_or(false);
+    if !settled {
+        return Err(conflict(
+            "the task it follows is still working: start on top of it once it stops",
+        ));
+    }
     // The new agent would read the first one's protected changes (agent
     // settings, hooks, CI) before the person saw them, and its own review
-    // would not show them: those wait for the first task's decision.
-    let open = {
+    // would not show them: those wait for the first task's decision. A
+    // partly kept item holds what the person left out. The check reads the
+    // very snapshot the new copy starts from.
+    let snapshot = core
+        .worktrees()
+        .snapshot(Path::new(&worker.worktree).to_owned())
+        .await?;
+    let newest = {
         let state = core.orchestration_state();
         let guard = state.lock();
         guard
             .reviews
             .iter()
             .rev()
-            .find(|r| r.session == worker.session && review::live(r.state))
+            .find(|r| r.session == worker.session)
             .cloned()
     };
-    if let Some(open) = open {
-        let item = review::item(core, &open).await?;
-        if item.files.iter().any(|f| f.protected) || !item.git_changes.is_empty() {
+    if let Some(newest) = newest {
+        let refused = newest.state == ReviewState::PartlyApproved
+            || (review::live(newest.state)
+                && review::protected_at(core, &newest, &snapshot).await?);
+        if refused {
             return Err(conflict(
                 "the task it follows changed protected files or git settings: keep or discard \
                  them first, or start after its keep",
             ));
         }
     }
-    let snapshot = core
-        .worktrees()
-        .snapshot(Path::new(&worker.worktree).to_owned())
-        .await?;
     Ok(Some(snapshot))
 }
 

@@ -173,10 +173,13 @@ export function nest(
   groups: Arrangement,
   follows: (id: SessionId) => SessionId | null,
 ): Arrangement & { under: Set<SessionId> } {
+  const needs = new Set(groups.needs);
   const here = new Set([...groups.needs, ...groups.other]);
+  // A follower that needs the person stays in Needs you even when its first task does not.
   const moved = (id: SessionId) => {
     const first = follows(id);
-    return first !== null && first !== id && here.has(first) && follows(first) === null;
+    if (first === null || first === id || !here.has(first) || follows(first) !== null) return false;
+    return !needs.has(id) || needs.has(first);
   };
   const all = [...groups.needs, ...groups.other];
   const under = new Set<SessionId>();

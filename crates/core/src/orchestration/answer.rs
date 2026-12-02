@@ -154,6 +154,7 @@ async fn answer(core: &Core, message: Message) {
                     schedule: None,
                     repos: Vec::new(),
                     access: Some(again.access),
+                    after: None,
                 };
                 let task = tasks::start_solo(core, project.clone(), again.prompt, None, solo).await;
                 if task.is_ok() {

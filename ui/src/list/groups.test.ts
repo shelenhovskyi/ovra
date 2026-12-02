@@ -145,3 +145,12 @@ it("puts a task that follows another right under it, in that task's group", () =
     under: new Set(["c", "e"]),
   });
 });
+
+it("keeps a follower that needs the person in Needs you", () => {
+  const of = (id: string) => (id === "c" ? "a" : null);
+  expect(nest({ needs: ["c"], other: ["a", "b"] }, of)).toEqual({
+    needs: ["c"],
+    other: ["a", "b"],
+    under: new Set(),
+  });
+});

@@ -41,9 +41,18 @@ it("a task that follows another waits for its keep, and after a discard starts f
   expect(line()?.textContent?.replace(/\s+/g, " ").trim()).toContain("Starts once “Add a parser” is kept.");
   line()?.querySelector<HTMLButtonElement>(".link")?.click();
   expect(workspace.selected).toBe("s1");
+  const buttons = () => [...(line()?.querySelectorAll("button.btn") ?? [])].map((b) => b.textContent?.trim());
+  expect(buttons()).toEqual(["Start now from the project"]);
+
+  // A task on top has work of its own: no button that would start it again and lose it.
+  const task = core.tasks.find((t) => t.id === "t2");
+  if (task) task.after_state = "keep_first";
+  await sessions.load("p1");
+  await settle();
+  expect(line()?.textContent).toContain("keep that task first");
+  expect(buttons()).toEqual([]);
 
   // The first task was discarded: Drop goes only when its Undo line does.
-  const task = core.tasks.find((t) => t.id === "t2");
   if (task) task.after_state = "discarded";
   await sessions.load("p1");
   await settle();

@@ -736,6 +736,14 @@ pub(super) fn update(core: &Core, id: &ReviewId, f: impl FnOnce(&mut Entry)) -> 
     Ok(entry)
 }
 
+/// Whether `tree` (a snapshot of an open item's workspace) holds a
+/// protected change, or the workspace's git settings changed: what a new
+/// agent must not read before the person did (`docs/specs/task-after-task.md`).
+pub(super) async fn protected_at(core: &Core, entry: &Entry, tree: &String) -> Result<bool> {
+    let (files, _, _) = read(core, entry, Some(tree), false).await?;
+    Ok(files.iter().any(|f| f.protected) || !git_seen(core, entry).await.changes.is_empty())
+}
+
 pub(super) async fn item(core: &Core, entry: &Entry) -> Result<ReviewItem> {
     Ok(current(core, entry).await?.0)
 }

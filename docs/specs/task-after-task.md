@@ -60,8 +60,10 @@ changes.
    step in. While that is what holds it, its row says "Starts after Keep"
    (queued), "Keep the first task first" (its changes wait) or "The task
    it builds on was discarded" in place of its word; otherwise its own
-   word shows. The line above its dock always offers to start from the
-   project instead, so a first task that is never decided holds nothing. When the first task's changes were discarded the task shows
+   word shows. The line above a waiting task's dock offers to start from
+   the project now, so a first task that is never decided holds nothing.
+   A task on top is not offered that: it already has work of its own.
+   When the first task's changes were discarded the task shows
    "The task it builds on was discarded." with "Start from the project"
    and "Drop". Drop acts at once with an Undo line (no confirmation); the
    drop is sent when the line goes.

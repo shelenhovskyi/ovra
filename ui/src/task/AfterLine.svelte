@@ -83,10 +83,12 @@ onDestroy(() => {
             >“{name}”</button
           >{:else}“{name}”{/if}{after.state === "waits" ? " is kept." : ": keep that task first."}</span
       >
-      <!-- A way out when the first task is never decided: start from the project instead. -->
-      <button type="button" class="btn quiet sm" disabled={busy} onclick={() => void unlink(false)}
-        >{after.state === "waits" ? "Start now from the project" : "Start again from the project"}</button
-      >
+      <!-- A way out when the first task is never decided. A task on top already has work of its own, which starting again would lose. -->
+      {#if after.state === "waits"}
+        <button type="button" class="btn quiet sm" disabled={busy} onclick={() => void unlink(false)}
+          >Start now from the project</button
+        >
+      {/if}
     {/if}
     {#if error}<span class="error" role="alert">{error}</span>{/if}
   </div>
