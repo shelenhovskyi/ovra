@@ -87,7 +87,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
       title="What this task may do without asking"
       data-testid="task-access"
       onclick={() => (open = !open)}
-      ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small />{LEVEL_NAMES[level]}{#if mark}<span
+      ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small />Access: {LEVEL_NAMES[level]}{#if mark}<span
           class="risk"
           title={MARK_MEANS[mark] ?? mark}
           data-testid="task-access-risk">· {mark}</span

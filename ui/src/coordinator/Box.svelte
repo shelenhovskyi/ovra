@@ -74,8 +74,8 @@ type Way = { id: How; label: string; line: string; icon: IconName };
 const COORDINATOR: Way = { id: "coordinator", label: "Coordinator", line: "Splits it among agents", icon: "branch" };
 const HOW: Way[] = [
   COORDINATOR,
-  { id: "solo", label: "One agent", line: "Works alone in its own copy", icon: "agent" },
-  { id: "folder", label: "In my folder", line: "Changes your files; asks first", icon: "folder" },
+  { id: "solo", label: "One agent", line: "Works in a separate copy", icon: "agent" },
+  { id: "folder", label: "In my folder", line: "Changes your own files", icon: "folder" },
   { id: "research", label: "Research only", line: "Reads, changes nothing", icon: "search" },
 ];
 const MODELS: { id: AgentModel | null; label: string }[] = [

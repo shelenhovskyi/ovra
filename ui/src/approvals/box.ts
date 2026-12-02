@@ -181,15 +181,24 @@ export function refusedLine(request: PermissionRequest): string | null {
   return why ? `Always allow is not offered for commands that ${REFUSED[why]}.` : null;
 }
 
-/** The risk the first press of an opt-in "Always allow" shows (`computer`: "this Mac"). */
-export function optInLine(computer: string): string {
-  return `Nothing contains it on ${computer}. Saved answers also let this project's other auto and folder rules count here, for every task, without asking.`;
+/**
+ * The risk the first press of an opt-in "Always allow" shows (`computer`:
+ * "this Mac"; `where`: the project whose policy holds the switch). Saved
+ * answers are the project's (`Policy.saved_answers`), so it names the project.
+ */
+export function optInLine(computer: string, where: string): string {
+  const place = where || "this project";
+  return `${capital(computer)} has no sandbox. This turns on saved answers in ${place}: this answer and the project's other saved rules then run without asking, in every task. Ovra cannot limit what they do.`;
 }
 
 /** The second press of an opt-in "Always allow"; `prefix`: the prefix rule's start when that rule was picked. */
-export function optInLabel(computer: string, prefix: string | null = null): string {
+export function optInLabel(where: string, prefix: string | null = null): string {
   const what = prefix === null ? "allow" : `allow the prefix rule "${prefix}"`;
-  return `Turn on saved answers on ${computer} and ${what}`;
+  return `Turn on saved answers in ${where || "this project"} and ${what}`;
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** The result line after "Always allow": what now runs without asking, and where. */
@@ -225,9 +234,9 @@ export function sameRule(rule: PolicyRule, offered: PolicyRule): boolean {
 export function uncontainedLine(session: Pick<SessionInfo, "sandbox" | "sandbox_reported">): string | null {
   switch (riskMark(session)) {
     case "No sandbox":
-      return "Not contained: a saved rule runs with your access.";
+      return "No sandbox. With Always allow, this runs as you without asking.";
     case "Network open":
-      return "Its sandbox does not limit the network: a saved rule may reach any site.";
+      return "Its sandbox does not limit the network. With Always allow, this may reach any site without asking.";
     default:
       return null;
   }

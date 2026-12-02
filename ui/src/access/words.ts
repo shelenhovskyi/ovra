@@ -39,8 +39,8 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
     case "full_access":
       // A full-access task starts outside the sandbox (AC5c); one raised while it runs leaves at its next start.
       return here.sandbox
-        ? "Asks only about 3 things. Works as you, outside the sandbox."
-        : "Asks only about 3 things. Works as you, on the whole computer.";
+        ? "Still asks before 3 kinds of step. Works as you, outside the sandbox."
+        : "Still asks before 3 kinds of step. Works as you, on the whole computer.";
   }
 }
 
@@ -48,7 +48,7 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
 export function sandboxSentence(here: Here): string {
   return here.sandbox
     ? "Agents here run in a sandbox, kept to their folders and allowed sites."
-    : `${capital(here.computer)} has no sandbox yet (a fence the system puts around an agent). Ovra checks what the agent names, but cannot contain what a command does once it runs.`;
+    : `${capital(here.computer)} has no sandbox yet. A sandbox keeps an agent inside its folders. Ovra checks each request, but it cannot limit what a command does once it runs.`;
 }
 
 /** The mark beside the level a new project starts with. */
@@ -69,19 +69,15 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
     case "edit_files":
       return here.sandbox || levelsCount
         ? null
-        : `On ${here.computer} levels count only once you say so. The agent then edits files in a separate copy without asking; Ovra checks every path it names, and commands still ask.`;
+        : `On ${here.computer}, levels work only after you say yes. Then the agent edits files in a separate copy without asking. Ovra checks each file it names. Commands still ask.`;
     case "work_alone":
       return here.sandbox
         ? null
-        : `On ${here.computer} nothing contains a command once it runs. A wrong or tricked command can reach beyond these folders.`;
+        : `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs. A wrong or tricked command can go outside these folders.`;
     case "full_access":
       return `The agent can change or delete anything your account can and use the network, without asking. ${direct ? "It changes your project folder itself: there is no copy to discard." : "Discard cannot undo what it changes outside its copy."}${here.sandbox ? " A task leaves the sandbox from its next start, and the project's tools and hooks then run as you too." : ""}`;
   }
 }
-
-/** What still asks at Full access, said in the risk box. */
-export const STILL_ASKS =
-  "3 things still ask: keys and passwords, a git push or gh command, Ovra's own rules and folders you made stricter.";
 
 /** Under a task at Full access: the folders whose stricter rules still ask, set in Settings > Access > Folders. */
 export function stayLine(folders: string[]): string {
@@ -109,19 +105,20 @@ function waitingText({ count, commands }: Waiting): string {
 }
 
 /** Under the project's risk box: a new default leaves running tasks at their own level. */
-export const RUNNING_KEEP = "Tasks that are already running keep their level.";
+export const RUNNING_KEEP = "Tasks that are already running keep their own level.";
 
 /**
  * In Work alone's risk box without a sandbox, while its commands still ask:
- * the press is a project switch (ADR 0019, D2), so the box says how far it reaches.
+ * the press is a project switch (ADR 0019, D2), so the box says how far it
+ * reaches. It says what Work alone's line says after the yes, no more.
  */
 export function commandsReach(here: Here, project: string): string {
-  return `Commands then run without asking for every task at Work alone in ${project} on ${here.computer}, running ones too. You can turn this off in Settings > Access.`;
+  return `Then plain commands run without asking, in a separate copy. Installs, network and deletes still ask. This is for every task at Work alone in ${project} on ${here.computer}, also tasks that are already running. You can turn it off in Settings > Access.`;
 }
 
 /** In the risk box of a task: what the yes to levels without a sandbox changes beyond the task. */
 export function optInReach(here: Here, project: string, newTasks: AccessLevel): string {
-  return `Levels then count for every task in ${project} on ${here.computer}, each at its own level; new tasks start with ${LEVEL_NAMES[newTasks]}.`;
+  return `Levels then work for every task in ${project} on ${here.computer}, each at its own level; new tasks start with ${LEVEL_NAMES[newTasks]}.`;
 }
 
 /** A task in the person's own folder: why it offers only Ask first and Full access. */
@@ -130,7 +127,7 @@ export const MARK_MEANS: Record<string, string> = {
   "Network open": "Its sandbox lets commands reach any site.",
 };
 
-export const OWN_FOLDER = "In your folder, so it asks below Full access.";
+export const OWN_FOLDER = "It works in your folder, so it asks before each change unless it has Full access.";
 
 /** The "Always asks, even with full access" list (round-1 section 5.3, with the ROUND-3 sentences). */
 export const ALWAYS_ASKS: { title: string; line: string }[] = [
@@ -148,16 +145,46 @@ export const ALWAYS_ASKS: { title: string; line: string }[] = [
   },
 ];
 
+/** What still asks at Full access, said in the risk box: the titles of `ALWAYS_ASKS`, so both screens say the same. */
+export const STILL_ASKS = `Still asks before 3 kinds of step: ${ALWAYS_ASKS.map((a) => (a.title.startsWith("Ovra") ? a.title : a.title.toLowerCase())).join("; ")}.`;
+
+/**
+ * "What leaves this computer" in Settings > Access (LAW-1): what goes out,
+ * to whom, and what only goes out once the person turns it on. Ovra itself
+ * sends no usage data; the agent's own program talks to its company.
+ */
+export function leaves(here: Here): { title: string; line: string }[] {
+  return [
+    {
+      title: "To the agent's company",
+      line: "Your task, the files the agent reads and the output of its commands. Claude sends them to Anthropic, Gemini to Google, Codex to OpenAI, under your own account.",
+    },
+    {
+      title: "Sites",
+      line: here.sandbox
+        ? "Agents' commands reach only the sites under Network. Ovra refuses the rest and logs it."
+        : `${capital(here.computer)} has no sandbox, so an agent's command can reach any site.`,
+    },
+    {
+      title: "Only when you turn it on",
+      line: "Uploads and pull requests to GitHub, a notice to a paired phone without the task's text, and tasks on a remote machine.",
+    },
+    { title: "Ovra itself", line: "Sends nothing else: no usage data." },
+  ];
+}
+
 /** Under that list where no sandbox backs it. */
 export function checksOnly(here: Here): string | null {
-  return here.sandbox ? null : `On ${here.computer} these are checks on what the agent names.`;
+  return here.sandbox
+    ? null
+    : `${capital(here.computer)} has no sandbox, so Ovra checks these in each request. It cannot limit what a command does once it runs.`;
 }
 
 /** The two opt-ins without a sandbox, each with what it means while on and off. */
 export function levelsSwitch(here: Here, on: boolean): string {
   return on
-    ? `On. Edit files and Work alone count on ${here.computer}. Nothing contains what an allowed command then does.`
-    : "Off. Every task asks as Ask first, whatever its level says.";
+    ? "On. Edit files and Work alone work without a sandbox. An allowed command runs as you, and Ovra cannot limit what it does."
+    : "Off. Every task asks before each change, as at Ask first, whatever its level.";
 }
 
 /** Under that switch while off: the level that starts to count with it, when it is looser than Ask first. */
@@ -167,10 +194,10 @@ export function levelsWait(stored: AccessLevel): string | null {
 
 export function savedAnswersSwitch(here: Here, on: boolean, count: number): string {
   if (on)
-    return `On. These run without asking. ${capital(here.computer)} has no sandbox, so nothing contains what they then do.`;
+    return `On. These run without asking. ${capital(here.computer)} has no sandbox, so Ovra cannot limit what they do.`;
   const rules = count === 1 ? "The 1 saved answer below asks" : `The ${count} saved answers below ask`;
   // The risk is said before the press that turns it on (ADR 0019, D10).
-  const risk = `Turned on, a saved command runs without asking, and nothing on ${here.computer} contains what it then does.`;
+  const risk = `If you turn it on, saved commands run without asking, and on ${here.computer} Ovra cannot limit what they do.`;
   return count === 0
     ? `Off. In tasks without a sandbox, Always allow first asks you to turn this on. ${risk}`
     : `Off. In tasks without a sandbox, ${rules.charAt(0).toLowerCase()}${rules.slice(1)} again until you turn this on; tasks in a sandbox that limits the network use them. ${risk}`;
@@ -180,7 +207,7 @@ export function savedAnswersSwitch(here: Here, on: boolean, count: number): stri
 export function commandsRow(here: Here): { title: string; line: string } {
   return {
     title: `Commands at Work alone on ${here.computer}`,
-    line: "On. Plain commands run in a task's separate copy without asking; nothing contains what they then do. To turn it on again, choose Work alone.",
+    line: "On. Plain commands run without asking, in a task's separate copy. Ovra cannot limit what they do. To turn it on again, choose Work alone.",
   };
 }
 
@@ -188,7 +215,7 @@ export function commandsRow(here: Here): { title: string; line: string } {
 export function onlyYou(here: Here): string {
   return here.sandbox
     ? "Only you change these. No agent and no file in the project can."
-    : `Only you change these in Ovra. On ${here.computer} this is a check on what the agent names.`;
+    : `Only you change these in Ovra. ${capital(here.computer)} has no sandbox, so Ovra checks this in each request.`;
 }
 
 /** The fixed last row of the folder list. */

@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import type { AccessLevel } from "../lib/protocol";
 import AccessMenu from "./AccessMenu.svelte";
 
-it("takes a second press for a level nothing contains, runs waiting work only when the button says so, and Escape closes only the box", async () => {
+it("takes a second press for a level no sandbox limits, runs waiting work only when the button says so, and Escape closes only the box", async () => {
   const target = document.createElement("div");
   document.body.append(target);
   const onchoose = vi.fn(() => Promise.resolve());
@@ -31,14 +31,14 @@ it("takes a second press for a level nothing contains, runs waiting work only wh
   level("work_alone")?.click();
   flushSync();
   const box = target.querySelector<HTMLElement>("[data-testid=access-risk]");
-  expect(box?.textContent).toMatch(/nothing contains a command once it runs/);
+  expect(box?.textContent).toMatch(/cannot limit what a command does once it runs/);
   expect(target.querySelector<HTMLElement>("[role=radiogroup]")?.inert).toBe(true);
   const confirm = target.querySelector<HTMLButtonElement>("[data-testid=access-confirm]");
   expect(confirm?.textContent).toBe("Use Work alone and run the 1 waiting command");
   // The box holds the focus, not its yes: a repeated Enter does not confirm. Its risk is read with it.
   expect(document.activeElement).toBe(box);
   const described = box?.getAttribute("aria-describedby")?.split(" ") ?? [];
-  expect(document.getElementById(described[0] ?? "")?.textContent).toMatch(/nothing contains a command/);
+  expect(document.getElementById(described[0] ?? "")?.textContent).toMatch(/cannot limit what a command does/);
   box?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true, cancelable: true }));
   flushSync();
   expect(onchoose).toHaveBeenCalledTimes(1);
@@ -129,7 +129,7 @@ it("lets the person lower a stored level that does not count yet, and says runni
   level("edit_files")?.click();
   flushSync();
   expect(target.querySelector("[data-testid=access-risk]")?.textContent).toContain(
-    "Tasks that are already running keep their level.",
+    "Tasks that are already running keep their own level.",
   );
   unmount(menu);
   target.remove();
@@ -160,7 +160,9 @@ it("gives Full access only from the second press, says what still asks, and offe
   flushSync();
   const box = $("access-risk")?.textContent ?? "";
   expect(box).toContain("anything your account can");
-  expect(box).toContain("3 things still ask");
+  expect(box).toContain(
+    "Still asks before 3 kinds of step: keys and passwords; pushes and pull requests; Ovra's own rules and the agent's own settings.",
+  );
   expect(box).toContain("1 folder rule stays: /data.");
   expect(box).toContain("Scheduled tasks run at Work alone.");
   expect(onchoose).not.toHaveBeenCalled();

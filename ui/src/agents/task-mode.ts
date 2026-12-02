@@ -12,7 +12,7 @@ export type TaskMode = "here" | "own" | "split" | "research";
  * words, so a mode is called the same everywhere (docs/glossary.md).
  */
 export const MODE_WORDS: Record<TaskMode, { label: string; more: string }> = {
-  here: { label: "In this folder", more: "Changes your files; asks first." },
+  here: { label: "In this folder", more: "Changes your own files." },
   own: { label: "Separate copy", more: "Works on a copy; you review." },
   split: { label: "Split into parts", more: "Up to 3 copies; you review." },
   research: { label: "Research", more: "Reads only; changes nothing." },

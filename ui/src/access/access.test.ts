@@ -98,7 +98,9 @@ describe("levels", () => {
 describe("words", () => {
   it("say both variants of the sandbox line and the defaults", () => {
     expect(sandboxSentence(LINUX)).toMatch(/^Agents here run in a sandbox/);
-    expect(sandboxSentence(MAC)).toMatch(/^This Mac has no sandbox yet .* cannot contain/);
+    expect(sandboxSentence(MAC)).toMatch(
+      /^This Mac has no sandbox yet\. .* cannot limit what a command does once it runs\.$/,
+    );
     expect(suggested(MAC)).toBe("Suggested on this Mac");
     expect(levelLine("ask_first", MAC, true)).toBe("Reads freely. Asks before every change.");
     expect(levelLine("ask_first", MAC, false)).toBe("Asks before every change.");
@@ -106,13 +108,15 @@ describe("words", () => {
     expect(levelLine("work_alone", MAC, true)).toMatch(/Other commands still ask\.$/);
   });
 
-  it("ask for a second press only where a level loosens what nothing contains", () => {
+  it("ask for a second press only where a level loosens what no sandbox limits", () => {
     expect(riskSentence("ask_first", MAC, false)).toBeNull();
     expect(riskSentence("edit_files", LINUX, false)).toBeNull();
     expect(riskSentence("edit_files", MAC, true)).toBeNull();
-    expect(riskSentence("edit_files", MAC, false)).toMatch(/only once you say so/);
+    expect(riskSentence("edit_files", MAC, false)).toMatch(/levels work only after you say yes/);
     expect(riskSentence("work_alone", LINUX, false)).toBeNull();
-    expect(riskSentence("work_alone", MAC, true)).toMatch(/^On this Mac nothing contains a command/);
+    expect(riskSentence("work_alone", MAC, true)).toMatch(
+      /^This Mac has no sandbox\. Ovra cannot limit what a command does/,
+    );
     expect(riskSentence("full_access", MAC, true)).not.toMatch(/sandbox/);
     // A task in the person's own folder has no copy, and nothing to Discard.
     expect(riskSentence("full_access", MAC, true, true)).toMatch(
@@ -121,7 +125,9 @@ describe("words", () => {
     expect(riskSentence("full_access", MAC, true, true)).not.toMatch(/Discard cannot/);
     // A full-access task leaves the sandbox at its next start (AC5c).
     expect(riskSentence("full_access", LINUX, true)).toMatch(/leaves the sandbox from its next start/);
-    expect(levelLine("full_access", LINUX, true)).toBe("Asks only about 3 things. Works as you, outside the sandbox.");
+    expect(levelLine("full_access", LINUX, true)).toBe(
+      "Still asks before 3 kinds of step. Works as you, outside the sandbox.",
+    );
   });
 
   it("list each task with full access once, by its coordinator", () => {
@@ -159,7 +165,7 @@ describe("words", () => {
   it("say what saved answers do", () => {
     expect(savedAnswersSwitch(MAC, false, 0)).toMatch(/Always allow first asks you to turn this on/);
     expect(savedAnswersSwitch(MAC, false, 2)).toMatch(
-      /^Off\. In tasks without a sandbox, the 2 saved answers below ask again until you turn this on; tasks in a sandbox that limits the network use them\. Turned on, .* nothing on this Mac contains/,
+      /^Off\. In tasks without a sandbox, the 2 saved answers below ask again until you turn this on; tasks in a sandbox that limits the network use them\. If you turn it on, .* on this Mac Ovra cannot limit what they do\.$/,
     );
     expect(savedAnswersSwitch(MAC, true, 2)).toMatch(/This Mac has no sandbox/);
   });

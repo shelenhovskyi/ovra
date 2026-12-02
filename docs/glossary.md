@@ -119,8 +119,17 @@ check it yet. Merging the two tables is a follow-up.
 | Edit files (access level)                                             | Ask before commands                                                |
 | Work alone (access level)                                             | Work on its own, quiet mode                                        |
 | Full access (access level, ADR 0019)                                  | Never asks, Unrestricted                                           |
-| Access (the Settings group, the chip)                                 | Safety, Rules                                                      |
+| Access (the Settings group, the chip: "Access: Edit files")           | Safety, Rules; a bare level name on the chip                       |
+| One agent, In my folder (how it runs)                                 | "alone", "asks": those words belong to the access levels           |
+| No sandbox; Ovra cannot limit what a command does once it runs        | contain, Not contained, Nothing contains                           |
+| Still asks before 3 kinds of step (Full access, `ALWAYS_ASKS` titles) | Asks only about 3 things                                           |
 | Upload ("push" in the tooltip)                                        | Push, pushed, without the plain word first                         |
+
+Access and sandbox sentences (`ui/src/access/words.ts`, the approval box)
+are read at the moment of a decision, also by people with B1 English: one
+idea per sentence, the subject first, common verbs, and the reach said
+whole (which project, which tasks, running ones or not). A change to them is
+security wording and goes past the reviewer agent.
 
 On the board, status is a glyph and one of the words above (a starting
 task says Starting until it works); "Done" is not a status there.

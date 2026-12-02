@@ -112,12 +112,13 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
   const needs = tool("Bash", { command: "cargo test -p core" }, { always, always_needs_saved_answers: true });
   const optIn = alwaysOffer(needs.request, "spark-api");
   expect(optIn?.optIn).toBe(true);
-  expect(optInLine("this Mac")).toBe(
-    "Nothing contains it on this Mac. Saved answers also let this project's other auto and folder rules count here, for every task, without asking.",
+  // Saved answers are the project's switch: the risk and the button name the project, not the computer.
+  expect(optInLine("this Mac", "spark-api")).toBe(
+    "This Mac has no sandbox. This turns on saved answers in spark-api: this answer and the project's other saved rules then run without asking, in every task. Ovra cannot limit what they do.",
   );
-  expect(optInLabel("this Mac")).toBe("Turn on saved answers on this Mac and allow");
-  expect(optInLabel("this Mac", "cargo test")).toBe(
-    'Turn on saved answers on this Mac and allow the prefix rule "cargo test"',
+  expect(optInLabel("spark-api")).toBe("Turn on saved answers in spark-api and allow");
+  expect(optInLabel("", "cargo test")).toBe(
+    'Turn on saved answers in this project and allow the prefix rule "cargo test"',
   );
   if (!optIn) throw new Error("no offer");
   expect(savedText(optIn, false, "spark-api")).toBe(
@@ -135,7 +136,9 @@ it("offers Always allow only as the core built it, with the prefix rule named a 
 it("warns beside Always allow when no sandbox, or one with an open network, contains the agent", () => {
   const ran = (network: "proxy" | "open" | null) =>
     ({ sandbox: network && { network }, sandbox_reported: true }) as never;
-  expect(uncontainedLine(ran(null))).toBe("Not contained: a saved rule runs with your access.");
-  expect(uncontainedLine(ran("open"))).toBe("Its sandbox does not limit the network: a saved rule may reach any site.");
+  expect(uncontainedLine(ran(null))).toBe("No sandbox. With Always allow, this runs as you without asking.");
+  expect(uncontainedLine(ran("open"))).toBe(
+    "Its sandbox does not limit the network. With Always allow, this may reach any site without asking.",
+  );
   expect(uncontainedLine(ran("proxy"))).toBeNull();
 });

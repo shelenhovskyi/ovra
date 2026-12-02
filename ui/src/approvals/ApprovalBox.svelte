@@ -134,7 +134,7 @@ let confirmButton = $state<HTMLButtonElement>();
 /** The reserved line: what Always allow means, why it is not offered, or why the agent's rules ask. */
 const slot = $derived.by(() => {
   if (answered) return "";
-  if (confirming) return optInLine(computer.here.computer);
+  if (confirming) return optInLine(computer.here.computer, where);
   if (uncontained) return uncontained;
   if (offer?.note) return offer.note;
   return refused ?? (text.why ? `Why it asks: ${text.why}` : "");
@@ -436,7 +436,7 @@ function pageKeydown(event: KeyboardEvent): void {
           onkeydown={optInKeydown}
           onclick={() => void answer("allow", true, confirming?.prefix ?? false)}
           ><Cut
-            text={optInLabel(computer.here.computer, confirming.prefix ? (offer?.prefix?.match ?? null) : null)}
+            text={optInLabel(where, confirming.prefix ? (offer?.prefix?.match ?? null) : null)}
           /></button
         >
         <button type="button" class="btn quiet" data-testid="approval-saved-answers-cancel" onclick={() => void cancelOptIn()}

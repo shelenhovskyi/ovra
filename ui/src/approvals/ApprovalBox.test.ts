@@ -197,8 +197,10 @@ it("says what a saved rule reaches beside Always allow, has no access chip of it
 
   // The task's header has the access chip: the card does not repeat it.
   expect(box?.querySelector("[data-testid=change-access]")).toBeNull();
-  // Nothing contains the agent: the card's reserved line says what Always allow would save, in sight.
-  expect(box?.querySelector(".slot")?.textContent?.trim()).toBe("Not contained: a saved rule runs with your access.");
+  // No sandbox holds the agent: the card's reserved line says what Always allow would save, in sight.
+  expect(box?.querySelector(".slot")?.textContent?.trim()).toBe(
+    "No sandbox. With Always allow, this runs as you without asking.",
+  );
 
   const explain = () => box?.querySelector<HTMLButtonElement>("[data-testid=approval-explain]")?.click();
   explain();
@@ -252,7 +254,7 @@ it("where saved answers are off, Always allow first shows the risk, and only a s
   press(first, "approval-always");
   await settle();
   expect(first?.querySelector(".slot")?.textContent?.trim()).toBe(
-    "Nothing contains it on this computer. Saved answers also let this project's other auto and folder rules count here, for every task, without asking.",
+    "This computer has no sandbox. This turns on saved answers in demo: this answer and the project's other saved rules then run without asking, in every task. Ovra cannot limit what they do.",
   );
   // Read whole, wrapping, never cut; the buttons wrap rather than run past the box.
   expect(first?.querySelector(".slot")?.classList.contains("wrap")).toBe(true);
@@ -283,7 +285,7 @@ it("where saved answers are off, Always allow first shows the risk, and only a s
   await settle();
   press(first, "approval-always-prefix");
   await settle(ARM_MS);
-  expect(turnOn()?.textContent).toBe('Turn on saved answers on this computer and allow the prefix rule "cargo test"');
+  expect(turnOn()?.textContent).toBe('Turn on saved answers in demo and allow the prefix rule "cargo test"');
   turnOn()?.click();
   await settle();
 

@@ -57,7 +57,7 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
 
   // No sandbox is the computer's, said once by the setup line: the chip does not repeat it. Only Full access is warm.
-  expect($("task-access")?.textContent).toBe("Ask first");
+  expect($("task-access")?.textContent).toBe("Access: Ask first");
   expect($("task-access-risk")).toBeNull();
   expect($("task-access")?.classList.contains("full")).toBe(false);
   $("task-access")?.click();
@@ -65,7 +65,7 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   $("access-level-edit_files")?.click();
   await settle();
   // Without a sandbox the yes to levels reaches the whole project, and the box says so.
-  expect($("access-risk")?.textContent).toContain("Levels then count for every task in spark on this Mac");
+  expect($("access-risk")?.textContent).toContain("Levels then work for every task in spark on this Mac");
   expect($("access-confirm")?.textContent).toBe("Use Edit files and run the 1 waiting command");
   $("access-confirm")?.click();
   await settle();
@@ -82,7 +82,9 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   await settle();
   $("access-level-work_alone")?.click();
   await settle();
-  expect($("access-risk")?.textContent).toContain("every task at Work alone in spark on this Mac, running ones too");
+  expect($("access-risk")?.textContent).toContain(
+    "every task at Work alone in spark on this Mac, also tasks that are already running",
+  );
   [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
     .find((b) => b.textContent === "Cancel")
     ?.click();
