@@ -113,3 +113,31 @@ it("a popover takes the focus, covers the rest, closes innermost first and gives
   expect([document.activeElement, ...inert("opener")]).toEqual([find("opener"), false]);
   page.remove();
 });
+
+it("Tab goes round inside a popover", () => {
+  const page = host(`<button id="opener">Open</button><div id="at"></div>`);
+  const find = (id: string) => document.getElementById(id) as HTMLElement;
+  const popover = mount(Popover, {
+    target: find("at"),
+    props: {
+      label: "Tell",
+      onclose: () => {},
+      children: createRawSnippet(() => ({
+        render: () =>
+          `<div><textarea id="first"></textarea><button id="gone" hidden>Gone</button><button id="last">Send</button></div>`,
+      })),
+    },
+  });
+  flushSync();
+  const tab = (shiftKey = false) =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "Tab", shiftKey, bubbles: true, cancelable: true }),
+    );
+  find("last").focus();
+  tab();
+  expect(document.activeElement).toBe(find("first"));
+  tab(true);
+  expect(document.activeElement).toBe(find("last"));
+  unmount(popover);
+  page.remove();
+});

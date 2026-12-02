@@ -27,8 +27,8 @@ function coverRest(node: HTMLElement): () => void {
 // The surface and manners of everything that opens over the page for a
 // moment: a menu, the "Needs you" list, a risk box. While it is drawn it has
 // the focus and the rest of the window is inert; Escape or a press outside
-// asks to close the innermost one; closing gives the focus back to where it
-// came from. It does not place itself: the caller's own element does.
+// asks to close the innermost one; Tab goes round inside it; closing gives
+// the focus back to where it came from. It does not place itself: the caller's own element does.
 import type { Snippet } from "svelte";
 
 let { label, onclose, children }: { label: string; onclose: () => void; children: Snippet } = $props();
@@ -42,6 +42,25 @@ function escape(event: KeyboardEvent): void {
   if (event.code !== "Escape" || event.defaultPrevented || !innermost()) return;
   event.preventDefault();
   onclose();
+}
+
+/** Tab past the last control goes back to the first, Shift+Tab before the first to the last. */
+function cycle(event: KeyboardEvent): void {
+  if (event.code !== "Tab" || event.defaultPrevented || !innermost()) return;
+  const stops = [...node.querySelectorAll<HTMLElement>(TABBABLE)].filter((stop) => !stop.closest("[inert], [hidden]"));
+  const [first, last] = [stops[0], stops.at(-1)];
+  if (!first || !last) {
+    event.preventDefault();
+    return;
+  }
+  const at = document.activeElement;
+  if (event.shiftKey && (at === first || at === node)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && at === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 function pressOutside(event: PointerEvent): void {
@@ -67,7 +86,10 @@ $effect(() => {
 });
 </script>
 
-<div class="popover" role="dialog" aria-label={label} tabindex="-1" bind:this={node} onkeydown={escape}>
+<div class="popover" role="dialog" aria-label={label} tabindex="-1" bind:this={node} onkeydown={(event) => {
+    escape(event);
+    cycle(event);
+  }}>
   {@render children()}
 </div>
 
