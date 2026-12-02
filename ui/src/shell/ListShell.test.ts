@@ -84,6 +84,39 @@ describe("ListShell", () => {
     target.remove();
   });
 
+  it("puts a handle between the list and the centre and one beside the side, keeps what was dragged and resets on a double click", () => {
+    localStorage.clear();
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: fakeTransport(), workspace } });
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    const handle = (id: string) => target.querySelector<HTMLElement>(`[data-testid=${id}] [role=separator]`);
+    const key = (el: HTMLElement | null, code: string) => {
+      el?.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, cancelable: true }));
+      flushSync();
+    };
+    expect(handle("list-handle")?.getAttribute("aria-label")).toBe("Resize the task list");
+    // jsdom lays nothing out: the list measures 0 px, so a step right gives it its least.
+    key(handle("list-handle"), "ArrowRight");
+    expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: 200, side: null });
+    expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toContain("200px");
+    handle("list-handle")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    flushSync();
+    expect(localStorage.getItem("ovra.split")).toBeNull();
+    // The side's handle shows while it sits beside the conversation, not while it lies over the window.
+    expect(handle("side-handle")).toBeNull();
+    workspace.setSide({ open: true, tab: "files" });
+    flushSync();
+    expect(handle("side-handle")?.getAttribute("aria-label")).toBe("Resize the side");
+    workspace.setSide({ width: "full" });
+    flushSync();
+    expect(handle("side-handle")).toBeNull();
+    unmount(app);
+    target.remove();
+  });
+
   it("gives the terminal one place: the side's Terminal tab, and back to what the side showed when it hides", async () => {
     const target = document.createElement("div");
     document.body.append(target);

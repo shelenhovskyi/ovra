@@ -1,9 +1,9 @@
 <script lang="ts">
 // The new window (docs/specs/redesign-list.md, W; ADR 0020 amended): the top
 // bar, the list on the left, one thing in the centre (the Coordinator page or
-// one task), the side beside it (closed by default, one for the window;
-// Full lies over the window), Settings as the only modal window, the palette
-// and notifications.
+// one task), the side beside it (closed by default, one for the window, as
+// wide as the person drags it; Full lies over the window), Settings as the
+// only modal window, the palette and notifications.
 // It mounts the stores every area reads, one per transport. The window
 // never scrolls: each place scrolls on its own. The places are slots that the
 // list (L), Coordinator (P), centre (CT) and side (SD) tracks fill; the
@@ -47,6 +47,20 @@ import Side from "../side/Side.svelte";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
+import Splitter from "./Splitter.svelte";
+import {
+  CENTRE_MIN,
+  clampList,
+  HANDLE,
+  LIST_MIN,
+  listMax,
+  loadSplit,
+  SIDE_MIN,
+  type Split,
+  saveSplit,
+  sideMax,
+  sideShare,
+} from "./split";
 import TopBar from "./TopBar.svelte";
 import WindowState from "./WindowState.svelte";
 import { type Side as SideState, type SideTab, type TaskTab, Workspace } from "./workspace.svelte";
@@ -196,6 +210,20 @@ $effect(() => {
 });
 let places: HTMLElement | null = null;
 
+/**
+ * The widths the person dragged (shell/split.ts): the handle between the list
+ * and the centre, and the one between the conversation and the side while it
+ * sits beside it. A double click goes back to the layout's own width.
+ */
+let split = $state<Split>(loadSplit());
+$effect(() => saveSplit($state.snapshot(split)));
+let listWidth = $state(0);
+let centreWidth = $state(0);
+let mainWidth = $state(0);
+const listRoom = $derived(listWidth + HANDLE + centreWidth);
+const sideWidth = $derived(Math.max(0, centreWidth - mainWidth - HANDLE));
+const sideBeside = $derived(side.open && side.width === "side");
+
 // svelte-ignore state_referenced_locally
 const browsers = sessionBrowsers(transport);
 // The agent browser (Agent browser, Mod+Shift+B, or Try it) lies over the centre until hidden; going to another
@@ -273,12 +301,37 @@ $effect(() => {
 <div class="list-shell" data-testid="list-shell">
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
   <TopBar />
-  <div class="places" inert={!!whole} data-side-full bind:this={places}>
+  <div
+    class="places"
+    inert={!!whole}
+    data-side-full
+    bind:this={places}
+    style:--list-w={split.list === null ? undefined : `max(${LIST_MIN}px, min(${split.list}px, 100% - ${CENTRE_MIN + HANDLE}px))`}
+  >
     {#if workspace.project}
       <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->
-      <div class="list island"><List {coordinator} /></div>
-      <div class="centre" class:with-side={side.open}>
+      <div class="list island" bind:clientWidth={listWidth}><List {coordinator} /></div>
+      <div class="handle" data-testid="list-handle">
+        <Splitter
+          label="Resize the task list"
+          width={listWidth}
+          min={LIST_MIN}
+          max={listMax(listRoom)}
+          edge="left"
+          onresize={(width) => (split.list = clampList(width, listRoom))}
+          onreset={() => (split.list = null)}
+        />
+      </div>
+      <div
+        class="centre"
+        class:with-side={side.open}
+        class:beside={sideBeside}
+        class:sized={sideBeside && split.side !== null}
+        style:--side-share={split.side ?? undefined}
+        bind:clientWidth={centreWidth}
+      >
         <main
+          bind:clientWidth={mainWidth}
           class="centre-main"
           aria-label={centreSheet || browsers.shown ? undefined : workspace.selected === "coordinator" ? "Coordinator" : "Task"}
           data-testid="centre-place"
@@ -293,6 +346,19 @@ $effect(() => {
             <TaskCentre session={workspace.selected} />
           {/if}
         </main>
+        {#if sideBeside}
+          <div class="handle" data-testid="side-handle">
+            <Splitter
+              label="Resize the side"
+              width={sideWidth}
+              min={SIDE_MIN}
+              max={sideMax(centreWidth)}
+              edge="right"
+              onresize={(width) => (split.side = sideShare(width, centreWidth))}
+              onreset={() => (split.side = null)}
+            />
+          </div>
+        {/if}
         <!-- The side (track SD): nothing while closed; Full lies over the list and the centre. -->
         <Side>
           {#snippet dock()}
@@ -366,8 +432,8 @@ $effect(() => {
     grid-row: 3;
     grid-column: 1;
     display: grid;
-    grid-template-columns: var(--list-w) minmax(0, 1fr);
-    gap: var(--gap-island);
+    /* The list, the handle in the gap between the islands, the centre. */
+    grid-template-columns: var(--list-w) var(--gap-island) minmax(0, 1fr);
     min-height: 0;
     padding: 0 var(--gap-island) var(--gap-island);
   }
@@ -386,6 +452,15 @@ $effect(() => {
     min-width: 0;
     min-height: 0;
   }
+  /* Beside the conversation the side's handle is the gap. */
+  .centre.beside {
+    gap: 0;
+  }
+  .handle {
+    flex: none;
+    width: var(--gap-island);
+    min-height: 0;
+  }
   .centre-main {
     flex: 1;
     min-width: 0;
@@ -400,6 +475,14 @@ $effect(() => {
   }
   .centre > :global(.side) {
     min-width: var(--side-min);
+  }
+  /* A dragged side keeps its share of the room; the conversation keeps its least. */
+  .sized .centre-main {
+    flex: 1 1 0;
+    min-width: min(360px, max(0px, 100% - var(--side-min) - var(--gap-island)));
+  }
+  .centre.sized > :global(.side) {
+    flex: 0 1 calc(var(--side-share) * 100%);
   }
   /* The selected tab or segment is a filled capsule, never an underline. */
   .places :global([role="tab"]) {

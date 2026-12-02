@@ -54,6 +54,22 @@ test("the window never scrolls, the list holds still as the side opens and widen
   await page.getByTestId("centre-side").click();
   await expect(side.getByRole("treeitem", { name: /file-079\.txt/ })).toBeInViewport();
 
+  // The handle beside the side: dragged, the side widens and stays so after a reload; a double click resets it.
+  const handle = page.getByRole("separator", { name: "Resize the side" });
+  const before = (await side.boundingBox())?.width ?? 0;
+  const grip = await handle.boundingBox();
+  if (!grip) throw new Error("no handle");
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 120, grip.y + 200, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await side.boundingBox())?.width ?? 0).toBeGreaterThan(before + 100);
+  const dragged = (await side.boundingBox())?.width ?? 0;
+  await page.reload();
+  await expect.poll(async () => Math.round((await side.boundingBox())?.width ?? 0)).toBe(Math.round(dragged));
+  await handle.dblclick();
+  await expect.poll(async () => Math.round((await side.boundingBox())?.width ?? 0)).toBe(Math.round(before));
+
   // Full lies over the list and the centre, which stay where they were under it; Esc steps back.
   await side.getByRole("button", { name: "Expand the side" }).click();
   const over = page.getByRole("dialog", { name: "Your project: Files" });
