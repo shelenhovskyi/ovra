@@ -1,7 +1,8 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { listCommands } from "../keys/commands";
+import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { quickBox } from "./quick.svelte";
 import TestHost from "./TestHost.svelte";
@@ -318,4 +319,48 @@ it("shows what Ovra decided after 30 minutes; Change tells the agent with a note
   [...(block()?.querySelectorAll<HTMLButtonElement>(".end button") ?? [])][0]?.click();
   await settle();
   expect(block()).toBeNull();
+});
+
+it("finds words in the Coordinator conversation with Mod+F and copies it as Markdown from More", async () => {
+  const core = new FakeAgentCore();
+  core.coordinator.set("p1", {
+    entries: [
+      { id: 1, at_ms: 1, kind: "you", text: "Which branch has the export fix?" },
+      { id: 2, at_ms: 2, kind: "reply", reply_to: 1, text: "The **export** fix is on `main`." },
+    ],
+    read: 2,
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  document.activeElement?.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true }),
+  );
+  await settle();
+  const field = target.querySelector<HTMLInputElement>("[data-testid=conversation-find] input");
+  expect(document.activeElement).toBe(field);
+  if (!field) return;
+  field.value = "EXPORT";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  expect(target.querySelector("[data-testid=conversation-find-count]")?.textContent).toBe("1 of 2");
+
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  try {
+    target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+    flushSync();
+    const copy = contextMenu.open?.entries.find(
+      (e): e is MenuItem => !!e && e !== "separator" && e.label === "Copy as Markdown",
+    );
+    closeContextMenu();
+    await copy?.run();
+    await settle();
+    expect(String(writeText.mock.calls[0]?.[0 as never])).toContain(
+      "**You**\n\nWhich branch has the export fix?\n\n**Coordinator**\n\nThe **export** fix is on `main`.\n",
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

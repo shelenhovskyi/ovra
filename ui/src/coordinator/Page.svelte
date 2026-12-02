@@ -7,24 +7,32 @@
 // last, what waits for the person now), and the new-task box as the dock.
 // It never opens the side by itself (its Files button in the corner does,
 // on the project) and never shows a commit form. Lines that arrive while it
-// is on screen are read.
+// is on screen are read. Mod+F finds words in the conversation; More copies
+// or saves it as Markdown.
 import { tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import NewTasksChip from "../access/NewTasksChip.svelte";
 import AgentText from "../agents/AgentText.svelte";
+import { markdownFileName, markdownOf } from "../agents/export";
+import FindBar from "../agents/FindBar.svelte";
+import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import { chatLink } from "../agents/links";
+import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import Centre from "../centre/Centre.svelte";
+import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
 import type { ReportItem } from "../lib/protocol";
+import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import Box from "./Box.svelte";
 import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
+import { coordinatorBlocks } from "./export";
 import Questions from "./Questions.svelte";
 import { decided } from "./questions";
 import { reportView, sinceWords } from "./report";
@@ -144,6 +152,69 @@ function outcomeText(item: ReportItem): string | null {
   return item.outcome.state === "failed" ? item.outcome.message : null;
 }
 
+const find = new ConversationFind(() => talk ?? null);
+$effect(() => listenForFind(() => talk?.closest<HTMLElement>('[data-testid="centre"]') ?? null, find, isApple()));
+$effect(() => {
+  findHere.current = find;
+  return () => {
+    if (findHere.current === find) findHere.current = null;
+    find.close();
+  };
+});
+// Another project's conversation: the bar starts over.
+$effect(() => {
+  void project?.id;
+  return () => find.close();
+});
+
+let moreButton = $state<HTMLButtonElement>();
+let saving = $state(false);
+let done = $state<string | null>(null);
+let error = $state<string | null>(null);
+let doneTimer: ReturnType<typeof setTimeout> | undefined;
+$effect(() => () => clearTimeout(doneTimer));
+
+function said(text: string): void {
+  done = text;
+  clearTimeout(doneTimer);
+  doneTimer = setTimeout(() => (done = null), 4000);
+}
+
+/** The conversation as Markdown, made when asked. */
+function markdown(): string {
+  const name = project?.name ?? "the project";
+  return markdownOf(
+    `Coordinator, ${name}`,
+    `Coordinator conversation in ${name}`,
+    coordinatorBlocks(entries, titleOf),
+    new Date(),
+  );
+}
+
+async function copy(): Promise<void> {
+  error = null;
+  try {
+    await navigator.clipboard.writeText(markdown());
+    said("Copied as Markdown");
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+}
+
+function more(): void {
+  const box = moreButton?.getBoundingClientRect();
+  openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton ?? null }, [
+    { label: "Find in conversation", keys: "Mod+F", run: () => void find.show() },
+    { label: "Copy as Markdown", run: () => void copy() },
+    {
+      label: "Save as Markdown…",
+      run: () => {
+        saving = true;
+      },
+    },
+  ]);
+}
+
 /** Puts the focus in the dock (`Mod+N` on this page). */
 export function focus(): void {
   field?.focus();
@@ -155,7 +226,37 @@ export function focus(): void {
 {#if project}
   <Centre label="Coordinator" place="coordinator">
     {#snippet meta()}<span class="sub">{project.name}</span>{/snippet}
-    {#snippet actions()}<NewTasksChip {project} />{/snippet}
+    {#snippet actions()}
+      <NewTasksChip {project} />
+      <span class="more">
+        <button
+          type="button"
+          class="btn quiet icon"
+          aria-label="More"
+          aria-haspopup="menu"
+          title="More"
+          data-testid="coordinator-more"
+          bind:this={moreButton}
+          onclick={more}><Icon name="more" /></button
+        >
+        {#if saving}
+          <div class="save-place">
+            <SaveMarkdown
+              project={project.id}
+              name={markdownFileName(`coordinator ${project.name}`)}
+              text={markdown}
+              onclose={() => (saving = false)}
+              onsaved={(path) => {
+                saving = false;
+                said(`Saved as ${path}`);
+              }}
+            />
+          </div>
+        {/if}
+        {#if error}<span class="more-note error" role="alert">{error}</span>
+        {:else if done}<span class="more-note" role="status" data-testid="coordinator-more-done">{done}</span>{/if}
+      </span>
+    {/snippet}
     {#snippet corner()}
       {@const shown = workspace.side.open && workspace.side.tab === "files"}
       <button
@@ -168,6 +269,7 @@ export function focus(): void {
       >
     {/snippet}
     {#snippet body()}
+      {#if find.open}<div class="find-place"><div class="find-bar"><FindBar {find} /></div></div>{/if}
       <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
       <div class="notes">
         <div class="trust"><ProjectTrust /></div>
@@ -327,6 +429,42 @@ export function focus(): void {
 {/if}
 
 <style>
+  .more {
+    position: relative;
+    display: inline-flex;
+  }
+  .save-place {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 3;
+    width: min(360px, 80vw);
+    margin-top: var(--sp-1);
+  }
+  .more-note {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    font: var(--t-small);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .more-note.error {
+    color: var(--danger);
+  }
+  /* The find bar stays at the column's top right while the conversation scrolls under it. */
+  .find-place {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex: none;
+    height: 0;
+  }
+  .find-bar {
+    position: absolute;
+    top: var(--sp-2);
+    right: var(--centre-inset);
+  }
   /* In the conversation's column, as its lines are. */
   .notes {
     padding-inline: var(--centre-inset);

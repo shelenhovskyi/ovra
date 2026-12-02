@@ -2,13 +2,16 @@
 // "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
 // (who pays, how it runs, what it used), What it did without asking, Rename,
 // the task's Terminal and Preview tabs while it has them, "Upload and open a pull request" once its changes
-// were kept, and Archive. Archive asks first only when parts of the task
+// were kept, find in the conversation and the conversation as Markdown (copy, or save in the project), and Archive. Archive asks first only when parts of the task
 // still work: stopping them is no step Undo takes back.
 
 import DidAlone from "../access/DidAlone.svelte";
+import { markdownFileName, markdownOf, taskBlocks } from "../agents/export";
+import { findHere } from "../agents/find.svelte";
 import Passport from "../agents/Passport.svelte";
 import { latestPassport } from "../agents/passport";
 import { agentPrefs } from "../agents/prefs.svelte";
+import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import { sandboxGaps, sandboxLine, sandboxState } from "../agents/sandbox";
 import { agentSessions, usageText } from "../agents/sessions.svelte";
 import { billedShort, paidText } from "../agents/setup/claude-texts";
@@ -52,9 +55,33 @@ const sessions = agentSessions(transport);
 const inbox = reviewInbox(transport);
 
 let button = $state<HTMLButtonElement>();
-let open = $state<"details" | "did" | "rename" | "archive" | "pr" | null>(null);
+let open = $state<"details" | "did" | "rename" | "archive" | "pr" | "save" | null>(null);
 let title = $state("");
 let error = $state<string | null>(null);
+/** What a copy or a save did, under the button for a few seconds. */
+let done = $state<string | null>(null);
+let doneTimer: ReturnType<typeof setTimeout> | undefined;
+const DONE_MS = 4000;
+
+function said(text: string): void {
+  done = text;
+  clearTimeout(doneTimer);
+  doneTimer = setTimeout(() => (done = null), DONE_MS);
+}
+$effect(() => () => clearTimeout(doneTimer));
+
+/** The conversation as Markdown, made when asked. */
+const markdown = () => markdownOf(session.title, `Task with ${agent}`, taskBlocks(messages, agent), new Date());
+
+async function copy(): Promise<void> {
+  error = null;
+  try {
+    await navigator.clipboard.writeText(markdown());
+    said("Copied as Markdown");
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+}
 
 const sandbox = $derived(sandboxLine(sandboxState(session), isEnded(session.status)));
 const gaps = $derived(sandboxGaps(sandboxState(session), isEnded(session.status)));
@@ -120,6 +147,10 @@ function menu(): void {
     tabs.includes("terminal") && { label: "Terminal", run: () => show("terminal") },
     tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
     kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: () => (open = "pr") },
+    "separator",
+    findHere.current && { label: "Find in conversation", keys: "Mod+F", run: () => void findHere.current?.show() },
+    { label: "Copy as Markdown", run: () => void copy() },
+    { label: "Save as Markdown…", run: () => (open = "save") },
     "separator",
     archivable && {
       label: stopsWork ? "Archive…" : "Archive",
@@ -200,8 +231,22 @@ function menu(): void {
     </div>
   {:else if open === "pr" && kept}
     <PrDialog {inbox} item={kept} onclose={() => (open = null)} />
+  {:else if open === "save"}
+    <div class="place">
+      <SaveMarkdown
+        project={session.project}
+        name={markdownFileName(session.title)}
+        text={markdown}
+        onclose={() => (open = null)}
+        onsaved={(path) => {
+          open = null;
+          said(`Saved as ${path}`);
+        }}
+      />
+    </div>
   {/if}
-  {#if error}<span class="error" role="alert">{error}</span>{/if}
+  {#if error}<span class="error" role="alert">{error}</span>
+  {:else if done}<span class="done" role="status" data-testid="task-more-done">{done}</span>{/if}
 </span>
 
 <style>
@@ -232,13 +277,17 @@ function menu(): void {
     justify-content: flex-end;
     gap: var(--btn-gap);
   }
-  .error {
+  .error,
+  .done {
     position: absolute;
     top: 100%;
     right: 0;
     font: var(--t-small);
     color: var(--danger);
     white-space: nowrap;
+  }
+  .done {
+    color: var(--text-2);
   }
   /* In the popover the list scrolls; in the side its body does. */
   .did-scroll {
