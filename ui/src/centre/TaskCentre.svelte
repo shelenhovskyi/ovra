@@ -84,6 +84,8 @@ const task = openTask(transport, {
   focusReply: async () => footerBox?.focus(),
   openFile: (path) => workspace.openFile(path, "edit"),
 });
+// "Go back to here" under the person's messages (docs/specs/checkpoints.md): the turns that can be set back.
+$effect(() => task.watchCheckpoints());
 // svelte-ignore state_referenced_locally
 const waits = new SheetFooter(task, { sessions, approvals, boards, inbox });
 

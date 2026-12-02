@@ -108,3 +108,52 @@ it("says Writing in the live line while the agent streams its answer", async () 
   await settle();
   expect(document.querySelector("[data-testid=task-live]")?.textContent).toContain("Writing");
 });
+
+it("offers Go back to here under the person's message of a task in the folder", async () => {
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Write one", { state: "idle" });
+  info.mode = "direct";
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Write one", from: "person" },
+    { kind: "assistant_text", text: "Done." },
+  ]);
+  core.checkpoints = [{ turn: 1, at_ms: 1, message: "Write one", files_changed: 1 }];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  await settle();
+  expect(core.sent("agents.checkpoints").length).toBeGreaterThan(0);
+  expect(document.body.textContent).toContain("Go back to here");
+});
+
+it("after Go back to here, shows the message put back in the composer, also under a result's decision", async () => {
+  const { review } = await import("../inbox/fake-review");
+  const { reviewInbox } = await import("../inbox/reviews.svelte");
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Write one", { state: "idle" });
+  info.mode = "direct";
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Write one", from: "person" },
+    { kind: "assistant_text", text: "Done." },
+  ]);
+  core.checkpoints = [{ turn: 1, at_ms: 1, message: "Write one", files_changed: 1 }];
+  core.reviews = [review("r1", { session: "s1", project: "p1" })];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await reviewInbox(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  await settle();
+  expect(document.querySelector<HTMLTextAreaElement>("#task-message")).toBeNull();
+  [...document.querySelectorAll<HTMLButtonElement>("button")]
+    .find((b) => b.textContent?.includes("Go back to here"))
+    ?.click();
+  await settle();
+  await settle();
+  expect(document.querySelector<HTMLTextAreaElement>("#task-message")?.value).toBe("Write one");
+});

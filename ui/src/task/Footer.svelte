@@ -67,13 +67,20 @@ $effect.pre(() => {
   drawn = kind;
 });
 
+/**
+ * The composer stays under the boxes that still take a message, and under a
+ * result's decision while it holds text: a message "Go back to here" put back
+ * is never out of sight.
+ */
+const withComposer = $derived(WITH_COMPOSER.has(box.kind) || (box.kind === "decision" && task.reply.trim() !== ""));
+
 /** Where the focus goes when the box that held it is replaced: never a button that decides. */
 function land(): void {
   const now = document.activeElement;
   if (!boxEl?.isConnected || (now && now !== document.body)) return;
   const waiting = boxEl.querySelector<HTMLElement>("[data-testid=approval-box], .result [tabindex='-1']");
   if (waiting) waiting.focus();
-  else if (WITH_COMPOSER.has(box.kind) && composer) composer.focus();
+  else if (withComposer && composer) composer.focus();
   else boxEl.focus();
 }
 
@@ -119,7 +126,9 @@ function again(account: string): void {
   });
 }
 
-export function focus(): void {
+export async function focus(): Promise<void> {
+  // A message put back into the reply under a decision: the composer comes up first.
+  await tick();
   composer?.focus();
 }
 
@@ -273,7 +282,7 @@ function copy(value: string): void {
       </div>
     {/if}
   </div>
-  {#if WITH_COMPOSER.has(box.kind)}
+  {#if withComposer}
     <Composer bind:this={composer} {task} {session} {agent} {onlink} />
   {:else if task.error}
     <p class="error" role="alert">{task.error}</p>
