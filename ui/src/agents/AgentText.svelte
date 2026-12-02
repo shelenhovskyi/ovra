@@ -3,6 +3,7 @@
 // `renderChat` sanitizes the agent's text; links never navigate the window,
 // a click hands the link to `onlink`. `streaming` skips code colours while
 // the text still grows.
+import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { renderChat, renderChatKept } from "./markdown";
 import ReportSections from "./ReportSections.svelte";
@@ -63,7 +64,9 @@ let root = $state<HTMLElement>();
 $effect(() => {
   void html;
   void report;
-  if (root && !streaming) paintCodeBlocks(root);
+  if (!root || streaming) return;
+  paintCodeBlocks(root);
+  drawDiagrams(root);
 });
 
 function onclick(event: MouseEvent): void {
@@ -189,6 +192,24 @@ function onclick(event: MouseEvent): void {
     white-space: pre;
     overflow-wrap: normal;
     line-height: 1.5;
+  }
+  /* A ```mermaid block drawn (viewers/mermaid.ts): the same box, the whole diagram, no scroll of its own. */
+  .md :global(pre.diagram) {
+    /* The diagram's labels in the text's font, not the code's. */
+    font-family: var(--font);
+    max-height: none;
+    white-space: normal;
+    text-align: center;
+  }
+  .md :global(.diagram-svg svg) {
+    max-width: 100%;
+    height: auto;
+  }
+  .md :global(.diagram-note) {
+    display: block;
+    margin-bottom: var(--sp-2);
+    font-family: var(--font);
+    color: var(--text-2);
   }
   .md :global(pre code) {
     font-size: 12.5px;

@@ -9,6 +9,7 @@
 // at the row's end, the only buttons a report has.
 import { SvelteSet } from "svelte/reactivity";
 import Icon from "../shell/Icon.svelte";
+import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { plainChat, renderChatKept } from "./markdown";
 import type { Report, Section } from "./sections";
@@ -71,8 +72,24 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
           >
         {/if}
       </div>
-      {#if isOpen(n) && section.body}
-        <div class="body" {@attach paintCodeBlocks}>{@html renderChatKept(section.body)}</div>
+      {#if section.body}
+        <!-- Kept in the page while folded, so find in the conversation reaches it and opens it. -->
+        <div
+          class="body"
+          hidden={!isOpen(n)}
+          data-find-reveal
+          {@attach paintCodeBlocks}
+          {@attach drawDiagrams}
+          {@attach (el) => {
+            const open = () => {
+              if (!isOpen(n)) toggle(n);
+            };
+            el.addEventListener("findreveal", open);
+            return () => el.removeEventListener("findreveal", open);
+          }}
+        >
+          {@html renderChatKept(section.body)}
+        </div>
       {/if}
     </section>
   {/each}

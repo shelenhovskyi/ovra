@@ -44,7 +44,10 @@ it("shows a finished report as its result and sections, Needs you open, the rest
     ["A. Create Look fixes only.", "false"],
   ]);
   expect(document.body.textContent).toContain("Which prototype is the latest?");
-  expect(document.body.textContent).not.toContain("#32");
+  // Folded, the rest stays in the page for find in the conversation, hidden.
+  const folded = [...document.querySelectorAll<HTMLElement>("[data-testid=report-sections] .body")];
+  expect(folded.map((b) => b.hidden)).toEqual([false, true]);
+  expect(folded[1]?.textContent).toContain("#32");
   // A section that is only its line has nothing to open: no button.
   expect(document.querySelector("[data-testid=report-sections] .row")?.textContent).toContain("Items 6 and 7.");
   rows[1]?.click();

@@ -3,6 +3,7 @@ import { useOvra } from "../shell/context";
 import { resolveLink } from "./links";
 import { exists, loadView } from "./load";
 import { renderMarkdown } from "./markdown";
+import { drawDiagrams } from "./mermaid";
 import { paintCodeBlocks } from "./paint-code";
 
 let {
@@ -36,7 +37,9 @@ $effect(() => {
 // Code blocks with a known language get the editor's colours.
 $effect(() => {
   void html;
-  if (root) paintCodeBlocks(root);
+  if (!root) return;
+  paintCodeBlocks(root);
+  drawDiagrams(root);
 });
 
 function onclick(event: MouseEvent) {
@@ -97,6 +100,22 @@ async function openWeb(url: string) {
     padding: var(--sp-3) var(--sp-4);
     border-radius: var(--radius);
     overflow: auto;
+  }
+  .markdown :global(pre.diagram) {
+    /* The diagram's labels in the text's font, not the code's. */
+    font-family: var(--font);
+    white-space: normal;
+    text-align: center;
+  }
+  .markdown :global(.diagram-svg svg) {
+    max-width: 100%;
+    height: auto;
+  }
+  .markdown :global(.diagram-note) {
+    display: block;
+    margin-bottom: var(--sp-2);
+    font-family: var(--font);
+    color: var(--text-2);
   }
   .markdown :global(pre code) {
     background: none;

@@ -53,6 +53,93 @@ function xtermUnderFrozenPrototype(): Plugin {
   };
 }
 
+// Mermaid (viewers/mermaid.ts) and the libraries it loads assign
+// `toString`, `valueOf` and the like on plain objects (dayjs at load, d3 and
+// the diagram kinds as they draw, cytoscape through Object.assign), which
+// throws under the frozen prototype as xterm's did. In those packages each
+// such `a.name = b` becomes a call that assigns, and defines the property on
+// `a` itself only where the assignment fails (Object.assign the same, key by
+// key): the same result, and Object.prototype stays frozen. One difference:
+// an assignment that would throw for another reason (a frozen object, an own
+// read-only property) now does nothing instead. The e2e suite
+// draws diagrams under a frozen prototype (specs/mermaid.spec.ts).
+const FROZEN_NAMES = [
+  "toString",
+  "valueOf",
+  "toLocaleString",
+  "constructor",
+  "hasOwnProperty",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+];
+const MERMAID_PACKAGES =
+  /\/node_modules\/\.pnpm\/(mermaid|@mermaid-js|dayjs|d3|dagre-d3-es|cytoscape|khroma|katex|lodash-es|es-toolkit|roughjs|marked|stylis|@iconify|@upsetjs|chevrotain|@chevrotain|langium|internmap|delaunator|robust-predicates|cose-base|layout-base)[^/]*\/node_modules\//;
+const SET_HELPER =
+  "\nfunction __ovraSet(o,k,v){try{o[k]=v}catch(e){if(!(e instanceof TypeError))throw e}" +
+  "if(o[k]!==v&&!Object.prototype.hasOwnProperty.call(o,k))Object.defineProperty(o,k,{value:v,writable:true,enumerable:true,configurable:true});return v}" +
+  "\nfunction __ovraAssign(t){if(t==null)throw new TypeError('Cannot convert undefined or null to object');t=Object(t);" +
+  "for(var i=1;i<arguments.length;i++){var s=arguments[i];if(s==null)continue;s=Object(s);" +
+  "for(var k of Reflect.ownKeys(s))if(Object.prototype.propertyIsEnumerable.call(s,k))__ovraSet(t,k,s[k])}return t}\n";
+
+type Node = { type: string; start: number; end: number; [key: string]: unknown };
+
+function mermaidUnderFrozenPrototype(): Plugin {
+  const names = new Set(FROZEN_NAMES);
+  const quick = new RegExp(`\\.(${FROZEN_NAMES.join("|")})\\s*=(?!=)|Object\\.assign\\b`);
+  return {
+    name: "ovra:mermaid-frozen-prototype",
+    transform(code, id) {
+      if (!MERMAID_PACKAGES.test(id) || !/\.[cm]?js$/.test(id.split("?")[0] ?? "") || !quick.test(code)) return;
+      const edits: { at: number; end: number; text: string }[] = [];
+      const visit = (node: unknown): void => {
+        if (Array.isArray(node)) {
+          node.forEach(visit);
+          return;
+        }
+        if (!node || typeof node !== "object" || typeof (node as Node).type !== "string") return;
+        const n = node as Node;
+        const target = n.object as Node | undefined;
+        const key = n.property as Node | undefined;
+        if (
+          n.type === "MemberExpression" &&
+          !n.computed &&
+          target?.type === "Identifier" &&
+          target.name === "Object" &&
+          key?.type === "Identifier" &&
+          key.name === "assign"
+        ) {
+          edits.push({ at: n.start, end: n.end, text: "__ovraAssign" });
+          return;
+        }
+        const left = n.left as Node | undefined;
+        const property = left?.property as Node | undefined;
+        if (
+          n.type === "AssignmentExpression" &&
+          n.operator === "=" &&
+          left?.type === "MemberExpression" &&
+          !left.computed &&
+          property?.type === "Identifier" &&
+          names.has(property.name as string)
+        ) {
+          const object = left.object as Node;
+          const value = n.right as Node;
+          // Each part keeps parentheses of its own, so a comma expression stays one argument.
+          edits.push({ at: n.start, end: object.start, text: "__ovraSet((" });
+          edits.push({ at: object.end, end: value.start, text: `),${JSON.stringify(property.name)},(` });
+          edits.push({ at: value.end, end: n.end, text: "))" });
+        }
+        for (const key of Object.keys(n)) if (key !== "type") visit(n[key]);
+      };
+      visit(this.parse(code));
+      if (edits.length === 0) return;
+      let out = code;
+      for (const edit of edits.sort((a, b) => b.at - a.at))
+        out = out.slice(0, edit.at) + edit.text + out.slice(edit.end);
+      return { code: out + SET_HELPER, map: null };
+    },
+  };
+}
+
 // Component tests compile components without the compiler's dev
 // instrumentation (source locations, ownership and binding warnings), as the
 // shipped build does; Svelte's runtime still runs its dev checks. Only in
@@ -62,10 +149,14 @@ function xtermUnderFrozenPrototype(): Plugin {
 const testCompilerOptions = { dev: false, fragments: "tree" } as const;
 
 export default defineConfig({
-  plugins: [svelte(process.env.VITEST ? { compilerOptions: testCompilerOptions } : {}), xtermUnderFrozenPrototype()],
+  plugins: [
+    svelte(process.env.VITEST ? { compilerOptions: testCompilerOptions } : {}),
+    xtermUnderFrozenPrototype(),
+    mermaidUnderFrozenPrototype(),
+  ],
   // Pre-bundled dependencies skip plugin transforms, so the dev server would
-  // serve xterm unfixed.
-  optimizeDeps: { exclude: ["@xterm/xterm"] },
+  // serve xterm unfixed; Mermaid is fixed while it is pre-bundled.
+  optimizeDeps: { exclude: ["@xterm/xterm"], rolldownOptions: { plugins: [mermaidUnderFrozenPrototype()] } },
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   // Two pages: the desktop app and the phone app (`mobile.html`, served by
