@@ -7,7 +7,9 @@ use crate::Core;
 use crate::fakes::{MemoryAudit, MemoryProjects, ScriptedAgent, Step};
 use crate::protocol::agents::{Activity, AgentStatus, AgentsEvent, SessionId, ToolCall, ToolKind};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
+use crate::protocol::board::{Author, BoardEntry, BoardEvent, EntryBody, EntryId};
 use crate::protocol::fs::FsEvent;
+use crate::protocol::orchestration::TaskId;
 use crate::protocol::permissions::PermissionsResponse;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{ReviewEvent, ReviewId};
@@ -41,6 +43,9 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "review.list", "params": p}),
         json!({"method": "power.get"}),
         json!({"method": "power.set_mode", "params": {"mode": "always"}}),
+        // Questions that wait: read the board, answer as the person.
+        json!({"method": "board.list", "params": {"task": "t1"}}),
+        json!({"method": "board.answer", "params": {"task": "t1", "question": "b1", "text": "Keep"}}),
     ];
     for value in allowed {
         assert!(allows(&request(value.clone())), "{value} should be allowed");
@@ -91,6 +96,9 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "coordinator.history", "params": p}),
         json!({"method": "coordinator.read", "params": p}),
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
+        // Notes and the 30-minute rule stay on the computer.
+        json!({"method": "board.post", "params": {"task": "t1", "text": "x"}}),
+        json!({"method": "board.set_take_recommended", "params": {"on": true}}),
     ];
     for value in refused {
         assert!(
@@ -142,6 +150,17 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
     })));
     assert!(!shows(&Event::from(FsEvent::GitChanged {
         project: ProjectId("p1".into()),
+    })));
+    // Board entries, so the phone lists the questions that wait.
+    assert!(shows(&Event::Board(BoardEvent::Changed {
+        project: ProjectId("p1".into()),
+        task: TaskId("t1".into()),
+        entry: BoardEntry {
+            id: EntryId("b1".into()),
+            author: Author::Coordinator,
+            body: EntryBody::Note { text: "x".into() },
+            at_ms: None,
+        },
     })));
 }
 

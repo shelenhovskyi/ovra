@@ -17,6 +17,7 @@ use futures_util::future::BoxFuture;
 use ovra_core::Core;
 use ovra_core::protocol::Event;
 use ovra_core::protocol::agents::{AgentStatus, AgentsEvent};
+use ovra_core::protocol::board::{BoardEvent, EntryBody, Recipient};
 use ovra_core::protocol::permissions::PermissionsEvent;
 use ovra_core::protocol::review::ReviewEvent;
 use serde::{Deserialize, Serialize};
@@ -103,6 +104,7 @@ enum Kind {
     Approval,
     Review,
     Failed,
+    Question,
 }
 
 impl Kind {
@@ -111,12 +113,15 @@ impl Kind {
             Self::Approval => "approval",
             Self::Review => "review",
             Self::Failed => "failed",
+            Self::Question => "question",
         }
     }
 }
 
 /// What an event tells a phone, if anything: a permission request, an
-/// agent asking for review of its work, or an agent session that failed.
+/// agent asking for review of its work, an agent session that failed, or a
+/// question for the person on a task's board. The per-kind throttle makes a
+/// burst of questions one push.
 /// `review.changed` does not push: it comes for every file change, Keep and
 /// Discard too.
 fn kind_of(event: &Event) -> Option<Kind> {
@@ -127,6 +132,17 @@ fn kind_of(event: &Event) -> Option<Kind> {
             status: AgentStatus::Failed { .. },
             ..
         }) => Some(Kind::Failed),
+        Event::Board(BoardEvent::Changed { entry, .. })
+            if matches!(
+                entry.body,
+                EntryBody::Question {
+                    to: Recipient::Person,
+                    ..
+                }
+            ) =>
+        {
+            Some(Kind::Question)
+        }
         _ => None,
     }
 }

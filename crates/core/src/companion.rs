@@ -4,6 +4,7 @@
 //! someone decides; other domains are refused as a whole.
 
 use crate::protocol::agents::{AgentsEvent, AgentsRequest};
+use crate::protocol::board::{BoardEvent, BoardRequest};
 use crate::protocol::info::{InfoEvent, InfoRequest};
 use crate::protocol::orchestration::{OrchestrationEvent, OrchestrationRequest};
 use crate::protocol::permissions::{PermissionsEvent, PermissionsRequest};
@@ -117,6 +118,15 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ReviewRequest::Comment { .. }
             | ReviewRequest::Update { .. } => false,
         },
+        // Questions that wait: the phone reads a task's board and answers
+        // the questions on it (docs/specs/deferred-questions.md); notes and
+        // the 30-minute rule stay on the computer.
+        Request::Board(r) => match r {
+            BoardRequest::List { .. } | BoardRequest::Answer { .. } => true,
+            BoardRequest::Post { .. }
+            | BoardRequest::TakeRecommended
+            | BoardRequest::SetTakeRecommended { .. } => false,
+        },
         Request::Fs(_)
         | Request::Open(_)
         | Request::Terminals(_)
@@ -131,7 +141,6 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Browser(_)
         | Request::Pr(_)
         | Request::Context(_)
-        | Request::Board(_)
         | Request::Remote(_)
         | Request::Setup(_)
         | Request::Catalog(_)
@@ -150,6 +159,7 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Permissions(PermissionsEvent::Requested(_) | PermissionsEvent::Resolved { .. })
         | Event::Orchestration(OrchestrationEvent::Changed { .. })
         | Event::Review(ReviewEvent::Changed { .. })
+        | Event::Board(BoardEvent::Changed { .. })
         | Event::Power(PowerEvent::Changed(_)) => true,
         // What the agent asks to show is for the desktop. A phone hears of
         // a review request through push and re-reads on `review.changed`.
@@ -185,7 +195,6 @@ pub(crate) fn shows(event: &Event) -> bool {
         | Event::Servers(_)
         | Event::Browser(_)
         | Event::Pr(_)
-        | Event::Board(_)
         | Event::Remote(_)
         | Event::Ssh(_)
         | Event::Schedules(_)

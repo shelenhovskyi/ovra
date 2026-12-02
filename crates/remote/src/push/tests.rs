@@ -5,6 +5,10 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ovra_core::protocol::agents::{AgentStatus, AgentsEvent, SessionId};
+use ovra_core::protocol::board::{
+    Author, BoardEntry, BoardEvent, Choices, EntryBody, EntryId, Recipient,
+};
+use ovra_core::protocol::orchestration::TaskId;
 use ovra_core::protocol::permissions::PermissionsEvent;
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::protocol::review::{ReviewEvent, ReviewId};
@@ -285,6 +289,34 @@ fn a_review_request_pushes_its_own_kind() {
 }
 
 #[test]
+fn a_question_for_the_person_pushes_and_other_board_entries_do_not() {
+    let entry = |body| {
+        Event::Board(BoardEvent::Changed {
+            project: ProjectId("p".into()),
+            task: TaskId("t".into()),
+            entry: BoardEntry {
+                id: EntryId("b1".into()),
+                author: Author::Coordinator,
+                body,
+                at_ms: None,
+            },
+        })
+    };
+    let asked = |to| EntryBody::Question {
+        to,
+        text: "Keep the flag?".into(),
+        choices: Choices::default(),
+    };
+    assert_eq!(
+        kind_of(&entry(asked(Recipient::Person))),
+        Some(Kind::Question)
+    );
+    assert_eq!(Kind::Question.as_str(), "question");
+    assert_eq!(kind_of(&entry(asked(Recipient::Coordinator))), None);
+    assert_eq!(kind_of(&entry(EntryBody::Note { text: "x".into() })), None);
+}
+
+#[test]
 fn review_changes_do_not_push() {
     // Changed comes for every file change, Keep and Discard: not a signal
     // that work waits for the person.
@@ -346,7 +378,7 @@ fn every_kind_of_push_is_the_same_size() {
     let vapid = Vapid::load_or_create(dir.path()).expect("vapid");
     let phone = Phone::new();
     let sub = phone.subscription("https://fcm.googleapis.com/fcm/send/x");
-    let sizes: Vec<_> = [Kind::Approval, Kind::Review, Kind::Failed]
+    let sizes: Vec<_> = [Kind::Approval, Kind::Review, Kind::Failed, Kind::Question]
         .into_iter()
         .map(|kind| message(&vapid, &sub, kind).expect("push").body.len())
         .collect();

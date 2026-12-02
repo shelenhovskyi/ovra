@@ -253,7 +253,15 @@ pub(crate) fn session_args(
             "--append-system-prompt",
             COORDINATOR_PROMPT,
         ]),
-        Some(ToolRole::Worker) => args.extend(["--append-system-prompt", WORKER_PROMPT]),
+        // A worker asks the person through the board's `ask`, which lets it
+        // keep working (`docs/specs/deferred-questions.md`); the built-in
+        // question tool would stop it on an approval instead.
+        Some(ToolRole::Worker) => args.extend([
+            "--disallowedTools",
+            "AskUserQuestion",
+            "--append-system-prompt",
+            WORKER_PROMPT,
+        ]),
         None if research => args.extend([
             "--tools",
             if web {
@@ -342,7 +350,16 @@ pub(crate) fn with_servers(mut args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsS
         );
     }
     args[at + 1] = OsString::from(config.to_string());
-    if !off.is_empty() {
+    // One `--disallowedTools` list: add to the one the role has.
+    if let Some(list) = args
+        .iter()
+        .position(|a| a == "--disallowedTools")
+        .and_then(|i| args.get_mut(i + 1))
+        && !off.is_empty()
+    {
+        off.insert(0, list.to_string_lossy().into_owned());
+        *list = OsString::from(off.join(","));
+    } else if !off.is_empty() {
         args.splice(
             at + 2..at + 2,
             [
@@ -563,6 +580,11 @@ pub(crate) mod tests {
             Some(ovra)
         );
         assert_eq!(after(ToolRole::Worker, "--tools"), None);
+        // A worker asks through the board, never the built-in question tool.
+        assert_eq!(
+            after(ToolRole::Worker, "--disallowedTools").as_deref(),
+            Some("AskUserQuestion")
+        );
         assert_eq!(
             after(ToolRole::Worker, "--append-system-prompt").as_deref(),
             Some(WORKER_PROMPT)
@@ -751,7 +773,7 @@ pub(crate) mod tests {
         ];
         let line = as_text(with_servers(base(), &worker)).join(" ");
         assert!(
-            line.contains(r#"--strict-mcp-config --mcp-config {"mcpServers":{"docs":{"args":["-y","docs"],"command":"npx"},"ovra":{"name":"ovra","type":"sdk"}}} --disallowedTools mcp__docs__delete,mcp__docs__drop --append-system-prompt"#),
+            line.contains(r#"--strict-mcp-config --mcp-config {"mcpServers":{"docs":{"args":["-y","docs"],"command":"npx"},"ovra":{"name":"ovra","type":"sdk"}}} --disallowedTools AskUserQuestion,mcp__docs__delete,mcp__docs__drop --append-system-prompt"#),
             "{line}"
         );
         assert!(!line.contains("evil"));
