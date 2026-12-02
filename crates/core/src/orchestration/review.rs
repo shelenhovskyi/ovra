@@ -12,7 +12,7 @@ use crate::agents;
 use crate::path::RelPath;
 use crate::protected;
 use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId, SessionMode};
-use crate::protocol::audit::{AuditEvent, ReviewAction};
+use crate::protocol::audit::{AuditEvent, MAX_AUDIT_FILES, ReviewAction};
 use crate::protocol::fs::{FileBody, FileContent};
 use crate::protocol::pr::PullRequest;
 use crate::protocol::projects::ProjectId;
@@ -271,13 +271,30 @@ async fn clean_up(core: &Core, project: ProjectId, session: SessionId) {
     }
 }
 
-/// Records the person's decision on `item` in the audit log.
+/// Records the person's decision on `item` in the audit log, with the
+/// files it covered: a partly kept item's without those it did not copy.
 fn audit(core: &Core, item: &ReviewItem, action: ReviewAction) {
-    let event = AuditEvent::ReviewDecided {
+    let event = decision(item, action, None);
+    crate::audit::record(core, &item.project, Some(&item.session), event);
+}
+
+/// The entry of a decision on `item`; `note`: the person's words, redacted.
+fn decision(item: &ReviewItem, action: ReviewAction, note: Option<String>) -> AuditEvent {
+    let partly = action == ReviewAction::PartlyApproved;
+    let files: Vec<String> = item
+        .files
+        .iter()
+        .filter(|f| !(partly && item.not_copied.contains(&f.path)))
+        .map(|f| f.path.clone())
+        .collect();
+    let more_files = files.len().saturating_sub(MAX_AUDIT_FILES);
+    AuditEvent::ReviewDecided {
         review: item.id.clone(),
         action,
-    };
-    crate::audit::record(core, &item.project, Some(&item.session), event);
+        files: files.into_iter().take(MAX_AUDIT_FILES).collect(),
+        more_files,
+        note,
+    }
 }
 
 /// Every review item of `project`, read afresh (`review.list`).
@@ -1897,7 +1914,7 @@ async fn comment(core: &Core, id: &ReviewId, text: String) -> Result<()> {
     let entry = find(core, id)?;
     // The person's words and Ovra's note of what was rejected go as one
     // message, each part shown with its author.
-    let mut message = vec![(text, MessageFrom::Person)];
+    let mut message = vec![(text.clone(), MessageFrom::Person)];
     if !entry.discards.is_empty() {
         let note = super::hunks::discards_note(&entry.discards);
         message.push((note, MessageFrom::Ovra));
@@ -1922,6 +1939,27 @@ async fn comment(core: &Core, id: &ReviewId, text: String) -> Result<()> {
         update(core, id, |e| e.state = ReviewState::Open)?;
     }
     continue_session(core, &entry.session, message).await?;
+    // The record keeps the person's words and the files they were about;
+    // an item whose files cannot be read now is recorded without them.
+    let shown = item(core, &entry).await.ok();
+    let (project, session) = (entry.project.clone(), entry.session.clone());
+    crate::audit::agent_text(
+        core.clone(),
+        project,
+        Some(session),
+        text,
+        |text| match &shown {
+            Some(shown) => decision(shown, ReviewAction::ChangesAsked, Some(text)),
+            None => AuditEvent::ReviewDecided {
+                review: entry.id.clone(),
+                action: ReviewAction::ChangesAsked,
+                files: Vec::new(),
+                more_files: 0,
+                note: Some(text),
+            },
+        },
+    )
+    .await;
     if !entry.discards.is_empty() || !entry.updates.is_empty() {
         update(core, id, |e| {
             // Only what the note named: a discard made meanwhile is told

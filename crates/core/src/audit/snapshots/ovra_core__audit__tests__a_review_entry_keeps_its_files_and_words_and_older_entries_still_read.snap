@@ -1,0 +1,14 @@
+---
+source: crates/core/src/audit/tests.rs
+expression: event
+---
+{
+  "kind": "review_decided",
+  "review": "r1",
+  "action": "changes_asked",
+  "files": [
+    "src/a.rs"
+  ],
+  "more_files": 2,
+  "note": "Say what lint checks."
+}

@@ -19,14 +19,34 @@ export type AuditEntry = {
 
 export type AuditEvent =
   | { kind: "session_started"; mode: SessionMode; trusted: boolean; sandbox: SandboxReport | null }
-  | { kind: "tool_decided"; tool: string; input: AuditInput; allowed: boolean; by: DecidedBy }
+  | {
+      kind: "tool_decided";
+      tool: string;
+      input: AuditInput;
+      allowed: boolean;
+      by: DecidedBy;
+      /** The task's access level when it was decided; absent in older entries. */
+      level?: AccessLevel;
+      /** The person's own words with a denial, redacted and cut to 4 KiB. */
+      note?: string;
+    }
   | { kind: "trust_changed"; trusted: boolean; fingerprint: string | null }
   | { kind: "policy_changed"; policy: Policy }
   /** The person set the entry's session to `level` (ADR 0019), from `from` (null: the project's). */
   | { kind: "access_changed"; from: AccessLevel | null; level: AccessLevel }
   /** `by` added `rule` from an approval ("Always allow"); the entry's session is the one that asked. */
   | { kind: "rule_added"; rule: PolicyRule; by: DecidedBy }
-  | { kind: "review_decided"; review: ReviewId; action: ReviewAction }
+  | {
+      kind: "review_decided";
+      review: ReviewId;
+      action: ReviewAction;
+      /** The item's files when it was decided (a partly kept item's without those not copied), the first 200. */
+      files?: string[];
+      /** How many files are not in `files`. */
+      more_files?: number;
+      /** The person's words with `changes_asked`, redacted and cut to 4 KiB. */
+      note?: string;
+    }
   | { kind: "network_refused"; host: string; reason: string }
   | { kind: "secret_used"; name: string; host: string }
   | { kind: "server_started"; server: ServerId; name: string; generation: number; by: StartedBy }
@@ -86,7 +106,9 @@ export type ReviewAction =
   | "undone_take"
   | "hunk_discarded"
   | "undone_discard"
-  | "undone_keep";
+  | "undone_keep"
+  /** The person asked the agent for changes; the entry's `note` holds their words. */
+  | "changes_asked";
 
 /** `newest_first` without `before` opens the end of the log; `before` pages back. */
 export type AuditOrder = "oldest_first" | "newest_first";

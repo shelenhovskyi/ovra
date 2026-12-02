@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::agents::{SandboxReport, SessionId, SessionMode};
 use super::board::{Author, EntryId};
 use super::orchestration::TaskId;
-use super::policy::{Policy, PolicyRule};
+use super::policy::{AccessLevel, Policy, PolicyRule};
 use super::projects::ProjectId;
 use super::review::ReviewId;
 use super::servers::{ServerId, StartedBy};
@@ -36,6 +36,14 @@ pub enum AuditEvent {
         input: AuditInput,
         allowed: bool,
         by: DecidedBy,
+        /// The access level of the session's task when it was decided
+        /// (ADR 0019); `None` in entries written before Ovra kept it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        level: Option<AccessLevel>,
+        /// The person's own words with a denial ("Deny and explain"),
+        /// redacted as tool inputs are and cut to 4 KiB.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     TrustChanged {
         trusted: bool,
@@ -47,8 +55,8 @@ pub enum AuditEvent {
     /// The person set the entry's session to `level` (ADR 0019), from
     /// `from` (`None`: the project's).
     AccessChanged {
-        from: Option<crate::protocol::policy::AccessLevel>,
-        level: crate::protocol::policy::AccessLevel,
+        from: Option<AccessLevel>,
+        level: AccessLevel,
     },
     /// `by` added `rule` to the policy from an approval ("Always allow");
     /// the entry's session is the one that asked.
@@ -59,6 +67,16 @@ pub enum AuditEvent {
     ReviewDecided {
         review: ReviewId,
         action: ReviewAction,
+        /// The paths of the item's changed files when it was decided, the
+        /// first [`MAX_AUDIT_FILES`]; `more_files` counts the rest.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        more_files: usize,
+        /// The person's words with `changes_asked`, redacted as tool inputs
+        /// are and cut to 4 KiB.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     NetworkRefused {
         host: String,
@@ -233,6 +251,15 @@ pub enum ReviewAction {
     UndoneDiscard,
     /// A keep was taken back (`review.undo_keep`).
     UndoneKeep,
+    /// The person asked the agent for changes (`review.comment`).
+    ChangesAsked,
+}
+
+/// The most file paths one review entry keeps.
+pub const MAX_AUDIT_FILES: usize = 200;
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// The most entries one `audit.list` returns.

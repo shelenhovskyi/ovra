@@ -108,6 +108,37 @@ async fn without_a_log_list_is_unavailable() {
 }
 
 #[test]
+fn a_review_entry_keeps_its_files_and_words_and_older_entries_still_read() {
+    let event = AuditEvent::ReviewDecided {
+        review: crate::protocol::review::ReviewId("r1".into()),
+        action: crate::protocol::audit::ReviewAction::ChangesAsked,
+        files: vec!["src/a.rs".into()],
+        more_files: 2,
+        note: Some("Say what lint checks.".into()),
+    };
+    insta::assert_json_snapshot!(event);
+    // Entries written before Ovra kept these read as having none.
+    let old: AuditEvent = serde_json::from_value(serde_json::json!(
+        {"kind": "review_decided", "review": "r1", "action": "approved"}))
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        matches!(old, AuditEvent::ReviewDecided { ref files, more_files: 0, note: None, .. } if files.is_empty())
+    );
+    let old: AuditEvent = serde_json::from_value(serde_json::json!(
+        {"kind": "tool_decided", "tool": "Bash", "input": {"kind": "json", "text": "{}"},
+         "allowed": true, "by": {"kind": "person"}}))
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(
+        old,
+        AuditEvent::ToolDecided {
+            level: None,
+            note: None,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn wire_format_is_stable() {
     let entry = AuditEntry {
         seq: 7,
@@ -119,8 +150,10 @@ fn wire_format_is_stable() {
             input: AuditInput::Json {
                 text: r#"{"command":"ls"}"#.into(),
             },
-            allowed: true,
+            allowed: false,
             by: DecidedBy::Person,
+            level: Some(crate::protocol::policy::AccessLevel::EditFiles),
+            note: Some("Not without legal review".into()),
         },
     };
     insta::assert_json_snapshot!(serde_json::json!({
@@ -646,8 +679,16 @@ mod recording {
             json!({"method": "permissions.answer", "params": {"id": id, "decision": "allow"}}),
         )
         .await;
-        // The policy refuses WebFetch; then Write asks, and stopping refuses it.
+        // The policy refuses WebFetch; then Write asks, and the person
+        // refuses it in their own words, which are kept without a token.
         shown.extend(until(&mut rx, &AgentStatus::WaitingForApproval).await);
+        let id = pending(&core).await;
+        ok(
+            &core,
+            json!({"method": "permissions.answer", "params": {"id": id, "decision": "deny",
+            "message": "Not without legal review, ghp_0123456789abcdefABCDEF"}}),
+        )
+        .await;
         ok(
             &core,
             json!({"method": "agents.stop", "params": {"session": "s1"}}),
@@ -858,7 +899,7 @@ mod keychain {
     use tokio::time::Instant;
 
     use super::super::input::REDACTED;
-    use super::super::{KEYCHAIN_TIMEOUT, RETRY_AFTER, forget_secrets, tool_decided};
+    use super::super::{Detail, KEYCHAIN_TIMEOUT, RETRY_AFTER, forget_secrets, tool_decided};
     use super::project;
     use crate::Core;
     use crate::fakes::{MemoryAudit, MemoryProjects, MemorySecrets, ScriptedAgent};
@@ -1009,6 +1050,7 @@ mod keychain {
             &crate::fakes::tool("Bash", input.clone()),
             true,
             by,
+            Detail::default(),
         );
         recorded.await.unwrap_or_else(|e| panic!("{e}"));
     }
@@ -1028,6 +1070,7 @@ mod keychain {
             &crate::fakes::tool("Bash", input.clone()),
             true,
             by,
+            Detail::default(),
         );
         keychain.entered.notified().await;
         tokio::time::advance(KEYCHAIN_TIMEOUT).await;
@@ -1140,6 +1183,8 @@ mod keychain {
                 input: kept(&gone),
                 allowed: true,
                 by: DecidedBy::Person,
+                level: Some(crate::protocol::policy::AccessLevel::EditFiles),
+                note: None,
             }
         );
         match ok(
@@ -1164,6 +1209,7 @@ mod keychain {
             &crate::fakes::tool("Bash", bash(command)),
             true,
             by,
+            Detail::default(),
         )
     }
 

@@ -1,13 +1,13 @@
 ---
 source: crates/core/src/audit/tests.rs
-expression: "serde_json::json!({\n    \"request\":\n    Request::Audit(AuditRequest::List\n    {\n        project: project(\"p1\"), after: Some(6), before: None, order:\n        AuditOrder::default(), limit: Some(100)\n    }), \"newest\":\n    Request::Audit(AuditRequest::List\n    {\n        project: project(\"p1\"), after: None, before: Some(9), order:\n        AuditOrder::NewestFirst, limit: None\n    }), \"response\":\n    Response::Audit(AuditResponse::Entries(vec![entry.clone()])), \"event\":\n    Event::from(AuditLogEvent::Appended(entry)),\n})"
+expression: "serde_json::json!({\n    \"request\":\n    Request::Audit(AuditRequest::List\n    {\n        project: project(\"p1\"), after: Some(6), before: None, order:\n        AuditOrder::default(), limit: Some(100), session: None\n    }), \"newest\":\n    Request::Audit(AuditRequest::List\n    {\n        project: project(\"p1\"), after: None, before: Some(9), order:\n        AuditOrder::NewestFirst, limit: None, session: None\n    }), \"response\":\n    Response::Audit(AuditResponse::Entries(vec![entry.clone()])), \"event\":\n    Event::from(AuditLogEvent::Appended(entry)),\n})"
 ---
 {
   "event": {
     "data": {
       "at_ms": 1700000000000,
       "event": {
-        "allowed": true,
+        "allowed": false,
         "by": {
           "kind": "person"
         },
@@ -16,6 +16,8 @@ expression: "serde_json::json!({\n    \"request\":\n    Request::Audit(AuditRequ
           "text": "{\"command\":\"ls\"}"
         },
         "kind": "tool_decided",
+        "level": "edit_files",
+        "note": "Not without legal review",
         "tool": "Bash"
       },
       "project": "p1",
@@ -49,7 +51,7 @@ expression: "serde_json::json!({\n    \"request\":\n    Request::Audit(AuditRequ
       {
         "at_ms": 1700000000000,
         "event": {
-          "allowed": true,
+          "allowed": false,
           "by": {
             "kind": "person"
           },
@@ -58,6 +60,8 @@ expression: "serde_json::json!({\n    \"request\":\n    Request::Audit(AuditRequ
             "text": "{\"command\":\"ls\"}"
           },
           "kind": "tool_decided",
+          "level": "edit_files",
+          "note": "Not without legal review",
           "tool": "Bash"
         },
         "project": "p1",

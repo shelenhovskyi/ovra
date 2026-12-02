@@ -16,6 +16,7 @@ use crate::protocol::agents::SessionId;
 use crate::protocol::audit::{
     AuditEvent, AuditLogEvent, AuditRange, AuditRequest, AuditResponse, DecidedBy, MAX_AUDIT_PAGE,
 };
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::secrets::SecretValue;
 use crate::protocol::{ProtocolError, Response};
@@ -102,7 +103,17 @@ struct Decided {
     tool: ToolRequest,
     allowed: bool,
     by: DecidedBy,
+    detail: Detail,
     done: oneshot::Sender<()>,
+}
+
+/// What a tool decision's entry keeps besides who decided.
+#[derive(Debug, Default)]
+pub(crate) struct Detail {
+    /// The access level of the session's task at the decision.
+    pub(crate) level: Option<AccessLevel>,
+    /// The person's own words with a denial; redacted before it is kept.
+    pub(crate) note: Option<String>,
 }
 
 /// Each project's secret values, as last read. `generation` changes with
@@ -147,6 +158,7 @@ pub(crate) fn tool_decided(
     tool: &ToolRequest,
     allowed: bool,
     by: DecidedBy,
+    detail: Detail,
 ) -> oneshot::Receiver<()> {
     let (done, recorded) = oneshot::channel();
     let mut queue = lock(&core.audit_state().queue);
@@ -159,6 +171,7 @@ pub(crate) fn tool_decided(
             tool: tool.clone(),
             allowed,
             by,
+            detail,
             done,
         });
     if start {
@@ -243,6 +256,11 @@ fn drain(core: Core, project: ProjectId) -> impl Future<Output = ()> + Send + 's
                 input: input::input(&next.tool, known.as_deref()),
                 allowed: next.allowed,
                 by: next.by,
+                level: next.detail.level,
+                note: next
+                    .detail
+                    .note
+                    .map(|note| input::redacted_text(&note, known.as_deref())),
             };
             record(&core, &project, next.session.as_ref(), event);
             let _ = next.done.send(());

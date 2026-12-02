@@ -673,6 +673,10 @@ async fn approving_a_worker_applies_its_files_to_the_main_checkout() {
             AuditEvent::ReviewDecided {
                 review: crate::protocol::review::ReviewId("r1".into()),
                 action: ReviewAction::PartlyApproved,
+                // b.rs was not copied: the person's own version stays.
+                files: vec!["a.rs".into()],
+                more_files: 0,
+                note: None,
             }
         ))
     );
@@ -797,6 +801,17 @@ async fn a_comment_after_a_reject_continues_the_worker_with_the_lost_diff() {
     // The person's words are theirs; what Ovra adds is shown as Ovra's.
     assert_eq!(sent.len(), 3);
     assert_eq!(sent[1], (MessageFrom::Person, "keep one".to_owned()));
+    // The record keeps the ask with the person's words and its files.
+    assert_eq!(
+        audited(&f).last().map(|(_, e)| e.clone()),
+        Some(AuditEvent::ReviewDecided {
+            review: ReviewId("r1".into()),
+            action: ReviewAction::ChangesAsked,
+            files: vec!["a.rs".into()],
+            more_files: 0,
+            note: Some("keep one".into()),
+        })
+    );
     assert_eq!(sent[2].0, MessageFrom::Ovra);
     assert!(
         sent[2]

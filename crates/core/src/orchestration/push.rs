@@ -369,6 +369,7 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
             &tool,
             allowed,
             by,
+            crate::audit::Detail::default(),
         )
     };
     match decided {

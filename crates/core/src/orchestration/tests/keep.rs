@@ -75,6 +75,9 @@ async fn a_kept_workers_copy_can_be_taken_back_and_the_review_opens_again() {
         Some(AuditEvent::ReviewDecided {
             review: ReviewId("r1".into()),
             action: ReviewAction::UndoneKeep,
+            files: vec!["a.rs".into(), "b.rs".into()],
+            more_files: 0,
+            note: None,
         })
     );
     let twice = call(

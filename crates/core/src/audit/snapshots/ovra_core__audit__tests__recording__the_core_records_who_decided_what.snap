@@ -76,7 +76,8 @@ expression: entries
       "allowed": true,
       "by": {
         "kind": "person"
-      }
+      },
+      "level": "ask_first"
     }
   },
   {
@@ -95,7 +96,8 @@ expression: entries
       "by": {
         "kind": "policy",
         "rule": "WebFetch"
-      }
+      },
+      "level": "ask_first"
     }
   },
   {
@@ -113,8 +115,10 @@ expression: entries
       },
       "allowed": false,
       "by": {
-        "kind": "session_ended"
-      }
+        "kind": "person"
+      },
+      "level": "ask_first",
+      "note": "Not without legal review, [redacted]"
     }
   },
   {

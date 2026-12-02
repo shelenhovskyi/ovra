@@ -28,6 +28,7 @@ mod transcript;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::Core;
 use crate::orchestration::direct::Direct;
 use crate::policy::offer::Offer;
 use crate::protocol::agents::SandboxReport;
@@ -1276,14 +1277,50 @@ impl AgentHost {
         allowed: bool,
         by: DecidedBy,
     ) -> impl Future<Output = ()> + use<> {
+        self.audit_tool_noted(tool, allowed, by, None)
+    }
+
+    /// [`Self::audit_tool`] with the person's words with a denial; both
+    /// keep the task's access level at the decision.
+    fn audit_tool_noted(
+        &self,
+        tool: &ToolRequest,
+        allowed: bool,
+        by: DecidedBy,
+        note: Option<String>,
+    ) -> impl Future<Output = ()> + use<> {
         let recorded = self.sessions.core().map(|core| {
-            crate::audit::tool_decided(&core, &self.project, Some(&self.session), tool, allowed, by)
+            let detail = crate::audit::Detail {
+                level: self.task_level(&core),
+                note,
+            };
+            crate::audit::tool_decided(
+                &core,
+                &self.project,
+                Some(&self.session),
+                tool,
+                allowed,
+                by,
+                detail,
+            )
         });
         async move {
             if let Some(recorded) = recorded {
                 let _ = recorded.await;
             }
         }
+    }
+
+    /// The access level the session's calls are decided at now: its task's,
+    /// or the project's without one; `None` when either cannot be read.
+    fn task_level(&self, core: &Core) -> Option<AccessLevel> {
+        let access = self
+            .sessions
+            .find(&self.session, |s| s.info().access)
+            .ok()?;
+        let policy = core.project_store().policy(&self.project).ok()?;
+        let policy = crate::policy::access::for_task(policy, access);
+        Some(crate::policy::access::level(&policy))
     }
 
     /// Records who decided a tool call and passes the answer on.
@@ -1777,7 +1814,10 @@ impl AgentHost {
         waiting.id = None;
         // Queued at once, so the entry survives the future being dropped.
         let allowed = answer.decision == Decision::Allow;
-        let recorded = self.audit_tool(&tool, allowed, by.clone());
+        // Only the person's own words: other denials carry Ovra's.
+        let person = matches!(by, DecidedBy::Person | DecidedBy::Phone { .. });
+        let note = answer.message.clone().filter(|_| person && !allowed);
+        let recorded = self.audit_tool_noted(&tool, allowed, by.clone(), note);
         direct.tool_answered(&self.session, &tool, allowed).await;
         // Ignored while other requests of the session still wait.
         if !idle {
