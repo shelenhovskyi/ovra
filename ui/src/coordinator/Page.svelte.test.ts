@@ -60,6 +60,23 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(target.querySelector('[data-testid="coordinator-thinking"]')).toBeNull();
   expect(target.querySelector('[data-testid="coordinator-reply"] strong')?.textContent).toBe("main");
 
+  // A report of settled tasks: one line, then a row per task, what needs the person first; a row opens it.
+  const started = core.sessions[0]?.id ?? "";
+  core.say("p1", {
+    kind: "report",
+    items: [
+      { task: "t9", session: "gone", outcome: { state: "done" }, text: "Wrote the notes." },
+      { task: "t1", session: started, outcome: { state: "approval" } },
+    ],
+  });
+  await settle();
+  const report = target.querySelector('[data-testid="coordinator-report"]');
+  expect(report?.textContent).toContain("2 tasks: 1 needs you, 1 done.");
+  const rows = [...(report?.querySelectorAll(".report-row") ?? [])].map((r) =>
+    r.textContent?.replace(/\s+/g, " ").trim(),
+  );
+  expect(rows).toEqual(["Wants approval Add a health check endpoint", "Done the task Wrote the notes."]);
+
   // Over a task, Mod+N opens the box there; the task stays selected.
   const task = core.sessions[0]?.id ?? "";
   workspace.openTask(task);

@@ -69,6 +69,17 @@ const openTask = $derived(
     ? null
     : (all.find((c) => c.id === selected || c.parts.some((p) => p.id === selected))?.id ?? null),
 );
+/**
+ * Focus holds the rows only when the keyboard brought it: a row clicked keeps the focus after the
+ * pointer leaves, and holding then would keep a task that needs the person among the other tasks.
+ */
+function keyboard(target: EventTarget | null): boolean {
+  try {
+    return target instanceof HTMLElement && target.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}
 /** Where the open task was when the person opened it, or when it first showed while open. */
 let openPlace: Place | null = null;
 const shown = $derived.by(() => {
@@ -265,7 +276,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   data-toasts-over
   onpointerenter={() => (pointer = true)}
   onpointerleave={() => (pointer = false)}
-  onfocusin={() => (focus = true)}
+  onfocusin={(e) => (focus = keyboard(e.target))}
   onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
   {onkeydown}
 >
@@ -301,7 +312,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
       <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
       <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
       {#each needs as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} onmenu={menu} />{/each}
-    {:else if all.length > 0}
+    {:else if all.length > 0 && !all.some((c) => c.needs !== null)}
       <h2 class="group">Nothing needs you</h2>
     {/if}
     {#if other.length > 0}

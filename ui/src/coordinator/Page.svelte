@@ -3,10 +3,11 @@
 // when the pinned row is selected. A fixed header (title, project, the
 // access chip for new tasks), the conversation (the person's messages, the
 // Coordinator's own answers (docs/specs/coordinator-answers.md), the tasks
-// it started, and, last, what waits for the person now), and the
-// new-task box as the dock. It never opens the side by itself (its Files
-// button in the corner does, on the project) and never shows a commit
-// form. Lines that arrive while it is on screen are read.
+// it started and its reports on them (docs/specs/coordinator-lead.md), and,
+// last, what waits for the person now), and the new-task box as the dock.
+// It never opens the side by itself (its Files button in the corner does,
+// on the project) and never shows a commit form. Lines that arrive while it
+// is on screen are read.
 import { tick, untrack } from "svelte";
 import NewTasksChip from "../access/NewTasksChip.svelte";
 import AgentText from "../agents/AgentText.svelte";
@@ -15,12 +16,14 @@ import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import Centre from "../centre/Centre.svelte";
 import { rise } from "../kit/motion";
+import type { ReportItem } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import Box from "./Box.svelte";
 import { coordinatorBox } from "./dock.svelte";
 import Questions from "./Questions.svelte";
+import { reportView, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import { coordinatorThread } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
@@ -102,7 +105,10 @@ let away = $state<string | null>(null);
 function visibility(): void {
   if (document.hidden) leftAt = Date.now();
   else if (leftAt !== null) {
-    away = awayWords(Date.now() - leftAt);
+    const words = awayWords(Date.now() - leftAt);
+    // What the reports written meanwhile came to: "While you were away (40 minutes): 2 done, 1 failed."
+    const since = words ? sinceWords(entries, leftAt) : null;
+    away = words && since ? `${words.slice(0, -1)}: ${since}.` : words;
     leftAt = null;
   }
 }
@@ -117,6 +123,12 @@ function openLink(href: string): void {
 
 function titleOf(session: string): string {
   return sessions.byId.get(session)?.title || "the task";
+}
+
+/** A report row's words: the agent's outcome, or the failure itself. */
+function outcomeText(item: ReportItem): string | null {
+  if (item.text) return item.text;
+  return item.outcome.state === "failed" ? item.outcome.message : null;
 }
 
 /** Puts the focus in the dock (`Mod+N` on this page). */
@@ -174,9 +186,51 @@ export function focus(): void {
               <li class="said" data-entry={entry.id} tabindex="-1" in:rise>
                 <p class="who">Coordinator</p>
                 <p class="line">
-                  <span>Started "{titleOf(session)}". I will say here when it needs you or is ready.</span>
+                  <span>Started "{titleOf(session)}".</span>
                   <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
                 </p>
+              </li>
+            {:else if entry.kind === "forwarded"}
+              {@const session = entry.session}
+              <li class="said" data-entry={entry.id} tabindex="-1">
+                <p class="who">Coordinator</p>
+                <p class="line">
+                  <span>Passed on to "{titleOf(session)}".</span>
+                  <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
+                </p>
+              </li>
+            {:else if entry.kind === "report"}
+              {@const view = reportView(entry.items, entry.working ?? [], titleOf)}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
+                <p class="who">Coordinator</p>
+                {#if view.rows.length === 1 && view.rows[0]}
+                  {@const row = view.rows[0]}
+                  <p class="line">
+                    <span>{view.lead}</span>
+                    <button type="button" class="btn sm" onclick={() => workspace.openTask(row.item.session)}>Open</button>
+                  </p>
+                  {#if outcomeText(row.item)}<p class="said-text">{outcomeText(row.item)}</p>{/if}
+                {:else}
+                  <p>{view.lead}</p>
+                  <ul class="waits">
+                    {#each view.rows as row (row.item.task)}
+                      {@const text = outcomeText(row.item)}
+                      <li>
+                        <button type="button" class="report-row" onclick={() => workspace.openTask(row.item.session)}>
+                          <span class="w" class:quiet={row.group !== "needs"}>{row.word}</span>
+                          <span class="body">
+                            <span class="t" title={titleOf(row.item.session)}>{titleOf(row.item.session)}</span>
+                            {#if text}<span class="x">{text}</span>{/if}
+                          </span>
+                          <Icon name="chevron-right" small />
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#if view.working.length > 0}
+                  <p class="said-text">Still working: {view.working.map((s) => `"${titleOf(s)}"`).join(", ")}.</p>
+                {/if}
               </li>
             {:else}
               <li class="said" data-entry={entry.id} tabindex="-1">
@@ -314,6 +368,35 @@ export function focus(): void {
   .w {
     flex: none;
     color: var(--waits);
+  }
+  .w.quiet {
+    color: var(--text-2);
+  }
+  .said-text {
+    margin-top: var(--sp-2) !important;
+    color: var(--text-2);
+  }
+  /* A report's row: the word, then the title over the agent's outcome, which may wrap. */
+  .waits .report-row {
+    align-items: baseline;
+    padding-block: var(--sp-3);
+  }
+  .report-row .w {
+    width: 9em;
+  }
+  .report-row .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .report-row .x {
+    color: var(--text-2);
+    font: var(--t-small);
+  }
+  .report-row :global(svg) {
+    align-self: center;
   }
   .t {
     flex: 1;
