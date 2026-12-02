@@ -1269,9 +1269,12 @@ async fn the_coordinator_hears_when_a_worker_asks_for_review_or_stops() {
             _ => None,
         })
         .collect();
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(notes[0].starts_with("Ovra: Worker w asked for review.\n"));
-    assert!(notes[1].starts_with("Ovra: Worker w stopped.\n"));
+    // Its first turn's end, then the review it asked for while idle, then
+    // the stop.
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(notes[0].starts_with("Ovra: Worker w ended its turn without asking for review.\n"));
+    assert!(notes[1].starts_with("Ovra: Worker w asked for review.\n"));
+    assert!(notes[2].starts_with("Ovra: Worker w stopped.\n"));
     assert!(
         notes.iter().all(|n| n.contains("its agent_id is s2")),
         "the coordinator still learns which worker: {notes:?}"
@@ -1721,9 +1724,8 @@ async fn a_coordinator_that_exits_unasked_leaves_its_task_running() {
     let boss = caller("s1", ToolRole::Coordinator);
     let worker = f.core.spawn_agent(&boss, "w", "x", false).await;
     let worker = worker.unwrap_or_else(|e| panic!("{e}"));
-    until(&mut rx, "s2", AgentStatus::Idle).await;
-    // The note that the worker stopped wakes the coordinator, which fails.
-    assert!(f.core.stop_agent(&boss, &worker.session).is_ok());
+    // The note that the worker's turn ended wakes the coordinator, which
+    // fails.
     loop {
         if let Some(Event::Agents(AgentsEvent::Status {
             session,
@@ -1735,6 +1737,8 @@ async fn a_coordinator_that_exits_unasked_leaves_its_task_running() {
             break;
         }
     }
+    assert!(f.core.stop_agent(&boss, &worker.session).is_ok());
+    until(&mut rx, "s2", AgentStatus::Stopped).await;
     ok(
         &f.core,
         json!({"method": "orchestration.list", "params": {"project": "p1"}}),
@@ -3433,16 +3437,18 @@ async fn what_waits_comes_with_the_next_turn_and_only_some_entries_wake_the_coor
         asked.id.0
     )));
     assert!(f.core.board_answer(&docs, &asked.id, "No").is_ok());
-    // The coordinator gets everything with its next turn.
+    // The coordinator gets everything with its next turns: the note that
+    // docs ended the turn it asked for, then the person's message.
     let send =
         json!({"method": "agents.send", "params": {"session": "s1", "text": "how is it going?"}});
     ok(&f.core, send).await;
     until(&mut rx, "s1", AgentStatus::Idle).await;
     let notes = board_notes(transcript(&f.core, "s1").await);
-    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!((1..=2).contains(&notes.len()), "{notes:?}");
+    let all = notes.concat();
     for kind in ["question", "note", "answer", "claim", "release"] {
         assert!(
-            notes[0].contains(&format!("kind=\"{kind}\"")),
+            all.contains(&format!("kind=\"{kind}\"")),
             "{kind}: {notes:?}"
         );
     }
@@ -3765,6 +3771,7 @@ mod check;
 mod coordinator;
 mod keep;
 mod last_step;
+mod lead;
 mod ready;
 
 /// A file change by `session` in its worktree, as the runtime maps one.

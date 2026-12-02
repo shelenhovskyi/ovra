@@ -289,6 +289,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         tasks::stop_workers_of(core, session);
     }
     match status {
+        AgentStatus::Idle => tasks::turn_ended(core, session),
         AgentStatus::Stopped => tasks::tell_coordinator(core, session, "stopped"),
         AgentStatus::Failed { message } => {
             // The runtime's error may quote the CLI or a hook: one short

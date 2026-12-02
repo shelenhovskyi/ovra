@@ -6,7 +6,7 @@ use super::{Result, Workspace, conflict, forbidden, not_found, prepare, review, 
 use crate::Core;
 use crate::agents::{self, NewSession};
 use crate::protocol::agents::{
-    AgentKind, AgentModel, AgentStatus, MessageFrom, SessionId, SessionMode,
+    AgentKind, AgentMessage, AgentModel, AgentStatus, MessageFrom, SessionId, SessionMode,
 };
 use crate::protocol::coordinator::Said;
 use crate::protocol::orchestration::{
@@ -633,6 +633,38 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
         task.coordinator,
         vec![(text, MessageFrom::Ovra)],
     );
+}
+
+/// A worker's turn ended: its coordinator hears of it, so a coordinator
+/// that ended its turn waiting for the worker goes on. Whether the worker
+/// asked for review in that turn goes with it.
+pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
+    // A turn that only Ovra's notes or board entries started tells nobody:
+    // the coordinator and the worker would wake each other in turn.
+    let Ok(transcript) = core.sessions().find(worker, |s| s.transcript()) else {
+        return;
+    };
+    // The parts of the message that started the latest turn.
+    let senders: Vec<MessageFrom> = transcript
+        .iter()
+        .rev()
+        .skip_while(|m| !matches!(m, AgentMessage::UserText { .. }))
+        .map_while(|m| match m {
+            AgentMessage::UserText { from, .. } => Some(*from),
+            _ => None,
+        })
+        .collect();
+    if senders.iter().all(|f| *f == MessageFrom::Ovra) {
+        return;
+    }
+    let asked = super::review::of_session(core, worker)
+        .is_some_and(|r| r.requested && super::review::live(r.state));
+    let what = if asked {
+        "asked for review and ended its turn"
+    } else {
+        "ended its turn without asking for review"
+    };
+    tell_coordinator(core, worker, what);
 }
 
 /// A stopped coordinator takes its workers with it: the person stopped the

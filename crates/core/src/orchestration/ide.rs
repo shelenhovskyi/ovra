@@ -170,7 +170,9 @@ impl Core {
         }
         // An idle worker that asks for review makes room.
         super::slots::start_queued(self, &caller.project);
-        if caller.role == ToolRole::Worker {
+        // The coordinator hears of it when the worker's turn ends
+        // (`tasks::turn_ended`): the worker may still be writing its report.
+        if caller.role == ToolRole::Worker && !worker_busy(self, &session) {
             tasks::tell_coordinator(self, &session, "asked for review");
         }
         review::item(self, &entry).await
@@ -255,4 +257,18 @@ pub(super) fn shown_file(raw: &str) -> Result<String> {
         )));
     }
     Ok(path.to_string())
+}
+
+/// Whether `session` is in the middle of a turn: its turn's end tells the
+/// coordinator instead.
+fn worker_busy(core: &crate::Core, session: &SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| {
+            matches!(
+                s.status(),
+                crate::protocol::agents::AgentStatus::Working
+                    | crate::protocol::agents::AgentStatus::WaitingForApproval
+            )
+        })
+        .unwrap_or(false)
 }
