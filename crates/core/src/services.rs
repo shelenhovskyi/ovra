@@ -1147,6 +1147,21 @@ pub struct ResourceSample {
     pub system: SystemLoad,
     /// One per root asked for, in order; `None` when that process is gone.
     pub trees: Vec<Option<Usage>>,
+    /// One per root asked for, in order: the processes of its tree that
+    /// are named in [`crate::no_prompts::PROMPT_PROGRAMS`] (editors and
+    /// password prompts), which an agent's commands start only to
+    /// wait for keys nobody can press (`docs/specs/stuck-commands.md`).
+    pub prompting: Vec<Vec<Prompting>>,
+}
+
+/// A process in an agent's tree that waits for a person at a terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prompting {
+    pub pid: u32,
+    /// Its program's name, as in [`crate::no_prompts::PROMPT_PROGRAMS`].
+    pub name: String,
+    /// CPU since the previous sample; 100 is one core.
+    pub cpu_percent: u32,
 }
 
 /// Measures memory and CPU (`docs/specs/agent-resources.md`; implemented
@@ -1156,6 +1171,10 @@ pub trait ResourceMonitor: Send + Sync + Debug {
     /// process and all its descendants. CPU is measured since the previous
     /// call.
     fn sample(&self, roots: &[u32]) -> ResourceSample;
+    /// Ends `pid` if it is still in the tree of `root` and still runs
+    /// `name` (a pid may have been reused); whether it did. Only for a
+    /// [`Prompting`] process of an agent's own tree.
+    fn stop(&self, root: u32, pid: u32, name: &str) -> bool;
 }
 
 /// The append-only audit log (`docs/specs/security.md`; stored by
