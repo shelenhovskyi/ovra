@@ -6,7 +6,7 @@ use ovra_core::protocol::pr::{
     CheckState, Issue, IssueSummary, PrCheck, PrInfo, PrState, PrStatus,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::Result;
+use ovra_core::services::{MyPull, Result};
 use serde_json::Value;
 
 /// `gh run view --log-failed` keeps this many lines from the end...
@@ -34,6 +34,21 @@ pub(crate) fn remote(name: &str) -> Result<()> {
     let starts = name.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
     if name.is_empty() || name.len() > 100 || !plain || !starts {
         return Err(bad("a remote must be given by its name, such as origin"));
+    }
+    Ok(())
+}
+
+/// One GitHub label, given to `gh` as one value: no comma (`--label`
+/// takes a list), no control character, never read as an option.
+pub(crate) fn label(name: &str) -> Result<()> {
+    if name.trim().is_empty()
+        || name.chars().count() > 50
+        || name.starts_with('-')
+        || name.chars().any(|c| c == ',' || c == '"' || c.is_control())
+    {
+        return Err(bad(
+            "name one label of up to 50 characters, without commas or quotes",
+        ));
     }
     Ok(())
 }
@@ -375,6 +390,31 @@ pub(crate) fn issue(stdout: &str) -> Result<Issue> {
         url: scrub(json["url"].as_str().unwrap_or_default()),
         text,
     })
+}
+
+/// `gh pr list --json number,headRefOid,statusCheckRollup`
+/// of `repo`.
+pub(crate) fn my_pulls(stdout: &str, repo: &str) -> Result<Vec<MyPull>> {
+    let json: Value = serde_json::from_str(stdout).map_err(|_| garbled("gh pr list"))?;
+    let list = json.as_array().ok_or_else(|| garbled("gh pr list"))?;
+    list.iter()
+        .map(|item| {
+            let text = |key: &str| item[key].as_str().unwrap_or_default();
+            Ok(MyPull {
+                number: item["number"]
+                    .as_u64()
+                    .ok_or_else(|| garbled("gh pr list"))?,
+                head: text("headRefOid").to_owned(),
+                repo: repo.to_owned(),
+                checks: item["statusCheckRollup"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(check)
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 /// `gh pr view --json state,isDraft,url,headRefOid,statusCheckRollup,

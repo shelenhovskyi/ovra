@@ -615,11 +615,23 @@ impl Forge for FakeForge {
         &self,
         root: PathBuf,
         remote: String,
+        label: Option<String>,
     ) -> ovra_core::services::BoxFuture<
         '_,
         ovra_core::services::Result<Vec<ovra_core::protocol::pr::IssueSummary>>,
     > {
-        self.0.issues(root, remote)
+        self.0.issues(root, remote, label)
+    }
+
+    fn my_pulls(
+        &self,
+        root: PathBuf,
+        remote: String,
+    ) -> ovra_core::services::BoxFuture<
+        '_,
+        ovra_core::services::Result<Vec<ovra_core::services::MyPull>>,
+    > {
+        self.0.my_pulls(root, remote)
     }
 
     fn issue(

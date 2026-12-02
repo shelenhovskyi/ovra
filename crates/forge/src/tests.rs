@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ovra_core::protocol::ErrorCode;
-use ovra_core::protocol::pr::PrDraft;
+use ovra_core::protocol::pr::{CheckState, PrDraft};
 use ovra_core::services::Forge;
 
 use crate::GhForge;
@@ -600,7 +600,7 @@ async fn issues_are_only_read_from_the_remotes_repository() {
     let out = r#"[{"number":12,"title":"Login fails","url":"https://github.com/o/r/issues/12"}]"#;
     let fake = FakeGh::new(out);
     let forge = fake.forge(true);
-    let found = ok(forge.issues(dir.clone(), "origin".into()).await);
+    let found = ok(forge.issues(dir.clone(), "origin".into(), None).await);
     assert_eq!(
         found
             .iter()
@@ -621,7 +621,9 @@ async fn issues_are_only_read_from_the_remotes_repository() {
         "number,title,url",
     ];
     assert_eq!(fake.calls(), [list.to_vec()]);
-    let refused = forge.issues(dir.clone(), "--upload-pack=x".into()).await;
+    let refused = forge
+        .issues(dir.clone(), "--upload-pack=x".into(), None)
+        .await;
     assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::BadRequest));
     assert_eq!(fake.calls().len(), 1);
 
@@ -673,4 +675,79 @@ async fn issues_are_only_read_from_the_remotes_repository() {
     let fake = FakeGh::new(&long);
     let issue = ok(fake.forge(true).issue(dir, "origin".into(), 3).await);
     assert!(issue.text.len() == 15 * 1024 && !issue.text.contains('c'));
+}
+
+#[tokio::test]
+async fn event_schedules_only_read_labelled_issues_and_my_pull_requests() {
+    let repo = Repo::new();
+    let dir = repo.work.clone();
+    git(
+        &dir,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "https://tok@github.com/o/r.git",
+        ],
+    );
+    let fake = FakeGh::new("[]");
+    let forge = fake.forge(true);
+    let found = forge
+        .issues(dir.clone(), "origin".into(), Some("good first".into()))
+        .await;
+    assert!(ok(found).is_empty());
+    for bad in ["a,b", "-x", "", "x\ny", "a\"b"] {
+        let refused = forge
+            .issues(dir.clone(), "origin".into(), Some(bad.into()))
+            .await;
+        assert_eq!(
+            refused.err().map(|e| e.code),
+            Some(ErrorCode::BadRequest),
+            "{bad}"
+        );
+    }
+    let list = [
+        "issue",
+        "list",
+        "--repo",
+        "github.com/o/r",
+        "--state",
+        "open",
+        "--limit",
+        "30",
+        "--label=good first",
+        "--json",
+        "number,title,url",
+    ];
+    assert_eq!(fake.calls(), [list.to_vec()]);
+
+    let out = r#"[{"number":4,"headRefOid":"abc","statusCheckRollup":[{"__typename":"CheckRun","name":"test",
+        "status":"COMPLETED","conclusion":"FAILURE",
+        "detailsUrl":"https://github.com/o/r/actions/runs/77/job/1"}]}]"#;
+    let fake = FakeGh::new(out);
+    let pulls = ok(fake.forge(true).my_pulls(dir, "origin".into()).await);
+    let [pull] = pulls.as_slice() else {
+        panic!("{pulls:?}")
+    };
+    assert_eq!((pull.number, pull.head.as_str()), (4, "abc"));
+    assert_eq!(pull.repo, "github.com/o/r");
+    assert_eq!(
+        pull.checks.first().map(|c| (c.state, c.run)),
+        Some((CheckState::Failed, Some(77)))
+    );
+    let list = [
+        "pr",
+        "list",
+        "--repo",
+        "github.com/o/r",
+        "--author",
+        "@me",
+        "--state",
+        "open",
+        "--limit",
+        "30",
+        "--json",
+        "number,headRefOid,statusCheckRollup",
+    ];
+    assert_eq!(fake.calls(), [list.to_vec()]);
 }

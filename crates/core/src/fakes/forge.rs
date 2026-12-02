@@ -8,7 +8,7 @@ use super::{lock, not_found};
 use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrState, PrStatus};
 use crate::protocol::projects::{CloneId, CloneStage, ProjectsEvent};
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{BoxFuture, CloneCancel, EventSink, Forge, Result};
+use crate::services::{BoxFuture, CloneCancel, EventSink, Forge, MyPull, Result};
 
 /// Records every call. Branches are `(remote, branch)` to commit; `push`
 /// moves one only from where the caller expects it. `create` opens pull
@@ -31,6 +31,10 @@ pub struct MemoryForge {
     pub logs: Mutex<BTreeMap<u64, String>>,
     /// The remote's open issues, newest first.
     pub issues: Mutex<Vec<Issue>>,
+    /// Labels by issue number.
+    pub labels: Mutex<BTreeMap<u64, Vec<String>>>,
+    /// While set, `issues` and `my_pulls` fail, as when GitHub is down.
+    pub refuse_reads: Mutex<bool>,
     /// While set, `create` fails (`Unavailable`), as when GitHub is down.
     pub refuse_create: Mutex<bool>,
     /// While set, `create` opens the pull request but fails, as when
@@ -63,6 +67,8 @@ impl Default for MemoryForge {
             pulls: Mutex::default(),
             logs: Mutex::default(),
             issues: Mutex::default(),
+            labels: Mutex::default(),
+            refuse_reads: Mutex::default(),
             refuse_create: Mutex::default(),
             lose_create: Mutex::default(),
             cloned: Mutex::default(),
@@ -202,14 +208,57 @@ impl Forge for MemoryForge {
         Box::pin(async move { found.ok_or_else(|| not_found(format!("run {run}"))) })
     }
 
-    fn issues(&self, _: PathBuf, _: String) -> BoxFuture<'_, Result<Vec<IssueSummary>>> {
+    fn issues(
+        &self,
+        _: PathBuf,
+        _: String,
+        label: Option<String>,
+    ) -> BoxFuture<'_, Result<Vec<IssueSummary>>> {
+        if *lock(&self.refuse_reads) {
+            return Box::pin(async {
+                Err(ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "gh issue list failed",
+                ))
+            });
+        }
+        let labels = lock(&self.labels);
+        let has = |number: u64| {
+            label
+                .as_ref()
+                .is_none_or(|l| labels.get(&number).is_some_and(|ls| ls.contains(l)))
+        };
         let found = lock(&self.issues)
             .iter()
+            .filter(|i| has(i.number))
             .take(30)
             .map(|i| IssueSummary {
                 number: i.number,
                 title: i.title.clone(),
                 url: i.url.clone(),
+            })
+            .collect();
+        Box::pin(async move { Ok(found) })
+    }
+
+    /// Every open pull request counts as the person's.
+    fn my_pulls(&self, _: PathBuf, _: String) -> BoxFuture<'_, Result<Vec<MyPull>>> {
+        if *lock(&self.refuse_reads) {
+            return Box::pin(async {
+                Err(ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "gh pr list failed",
+                ))
+            });
+        }
+        let found = lock(&self.pulls)
+            .iter()
+            .filter(|(_, p)| p.state == PrState::Open)
+            .map(|(number, p)| MyPull {
+                number: *number,
+                head: p.head.clone(),
+                repo: Self::REPO.to_owned(),
+                checks: p.checks.clone(),
             })
             .collect();
         Box::pin(async move { Ok(found) })

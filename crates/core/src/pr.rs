@@ -21,7 +21,7 @@ pub(crate) async fn handle(core: &Core, request: PrRequest) -> Result<Response, 
         }
         PrRequest::Issues { project } => {
             let root = core.root(&project)?;
-            let issues = core.forge().issues(root, DEFAULT_REMOTE.to_owned());
+            let issues = core.forge().issues(root, DEFAULT_REMOTE.to_owned(), None);
             Ok(Response::Pr(PrResponse::Issues(issues.await?)))
         }
         PrRequest::Issue { project, number } => {
@@ -62,12 +62,12 @@ pub(crate) async fn handle(core: &Core, request: PrRequest) -> Result<Response, 
 }
 
 /// A title or a check's name, at most: they go to the agent with the text.
-const MAX_TITLE: usize = 300;
+pub(crate) const MAX_TITLE: usize = 300;
 /// An issue's text or a log's end, at most: one context item holds 16 KiB.
-const MAX_LOG: usize = 15 * 1024;
+pub(crate) const MAX_LOG: usize = 15 * 1024;
 
 /// The start of `text`, at most `max` bytes.
-fn cut_end(text: &str, max: usize) -> &str {
+pub(crate) fn cut_end(text: &str, max: usize) -> &str {
     let mut end = text.len().min(max);
     while !text.is_char_boundary(end) {
         end -= 1;
@@ -76,7 +76,7 @@ fn cut_end(text: &str, max: usize) -> &str {
 }
 
 /// The end of `text`, at most `max` bytes: where a log says what failed.
-fn cut_start(text: &str, max: usize) -> &str {
+pub(crate) fn cut_start(text: &str, max: usize) -> &str {
     let mut start = text.len().saturating_sub(max);
     while !text.is_char_boundary(start) {
         start += 1;

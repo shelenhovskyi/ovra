@@ -40,7 +40,7 @@ use crate::protocol::lsp::KnownServer;
 use crate::protocol::netproxy::{Allowlist, NetproxyEvent};
 use crate::protocol::orchestration::DiskUsage;
 use crate::protocol::policy::Policy;
-use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
+use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrCheck, PrDraft, PrInfo, PrStatus};
 use crate::protocol::projects::{
     CloneId, FolderListing, Project, ProjectId, ProjectState, ProjectStatePatch,
 };
@@ -1665,6 +1665,18 @@ pub struct Taken {
     pub skipped: Vec<String>,
 }
 
+/// An open pull request the signed-in person opened ([`Forge::my_pulls`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MyPull {
+    pub number: u64,
+    /// The commit its branch is at.
+    pub head: String,
+    /// The repository it is in, `HOST/OWNER/REPO`.
+    pub repo: String,
+    /// The head commit's checks.
+    pub checks: Vec<PrCheck>,
+}
+
 /// Pushes and pull requests with the person's installed `gh` and `git`
 /// (implemented by `ovra-forge`; ADR 0010, `docs/specs/pr-flow.md`). The
 /// only service that starts processes using the person's GitHub login: it
@@ -1706,8 +1718,17 @@ pub trait Forge: Send + Sync + Debug {
     /// lines, at most 32 KiB.
     fn failed_log(&self, root: PathBuf, repo: String, run: u64) -> BoxFuture<'_, Result<String>>;
     /// Open issues of the repository `remote`'s URL names, newest first,
-    /// 30 at most. Only reads.
-    fn issues(&self, root: PathBuf, remote: String) -> BoxFuture<'_, Result<Vec<IssueSummary>>>;
+    /// 30 at most; with `label`, only those that have it. Only reads.
+    fn issues(
+        &self,
+        root: PathBuf,
+        remote: String,
+        label: Option<String>,
+    ) -> BoxFuture<'_, Result<Vec<IssueSummary>>>;
+    /// Open pull requests of that repository that the signed-in person
+    /// opened (`--author @me`), 30 at most, with their checks. Only reads:
+    /// event schedules look at them (ADR 0017).
+    fn my_pulls(&self, root: PathBuf, remote: String) -> BoxFuture<'_, Result<Vec<MyPull>>>;
     /// Issue `number` of that repository: its body, then its latest
     /// comments, 15 KiB of text at most. Only reads.
     fn issue(&self, root: PathBuf, remote: String, number: u64) -> BoxFuture<'_, Result<Issue>>;
@@ -2346,7 +2367,15 @@ impl Forge for Unavailable {
     fn failed_log(&self, _: PathBuf, _: String, _: u64) -> BoxFuture<'_, Result<String>> {
         self.later()
     }
-    fn issues(&self, _: PathBuf, _: String) -> BoxFuture<'_, Result<Vec<IssueSummary>>> {
+    fn issues(
+        &self,
+        _: PathBuf,
+        _: String,
+        _: Option<String>,
+    ) -> BoxFuture<'_, Result<Vec<IssueSummary>>> {
+        self.later()
+    }
+    fn my_pulls(&self, _: PathBuf, _: String) -> BoxFuture<'_, Result<Vec<MyPull>>> {
         self.later()
     }
     fn issue(&self, _: PathBuf, _: String, _: u64) -> BoxFuture<'_, Result<Issue>> {

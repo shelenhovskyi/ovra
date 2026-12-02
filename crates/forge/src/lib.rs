@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use ovra_core::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
 use ovra_core::protocol::projects::{CloneId, ProjectsEvent};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, CloneCancel, EventSink, Forge, Result};
+use ovra_core::services::{BoxFuture, CloneCancel, EventSink, Forge, MyPull, Result};
 
 use run::{GH_TIMEOUT, GIT_TIMEOUT, Programs, failed, run};
 
@@ -330,27 +330,52 @@ impl GhForge {
         Ok(parse::log_tail(&parse::scrub(&log.stdout)).to_owned())
     }
 
-    async fn list_issues(&self, root: &Path, remote: &str) -> Result<Vec<IssueSummary>> {
+    async fn list_issues(
+        &self,
+        root: &Path,
+        remote: &str,
+        label: Option<&str>,
+    ) -> Result<Vec<IssueSummary>> {
         parse::remote(remote)?;
+        label.map(parse::label).transpose()?;
         let gh = self.gh()?;
         let repo = self.repo(root, remote).await?;
-        let args = [
-            "issue",
-            "list",
-            "--repo",
-            &repo,
-            "--state",
-            "open",
-            "--limit",
-            "30",
-            "--json",
-            "number,title,url",
+        let label = label.map(|l| format!("--label={l}"));
+        let mut args = vec![
+            "issue", "list", "--repo", &repo, "--state", "open", "--limit", "30",
         ];
+        args.extend(label.as_deref());
+        args.extend(["--json", "number,title,url"]);
         let list = run(&gh, root, "gh issue list", &args, None, GH_TIMEOUT).await?;
         if !list.success {
             return Err(failed("gh issue list", &list));
         }
         parse::issues(&list.stdout)
+    }
+
+    async fn list_my_pulls(&self, root: &Path, remote: &str) -> Result<Vec<MyPull>> {
+        parse::remote(remote)?;
+        let gh = self.gh()?;
+        let repo = self.repo(root, remote).await?;
+        let args = [
+            "pr",
+            "list",
+            "--repo",
+            &repo,
+            "--author",
+            "@me",
+            "--state",
+            "open",
+            "--limit",
+            "30",
+            "--json",
+            "number,headRefOid,statusCheckRollup",
+        ];
+        let list = run(&gh, root, "gh pr list", &args, None, GH_TIMEOUT).await?;
+        if !list.success {
+            return Err(failed("gh pr list", &list));
+        }
+        parse::my_pulls(&list.stdout, &repo)
     }
 
     async fn view_issue(&self, root: &Path, remote: &str, number: u64) -> Result<Issue> {
@@ -461,8 +486,17 @@ impl Forge for GhForge {
         Box::pin(async move { self.run_log(&root, &repo, run).await })
     }
 
-    fn issues(&self, root: PathBuf, remote: String) -> BoxFuture<'_, Result<Vec<IssueSummary>>> {
-        Box::pin(async move { self.list_issues(&root, &remote).await })
+    fn issues(
+        &self,
+        root: PathBuf,
+        remote: String,
+        label: Option<String>,
+    ) -> BoxFuture<'_, Result<Vec<IssueSummary>>> {
+        Box::pin(async move { self.list_issues(&root, &remote, label.as_deref()).await })
+    }
+
+    fn my_pulls(&self, root: PathBuf, remote: String) -> BoxFuture<'_, Result<Vec<MyPull>>> {
+        Box::pin(async move { self.list_my_pulls(&root, &remote).await })
     }
 
     fn issue(&self, root: PathBuf, remote: String, number: u64) -> BoxFuture<'_, Result<Issue>> {
