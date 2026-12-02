@@ -190,7 +190,21 @@ function onDraftKeydown(event: KeyboardEvent): void {
   }
 }
 
-$effect(() => (keys ? registerBoardCommand("review.keep", () => keep()) : undefined));
+/** Focus in a field where the person types: Mod+Shift+K there is an editing key, never Keep. */
+function typing(): boolean {
+  const at = document.activeElement;
+  if (at instanceof HTMLTextAreaElement) return true;
+  if (at instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit"].includes(at.type);
+  return at instanceof HTMLElement && at.isContentEditable;
+}
+
+$effect(() =>
+  keys
+    ? registerBoardCommand("review.keep", () => {
+        if (!typing()) return keep();
+      })
+    : undefined,
+);
 
 // Words put in the box from elsewhere (a second opinion's problem) open it, for the person to send.
 $effect(() => {

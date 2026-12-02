@@ -74,6 +74,13 @@ describe("a task's Review tab", () => {
     expect(named("Summary")?.textContent).toContain("1 of 2 read");
 
     expect(text("review-decision")).toContain("Keep adds these changes to your project. Nothing is uploaded.");
+    // Typing in a field, the key is the field's: nothing is kept.
+    const field = document.body.appendChild(document.createElement("textarea"));
+    field.focus();
+    press("KeyK", { key: "K", ctrlKey: true, shiftKey: true });
+    await settle();
+    expect(core.sent("review.approve")).toHaveLength(0);
+    field.remove();
     press("KeyK", { key: "K", ctrlKey: true, shiftKey: true });
     named("Keep changes")?.click();
     await settle();
