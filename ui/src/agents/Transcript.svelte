@@ -439,10 +439,12 @@ const lastError = $derived.by(() => {
         class={isInterrupt(message) ? "interrupted" : message.kind}
         class:sub={sub !== ""}
         class:undone={isUndone(turn)}
+        class:mine={message.kind === "user_text" && message.from === "person"}
       >
         {#if message.kind === "user_text"}
           {@const brief = briefOf(message.text)}
-          <span class="who">{FROM[message.from]}</span>
+          <!-- The person's own messages are chat bubbles on the right: no visible name (owner, 2026-12-02). -->
+          <span class="who" class:visually-hidden={message.from === "person"}>{FROM[message.from]}</span>
           {#if brief}
             <!-- A long brief: its first sentence, and the rest once opened. -->
             <p class="brief-title">{brief.title}</p>
@@ -682,6 +684,12 @@ const lastError = $derived.by(() => {
     padding: var(--sp-3) var(--sp-4);
     background: var(--s3);
     border-radius: var(--r-lg);
+  }
+  /* The person's own message: a bubble on the right, as wide as its words, as on the Coordinator page. */
+  .user_text.mine {
+    width: fit-content;
+    max-width: 85%;
+    margin-left: auto;
   }
   .brief-title {
     font-weight: 600;

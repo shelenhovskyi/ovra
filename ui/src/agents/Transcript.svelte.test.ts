@@ -385,3 +385,22 @@ it("folds a long brief to its first sentence until the person opens it", () => {
   expect(bubble()).toContain("Step one");
   expect(document.querySelector("[data-testid=brief-more]")?.getAttribute("aria-expanded")).toBe("true");
 });
+
+it("shows the person's own messages as bubbles without a visible name, others with their sender", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "user_text", text: "Triage the feedback", from: "coordinator" },
+        { kind: "user_text", text: "What next?", from: "person" },
+      ],
+    },
+  });
+  flushSync();
+  const [brief, mine] = [...document.querySelectorAll(".user_text")];
+  expect(brief?.classList.contains("mine")).toBe(false);
+  expect(brief?.querySelector(".who")?.classList.contains("visually-hidden")).toBe(false);
+  expect(mine?.classList.contains("mine")).toBe(true);
+  // Screen readers still hear who wrote it.
+  expect(mine?.querySelector(".who.visually-hidden")?.textContent).toBe("You");
+});
