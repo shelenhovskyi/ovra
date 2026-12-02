@@ -10,7 +10,6 @@ import NewTasksChip from "../access/NewTasksChip.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import Centre from "../centre/Centre.svelte";
-import { announce } from "../kit/announce.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -102,10 +101,6 @@ function titleOf(session: string): string {
   return sessions.byId.get(session)?.title || "the task";
 }
 
-function started(_session: string, title: string): void {
-  announce(`Started "${title}".`);
-}
-
 /** Puts the focus in the dock (`Mod+N` on this page). */
 export function focus(): void {
   field?.focus();
@@ -179,7 +174,8 @@ export function focus(): void {
         </ol>
       </div>
     {/snippet}
-    {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" onstarted={started} />{/snippet}
+    <!-- No announce on a start: the conversation is a log and reads its Started line itself (A11Y-3). -->
+    {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
   </Centre>
 {/if}
 

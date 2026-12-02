@@ -28,12 +28,18 @@ let opened = $state<Need[] | null>(null);
 let now = $state(Date.now());
 const openTask = $derived(workspace.place.sheet?.kind === "task" ? workspace.place.sheet.session : null);
 
-// Screen readers hear the count change, not only see it.
+// Screen readers hear the count change, not only see it: once it rests for a
+// second, so a start that brings several waits says one count, not a burst (A11Y-3).
+const SETTLE_MS = 1000;
 let heard = untrack(() => count);
 $effect(() => {
-  if (count === heard) return;
-  heard = count;
-  announce(count === 0 ? "Nothing needs you." : `Needs you: ${count}.`);
+  const now = count;
+  if (now === heard) return;
+  const wait = setTimeout(() => {
+    heard = now;
+    announce(now === 0 ? "Nothing needs you." : `Needs you: ${now}.`);
+  }, SETTLE_MS);
+  return () => clearTimeout(wait);
 });
 
 $effect(() => {

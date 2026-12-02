@@ -80,6 +80,9 @@ it("counts what waits, answers an approval in its row without moving a row, and 
   expect(words(rows()[0])).toContain("Allowed once.");
   expect(words(button)).toBe("Needs you · 1");
   expect(next()).toBe("Next · 1 left");
+  // Read out once the count rests: one count, not each step.
+  expect(words(target.querySelector(".announcer"))).not.toBe("Needs you: 1.");
+  await settle(1000);
   expect(words(target.querySelector(".announcer"))).toBe("Needs you: 1.");
 
   rows()[1]?.querySelector<HTMLButtonElement>("button")?.click();
