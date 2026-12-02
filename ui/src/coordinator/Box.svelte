@@ -73,7 +73,7 @@ const COORDINATOR: Way = { id: "coordinator", label: "Coordinator", line: "Split
 const HOW: Way[] = [
   COORDINATOR,
   { id: "solo", label: "One agent", line: "Works alone in its own copy", icon: "agent" },
-  { id: "folder", label: "In my folder", line: "Changes your files directly", icon: "folder" },
+  { id: "folder", label: "In my folder", line: "Changes your files; asks first", icon: "folder" },
   { id: "research", label: "Research only", line: "Reads, changes nothing", icon: "search" },
 ];
 const MODELS: { id: AgentModel | null; label: string }[] = [
@@ -87,9 +87,10 @@ const MODELS: { id: AgentModel | null; label: string }[] = [
 const ways = $derived(
   HOW.filter(
     (h) =>
-      composer.agent === "claude" ||
-      h.id === "solo" ||
-      (h.id === "folder" && agents.info(composer.agent)?.capabilities.enforced_policy === true),
+      (h.id !== "coordinator" || composer.repos.length === 0) &&
+      (composer.agent === "claude" ||
+        h.id === "solo" ||
+        (h.id === "folder" && agents.info(composer.agent)?.capabilities.enforced_policy === true)),
   ),
 );
 const way = $derived(HOW.find((h) => h.id === composer.runs) ?? COORDINATOR);
@@ -359,6 +360,7 @@ export function focus(): void {
             class="chip"
             aria-haspopup="dialog"
             aria-expanded={menu === "tries"}
+            aria-label="Attempts: {composer.tries}"
             onclick={() => toggle("tries")}
             >{composer.tries === 1 ? "1 attempt" : `${composer.tries} attempts`}<Icon name="chevron" small /></button
           >
@@ -587,6 +589,14 @@ export function focus(): void {
     }
     .chip {
       border: 1px solid ButtonText;
+    }
+    .chip.on {
+      color: HighlightText;
+      background: Highlight;
+      border-color: Highlight;
+    }
+    .chip[aria-expanded="true"] {
+      outline: 1px solid Highlight;
     }
   }
 </style>

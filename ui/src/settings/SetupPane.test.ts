@@ -143,8 +143,17 @@ it("says it is ready first, keeps notes as rows and folds every check that passe
         },
       },
     ],
+    gh: {
+      state: "checked",
+      found: { installed: true, version: "2.60.0", host: "gitlab.com", login: null, signed_in: false },
+    },
     sandbox: { state: "unavailable", reason: "the macOS sandbox has not been tested on a Mac yet" },
   } as SetupReport;
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: (text: string) => (copied.push(text), Promise.resolve()) },
+  });
   const transport: Transport = {
     call: ((request: Request) => {
       if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: ready });
@@ -163,12 +172,20 @@ it("says it is ready first, keeps notes as rows and folds every check that passe
   await settle();
   const pane = target.querySelector("[data-testid=setup-check]");
   expect(pane?.querySelector("[role=status]")?.textContent?.trim()).toBe("Ovra is ready to work");
-  // Nothing to fix: no cards, no red, no buttons but Check again.
+  // Nothing to fix: no cards and no red; the notes stay as rows, a note's command with Copy.
   expect(pane?.querySelector("[aria-label='To fix']")).toBeNull();
-  expect([...(pane?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual(["Check again"]);
   expect(pane?.querySelector("[data-testid=setup-sandbox]")?.closest("details")).toBeNull();
+  const gh = pane?.querySelector("[data-testid=setup-gh]");
+  expect(gh?.closest("details")).toBeNull();
+  expect(gh?.querySelector("code")?.textContent).toBe("gh auth login --hostname gitlab.com");
+  const copy = gh?.querySelector("button");
+  copy?.click();
+  await settle();
+  expect(copied).toEqual(["gh auth login --hostname gitlab.com"]);
+  expect(copy?.textContent).toBe("Copied");
+  // Only what passed folds; a check that could not be made is never counted as passed.
   const folded = pane?.querySelector("details");
   expect(folded?.open).toBe(false);
-  expect(folded?.querySelector("summary")?.textContent).toContain("3 checks passed");
+  expect(folded?.querySelector("summary")?.textContent).toContain("2 checks passed");
   expect(folded?.querySelector("[data-testid='setup-agent:claude']")).not.toBeNull();
 });

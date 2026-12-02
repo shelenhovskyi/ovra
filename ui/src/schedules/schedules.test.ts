@@ -111,6 +111,10 @@ it("shows the Schedules pane once switched on, and adds a schedule in this compu
   expect(paneNames().some((name) => name?.startsWith("Schedules"))).toBe(false);
   const toggle = target.querySelector<HTMLInputElement>("[data-testid=schedules-switch]");
   expect(toggle?.checked).toBe(false);
+  // Scheduled runs spend the plan's limits unwatched: the switch's line says so (ADR 0017).
+  expect(document.getElementById(toggle?.getAttribute("aria-describedby") ?? "")?.textContent).toContain(
+    "use your Claude limits",
+  );
   if (!toggle) throw new Error("no switch");
   toggle.checked = true;
   toggle.dispatchEvent(new Event("change", { bubbles: true }));

@@ -7,7 +7,7 @@ import { agentPrefs } from "../agents/prefs.svelte";
 <div class="xrow plan-first">
   <span class="text">
     <label for="agent-plan-first">Plan first</label>
-    <span class="hint" id="agent-plan-first-why">Shows a plan and waits for your OK before it changes files.</span>
+    <span class="hint" id="agent-plan-first-why">Shows a plan and waits for your OK; until then each command asks.</span>
   </span>
   <input
     id="agent-plan-first"

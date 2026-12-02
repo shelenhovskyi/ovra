@@ -41,7 +41,7 @@ it("asks one question per chip, and a picked answer closes its menu and names it
   await settle();
   const answers = [...target.querySelectorAll('[role="menuitemradio"]')];
   // One list with one check: the ways exclude each other, so they are not switches.
-  expect(answers.map((a) => a.firstElementChild?.nextElementSibling?.firstChild?.textContent)).toEqual([
+  expect(answers.map((a) => a.querySelector(".grow")?.firstChild?.textContent)).toEqual([
     "Coordinator",
     "One agent",
     "In my folder",

@@ -41,7 +41,7 @@ async function set(value: boolean): Promise<void> {
     <span class="text">
       <label for="agent-terminal-start">Start {names.name()} in a terminal</label>
       <span class="hint" id="agent-terminal-start-why">
-        If tasks stop counting against your plan. They then run only in a copy.
+        If tasks stop counting against your plan. It asks in its own terminal; tasks run only in a copy.
       </span>
     </span>
     <input

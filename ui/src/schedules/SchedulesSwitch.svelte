@@ -26,7 +26,7 @@ async function toggle(input: HTMLInputElement): Promise<void> {
     <span class="text">
       <label for="schedules-switch">Scheduled tasks</label>
       <span class="hint" id="schedules-switch-why">
-        Tasks start by themselves at times you set, while Ovra is open.
+        Tasks start by themselves at times you set, while Ovra is open, and use your Claude limits.
         {#if store.on && workspace.project}
           <button type="button" class="link" onclick={() => openSettings("schedules")}>Set up schedules</button>
         {/if}

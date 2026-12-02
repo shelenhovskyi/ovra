@@ -22,8 +22,9 @@ let busy = $state(false);
 const rows = $derived(report ? checkRows(report) : []);
 /** What needs the person: a problem stops tasks, a warning is worth a look. */
 const todo = $derived(rows.filter((r) => r.level === "problem" || r.level === "warning"));
-const notes = $derived(rows.filter((r) => r.level === "note"));
-const passed = $derived(rows.filter((r) => r.level === "ok" || r.level === "skipped"));
+/** Facts that need nothing, and checks that could not be made: rows, never cards. */
+const notes = $derived(rows.filter((r) => r.level === "note" || r.level === "skipped"));
+const passed = $derived(rows.filter((r) => r.level === "ok"));
 const ready = $derived(!rows.some((r) => r.level === "problem"));
 let copied = $state<string | null>(null);
 const project = $derived(workspace.project?.id ?? null);
@@ -59,6 +60,7 @@ let asked = 0;
 async function check(): Promise<void> {
   const mine = ++asked;
   busy = true;
+  copied = null;
   try {
     const answer = (await transport.call({ method: "setup.check", params: { project } })).data;
     if (mine !== asked) return;
@@ -85,20 +87,16 @@ function open(url: string): void {
 
 <div class="setup" data-testid="setup-check" aria-busy={busy}>
   <div class="head">
-    <p class="summary" role={ready && report ? undefined : "status"}>
-      {#if report}{#if !ready}{summary(rows)}{/if}{:else if !error}Checking…{/if}
+    <!-- One status, always there, so a screen reader hears each new answer. -->
+    <p class="summary" class:ready={report && ready} role="status">
+      {#if report && ready}<Icon name="check" small /><span
+          >Ovra is ready to work{#if todo.length > 0}<span class="line">{summary(rows)}</span>{/if}</span
+        >{:else if report}{summary(rows)}{:else if !error}Checking…{/if}
     </p>
     <button type="button" class="btn sm" disabled={busy} onclick={() => void check()}>Check again</button>
   </div>
   {#if error}<p class="error" role="alert">Could not check: {error}</p>{/if}
   {#if report}
-    {#if ready}
-      <p class="ready" role="status">
-        <Icon name="check" small /><span
-          >Ovra is ready to work{#if todo.length > 0}<span class="line">{summary(rows)}</span>{/if}</span
-        >
-      </p>
-    {/if}
     {#if todo.length > 0}
       <h3>{ready ? "Worth a look" : "Fix to start tasks"}</h3>
       <ul class="cards" aria-label="To fix">
@@ -112,11 +110,8 @@ function open(url: string): void {
               <div class="cmd">
                 {#if command.label}<span class="label">{command.label}</span>{/if}
                 <code>{command.command}</code>
-                <button
-                  type="button"
-                  class="btn sm"
-                  aria-label={`Copy ${command.command}`}
-                  onclick={() => copy(command.command)}>{copied === command.command ? "Copied" : "Copy"}</button
+                <button type="button" class="btn sm" title={command.command} onclick={() => copy(command.command)}
+                  >{copied === command.command ? "Copied" : "Copy"}</button
                 >
               </div>
             {/each}
@@ -143,8 +138,17 @@ function open(url: string): void {
           <li class="row note" data-testid={`setup-${row.id}`}>
             <span class="tile" role="img" aria-label={LABEL[row.level]}><Icon name={ICON[row.level]} small /></span>
             <span class="text"
-              ><span class="title">{row.title}</span>{#if row.fix}<span class="line">{row.fix}</span>{/if}</span
-            >
+              ><span class="title">{row.title}</span>{#if row.fix}<span class="line">{row.fix}</span>{/if}
+              {#each row.commands as command (command.command)}
+                <span class="cmd">
+                  {#if command.label}<span class="label">{command.label}</span>{/if}
+                  <code>{command.command}</code>
+                  <button type="button" class="btn sm" title={command.command} onclick={() => copy(command.command)}
+                    >{copied === command.command ? "Copied" : "Copy"}</button
+                  >
+                </span>
+              {/each}
+            </span>
           </li>
         {/each}
         {#if passed.length > 0}
@@ -201,6 +205,8 @@ function open(url: string): void {
     gap: var(--sp-3);
   }
   .summary {
+    flex: 1;
+    min-width: 0;
     color: var(--text-2);
   }
   .error {
@@ -212,7 +218,7 @@ function open(url: string): void {
     font: var(--t-caption);
     font-weight: 600;
   }
-  .ready {
+  .summary.ready {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -222,7 +228,7 @@ function open(url: string): void {
     background: var(--ok-soft);
     border-radius: var(--r-md);
   }
-  .ready .line {
+  .summary .line {
     display: block;
   }
   .cards {
@@ -310,6 +316,9 @@ function open(url: string): void {
     background: var(--s2);
     border-radius: var(--r-md);
   }
+  .row .cmd {
+    margin-top: var(--sp-1);
+  }
   .row {
     display: flex;
     align-items: center;
@@ -368,7 +377,7 @@ function open(url: string): void {
     color: var(--text-2);
   }
   @media (forced-colors: active) {
-    .ready,
+    .summary.ready,
     .card,
     .rows {
       border: 1px solid CanvasText;

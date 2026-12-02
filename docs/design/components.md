@@ -260,7 +260,7 @@ Works in this folder, without a sandbox. Asks before risky steps.
 - Context chips 24 px, `--r-sm`, mono paths. "/" opens a command popover.
 - Mod+Enter sends; keys match on `KeyboardEvent.code`.
 - Under the field, one chip per question (owner's pick, Menus B,
-  2026-12-02): how it runs, agent, Claude account, model, attempts, other
+  2026-12-02): agent, how it runs, Claude account, model, attempts, other
   repositories, Plan first. A chip shows only when it is a choice now; each
   opens a short menu with one question, 2 to 4 answers with a check, and an
   answer closes it. Plan first toggles in place. No "turn on in Settings"
