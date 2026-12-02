@@ -54,6 +54,7 @@ export type Word =
   | "check-failed"
   | "kept"
   | "discarded"
+  | "no-changes"
   | "stopped"
   | "queued";
 
@@ -65,6 +66,7 @@ export const WORD: Record<Word, string> = {
   "check-failed": "Check failed",
   kept: "Kept",
   discarded: "Discarded",
+  "no-changes": "No changes",
   stopped: "Stopped",
   queued: "Queued",
 };
@@ -81,6 +83,7 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   "check-failed": { kind: "failed" },
   kept: { kind: "done" },
   discarded: { kind: "discarded" },
+  "no-changes": { kind: "done" },
   stopped: { kind: "stopped" },
   queued: { kind: "working", still: true },
 };
@@ -93,7 +96,8 @@ export type Needs = "approval" | "question" | "failed" | "review";
  * person, so an answer changes the word at once, before the agent's state
  * follows. `review`: the state of the task's review item, or null without
  * one. A failure that is not a check's (the task or its setup failed) has no
- * word of its own: the task is Stopped and its card's line says why.
+ * word of its own: the task is Stopped and its card's line says why. A task
+ * that finished its turn with nothing to review says No changes.
  */
 export function word(session: AgentStatus, review: ReviewState | null, needs: Needs | null): Word {
   const reviewOpen = review === "open" || review === "published";
@@ -120,6 +124,8 @@ export function word(session: AgentStatus, review: ReviewState | null, needs: Ne
     case "failed":
       if (reviewOpen) return "ready-for-review";
       if (review === "rejected") return "discarded";
-      return review ? "kept" : "stopped";
+      if (review) return "kept";
+      // Finished its turn with nothing to review: it changed no files. Stopped is for a task that was stopped or failed.
+      return session.state === "idle" ? "no-changes" : "stopped";
   }
 }

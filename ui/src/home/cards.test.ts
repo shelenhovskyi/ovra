@@ -116,7 +116,12 @@ describe("one session's card in every core state (inventory 2.1)", () => {
     ["working", { state: "working" }, null, ["working", "working", "Thinking", 1_000]],
     ["waiting for approval", { state: "waiting_for_approval" }, null, ["working", "working", "Done", 1_000]],
     ["idle, changes wait", { state: "idle" }, "open", ["ready-for-review", "needs", "1 file", 3_000]],
-    ["idle, nothing waits", { state: "idle" }, null, ["stopped", "finished", "No changes", 2_000]],
+    [
+      "idle, nothing waits",
+      { state: "idle" },
+      null,
+      ["no-changes", "finished", "Finished without changing files", 2_000],
+    ],
     ["idle, kept", { state: "idle" }, "approved", ["kept", "finished", "1 file", 2_000]],
     ["idle, partly kept", { state: "idle" }, "partly_approved", ["ready-for-review", "needs", "1 file", 3_000]],
     ["idle, discarded", { state: "idle" }, "rejected", ["discarded", "finished", "1 file", 2_000]],

@@ -41,7 +41,7 @@ export function partRow(
   return { id, name, word: shown, line: WORD[shown] };
 }
 
-const FINISHED: ReadonlySet<Word> = new Set(["ready-for-review", "kept", "discarded", "stopped"]);
+const FINISHED: ReadonlySet<Word> = new Set(["ready-for-review", "kept", "discarded", "no-changes", "stopped"]);
 
 /** The header button under 1440: "Parts · 2 of 3", finished of all. */
 export function partsLabel(parts: PartRow[]): string {

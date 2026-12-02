@@ -164,7 +164,7 @@ Rules for every new file:
   `ReviewItem`, task-board questions and pending approvals to
   `{ id, title, word, line, since, parts, repos, access, column }`. `word` is
   one of: Working, Asks you, Wants approval, Ready for review, Check failed,
-  Kept, Discarded, Stopped, Queued (and Starting). `column` is the true column.
+  Kept, Discarded, No changes, Stopped, Queued (and Starting). `column` is the true column.
 - **Columns** (`home/columns.svelte.ts`): the state machine of section 6.2.
   It keeps `shown` (the column a card is drawn in) apart from `column` (the
   true one). A card whose two differ is **settled**: drawn where it was,
@@ -853,7 +853,9 @@ authors how to re-measure are left out.
 10. **Words**: no "main", "pushed", "worktree", "sandbox" without its plain
     explanation the first time; the level names above; status words from one
     list: Working, Asks you, Wants approval, Ready for review, Check failed,
-    Kept, Discarded, Stopped, Queued. "Done" is not a status.
+    Kept, Discarded, No changes, Stopped, Queued. "Done" is not a status.
+    (No changes added 2026-12-02: a task that finished without changes read
+    as Stopped, which looked like a failure.)
 
 ## Appendix B. Round 3: rules that bind the implementation
 

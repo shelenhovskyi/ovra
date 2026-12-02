@@ -34,7 +34,7 @@ it("puts every agent state into one of the five kinds the person sees", () => {
   expect(Object.values(STATUS_WORD)).toEqual(["Working", "Needs you", "Ready", "Done", "Failed"]);
 });
 
-it("gives a task one of the nine words, what waits for the person first", () => {
+it("gives a task one of the ten words, what waits for the person first", () => {
   expect(Object.values(WORD)).toEqual([
     "Working",
     "Asks you",
@@ -43,6 +43,7 @@ it("gives a task one of the nine words, what waits for the person first", () => 
     "Check failed",
     "Kept",
     "Discarded",
+    "No changes",
     "Stopped",
     "Queued",
   ]);
@@ -64,10 +65,12 @@ it("gives a task one of the nine words, what waits for the person first", () => 
     "kept",
     "kept",
     "discarded",
-    "stopped",
+    "no-changes",
     "ready-for-review",
   ]);
+  // Stopped is for a task that was stopped or failed, not one that finished with nothing to review.
   expect(word(at("stopped"), null, null)).toBe("stopped");
+  expect(word(at("failed"), null, null)).toBe("stopped");
 });
 
 it("draws a decorative glyph that names its kind", () => {

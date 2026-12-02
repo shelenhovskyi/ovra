@@ -267,7 +267,7 @@ function finishedLine(facts: Facts, head: SessionInfo, reviews: ReviewItem[]): s
   if (label.startsWith("Failed") || label === "Stopped when Ovra closed") return label;
   const item = reviews[0];
   if (item && item.files.length > 0) return itemSummary(item);
-  return head.status.state === "stopped" ? "Stopped before it finished" : "No changes";
+  return head.status.state === "stopped" ? "Stopped before it finished" : "Finished without changing files";
 }
 
 function earliest(times: (number | undefined)[]): number | null {

@@ -104,7 +104,8 @@ backticks: the words test does not check it yet. When the old UI goes
 | Check failed (status)                                          | Failed, for a check that failed before review                      |
 | Kept (status)                                                  | Done, Approved, Merged                                             |
 | Discarded (status)                                             | Rejected, Done                                                     |
-| Stopped (status)                                               | Failed, Ended, Interrupted                                         |
+| No changes (status: finished its turn with nothing to review)  | Done, Stopped                                                      |
+| Stopped (status: stopped by the person, or failed)             | Failed, Ended, Interrupted                                         |
 | Queued (status)                                                | Waiting, Pending                                                   |
 | Ask first (access level)                                       | Ask me first                                                       |
 | Edit files (access level)                                      | Ask before commands                                                |
@@ -113,5 +114,5 @@ backticks: the words test does not check it yet. When the old UI goes
 | Access (the Settings group, the chip)                          | Safety, Rules                                                      |
 | Upload ("push" in the tooltip)                                 | Push, pushed, without the plain word first                         |
 
-On the board, status is a glyph and one of the nine words above (a starting
+On the board, status is a glyph and one of the ten words above (a starting
 task says Starting until it works); "Done" is not a status there.
