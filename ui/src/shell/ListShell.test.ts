@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { describe, expect, it } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
 import { quickBox } from "../coordinator/quick.svelte";
 import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
@@ -112,6 +113,28 @@ describe("ListShell", () => {
     workspace.openSheet({ kind: "code" });
     flushSync();
     expect(workspace.side.tab).toBe("changes");
+    unmount(app);
+    target.remove();
+  });
+
+  it("keeps Mod+Shift+K with the dock's decision bar when the widened side's copy goes", async () => {
+    const core = new FakeAgentCore();
+    const task = core.addSession("p1", "Fix the typo", { state: "idle" });
+    const target = document.createElement("div");
+    document.body.append(target);
+    const workspace = new Workspace();
+    const app = mount(ListShell, { target, props: { transport: core, workspace } });
+    workspace.project = { id: "p1", name: "demo", root: "/demo" } as Workspace["project"];
+    flushSync();
+    await new Promise((resolve) => setTimeout(resolve));
+    workspace.openTask(task.id);
+    workspace.setSide({ open: true, width: "half", tab: "changes", scope: "task" });
+    flushSync();
+    expect(target.querySelector("[data-testid=side-over] .dock")).not.toBeNull();
+    const keep = listCommands().find((c) => c.id === "review.keep");
+    workspace.setSide({ width: "side" });
+    flushSync();
+    expect(listCommands().find((c) => c.id === "review.keep")).toBe(keep);
     unmount(app);
     target.remove();
   });

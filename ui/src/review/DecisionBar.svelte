@@ -31,6 +31,7 @@ let {
   sessions,
   ondecided,
   onshow,
+  keys = true,
 }: {
   review: OpenReview;
   sessions?: AgentSessions;
@@ -38,6 +39,12 @@ let {
   onshow?: () => void;
   /** Keep or Discard went through: the place around the bar shows `text` once the bar is gone. */
   ondecided?: (text: string) => void;
+  /**
+   * Whether this bar takes Mod+Shift+K. A copy of the bar shown beside
+   * another one (under the changes in a widened side) leaves the key to the
+   * one that stays: two registrations of one id would undo each other.
+   */
+  keys?: boolean;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -161,7 +168,7 @@ function onDraftKeydown(event: KeyboardEvent): void {
   }
 }
 
-$effect(() => registerBoardCommand("review.keep", () => keep()));
+$effect(() => (keys ? registerBoardCommand("review.keep", () => keep()) : undefined));
 
 // Words put in the box from elsewhere (a second opinion's problem) open it, for the person to send.
 $effect(() => {

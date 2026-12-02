@@ -251,7 +251,13 @@ $effect(() => {
         <!-- The side (track SD): nothing while closed; Half and Full lie over the marked places. -->
         <Side>
           {#snippet dock()}
-            {#if review}<DecisionBar {review} {sessions} onshow={() => workspace.setSide({ tab: "changes" })} />{/if}
+            <!-- The dock's bar under the task keeps Mod+Shift+K; this copy comes and goes with the widened side. -->
+            {#if review}<DecisionBar
+                {review}
+                {sessions}
+                keys={false}
+                onshow={() => workspace.setSide({ tab: "changes" })}
+              />{/if}
           {/snippet}
         </Side>
       </div>
