@@ -76,7 +76,7 @@ A task with open questions for the person is listed under Needs you
 ("2 questions"); its page shows one card per question with the options as
 buttons (the recommended one in the accent, each with its consequence), and
 one tap answers it after the card arms, as approvals do. A question without
-options is answered in the reply box. The phone may read a board
+options has its own answer field on the card. The phone may read a board
 (`board.list`), answer as the person (`board.answer`) and hear
 `board.changed`; it cannot post notes or change the 30-minute rule.
 Approvals keep today's phone rules. The push is contentless like the others

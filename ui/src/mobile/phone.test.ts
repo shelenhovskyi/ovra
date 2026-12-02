@@ -213,6 +213,32 @@ it("shows a task's questions for the person and answers one with a tap, after th
   target.remove();
 });
 
+it("answers a question without options in words, on the board", async () => {
+  const question: BoardEntry = {
+    id: "b2",
+    author: { kind: "coordinator" },
+    body: { kind: "question", to: { kind: "person" }, text: "Which name?" },
+  };
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport, sent } = fake([session("c", "idle")], [], tasks, [question]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.questions.get("t1")).toEqual([question]));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(QuestionCard, { target, props: { phone, task: "t1", entry: question } });
+  flushSync();
+  const input = target.querySelector("input");
+  if (!input) throw new Error("no field");
+  input.value = "  Ovra  ";
+  input.dispatchEvent(new Event("input"));
+  flushSync();
+  target.querySelector("form")?.requestSubmit();
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({ method: "board.answer", params: { task: "t1", question: "b2", text: "Ovra" } }),
+  );
+  target.remove();
+});
+
 it("reads routes and where push works", () => {
   expect(parseRoute("#/task/a%2Fb")).toEqual({ screen: "task", session: "a/b" });
   expect(parseRoute("#/computer")).toEqual({ screen: "computer" });

@@ -3,8 +3,8 @@
 // (docs/specs/deferred-questions.md): the question, its options with what
 // each leads to, the recommended one first in the accent. One tap answers;
 // the options wait ARM_MS after the card appears, as approvals do, so the
-// tap that opened the task cannot answer it. Answers in words go in the
-// reply box below.
+// tap that opened the task cannot answer it. A question without options
+// takes an answer in words, sent to the board as well.
 import { onDestroy } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";
@@ -16,6 +16,7 @@ const body = $derived(entry.body.kind === "question" ? entry.body : null);
 const options = $derived(body?.options ?? []);
 let armed = $state(false);
 let sending = $state(false);
+let words = $state("");
 const timer = setTimeout(() => (armed = true), ARM_MS);
 onDestroy(() => clearTimeout(timer));
 
@@ -23,6 +24,15 @@ async function pick(option: string): Promise<void> {
   if (!armed || sending) return;
   sending = true;
   await phone.answer(task, entry.id, option);
+  sending = false;
+}
+
+async function send(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const text = words.trim();
+  if (!text || sending) return;
+  sending = true;
+  if (await phone.answer(task, entry.id, text)) words = "";
   sending = false;
 }
 </script>
@@ -47,7 +57,10 @@ async function pick(option: string): Promise<void> {
       </div>
       {#if body.reason}<p class="fine">Recommended: {body.reason}</p>{/if}
     {:else}
-      <p class="fine">Answer in the reply box below.</p>
+      <form class="words" onsubmit={send}>
+        <input aria-label="Your answer" autocomplete="off" bind:value={words} />
+        <button type="submit" class="btn primary" aria-disabled={!words.trim() || sending}>Answer</button>
+      </form>
     {/if}
   </article>
 {/if}
@@ -84,6 +97,14 @@ async function pick(option: string): Promise<void> {
     font: var(--t-caption);
     font-weight: 400;
     opacity: 0.8;
+  }
+  .words {
+    display: flex;
+    gap: var(--btn-gap);
+  }
+  .words input {
+    flex: 1;
+    min-width: 0;
   }
   .fine {
     margin: 0;

@@ -350,16 +350,15 @@ pub(crate) fn with_servers(mut args: Vec<OsString>, spec: &AgentSpec) -> Vec<OsS
         );
     }
     args[at + 1] = OsString::from(config.to_string());
+    if off.is_empty() {
+        return args;
+    }
     // One `--disallowedTools` list: add to the one the role has.
-    if let Some(list) = args
-        .iter()
-        .position(|a| a == "--disallowedTools")
-        .and_then(|i| args.get_mut(i + 1))
-        && !off.is_empty()
-    {
+    let has = args.iter().position(|a| a == "--disallowedTools");
+    if let Some(list) = has.and_then(|i| args.get_mut(i + 1)) {
         off.insert(0, list.to_string_lossy().into_owned());
         *list = OsString::from(off.join(","));
-    } else if !off.is_empty() {
+    } else {
         args.splice(
             at + 2..at + 2,
             [
@@ -777,6 +776,15 @@ pub(crate) mod tests {
             "{line}"
         );
         assert!(!line.contains("evil"));
+        // A server with every tool on leaves the worker's own list as it is.
+        let mut all_on = worker.clone();
+        all_on.servers.truncate(1);
+        all_on.servers[0].tools_off.clear();
+        let line = as_text(with_servers(base(), &all_on)).join(" ");
+        assert!(
+            line.contains("--disallowedTools AskUserQuestion --append-system-prompt"),
+            "{line}"
+        );
         // Nothing to add, a coordinator and a research session: unchanged.
         let mut none = worker.clone();
         none.servers.clear();

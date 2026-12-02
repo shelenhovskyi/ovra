@@ -112,7 +112,10 @@ export class Phone {
         .filter((t) => t.coordinator)
         .map(async (t) => {
           const { data } = await this.transport.call({ method: "board.list", params: { task: t.id } });
-          this.boards.set(t.id, data.entries);
+          // Entries that came as events while the list was on its way stay.
+          const known = new Set(data.entries.map((e) => e.id));
+          const later = (this.boards.get(t.id) ?? []).filter((e) => !known.has(e.id));
+          this.boards.set(t.id, [...data.entries, ...later]);
         }),
     );
     return { sessions: sessions.data, tasks: tasks.data, reviews: reviews.data };

@@ -43,15 +43,20 @@ Settings > Claude.
   `agents.transcript`, `agents.capacity`, `agents.limit`,
   `permissions.pending`, `permissions.answer` (allow or deny, never with
   `always`), `agents.send`, `agents.interrupt`, `agents.stop`,
-  `orchestration.list`, `review.list`, `power.get`, `power.set_mode`.
+  `orchestration.list`, `review.list`, `power.get`, `power.set_mode`,
+  `board.list` and `board.answer` (questions for the person, a reply;
+  `docs/specs/deferred-questions.md`). Never `board.post` or the
+  30-minute switch.
 - Shown events: `info.ready`, `info.resync`, `agents.status`,
   `agents.message`, `agents.limit_changed`, `agents.billing`,
   `agents.sandbox`, `permissions.requested`, `permissions.resolved`,
-  `orchestration.changed`, `review.changed`, `power.changed`. Never
+  `orchestration.changed`, `review.changed`, `board.changed`,
+  `power.changed`. Never
   `terminals.*`, `fs.*`, `lsp.*`, `search.*`, `secrets.*`, `browser.*`,
   `remote.*`, text deltas, `orchestration.show`.
 - Answers from a phone, and what its interrupts refuse, go to the audit
-  log as `DecidedBy::Phone { device }`.
+  log as `DecidedBy::Phone { device }`; a board answer's entry carries
+  `phone: device`.
 
 ## 3. `crates/remote`
 
@@ -126,7 +131,7 @@ never another agent's. Home does not use Focus's view model yet
 ## 6. Web Push
 
 VAPID keys per install; subscriptions stored per device; messages carry
-only a kind ("approval", "review", "failed") and an opaque id, encrypted
+only a kind ("approval", "review", "failed", "question") and an opaque id, encrypted
 per RFC 8291. Opt-in from a tap on the phone.
 
 Done (2026-11-26): `crates/remote/src/push`. Endpoints only on
@@ -134,8 +139,8 @@ Done (2026-11-26): `crates/remote/src/push`. Endpoints only on
 and `*.notify.windows.com`, https on the default port. Only to paired
 phones that are not connected; one push per kind per 30 s and 30 an hour
 per phone. `approval` comes from `permissions.requested`, `failed` from
-a session that failed, and `review` from `review.requested`, which the
-core emits once per `request_review` (never from `review.changed`, which
+a session that failed, and `review` from `review.requested`, and `question` from a
+board question to the person; the core emits `review.requested` once per `request_review` (never from `review.changed`, which
 comes for every file change, Keep and Discard too). Home lists that work
 under Ready for review, read-only.
 
