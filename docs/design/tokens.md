@@ -188,7 +188,8 @@ Media queries:
   `/mnt/project-files/ovra/redesign-2026-12/animations`): short ease-out
   fades and small rises, no overshoot, nothing that loops except the working
   ring and the thinking dots. Only transform, opacity and clip-path move, so
-  text never reflows on the way (FLIP, `ui/src/kit/motion.ts`).
+  text never reflows on the way (FLIP, `ui/src/kit/motion.ts`); the one
+  exception is the list's empty selection fill, which also eases its height.
 - Where things move: list rows glide to a new place over `--dur-3` and a new
   row rises 6 px; the open row's fill slides to the row opened; a glyph that
   just became ready or done pops in; the Needs you count rolls and the button

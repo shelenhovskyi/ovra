@@ -211,18 +211,24 @@ $effect.pre(() => {
 // mask that grows, so nothing inside is laid out again; going back to Side
 // shows at once. Another tab's content fades in.
 let drawn: Box | null = null;
+let drawnWidth: string | null = null;
 $effect(() => {
   const node = over;
   const at = place;
+  const width = side.width;
   if (!node || !at) {
     drawn = null;
+    drawnWidth = null;
     return;
   }
   untrack(() => {
     const to = node.getBoundingClientRect();
     const from = drawn ?? slot?.getBoundingClientRect();
+    // A resized window only measures again: the mask opens when the width changes.
+    const widened = width !== drawnWidth;
     drawn = { top: to.top, right: to.right, bottom: to.bottom, left: to.left };
-    if (from) reveal(node, from, to, getComputedStyle(node).borderRadius);
+    drawnWidth = width;
+    if (from && widened) reveal(node, from, to, getComputedStyle(node).borderRadius);
   });
 });
 let shownTab = untrack(() => tab);

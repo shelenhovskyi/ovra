@@ -114,9 +114,11 @@ export function reveal(element: Element, from: Box, to: Box, radius = "0px"): bo
  * after the first draw, so a page that opens shows its lines at once.
  */
 export function rise(_node: Element, { y = RISE, delay = 0 }: { y?: number; delay?: number } = {}) {
+  const ms = duration("--dur-3");
   return {
-    delay,
-    duration: duration("--dur-3"),
+    // A delay with no duration would only hold the element hidden.
+    delay: ms === 0 ? 0 : delay,
+    duration: ms,
     easing: (t: number) => 1 - (1 - t) ** 3,
     css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${u * y}px)`,
   };

@@ -193,8 +193,12 @@ $effect(() => {
   if (now === shownPlace) return;
   shownPlace = now;
   void tick().then(() => {
-    appear(centreMain?.querySelector('[data-testid="centre"]') ?? centreMain);
-    appear(centreMain?.querySelector('[data-testid="centre-body"]'), 4);
+    const centre = centreMain?.querySelector('[data-testid="centre"]');
+    if (!centre) return appear(centreMain);
+    // Each part fades once: the header and the dock in place, the body rising.
+    appear(centre.firstElementChild);
+    appear(centre.querySelector('[data-testid="centre-body"]'), 4);
+    appear(centre.querySelector('[data-testid="centre-dock"]'));
   });
 });
 /** What takes the whole window instead of the list and centre, if anything. */

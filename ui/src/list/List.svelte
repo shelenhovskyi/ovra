@@ -110,7 +110,9 @@ $effect(() => {
 
 // Motion (owner chose "Calm", 2026-12-02): a row that changes place glides
 // there, a new row rises in, and the open row's fill slides to the row it
-// went to. Nothing moves while the person is in the list (`held` above).
+// went to. Tasks keep their places while the person is in the list (`held`
+// above); a part row can still come or go. Rows are measured only when the
+// rows or the open one changed, not on every status update.
 let body: HTMLElement | undefined = $state();
 let before = new Map<string, Drawn>();
 /** The open row's fill: where it is, and whether it slides there or just appears. */
@@ -127,16 +129,15 @@ function placeMark(slide: boolean): void {
   if (mark.on && mark.x === next.x && mark.y === next.y && mark.w === next.w && mark.h === next.h) return;
   mark = { on: true, slide: slide && mark.on, ...next };
 }
+const rowsKey = $derived(
+  [selected, ...[...needs, "|", ...other].map((c) => (typeof c === "string" ? c : `${c.id}:${c.parts.length}`))].join(),
+);
 $effect.pre(() => {
-  void needs;
-  void other;
-  void selected;
-  if (body) before = measure(rowsOf(body));
+  void rowsKey;
+  if (body) untrack(() => (before = measure(rowsOf(body as HTMLElement))));
 });
 $effect(() => {
-  void needs;
-  void other;
-  void selected;
+  void rowsKey;
   const box = body;
   if (!box) return;
   untrack(() => {

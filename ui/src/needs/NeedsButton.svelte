@@ -43,8 +43,16 @@ $effect(() => {
 });
 
 // The count rolls to its new number (up when it grows, down when it shrinks)
-// and the button warms once when something new needs the person.
+// and the button warms once when something new needs the person. Not while
+// the list loads (a project opened a moment ago): that is no news.
 let before = untrack(() => count);
+let loading = true;
+$effect(() => {
+  void workspace.project?.id;
+  loading = true;
+  const wait = setTimeout(() => (loading = false), SETTLE_MS);
+  return () => clearTimeout(wait);
+});
 let rolled = $state(false);
 let rose = $state(false);
 let bumps = $state(0);
@@ -52,6 +60,10 @@ $effect.pre(() => {
   const next = count;
   untrack(() => {
     if (next === before) return;
+    if (loading) {
+      before = next;
+      return;
+    }
     rolled = true;
     rose = next > before;
     if (rose) bumps += 1;

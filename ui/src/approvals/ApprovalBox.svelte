@@ -537,10 +537,18 @@ function pageKeydown(event: KeyboardEvent): void {
     border-radius: var(--r-sm);
     background: var(--s2);
     box-shadow: inset 0 0 0 1px var(--separator);
-    /* Calm motion: it rises into place, then a warm ring widens and fades once. Never a loop. */
-    animation:
-      ask-in var(--dur-3) var(--ease-out),
-      ask-ring calc(var(--dur-3) * 3.5) ease-out var(--dur-3);
+    /* Calm motion: it rises into place, then a warm ring widens and fades
+       once (on ::after, so the focus ring is never covered). Never a loop. */
+    position: relative;
+    animation: ask-in var(--dur-3) var(--ease-out);
+  }
+  .box::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    content: "";
+    animation: ask-ring calc(var(--dur-3) * 3.5) ease-out var(--dur-3);
   }
   @keyframes ask-in {
     from {
@@ -550,19 +558,13 @@ function pageKeydown(event: KeyboardEvent): void {
   }
   @keyframes ask-ring {
     from {
-      box-shadow:
-        inset 0 0 0 1px var(--separator),
-        0 0 0 0 var(--warn-soft);
+      box-shadow: 0 0 0 0 var(--warn-soft);
     }
     40% {
-      box-shadow:
-        inset 0 0 0 1px var(--separator),
-        0 0 0 6px var(--warn-soft);
+      box-shadow: 0 0 0 6px var(--warn-soft);
     }
     to {
-      box-shadow:
-        inset 0 0 0 1px var(--separator),
-        0 0 0 10px transparent;
+      box-shadow: 0 0 0 10px transparent;
     }
   }
   .box.compact {

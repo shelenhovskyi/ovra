@@ -32,11 +32,25 @@ let {
 
 const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
-const state = $derived(`${WORD[card.word]}${time ? ` · ${time}` : ""}`);
+const line = $derived(`${WORD[card.word]}${time ? ` · ${time}` : ""}`);
 const parts = $derived(partRows(card, selected));
 const warm = $derived(waits(card));
-/** The task reached its state a moment ago (the row is drawn anew when it changes group): its glyph pops in. */
-const fresh = untrack(() => card.since !== null && Date.now() - card.since < 3000);
+/**
+ * The glyph pops in when the task became ready or done a moment ago: while
+ * the row is shown, or as it is drawn anew in another group. A state that
+ * only arrives with the window's loading is old news and stays still.
+ */
+const justNow = () => card.since !== null && Date.now() - card.since < 3000;
+let shownKind = untrack(() => glyph.kind);
+let enter = $state(untrack(justNow));
+$effect.pre(() => {
+  const kind = glyph.kind;
+  untrack(() => {
+    if (kind === shownKind) return;
+    shownKind = kind;
+    enter = (kind === "ready" || kind === "done") && justNow();
+  });
+});
 </script>
 
 <button
@@ -54,11 +68,11 @@ const fresh = untrack(() => card.since !== null && Date.now() - card.since < 300
     if (isMenuKey(event)) onmenu?.(event, card.id);
   }}
 >
-  <StatusGlyph kind={glyph.kind} still={glyph.still} enter={fresh} />
+  <StatusGlyph kind={glyph.kind} still={glyph.still} {enter} />
   <span class="text">
     <span class="title">{card.title}</span>
     <span class="state">
-      <Cut text={state} />
+      <Cut text={line} />
       {#if card.full}<span class="full">· <Icon name="shield-alert" small />Full access</span>{/if}
     </span>
   </span>

@@ -1,0 +1,66 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it } from "vitest";
+import type { Card } from "../home/cards";
+import Row from "./Row.svelte";
+
+let app: Record<string, unknown> | null = null;
+const target = document.body.appendChild(document.createElement("div"));
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+});
+
+function card(word: Card["word"], since: number | null): Card {
+  return {
+    id: "s1",
+    title: "Fix it",
+    word,
+    needs: null,
+    line: "",
+    since,
+    parts: [],
+    repos: [],
+    column: "finished",
+    full: false,
+  };
+}
+
+function show(props: { card: Card }) {
+  const state = $state(props);
+  app = mount(Row, {
+    target,
+    props: {
+      get card() {
+        return state.card;
+      },
+      selected: "coordinator",
+      now: Date.now(),
+      stop: null,
+      onopen: () => {},
+    },
+  });
+  flushSync();
+  return state;
+}
+
+const glyph = () => target.querySelector(".glyph");
+
+it("pops the glyph of a task that just became ready, not of one that was ready long ago", () => {
+  show({ card: card("ready-for-review", Date.now()) });
+  expect(glyph()?.classList.contains("enter")).toBe(true);
+  unmount(app as Record<string, unknown>);
+  app = null;
+  const shown = show({ card: card("working", Date.now() - 60_000) });
+  expect(glyph()?.classList.contains("enter")).toBe(false);
+  // It works, then is ready a moment ago: the glyph pops while the row stays.
+  shown.card = card("ready-for-review", Date.now());
+  flushSync();
+  expect(glyph()?.classList.contains("enter")).toBe(true);
+  // Ready long ago, as the window's loading tells it: still.
+  shown.card = card("working", Date.now());
+  flushSync();
+  shown.card = card("ready-for-review", Date.now() - 60 * 60_000);
+  flushSync();
+  expect(glyph()?.classList.contains("enter")).toBe(false);
+});

@@ -119,3 +119,25 @@ it("names the part beside its task, so a split task's rows tell its parts apart"
   await settle(ARM_MS);
   expect(words(target.querySelector("[data-testid=needs-row] button"))).toContain("Write the notes · docs");
 });
+
+it("rolls the count and warms the button once something new waits, never while the project loads", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the typo", { state: "idle" });
+  core.ask({ id: "q0", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+  const workspace = new Workspace();
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  void agentSessions(core).show("p1");
+  await settle();
+  const button = target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
+  expect(words(button)).toBe("Needs you · 1");
+  // What was already there when the window opened is no news.
+  expect(button?.querySelector(".n.rolled")).toBeNull();
+  expect(button?.querySelector(".glow")).toBeNull();
+
+  await settle(1000);
+  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
+  await settle();
+  expect(words(button)).toBe("Needs you · 2");
+  expect(button?.querySelector(".n.rolled.rose")).not.toBeNull();
+  expect(button?.querySelectorAll(".glow")).toHaveLength(1);
+});

@@ -111,3 +111,22 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
   workspace.openTask("s1");
   expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new", "ask:send"]);
 });
+
+it("draws the open row's fill under the open task and none for the Coordinator", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  const mark = () => target.querySelector(".mark");
+  expect(mark()?.classList.contains("on")).toBe(false);
+  workspace.openTask("s1");
+  await settle();
+  expect(mark()?.classList.contains("on")).toBe(true);
+  workspace.openCoordinator();
+  await settle();
+  expect(mark()?.classList.contains("on")).toBe(false);
+});

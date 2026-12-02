@@ -81,7 +81,7 @@ let {
   }
   .enter.ready::after,
   .enter.done::after {
-    animation: pop-check var(--dur-3) var(--ease-out) var(--dur-1) backwards;
+    animation: pop-check var(--dur-3) var(--ease-out) calc(var(--dur-3) / 2) backwards;
   }
   @keyframes pop {
     from {
