@@ -28,7 +28,7 @@ import { type Need, needsOf } from "../needs/queue";
 /** The board's three columns, left to right. */
 export type Column = "needs" | "working" | "finished";
 
-export const COLUMNS: { key: Column; name: string; empty: string }[] = [
+const COLUMNS: { key: Column; name: string; empty: string }[] = [
   { key: "needs", name: "Needs you", empty: "Nothing waits for you." },
   { key: "working", name: "Working", empty: "No agent is working." },
   { key: "finished", name: "Finished", empty: "Finished tasks show here." },

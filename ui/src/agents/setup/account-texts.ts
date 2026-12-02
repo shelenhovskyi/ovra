@@ -23,29 +23,6 @@ export function accountStatus({ account, setup }: AccountState): { text: string;
   }
 }
 
-/** An account in the picker: its name, and what to know before starting with it. */
-export function pickerLabel(state: AccountState): string {
-  const status = accountStatus(state);
-  if (!status.ok) return `${state.account.name} (${shortProblem(status.text)})`;
-  const billing = state.setup.billing;
-  if (billing?.kind === "api_key") return `${state.account.name} (API key)`;
-  if (billing?.kind === "cloud") return `${state.account.name} (${billing.provider || "cloud"})`;
-  return state.account.name;
-}
-
-/**
- * What the person should know before starting with the picked account; null
- * when nothing, or when it is signed out (the start form says so itself).
- */
-export function pickerWarning(state: AccountState): string | null {
-  const status = accountStatus(state);
-  const name = state.account.name;
-  if (state.setup.state.state === "signed_out") return null;
-  if (!status.ok) return `${name}: ${shortProblem(status.text)}.`;
-  if (state.setup.billing?.kind === "api_key") return `${name} bills an API key, at API prices.`;
-  return null;
-}
-
 function shortProblem(text: string): string {
   return text.replace(/[.:].*$/, "").toLowerCase();
 }

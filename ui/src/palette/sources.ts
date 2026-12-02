@@ -9,7 +9,6 @@ import type { Transport } from "../lib/transport";
 import { settingsWindow } from "../settings/window.svelte";
 import { focusOpenFile, mainView } from "../shell/main-view.svelte";
 import { openAnotherFolder } from "../shell/open-folder";
-import { whichShell } from "../shell/which";
 import type { TextSpot, Workspace } from "../shell/workspace.svelte";
 import { searchExtras } from "./extras";
 import { projectFiles } from "./files";
@@ -109,8 +108,8 @@ async function files(transport: Transport, workspace: Target, project: Project, 
     mainView.close(false);
     settingsWindow.close(false);
     peekFrom("file");
-    // The new windows keep the project's Code out of sight until asked: the file brings it up.
-    if (whichShell() !== "classic") showCode(workspace);
+    // The window keeps the project's Code out of sight until asked: the file brings it up.
+    showCode(workspace);
     // Picking the file already shown keeps its preview tab, as Enter in the tree does.
     if (workspace.openPath === path) tabs.current?.makePermanent(path);
     // An open file comes back in the mode its tab had; a new one keeps

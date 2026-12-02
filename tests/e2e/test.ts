@@ -11,11 +11,7 @@ import { scrollingHeaders } from "./pinned";
 // already has (`obj.toString = f`) throws there and blanks the window, while a
 // plain browser lets it pass. Uncaught page errors fail the test for the same
 // reason: in the window nothing else would show them; so do Svelte's runtime warnings.
-export const test = base.extend<{ ui: "classic" | "new" }, { daemon: string }>({
-  // Which window the pages open (ui/src/shell/which.ts): the new list window,
-  // or the classic one for the few specs whose screens it alone has yet. The
-  // choice is always stored, so it holds whichever window the app defaults to.
-  ui: ["new", { option: true }],
+export const test = base.extend<object, { daemon: string }>({
   // One daemon per worker, started before the worker's first test: a page
   // gets the events of every project its daemon holds, so a worker's pages
   // do not also handle the other workers' agents, approvals and toasts.
@@ -29,15 +25,8 @@ export const test = base.extend<{ ui: "classic" | "new" }, { daemon: string }>({
     },
     { scope: "worker", auto: true },
   ],
-  context: async ({ context, ui }, use) => {
+  context: async ({ context }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
-    await context.addInitScript((which) => localStorage.setItem("ovra.ui", which), ui);
-    // A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are about Code,
-    // with the Agents column beside it, which Code hides until the person shows it.
-    await context.addInitScript(() => {
-      if (!localStorage.getItem("ovra.view")) localStorage.setItem("ovra.view", "code");
-      if (!localStorage.getItem("ovra.layout")) localStorage.setItem("ovra.layout", '{"agentsInCode":true}');
-    });
     await use(context);
   },
   page: async ({ page }, use) => {

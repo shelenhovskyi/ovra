@@ -12,6 +12,4 @@ if (transport.remote) {
   document.documentElement.dataset.remote = "";
   document.title = `Ovra on ${transport.remote.machine.name}`;
 }
-// The new window is the only one: a stored choice of the classic window or the
-// board is ignored, as their palettes have no way back (both go next, X2).
 mount(ListShell, { target, props: { transport } });

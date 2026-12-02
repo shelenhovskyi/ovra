@@ -188,7 +188,6 @@ export default async function harshList(session: Session): Promise<void> {
     for (const size of SIZES) {
       const context = await session.browser.newContext({ viewport: size, colorScheme: scheme });
       await context.addInitScript((id) => {
-        localStorage.setItem("ovra.ui", "new");
         localStorage.setItem("ovra.project", id);
         const w = window as unknown as { longTasks: number[] };
         w.longTasks = [];

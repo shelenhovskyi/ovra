@@ -79,7 +79,7 @@ export function held(entries: BoardEntry[], inactive: ReadonlySet<string> = new 
 }
 
 /** The workers whose claims no longer count. */
-export function inactiveWorkers(changes: WorkerChanges[]): Set<string> {
+function inactiveWorkers(changes: WorkerChanges[]): Set<string> {
   return new Set(changes.filter((c) => c.active === false).map((c) => c.worker));
 }
 

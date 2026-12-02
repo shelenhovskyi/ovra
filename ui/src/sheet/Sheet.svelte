@@ -16,7 +16,6 @@ import { registerBoardCommand } from "../keys/board-commands";
 import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { morph } from "../kit/motion";
 import { keepScroll, sheetKey, sheetMemory } from "./memory.svelte";
 
 let {
@@ -47,7 +46,6 @@ let {
 const { workspace } = useOvra();
 const target = $derived(workspace.place.sheet);
 const key = $derived(target ? sheetKey(target) : "");
-const wide = $derived(sheetMemory.of(key).wide);
 /** The body keeps a scroll position per tab. */
 const scrollName = $derived(target?.kind === "task" ? `body:${target.tab}` : "body");
 
@@ -55,11 +53,6 @@ const scrollName = $derived(target?.kind === "task" ? `body:${target.tab}` : "bo
 const headingId = `sheet-title-${++sheets}`;
 let node: HTMLElement;
 let heading: HTMLElement;
-
-/** The sheet grows over column 1 (or gives it back) in one movement. */
-function hideBoard(): void {
-  morph(() => sheetMemory.set(key, { wide: !wide }));
-}
 
 function close(): void {
   workspace.closeSheet();
@@ -78,7 +71,7 @@ $effect(() => {
   // A newly opened sheet takes the focus, unless what opened it already moved it inside.
   if (!node.contains(document.activeElement)) heading.focus();
   document.addEventListener("keydown", escape);
-  const off = [registerBoardCommand("sheet.close", close), registerBoardCommand("sheet.hide_board", hideBoard)];
+  const off = [registerBoardCommand("sheet.close", close)];
   return () => {
     document.removeEventListener("keydown", escape);
     for (const unregister of off) unregister();
@@ -133,7 +126,7 @@ $effect(() => {
     border-radius: var(--r-lg);
     background: var(--s1);
     box-shadow: var(--card-shadow);
-    /* Opening slides in a little from the right; Hide board morphs it (motion.ts). */
+    /* Opening slides in a little from the right. */
     animation: sheet-in var(--dur-4) var(--ease-out);
     view-transition-name: sheet;
   }

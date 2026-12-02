@@ -75,7 +75,7 @@ function monorepo(root: string, packages = 200, files = 50, flat = 5000): void {
   put(root, "packages/pkg-042/src/module-7.ts", "export const v7 = 'changed';\n");
 }
 
-/** A project with real-world sizes: long names, deep paths, a few thousand files (tests/e2e/ux/harsh.ts). */
+/** A project with real-world sizes: long names, deep paths, a few thousand files (tests/e2e/ux/harsh-list.ts). */
 function harsh(root: string): void {
   put(root, ".gitignore", "dist/\n");
   put(root, "README.md", "# Customer portal\n\nteh readme\n");

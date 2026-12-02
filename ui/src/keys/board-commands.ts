@@ -7,8 +7,6 @@
 // Keys that stay with the commands they have: Mod+N `agents.new_session` (in
 // the list layout, the "Tell the Coordinator" box), Mod+K `palette.search`,
 // Mod+, `settings.open`. Esc is not a command: `escapeInnermost` below.
-// `sheet.hide_board` and `view.board_or_code` are the board's; they go with it
-// (phase C3), as the list layout has neither a board to hide nor a Code view.
 
 import type { Workspace } from "../shell/workspace.svelte";
 import { type Command, registerCommand } from "./commands";
@@ -18,8 +16,6 @@ export const BOARD_COMMANDS = {
   "review.keep": { title: "Keep changes", keys: "Mod+Shift+K", where: "Review", category: "Review" },
   "review.next_file": { title: "Next file", keys: "Alt+ArrowDown", where: "Review", category: "Review" },
   "review.prev_file": { title: "Previous file", keys: "Alt+ArrowUp", where: "Review", category: "Review" },
-  "sheet.hide_board": { title: "Hide or show the board", category: "View" },
-  "view.board_or_code": { title: "Switch between Board and Code", keys: "Mod+B", category: "View" },
   "sheet.close": { title: "Close task or view", category: "View" },
   "side.toggle": { title: "Show or hide the side", category: "View" },
 } as const satisfies Record<string, Omit<Command, "id" | "run">>;

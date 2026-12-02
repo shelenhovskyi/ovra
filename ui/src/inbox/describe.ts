@@ -133,7 +133,7 @@ export function keptFirst(item: ReviewItem, items: readonly ReviewItem[]): Map<s
 }
 
 /** A worker's own name, without its task: `docs` of `docs · Fix login`. */
-export function workerName(name: string): string {
+function workerName(name: string): string {
   const at = name.indexOf(" · ");
   return at > 0 ? name.slice(0, at) : name;
 }
@@ -181,28 +181,6 @@ export function keepFirst(candidates: readonly ReviewItem[], shared: ReadonlySet
       .reduce((sum, f) => sum + f.additions + f.deletions, 0);
   const [top, next] = [...candidates].sort((a, b) => lines(b) - lines(a));
   return top && next && lines(top) > lines(next) ? top : null;
-}
-
-/**
- * For each file a worker's item did not copy because another worker's
- * version of it was already kept: that item. Only the person's own
- * changes since are "your version changed".
- */
-export function keptElsewhere(item: ReviewItem, items: readonly ReviewItem[]): Map<string, ReviewItem> {
-  const kept = new Map<string, ReviewItem>();
-  if (item.mode !== "isolated") return kept;
-  for (const path of item.not_copied) {
-    const other = items.find(
-      (o) =>
-        o.id !== item.id &&
-        o.mode === "isolated" &&
-        (o.state === "approved" || o.state === "partly_approved") &&
-        !o.not_copied.includes(path) &&
-        o.files.some((f) => f.path === path && f.by !== "outside"),
-    );
-    if (other) kept.set(path, other);
-  }
-  return kept;
 }
 
 /** `src/a.ts, modified, +3 −1` and, for a rename, where it came from. */

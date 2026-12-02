@@ -3,7 +3,7 @@
 // bar, the list on the left, one thing in the centre (the Coordinator page or
 // one task), the side beside it (closed by default; Half and Full lie over the
 // window), Settings as the only modal window, the palette and notifications.
-// It mounts the same stores as the classic `Shell` and the board. The window
+// It mounts the stores every area reads, one per transport. The window
 // never scrolls: each place scrolls on its own. The places are slots that the
 // list (L), Coordinator (P), centre (CT) and side (SD) tracks fill; the
 // review's decision bar (R2) sits in the task's dock and under its changes
@@ -47,14 +47,13 @@ import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
 import TopBar from "./TopBar.svelte";
 import WindowState from "./WindowState.svelte";
-import { registerShellSwitch } from "./which";
 import { type SideTab, type TaskTab, Workspace } from "./workspace.svelte";
 
 let { transport, workspace = new Workspace() }: { transport: Transport; workspace?: Workspace } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
-// The stores the classic window mounts, one per transport: the areas read the same ones.
+// The stores every area reads, one per transport.
 // svelte-ignore state_referenced_locally
 approvalQueue(transport);
 // svelte-ignore state_referenced_locally
@@ -230,7 +229,6 @@ $effect(() => {
   const off = [
     registerSettingsCommands(true),
     registerMachineCommands(),
-    registerShellSwitch("new"),
     registerViewSheets(workspace),
     registerCommand({
       id: "agents.history",
@@ -252,7 +250,7 @@ $effect(() => {
 <BrowserButton trigger={false} />
 <div class="list-shell" data-testid="list-shell">
   {#if transport.remote}<LinkBanner remote={transport.remote} />{/if}
-  <TopBar views={false} />
+  <TopBar />
   <div class="places" inert={!!whole} data-side-full bind:this={places}>
     {#if workspace.project}
       <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->

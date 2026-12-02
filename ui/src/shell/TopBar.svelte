@@ -1,14 +1,12 @@
 <script lang="ts">
-// The board's top bar (docs/specs/redesign-board.md, 2.2): the project and
+// The window's top bar (docs/specs/redesign-board.md, 2.2): the project and
 // its menu, the "Needs you" count and the access chip, "Search or run",
-// Code and Settings. It is always there, over the board and the sheet. When
+// and Settings. It is always there, over the list and the centre. When
 // the window narrows, the project name gives way first, then the search
 // field; the buttons on the right never shrink. In the desktop app on macOS
 // it is the title bar itself: the traffic lights sit on its left and its
 // empty space drags the window.
 import NewTasksChip from "../access/NewTasksChip.svelte";
-import { showBoard, showCode, shownView } from "../code/show";
-import { registerBoardCommand } from "../keys/board-commands";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import RemoteChip from "../machines/RemoteChip.svelte";
@@ -23,8 +21,6 @@ import { hush, warmTips } from "./tips";
 // Mod+K: files, commands and tasks.
 const SEARCH = "palette.search";
 
-/** `views`: the board's Board | Both | Code switch; the list layout has none (redesign-list.md, W). */
-const { views = true }: { views?: boolean } = $props();
 const { transport, workspace } = useOvra();
 
 /** The live shortcut of "Search or run", read once the commands are registered. */
@@ -33,18 +29,6 @@ $effect(() => {
   void workspace.project;
   const keys = listCommands().find((c) => c.id === SEARCH)?.keys;
   searchKeys = keys ? liveKeys(keys, inBrowserTab()) : undefined;
-});
-
-/** Board | Both | Code: the board, Code beside it, or Code over the whole window. */
-const view = $derived(shownView(workspace));
-const boardKeys = formatShortcut(liveKeys("Mod+B", inBrowserTab()), isApple());
-$effect(() => {
-  if (!views) return;
-  return registerBoardCommand("view.board_or_code", () => {
-    // Between the board and Code as last chosen (beside it or the whole window).
-    if (workspace.place.sheet?.kind === "code") showBoard(workspace);
-    else showCode(workspace);
-  });
 });
 
 function search(): void {
@@ -76,30 +60,6 @@ function search(): void {
   <div class="trail" data-tauri-drag-region>
     {#if workspace.project}<NewTasksChip project={workspace.project} />{/if}
     <PairingPrompt />
-    {#if workspace.project && views}
-      <!-- One place, one key (Mod+B): the board, Code beside it, or Code as a page. -->
-      <span class="switch" role="group" aria-label="Board or Code" title="Board or Code ({boardKeys})">
-        <button
-          type="button"
-          class="btn quiet sm"
-          aria-pressed={view === "board"}
-          data-testid="show-board"
-          onclick={() => showBoard(workspace)}>Board</button
-        ><button
-          type="button"
-          class="btn quiet sm"
-          aria-pressed={view === "both"}
-          data-testid="show-both"
-          onclick={() => showCode(workspace, undefined, false)}>Both</button
-        ><button
-          type="button"
-          class="btn quiet sm"
-          aria-pressed={view === "code"}
-          data-testid="open-code"
-          onclick={() => showCode(workspace, undefined, true)}>Code</button
-        >
-      </span>
-    {/if}
     <button
       type="button"
       class="btn quiet sm"
@@ -150,17 +110,6 @@ function search(): void {
   .trail {
     justify-content: flex-end;
     gap: var(--btn-gap);
-  }
-  /* Board | Code: two quiet words on one track, the shown one pressed. */
-  .switch {
-    display: inline-flex;
-    gap: var(--sp-1);
-    padding: 2px;
-    background: var(--s1);
-    border-radius: var(--r-pill);
-  }
-  .switch .btn {
-    height: calc(var(--ctl-sm) - 4px);
   }
   .search {
     display: flex;

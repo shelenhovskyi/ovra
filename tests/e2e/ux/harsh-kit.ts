@@ -1,5 +1,4 @@
-// What the harsh-data scripts share (harsh.ts for the board, harsh-list.ts for
-// the new window): long titles, calls to the core, and the measuring of a
+// What the harsh-data script (harsh-list.ts) uses: long titles, calls to the core, and the measuring of a
 // screen: the window never scrolls, nothing spills out of its island or the
 // window, nothing covers a control or a line of text, cut text has an
 // ellipsis and its whole text in a tooltip, short labels stay on one line.

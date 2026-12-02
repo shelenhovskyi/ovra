@@ -20,7 +20,6 @@ import { CoreError } from "../../lib/transport";
 import { languageServers } from "../../lsp/servers.svelte";
 import { useOvra } from "../../shell/context";
 import Icon from "../../shell/Icon.svelte";
-import { whichShell } from "../../shell/which";
 import {
   changeSummary,
   changes,
@@ -164,11 +163,9 @@ $effect(() => {
 
 /** Opens the card (and its lists, when asked), scrolled into view, focus on its heading. */
 async function reveal(withLists: boolean): Promise<void> {
-  // The new window shows the card on the Coordinator page: a widened side lying over it steps back.
-  if (whichShell() === "new") {
-    workspace.openCoordinator();
-    if (workspace.side.open && workspace.side.width !== "side") workspace.setSide({ width: "side" });
-  }
+  // The card is on the Coordinator page: a widened side lying over it steps back.
+  workspace.openCoordinator();
+  if (workspace.side.open && workspace.side.width !== "side") workspace.setSide({ width: "side" });
   details = true;
   if (withLists) lists = true;
   await tick();

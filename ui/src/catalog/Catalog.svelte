@@ -16,7 +16,6 @@ import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import { mainView } from "../shell/main-view.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
-import { whichShell } from "../shell/which";
 import MarkdownView from "../viewers/MarkdownView.svelte";
 import ServerSwitch from "./ServerSwitch.svelte";
 import Teach from "./Teach.svelte";
@@ -116,8 +115,8 @@ function message(err: unknown): string {
 
 function open(path: string): void {
   workspace.openFile(path);
-  // The board and the new window show files in the project's Code, which takes the view's place.
-  if (whichShell() !== "classic") showCode(workspace);
+  // Files show in the project's Code, which takes the view's place.
+  showCode(workspace);
   // The same file open already: nothing else closes the view.
   mainView.close(false);
 }

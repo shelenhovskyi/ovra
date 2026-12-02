@@ -1,9 +1,11 @@
 <script lang="ts">
-// Test-only host: the agents panel with the shell's context.
+// Test-only host: Claude's setup card, the accounts and the project's trust card, with the shell's context.
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
-import AgentsPanel from "./AgentsPanel.svelte";
+import Accounts from "./setup/Accounts.svelte";
+import AgentSetup from "./setup/AgentSetup.svelte";
+import ProjectTrust from "./setup/ProjectTrust.svelte";
 
 let { transport, workspace }: { transport: Transport; workspace: Workspace } = $props();
 
@@ -11,4 +13,6 @@ let { transport, workspace }: { transport: Transport; workspace: Workspace } = $
 provideOvra({ transport, workspace });
 </script>
 
-<AgentsPanel />
+<AgentSetup />
+<Accounts />
+<ProjectTrust />

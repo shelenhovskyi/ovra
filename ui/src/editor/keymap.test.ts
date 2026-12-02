@@ -88,7 +88,7 @@ function editorBindings(): readonly KeyBinding[] {
 describe("editor keymaps", () => {
   it("finds the global shortcuts", () => {
     const keys = globalShortcuts().map((g) => g.keys);
-    expect(keys).toEqual(expect.arrayContaining(["Mod+K", "Mod+Shift+A", "Ctrl+`", "Mod+Alt+S"]));
+    expect(keys).toEqual(expect.arrayContaining(["Mod+K", "Mod+Shift+B", "Ctrl+`", "Mod+Alt+S"]));
     // Keys of a context menu after a command without keys are not global.
     expect(keys).not.toContain("Delete");
   });

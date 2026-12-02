@@ -1,11 +1,14 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ReviewItem } from "../lib/protocol";
-import { mainView } from "../shell/main-view.svelte";
-import { Workspace } from "../shell/workspace.svelte";
+import { OpenReview } from "../review/open-review.svelte";
+import { ReviewReads } from "../review/read.svelte";
+import TestHost from "../review/TestHost.svelte";
 import { handleOpenTerminalIn } from "../terminal/open-in";
 import { change, FakeReviewCore, review } from "./fake-review";
-import TestHost from "./TestHost.svelte";
+import PrDialog from "./PrDialog.svelte";
+import { canOpenKeptPr } from "./pull-request";
+import { ReviewInbox } from "./reviews.svelte";
 
 // jsdom has no ResizeObserver, which the diff's `bind:clientHeight` uses,
 // and no modal dialogs.
@@ -27,7 +30,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  mainView.close(false);
   if (app) unmount(app);
   app = null;
   target.remove();
@@ -54,11 +56,10 @@ const worker = (extra: Partial<ReviewItem> = {}) =>
 async function setup(items: ReviewItem[]) {
   const core = new FakeReviewCore();
   core.items = items;
-  const workspace = new Workspace();
-  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
-  app = mount(TestHost, { target, props: { transport: core, workspace } });
-  await settle();
-  mainView.show("reviews");
+  const inbox = new ReviewInbox(core);
+  await inbox.show("p1");
+  const task = new OpenReview(inbox, items[0]?.session ?? "s1", () => [], new ReviewReads());
+  app = mount(TestHost, { target, props: { transport: core, review: task } });
   await settle();
   return core;
 }
@@ -79,21 +80,19 @@ function type(input: HTMLInputElement | HTMLTextAreaElement | null | undefined, 
 }
 
 async function openDialog() {
-  // Open pull request is one of the More choices under Keep.
-  target.querySelector<HTMLButtonElement>("[aria-label='More choices']")?.click();
+  // Upload and open a pull request is one of the More choices beside Keep.
+  target.querySelector<HTMLButtonElement>("button[aria-label=More]")?.click();
   await settle();
-  button(/^Open pull request/)?.click();
+  button(/^Upload and open a pull request/)?.click();
   await settle();
   const dialog = $<HTMLDialogElement>("[data-testid=pr-dialog]");
   if (!dialog) throw new Error("no dialog");
   return dialog;
 }
 
-describe("Pull requests in Reviews", () => {
+describe("Pull requests from a review", () => {
   it("opens a dialog with what would be sent and creates a draft from the edited fields", async () => {
     const core = await setup([worker()]);
-    // Beside Keep and Discard, not one of them.
-    expect(button(/^Keep changes$/)).toBeDefined();
     const dialog = await openDialog();
     expect(dialog.open).toBe(true);
     expect(dialog.getAttribute("aria-labelledby")).toBe("pr-dialog-title");
@@ -135,23 +134,27 @@ describe("Pull requests in Reviews", () => {
     expect($("[data-testid=pr-dialog]")).toBeNull();
     expect(target.textContent).toContain("Pull request #7 opened.");
     expect($("[data-testid=pr-chip]")?.textContent).toBe("PR #7");
-    expect(document.activeElement).toBe($("[data-testid=pr-chip]"));
   });
 
-  it("opens a pull request of a worker's kept changes, and the item stays kept", async () => {
-    const core = await setup([worker()]);
-    button(/^Keep changes$/)?.click();
+  it("opens a pull request of a worker's kept changes, which the task's More menu offers", async () => {
+    const core = new FakeReviewCore();
+    core.items = [worker({ state: "approved", fingerprint: null, can_publish_kept: true })];
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const item = inbox.items[0];
+    if (!item) throw new Error("no item");
+    expect(canOpenKeptPr(item)).toBe(true);
+    let said: string | undefined;
+    app = mount(PrDialog, { target, props: { inbox, item, onclose: (text?: string) => (said = text) } });
     await settle();
-    const dialog = await openDialog();
-    expect(dialog.querySelector("[aria-label='Files in the pull request']")?.textContent).toContain("NOTES.md");
+    const dialog = $<HTMLDialogElement>("[data-testid=pr-dialog]");
+    expect(dialog?.querySelector("[aria-label='Files in the pull request']")?.textContent).toContain("NOTES.md");
     type(field(/^New branch/), "notes");
     await settle();
-    button(/^Create pull request$/, dialog)?.click();
+    if (dialog) button(/^Create pull request$/, dialog)?.click();
     await settle();
     expect(core.sent("pr.create")[0]?.params).toMatchObject({ id: "r1", fingerprint: "kept" });
-    expect($("[data-item=r1]")?.textContent).toContain("Kept");
-    expect($("[data-testid=pr-chip]")?.textContent).toBe("PR #7");
-    expect(button(/^Open pull request/)).toBeUndefined();
+    expect(said).toBe("Pull request #7 opened.");
   });
 
   it("publishes protected files and workflows only once the person ticks the box under a plain warning", async () => {
@@ -236,8 +239,6 @@ describe("Pull requests in Reviews", () => {
     );
     await settle();
     expect($("[data-testid=pr-dialog]")).toBeNull();
-    expect($("[data-testid=inbox]")).not.toBeNull();
-    expect(document.activeElement).toBe(button(/^Open pull request/));
     expect(core.sent("pr.create")).toEqual([]);
   });
 
@@ -264,8 +265,7 @@ describe("Pull requests in Reviews", () => {
     const core = await setup([published]);
     expect($("[data-testid=pr-chip]")?.textContent).toBe("PR #7");
     expect(button(/^Open pull request/)).toBeUndefined();
-    expect(button(/^Keep changes$/)).toBeDefined();
-    expect(button(/^Discard…$/)).toBeDefined();
+    expect(button(/^Discard$/)).toBeDefined();
     expect(button(/^Update pull request$/)).toBeUndefined();
 
     core.prStatus = {

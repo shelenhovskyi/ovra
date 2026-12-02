@@ -2,12 +2,10 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Buffers } from "../editor/buffers.svelte";
 import { OpenFiles, tabs } from "../editor/open-files.svelte";
-import { focusMode } from "../focus/mode.svelte";
 import { registerCommand } from "../keys/commands";
 import type { Project, Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { mainView } from "../shell/main-view.svelte";
-import { chooseShell } from "../shell/which";
 import { Workspace } from "../shell/workspace.svelte";
 import { FakeCore } from "../tree/fake-core";
 import { provideSearchExtras } from "./extras";
@@ -170,10 +168,7 @@ describe("Palette", async () => {
     expect(rows(recent.target)).toEqual(["src/lib.rs"]);
   });
 
-  it("goes to a file of the open project, from Tasks over the task", async () => {
-    // The classic window's Tasks view, while it lasts.
-    chooseShell("classic");
-    focusMode.set(true);
+  it("goes to a file of the open project and brings up the project's Code", async () => {
     const paths = ["README.md", "src/lib.rs", "src/main.rs"];
     const core: Transport = {
       call: ((request: Request) =>
@@ -190,9 +185,7 @@ describe("Palette", async () => {
     key(input, "Enter");
     expect([workspace.paletteOpen, palette.mode]).toEqual([false, "commands"]);
     await vi.waitFor(() => expect(workspace.openPath).toBe("src/main.rs"));
-    expect([focusMode.on, focusMode.peek]).toEqual([true, "file"]);
-    focusMode.set(false);
-    chooseShell("new");
+    expect(workspace.place.sheet?.kind).toBe("code");
   });
 
   it("goes to a line of a file, or of the shown one", async () => {

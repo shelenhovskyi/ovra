@@ -48,7 +48,7 @@ describe("ListShell", () => {
     expect(target.querySelector("[data-testid=side]")).toBeNull();
     expect(target.querySelector("[data-testid=show-board]")).toBeNull();
     expect(listCommands().some((c) => c.id === "view.board_or_code")).toBe(false);
-    expect(listCommands().find((c) => c.id === "view.switch_window")?.title).toBe("Use the classic window");
+    expect(listCommands().some((c) => c.id === "view.switch_window")).toBe(false);
     unmount(app);
     target.remove();
   });
