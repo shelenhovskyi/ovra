@@ -270,7 +270,7 @@ fn drain(core: Core, project: ProjectId) -> impl Future<Output = ()> + Send + 's
 
 pub(crate) use input::holds_secret;
 
-/// Records `event(text)` for `text` an agent wrote, once the project's
+/// Records `event(text)` for `text` an agent or the person wrote, once the project's
 /// secret values are known: without them, as tool inputs are kept, and
 /// `[redacted]` when they cannot be read.
 pub(crate) async fn agent_text(

@@ -174,7 +174,7 @@ function log(): void {
         <h3>Without a sandbox</h3>
         <div class="box">
           {@render toggle(
-            `Levels on ${here.computer}`,
+            `Levels in ${name}`,
             [levelsSwitch(here, policy.unsandboxed), policy.unsandboxed ? null : levelsWait(policy.newTasks)]
               .filter(Boolean)
               .join(" "),
@@ -183,7 +183,7 @@ function log(): void {
             "access-levels-switch",
           )}
           {@render toggle(
-            `Saved answers on ${here.computer}`,
+            `Saved answers in ${name}`,
             savedAnswersSwitch(here, policy.savedAnswersOn, saved.length),
             () => policy.savedAnswersOn,
             (on) => policy.setSavedAnswers(on),

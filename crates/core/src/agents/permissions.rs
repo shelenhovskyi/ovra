@@ -23,11 +23,12 @@ struct State {
 /// A request, where its answer goes (with who gave it), and whether it
 /// holds the session's status at `waiting_for_approval` (a key's question
 /// asked while the session was idle does not).
-type Pending = (
-    PermissionRequest,
-    oneshot::Sender<(PermissionAnswer, DecidedBy)>,
-    bool,
-);
+type Pending = (PermissionRequest, oneshot::Sender<Answered>, bool);
+
+/// An answer, who gave it, and the person's own words with it: only a
+/// person's `permissions.answer` carries them, never Ovra's own denials
+/// (an interrupt, a stop, an ended session), whose message is Ovra's.
+pub(crate) type Answered = (PermissionAnswer, DecidedBy, Option<String>);
 
 impl Permissions {
     /// Gives `request` its id and keeps it until it is answered.
@@ -37,10 +38,7 @@ impl Permissions {
         &self,
         mut request: PermissionRequest,
         holds: bool,
-    ) -> (
-        PermissionRequest,
-        oneshot::Receiver<(PermissionAnswer, DecidedBy)>,
-    ) {
+    ) -> (PermissionRequest, oneshot::Receiver<Answered>) {
         let mut state = lock(&self.state);
         state.asked += 1;
         request.id = PermissionId(format!("perm{}", state.asked));
@@ -80,7 +78,8 @@ impl Permissions {
         let (_, tx, _) = state.pending.remove(index);
         drop(state);
         // The agent may have stopped waiting; then the answer has no effect.
-        let _ = tx.send((answer, by));
+        let words = answer.message.clone();
+        let _ = tx.send((answer, by, words));
         true
     }
 
@@ -106,7 +105,7 @@ impl Permissions {
     pub(crate) fn put_back(&self, taken: Taken, live: bool) -> bool {
         if !live {
             let ended = PermissionAnswer::deny("the session ended");
-            let _ = taken.tx.send((ended, DecidedBy::SessionEnded));
+            let _ = taken.tx.send((ended, DecidedBy::SessionEnded, None));
             return false;
         }
         if taken.tx.is_closed() {
@@ -139,7 +138,7 @@ impl Permissions {
         requests
             .into_iter()
             .map(|(request, tx, _)| {
-                let _ = tx.send((answer.clone(), by.clone()));
+                let _ = tx.send((answer.clone(), by.clone(), None));
                 request.id
             })
             .collect()
@@ -167,7 +166,7 @@ impl Permissions {
 #[derive(Debug)]
 pub(crate) struct Taken {
     pub(crate) request: PermissionRequest,
-    tx: oneshot::Sender<(PermissionAnswer, DecidedBy)>,
+    tx: oneshot::Sender<Answered>,
     /// Its place among the pending requests.
     at: usize,
     holds: bool,
@@ -178,6 +177,6 @@ impl Taken {
     /// never a phone's) to the waiting agent.
     pub(crate) fn answer(self, answer: PermissionAnswer) {
         // The agent may have stopped waiting; then the answer has no effect.
-        let _ = self.tx.send((answer, DecidedBy::Person));
+        let _ = self.tx.send((answer, DecidedBy::Person, None));
     }
 }

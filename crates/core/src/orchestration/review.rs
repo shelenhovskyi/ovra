@@ -1938,10 +1938,11 @@ async fn comment(core: &Core, id: &ReviewId, text: String) -> Result<()> {
     if entry.state == ReviewState::Published {
         update(core, id, |e| e.state = ReviewState::Open)?;
     }
-    continue_session(core, &entry.session, message).await?;
-    // The record keeps the person's words and the files they were about;
-    // an item whose files cannot be read now is recorded without them.
+    // The record keeps the person's words and the files they were about,
+    // read before the agent goes on and changes more; an item whose files
+    // cannot be read now is recorded without them.
     let shown = item(core, &entry).await.ok();
+    continue_session(core, &entry.session, message).await?;
     let (project, session) = (entry.project.clone(), entry.session.clone());
     crate::audit::agent_text(
         core.clone(),

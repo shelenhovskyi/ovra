@@ -106,9 +106,9 @@ pub struct Policy {
     /// `docs/specs/unsandboxed-rules.md` and ADR 0019.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsandboxed: bool,
-    /// "Saved answers on this computer" (ADR 0019, D10): the person's
-    /// choice to let `auto` rules, folder rules and "Always allow" count
-    /// for sessions without a sandbox. `None`, as stored before it
+    /// "Saved answers" (ADR 0019, D10): the person's choice to let this
+    /// project's `auto` rules, folder rules and "Always allow" count for
+    /// its sessions without a sandbox. `None`, as stored before it
     /// existed: the same as `unsandboxed` ([`Policy::saved_answers`]).
     /// Kept and sent as stored, so a client that never names it keeps
     /// what the two meant together.

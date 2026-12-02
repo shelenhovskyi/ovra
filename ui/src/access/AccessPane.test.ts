@@ -59,6 +59,7 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   expect($("access-sandbox")?.textContent).toMatch(/^This Mac has no sandbox yet/);
   expect($("access-everything-else")?.textContent).toContain("Everything else on this computer");
   // What leaves the computer is said once, with what no sandbox means for sites (LAW-1).
+  expect($("access-leaves")?.textContent).toContain("It asks your project's git remote for new commits now and then.");
   expect($("access-leaves")?.textContent).toContain(
     "This Mac has no sandbox, so an agent's command can reach any site.",
   );

@@ -1311,16 +1311,27 @@ impl AgentHost {
         }
     }
 
-    /// The access level the session's calls are decided at now: its task's,
-    /// or the project's without one; `None` when either cannot be read.
+    /// The access level the session's calls are decided at now, as
+    /// [`Self::policy_and_why`] decides them: its task's, or the project's
+    /// without one; Ask first where levels do not count (no trusted sandbox
+    /// and no yes to levels without one); full access only for a task that
+    /// has it. `None` when the session or the policy cannot be read.
     fn task_level(&self, core: &Core) -> Option<AccessLevel> {
-        let access = self
+        let (access, sandbox) = self
             .sessions
-            .find(&self.session, |s| s.info().access)
+            .find(&self.session, |s| (s.info().access, s.info().sandbox))
             .ok()?;
+        if access == Some(AccessLevel::FullAccess) && !core.on_remote_machine() {
+            return Some(AccessLevel::FullAccess);
+        }
         let policy = core.project_store().policy(&self.project).ok()?;
-        let policy = crate::policy::access::for_task(policy, access);
-        Some(crate::policy::access::level(&policy))
+        let counts = crate::policy::quiet::trusted(sandbox.as_ref()) || policy.unsandboxed;
+        let mut policy = crate::policy::access::for_task(policy, access);
+        policy.full_access = false;
+        Some(match crate::policy::access::level(&policy) {
+            _ if !counts => AccessLevel::AskFirst,
+            level => level,
+        })
     }
 
     /// Records who decided a tool call and passes the answer on.
@@ -1805,18 +1816,18 @@ impl AgentHost {
         if !idle {
             self.set_status(AgentStatus::WaitingForApproval);
         }
-        let (answer, by) = answer.await.unwrap_or_else(|_| {
+        let (answer, by, words) = answer.await.unwrap_or_else(|_| {
             (
                 PermissionAnswer::deny("the session ended"),
                 DecidedBy::SessionEnded,
+                None,
             )
         });
         waiting.id = None;
         // Queued at once, so the entry survives the future being dropped.
         let allowed = answer.decision == Decision::Allow;
-        // Only the person's own words: other denials carry Ovra's.
-        let person = matches!(by, DecidedBy::Person | DecidedBy::Phone { .. });
-        let note = answer.message.clone().filter(|_| person && !allowed);
+        // Only the person's own words with a denial (`Answered`).
+        let note = words.filter(|_| !allowed);
         let recorded = self.audit_tool_noted(&tool, allowed, by.clone(), note);
         direct.tool_answered(&self.session, &tool, allowed).await;
         // Ignored while other requests of the session still wait.

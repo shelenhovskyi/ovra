@@ -22,6 +22,7 @@ import {
   confirmLabel,
   didAloneLead,
   type Here,
+  leaves,
   levelLine,
   riskSentence,
   sandboxSentence,
@@ -160,6 +161,14 @@ describe("words", () => {
       "Give full access and run the 2 waiting requests",
     );
     expect(confirmLabel("full_access", none, "spark")).toBe("Give full access for every new task in spark");
+  });
+
+  it("say what leaves the computer, with what a sandbox does and does not keep in", () => {
+    const sites = (here: typeof MAC) => leaves(here).find((row) => row.title === "Sites")?.line;
+    expect(sites(LINUX)).toBe(
+      "Agents' commands reach only the sites under Network and the agent's company. Ovra refuses the rest and logs it. A task with Full access can reach any site.",
+    );
+    expect(sites(MAC)).toBe("This Mac has no sandbox, so an agent's command can reach any site.");
   });
 
   it("say what saved answers do", () => {

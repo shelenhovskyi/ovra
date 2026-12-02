@@ -150,7 +150,8 @@ export const STILL_ASKS = `Still asks before 3 kinds of step: ${ALWAYS_ASKS.map(
 
 /**
  * "What leaves this computer" in Settings > Access (LAW-1): what goes out,
- * to whom, and what only goes out once the person turns it on. Ovra itself
+ * to whom, and what only goes out once the person turns it on or asks.
+ * Ovra itself fetches from the project's git remote (the git panel) and
  * sends no usage data; the agent's own program talks to its company.
  */
 export function leaves(here: Here): { title: string; line: string }[] {
@@ -162,14 +163,17 @@ export function leaves(here: Here): { title: string; line: string }[] {
     {
       title: "Sites",
       line: here.sandbox
-        ? "Agents' commands reach only the sites under Network. Ovra refuses the rest and logs it."
+        ? "Agents' commands reach only the sites under Network and the agent's company. Ovra refuses the rest and logs it. A task with Full access can reach any site."
         : `${capital(here.computer)} has no sandbox, so an agent's command can reach any site.`,
     },
     {
-      title: "Only when you turn it on",
-      line: "Uploads and pull requests to GitHub, a notice to a paired phone without the task's text, and tasks on a remote machine.",
+      title: "Only when you turn it on or ask",
+      line: "Uploads to your git remote and pull requests on GitHub; tasks, changes and requests on a paired phone (a notice to it has no text); tasks on a remote machine.",
     },
-    { title: "Ovra itself", line: "Sends nothing else: no usage data." },
+    {
+      title: "Ovra itself",
+      line: "It asks your project's git remote for new commits now and then. It sends no usage data.",
+    },
   ];
 }
 

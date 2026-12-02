@@ -43,8 +43,8 @@ export type Policy = {
   /** Access levels (quiet mode) count without a sandbox too: the person's opt-in. */
   unsandboxed?: true;
   /**
-   * "Saved answers on this computer" (ADR 0019): `auto` rules, folder rules and "Always allow" count
-   * without a sandbox. Absent, as stored before it existed: the same as `unsandboxed`. Sent as stored.
+   * "Saved answers" (ADR 0019): this project's `auto` rules, folder rules and "Always allow" count
+   * for its sessions without a sandbox. Absent, as stored before it existed: the same as `unsandboxed`. Sent as stored.
    */
   saved_answers?: boolean;
   /**

@@ -575,7 +575,7 @@ mod recording {
     use crate::Core;
     use crate::fakes::{MemoryAudit, MemoryProjects, MemorySecrets, ScriptedAgent, Step};
     use crate::protocol::agents::{AgentStatus, AgentsEvent, AgentsResponse};
-    use crate::protocol::audit::{AuditEntry, AuditEvent, AuditInput, AuditLogEvent};
+    use crate::protocol::audit::{AuditEntry, AuditEvent, AuditInput, AuditLogEvent, DecidedBy};
     use crate::protocol::permissions::PermissionsResponse;
     use crate::protocol::projects::ProjectId;
     use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
@@ -613,6 +613,74 @@ mod recording {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    /// Interrupting a turn refuses what it asked, by the person, but with
+    /// Ovra's words: the entry keeps no reason in the person's name, and the
+    /// level the call was decided at.
+    #[tokio::test]
+    async fn an_interrupt_keeps_no_reason_in_the_persons_name() {
+        let log = Arc::new(MemoryAudit::default());
+        let agent = ScriptedAgent::new(vec![vec![Step::Use {
+            tool: "Bash",
+            input: json!({"command": "ls"}),
+        }]]);
+        let core = Core::builder("test")
+            .projects(Arc::new(MemoryProjects::default()))
+            .agents(Arc::new(agent))
+            .audit(log.clone())
+            .build();
+        let root = crate::test_path!("/work/a");
+        ok(
+            &core,
+            json!({"method": "projects.add", "params": {"root": root}}),
+        )
+        .await;
+        // Edit files, but no sandbox and no yes to levels: they decide nothing.
+        ok(
+            &core,
+            json!({"method": "policy.set", "params": {"project": "p1", "policy": {
+            "rules": [], "quiet": true, "ask_commands": true, "unsandboxed": false}}}),
+        )
+        .await;
+        let mut rx = core.subscribe();
+        ok(
+            &core,
+            json!({"method": "agents.start", "params": {
+            "project": "p1", "agent": "claude", "mode": "direct", "prompt": "go"}}),
+        )
+        .await;
+        until(&mut rx, &AgentStatus::WaitingForApproval).await;
+        ok(
+            &core,
+            json!({"method": "agents.interrupt", "params": {"session": "s1"}}),
+        )
+        .await;
+        let decided = loop {
+            let entries = log
+                .list(&project("p1"), Default::default(), 100)
+                .unwrap_or_else(|e| panic!("{e}"));
+            if let Some(e) = entries
+                .into_iter()
+                .find(|e| matches!(e.event, AuditEvent::ToolDecided { .. }))
+            {
+                break e.event;
+            }
+            tokio::task::yield_now().await;
+        };
+        let AuditEvent::ToolDecided {
+            allowed,
+            by,
+            note,
+            level,
+            ..
+        } = decided
+        else {
+            unreachable!()
+        };
+        assert_eq!((allowed, by, note), (false, DecidedBy::Person, None));
+        // The level it was decided at, not the one it would have without a sandbox.
+        assert_eq!(level, Some(crate::protocol::policy::AccessLevel::AskFirst));
     }
 
     #[tokio::test]
