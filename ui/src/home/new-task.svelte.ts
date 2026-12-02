@@ -198,7 +198,9 @@ export class Composer {
     // The text leaves the box at once: what the person types while the task starts is the next one.
     this.text = "";
     try {
-      if (this.agent === "claude" && this.account && this.account !== this.accounts.projectAccount)
+      // The core starts a task through the Coordinator or in a copy with the project's account, so a
+      // chosen one becomes the project's first, unless it is known to be already.
+      if (this.agent === "claude" && this.account && !this.accounts.isProjects(project, this.account))
         await this.accounts.setProject(project, this.account);
       const id = await this.begin(project, body, context, model);
       this.started = { id, title: body.split("\n")[0] ?? body };

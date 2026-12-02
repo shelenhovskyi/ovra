@@ -479,7 +479,7 @@ export class OpenTask {
     const at = current.project;
     return this.run(async () => {
       const use = by.agent === "claude" ? by.account : null;
-      if (use && use !== accounts.projectAccount) await accounts.setProject(at, use);
+      if (use && !accounts.isProjects(at, use)) await accounts.setProject(at, use);
       const done: number[] = [];
       try {
         for (const item of picked) {

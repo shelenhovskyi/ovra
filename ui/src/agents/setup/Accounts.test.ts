@@ -6,6 +6,7 @@ import { Workspace } from "../../shell/workspace.svelte";
 import { FakeAgentCore } from "../fake-core";
 import TestHost from "../TestHost.svelte";
 import { accountStatus, nameFromFolder } from "./account-texts";
+import { Accounts } from "./claude-accounts.svelte";
 import { signInCommand } from "./claude-texts";
 
 let app: Record<string, unknown> | null = null;
@@ -78,6 +79,69 @@ describe("account texts", () => {
     expect(nameFromFolder("/Users/me/.claude-work")).toBe("Work");
     expect(nameFromFolder("/home/me/.claude_personal/")).toBe("Personal");
     expect(nameFromFolder("/home/me/.claude")).toBe("Claude");
+  });
+});
+
+describe("the loaded accounts", () => {
+  it("belong to the project asked for last, even when an earlier answer comes late", async () => {
+    const core = new FakeAgentCore();
+    core.projectAccounts.set("p1", "work");
+    const call = core.call.bind(core);
+    let late: (() => void) | null = null;
+    core.call = (async (request: Parameters<typeof call>[0]) => {
+      const answer = call(request);
+      if (request.method === "agents.accounts" && request.params.project === "p1")
+        await new Promise<void>((resolve) => (late = resolve));
+      return answer;
+    }) as typeof core.call;
+    const accounts = new Accounts(core);
+    const first = accounts.ensure("p1");
+    await accounts.ensure("p2");
+    (late as (() => void) | null)?.();
+    await first;
+    expect(accounts.projectAccount).toBe("default");
+    // p2 is loaded: asking for it again checks nothing.
+    await accounts.ensure("p2");
+    expect(core.sent("agents.accounts")).toHaveLength(2);
+  });
+
+  it("checks again the project asked for last, and after a change a load on its way may have missed", async () => {
+    const core = new FakeAgentCore();
+    const call = core.call.bind(core);
+    /** Answers of `agents.accounts` held back while `hold` is on, released in order. */
+    const gate = { hold: false, held: [] as (() => void)[] };
+    core.call = (async (request: Parameters<typeof call>[0]) => {
+      const answer = call(request);
+      if (request.method === "agents.accounts" && gate.hold) await new Promise<void>((r) => gate.held.push(r));
+      return answer;
+    }) as typeof core.call;
+    const release = () => {
+      gate.hold = false;
+      for (const open of gate.held.splice(0)) open();
+    };
+    const accounts = new Accounts(core);
+    await accounts.load("p1");
+    gate.hold = true;
+    const p2 = accounts.ensure("p2");
+    // Settings checks again meanwhile: it is p2 that is open now.
+    const again = accounts.load();
+    release();
+    await Promise.all([p2, again]);
+    expect(core.sent("agents.accounts").map((c) => c.params.project)).toEqual(["p1", "p2", "p2"]);
+    expect(accounts.isProjects("p2", "default")).toBe(true);
+
+    // A load answered before Use Work changed the default is not trusted: a load after the change is.
+    gate.hold = true;
+    const p3 = accounts.ensure("p3");
+    const used = accounts.setProject("p3", "work");
+    await settle();
+    release();
+    await Promise.all([p3, used]);
+    expect([accounts.projectAccount, accounts.isProjects("p3", "work"), accounts.isProjects("p2", "work")]).toEqual([
+      "work",
+      true,
+      false,
+    ]);
   });
 });
 

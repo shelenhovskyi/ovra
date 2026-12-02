@@ -13,6 +13,10 @@ export class Accounts {
   /** The project `overview.project_account` belongs to. */
   private project: ProjectId | null = null;
   private pending: { project: ProjectId | null; done: Promise<void> } | null = null;
+  /** The project asked for last: a load without one checks it again. */
+  private wanted: ProjectId | null = null;
+  /** Counts loads: only the latest one asked for is kept, so a slow answer for another project cannot win. */
+  private asked = 0;
 
   constructor(private readonly transport: Transport) {}
 
@@ -52,17 +56,21 @@ export class Accounts {
   }
 
   /** Checks every account; `project`'s account comes with it. */
-  async load(project: ProjectId | null = this.project): Promise<void> {
+  async load(project: ProjectId | null = this.wanted): Promise<void> {
+    const asked = ++this.asked;
+    this.wanted = project;
     const { data } = await this.transport.call({ method: "agents.accounts", params: { project } });
+    if (asked !== this.asked) return;
     this.project = project;
     this.overview = data;
   }
 
   /** Loads for `project` unless that is loaded or loading already: the
-   * setup card and the start form both ask, and each check runs claude. */
+   * setup card and the start form both ask, and each check runs claude.
+   * Resolves when the latest load is answered, which may be another project's. */
   ensure(project: ProjectId | null): Promise<void> {
     if (this.pending?.project === project) return this.pending.done;
-    if (this.overview && this.project === project) return Promise.resolve();
+    if (!this.pending && this.overview && this.project === project) return Promise.resolve();
     const done = this.load(project).finally(() => {
       if (this.pending?.done === done) this.pending = null;
     });
@@ -85,7 +93,14 @@ export class Accounts {
   async setProject(project: ProjectId, id: string): Promise<void> {
     const account = id === DEFAULT_ACCOUNT ? null : id;
     await this.transport.call({ method: "agents.set_project_account", params: { project, account } });
-    if (this.overview && this.project === project) this.overview = { ...this.overview, project_account: account };
+    // A load for this project still on its way may have been answered before the change: ask again.
+    if (this.pending?.project === project) await this.load(project);
+    else if (this.overview && this.project === project) this.overview = { ...this.overview, project_account: account };
+  }
+
+  /** Whether `id` is known to be the account `project`'s sessions start with: loaded for that project, not another's. */
+  isProjects(project: ProjectId, id: string): boolean {
+    return this.overview !== null && this.project === project && this.wanted === project && this.projectAccount === id;
   }
 
   /** The account's name; `null` is the default account. */

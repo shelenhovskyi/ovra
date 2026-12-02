@@ -125,3 +125,31 @@ it("says when the project's own Claude settings are off, and Check and trust ope
   expect(target.querySelector("[data-testid=coordinator-trust]")).toBeNull();
   expect(target.textContent).toContain("This project has its own Claude settings");
 });
+
+it("knows the open project's Claude account, and Use Work makes it that project's default", async () => {
+  const core = new FakeAgentCore();
+  const out = { ...core.setup, state: { state: "signed_out" as const } };
+  core.accounts = [
+    { account: { provider: "claude", id: "default", name: "Home", config_dir: null }, setup: out },
+    {
+      account: { provider: "claude", id: "work", name: "Work", config_dir: "/home/me/.claude-work" },
+      setup: core.setup,
+    },
+  ];
+  core.projectAccounts.set("p1", "work");
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const note = () => target.querySelector(".note")?.textContent ?? "";
+  expect(note()).not.toContain("signed out");
+
+  // Another project with no account of its own starts with Home: the box says so, not p1's Work.
+  workspace.project = { id: "p2", name: "other", root: "/other", last_opened_ms: null, trusted: false };
+  await settle();
+  expect(core.sent("agents.accounts").map((c) => c.params.project)).toEqual(["p1", "p2"]);
+  expect(note()).toContain("Home is signed out. Work is signed in.");
+  [...target.querySelectorAll<HTMLButtonElement>(".note button")].find((b) => b.textContent === "Use Work")?.click();
+  await settle();
+  expect([note(), core.projectAccounts.get("p2")]).toEqual(["", "work"]);
+});

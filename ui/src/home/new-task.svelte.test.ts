@@ -139,6 +139,22 @@ describe("the Coordinator field", () => {
     expect(composer.canStart).toBe(true);
   });
 
+  it("makes a chosen account the project's before the Coordinator starts with it, whatever was loaded", async () => {
+    const { core, accounts, composer } = setup();
+    // Loaded for another project whose default is Work: p1's own is still the default account.
+    core.projectAccounts.set("p0", "work");
+    await accounts.load("p0");
+    composer.take({ text: "Fix it", how: "coordinator", account: "work", replaces: "s1" });
+    await composer.start();
+    const order = core.calls
+      .map((c) => c.method)
+      .filter((m) => m === "agents.set_project_account" || m === "orchestration.start");
+    expect([order, core.projectAccounts.get("p1")]).toEqual([
+      ["agents.set_project_account", "orchestration.start"],
+      "work",
+    ]);
+  });
+
   it("keeps the text and says why when the core refuses", async () => {
     const { core, composer } = setup();
     const call = core.call.bind(core);

@@ -4,9 +4,11 @@
 // answer lands in the Coordinator conversation ("1 new reply" on the row).
 // On the Coordinator page `Mod+N` puts the focus in the page's own box.
 // Mounted once by the window, it also keeps the conversation loaded for the
-// row, and takes what a task hands over (a report to turn into a task).
+// row and the project's Claude accounts, and takes what a task hands over
+// (a report to turn into a task).
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { type HandOff, handOffs } from "../home/hand-off.svelte";
 import { registerCommand } from "../keys/commands";
 import Popover from "../kit/Popover.svelte";
@@ -20,6 +22,7 @@ const { transport, workspace } = useOvra();
 const threads = coordinatorThread(transport);
 const box = coordinatorBox(transport);
 const sessions = agentSessions(transport);
+const accounts = claudeAccounts(transport);
 const project = $derived(workspace.project);
 
 /** The task the box started last, until it closes. */
@@ -33,6 +36,8 @@ $effect(() => {
       threads.watch(id);
       sessions.show(id).catch(() => {});
     }
+    // Which account starts this project's tasks (its default) is the open project's, never the last one loaded.
+    accounts.ensure(id).catch(() => {});
   });
 });
 

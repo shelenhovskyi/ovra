@@ -349,6 +349,25 @@ it("starts one agent in its own copy for each picked item of an answer, and list
   expect([task.items, task.itemsStarted]).toEqual([[], null]);
 });
 
+it("makes a picked account the task's project's before its items start, whatever project was loaded", async () => {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Find bugs", from: "person" },
+    { kind: "assistant_text", text: "Found:\n\n1. Race in watch.rs\n2. Slow test\n\nShall I fix them?" },
+  ]);
+  core.projectAccounts.set("p0", "work");
+  await claudeAccounts(core).load("p0");
+  const { task } = await openTask(core);
+  await task.startItems([1], { agent: "claude", account: "work", model: null });
+  const order = core.calls
+    .map((c) => c.method)
+    .filter((m) => m === "agents.set_project_account" || m === "orchestration.start");
+  expect([order, core.projectAccounts.get("p1")]).toEqual([
+    ["agents.set_project_account", "orchestration.start"],
+    "work",
+  ]);
+});
+
 it("names a task's parts, counts what waits for review and the files two parts change", async () => {
   const core = new FakeAgentCore();
   const coordinator = core.addSession("p1", "Write the notes", { state: "idle" });
