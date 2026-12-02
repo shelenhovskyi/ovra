@@ -5,11 +5,17 @@
 // window), Settings as the only modal window, the palette and notifications.
 // It mounts the same stores as the classic `Shell` and the board. The window
 // never scrolls: each place scrolls on its own. The places are slots that the
-// list (L), Coordinator (P), centre (CT) and side (SD) tracks fill; until a
-// track lands on main, its slot holds a plain stand-in.
+// list (L), Coordinator (P), centre (CT) and side (SD) tracks fill; the
+// review's decision bar (R2) sits in the task's dock and under its changes
+// when the side lies over the window.
 import { untrack } from "svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import TaskCentre from "../centre/TaskCentre.svelte";
+import Page from "../coordinator/Page.svelte";
+import QuickBox from "../coordinator/QuickBox.svelte";
+import { quickBox } from "../coordinator/quick.svelte";
+import { coordinatorThread } from "../coordinator/thread.svelte";
 import { persistOpenFiles } from "../editor/open-files.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { escapeInnermost } from "../keys/board-commands";
@@ -22,6 +28,8 @@ import LinkBanner from "../machines/LinkBanner.svelte";
 import ContextMenu from "../menu/ContextMenu.svelte";
 import Notifications from "../notify/Notifications.svelte";
 import Palette from "../palette/Palette.svelte";
+import DecisionBar from "../review/DecisionBar.svelte";
+import { OpenReview } from "../review/open-review.svelte";
 import { registerSettingsCommands } from "../settings/commands";
 import Settings from "../settings/Settings.svelte";
 import { settingsWindow } from "../settings/window.svelte";
@@ -87,14 +95,30 @@ const whole = $derived(
 );
 
 const side = $derived(workspace.side);
+// svelte-ignore state_referenced_locally
+const sessions = agentSessions(transport);
+// svelte-ignore state_referenced_locally
+const threads = coordinatorThread(transport);
+/** The Coordinator row's quiet line: new replies, a kept draft, or what to do. */
+const coordinator = $derived(workspace.project ? threads.status(workspace.project.id) : undefined);
+/** The selected task's review, for the decision bar under its changes when the side lies over the window. */
+const review = $derived.by(() => {
+  const session = workspace.selected;
+  return session === "coordinator"
+    ? null
+    : new OpenReview(reviews, session, () => sessions.transcripts.get(session) ?? []);
+});
+$effect(() => {
+  const open = review;
+  return () => open?.close();
+});
 let places: HTMLElement | null = null;
 
 /** Esc closes the innermost thing of the window, unless Settings, the palette or a popover is over it. */
 function onEscape(event: KeyboardEvent): void {
   if (event.code !== "Escape" || event.defaultPrevented) return;
   if (settingsWindow.open || workspace.paletteOpen || !places || places.closest("[inert]")) return;
-  // TODO(P): `() => quickBox.close()` once coordinator/quick.svelte lands.
-  if (escapeInnermost(workspace)) event.preventDefault();
+  if (escapeInnermost(workspace, () => quickBox.close())) event.preventDefault();
 }
 
 $effect(() => {
@@ -114,7 +138,7 @@ $effect(() => {
   <div class="places" inert={!!whole} data-side-full bind:this={places}>
     {#if workspace.project}
       <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->
-      <div class="list island"><List /></div>
+      <div class="list island"><List {coordinator} /></div>
       <div class="centre" class:with-side={side.open} data-side-half>
         <main
           class="centre-main"
@@ -122,14 +146,17 @@ $effect(() => {
           data-testid="centre-place"
         >
           {#if workspace.selected === "coordinator"}
-            <!-- Slot P: coordinator/Page.svelte. -->
-            <h2 class="stand-in island">Coordinator</h2>
+            <Page />
           {:else}
             <TaskCentre session={workspace.selected} />
           {/if}
         </main>
         <!-- The side (track SD): nothing while closed; Half and Full lie over the marked places. -->
-        <Side />
+        <Side>
+          {#snippet dock()}
+            {#if review}<DecisionBar {review} {sessions} onshow={() => workspace.setSide({ tab: "changes" })} />{/if}
+          {/snippet}
+        </Side>
       </div>
     {/if}
   </div>
@@ -137,6 +164,8 @@ $effect(() => {
     <div class="whole"><WindowState kind={whole} wasOpen={connection.wasOpen} /></div>
   {/if}
   {#if settingsWindow.open}<Settings board />{/if}
+  <!-- Mod+N: "Tell the Coordinator" over the current task (track P). -->
+  <QuickBox />
   <Notifications board />
   <ContextMenu />
   {#if workspace.paletteOpen}<Palette />{/if}
@@ -197,13 +226,6 @@ $effect(() => {
     min-height: 0;
     display: flex;
     flex-direction: column;
-  }
-  .stand-in {
-    flex: 1;
-    margin: 0;
-    padding: var(--sp-3) var(--pad-panel);
-    font-size: var(--fs-ui);
-    font-weight: 600;
   }
   /* With the side open the centre keeps its reading width; the side takes the rest. */
   .with-side .centre-main {

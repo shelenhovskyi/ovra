@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { describe, expect, it } from "vitest";
+import { quickBox } from "../coordinator/quick.svelte";
 import { listCommands } from "../keys/commands";
 import type { Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
@@ -63,6 +64,11 @@ describe("ListShell", () => {
     expect(target.querySelector("main[data-testid=centre-place]")?.getAttribute("aria-label")).toBe("Task");
     // The task's own centre (track CT) fills the slot.
     expect(target.querySelector("main[data-testid=centre-place] [data-testid=centre]")).not.toBeNull();
+    expect(target.querySelector("[data-testid=side-over]")).not.toBeNull();
+    // The "Tell the Coordinator" box is the innermost: Escape closes it before the side.
+    quickBox.show();
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(quickBox.open).toBe(false);
     expect(target.querySelector("[data-testid=side-over]")).not.toBeNull();
     expect(pressEscape().defaultPrevented).toBe(true);
     expect(target.querySelector("[data-testid=side-over]")).toBeNull();
