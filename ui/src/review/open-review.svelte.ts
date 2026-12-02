@@ -27,6 +27,9 @@ import { type ReviewSummary, reviewSummary } from "./summary";
 /** A line comment, with the item of the file it is on. */
 export type Comment = LineComment & { item: ReviewId };
 
+/** One part of a split task, in the order the side shows them (docs/specs/keep-all-parts.md). */
+export type Part = { session: SessionId; name: string; working: boolean };
+
 /** The read-only agents that read a review for the person (ADR 0013). */
 export type Readers = { explain: Explainer; opinion: Reading<Opinion> };
 
@@ -44,6 +47,7 @@ export function openReview(
   inbox: ReviewInbox,
   session: SessionId,
   transcript: () => readonly AgentMessage[] = () => [],
+  parts?: () => Part[],
 ): OpenReview {
   let bySession = shared.get(inbox);
   if (!bySession) {
@@ -53,9 +57,11 @@ export function openReview(
   const held = bySession.get(session);
   if (held) {
     held.users += 1;
+    if (parts) held.review.parts = parts;
     return held.review;
   }
   const review = new OpenReview(inbox, session, transcript);
+  if (parts) review.parts = parts;
   bySession.set(session, { review, users: 1 });
   return review;
 }
@@ -72,6 +78,15 @@ export class OpenReview {
   private readonly looks = new Map<ReviewId, ProtectedLooks>();
   /** "Explain" and "Second opinion" (under More), once either was asked for; their answers show in the Summary. */
   readers = $state<Readers | null>(null);
+  /**
+   * A split task's parts: its review is theirs, decided together with Keep
+   * all (docs/specs/keep-all-parts.md). Unset for any other task.
+   */
+  parts: (() => Part[]) | null = null;
+  /** The part Keep all stopped at: it needs its own decision, on its own page. */
+  stuck = $state<SessionId | null>(null);
+  /** A part whose Keep found the same lines changed in the project: it offers to mark the conflicts. */
+  conflicted = $state<ReviewId | null>(null);
 
   constructor(
     readonly inbox: ReviewInbox,
@@ -81,13 +96,26 @@ export class OpenReview {
     private readonly reads: ReviewReads = reviewReads(),
   ) {}
 
-  /** The task's items, one per repository, the main one first. */
+  /** The task's items, one per repository, the main one first; a split task's are its parts', in their order. */
   get items(): ReviewItem[] {
-    return taskItems(this.session, this.inbox.items);
+    const parts = this.parts?.() ?? [];
+    if (parts.length === 0) return taskItems(this.session, this.inbox.items);
+    return parts.flatMap((p) => taskItems(p.session, this.inbox.items));
+  }
+
+  /** Whether this is a split task's review of its parts. */
+  get split(): boolean {
+    return (this.parts?.() ?? []).length > 0;
   }
 
   get list(): TaskReview {
-    return taskReview(this.items, (p) => this.names.get(p) ?? p);
+    return taskReview(this.items, (i) => this.nameOf(i));
+  }
+
+  /** What heads `item`: its part, or its repository. */
+  nameOf(item: ReviewItem): string {
+    const part = this.parts?.().find((p) => p.session === item.session);
+    return part ? part.name : this.name(item.project);
   }
 
   get summary(): ReviewSummary {
@@ -120,7 +148,25 @@ export class OpenReview {
    * `sawChanges`.
    */
   get shown(): boolean {
+    if (this.split) return this.unseenPart === null;
     return this.reads.wereShown(this.session, this.list.files);
+  }
+
+  /** The first part whose changes wait and were not on screen in its own review; null when all were. */
+  get unseenPart(): SessionId | null {
+    for (const item of this.open) {
+      const files = taskReview([item], (i) => i.project).files;
+      if (!this.reads.wereShown(item.session, files)) return item.session;
+    }
+    return null;
+  }
+
+  /** "1 of 3 parts seen." while Keep all waits for the rest; null otherwise. */
+  get seenLine(): string | null {
+    if (!this.split) return null;
+    const open = this.open;
+    const unseen = open.filter((i) => !this.reads.wereShown(i.session, taskReview([i], (x) => x.project).files));
+    return unseen.length === 0 ? null : `${open.length - unseen.length} of ${open.length} parts seen.`;
   }
 
   /** The list of changes is on screen. */
@@ -227,6 +273,8 @@ export class OpenReview {
    */
   get keeps(): ReviewItem[] {
     const open = this.open;
+    // A split task keeps all its parts or none here: one part alone is kept on its own page.
+    if (this.split) return this.keepAllWaits === null ? open : [];
     if (open.length < 2 || this.keepAllWaits === null) return open;
     const shown = this.file?.item.id;
     const one = open.find((i) => i.id === shown) ?? open[0];
@@ -236,7 +284,12 @@ export class OpenReview {
   /** Why Keep cannot keep every repository at once; null when it can. */
   get keepAllWaits(): string | null {
     const open = this.open;
-    return open.length < 2 ? null : keepAllWaits(open, (p) => this.name(p));
+    if (this.split) {
+      const working = (this.parts?.() ?? []).filter((p) => p.working && open.some((i) => i.session === p.session));
+      if (working.length > 0) return `Keep all waits for ${working.map((p) => p.name).join(", ")}: still working.`;
+      return keepAllWaits(open, (i) => this.nameOf(i), "part");
+    }
+    return open.length < 2 ? null : keepAllWaits(open, (i) => this.name(i.project));
   }
 
   /** Protected files Keep leaves out, or waits for, until the person looked at and ticked them. */
@@ -248,12 +301,18 @@ export class OpenReview {
   async keep(): Promise<boolean> {
     const keeps = this.keeps;
     if (keeps.length === 0 || this.busy || !this.shown) return false;
+    if (this.split) return this.keepParts(keeps);
     const conflicts: string[] = [];
     for (const item of keeps) {
       const looks = this.looksAt(item);
       // A direct item's protected files are already on disk: the core refuses Keep without them.
       if (looks.directWaits(item)) return false;
-      if (!(await this.inbox.approve(item.id, null, looks.included(item)))) return false;
+      if (!(await this.inbox.approve(item.id, null, looks.included(item)))) {
+        // A part's own Keep: the core merges, and stops only where both sides changed the same lines.
+        if (item.behind?.merges) this.conflicted = item.id;
+        return false;
+      }
+      if (this.conflicted === item.id) this.conflicted = null;
       const left = this.inbox.outcome?.id === item.id ? this.inbox.outcome.conflicts : [];
       conflicts.push(...left);
     }
@@ -263,6 +322,30 @@ export class OpenReview {
         ? `Kept ${keeps.map((i) => this.name(i.project)).join(", ")}. ${rest === 1 ? "1 repository waits" : `${rest} repositories wait`}.`
         : `Kept. Undo is beside “Kept” at the top${this.remote ? "; to upload it, use More" : ""}.`;
     this.said = conflicts.length > 0 ? `${kept} Left for you to merge: ${conflicts.join(", ")}.` : kept;
+    return true;
+  }
+
+  /**
+   * Keep all of a split task: each part in turn, in the side's order. The
+   * core merges each with what the parts before it put in the project; a part
+   * it cannot merge stops the rest, and what was kept stays kept.
+   */
+  private async keepParts(parts: ReviewItem[]): Promise<boolean> {
+    const kept: string[] = [];
+    const left: string[] = [];
+    this.stuck = null;
+    for (const item of parts) {
+      if (!(await this.inbox.approve(item.id, null, false))) {
+        this.stuck = item.session;
+        const done = kept.length > 0 ? `Kept ${kept.join(", ")}. ` : "";
+        this.said = `${done}${this.nameOf(item)} needs its own decision.`;
+        return kept.length > 0;
+      }
+      if (this.inbox.outcome?.id === item.id) left.push(...this.inbox.outcome.conflicts);
+      kept.push(this.nameOf(item));
+    }
+    const all = parts.length === 1 ? "Kept." : `Kept all ${parts.length} parts.`;
+    this.said = left.length > 0 ? `${all} Left for you to merge: ${left.join(", ")}.` : all;
     return true;
   }
 
@@ -314,9 +397,13 @@ export class OpenReview {
 
   /** What Undo would take back, if anything. */
   get undoable(): ReviewItem[] {
-    return this.items.filter(
+    const can = this.items.filter(
       (i) => (i.state === "approved" && i.can_undo_keep) || (i.state === "rejected" && i.can_undo),
     );
+    if (!this.split) return can;
+    // A split task's Undo takes back every part it decided or none, newest first.
+    const decided = this.items.filter((i) => i.state === "approved" || i.state === "rejected");
+    return can.length === decided.length ? can.reverse() : [];
   }
 
   async undo(): Promise<boolean> {

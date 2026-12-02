@@ -12,9 +12,13 @@
 // project changes"; a copy's protected files need a tick; files Keep did
 // not copy get their own choice. Discard of a separate copy cannot be
 // undone, so it asks once in the middle of the bar, never under the pointer.
+// A split task's bar decides all its parts at once ("Keep all N"); a part
+// merges with what the project holds now by itself, so it offers to mark
+// conflicts only when both sides changed the same lines
+// (docs/specs/keep-all-parts.md).
 import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
-import { updatedText } from "../inbox/behind";
+import { resolveComment, updatedText } from "../inbox/behind";
 import { notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
@@ -23,6 +27,7 @@ import ResultLine from "../kit/ResultLine.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { sidePick } from "../side/pick.svelte";
 import { bigReadLine, decidedLine, failedCheck, keepLine, keepWaits, protectedTick, showFirstLine } from "./decision";
 import type { OpenReview } from "./open-review.svelte";
 import ReviewMore from "./ReviewMore.svelte";
@@ -32,12 +37,15 @@ let {
   sessions,
   ondecided,
   onshow,
+  onask,
   keys = true,
 }: {
   review: OpenReview;
   sessions?: AgentSessions;
   /** Shows the changes; by default the task sheet's Review tab, or the side's Changes. */
   onshow?: () => void;
+  /** Ask for changes writes somewhere else (a split task's own message box, to the Coordinator). */
+  onask?: () => void;
   /** Keep or Discard went through: the place around the bar shows `text` once the bar is gone. */
   ondecided?: (text: string) => void;
   /**
@@ -74,10 +82,31 @@ const ticks = $derived(
   }),
 );
 const partly = $derived(review.items.filter((i) => i.state === "partly_approved"));
-/** A copy whose files your project changed too: Keep would leave those out, so the main button brings them in. */
+/**
+ * A copy whose files your project changed too: Keep would leave those out, so
+ * the main button brings them in. A part of a split task merges by itself.
+ */
 const clash = $derived(
-  open.find((i) => (i.behind?.clashes.length ?? 0) > 0 && !(inbox.updated?.id === i.id && !inbox.updated.written)) ??
-    null,
+  open.find(
+    (i) =>
+      (i.behind?.clashes.length ?? 0) > 0 &&
+      !i.behind?.merges &&
+      !(inbox.updated?.id === i.id && !inbox.updated.written),
+  ) ?? null,
+);
+/** A part whose Keep met the same lines changed in the project: the main button marks the conflicts for its agent. */
+const conflicted = $derived(open.find((i) => i.id === review.conflicted) ?? null);
+/** The part Keep all stopped at, while it still waits: the main button opens it. */
+const stuck = $derived(review.split ? (open.find((i) => i.session === review.stuck) ?? null) : null);
+/** Keep's words: "Keep all 3" for a split task's parts. */
+const keepWord = $derived(
+  review.split
+    ? open.length === 1
+      ? `Keep ${review.nameOf(open[0] as ReviewItem)}`
+      : `Keep all ${open.length}`
+    : keeps.length === 1 && open.length > 1
+      ? `Keep ${review.name(keeps[0]?.project ?? "")}`
+      : "Keep changes",
 );
 const shown = $derived(review.shown);
 /** The read count that leads the line and its tooltip, if any. */
@@ -112,6 +141,8 @@ async function keep(): Promise<void> {
 
 function showChanges(): void {
   const sheet = workspace.place.sheet;
+  // A split task's side opens on the first part not seen yet.
+  if (review.split) sidePick.part = review.unseenPart;
   if (onshow) onshow();
   else if (sheet?.kind === "task") workspace.openSheet({ ...sheet, tab: "review" });
   else workspace.setSide({ open: true, tab: "changes", scope: "task" });
@@ -162,6 +193,7 @@ async function bringIn(): Promise<void> {
 }
 
 async function ask(): Promise<void> {
+  if (onask) return onask();
   asking = true;
   await tick();
   box?.focus();
@@ -179,6 +211,16 @@ async function cancelAsk(): Promise<void> {
   asking = false;
   await tick();
   barEl?.querySelector<HTMLElement>("[data-ask]")?.focus();
+}
+
+/** Writes the part's merge with conflict markers, then puts the ask to resolve them in the box. */
+async function markConflicts(): Promise<void> {
+  if (busy || !conflicted) return;
+  const id = conflicted.id;
+  if (!(await inbox.update(id, true)) || !inbox.updated) return;
+  review.conflicted = null;
+  review.said = updatedText(inbox.updated);
+  if (inbox.updated.conflicts.length > 0) review.toAsk = resolveComment(inbox.updated.conflicts);
 }
 
 async function fix(): Promise<void> {
@@ -309,13 +351,26 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
               >Bring in adds your project's newest changes to the agent's copy first.</span
             >
           {:else if !shown}
-            <span class="say" title={showFirstLine(review.list)}>{showFirstLine(review.list)}</span>
+            {@const first = review.seenLine ?? showFirstLine(review.list)}
+            <span class="say" title={first}>{first}</span>
           {:else}
             <span class="say" title={`${readFirst}${keepTitle}`}>{readFirst}{keepLine(keeps, null)}</span>
           {/if}
         </div>
         <ReviewMore {review} {sessions} />
-        {#if clash && !failed}
+        {#if conflicted}
+          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
+            >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
+          >
+          <button type="button" class="btn lg primary" data-testid="review-mark-conflicts" data-need={needKey} aria-disabled={busy} onclick={() => void markConflicts()}
+            >Bring in and mark conflicts</button
+          >
+        {:else if stuck}
+          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}>Ask for changes</button>
+          <button type="button" class="btn lg primary" data-testid="review-open-part" data-need={needKey} onclick={() => workspace.openTask(stuck.session)}
+            >Open {review.nameOf(stuck)}</button
+          >
+        {:else if clash && !failed}
           {#if shown}
             <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
           {:else}
@@ -344,12 +399,13 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             <button
               type="button"
               class="btn lg primary"
-              aria-disabled={busy || waits !== null}
+              data-testid="review-keep"
+              aria-disabled={busy || waits !== null || keeps.length === 0}
               title={keepKeys}
               data-need={needKey}
               onclick={() => void keep()}
             >
-              {keeps.length === 1 && open.length > 1 ? `Keep ${review.name(keeps[0]?.project ?? "")}` : "Keep changes"}
+              {keepWord}
             </button>
           {:else}
             <button type="button" class="btn lg primary" data-testid="review-show-changes" data-need={needKey} onclick={showChanges}

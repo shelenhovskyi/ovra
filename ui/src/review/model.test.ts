@@ -5,7 +5,7 @@ import { isGenerated, readLine, sizeLine, stepFrom, taskItems, taskReview } from
 import { ReviewReads } from "./read.svelte";
 
 const names: Record<string, string> = { p1: "spark-api", p2: "spark-web" };
-const name = (id: string) => names[id] ?? id;
+const name = (item: { project: string }) => names[item.project] ?? item.project;
 
 describe("a task's review", () => {
   it("takes the newest item of each repository of the session, in the task's order", () => {

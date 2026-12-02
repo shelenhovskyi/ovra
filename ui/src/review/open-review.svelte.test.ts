@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
 import type { AgentMessage, ReviewItem } from "../lib/protocol";
+import { CoreError } from "../lib/transport";
 import { OpenReview, openReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
 import { checksRun, isCheck, reviewSummary } from "./summary";
@@ -232,5 +233,90 @@ describe("the summary", () => {
   it("falls back to the agent's last words when it wrote no summary lines", () => {
     const said: AgentMessage = { kind: "assistant_text", text: "Exported videos now keep sound.\n\nMore detail." };
     expect(reviewSummary([review("r3")], [said]).done).toBe("Exported videos now keep sound.");
+  });
+});
+
+describe("a split task's one review of its parts", () => {
+  async function split(items: ReviewItem[]) {
+    const core = new FakeReviewCore();
+    core.items = items;
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const reads = new ReviewReads();
+    const task = new OpenReview(inbox, "lead", () => [], reads);
+    let working = new Set<string>();
+    task.parts = () =>
+      ["s2", "s3"].map((session) => ({
+        session,
+        name: session === "s2" ? "docs" : "tests",
+        working: working.has(session),
+      }));
+    const see = (session: string) => new OpenReview(inbox, session, () => [], reads).sawChanges();
+    return { core, task, see, work: (s: string[]) => (working = new Set(s)) };
+  }
+  const part = (id: string, session: string, extra: Partial<ReviewItem> = {}) =>
+    review(id, { session, mode: "isolated", files: [change(`${id}.md`)], ...extra });
+
+  it("waits until each part was on screen, then keeps all of them in order", async () => {
+    const { core, task, see } = await split([part("r2", "s2"), part("r3", "s3")]);
+    expect(task.split).toBe(true);
+    expect(task.list.repos.map((r) => r.name)).toEqual(["docs", "tests"]);
+    expect(task.unseenPart).toBe("s2");
+    see("s2");
+    expect(task.seenLine).toBe("1 of 2 parts seen.");
+    expect(task.unseenPart).toBe("s3");
+    expect(await task.keep()).toBe(false);
+    see("s3");
+    expect(task.shown).toBe(true);
+    expect(await task.keep()).toBe(true);
+    expect(core.sent("review.approve").map((c) => c.params.id)).toEqual(["r2", "r3"]);
+    expect(task.said).toBe("Kept all 2 parts.");
+    expect(task.open).toEqual([]);
+  });
+
+  it("stops at a part that cannot be kept and sends the person to it; what was kept stays", async () => {
+    const { core, task, see } = await split([
+      part("r2", "s2"),
+      part("r3", "s3", { behind: { files: 1, clashes: ["r3.md"], merges: true } }),
+    ]);
+    see("s2");
+    see("s3");
+    let calls = 0;
+    const approve = core.call.bind(core);
+    core.call = (async (request: Parameters<typeof approve>[0]) => {
+      if (request.method === "review.approve" && ++calls === 2)
+        core.failNext.set(
+          "review.approve",
+          new CoreError({ code: "conflict", message: "NOTES.md changed in the same place" }),
+        );
+      return approve(request);
+    }) as typeof core.call;
+    expect(await task.keep()).toBe(true);
+    expect(task.said).toBe("Kept docs. tests needs its own decision.");
+    expect(task.stuck).toBe("s3");
+    expect(task.open.map((i) => i.id)).toEqual(["r3"]);
+  });
+
+  it("waits for a part still at work, and keeps nothing alone", async () => {
+    const { task, see, work } = await split([part("r2", "s2"), part("r3", "s3")]);
+    see("s2");
+    see("s3");
+    work(["s3"]);
+    expect(task.keepAllWaits).toBe("Keep all waits for tests: still working.");
+    expect(task.keeps).toEqual([]);
+    expect(await task.keep()).toBe(false);
+  });
+
+  it("offers Undo only while every kept part can be undone, newest first", async () => {
+    const { task } = await split([
+      part("r2", "s2", { state: "approved", can_undo_keep: false }),
+      part("r3", "s3", { state: "approved", can_undo_keep: true }),
+    ]);
+    expect(task.undoable).toEqual([]);
+    const both = await split([
+      part("r2", "s2", { state: "approved", can_undo_keep: true }),
+      part("r3", "s3", { state: "approved", can_undo_keep: true }),
+    ]);
+    expect(both.task.undoable.map((i) => i.id)).toEqual(["r3", "r2"]);
   });
 });

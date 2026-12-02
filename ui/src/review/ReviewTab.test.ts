@@ -4,6 +4,7 @@ import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
 import { announced } from "../kit/announce.svelte";
 import type { ReviewItem } from "../lib/protocol";
+import { CoreError } from "../lib/transport";
 import { OpenReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
 import TestHost from "./TestHost.svelte";
@@ -201,6 +202,30 @@ describe("a task's Review tab", () => {
     expect(core.sent("review.update")).toHaveLength(1);
     expect(target.querySelector("[data-testid=inbox-update-conflicts]")).toBeTruthy();
     expect(named("Keep changes")).toBeTruthy();
+  });
+
+  it("keeps a part of a split task whose files the project changed too, and marks conflicts only after a real one", async () => {
+    const { core } = await setup(
+      review("r1", {
+        mode: "isolated",
+        behind: { files: 1, clashes: ["a.ts"], merges: true },
+        files: [change("a.ts")],
+      }),
+    );
+    // No banner and no Bring in: Keep merges by itself.
+    expect(text("review-summary")).not.toContain("Your project changed");
+    expect(target.querySelector("[data-testid=review-bring-in]")).toBeNull();
+    core.failNext.set(
+      "review.approve",
+      new CoreError({ code: "conflict", message: "a.ts changed in the same place in docs, which you kept" }),
+    );
+    named("Keep changes")?.click();
+    await settle();
+    expect(text("review-decision")).toContain("in docs, which you kept");
+    expect(named("Keep changes")).toBeUndefined();
+    target.querySelector<HTMLButtonElement>("[data-testid=review-mark-conflicts]")?.click();
+    await settle();
+    expect(core.sent("review.update").at(-1)?.params).toMatchObject({ id: "r1", conflicts: true });
   });
 
   it("offers Show changes in Keep's place until the changes were on screen, and counts what was read of a big change", async () => {

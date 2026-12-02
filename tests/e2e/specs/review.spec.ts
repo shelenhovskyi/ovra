@@ -140,8 +140,40 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   // The side is one for the window and still shows Changes: this part's are on screen already.
   await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
   await expect(review).toContainText("Notes reworked after your comment.");
-  // The project moved on with the docs part's Keep: Bring in is offered too.
-  await expect(dock.getByTestId("review-bring-in")).toBeVisible();
+  // The project moved on with the docs part's Keep, on the same line: Keep merges by itself and asks only now.
+  await expect(dock.getByTestId("review-bring-in")).toHaveCount(0);
+  await dock.getByTestId("review-keep").click();
+  await expect(dock).toContainText("NOTES.md changed in the same place in docs, which you kept, and in this part");
+  await expect(dock.getByTestId("review-mark-conflicts")).toBeVisible();
+  expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
+});
+
+test("a split task's parts are kept together from the task's own dock, after each was on screen", async ({ page }) => {
+  const dir = await openGitProject(page, "ovra-review-keep-all-");
+  await start(page, "Write the notes");
+  await allowWrites(page, 3, /^(docs|tests|lint).*Wants approval$/);
+  const dock = page.getByTestId("centre-dock");
+  const review = page.getByTestId("side").getByTestId("review-tab");
+  await row(page, "Write the notes").click();
+  await expect(dock).toContainText("0 of 3 parts seen.");
+  // Show changes opens the side on the next part not seen yet; its own review marks it seen.
+  for (const [part, seen] of [
+    ["docs", 1],
+    ["tests", 2],
+    ["lint", 3],
+  ] as const) {
+    await dock.getByTestId("review-show-changes").click();
+    await expect(page.getByRole("group", { name: "Changes of" }).getByRole("button", { name: part })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(review).toContainText("Notes from a worker.");
+    if (seen < 3) await expect(dock).toContainText(`${seen} of 3 parts seen.`);
+  }
+  // The three parts wrote the same lines: each Keep merges with the one before it.
+  await dock.getByRole("button", { name: "Keep all 3" }).click();
+  await expect(page.getByRole("main", { name: "Task" }).getByText("Kept all 3 parts.")).toBeVisible();
+  expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 });
 
 test("one agent's copy is explained, gets a second opinion and is kept from the keyboard", async ({ page }) => {

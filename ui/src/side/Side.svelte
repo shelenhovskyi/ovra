@@ -42,6 +42,7 @@ import Preview from "../task/Preview.svelte";
 import { ownServers } from "../task/tabs";
 import AgentCommands from "./AgentCommands.svelte";
 import { changeCount, changedSessions, loadSide, saveSide, showsTerminal, sideTabs } from "./model";
+import { sidePick } from "./pick.svelte";
 
 let { dock }: { dock?: Snippet } = $props();
 
@@ -68,8 +69,8 @@ const scope = $derived(info ? side.scope : "project");
 const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
 const count = $derived(changeCount(task, inbox.items));
 const changed = $derived(changedSessions(task, inbox.items));
-/** Whose changes show: the part the person picked, else the first that has any. */
-let picked = $state<SessionId | null>(null);
+/** Whose changes show: the part the person (or the task's Show changes) picked, else the first that has any. */
+const picked = $derived(sidePick.part);
 const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0] ?? info?.id ?? null));
 const label = $derived(info ? "What this task touches" : "Your project");
 
@@ -350,7 +351,7 @@ $effect(() => {
           class="btn sm part"
           aria-pressed={each === shown}
           title={sessions.name(each)}
-          onclick={() => (picked = each)}
+          onclick={() => (sidePick.part = each)}
           ><span class="name">{partName(each)}</span>{#if files > 0}<span class="n">{files}</span>{/if}</button
         >
       {/each}

@@ -22,7 +22,10 @@ let { review, task = "this task" }: { review: OpenReview; task?: string } = $pro
 const summary = $derived(review.summary);
 // The project moved on: a banner on top (concept B), its button in the decision bar when files clash.
 const behind = $derived(
-  review.items.filter((i) => review.open.includes(i) && (i.behind || review.inbox.updated?.id === i.id)),
+  // A part of a split task merges by itself: it says so only once its Keep met a real conflict.
+  review.items.filter(
+    (i) => review.open.includes(i) && ((i.behind && !i.behind.merges) || review.inbox.updated?.id === i.id),
+  ),
 );
 const warnings = $derived(review.items.map(gitWarning).filter((w): w is string => w !== null));
 const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {

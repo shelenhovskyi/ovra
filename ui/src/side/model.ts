@@ -33,7 +33,7 @@ export function changedSessions(task: readonly SessionId[], items: readonly Revi
 
 /** How many files the task and its parts changed, for its "Changes N" button; 0 hides the number. */
 export function changeCount(task: readonly SessionId[], items: readonly ReviewItem[]): number {
-  return task.reduce((sum, session) => sum + taskReview(taskItems(session, items), (p) => p).files.length, 0);
+  return task.reduce((sum, session) => sum + taskReview(taskItems(session, items), (i) => i.project).files.length, 0);
 }
 
 const KEY = "ovra.side";

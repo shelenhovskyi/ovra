@@ -237,6 +237,9 @@ function copy(value: string): void {
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
     {:else if box.kind === "decision" && review}
       <DecisionBar {review} {sessions} ondecided={(text) => footer.answer(text)} />
+    {:else if box.kind === "parts-review" && review?.split}
+      <!-- One bar for every part (docs/specs/keep-all-parts.md); Ask for changes writes to the Coordinator below. -->
+      <DecisionBar {review} {sessions} onask={() => composer?.focus()} ondecided={(text) => footer.answer(text)} />
     {:else if box.kind === "parts-review"}
       {@const first = box.reviews[0]?.session ?? ""}
       {@const name = partName(first)}

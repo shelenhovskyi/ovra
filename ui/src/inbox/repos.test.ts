@@ -39,12 +39,16 @@ describe("items of a task across repositories", () => {
     const parts = taskParts(api, [api, other, docs, web]);
     expect(parts.map((i) => i.id)).toEqual(["r1", "r2"]);
     expect(taskParts(other, [other])).toEqual([]);
-    expect(keepAllWaits(parts, name)).toBeNull();
+    expect(keepAllWaits(parts, (i) => name(i.project))).toBeNull();
     const checking = { ...api, check: { state: "running" as const, command: "t" } };
-    expect(keepAllWaits([web, checking], name)).toBe("Keep all waits for the check in api.");
+    expect(keepAllWaits([web, checking], (i) => name(i.project))).toBe("Keep all waits for the check in api.");
     const failed = { ...api, check: { state: "failed" as const, command: "t" } };
-    expect(keepAllWaits([web, failed], name)).toBe("The check failed in api: keep each repository on its own.");
+    expect(keepAllWaits([web, failed], (i) => name(i.project))).toBe(
+      "The check failed in api: keep each repository on its own.",
+    );
     const guarded = { ...web, files: [{ ...(web.files[0] as ReviewItem["files"][number]), protected: true }] };
-    expect(keepAllWaits([guarded, api], name)).toBe("web has protected files: keep each repository on its own.");
+    expect(keepAllWaits([guarded, api], (i) => name(i.project))).toBe(
+      "web has protected files: keep each repository on its own.",
+    );
   });
 });

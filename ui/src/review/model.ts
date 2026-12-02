@@ -137,10 +137,10 @@ function section(item: ReviewItem, name: string | null): RepoSection {
   return { item, project: item.project, name, groups, count: item.files.length };
 }
 
-/** The list of `items` (one task's, from `taskItems`); `name` names a repository. */
-export function taskReview(items: readonly ReviewItem[], name: (project: ProjectId) => string): TaskReview {
+/** The list of `items` (one task's, from `taskItems`, or a split task's parts); `name` heads each item's section. */
+export function taskReview(items: readonly ReviewItem[], name: (item: ReviewItem) => string): TaskReview {
   const many = items.length > 1;
-  const repos = items.map((item) => section(item, many ? name(item.project) : null));
+  const repos = items.map((item) => section(item, many ? name(item) : null));
   return {
     items: [...items],
     repos,

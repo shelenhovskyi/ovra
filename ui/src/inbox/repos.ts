@@ -37,19 +37,20 @@ export function taskParts(item: ReviewItem, items: readonly ReviewItem[]): Revie
 /**
  * Why Keep all waits for these parts, else null. Each part is still kept on
  * its own, with its own fingerprint and check: a running or failed check,
- * or protected files, need that part's own decision.
+ * or protected files, need that part's own decision. `unit` is what a part
+ * is: a repository of a task across several, or a part of a split task.
  */
-export function keepAllWaits(parts: readonly ReviewItem[], name: (id: ProjectId) => string): string | null {
-  const named = (pick: (i: ReviewItem) => boolean) =>
-    parts
-      .filter(pick)
-      .map((i) => name(i.project))
-      .join(", ");
+export function keepAllWaits(
+  parts: readonly ReviewItem[],
+  name: (item: ReviewItem) => string,
+  unit: "repository" | "part" = "repository",
+): string | null {
+  const named = (pick: (i: ReviewItem) => boolean) => parts.filter(pick).map(name).join(", ");
   const running = named((i) => i.check?.state === "running");
   if (running) return `Keep all waits for the check in ${running}.`;
   const failed = named((i) => i.check?.state === "failed");
-  if (failed) return `The check failed in ${failed}: keep each repository on its own.`;
+  if (failed) return `The check failed in ${failed}: keep each ${unit} on its own.`;
   const guarded = named((i) => i.files.some((f) => f.protected));
-  if (guarded) return `${guarded} has protected files: keep each repository on its own.`;
+  if (guarded) return `${guarded} has protected files: keep each ${unit} on its own.`;
   return null;
 }

@@ -28,6 +28,7 @@ import type { SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
+import { splitParts } from "../review/parts";
 import UndoDecision from "../review/UndoDecision.svelte";
 import { ProjectServers } from "../servers/servers.svelte";
 import { useOvra } from "../shell/context";
@@ -95,7 +96,9 @@ $effect(() => task.watchCheckpoints());
 const waits = new SheetFooter(task, { sessions, approvals, boards, inbox });
 
 /** One review per task shown, closed when the page or the task goes away. */
-const review = $derived(openReview(inbox, session, () => sessions.transcripts.get(session) ?? []));
+const review = $derived(
+  openReview(inbox, session, () => sessions.transcripts.get(session) ?? [], splitParts(sessions, inbox, session)),
+);
 $effect(() => {
   const open = review;
   return () => open.close();

@@ -85,6 +85,7 @@ export const DECIDES: ReadonlySet<FooterKind> = new Set([
   "approval",
   "question",
   "decision",
+  "parts-review",
   "plan",
   "signed-out",
   "setup-failed",
