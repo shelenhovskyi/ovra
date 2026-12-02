@@ -6,11 +6,15 @@
 // the person's messages with its result and Undo, and the items of a
 // numbered answer under it, then the person's `!` commands that have not gone
 // to the agent. What the agent does now sits above the composer.
+// Mod+F finds words in it (find.svelte.ts), with the bar at the column's top right.
 
+import FindBar from "../agents/FindBar.svelte";
+import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import ItemTasks from "../agents/ItemTasks.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
 import Transcript from "../agents/Transcript.svelte";
+import { isApple } from "../keys/shortcut";
 import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import CommandRuns from "./CommandRuns.svelte";
@@ -39,13 +43,37 @@ const commands = taskCommands(transport);
 $effect(() => void commands.load(session.id).catch(() => {}));
 const runs = $derived(commands.shown(session.id));
 let picker = $state<ItemTasks>();
+let transcript = $state<Transcript>();
+let frame = $state<HTMLElement>();
+const find = new ConversationFind(
+  () => transcript?.textRoot() ?? null,
+  () => transcript?.showAll(),
+);
+// The page around it (header, conversation, reply box) is where Mod+F finds in it.
+$effect(() =>
+  listenForFind(() => frame?.closest<HTMLElement>('[data-testid="centre"]') ?? frame ?? null, find, isApple()),
+);
+$effect(() => {
+  findHere.current = find;
+  return () => {
+    if (findHere.current === find) findHere.current = null;
+    find.close();
+  };
+});
+// Another task's conversation: the bar starts over.
+$effect(() => {
+  void session.id;
+  return () => find.close();
+});
 const capacity = $derived(sessions.capacity.get(session.project));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
 </script>
 
-<div class="conversation" data-testid="task-conversation">
+<div class="conversation" data-testid="task-conversation" bind:this={frame}>
+  {#if find.open}<div class="find-place"><FindBar {find} /></div>{/if}
   <Transcript
+    bind:this={transcript}
     messages={task.messages ?? []}
     {agent}
     billing={session.billing}
@@ -104,6 +132,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
+    position: relative;
     min-width: 0;
     min-height: 0;
     height: 100%;
@@ -120,6 +149,12 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     width: max-content;
     min-width: 100%;
     max-width: calc(100% + var(--centre-reach, 0px));
+  }
+  .find-place {
+    position: absolute;
+    top: var(--sp-2);
+    right: var(--column);
+    z-index: 2;
   }
   .went-back {
     display: flex;

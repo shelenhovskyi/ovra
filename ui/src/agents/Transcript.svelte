@@ -177,6 +177,18 @@ const from = $derived(
 );
 const drawn = $derived(from > 0 ? shown.slice(from) : shown);
 
+/** Draws every older entry, for find in the conversation (`find.svelte.ts`). */
+export async function showAll(): Promise<void> {
+  if (from === 0) return;
+  older = { head, count: shown.length };
+  await tick();
+}
+
+/** The element that holds the conversation's text, for find. */
+export function textRoot(): HTMLElement | null {
+  return box ?? null;
+}
+
 /** Draws `MORE` older entries above, and keeps what the person reads where it was. */
 function showEarlier(): void {
   if (from === 0) return;
@@ -403,7 +415,7 @@ const lastError = $derived.by(() => {
 <ol class="entries">
   {#if from > 0}
     <li class="earlier">
-      <button type="button" class="btn quiet sm" data-testid="show-earlier" onclick={showEarlier}
+      <button type="button" class="btn quiet sm" data-testid="show-earlier" data-find-skip onclick={showEarlier}
         >Show earlier messages</button
       >
     </li>
@@ -465,10 +477,20 @@ const lastError = $derived.by(() => {
           {#if brief}
             <!-- A long brief: its first sentence, and the rest once opened. -->
             <p class="brief-title">{brief.title}</p>
-            {#if opened.has(message)}<p>{brief.rest}</p>{/if}
+            <!-- Kept in the page while folded, so find in the conversation reaches it and opens it. -->
+            <p
+              hidden={!opened.has(message)}
+              data-find-reveal
+              {@attach (el) => {
+                const open = () => opened.add(message);
+                el.addEventListener("findreveal", open);
+                return () => el.removeEventListener("findreveal", open);
+              }}
+            >{brief.rest}</p>
             <button
               type="button"
               class="more"
+              data-find-skip
               aria-expanded={opened.has(message)}
               data-testid="brief-more"
               onclick={() => (opened.has(message) ? opened.delete(message) : opened.add(message))}
@@ -482,6 +504,7 @@ const lastError = $derived.by(() => {
             <button
               type="button"
               class="btn quiet sm back"
+              data-find-skip
               class:shown={asking === turn}
               data-testid="go-back"
               aria-disabled={goBackBlocked !== null}
@@ -528,7 +551,7 @@ const lastError = $derived.by(() => {
           <span class="who">Error</span>
           <p>{isAuthFailure(message.message) ? "Account signed out" : message.message}</p>
           {#if onretry && lastError === entry && !isAuthFailure(message.message)}
-            <button type="button" class="btn sm retry" onclick={onretry}>Retry</button>
+            <button type="button" class="btn sm retry" data-find-skip onclick={onretry}>Retry</button>
           {/if}
         {/if}
       </li>

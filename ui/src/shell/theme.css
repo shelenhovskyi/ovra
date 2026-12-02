@@ -416,6 +416,14 @@ textarea:focus-visible {
 ::selection {
   background: var(--selection-text);
 }
+/* Find in a conversation (agents/find.svelte.ts): every match, and the current one stronger. */
+::highlight(ovra-find) {
+  background-color: var(--selection-text);
+}
+::highlight(ovra-find-current) {
+  color: var(--s1);
+  background-color: var(--warn);
+}
 /* Selects look like the inputs: a --s3 field with a chevron. Panels restyle
    their selects' background and padding, so the chevron and its room are
    kept with !important (scoped panel styles outrank any plain selector). */

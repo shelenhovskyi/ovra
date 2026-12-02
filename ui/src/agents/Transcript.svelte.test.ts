@@ -380,12 +380,14 @@ it("folds a long brief to its first sentence until the person opens it", () => {
     props: { messages: [{ kind: "user_text", text, from: "coordinator" }] },
   });
   flushSync();
-  const bubble = () => document.querySelector(".user_text")?.textContent ?? "";
+  // Folded, the rest stays in the page for find in the conversation, hidden.
+  const rest = () => document.querySelector<HTMLElement>(".user_text [data-find-reveal]");
   expect(document.querySelector(".brief-title")?.textContent).toBe("Triage TestFlight feedback.");
-  expect(bubble()).not.toContain("Step one");
+  expect(rest()?.hidden).toBe(true);
   document.querySelector<HTMLButtonElement>("[data-testid=brief-more]")?.click();
   flushSync();
-  expect(bubble()).toContain("Step one");
+  expect(rest()?.hidden).toBe(false);
+  expect(rest()?.textContent).toContain("Step one");
   expect(document.querySelector("[data-testid=brief-more]")?.getAttribute("aria-expanded")).toBe("true");
 });
 
