@@ -194,3 +194,15 @@ describe("a task's Review tab", () => {
     expect(core.sent("review.approve")).toHaveLength(1);
   });
 });
+
+describe("a big change", () => {
+  it("counts as shown once a file's diff was on screen, not only its summary", async () => {
+    const files = Array.from({ length: 12 }, (_, i) => change(`src/f${i}.ts`));
+    const { task } = await setup(review("r1", { mode: "isolated", files }));
+    expect(task.file).toBeNull();
+    expect(task.shown).toBe(false);
+    task.show(task.list.files[0]?.key ?? null);
+    await settle();
+    expect(task.shown).toBe(true);
+  });
+});

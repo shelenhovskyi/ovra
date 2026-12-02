@@ -11,6 +11,7 @@ import { registerBoardCommand } from "../keys/board-commands";
 import Cut from "../kit/Cut.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import { BIG_REVIEW } from "./decision";
 import FilePane from "./FilePane.svelte";
 import { readLine, sizeLine } from "./model";
 import type { OpenReview } from "./open-review.svelte";
@@ -24,9 +25,11 @@ $effect(() => {
   untrack(() => void review.load(transport));
 });
 
-// The list is on screen: Keep in the decision bar may act on the changes as they are now.
+// The changes are on screen: Keep in the decision bar may act on them as they are now. A big
+// change counts once a file's diff was shown, not only its summary (DEV-11).
 $effect(() => {
-  void review.list.files;
+  const files = review.list.files;
+  if (files.length >= BIG_REVIEW && review.file === null) return;
   untrack(() => review.sawChanges());
 });
 
