@@ -1,0 +1,33 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, loadProject, stopAgents, test } from "../test";
+
+// The Coordinator leads the work (docs/specs/coordinator-lead.md). With
+// --fake-agent a task that starts with "Triage" starts one part, which asks
+// for review mid-turn and then writes its report; the task goes on once the
+// part's turn ends, and the Coordinator reports how it settled.
+test.afterEach(({ page }) => stopAgents(page));
+
+test("a task goes on when its part's report is in, and the Coordinator reports it", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "ovra-lead-"));
+  writeFileSync(join(dir, "README.md"), "feedback\n");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  git("add", ".");
+  git("commit", "-q", "-m", "start");
+  await loadProject(page, dir);
+  const coordinator = page.getByRole("main", { name: "Coordinator" });
+  await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill("Triage the feedback");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(coordinator.getByText('Started "Triage the feedback".')).toBeVisible();
+
+  // Parent, part, report, parent again: the task went on by itself.
+  const report = coordinator.getByTestId("coordinator-report");
+  await expect(report).toContainText('"Triage the feedback"');
+  await coordinator.getByTestId("coordinator-report").getByRole("button", { name: "Open" }).click();
+  await expect(page.getByTestId("transcript").getByText("Its report is in: 33 items in 6 areas.")).toBeVisible();
+});

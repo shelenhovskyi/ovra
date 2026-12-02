@@ -983,8 +983,43 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             })
             .collect(),
     ]);
+    // Tasks that start with "Triage" go through the Coordinator: its one
+    // part asks for review mid-turn and then writes its report; the task
+    // goes on once the part's turn ends (docs/specs/coordinator-lead.md).
+    let triage = ScriptedAgent::new(Vec::new())
+        .for_role(
+            ovra_core::services::ToolRole::Coordinator,
+            vec![
+                vec![
+                    Step::Use {
+                        tool: "mcp__ovra__spawn_agent",
+                        input: serde_json::json!({ "name": "feedback-triage", "task": "Sort the feedback into areas." }),
+                    },
+                    Step::Say("The part is on it. I go on when its report is in."),
+                ],
+                vec![Step::Say(
+                    "Its report is in: 33 items in 6 areas. Next I hand the areas to parts.",
+                )],
+            ],
+        )
+        .for_role(
+            ovra_core::services::ToolRole::Worker,
+            vec![vec![
+                Step::Use {
+                    tool: "mcp__ovra__request_review",
+                    input: serde_json::json!({ "summary": "Done: sorted 33 items into 6 areas.\nChecked: Not checked\nLeft: Nothing" }),
+                },
+                Step::Say("Report: 33 items in 6 areas, two questions for the designer."),
+            ]],
+        );
+    // Tasks that start with "Broken" fail as an overloaded API does, also
+    // when Ovra resumes them once (docs/specs/coordinator-lead.md).
+    let fail = || vec![Step::Fail("API Error: 529 Overloaded")];
+    let broken = ScriptedAgent::new(vec![fail(), fail(), fail()]);
     Arc::new(FakeAgent {
         script,
+        broken,
+        triage,
         harsh,
         split,
         long,
@@ -1091,6 +1126,10 @@ struct FakeAgent {
     split: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Long".
     long: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Broken", and Ovra's retry of them.
+    broken: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Triage", and their part.
+    triage: ovra_core::fakes::ScriptedAgent,
     claude: ClaudeCli,
 }
 
@@ -1132,6 +1171,12 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Long") {
             return self.long.start(spec, host);
+        }
+        if spec.prompt.starts_with("Triage") || spec.prompt.contains("Sort the feedback") {
+            return self.triage.start(spec, host);
+        }
+        if spec.prompt.starts_with("Broken") || spec.prompt.contains("529 Overloaded") {
+            return self.broken.start(spec, host);
         }
         self.script.start(spec, host)
     }
