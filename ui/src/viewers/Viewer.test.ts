@@ -261,7 +261,7 @@ describe("Viewer", () => {
     expect(status()).toBe("No more changes.");
     press("KeyP");
     expect(status()).toBe("Change 1 of 2 in a.txt: removed line 2: old");
-    [...target.querySelectorAll("button")].find((b) => b.textContent === "Next change")?.click();
+    target.querySelector<HTMLButtonElement>("button[aria-label='Next change']")?.click();
     flushSync();
     expect(status()).toBe("Change 2 of 2 in b.txt: removed line 4: x");
   });

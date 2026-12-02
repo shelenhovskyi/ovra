@@ -142,8 +142,23 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
         <button class="btn sm" type="button" onclick={() => (collapsed = new Set(files.map((_, f) => f)))}>Collapse all</button>
         <button class="btn sm" type="button" onclick={() => (collapsed = new Set())}>Expand all</button>
       {/if}
-      <button class="btn sm" type="button" aria-keyshortcuts="P" onclick={() => move(-1)}>Previous change</button>
-      <button class="btn sm" type="button" aria-keyshortcuts="N" onclick={() => move(1)}>Next change</button>
+      <!-- Quiet icons with their words on hover and for screen readers: a diff's own tool, not its main action. -->
+      <button
+        class="btn quiet sm icon"
+        type="button"
+        aria-keyshortcuts="P"
+        aria-label="Previous change"
+        title="Previous change (P)"
+        onclick={() => move(-1)}><Icon name="chevron-up" small /></button
+      >
+      <button
+        class="btn quiet sm icon"
+        type="button"
+        aria-keyshortcuts="N"
+        aria-label="Next change"
+        title="Next change (N)"
+        onclick={() => move(1)}><Icon name="chevron" small /></button
+      >
     </div>
     <Lines bind:this={list} items={rows} label="Changes" testid="patch-view" {onkeydown}>
       {#snippet row(item, index)}

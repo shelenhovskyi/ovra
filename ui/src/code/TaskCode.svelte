@@ -144,13 +144,9 @@ function chooseRepo(project: ProjectId): void {
   </section>
   <div class="foot">
     {#if inFolder}
-      <span class="say" title="A list to read. These changes are in your folder already; Undo these changes puts it back."
-        >A list to read. These changes are in your folder already.</span
-      >
+      <span class="say">These changes are in your folder already.</span>
     {:else}
-      <span class="say" title="A list to read. These changes reach your project only through Keep on the Review tab."
-        >A list to read. These changes reach your project only through Keep.</span
-      >
+      <span class="say">These reach your project only through Keep.</span>
     {/if}
     <button
       type="button"
@@ -294,25 +290,24 @@ function chooseRepo(project: ProjectId): void {
     gap: var(--gap-ctl);
     align-items: center;
     min-width: 0;
-    height: var(--ctl-lg);
-    padding: 0 var(--sp-2) 0 var(--pad-panel);
+    min-height: var(--ctl-lg);
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--pad-panel);
     font-size: var(--fs-ui);
     color: var(--text-2);
     background: var(--s1);
     border-top: 1px solid var(--separator);
   }
+  /* Short enough for the narrow side; wraps rather than cut. */
   .say {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   /* In a narrow place (the side at Side width) the list sits above the file, as the project's Code does. */
   @container code-place (max-width: 640px) {
     .task-code {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 2fr) minmax(0, 3fr) auto;
+      /* The list as tall as its rows, up to two fifths; the diff takes the rest. */
+      grid-template-rows: fit-content(40%) minmax(0, 1fr) auto;
     }
     .side {
       border-right: 0;
