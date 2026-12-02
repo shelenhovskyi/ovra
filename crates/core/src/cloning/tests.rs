@@ -189,3 +189,15 @@ async fn a_clone_needs_an_address_an_absolute_folder_and_a_plain_name() {
         Err(ErrorCode::BadRequest)
     );
 }
+
+#[test]
+fn a_phone_may_not_clone() {
+    let clone = Request::Projects(ProjectsRequest::Clone {
+        url: "https://github.com/o/r".into(),
+        parent: HOME.into(),
+        name: "r".into(),
+    });
+    let cancel = Request::Projects(ProjectsRequest::CloneCancel { id: CloneId(1) });
+    assert!(!crate::companion::allows(&clone));
+    assert!(!crate::companion::allows(&cancel));
+}

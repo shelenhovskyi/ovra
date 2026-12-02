@@ -27,6 +27,12 @@ installed and signed in to, as ADR 0006 does for `claude`.
   checks with `gh issue list/view`, `gh pr list/view` and
   `gh run view --log-failed`. Nothing is sent and no click dialog is
   shown; the text goes to the agent only as context the person chose.
+  Amended 2026-12-02 on the owner's request ("Clone from URL" on the
+  start screen, `projects.clone`): after the person presses Clone, Ovra
+  runs their `git clone` outside the sandbox into a new folder it makes,
+  over https or ssh only (`protocol.allow`, `GIT_ALLOW_PROTOCOL`), with
+  no hook, no submodule and no user part in an https address. The new
+  project opens untrusted; phones and agents cannot clone.
 - Ovra never reads, copies or passes on GitHub credentials (`gh`'s hosts
   file, the keychain, `GH_TOKEN`, `GITHUB_TOKEN`, git credential stores),
   never calls GitHub's API itself and never passes `--show-token`. The

@@ -4,9 +4,9 @@
 //! passes on their credentials (no `gh` config file, keychain or token
 //! variable is read), never calls GitHub's API itself and never passes
 //! `--show-token`. Remotes are passed by name; URLs lose their user part
-//! before they reach an error. Security code: changes need a separate
-//! human review. It also clones repositories into new projects
-//! (`clone.rs`), with the same care for credentials.
+//! before they reach an error. It also clones repositories into new
+//! projects (`clone.rs`), with the same care for credentials. Security
+//! code: changes need an independent reviewer agent's verdict.
 //! Contract: `ovra_core::services::Forge`; fake:
 //! `ovra_core::fakes::MemoryForge`.
 

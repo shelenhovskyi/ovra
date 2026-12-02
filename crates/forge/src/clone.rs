@@ -112,7 +112,7 @@ pub(crate) async fn clone_repo(
     };
     if let Some(timed_out) = stopped {
         running.end().await;
-        made.remove();
+        made.remove().await;
         return Err(match timed_out {
             Some(limit) => ProtocolError::new(
                 ErrorCode::Unavailable,
@@ -128,7 +128,7 @@ pub(crate) async fn clone_repo(
         status = running.child().wait() => status,
         () = cancel.cancelled() => {
             running.end().await;
-            made.remove();
+            made.remove().await;
             return Err(ProtocolError::new(ErrorCode::Conflict, "the clone was cancelled"));
         }
     };
@@ -139,11 +139,11 @@ pub(crate) async fn clone_repo(
             Ok(())
         }
         Ok(_) => {
-            made.remove();
+            made.remove().await;
             Err(explain(&host, &lines.tail))
         }
         Err(e) => {
-            made.remove();
+            made.remove().await;
             Err(ProtocolError::new(
                 ErrorCode::Internal,
                 format!("could not run git: {e}"),
@@ -157,11 +157,12 @@ pub(crate) async fn clone_repo(
 pub(crate) fn explain(host: &str, said: &str) -> ProtocolError {
     let said = scrub(said);
     let has = |text: &str| said.contains(text);
-    let (code, text) = if has("Repository not found")
-        || has("repository not found")
-        || has("does not appear to be a git repository")
-        || has("not found")
-    {
+    let missing = said.lines().any(|l| {
+        l.contains("Repository not found")
+            || (l.starts_with("fatal: repository '") && l.ends_with("' not found"))
+            || l.contains("does not appear to be a git repository")
+    });
+    let (code, text) = if missing {
         (
             ErrorCode::NotFound,
             "No repository at that address, or your account cannot see it.".to_owned(),
@@ -213,27 +214,44 @@ pub(crate) fn explain(host: &str, said: &str) -> ProtocolError {
 struct Made(Option<PathBuf>);
 
 impl Made {
-    fn remove(&mut self) {
-        if let Some(dir) = self.0.take() {
-            remove(&dir);
+    /// Removes the folder off the async threads, trying again for about a
+    /// second while a just-killed git may still write a last file.
+    async fn remove(&mut self) {
+        let Some(dir) = self.0.take() else { return };
+        for wait in [0, 10, 20, 50, 100, 200, 300, 400] {
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+            let at = dir.clone();
+            let gone = tokio::task::spawn_blocking(move || remove(&at))
+                .await
+                .unwrap_or(false);
+            if gone {
+                return;
+            }
         }
     }
 }
 
 impl Drop for Made {
+    /// A dropped call: removed in the background where a runtime is.
     fn drop(&mut self) {
-        self.remove();
+        let Some(dir) = self.0.take() else { return };
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => {
+                runtime.spawn(async move { Made(Some(dir)).remove().await });
+            }
+            Err(_) => {
+                remove(&dir);
+            }
+        }
     }
 }
 
-/// Removes `dir` and what is in it, never following a link. A git that
-/// was just killed may still be writing a last file: tried a few times.
-fn remove(dir: &Path) {
-    for _ in 0..5 {
-        match std::fs::remove_dir_all(dir) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => std::thread::yield_now(),
-            _ => return,
-        }
+/// Removes `dir` and what is in it, never following a link; whether it
+/// is gone.
+fn remove(dir: &Path) -> bool {
+    match std::fs::remove_dir_all(dir) {
+        Ok(()) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
     }
 }
 
@@ -314,8 +332,15 @@ impl Lines {
         }
     }
 
+    /// Keeps git's own lines; what the server wrote (`remote: ...`) could
+    /// pass for Ovra's words, so it is left out, as are characters that
+    /// hide or reorder text.
     fn keep(&mut self, line: &str) {
-        self.tail.push_str(line);
+        if line.trim_start().starts_with("remote:") {
+            return;
+        }
+        let line: String = line.chars().filter(|&c| !hides(c)).collect();
+        self.tail.push_str(&line);
         self.tail.push('\n');
         if self.tail.len() > TAIL {
             let mut cut = self.tail.len() - TAIL;
@@ -325,6 +350,21 @@ impl Lines {
             self.tail.drain(..cut);
         }
     }
+}
+
+/// A control character, or one that hides or reorders text.
+fn hides(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00ad}'
+                | '\u{061c}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{feff}'
+        )
 }
 
 /// The stage and percent of one of git's own progress lines, such as
@@ -368,10 +408,7 @@ mod tests {
                 (CloneStage::CheckingOut, 100),
             ]
         );
-        assert_eq!(
-            lines.tail,
-            "Cloning into 'r'...\nremote: Enumerating objects: 5, done.\nfatal: something\n"
-        );
+        assert_eq!(lines.tail, "Cloning into 'r'...\nfatal: something\n");
     }
 
     #[test]
@@ -411,6 +448,10 @@ mod tests {
             ("fatal: transport 'file' not allowed", ErrorCode::BadRequest),
             (
                 "fatal: early EOF at https://user:secret@h.example/r",
+                ErrorCode::Internal,
+            ),
+            (
+                "warning: templates not found in /x\nfatal: unable to access: SSL error",
                 ErrorCode::Internal,
             ),
         ];

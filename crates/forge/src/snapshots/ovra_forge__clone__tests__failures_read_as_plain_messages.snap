@@ -9,3 +9,5 @@ ssh does not know github.com yet. Connect to it once in a terminal to accept its
 Could not reach github.com. Check the address and the connection.
 Ovra clones only over https and ssh.
 git clone failed: fatal: early EOF at https://h.example/r
+git clone failed: warning: templates not found in /x
+fatal: unable to access: SSL error
