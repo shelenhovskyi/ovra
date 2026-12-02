@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RENDER_ALL_BELOW, visibleRange } from "./lines";
+import { RENDER_ALL_BELOW, shownWindow, visibleRange } from "./lines";
 
 describe("visibleRange", () => {
   it("renders short lists in full", () => {
@@ -14,5 +14,20 @@ describe("visibleRange", () => {
 
   it("still shows rows before the viewport has a height", () => {
     expect(visibleRange(30_000, 0, 0, 18, 5)).toEqual({ start: 0, end: 6 });
+  });
+});
+
+describe("shownWindow", () => {
+  it("is the screen for a list that scrolls on its own", () => {
+    expect(shownWindow(120, null, 700)).toEqual({ shift: 0, cap: 700 });
+  });
+
+  it("follows a pane that scrolled the list up under its top", () => {
+    // The list's top went 4,000 px above the pane's top: rows from there on are on screen.
+    expect(shownWindow(-3900, { top: 100, height: 500 }, 700)).toEqual({ shift: 4000, cap: 500 });
+  });
+
+  it("starts at the list's top while the list is still below the pane's top", () => {
+    expect(shownWindow(300, { top: 100, height: 500 }, 700)).toEqual({ shift: 0, cap: 500 });
   });
 });

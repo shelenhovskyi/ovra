@@ -4,7 +4,7 @@
 // position (aria-rowindex of aria-rowcount), and keyboard scrolling announces
 // which lines are on screen, so screen readers know how much there is.
 import type { Snippet } from "svelte";
-import { visibleRange } from "./lines";
+import { shownWindow, visibleRange } from "./lines";
 
 let {
   items,
@@ -28,7 +28,40 @@ let height = $state(0);
 let status = $state("");
 let announceScroll = false;
 
-const range = $derived(visibleRange(items.length, scrollTop, height, rowHeight));
+/** What a pane around the list that scrolls it hides above it, and how much of it the screen can show. */
+let shift = $state(0);
+let cap = $state(typeof innerHeight === "number" ? innerHeight : 1000);
+const range = $derived(visibleRange(items.length, scrollTop + shift, Math.min(height, cap), rowHeight));
+
+/** The nearest box above `el` that scrolls it up and down. */
+function scroller(el: HTMLElement): HTMLElement | null {
+  for (let at = el.parentElement; at; at = at.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  return null;
+}
+
+$effect(() => {
+  const own = viewport;
+  if (!own) return;
+  const outer = scroller(own);
+  const place = (): void => {
+    const box = outer?.getBoundingClientRect();
+    const next = shownWindow(
+      own.getBoundingClientRect().top,
+      box ? { top: box.top, height: box.height } : null,
+      innerHeight,
+    );
+    shift = next.shift;
+    cap = next.cap;
+  };
+  place();
+  outer?.addEventListener("scroll", place, { passive: true });
+  window.addEventListener("resize", place);
+  return () => {
+    outer?.removeEventListener("scroll", place);
+    window.removeEventListener("resize", place);
+  };
+});
 const shown = $derived(items.slice(range.start, range.end));
 
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"]);
