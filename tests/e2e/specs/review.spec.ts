@@ -73,9 +73,9 @@ function row(page: Page, name: string): Locator {
 
 /**
  * Allows `count` requests "Wants to change a file", opening in turn each row
- * that waits on one (`rows`: a part's row says only its state; a task's adds how long).
+ * that waits on one (`rows`: the rows to count; the whole task's row says it waits too).
  */
-async function allowWrites(page: Page, count: number, rows = /Wants approval$/): Promise<void> {
+async function allowWrites(page: Page, count: number, rows: RegExp): Promise<void> {
   const waiting = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: rows });
   const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
   for (let left = count; left > 0; left--) {
@@ -91,7 +91,7 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
 }) => {
   const dir = await openGitProject(page, "ovra-review-parts-");
   await start(page, "Write the notes");
-  await allowWrites(page, 3);
+  await allowWrites(page, 3, /^(docs|tests|lint).*Wants approval$/);
   const task = page.getByRole("main", { name: "Task" });
   const dock = page.getByTestId("centre-dock");
   const side = page.getByTestId("side");

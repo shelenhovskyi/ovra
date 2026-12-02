@@ -23,13 +23,14 @@ import { expect, loadProject, openSide, test } from "../test";
 // Counts are as on a computer with a sandbox (CI's): lines that only a
 // computer without one shows, or that come when the setup check answers, are
 // left out, so the same copy passes or fails everywhere (Coordinator 81,
-// Access 78 on 2026-12-02).
+// Access 78 on 2026-12-02). After the calm cleanup the same evening they
+// said 35, 78, 69, 34 and 18.
 const BUDGET = {
-  "coordinator page": 90,
-  "settings agents": 110,
-  "settings access": 80,
-  "settings rules": 50,
-  "git panel": 25,
+  "coordinator page": 40,
+  "settings agents": 85,
+  "settings access": 75,
+  "settings rules": 40,
+  "git panel": 20,
 };
 
 // Retired words still on these screens. Remove an entry once its screen

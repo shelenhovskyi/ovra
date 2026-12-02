@@ -149,7 +149,7 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   // The others: one from its row in the warm group, the last from the whole
   // task, which shows its parts' requests too. Allowed there, the result line
   // holds Allow's place for a moment, then the field comes back.
-  const waiting = list.getByRole("button", { name: /Wants approval$/ });
+  const waiting = list.getByRole("button", { name: /^(docs|tests|lint).*Wants approval$/ });
   await expect(waiting).toHaveCount(2);
   await waiting.first().click();
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));

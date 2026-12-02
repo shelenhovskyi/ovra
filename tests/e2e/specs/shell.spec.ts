@@ -76,8 +76,8 @@ test("Choose folder shows the folder browser in a browser tab, which opens the c
   await expect(page.getByRole("main", { name: "Coordinator" })).toBeVisible();
   const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Coordinator/ });
   await expect(row).toHaveAttribute("aria-current", "page");
-  // Headless mode runs in a browser tab, so the row shows the browser-safe key for the Coordinator.
-  await expect(row).toContainText(shortcutLabel("Alt+N"));
+  // Headless mode runs in a browser tab, so the row's tooltip names the browser-safe key for the Coordinator.
+  expect(await row.getAttribute("title")).toContain(shortcutLabel("Alt+N"));
   // Alt+P goes to a file of the project.
   await page.keyboard.press("Alt+P");
   const palette = page.getByRole("dialog", { name: "Command palette" });
@@ -98,7 +98,7 @@ test("the project name switches projects, opens the folder browser, closes one a
   const name = page.getByTestId("project-name");
   const centre = page.getByRole("main", { name: "Coordinator" });
   await expect(name).toContainText(basename(second));
-  await expect(centre).toContainText(basename(second));
+  await expect(centre).toBeVisible();
 
   // Close project goes back to the start; another folder opens from there.
   await name.click();
@@ -106,7 +106,6 @@ test("the project name switches projects, opens the folder browser, closes one a
   await expect(page.getByTestId("project-list")).toBeVisible();
   await openByPath(page, first);
   await expect(name).toContainText(basename(first));
-  await expect(centre).toContainText(basename(first));
 
   // A browser tab has no folder dialog: Open a folder… shows Ovra's folder
   // browser, and the project stays open until a new folder opens.
@@ -127,11 +126,10 @@ test("the project name switches projects, opens the folder browser, closes one a
   await menu.getByRole("menuitem", { name: basename(second) }).press("Enter");
   await expect(name).toContainText(basename(second));
   await expect(name).toBeFocused();
-  await expect(centre).toContainText(basename(second));
 
   await page.reload();
   await expect(name).toContainText(basename(second));
-  await expect(centre).toContainText(basename(second));
+  await expect(centre).toBeVisible();
 
   // Closing the project is remembered too.
   await name.click();

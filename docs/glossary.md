@@ -88,7 +88,7 @@ show a default (the model when none was chosen, "From your message"), a
 wait shorter than an hour, a shortcut outside its tooltip, a line that
 explains what the button beside it says, a subtitle under a row whose name
 is enough, or an empty section. A part of a task says its state only when
-it differs from its task's.
+it waits for you or differs from its task's.
 
 ### Words of the board (redesign)
 

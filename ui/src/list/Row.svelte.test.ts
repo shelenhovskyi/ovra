@@ -67,7 +67,7 @@ it("pops the glyph of a task that just became ready, not of one that was ready l
   expect(glyph()?.classList.contains("enter")).toBe(false);
 });
 
-it("names a part's state only when it differs from its task's", () => {
+it("names a part's state when it needs the person or differs from its task's", () => {
   const task: Card = {
     ...card("wants-approval", null),
     parts: [
@@ -81,5 +81,6 @@ it("names a part's state only when it differs from its task's", () => {
   });
   flushSync();
   const words = [...target.querySelectorAll(".row.part")].map((r) => r.querySelector(".word")?.textContent ?? null);
-  expect(words).toEqual([null, "Ready"]);
+  // What waits for the person is said even when the task says it too.
+  expect(words).toEqual(["Wants approval", "Ready"]);
 });

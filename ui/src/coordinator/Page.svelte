@@ -281,7 +281,7 @@ export function focus(): void {
         <ol class="talk">
           <li class="said">
             <p class="who">Coordinator</p>
-            <p>Say what you want done. I answer quick questions and start a task, in its own copy, for real work.</p>
+            <p>Say what you want done. I answer quick questions and start a task, in a separate copy, for real work.</p>
           </li>
           {#each entries as entry (entry.id)}
             {#if entry.kind === "you"}
