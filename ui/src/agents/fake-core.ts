@@ -324,6 +324,12 @@ export class FakeAgentCore implements Transport {
             limits: { max_workers: 1, budget_micro_usd: null },
             spent_micro_usd: 0,
             ...(request.params.attempt_of ? { attempt_of: request.params.attempt_of } : {}),
+            ...(request.params.after
+              ? {
+                  after: request.params.after,
+                  after_state: request.params.after.start === "on_top" ? "keep_first" : "waits",
+                }
+              : {}),
           };
           this.tasks.push(task);
           return { type: "orchestration.task", data: { ...task } };
@@ -595,6 +601,14 @@ export class FakeAgentCore implements Transport {
         return { type: "ok" };
       case "orchestration.retry_setup":
         return { type: "ok" };
+      case "orchestration.unlink": {
+        const task = this.tasks.find((t) => t.id === request.params.task);
+        if (!task?.after_state) throw new CoreError({ code: "conflict", message: "nothing to unlink" });
+        delete task.after_state;
+        const worker = task.workers[0]?.session;
+        if (request.params.drop && worker) this.status(worker, { state: "stopped" });
+        return { type: "orchestration.task", data: { ...task } };
+      }
       case "catalog.list":
         return { type: "catalog.items", data: { items: [...this.catalog] } };
       case "shell.run": {

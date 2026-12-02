@@ -86,6 +86,7 @@ const worker = (task: string, coordinator: SessionId | null, name: string, more:
     included: [],
     coordinator,
     attempt: null,
+    after: null,
     ...more,
   }) as SessionRole;
 
@@ -284,6 +285,25 @@ it("a task whose plan hit its usage limit works on: Waits for your plan, until w
   expect(sinceText(c as Card, new Date(2026, 11, 2, 15, 0).getTime())).toBe("until 18:40");
 });
 
+it("a task that follows another names it and says what it waits for", () => {
+  const roles = new Map<SessionId, SessionRole>([
+    ["a", worker("t1", null, "agent")],
+    ["b", worker("t2", null, "agent", { after: { first: "a", start: "after_keep", state: "waits" } })],
+    ["c", worker("t3", null, "agent", { after: { first: "a", start: "on_top", state: null } })],
+  ]);
+  const sessions = [
+    session("a", { state: "idle" }),
+    session("b", { state: "queued" }),
+    session("c", { state: "idle" }),
+  ];
+  const all = cards(facts({ sessions, roles }));
+  expect(all.map((c) => [c.id, c.follows, c.after])).toEqual([
+    ["a", null, null],
+    ["b", "a", "Starts after Keep"],
+    ["c", "a", null],
+  ]);
+});
+
 it("marks a task with full access", () => {
   const s = session("a", { state: "working" }, { access: "full_access" });
   expect(cards(facts({ sessions: [s] }))[0]?.full).toBe(true);
@@ -313,6 +333,8 @@ it("words since when a card waits or works, and where a settled card goes", () =
     repos: [],
     column: "needs",
     full: false,
+    follows: null,
+    after: null,
   };
   expect(sinceText(base, 9 * 60_000 + 5_000)).toBe("waiting 9 min");
   expect(sinceText({ ...base, column: "working", word: "working" }, 65 * 60_000)).toBe("1 h");

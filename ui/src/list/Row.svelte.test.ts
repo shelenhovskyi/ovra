@@ -23,6 +23,8 @@ function card(word: Card["word"], since: number | null): Card {
     repos: [],
     column: "finished",
     full: false,
+    follows: null,
+    after: null,
   };
 }
 

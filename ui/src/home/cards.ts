@@ -55,7 +55,18 @@ export type Card = {
   column: Column;
   /** It runs with full access: the card says so (ROUND-2 rule 1). */
   full: boolean;
+  /** The task it follows (`docs/specs/task-after-task.md`): its row sits under that task's. */
+  follows: SessionId | null;
+  /** While the task it follows is not kept: what that means for this one, said instead of its word. */
+  after: string | null;
 };
+
+/** What a task that follows another says while that one is not kept. */
+export const AFTER_WORDS = {
+  waits: "Starts after Keep",
+  keep_first: "Keep the first task first",
+  discarded: "Its first task was discarded",
+} as const;
 
 /** What the cards are read from; `AgentSessions` and its neighbours give it (`factsOf`). */
 export type Facts = {
@@ -212,6 +223,8 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     repos: reviews.find((r) => r.task_repos)?.task_repos ?? [],
     column,
     full: head.access === "full_access",
+    follows: role?.kind === "worker" ? (role.after?.first ?? null) : null,
+    after: role?.kind === "worker" && role.after?.state ? AFTER_WORDS[role.after.state] : null,
   };
 }
 

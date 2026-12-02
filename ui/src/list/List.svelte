@@ -27,7 +27,7 @@ import { provideSearchExtras } from "../palette/extras";
 import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { type Arrangement, arrange, keepSame, type Place, placeOf, toEarlier } from "./groups";
+import { type Arrangement, arrange, keepSame, nest, type Place, placeOf, toEarlier } from "./groups";
 import Row from "./Row.svelte";
 
 let {
@@ -88,8 +88,13 @@ const shown = $derived.by(() => {
   last = next;
   return next;
 });
-const needs = $derived(shown.needs.flatMap((id) => byId.get(id) ?? []));
-const other = $derived(shown.other.flatMap((id) => byId.get(id) ?? []));
+/** A task that follows another sits right under it, a step in. */
+const followsOf = (id: SessionId) => byId.get(id)?.follows ?? null;
+const nestedNeeds = $derived(nest(shown.needs, followsOf));
+const nestedOther = $derived(nest(shown.other, followsOf));
+const under = $derived(new Set([...nestedNeeds.under, ...nestedOther.under]));
+const needs = $derived(nestedNeeds.ids.flatMap((id) => byId.get(id) ?? []));
+const other = $derived(nestedOther.ids.flatMap((id) => byId.get(id) ?? []));
 /** The row Tab lands on: the open task or part when it is in the list, else none (the Coordinator row). */
 const stop = $derived(
   selected !== "coordinator" && all.some((c) => c.id === selected || c.parts.some((p) => p.id === selected))
@@ -311,13 +316,29 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     {#if needs.length > 0}
       <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
       <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
-      {#each needs as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} onmenu={menu} />{/each}
+      {#each needs as card (card.id)}<Row
+          {card}
+          {selected}
+          {now}
+          {stop}
+          under={under.has(card.id)}
+          onopen={open}
+          onmenu={menu}
+        />{/each}
     {:else if all.length > 0 && !all.some((c) => c.needs !== null)}
       <h2 class="group">Nothing needs you</h2>
     {/if}
     {#if other.length > 0}
       <h2 class="group">Other tasks</h2>
-      {#each other as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} onmenu={menu} />{/each}
+      {#each other as card (card.id)}<Row
+          {card}
+          {selected}
+          {now}
+          {stop}
+          under={under.has(card.id)}
+          onopen={open}
+          onmenu={menu}
+        />{/each}
     {/if}
     {#if all.length === 0}
       <p class="empty">No tasks yet. Tell the Coordinator what to do, and its tasks show here.</p>

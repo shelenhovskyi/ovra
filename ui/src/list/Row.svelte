@@ -17,6 +17,7 @@ let {
   selected,
   now,
   stop,
+  under = false,
   onopen,
   onmenu,
 }: {
@@ -25,6 +26,8 @@ let {
   now: number;
   /** The row the Tab key lands on: the selected one, else the first. */
   stop: SessionId | null;
+  /** It follows the task drawn right above it: a step in. */
+  under?: boolean;
   onopen: (id: SessionId) => void;
   /** The task's context menu, from a right click or the menu key. */
   onmenu?: (event: MouseEvent | KeyboardEvent, id: SessionId) => void;
@@ -32,7 +35,7 @@ let {
 
 const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
-const line = $derived(`${WORD[card.word]}${time ? ` · ${time}` : ""}`);
+const line = $derived(card.after ?? `${WORD[card.word]}${time ? ` · ${time}` : ""}`);
 const parts = $derived(partRows(card, selected));
 const warm = $derived(waits(card));
 /**
@@ -57,6 +60,7 @@ $effect.pre(() => {
   type="button"
   class="row task"
   class:warm
+  class:under
   data-row={card.id}
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
@@ -188,7 +192,9 @@ $effect.pre(() => {
     align-items: center;
     gap: var(--sp-1);
   }
-  .part {
+  /* Parts, and a task that follows the one above it, sit a step in. */
+  .part,
+  .task.under {
     padding-left: var(--sp-8);
   }
   .name {

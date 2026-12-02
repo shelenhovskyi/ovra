@@ -2,10 +2,10 @@
 // "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
 // (who pays, how it runs, what it used), What it did without asking, Rename,
 // the task's Terminal and Preview tabs while it has them, "Continue in terminal" once it stopped
-// (docs/specs/terminal-sessions.md), "Upload and open a pull request" once its changes were kept, find in
-// the conversation and the conversation as Markdown (copy, or save in the project), and Archive. Archive asks
-// first only when parts of the task
-// still work: stopping them is no step Undo takes back.
+// (docs/specs/terminal-sessions.md), "Upload and open a pull request" once its changes were kept,
+// "Next task on top of this…" while one agent's changes wait for review (docs/specs/task-after-task.md),
+// find in the conversation and the conversation as Markdown (copy, or save in the project), and Archive.
+// Archive asks first only when parts of the task still work: stopping them is no step Undo takes back.
 
 import DidAlone from "../access/DidAlone.svelte";
 import { markdownFileName, markdownOf, taskBlocks } from "../agents/export";
@@ -58,8 +58,10 @@ const sessions = agentSessions(transport);
 const inbox = reviewInbox(transport);
 
 let button = $state<HTMLButtonElement>();
-let open = $state<"details" | "did" | "rename" | "archive" | "pr" | "save" | null>(null);
+let open = $state<"details" | "did" | "rename" | "archive" | "pr" | "save" | "next" | null>(null);
 let title = $state("");
+let next = $state("");
+let starting = $state(false);
 let error = $state<string | null>(null);
 /** What a copy or a save did, under the button for a few seconds. */
 let done = $state<string | null>(null);
@@ -94,6 +96,15 @@ const used = $derived(session.usage.input_tokens + session.usage.output_tokens >
 const stopsWork = $derived(
   sessions.roles.get(session.id)?.kind === "coordinator" &&
     sessions.workers(session.id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null)),
+);
+const role = $derived(sessions.roles.get(session.id));
+/** One agent in its own copy whose changes wait for review, following no task that is not kept yet. */
+const followable = $derived(
+  role?.kind === "worker" &&
+    role.coordinator === null &&
+    role.attempt === null &&
+    !role.after?.state &&
+    sessions.waitsForReview(session.id),
 );
 const archivable = $derived(!isBusy(session.status) && session.status.state !== "queued");
 
@@ -143,6 +154,24 @@ async function archive(): Promise<void> {
   }
 }
 
+/** Starts the next task: `on_top` now on this one's work, `after_keep` once it is kept. */
+async function startNext(start: "on_top" | "after_keep"): Promise<void> {
+  const prompt = next.trim();
+  if (!prompt || role?.kind !== "worker") return;
+  starting = true;
+  error = null;
+  try {
+    const id = await sessions.startAfter(session.project, prompt, role.task, start, session.agent);
+    open = null;
+    next = "";
+    workspace.openTask(id);
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    starting = false;
+  }
+}
+
 async function rename(): Promise<void> {
   const next = title.trim();
   if (!next || next === session.title) {
@@ -174,6 +203,7 @@ function menu(): void {
     tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
     toTerminal && { label: "Continue in terminal", run: () => void continueInTerminal() },
     kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: () => (open = "pr") },
+    followable && { label: "Next task on top of this…", run: () => (open = "next") },
     "separator",
     findHere.current && { label: "Find in conversation", keys: "Mod+F", run: () => void findHere.current?.show() },
     { label: "Copy as Markdown", run: () => void copy() },
@@ -256,6 +286,33 @@ function menu(): void {
         </div>
       </Popover>
     </div>
+  {:else if open === "next"}
+    <div class="place">
+      <Popover label="Next task on top of this" onclose={() => (open = null)}>
+        <form
+          class="details"
+          data-testid="task-next"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void startNext("on_top");
+          }}
+        >
+          <label for="task-next-field">What next, building on these changes?</label>
+          <!-- svelte-ignore a11y_autofocus -->
+          <textarea id="task-next-field" class="field" rows="3" autofocus bind:value={next}></textarea>
+          <p class="hint">On top starts now from this task's changes; keep this one first. After Keep waits for it.</p>
+          <span class="buttons">
+            <button
+              type="button"
+              class="btn quiet sm"
+              disabled={!next.trim() || starting}
+              onclick={() => void startNext("after_keep")}>Start after Keep</button
+            >
+            <button type="submit" class="btn primary sm" disabled={!next.trim() || starting}>Start on top</button>
+          </span>
+        </form>
+      </Popover>
+    </div>
   {:else if open === "pr" && kept}
     <PrDialog {inbox} item={kept} onclose={() => (open = null)} />
   {:else if open === "save"}
@@ -298,6 +355,9 @@ function menu(): void {
   }
   .details p {
     margin: 0;
+  }
+  .hint {
+    color: var(--text-2);
   }
   .buttons {
     display: flex;

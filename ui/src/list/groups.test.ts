@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Card } from "../home/cards";
 import type { Word } from "../kit/status";
-import { arrange, keepSame, partRows, placeOf, toEarlier, waits } from "./groups";
+import { arrange, keepSame, nest, partRows, placeOf, toEarlier, waits } from "./groups";
 
 const HOUR = 3_600_000;
 
@@ -17,6 +17,8 @@ function card(id: string, patch: Partial<Card> = {}): Card {
     repos: [],
     column: "working",
     full: false,
+    follows: null,
+    after: null,
     ...patch,
   };
 }
@@ -128,4 +130,16 @@ it("keeps the card drawn before when nothing on it changed, so only changed rows
   expect(next[1]?.line).toBe("Running the tests");
   expect(next[2]?.id).toBe("c");
   expect(keepSame(drawn, [card("a", { parts: [{ id: "a1", name: "Part", word: "kept" }] })])[0]).not.toBe(before[0]);
+});
+
+it("puts a task that follows another right under it, when both are in the group", () => {
+  const follows = new Map([
+    ["c", "a"],
+    ["e", "a"],
+    ["d", "z"],
+  ]);
+  const of = (id: string) => follows.get(id) ?? null;
+  expect(nest(["a", "b", "c", "d", "e"], of)).toEqual({ ids: ["a", "c", "e", "b", "d"], under: new Set(["c", "e"]) });
+  // The first task in another group: it stays where it was, not a step in.
+  expect(nest(["c", "b"], of)).toEqual({ ids: ["c", "b"], under: new Set() });
 });

@@ -5,6 +5,8 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { startLevels } from "../levels/rule";
 import type {
+  After,
+  AfterState,
   AgentCapacity,
   AgentKind,
   AgentMessage,
@@ -63,6 +65,11 @@ export type SessionRole =
       coordinator: SessionId | null;
       /** One of several attempts at one prompt: the first attempt's task and its place, from 1. */
       attempt: { first: TaskId; number: number } | null;
+      /**
+       * The task it follows (`docs/specs/task-after-task.md`): that task's session (null when it is gone), how it
+       * starts, and where that task stands (null once it was kept).
+       */
+      after: { first: SessionId | null; start: After["start"]; state: AfterState | null } | null;
     };
 
 /**
@@ -278,6 +285,7 @@ export class AgentSessions {
           if (all.length > 1 && all.includes(task)) return { first, number: all.indexOf(task) + 1 };
         return null;
       };
+      const sessionOf = (task: TaskId) => data.find((t) => t.id === task)?.workers[0]?.session ?? null;
       for (const task of data) {
         if (task.coordinator !== null) {
           this.roles.set(task.coordinator, { kind: "coordinator", task: task.id });
@@ -298,6 +306,9 @@ export class AgentSessions {
             repos: (w.repos ?? []).map((r) => r.project),
             coordinator: task.coordinator,
             attempt: attemptOf(task.id),
+            after: task.after
+              ? { first: sessionOf(task.after.task), start: task.after.start, state: task.after_state ?? null }
+              : null,
           });
       }
     } catch {
@@ -404,6 +415,11 @@ export class AgentSessions {
         return failedLabel(info.status, transcript) ?? "Done";
     }
     if (info.status.state === "preparing" && role?.kind === "worker") return preparingLabel(role.setup);
+    // A task that follows another waits for that one's keep, or for the person once it was discarded.
+    if (role?.kind === "worker" && role.after?.state === "waits" && info.status.state === "queued")
+      return "Starts after Keep";
+    if (role?.kind === "worker" && role.after?.state === "discarded" && info.status.state === "queued")
+      return "The task it builds on was discarded";
     // A worker waits for disk space for its worktree.
     if (info.status.state === "queued" && role?.kind === "worker" && role.waiting) return waitingReason(role.waiting);
     // A free place does not start it while the computer is short of memory or CPU.
@@ -554,6 +570,43 @@ export class AgentSessions {
     model: AgentModel | null = null,
   ): Promise<SessionId> {
     return this.startAttempts(project, prompt, [agent], context, model);
+  }
+
+  /**
+   * Starts one agent in its own worktree that follows the solo task `first` (`docs/specs/task-after-task.md`):
+   * `on_top` starts now from that task's work, `after_keep` waits for its keep. Resolves with its session.
+   */
+  async startAfter(
+    project: ProjectId,
+    prompt: string,
+    first: TaskId,
+    start: After["start"],
+    agent: AgentKind = "claude",
+  ): Promise<SessionId> {
+    try {
+      const { data } = await this.transport.call({
+        method: "orchestration.start",
+        params: { project, prompt, agent, solo: true, ...modelFor(agent, null), after: { task: first, start } },
+      });
+      const session = data.workers[0]?.session;
+      if (!session) throw new Error("The agent did not start");
+      return session;
+    } finally {
+      await this.load(project);
+    }
+  }
+
+  /**
+   * Ends a task's link to the task it follows: `drop` stops it and discards its changes, otherwise it starts from
+   * the project (an `on_top` one as a new task). Resolves with the session that goes on.
+   */
+  async unlink(project: ProjectId, task: TaskId, drop: boolean): Promise<SessionId | null> {
+    try {
+      const { data } = await this.transport.call({ method: "orchestration.unlink", params: { task, drop } });
+      return data.workers[0]?.session ?? null;
+    } finally {
+      await this.load(project);
+    }
   }
 
   /**

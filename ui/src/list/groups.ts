@@ -99,6 +99,8 @@ export function keepSame(before: ReadonlyMap<SessionId, Card>, next: Card[]): Ca
 
 function same(a: Card, b: Card): boolean {
   return (
+    a.follows === b.follows &&
+    a.after === b.after &&
     a.title === b.title &&
     a.word === b.word &&
     a.needs === b.needs &&
@@ -160,4 +162,32 @@ export function toEarlier(
     .filter((c) => c.column === "finished")
     .map((c) => ({ id: c.id, at: at(c.id), decided: c.word === "kept" || c.word === "discarded" }));
   return due(finished, { afterHours, keep: 0 }, now);
+}
+
+/**
+ * `ids` with each task that follows another one moved right under it
+ * (`docs/specs/task-after-task.md`), in the order they came, when that one is
+ * in the same group; the rest keep their order. `under` lists the moved ones.
+ */
+export function nest(
+  ids: readonly SessionId[],
+  follows: (id: SessionId) => SessionId | null,
+): { ids: SessionId[]; under: Set<SessionId> } {
+  const here = new Set(ids);
+  const moved = (id: SessionId) => {
+    const first = follows(id);
+    return first !== null && first !== id && here.has(first) && follows(first) === null;
+  };
+  const out: SessionId[] = [];
+  const under = new Set<SessionId>();
+  for (const id of ids) {
+    if (moved(id)) continue;
+    out.push(id);
+    for (const child of ids)
+      if (moved(child) && follows(child) === id) {
+        out.push(child);
+        under.add(child);
+      }
+  }
+  return { ids: out, under };
 }

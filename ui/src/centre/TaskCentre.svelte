@@ -34,6 +34,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { SideTab } from "../shell/workspace.svelte";
 import { changeCount } from "../side/model";
+import AfterLine from "../task/AfterLine.svelte";
 import Conversation from "../task/Conversation.svelte";
 import Footer from "../task/Footer.svelte";
 import LiveLine from "../task/LiveLine.svelte";
@@ -280,6 +281,7 @@ function show(tab: SideTab): void {
           <TryIt project={info.project} session={waits.box.review.session} />
         {/key}
       {/if}
+      <AfterLine session={info} />
       <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}
   </Centre>
