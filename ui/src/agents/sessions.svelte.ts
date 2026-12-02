@@ -32,6 +32,7 @@ import type {
   TurnUsage,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import { AFTER_WORDS } from "./after";
 import { failedLabel } from "./errors";
 import { agentPrefs } from "./prefs.svelte";
 import { providerName } from "./providers.svelte";
@@ -416,10 +417,10 @@ export class AgentSessions {
     }
     if (info.status.state === "preparing" && role?.kind === "worker") return preparingLabel(role.setup);
     // A task that follows another waits for that one's keep, or for the person once it was discarded.
-    if (role?.kind === "worker" && role.after?.state === "waits" && info.status.state === "queued")
-      return "Starts after Keep";
-    if (role?.kind === "worker" && role.after?.state === "discarded" && info.status.state === "queued")
-      return "The task it builds on was discarded";
+    if (role?.kind === "worker" && info.status.state === "queued" && role.after?.state === "waits")
+      return AFTER_WORDS.waits;
+    if (role?.kind === "worker" && info.status.state === "queued" && role.after?.state === "discarded")
+      return AFTER_WORDS.discarded;
     // A worker waits for disk space for its worktree.
     if (info.status.state === "queued" && role?.kind === "worker" && role.waiting) return waitingReason(role.waiting);
     // A free place does not start it while the computer is short of memory or CPU.

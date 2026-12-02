@@ -37,8 +37,9 @@ changes.
    - `keep_first`: `on_top`, the first task is not kept yet. Its Keep is
      refused ("Keep the first task first"): keeping it alone would bring
      its own changes without the ones they build on.
-   - `discarded`: the first task's changes were discarded (or it went away
-     undecided). The person chooses with `orchestration.unlink`.
+   - `discarded`: the first task's changes were discarded, or its copy
+     went away with nothing to decide (it ended without changes). The
+     person chooses with `orchestration.unlink`.
    - `None`: the first task was kept; the link is only history.
      The state is worked out from the first task's newest review item each
      time, so an Undo keep or a reopened review moves it back.
@@ -46,11 +47,21 @@ changes.
    and discards its open changes. Without `drop`, a waiting task starts
    from the project now (no longer after Keep); an `on_top` task starts
    again as a new task with the same first prompt from the project, and
-   the old one is dropped. Answers the task that goes on (or the dropped
-   one).
-4. **UI.** In the list the new task sits right under the first task, a
-   step in. Its row says "Starts after Keep" or "Keep the first task
-   first". When the first task's changes were discarded the task shows
+   the old one is dropped once the new one started. Answers the task that
+   goes on (or the dropped one). A waiting task's first message does not
+   outlive Ovra: after a restart its session is stopped, so once the first
+   task is kept (or on unlink) it starts again as a new task with the
+   prompt kept in its task record.
+4. **Protected changes.** `on_top` is refused while the first task's open
+   changes include protected files or git settings: the new agent would
+   read them before the person did, and its own review would not show
+   them. `after_keep` is fine, as the person decides on them first.
+5. **UI.** In the list the new task sits right under the first task, a
+   step in. While that is what holds it, its row says "Starts after Keep"
+   (queued), "Keep the first task first" (its changes wait) or "The task
+   it builds on was discarded" in place of its word; otherwise its own
+   word shows. The line above its dock always offers to start from the
+   project instead, so a first task that is never decided holds nothing. When the first task's changes were discarded the task shows
    "The task it builds on was discarded." with "Start from the project"
    and "Drop". Drop acts at once with an Undo line (no confirmation); the
    drop is sent when the line goes.

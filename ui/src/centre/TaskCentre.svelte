@@ -281,7 +281,7 @@ function show(tab: SideTab): void {
           <TryIt project={info.project} session={waits.box.review.session} />
         {/key}
       {/if}
-      <AfterLine session={info} />
+      {#key info.id}<AfterLine session={info} />{/key}
       <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}
   </Centre>

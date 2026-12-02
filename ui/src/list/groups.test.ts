@@ -132,14 +132,16 @@ it("keeps the card drawn before when nothing on it changed, so only changed rows
   expect(keepSame(drawn, [card("a", { parts: [{ id: "a1", name: "Part", word: "kept" }] })])[0]).not.toBe(before[0]);
 });
 
-it("puts a task that follows another right under it, when both are in the group", () => {
+it("puts a task that follows another right under it, in that task's group", () => {
   const follows = new Map([
     ["c", "a"],
     ["e", "a"],
     ["d", "z"],
   ]);
   const of = (id: string) => follows.get(id) ?? null;
-  expect(nest(["a", "b", "c", "d", "e"], of)).toEqual({ ids: ["a", "c", "e", "b", "d"], under: new Set(["c", "e"]) });
-  // The first task in another group: it stays where it was, not a step in.
-  expect(nest(["c", "b"], of)).toEqual({ ids: ["c", "b"], under: new Set() });
+  expect(nest({ needs: ["a"], other: ["b", "c", "d", "e"] }, of)).toEqual({
+    needs: ["a", "c", "e"],
+    other: ["b", "d"],
+    under: new Set(["c", "e"]),
+  });
 });

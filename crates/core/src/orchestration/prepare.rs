@@ -362,12 +362,23 @@ async fn launch(core: &Core, session: &SessionId) -> Result<()> {
     if !prep.made {
         let reason = format!("Ovra: {}", worker.branch.trim_start_matches("ovra/"));
         // A task that waited for another's keep starts from the project
-        // as it is now; without a snapshot, from when it was asked for.
-        let base = super::after::fresh_base(core, session, &root, &dir)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| prep.base.clone());
+        // as it is now, or not at all: without it, it would miss the kept
+        // changes it waited for.
+        let base = match super::after::fresh_base(core, session, &root, &dir).await {
+            Ok(fresh) => fresh.unwrap_or_else(|| prep.base.clone()),
+            Err(err) => {
+                let host = AgentHost::new(
+                    session.clone(),
+                    project,
+                    core.sessions().clone(),
+                    core.sink(),
+                );
+                host.status(AgentStatus::Failed {
+                    message: format!("the project could not be read: {}", err.message),
+                });
+                return Err(err);
+            }
+        };
         let made = make(
             core,
             &root,

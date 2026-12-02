@@ -53,6 +53,10 @@ pub(super) struct Entry {
     /// was made, or the person unlinked or dropped it.
     #[serde(default)]
     pub(super) after_done: bool,
+    /// The person's prompt of a task that follows another, to start it
+    /// again from the project (`orchestration.unlink`, or after a restart).
+    #[serde(default)]
+    pub(super) prompt: Option<String>,
     /// Workers that could not start, latest attempt per name.
     #[serde(default)]
     failed: Vec<FailedWorker>,
@@ -388,6 +392,7 @@ async fn start(
             attempt_of: None,
             after: None,
             after_done: false,
+            prompt: None,
         };
         state.tasks.push(entry.clone());
         orchestration.save(&state);
@@ -533,6 +538,7 @@ pub(crate) async fn start_solo(
             prep: Vec::new(),
             solo: true,
             attempt_of,
+            prompt: after.as_ref().map(|_| prompt.clone()),
             after,
             after_done: false,
         };

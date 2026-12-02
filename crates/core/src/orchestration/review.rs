@@ -153,6 +153,23 @@ pub(crate) fn set_workspace(core: &Core, session: &SessionId, workspace: Workspa
     workspace_in(core, session, None, workspace);
 }
 
+/// Replaces what `session`'s review compares, hooks and config included:
+/// its copy starts only now, from the project as it is now (a task that
+/// waited for another's keep).
+pub(super) fn restart_workspace(core: &Core, session: &SessionId, workspace: Workspace) {
+    let orchestration = core.orchestration_state();
+    let mut state = orchestration.lock();
+    if let Some(entry) = state
+        .reviews
+        .iter_mut()
+        .rev()
+        .find(|r| &r.session == session)
+    {
+        entry.workspace = workspace;
+        orchestration.save(&state);
+    }
+}
+
 /// The same for `session`'s copy of the linked repository `project`
 /// (`docs/specs/multi-repo.md`): its item is that project's.
 pub(super) fn set_linked_workspace(
@@ -430,7 +447,8 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
                 "had its work approved by the person; files they had changed too keep their version"
             };
             super::tasks::tell_coordinator(core, &item.session, what);
-            super::after::kept(core, &item.project);
+            super::after::decided(core, &item.session);
+            super::after::kept(core, &item.project).await;
             Ok(done((item, conflicts, Vec::new())))
         }
         ReviewRequest::Reject { id } => {
@@ -440,6 +458,7 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             }
             let outcome = reject(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::Rejected);
+            super::after::decided(core, &outcome.0.session);
             end_other_keeps(core, &outcome.0).await;
             prune(core, &outcome.0.project).await;
             clean_up(core, outcome.0.project.clone(), outcome.0.session.clone()).await;
@@ -489,6 +508,7 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
         ReviewRequest::UndoKeep { id } => {
             let outcome = undo_keep(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::UndoneKeep);
+            super::after::decided(core, &outcome.0.session);
             prune(core, &outcome.0.project).await;
             Ok(done(outcome))
         }

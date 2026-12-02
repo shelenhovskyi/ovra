@@ -8,6 +8,7 @@
 // Archive asks first only when parts of the task still work: stopping them is no step Undo takes back.
 
 import DidAlone from "../access/DidAlone.svelte";
+import { canFollow } from "../agents/after";
 import { markdownFileName, markdownOf, taskBlocks } from "../agents/export";
 import { findHere } from "../agents/find.svelte";
 import Passport from "../agents/Passport.svelte";
@@ -98,14 +99,8 @@ const stopsWork = $derived(
     sessions.workers(session.id).some((w) => isBusy(sessions.byId.get(w)?.status ?? null)),
 );
 const role = $derived(sessions.roles.get(session.id));
-/** One agent in its own copy whose changes wait for review, following no task that is not kept yet. */
-const followable = $derived(
-  role?.kind === "worker" &&
-    role.coordinator === null &&
-    role.attempt === null &&
-    !role.after?.state &&
-    sessions.waitsForReview(session.id),
-);
+/** "Next task on top of this…" fits: one agent's copy whose changes wait for review. */
+const followable = $derived(canFollow(role, sessions.waitsForReview(session.id)));
 const archivable = $derived(!isBusy(session.status) && session.status.state !== "queued");
 
 /** Its conversation can go on in the person's own terminal: the task stopped and the agent said how. */

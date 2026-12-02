@@ -90,11 +90,10 @@ const shown = $derived.by(() => {
 });
 /** A task that follows another sits right under it, a step in. */
 const followsOf = (id: SessionId) => byId.get(id)?.follows ?? null;
-const nestedNeeds = $derived(nest(shown.needs, followsOf));
-const nestedOther = $derived(nest(shown.other, followsOf));
-const under = $derived(new Set([...nestedNeeds.under, ...nestedOther.under]));
-const needs = $derived(nestedNeeds.ids.flatMap((id) => byId.get(id) ?? []));
-const other = $derived(nestedOther.ids.flatMap((id) => byId.get(id) ?? []));
+const nested = $derived(nest(shown, followsOf));
+const under = $derived(nested.under);
+const needs = $derived(nested.needs.flatMap((id) => byId.get(id) ?? []));
+const other = $derived(nested.other.flatMap((id) => byId.get(id) ?? []));
 /** The row Tab lands on: the open task or part when it is in the list, else none (the Coordinator row). */
 const stop = $derived(
   selected !== "coordinator" && all.some((c) => c.id === selected || c.parts.some((p) => p.id === selected))

@@ -41,6 +41,8 @@ pub(super) fn standing(core: &Core, state: &State, entry: &tasks::Entry) -> Opti
     match latest {
         Some(ReviewState::Approved | ReviewState::PartlyApproved) => None,
         Some(ReviewState::Rejected) => Some(AfterState::Discarded),
+        // Its copy went with nothing to decide: it ended without changes.
+        _ if first.cleaned.contains(&worker.session) => Some(AfterState::Discarded),
         Some(ReviewState::Open | ReviewState::Published) => Some(waiting),
         // Its session never got a copy: it went away without changes.
         None if first.ended => Some(AfterState::Discarded),
@@ -93,9 +95,62 @@ pub(super) fn may_keep(core: &Core, session: &SessionId) -> Result<()> {
 }
 
 /// A task of `project` was kept: tasks that waited for it start, within
-/// the agent limit.
-pub(super) fn kept(core: &Core, project: &crate::protocol::projects::ProjectId) {
+/// the agent limit. One whose session ended meanwhile (Ovra restarted:
+/// a waiting first message is not kept) starts again as a new task.
+pub(super) async fn kept(core: &Core, project: &crate::protocol::projects::ProjectId) {
+    let stale: Vec<tasks::Entry> = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        guard
+            .tasks
+            .iter()
+            .filter(|t| &t.project == project && !t.after_done)
+            .filter(|t| {
+                t.after
+                    .as_ref()
+                    .is_some_and(|a| a.start == AfterStart::AfterKeep)
+            })
+            .filter(|t| standing(core, &guard, t).is_none())
+            .filter(|t| t.workers.first().is_some_and(|w| ended(core, &w.session)))
+            .cloned()
+            .collect()
+    };
+    for entry in stale {
+        // A start that fails leaves the old task as it is, to unlink by hand.
+        let _ = again(core, &entry).await;
+    }
     slots::start_queued(core, project);
+}
+
+/// The person decided on `session`'s work: the tasks that follow its task
+/// stand elsewhere now, and their clients hear so.
+pub(super) fn decided(core: &Core, session: &SessionId) {
+    let followers: Vec<tasks::Entry> = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        let Some(first) = guard
+            .tasks
+            .iter()
+            .find(|t| t.workers.iter().any(|w| &w.session == session))
+        else {
+            return;
+        };
+        guard
+            .tasks
+            .iter()
+            .filter(|t| t.after.as_ref().is_some_and(|a| a.task == first.id))
+            .cloned()
+            .collect()
+    };
+    for entry in &followers {
+        changed(core, entry);
+    }
+}
+
+fn ended(core: &Core, session: &SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| s.status().is_ended())
+        .unwrap_or(true)
 }
 
 /// Checks `after` for a new solo task of `project`; answers the snapshot
@@ -128,6 +183,28 @@ pub(super) async fn check(
         return Err(conflict(
             "the copy of the task it follows was already removed",
         ));
+    }
+    // The new agent would read the first one's protected changes (agent
+    // settings, hooks, CI) before the person saw them, and its own review
+    // would not show them: those wait for the first task's decision.
+    let open = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        guard
+            .reviews
+            .iter()
+            .rev()
+            .find(|r| r.session == worker.session && review::live(r.state))
+            .cloned()
+    };
+    if let Some(open) = open {
+        let item = review::item(core, &open).await?;
+        if item.files.iter().any(|f| f.protected) || !item.git_changes.is_empty() {
+            return Err(conflict(
+                "the task it follows changed protected files or git settings: keep or discard \
+                 them first, or start after its keep",
+            ));
+        }
     }
     let snapshot = core
         .worktrees()
@@ -181,7 +258,7 @@ pub(super) async fn fresh_base(
         }
         state.save(&guard);
     }
-    review::set_workspace(
+    review::restart_workspace(
         core,
         session,
         Workspace {
@@ -215,28 +292,14 @@ pub(super) async fn unlink(core: &Core, task: &TaskId, drop: bool) -> Result<Tas
     let Some(worker) = entry.workers.first().cloned() else {
         return Err(conflict("this task has not started yet"));
     };
-    if drop || after.start == AfterStart::OnTop {
-        let prompt = first_prompt(core, &worker.session);
-        drop_task(core, &entry, &worker.session).await?;
-        if drop {
-            return tasks::find(core, task).map(|e| tasks::view(core, &e));
-        }
-        let (agent, access) = core.sessions().find(&worker.session, |s| {
-            let info = s.info();
-            (info.agent, info.access)
-        })?;
-        let prompt = prompt.ok_or_else(|| conflict("its first message could not be read"))?;
-        let solo = tasks::Solo {
-            agent,
-            attempt_of: None,
-            levels: TaskLevels::default(),
-            plan_first: false,
-            schedule: None,
-            repos: Vec::new(),
-            access,
-            after: None,
-        };
-        return tasks::start_solo(core, entry.project.clone(), prompt, None, solo).await;
+    if drop {
+        drop_task(core, &entry, &worker.session).await;
+        return tasks::find(core, task).map(|e| tasks::view(core, &e));
+    }
+    // On another task's work, or ended while it waited (a waiting first
+    // message does not outlive Ovra): it starts again from the project.
+    if after.start == AfterStart::OnTop || ended(core, &worker.session) {
+        return again(core, &entry).await;
     }
     // A waiting task starts from the project now, as any queued worker.
     {
@@ -250,6 +313,36 @@ pub(super) async fn unlink(core: &Core, task: &TaskId, drop: bool) -> Result<Tas
     changed(core, &entry);
     slots::start_queued(core, &entry.project);
     tasks::find(core, task).map(|e| tasks::view(core, &e))
+}
+
+/// Starts `entry`'s prompt again as a new task from the project, then
+/// drops `entry`: nothing is lost when the start fails.
+async fn again(core: &Core, entry: &tasks::Entry) -> Result<Task> {
+    let Some(worker) = entry.workers.first().cloned() else {
+        return Err(conflict("this task has not started yet"));
+    };
+    let prompt = entry
+        .prompt
+        .clone()
+        .or_else(|| first_prompt(core, &worker.session))
+        .ok_or_else(|| conflict("its first message could not be read"))?;
+    let (agent, access) = core.sessions().find(&worker.session, |s| {
+        let info = s.info();
+        (info.agent, info.access)
+    })?;
+    let solo = tasks::Solo {
+        agent,
+        attempt_of: None,
+        levels: TaskLevels::default(),
+        plan_first: false,
+        schedule: None,
+        repos: Vec::new(),
+        access,
+        after: None,
+    };
+    let task = tasks::start_solo(core, entry.project.clone(), prompt, None, solo).await?;
+    drop_task(core, entry, &worker.session).await;
+    Ok(task)
 }
 
 /// The person's first message to `session`.
@@ -266,7 +359,8 @@ fn first_prompt(core: &Core, session: &SessionId) -> Option<String> {
 }
 
 /// Stops the task and discards what its copy changed; its link is done.
-async fn drop_task(core: &Core, entry: &tasks::Entry, session: &SessionId) -> Result<()> {
+async fn drop_task(core: &Core, entry: &tasks::Entry, session: &SessionId) {
+    let was_ended = ended(core, session);
     let open = {
         let state = core.orchestration_state();
         let mut guard = state.lock();
@@ -290,10 +384,15 @@ async fn drop_task(core: &Core, entry: &tasks::Entry, session: &SessionId) -> Re
     let _ = agents::stop(&core.agents_ctx(), session.clone());
     if let Some(id) = open {
         // Nothing changed in its copy is fine: there is nothing to discard.
-        let _ = review::handle(core, ReviewRequest::Reject { id }).await;
+        let _ = Box::pin(review::handle(core, ReviewRequest::Reject { id })).await;
+    }
+    // A session that had ended gets no new status: the drop ends its task,
+    // as `orchestration.stop` does, and its copy goes.
+    if was_ended {
+        tasks::set_ended(core, session, true);
+        tasks::clean_up(core, &entry.project).await;
     }
     changed(core, entry);
-    Ok(())
 }
 
 fn changed(core: &Core, entry: &tasks::Entry) {

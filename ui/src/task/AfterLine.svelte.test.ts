@@ -62,3 +62,25 @@ it("a task that follows another waits for its keep, and after a discard starts f
   expect(core.sent("orchestration.unlink").map((r) => r.params)).toEqual([{ task: "t2", drop: true }]);
   expect(line()).toBeNull();
 });
+
+it("a Drop pressed before the page leaves the task still drops that task, and only it", async () => {
+  vi.useFakeTimers();
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  const sessions = agentSessions(core);
+  await core.call({ method: "orchestration.start", params: { project: "p1", prompt: "Add a parser", solo: true } });
+  const next = await sessions.startAfter("p1", "Test the parser", "t1", "after_keep");
+  const task = core.tasks.find((t) => t.id === "t2");
+  if (task) task.after_state = "discarded";
+  await sessions.load("p1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: next } });
+  await settle();
+  press("Drop");
+  await settle();
+  unmount(app);
+  app = null;
+  await settle();
+  expect(core.sent("orchestration.unlink").map((r) => r.params)).toEqual([{ task: "t2", drop: true }]);
+  vi.advanceTimersByTime(10_000);
+  expect(core.sent("orchestration.unlink")).toHaveLength(1);
+});

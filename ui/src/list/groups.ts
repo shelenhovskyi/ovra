@@ -165,29 +165,27 @@ export function toEarlier(
 }
 
 /**
- * `ids` with each task that follows another one moved right under it
- * (`docs/specs/task-after-task.md`), in the order they came, when that one is
- * in the same group; the rest keep their order. `under` lists the moved ones.
+ * The groups with each task that follows another one moved right under it
+ * (`docs/specs/task-after-task.md`), in the order they came, into that task's
+ * group; the rest keep their order. `under` lists the moved ones.
  */
 export function nest(
-  ids: readonly SessionId[],
+  groups: Arrangement,
   follows: (id: SessionId) => SessionId | null,
-): { ids: SessionId[]; under: Set<SessionId> } {
-  const here = new Set(ids);
+): Arrangement & { under: Set<SessionId> } {
+  const here = new Set([...groups.needs, ...groups.other]);
   const moved = (id: SessionId) => {
     const first = follows(id);
     return first !== null && first !== id && here.has(first) && follows(first) === null;
   };
-  const out: SessionId[] = [];
+  const all = [...groups.needs, ...groups.other];
   const under = new Set<SessionId>();
-  for (const id of ids) {
-    if (moved(id)) continue;
-    out.push(id);
-    for (const child of ids)
-      if (moved(child) && follows(child) === id) {
-        out.push(child);
-        under.add(child);
-      }
-  }
-  return { ids: out, under };
+  const place = (ids: SessionId[]) =>
+    ids.flatMap((id) => {
+      if (moved(id)) return [];
+      const children = all.filter((child) => moved(child) && follows(child) === id);
+      for (const child of children) under.add(child);
+      return [id, ...children];
+    });
+  return { needs: place(groups.needs), other: place(groups.other), under };
 }

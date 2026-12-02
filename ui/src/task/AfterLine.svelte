@@ -25,14 +25,15 @@ const name = $derived(first?.title || "the first task");
 
 let busy = $state(false);
 let error = $state<string | null>(null);
-let dropping = $state<ReturnType<typeof setTimeout> | null>(null);
+/** A pressed Drop: its timer and the task it drops, fixed when pressed (the page may show another task by then). */
+let dropping = $state<{ timer: ReturnType<typeof setTimeout>; project: string; task: string } | null>(null);
 
-async function unlink(drop: boolean): Promise<void> {
-  if (!task) return;
+async function unlink(drop: boolean, which = task ? { project: session.project, task } : null): Promise<void> {
+  if (!which) return;
   busy = true;
   error = null;
   try {
-    const next = await sessions.unlink(session.project, task, drop);
+    const next = await sessions.unlink(which.project, which.task, drop);
     if (!drop && next && next !== session.id) workspace.openTask(next);
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
@@ -42,22 +43,25 @@ async function unlink(drop: boolean): Promise<void> {
 }
 
 function drop(): void {
-  dropping = setTimeout(() => {
+  if (!task) return;
+  const which = { project: session.project, task };
+  const timer = setTimeout(() => {
     dropping = null;
-    void unlink(true);
+    void unlink(true, which);
   }, UNDO_MS);
+  dropping = { timer, ...which };
 }
 
 function undo(): void {
-  if (dropping) clearTimeout(dropping);
+  if (dropping) clearTimeout(dropping.timer);
   dropping = null;
 }
 
 // Leaving the task before the line goes still drops it: the person pressed Drop.
 onDestroy(() => {
   if (!dropping) return;
-  clearTimeout(dropping);
-  if (task) void sessions.unlink(session.project, task, true).catch(() => {});
+  clearTimeout(dropping.timer);
+  void sessions.unlink(dropping.project, dropping.task, true).catch(() => {});
 });
 </script>
 
@@ -79,11 +83,10 @@ onDestroy(() => {
             >“{name}”</button
           >{:else}“{name}”{/if}{after.state === "waits" ? " is kept." : ": keep that task first."}</span
       >
-      {#if after.state === "waits"}
-        <button type="button" class="btn quiet sm" disabled={busy} onclick={() => void unlink(false)}
-          >Start now from the project</button
-        >
-      {/if}
+      <!-- A way out when the first task is never decided: start from the project instead. -->
+      <button type="button" class="btn quiet sm" disabled={busy} onclick={() => void unlink(false)}
+        >{after.state === "waits" ? "Start now from the project" : "Start again from the project"}</button
+      >
     {/if}
     {#if error}<span class="error" role="alert">{error}</span>{/if}
   </div>

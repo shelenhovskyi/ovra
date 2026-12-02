@@ -3,6 +3,7 @@
 // task boards' questions to the person. Pure: `columns.svelte.ts` decides
 // where a card is drawn, `Card.svelte` draws it.
 
+import { AFTER_WORDS } from "../agents/after";
 import type { AgentSessions, SessionRole } from "../agents/sessions.svelte";
 import { nowLine } from "../agents/steps";
 import { describeTool } from "../approvals/describe";
@@ -60,13 +61,6 @@ export type Card = {
   /** While the task it follows is not kept: what that means for this one, said instead of its word. */
   after: string | null;
 };
-
-/** What a task that follows another says while that one is not kept. */
-export const AFTER_WORDS = {
-  waits: "Starts after Keep",
-  keep_first: "Keep the first task first",
-  discarded: "Its first task was discarded",
-} as const;
 
 /** What the cards are read from; `AgentSessions` and its neighbours give it (`factsOf`). */
 export type Facts = {
@@ -224,8 +218,21 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     column,
     full: head.access === "full_access",
     follows: role?.kind === "worker" ? (role.after?.first ?? null) : null,
-    after: role?.kind === "worker" && role.after?.state ? AFTER_WORDS[role.after.state] : null,
+    after: afterWords(facts, head),
   };
+}
+
+/**
+ * What a task that follows another says in place of its word: only while that is what holds it, so a working or
+ * failed task keeps its own word. It waits queued (`waits`, `discarded`), or its changes wait for the first task's
+ * keep (`keep_first`).
+ */
+function afterWords(facts: Facts, head: SessionInfo): string | null {
+  const role = facts.roles.get(head.id);
+  const state = role?.kind === "worker" ? role.after?.state : null;
+  if (!state) return null;
+  const holds = state === "keep_first" ? facts.waitsForReview(head.id) : head.status.state === "queued";
+  return holds ? AFTER_WORDS[state] : null;
 }
 
 function part(facts: Facts, s: SessionInfo): Part {

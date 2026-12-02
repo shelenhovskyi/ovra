@@ -216,8 +216,20 @@ async fn an_on_top_task_of_a_discarded_one_starts_again_from_the_project() {
         f.wt.files(&worker.worktree).get("a.rs").map(String::as_str),
         Some("one\n")
     );
-    let status = f.core.sessions().find(&old.session, |s| s.status().clone());
-    assert_eq!(status.ok(), Some(AgentStatus::Stopped));
+    // The old one is dropped once the new one started.
+    let mut status = None;
+    for _ in 0..100 {
+        status = f
+            .core
+            .sessions()
+            .find(&old.session, |s| s.status().clone())
+            .ok();
+        if status == Some(AgentStatus::Stopped) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(status, Some(AgentStatus::Stopped));
 }
 
 #[tokio::test]
@@ -245,4 +257,126 @@ async fn only_a_solo_first_task_of_the_project_can_be_followed() {
         code(call(&f.core, refused(&waiting.id.0)).await),
         ErrorCode::BadRequest
     );
+}
+
+#[tokio::test]
+async fn on_top_waits_while_the_first_task_changed_protected_files() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let first = first(&f, &mut rx).await;
+    f.wt.put(&first.workers[0].worktree, ".envrc", "export X=1\n");
+    let on_top = solo("next", json!({"task": first.id.0, "start": "on_top"}));
+    assert_eq!(code(call(&f.core, on_top).await), ErrorCode::Conflict);
+    // After its keep the person has seen them: waiting for it is fine.
+    let after_keep = solo("next", json!({"task": first.id.0, "start": "after_keep"}));
+    assert!(call(&f.core, after_keep).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_first_task_that_ended_without_changes_counts_as_discarded() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let first = task_of(&f.core, solo("add a parser", json!(null))).await;
+    let worker = first.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    let after = json!({"task": first.id.0, "start": "on_top"});
+    let next = task_of(&f.core, solo("test the parser", after)).await;
+    ok(
+        &f.core,
+        json!({"method": "orchestration.stop", "params": {"task": first.id.0}}),
+    )
+    .await;
+    until(&mut rx, &worker.session.0, AgentStatus::Stopped).await;
+    // Its copy goes with nothing to decide; the one on top is not stuck.
+    for _ in 0..100 {
+        if !f.wt.has(&worker.worktree) {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        listed(&f.core, &next.id.0).await.after_state,
+        Some(AfterState::Discarded)
+    );
+}
+
+#[tokio::test]
+async fn a_waiting_task_cut_off_by_a_restart_starts_again_once_the_first_is_kept() {
+    let projects = Arc::new(MemoryProjects::default());
+    let kept = Arc::new(crate::fakes::MemorySessions::default());
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let build = || {
+        Core::builder("test")
+            .projects(projects.clone())
+            .sessions(kept.clone())
+            .agents(Arc::new(ScriptedAgent::new(say())))
+            .worktrees(wt.clone())
+            .worktrees_dir(PathBuf::from(WORKTREES))
+            .build()
+    };
+    let before = build();
+    ok(
+        &before,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = before.subscribe();
+    let first = task_of(&before, solo("add a parser", json!(null))).await;
+    until(&mut rx, &first.workers[0].session.0, AgentStatus::Idle).await;
+    wt.put(&first.workers[0].worktree, "a.rs", "one\nparser\n");
+    let after = json!({"task": first.id.0, "start": "after_keep"});
+    let next = task_of(&before, solo("test the parser", after)).await;
+    drop(before);
+
+    let core = build();
+    let mut rx = core.subscribe();
+    let items = reviews(&core).await;
+    let first_item = item_of(&items, &first.workers[0].session);
+    ok(&core, approval(&core, &first_item, json!(null)).await).await;
+    let Response::Orchestration(OrchestrationResponse::List(tasks)) = ok(
+        &core,
+        json!({"method": "orchestration.list", "params": {"project": "p1"}}),
+    )
+    .await
+    else {
+        panic!("no list");
+    };
+    let again = tasks
+        .iter()
+        .find(|t| t.id != first.id && t.id != next.id)
+        .unwrap_or_else(|| panic!("no new task: {tasks:?}"));
+    let worker = again.workers[0].clone();
+    until(&mut rx, &worker.session.0, AgentStatus::Idle).await;
+    let said = transcript(&core, &worker.session.0).await;
+    assert!(
+        said.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == "test the parser")),
+        "{said:?}"
+    );
+    assert_eq!(
+        wt.files(&worker.worktree).get("a.rs").map(String::as_str),
+        Some("one\nparser\n")
+    );
+}
+
+#[tokio::test]
+async fn a_decision_on_the_first_task_tells_clients_of_the_ones_that_follow() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let first = first(&f, &mut rx).await;
+    let after = json!({"task": first.id.0, "start": "after_keep"});
+    let next = task_of(&f.core, solo("test the parser", after)).await;
+    let items = reviews(&f.core).await;
+    let id = item_of(&items, &first.workers[0].session);
+    let mut rx = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "review.reject", "params": {"id": id}}),
+    )
+    .await;
+    let mut told = false;
+    while let Ok(event) = rx.try_recv() {
+        told |= matches!(event, Event::Orchestration(OrchestrationEvent::Changed { task, .. }) if task == next.id);
+    }
+    assert!(told);
 }
