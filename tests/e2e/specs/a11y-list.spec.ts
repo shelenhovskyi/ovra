@@ -108,6 +108,11 @@ test("the new window passes axe and keeps the focus along a task, the side and b
 
     await clickWhenArmed(page, centre.getByRole("button", { name: /^Keep changes/ }));
     await expect(centre.getByText(/^Kept\./)).toBeFocused();
+    // Next to another part's review lands on its decision, not on the task's row.
+    await next();
+    await expect(
+      centre.getByRole("button", { name: /^(Keep changes|Show changes|Bring in project changes)$/ }),
+    ).toBeFocused();
 
     // Forced colours drop fills: the open row keeps a line of its own.
     await page.emulateMedia({ forcedColors: "active" });

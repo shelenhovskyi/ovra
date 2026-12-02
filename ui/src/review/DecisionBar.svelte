@@ -231,6 +231,9 @@ $effect(() => {
     void ask();
   });
 });
+
+/** Next (Alt+J) to this review lands on its decision, not on the task's row (needs/queue.ts keys); the bar's copy in the side takes no keys and no Next. */
+const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}` : undefined);
 </script>
 
 <div class="bar" data-testid="review-decision" bind:this={barEl}>
@@ -321,7 +324,7 @@ $effect(() => {
           <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
             >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
           >
-          <button type="button" class="btn lg primary" data-testid="review-bring-in" aria-disabled={busy} onclick={() => void bringIn()}
+          <button type="button" class="btn lg primary" data-testid="review-bring-in" data-need={needKey} aria-disabled={busy} onclick={() => void bringIn()}
             >Bring in project changes</button
           >
         {:else if failed}
@@ -330,7 +333,7 @@ $effect(() => {
           {:else}
             <button type="button" class="btn lg" onclick={showChanges}>Show changes</button>
           {/if}
-          <button type="button" class="btn lg primary" aria-disabled={busy || fixedFor === failedKey} onclick={() => void fix()}
+          <button type="button" class="btn lg primary" data-need={needKey} aria-disabled={busy || fixedFor === failedKey} onclick={() => void fix()}
             >Ask the agent to fix it</button
           >
         {:else}
@@ -338,11 +341,20 @@ $effect(() => {
             >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
           >
           {#if shown}
-            <button type="button" class="btn lg primary" aria-disabled={busy || waits !== null} title={keepKeys} onclick={() => void keep()}>
+            <button
+              type="button"
+              class="btn lg primary"
+              aria-disabled={busy || waits !== null}
+              title={keepKeys}
+              data-need={needKey}
+              onclick={() => void keep()}
+            >
               {keeps.length === 1 && open.length > 1 ? `Keep ${review.name(keeps[0]?.project ?? "")}` : "Keep changes"}
             </button>
           {:else}
-            <button type="button" class="btn lg primary" data-testid="review-show-changes" onclick={showChanges}>Show changes</button>
+            <button type="button" class="btn lg primary" data-testid="review-show-changes" data-need={needKey} onclick={showChanges}
+              >Show changes</button
+            >
           {/if}
         {/if}
       </div>
