@@ -4,9 +4,6 @@ import { join } from "node:path";
 import { root } from "../daemon";
 import { expect, loadProject, test } from "../test";
 
-// The classic window: the desktop menu still names the classic window's commands.
-test.use({ ui: "classic" });
-
 // The macOS menu bar (app/src/menu.rs) shows each command's shortcut as its
 // accelerator. Only the window has it, so this checks its table against the
 // commands the UI registers: every item's shortcut is the command's own.
@@ -23,10 +20,12 @@ test("the menu bar shows the shortcuts the commands have", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-menu-"));
   writeFileSync(join(dir, "README.md"), "menu\n");
   await loadProject(page, dir, url);
-  await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
 
   await page.keyboard.press("ControlOrMeta+Comma");
-  await page.locator("[data-pane=keyboard]").click();
+  // Keyboard sits under General.
+  await page.locator("[data-pane=general]").click();
+  await page.getByTestId("open-keyboard").click();
   const table = page.getByRole("table", { name: "Everywhere" });
   await expect(table).toBeVisible();
   const rows = await table

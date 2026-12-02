@@ -35,25 +35,21 @@ Edit
   Find in Files        CmdOrCtrl+Shift+F -> search.show
 View
   Search or Run…       CmdOrCtrl+K -> palette.search
+  Show/Hide Side -> side.toggle
   ---
   Files                CmdOrCtrl+Shift+E -> tree.focus
   Git                  Ctrl+Shift+G -> git.show
   ---
-  Show/Hide Sidebar    CmdOrCtrl+0 -> layout.toggle_side
-  Show/Hide Agents     Alt+CmdOrCtrl+0 -> layout.toggle_agents
-  Swap Side Panels -> layout.swap
-  ---
   Terminal             Ctrl+` -> terminal.toggle
   ---
   (Fullscreen)
-Agents
+Tasks
   New Task -> agents.new_session
   ---
-  Go to Approvals      CmdOrCtrl+Shift+A -> approvals.focus
-  Reviews              CmdOrCtrl+Shift+R -> inbox.toggle
-  Agent Browser        CmdOrCtrl+Shift+B -> browser.toggle
-  Servers              CmdOrCtrl+Alt+S -> servers.toggle
-  Audit Log            Alt+CmdOrCtrl+L -> audit.toggle
+  Next Thing That Needs You CmdOrCtrl+J -> needs.next
+  Earlier Tasks -> agents.history
+  Servers              Alt+CmdOrCtrl+S -> servers.toggle
+  Activity Log         Alt+CmdOrCtrl+L -> audit.toggle
 Window
   (Minimize)
   (Zoom)
