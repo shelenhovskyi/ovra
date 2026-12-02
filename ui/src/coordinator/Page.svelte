@@ -38,6 +38,8 @@ $effect(() => {
   if (!id) return;
   untrack(() => {
     threads.watch(id);
+    // The titles of the tasks it started, and what of them waits.
+    sessions.show(id).catch(() => {});
     box.project = id;
     threads.onScreen = id;
   });
@@ -51,14 +53,15 @@ $effect(() => {
   if (project && threads.unread(project.id) > 0) void threads.read(project.id);
 });
 
-// New lines show at the bottom; a line asked for ("From your message") is
+// The page opens at the bottom and new lines show there; a line asked for ("From your message") is
 // brought into view and focused instead.
 let drawn = 0;
 $effect(() => {
-  const count = entries.length;
+  // What waits is the last line: its rows count as lines too.
+  const count = entries.length + waiting.length;
   const shown = threads.shown;
-  // The frame brings back where the person left the page; only a new line moves it.
-  const grew = count > drawn && drawn > 0;
+  // A chat opens at its latest lines, and moves only when a new one comes.
+  const grew = count > drawn;
   drawn = count;
   if (!grew && shown === null) return;
   void tick().then(() => {

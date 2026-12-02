@@ -29,7 +29,10 @@ $effect(() => {
   const id = project?.id ?? null;
   untrack(() => {
     box.project = id;
-    if (id) threads.watch(id);
+    if (id) {
+      threads.watch(id);
+      sessions.show(id).catch(() => {});
+    }
   });
 });
 
