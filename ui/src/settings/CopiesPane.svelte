@@ -6,6 +6,7 @@
 import Leftovers from "../agents/Leftovers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { useOvra } from "../shell/context";
+import ReadyCopyField from "./ReadyCopyField.svelte";
 
 const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
@@ -26,6 +27,9 @@ $effect(() => {
       <code>.worktreeinclude</code> and runs the steps in <code>.ovra/worktree.json</code>, for example
       <code>pnpm install</code>. You write both files yourself. No agent tool can change them, and a command that names them always asks.
     </p>
+    {#if project}
+      <ReadyCopyField {transport} project={project.id} />
+    {/if}
   </div>
 </section>
 <section aria-labelledby="copies-left" class="group">
