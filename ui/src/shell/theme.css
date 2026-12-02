@@ -256,6 +256,45 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Tabs and segments of the new window (docs/specs/redesign-list.md, W): one
+   track, the chosen one a quiet filled capsule. Never an underline: the owner
+   found the 2px accent line loud. */
+.seg {
+  display: inline-flex;
+  flex: none;
+  gap: var(--sp-1);
+  padding: 2px;
+  background: var(--s0);
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--separator);
+}
+.seg > :is(button, [role="tab"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: calc(var(--ctl-sm) - 4px);
+  padding: 0 var(--sp-3);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-pill);
+}
+.seg > :is(button, [role="tab"]):hover {
+  color: var(--text);
+}
+.seg > :is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], [aria-current="page"]) {
+  font-weight: 600;
+  color: var(--text);
+  background: var(--sel);
+}
+@media (forced-colors: active) {
+  .seg > :is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], [aria-current="page"]) {
+    outline: 1px solid Highlight;
+  }
+}
 html,
 body {
   margin: 0;

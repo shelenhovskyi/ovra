@@ -23,6 +23,8 @@ import { hush, warmTips } from "./tips";
 // Mod+K: files, commands and tasks.
 const SEARCH = "palette.search";
 
+/** `views`: the board's Board | Both | Code switch; the list layout has none (redesign-list.md, W). */
+const { views = true }: { views?: boolean } = $props();
 const { transport, workspace } = useOvra();
 
 /** The live shortcut of "Search or run", read once the commands are registered. */
@@ -36,13 +38,14 @@ $effect(() => {
 /** Board | Both | Code: the board, Code beside it, or Code over the whole window. */
 const view = $derived(shownView(workspace));
 const boardKeys = formatShortcut(liveKeys("Mod+B", inBrowserTab()), isApple());
-$effect(() =>
-  registerBoardCommand("view.board_or_code", () => {
+$effect(() => {
+  if (!views) return;
+  return registerBoardCommand("view.board_or_code", () => {
     // Between the board and Code as last chosen (beside it or the whole window).
     if (workspace.place.sheet?.kind === "code") showBoard(workspace);
     else showCode(workspace);
-  }),
-);
+  });
+});
 
 function search(): void {
   void listCommands()
@@ -73,7 +76,7 @@ function search(): void {
   <div class="trail" data-tauri-drag-region>
     {#if workspace.project}<NewTasksChip project={workspace.project} />{/if}
     <PairingPrompt />
-    {#if workspace.project}
+    {#if workspace.project && views}
       <!-- One place, one key (Mod+B): the board, Code beside it, or Code as a page. -->
       <span class="switch" role="group" aria-label="Board or Code" title="Board or Code ({boardKeys})">
         <button

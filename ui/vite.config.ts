@@ -21,8 +21,9 @@ const ISOLATED = [
   // Key and command registries, filled as modules load.
   "src/keys/context-keys.test.ts",
   "src/settings/Settings.test.ts",
-  // The board's window loads the board's areas, which register their keys.
+  // The new windows load their areas, which register their keys.
   "src/shell/BoardShell.test.ts",
+  "src/shell/ListShell.test.ts",
   // Caches and remembered state of the whole window.
   "src/palette/files.test.ts",
   "src/palette/Palette.test.ts",

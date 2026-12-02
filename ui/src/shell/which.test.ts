@@ -17,9 +17,11 @@ function memoryStorage(): Storage {
 }
 
 describe("which window", () => {
-  it("is the classic one until the board is chosen, and back", () => {
+  it("is the classic one until another is chosen, and back", () => {
     const store = memoryStorage();
     expect(whichShell(store)).toBe("classic");
+    chooseShell("new", store);
+    expect(whichShell(store)).toBe("new");
     chooseShell("board", store);
     expect(whichShell(store)).toBe("board");
     chooseShell("classic", store);
@@ -40,11 +42,12 @@ describe("which window", () => {
     let reloads = 0;
     const off = registerShellSwitch("classic", () => reloads++);
     const command = listCommands().find((c) => c.id === "view.switch_window");
-    expect(command?.title).toBe("Use the new board (preview)");
+    expect(command?.title).toBe("Use the new window (preview)");
     void command?.run();
     expect(reloads).toBe(1);
-    expect(whichShell()).toBe("board");
+    expect(whichShell()).toBe("new");
     off();
+    // From the new window, and from the board kept for its checks, the way back is the classic one.
     const back = registerShellSwitch("board", () => reloads++);
     expect(listCommands().find((c) => c.id === "view.switch_window")?.title).toBe("Use the classic window");
     back();
