@@ -71,6 +71,10 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Aside { .. }
             | AgentsRequest::Resume { .. }
             | AgentsRequest::ResumeInterrupted { .. }
+            // The computer's own conversations and terminals stay there.
+            | AgentsRequest::FromTerminal { .. }
+            | AgentsRequest::TakeFromTerminal { .. }
+            | AgentsRequest::ContinueInTerminal { .. }
             | AgentsRequest::SetLimit { .. }
             | AgentsRequest::ResearchLimit
             | AgentsRequest::SetResearchLimit { .. }

@@ -325,6 +325,22 @@ pub struct HistoryEntry {
     pub snippet: Option<Snippet>,
 }
 
+/// A conversation of the person's own with the agent in a project's main
+/// checkout, kept by the agent and not started by Ovra: one from a
+/// terminal (`docs/specs/terminal-sessions.md`). Only what names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalConversation {
+    /// The agent's own id of the conversation.
+    pub id: String,
+    /// Its name, or the start of its first message.
+    pub title: String,
+    /// When it last changed, Unix milliseconds.
+    pub active_ms: u64,
+}
+
+/// The most conversations `agents.from_terminal` answers with.
+pub const TERMINAL_CONVERSATIONS_LIMIT: usize = 20;
+
 /// A piece of a message, with the match marked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snippet {
@@ -1099,6 +1115,27 @@ pub enum AgentsRequest {
     /// new prompt. Answers `agents.session`.
     #[serde(rename = "agents.resume")]
     Resume { session: SessionId, prompt: String },
+    /// The project's conversations with Claude that Ovra did not start (the
+    /// person's own, in a terminal, in the main checkout), newest first, at
+    /// most [`TERMINAL_CONVERSATIONS_LIMIT`]; those Ovra took in are left
+    /// out. Answers `agents.from_terminal`.
+    #[serde(rename = "agents.from_terminal")]
+    FromTerminal { project: ProjectId },
+    /// Takes the conversation `id`, one `agents.from_terminal` lists, into
+    /// Ovra: a stopped task in the main checkout whose next message
+    /// (`agents.resume`) continues it. `not_found` for any other id.
+    /// Answers `agents.session`.
+    #[serde(rename = "agents.take_from_terminal")]
+    TakeFromTerminal { project: ProjectId, id: String },
+    /// Opens a terminal in the session's folder that runs the agent's own
+    /// command to continue its conversation there. Refused (`conflict`)
+    /// while the session runs or before the agent named its conversation.
+    /// Answers `agents.in_terminal`; the terminal is then like any other.
+    #[serde(rename = "agents.continue_in_terminal")]
+    ContinueInTerminal {
+        session: SessionId,
+        size: super::terminals::TermSize,
+    },
     /// Continues the sessions that Ovra's quit cut off
     /// ([`SessionInfo::interrupted`]): `session`, or all of `project`'s,
     /// coordinators first, with Ovra's note that it was cut off. Answers
@@ -1201,6 +1238,13 @@ pub enum AgentsResponse {
     /// Boxed: a session is far larger than the other answers.
     #[serde(rename = "agents.session")]
     Session(Box<SessionInfo>),
+    #[serde(rename = "agents.from_terminal")]
+    FromTerminal(Vec<TerminalConversation>),
+    /// The terminal `agents.continue_in_terminal` opened.
+    #[serde(rename = "agents.in_terminal")]
+    InTerminal {
+        terminal: super::terminals::TerminalId,
+    },
     #[serde(rename = "agents.transcript")]
     Transcript(SessionTranscript),
     #[serde(rename = "agents.capacity")]

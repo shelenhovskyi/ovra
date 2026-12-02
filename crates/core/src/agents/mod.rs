@@ -6,6 +6,7 @@ pub(crate) mod access;
 pub(crate) mod accounts;
 mod answer;
 mod aside;
+mod from_terminal;
 mod history;
 mod keys;
 mod level;
@@ -211,6 +212,9 @@ pub(crate) struct Sessions {
     asking_keys: keys::Asking,
     /// Whether a loop looks for silent sessions ([`stuck::wake`]).
     silence_watch: Mutex<bool>,
+    /// Held while a conversation from a terminal is taken in
+    /// (`from_terminal::take`).
+    taking: tokio::sync::Mutex<()>,
 }
 
 /// Where sessions' IDE tool calls go; set once when the core is built.
@@ -312,6 +316,7 @@ impl Sessions {
             allowlists: Mutex::new(()),
             asking_keys: Mutex::default(),
             silence_watch: Mutex::new(false),
+            taking: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -682,7 +687,7 @@ impl SessionView<'_> {
         let _ = self.store.append(&self.session.info.id, &kept);
         (kept, self.session.transcript.seq())
     }
-    fn save(&self) {
+    pub(super) fn save(&self) {
         let _ = self.store.save(&self.session.stored());
     }
     pub(crate) fn agent_session(&self) -> Option<String> {

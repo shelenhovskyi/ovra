@@ -273,6 +273,20 @@ pub trait TerminalService: Send + Sync + Debug {
     /// Starts the user's shell in `cwd` and emits `terminals.output` and
     /// `terminals.exited` for it through `sink`.
     fn open(&self, cwd: PathBuf, size: TermSize, sink: EventSink) -> Result<TerminalId>;
+    /// Like [`Self::open`], but runs `command` in its `cwd` instead of the
+    /// shell; the terminal ends when it does. Services that cannot refuse.
+    fn open_command(
+        &self,
+        command: CommandLine,
+        size: TermSize,
+        sink: EventSink,
+    ) -> Result<TerminalId> {
+        let _ = (command, size, sink);
+        Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this computer's terminals run only shells",
+        ))
+    }
     fn input(&self, id: &TerminalId, data: &str) -> Result<()>;
     fn resize(&self, id: &TerminalId, size: TermSize) -> Result<()>;
     /// Ends the shell if it still runs, and forgets the terminal;
@@ -363,6 +377,21 @@ pub struct AgentImage {
     pub media_type: &'static str,
     /// The image in standard base64.
     pub data: String,
+}
+
+/// What [`AgentRuntime::resume_command`] continues, and where.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumeCommand {
+    pub agent: AgentKind,
+    /// The agent's own id of the conversation.
+    pub id: String,
+    pub cwd: PathBuf,
+    /// The executable the person chose for the agent, if any.
+    pub executable: Option<PathBuf>,
+    /// The account's configuration folder; `None` for the default one.
+    pub config_dir: Option<PathBuf>,
+    /// The project's own agent settings may load in `cwd`.
+    pub trusted: bool,
 }
 
 /// A program to start: plain data, so the core can pass it around without
@@ -1209,6 +1238,33 @@ pub trait AgentRuntime: Send + Sync + Debug {
     fn tool_call(&self, agent: AgentKind, name: &str, input: &serde_json::Value) -> ToolCall {
         let _ = (agent, name, input);
         ToolCall::default()
+    }
+    /// The conversations of `agent` in `cwd` that the account's folder
+    /// keeps (`config_dir`; `None`: the default account's), newest first,
+    /// at most `limit`: their ids, names and last change only, never
+    /// anything of the login (ADR 0006). Runtimes that keep none find none.
+    fn conversations(
+        &self,
+        agent: AgentKind,
+        cwd: PathBuf,
+        config_dir: Option<PathBuf>,
+        limit: usize,
+    ) -> BoxFuture<'_, Vec<crate::protocol::agents::TerminalConversation>> {
+        let _ = (agent, cwd, config_dir, limit);
+        Box::pin(async { Vec::new() })
+    }
+    /// The person's own command that continues conversation `id` of
+    /// `agent` in a terminal in `cwd`, as they would type it: no sandbox,
+    /// the agent asks them itself. `trusted`: the project's own agent
+    /// settings may load there. Runtimes that cannot refuse.
+    fn resume_command(&self, resume: ResumeCommand) -> BoxFuture<'_, Result<CommandLine>> {
+        let _ = resume;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this agent cannot continue a conversation in a terminal",
+            ))
+        })
     }
     /// Configuration folders of other accounts found on this computer, as
     /// suggestions. Runtimes without accounts find none.

@@ -66,8 +66,8 @@ use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
     AgentHost, AgentImage, AgentRuntime, AgentSpec, AuditLog, BeforeTool, BoxFuture, CommandLine,
     EventSink, FsService, LoopbackGrant, NetProxy, NetReporter, NetStarted, Opener, ProjectStore,
-    Result, RunningAgent, Sandbox, SandboxProfile, SandboxStatus, SearchCancel, Secrets,
-    ServerProfile, SessionStore, StoredSession, TerminalService, ToolRole,
+    Result, ResumeCommand, RunningAgent, Sandbox, SandboxProfile, SandboxStatus, SearchCancel,
+    Secrets, ServerProfile, SessionStore, StoredSession, TerminalService, ToolRole,
 };
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -973,6 +973,8 @@ impl Opener for RecordingOpener {
 pub struct EchoTerminals {
     open: Mutex<Vec<EchoTerminal>>,
     opened: Mutex<u64>,
+    /// The command each terminal of `open_command` runs, by id.
+    pub commands: Mutex<Vec<(TerminalId, CommandLine)>>,
 }
 
 #[derive(Debug)]
@@ -1005,6 +1007,17 @@ impl EchoTerminals {
 }
 
 impl TerminalService for EchoTerminals {
+    fn open_command(
+        &self,
+        command: CommandLine,
+        size: TermSize,
+        sink: EventSink,
+    ) -> Result<TerminalId> {
+        let id = self.open(command.cwd.clone(), size, sink)?;
+        lock(&self.commands).push((id.clone(), command));
+        Ok(id)
+    }
+
     fn open(&self, cwd: PathBuf, size: TermSize, sink: EventSink) -> Result<TerminalId> {
         let mut opened = lock(&self.opened);
         *opened += 1;
@@ -1192,6 +1205,12 @@ pub struct ScriptedAgent {
     pub sandbox: Mutex<Option<SandboxReport>>,
     /// The other accounts' folders it finds (`AgentRuntime::config_dirs`).
     pub config_dirs: Mutex<Vec<PathBuf>>,
+    /// The conversations it finds in every folder, as kept, newest first
+    /// (`AgentRuntime::conversations`).
+    pub conversations: Mutex<Vec<crate::protocol::agents::TerminalConversation>>,
+    /// Every `resume_command` asked, in order; each answers
+    /// `claude --resume <id>` in its folder.
+    pub resume_commands: Mutex<Vec<ResumeCommand>>,
     /// The provider it stands in for; `None`: Claude, able to do everything.
     provider: Option<crate::protocol::agents::ProviderInfo>,
 }
@@ -1265,6 +1284,29 @@ pub fn fake_pid(session: &SessionId) -> u32 {
 }
 
 impl AgentRuntime for ScriptedAgent {
+    fn conversations(
+        &self,
+        _: crate::protocol::agents::AgentKind,
+        _: PathBuf,
+        _: Option<PathBuf>,
+        limit: usize,
+    ) -> BoxFuture<'_, Vec<crate::protocol::agents::TerminalConversation>> {
+        let mut found = lock(&self.conversations).clone();
+        found.truncate(limit);
+        Box::pin(async move { found })
+    }
+
+    fn resume_command(&self, resume: ResumeCommand) -> BoxFuture<'_, Result<CommandLine>> {
+        let line = CommandLine {
+            program: PathBuf::from("claude"),
+            args: vec!["--resume".into(), resume.id.clone().into()],
+            env: Vec::new(),
+            cwd: resume.cwd.clone(),
+        };
+        lock(&self.resume_commands).push(resume);
+        Box::pin(async move { Ok(line) })
+    }
+
     /// Claude's saved calls, mapped as its runtime maps them.
     fn tool_call(
         &self,

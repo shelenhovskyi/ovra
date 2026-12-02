@@ -21,7 +21,7 @@ use crate::protocol::projects::{Project, ProjectId};
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{
     AgentImage, AgentRuntime, AgentSpec, EventSink, ProfileNetwork, ProjectStore, SandboxProfile,
-    Secrets, ToolRole,
+    Secrets, TerminalService, ToolRole,
 };
 
 type Result<T> = std::result::Result<T, ProtocolError>;
@@ -32,6 +32,7 @@ pub(crate) struct Ctx<'a> {
     pub(crate) runtime: &'a dyn AgentRuntime,
     pub(crate) projects: &'a dyn ProjectStore,
     pub(crate) secrets: &'a dyn Secrets,
+    pub(crate) terminals: &'a dyn TerminalService,
     pub(crate) sink: EventSink,
 }
 
@@ -234,6 +235,18 @@ pub(crate) async fn agents(
             let info = resume(ctx, session.clone(), parts).await;
             commands_settled(ctx, &session, &commands, info.is_ok());
             Ok(Response::Agents(AgentsResponse::Session(Box::new(info?))))
+        }
+        AgentsRequest::FromTerminal { project } => Ok(Response::Agents(
+            AgentsResponse::FromTerminal(super::from_terminal::list(ctx, &project).await?),
+        )),
+        AgentsRequest::TakeFromTerminal { project, id } => {
+            Ok(Response::Agents(AgentsResponse::Session(Box::new(
+                super::from_terminal::take(ctx, &project, &id).await?,
+            ))))
+        }
+        AgentsRequest::ContinueInTerminal { session, size } => {
+            let terminal = super::from_terminal::continue_in_terminal(ctx, &session, size).await?;
+            Ok(Response::Agents(AgentsResponse::InTerminal { terminal }))
         }
         AgentsRequest::ResumeInterrupted { project, session } => {
             let (resumed, left) = resume_interrupted(ctx, &project, session.as_ref()).await?;
@@ -563,14 +576,14 @@ pub(crate) fn check_model(agent: AgentKind, level: Level) -> Result<()> {
 
 /// What a session asks of its provider.
 #[derive(Debug, Clone, Copy)]
-struct Asked<'a> {
-    agent: AgentKind,
-    mode: SessionMode,
-    tools: Option<ToolRole>,
-    account: Option<&'a str>,
+pub(super) struct Asked<'a> {
+    pub(super) agent: AgentKind,
+    pub(super) mode: SessionMode,
+    pub(super) tools: Option<ToolRole>,
+    pub(super) account: Option<&'a str>,
     /// A research session that reads a worker's worktree for a second
     /// opinion.
-    review_of_worker: bool,
+    pub(super) review_of_worker: bool,
 }
 
 /// The running process of `session`; refused once it stops or ended.
@@ -930,18 +943,18 @@ enum Room {
 }
 
 /// The project a session may start in, with what the runtime needs to know.
-struct Target {
-    project: Project,
-    account: accounts::Chosen,
-    trusted: bool,
+pub(super) struct Target {
+    pub(super) project: Project,
+    pub(super) account: accounts::Chosen,
+    pub(super) trusted: bool,
     /// It starts in a terminal (`docs/specs/claude-terminal-fallback.md`).
-    terminal: bool,
+    pub(super) terminal: bool,
 }
 
 /// `account`: the session's own ([`NewSession::account`]); a resume passes
 /// the one it ran with, which must still exist. `id`: the session, if it is
 /// in the list already (queued), so its own writer lock does not refuse it.
-async fn prepare(
+pub(super) async fn prepare(
     ctx: &Ctx<'_>,
     id: Option<&SessionId>,
     project: &ProjectId,
@@ -1387,7 +1400,7 @@ async fn run(
 /// A session outside the project root (a worker's worktree) loads the
 /// project's settings only if the copy in its own folder is exactly what the
 /// user trusted: an agent could have changed it there.
-async fn trusted_in(ctx: &Ctx<'_>, mut target: Target, cwd: &Path) -> Target {
+pub(super) async fn trusted_in(ctx: &Ctx<'_>, mut target: Target, cwd: &Path) -> Target {
     if target.trusted && cwd != Path::new(&target.project.root) {
         let trusted = ctx
             .projects
@@ -1640,7 +1653,7 @@ fn is_terminal(ctx: &Ctx<'_>, session: &SessionId) -> Result<bool> {
     ctx.sessions.find(session, |s| s.info().terminal)
 }
 
-fn conflict(message: &str) -> ProtocolError {
+pub(super) fn conflict(message: &str) -> ProtocolError {
     ProtocolError::new(ErrorCode::Conflict, message)
 }
 

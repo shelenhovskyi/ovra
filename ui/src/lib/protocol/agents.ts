@@ -4,7 +4,7 @@ import type { PermissionId } from "./permissions";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ReviewId } from "./review";
-import type { TermSize } from "./terminals";
+import type { TerminalId, TermSize } from "./terminals";
 
 export type SessionId = string;
 
@@ -192,6 +192,9 @@ export type Snippet = { text: string; from: number; to: number };
 
 /** A session `agents.history` found; `snippet` is null when the title or project name matched, or nothing was searched for. */
 export type HistoryEntry = { session: SessionInfo; snippet: Snippet | null };
+
+/** A conversation of the person's own with the agent in the main checkout, not started by Ovra (`docs/specs/terminal-sessions.md`); at most 20 come. */
+export type TerminalConversation = { id: string; title: string; active_ms: number };
 
 /** A direct session's turn whose files can be set back to before it. */
 export type Checkpoint = {
@@ -447,6 +450,12 @@ export type AgentsRequest =
   | { method: "agents.approve_plan"; params: { session: SessionId } }
   | { method: "agents.rename"; params: { session: SessionId; title: string } }
   | { method: "agents.resume"; params: { session: SessionId; prompt: string } }
+  /** The project's conversations with Claude Ovra did not start, newest first; those taken in are left out. */
+  | { method: "agents.from_terminal"; params: { project: ProjectId } }
+  /** A stopped task in the main checkout whose next message continues conversation `id`; `not_found` for an unlisted id. */
+  | { method: "agents.take_from_terminal"; params: { project: ProjectId; id: string } }
+  /** A terminal in the session's folder running the agent's command to continue there; `conflict` while it runs. */
+  | { method: "agents.continue_in_terminal"; params: { session: SessionId; size: TermSize } }
   /** Continues the sessions Ovra's quit cut off: `session`, or all of `project`'s, coordinators first. Answers `agents.resumed`. */
   | { method: "agents.resume_interrupted"; params: { project: ProjectId; session?: SessionId } }
   | { method: "agents.interrupt"; params: { session: SessionId } }
@@ -494,6 +503,8 @@ export type AgentsResponse =
   | { type: "agents.list"; data: SessionInfo[] }
   | { type: "agents.history"; data: HistoryEntry[] }
   | { type: "agents.session"; data: SessionInfo }
+  | { type: "agents.from_terminal"; data: TerminalConversation[] }
+  | { type: "agents.in_terminal"; data: { terminal: TerminalId } }
   | { type: "agents.transcript"; data: SessionTranscript }
   | { type: "agents.capacity"; data: AgentCapacity }
   | { type: "agents.limit"; data: AgentLimit }
@@ -509,6 +520,18 @@ export type AgentsResponse =
 
 /** The methods of going back to an earlier turn (`docs/specs/checkpoints.md`). */
 export type CheckpointMethod = "agents.checkpoints" | "agents.go_back" | "agents.undo_go_back";
+
+/** The methods of conversations from a terminal (`docs/specs/terminal-sessions.md`). */
+export type TerminalConversationMethod =
+  | "agents.from_terminal"
+  | "agents.take_from_terminal"
+  | "agents.continue_in_terminal";
+
+export type TerminalConversationResponseFor<M extends TerminalConversationMethod> = M extends "agents.from_terminal"
+  ? Extract<AgentsResponse, { type: "agents.from_terminal" }>
+  : M extends "agents.take_from_terminal"
+    ? Extract<AgentsResponse, { type: "agents.session" }>
+    : Extract<AgentsResponse, { type: "agents.in_terminal" }>;
 
 /** The response a checkpoint method resolves to. */
 export type CheckpointResponseFor<M extends CheckpointMethod> = M extends "agents.checkpoints"

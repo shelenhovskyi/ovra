@@ -1,6 +1,14 @@
 // Mirrors crates/core/src/protocol/. One file per domain, like the Rust side.
 
-import type { AgentsEvent, AgentsRequest, AgentsResponse, CheckpointMethod, CheckpointResponseFor } from "./agents";
+import type {
+  AgentsEvent,
+  AgentsRequest,
+  AgentsResponse,
+  CheckpointMethod,
+  CheckpointResponseFor,
+  TerminalConversationMethod,
+  TerminalConversationResponseFor,
+} from "./agents";
 import type { AuditLogEvent, AuditRequest, AuditResponse } from "./audit";
 import type { BoardEvent, BoardRequest, BoardResponse, BoardResponseFor } from "./board";
 import type { BrowserEvent, BrowserRequest, BrowserResponse, BrowserResponseFor } from "./browser";
@@ -327,32 +335,34 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
     ? BrowserResponseFor<R["method"]>
     : R extends { method: CheckpointMethod }
       ? CheckpointResponseFor<R["method"]>
-      : R extends PrRequest
-        ? PrResponseFor<R["method"]>
-        : R extends PowerRequest
-          ? PowerResponse
-          : R extends ContextRequest
-            ? ContextResponseFor<R["method"]>
-            : R extends BoardRequest
-              ? BoardResponseFor<R["method"]>
-              : R extends RemoteRequest
-                ? RemoteResponseFor<R["method"]>
-                : R extends SetupRequest
-                  ? SetupResponse
-                  : R extends CatalogRequest
-                    ? R["method"] extends "catalog.list"
-                      ? CatalogResponse
-                      : { type: "ok" }
-                    : R extends SshRequest
-                      ? SshResponseFor<R["method"]>
-                      : R extends { method: "agents.resume_interrupted" }
-                        ? Extract<Response, { type: "agents.resumed" }>
-                        : R extends { method: "agents.aside" }
-                          ? Extract<Response, { type: "agents.aside" }>
-                          : R extends SchedulesRequest
-                            ? SchedulesResponseFor<R["method"]>
-                            : R extends CoordinatorRequest
-                              ? CoordinatorResponseFor<R["method"]>
-                              : R extends ShellRequest
-                                ? ShellResponseFor<R["method"]>
-                                : never;
+      : R extends { method: TerminalConversationMethod }
+        ? TerminalConversationResponseFor<R["method"]>
+        : R extends PrRequest
+          ? PrResponseFor<R["method"]>
+          : R extends PowerRequest
+            ? PowerResponse
+            : R extends ContextRequest
+              ? ContextResponseFor<R["method"]>
+              : R extends BoardRequest
+                ? BoardResponseFor<R["method"]>
+                : R extends RemoteRequest
+                  ? RemoteResponseFor<R["method"]>
+                  : R extends SetupRequest
+                    ? SetupResponse
+                    : R extends CatalogRequest
+                      ? R["method"] extends "catalog.list"
+                        ? CatalogResponse
+                        : { type: "ok" }
+                      : R extends SshRequest
+                        ? SshResponseFor<R["method"]>
+                        : R extends { method: "agents.resume_interrupted" }
+                          ? Extract<Response, { type: "agents.resumed" }>
+                          : R extends { method: "agents.aside" }
+                            ? Extract<Response, { type: "agents.aside" }>
+                            : R extends SchedulesRequest
+                              ? SchedulesResponseFor<R["method"]>
+                              : R extends CoordinatorRequest
+                                ? CoordinatorResponseFor<R["method"]>
+                                : R extends ShellRequest
+                                  ? ShellResponseFor<R["method"]>
+                                  : never;

@@ -59,6 +59,11 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "agents.start", "params": {
             "project": "p1", "agent": "claude", "mode": "direct", "prompt": "x"}}),
         json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "x"}}),
+        // The computer's own conversations and terminals stay there.
+        json!({"method": "agents.from_terminal", "params": {"project": "p1"}}),
+        json!({"method": "agents.take_from_terminal", "params": {"project": "p1", "id": "c-1"}}),
+        json!({"method": "agents.continue_in_terminal", "params": {
+            "session": "s1", "size": {"cols": 80, "rows": 24}}}),
         // Side questions have no place in the phone's task view yet.
         json!({"method": "agents.aside", "params": {"session": "s1", "question": "x"}}),
         json!({"method": "agents.send", "params": {"session": "s1", "text": "go on",
