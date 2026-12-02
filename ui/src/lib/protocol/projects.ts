@@ -1,3 +1,5 @@
+import type { ProtocolError } from "./index";
+
 export type ProjectId = string;
 
 export type Project = {
@@ -60,13 +62,29 @@ export type ProjectsRequest =
    * "Start a new project": makes the empty folder `name` inside the absolute `parent` and adds it.
    * `bad_request` for a name that is not one plain folder name, `conflict` when it is taken.
    */
-  | { method: "projects.create"; params: { parent: string; name: string } };
+  | { method: "projects.create"; params: { parent: string; name: string } }
+  /**
+   * "Clone from URL": copies the repository at `url` (https, or ssh as `ssh://host/path` or
+   * `user@host:path`) into the new folder `name` inside the absolute `parent` with the person's
+   * own git, then adds it as a project they do not trust yet. No hook runs, no submodule is
+   * fetched. Answers at once; `projects.clone_progress` and one `projects.clone_done` follow.
+   */
+  | { method: "projects.clone"; params: { url: string; parent: string; name: string } }
+  /** Stops a clone and removes its folder; answers `ok`, also for one that ended. */
+  | { method: "projects.clone_cancel"; params: { id: CloneId } };
+
+/** Assigned by the core when a clone starts. */
+export type CloneId = number;
+
+/** What a running clone does now, as git reports it. */
+export type CloneStage = "connecting" | "receiving" | "resolving" | "checking_out";
 
 export type ProjectsResponse =
   | { type: "projects.list"; data: Project[] }
   | { type: "projects.project"; data: Project }
   | { type: "projects.state"; data: ProjectState }
-  | { type: "projects.folders"; data: FolderListing };
+  | { type: "projects.folders"; data: FolderListing }
+  | { type: "projects.clone_started"; data: { id: CloneId } };
 
 /** The answer to `projects.folders`. */
 export type FolderListing = {
@@ -90,4 +108,12 @@ export type Folder = {
  * The list or the set of open projects changed. `open` lists the projects
  * some client has open (each connection holds the one it opened last).
  */
-export type ProjectsEvent = { type: "projects.changed"; data: { open: ProjectId[] } };
+export type ProjectsEvent =
+  | { type: "projects.changed"; data: { open: ProjectId[] } }
+  /** How far a clone is; `percent` of the stage, 0 to 100. */
+  | { type: "projects.clone_progress"; data: { id: CloneId; stage: CloneStage; percent: number } }
+  /** A clone ended: with the new `project`, with an `error` (its folder removed), or `cancelled`. */
+  | {
+      type: "projects.clone_done";
+      data: { id: CloneId; project?: Project; error?: ProtocolError; cancelled: boolean };
+    };

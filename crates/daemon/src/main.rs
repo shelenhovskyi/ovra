@@ -633,6 +633,59 @@ impl Forge for FakeForge {
     > {
         self.0.issue(root, remote, number)
     }
+
+    /// Makes a small repository at `dest` in place of a download. For e2e,
+    /// an address with `/hold/` in it waits to be cancelled and one with
+    /// `/missing/` finds nothing.
+    fn clone_repo(
+        &self,
+        id: ovra_core::protocol::projects::CloneId,
+        url: String,
+        dest: PathBuf,
+        sink: ovra_core::services::EventSink,
+        cancel: ovra_core::services::CloneCancel,
+    ) -> ovra_core::services::BoxFuture<'_, ovra_core::services::Result<()>> {
+        use ovra_core::protocol::projects::{CloneStage, ProjectsEvent};
+        use ovra_core::protocol::{ErrorCode, ProtocolError};
+        Box::pin(async move {
+            let failed = |code, text: &str| ProtocolError::new(code, text);
+            if url.contains("/missing/") {
+                return Err(failed(
+                    ErrorCode::NotFound,
+                    "No repository at that address, or your account cannot see it.",
+                ));
+            }
+            std::fs::create_dir(&dest)
+                .map_err(|_| failed(ErrorCode::Conflict, "a folder by that name is there"))?;
+            let stage = CloneStage::Receiving;
+            sink.emit(ProjectsEvent::CloneProgress {
+                id,
+                stage,
+                percent: 42,
+            });
+            if url.contains("/hold/") {
+                cancel.cancelled().await;
+                let _ = std::fs::remove_dir_all(&dest);
+                return Err(failed(ErrorCode::Conflict, "cancelled"));
+            }
+            let readme = format!("# {}\n", dest.file_name().unwrap_or_default().display());
+            let wrote = std::fs::write(dest.join("README.md"), readme);
+            let git = |args: &[&str]| {
+                std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&dest)
+                    .args(["-c", "user.name=Ovra", "-c", "user.email=fake@ovra.invalid"])
+                    .args(args)
+                    .output()
+                    .is_ok_and(|out| out.status.success())
+            };
+            if wrote.is_err() || !git(&["init", "-q"]) || !git(&["add", "-A"]) {
+                return Err(failed(ErrorCode::Internal, "the fake clone failed"));
+            }
+            git(&["commit", "-q", "-m", "first"]);
+            Ok(())
+        })
+    }
 }
 
 #[cfg(not(feature = "fake-agent"))]

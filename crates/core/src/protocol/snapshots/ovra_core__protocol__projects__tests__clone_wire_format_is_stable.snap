@@ -1,0 +1,49 @@
+---
+source: crates/core/src/protocol/projects.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [ProjectsRequest::Clone\n    {\n        url: \"https://github.com/o/r.git\".into(), parent: \"/home/ada\".into(),\n        name: \"r\".into(),\n    }, ProjectsRequest::CloneCancel { id },], \"response\":\n    ProjectsResponse::CloneStarted { id }, \"events\":\n    [ProjectsEvent::CloneProgress\n    { id, stage: CloneStage::CheckingOut, percent: 40, },\n    ProjectsEvent::CloneDone\n    {\n        id, project: None, error:\n        Some(crate::protocol::ProtocolError::new(crate::protocol::ErrorCode::NotFound,\n        \"no repository there\",)), cancelled: false,\n    },],\n})"
+---
+{
+  "events": [
+    {
+      "data": {
+        "id": 3,
+        "percent": 40,
+        "stage": "checking_out"
+      },
+      "type": "projects.clone_progress"
+    },
+    {
+      "data": {
+        "cancelled": false,
+        "error": {
+          "code": "not_found",
+          "message": "no repository there"
+        },
+        "id": 3
+      },
+      "type": "projects.clone_done"
+    }
+  ],
+  "requests": [
+    {
+      "method": "projects.clone",
+      "params": {
+        "name": "r",
+        "parent": "/home/ada",
+        "url": "https://github.com/o/r.git"
+      }
+    },
+    {
+      "method": "projects.clone_cancel",
+      "params": {
+        "id": 3
+      }
+    }
+  ],
+  "response": {
+    "data": {
+      "id": 3
+    },
+    "type": "projects.clone_started"
+  }
+}

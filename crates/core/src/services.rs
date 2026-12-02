@@ -42,7 +42,7 @@ use crate::protocol::orchestration::DiskUsage;
 use crate::protocol::policy::Policy;
 use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrStatus};
 use crate::protocol::projects::{
-    FolderListing, Project, ProjectId, ProjectState, ProjectStatePatch,
+    CloneId, FolderListing, Project, ProjectId, ProjectState, ProjectStatePatch,
 };
 use crate::protocol::resources::{SystemLoad, Usage};
 use crate::protocol::review::ChangeKind;
@@ -1711,6 +1711,46 @@ pub trait Forge: Send + Sync + Debug {
     /// Issue `number` of that repository: its body, then its latest
     /// comments, 15 KiB of text at most. Only reads.
     fn issue(&self, root: PathBuf, remote: String, number: u64) -> BoxFuture<'_, Result<Issue>>;
+    /// `git clone` of `url` into `dest`, a folder this call makes (`Conflict`
+    /// when something is there already). Runs the person's own git and
+    /// sign-in, but no hook, no submodule and no transport other than https
+    /// and ssh. Emits `projects.clone_progress` for `id` through `sink`.
+    /// When git fails or `cancel` fires it ends git and removes `dest`.
+    fn clone_repo(
+        &self,
+        id: CloneId,
+        url: String,
+        dest: PathBuf,
+        sink: EventSink,
+        cancel: CloneCancel,
+    ) -> BoxFuture<'_, Result<()>>;
+}
+
+/// Stops a running clone (`projects.clone_cancel`); clones share one flag.
+#[derive(Debug, Clone)]
+pub struct CloneCancel(Arc<tokio::sync::watch::Sender<bool>>);
+
+impl Default for CloneCancel {
+    fn default() -> Self {
+        Self(Arc::new(tokio::sync::watch::channel(false).0))
+    }
+}
+
+impl CloneCancel {
+    pub fn cancel(&self) {
+        self.0.send_replace(true);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        *self.0.borrow()
+    }
+
+    /// Resolves once `cancel` was called.
+    pub async fn cancelled(&self) {
+        let mut seen = self.0.subscribe();
+        // The sender lives in `self`, so this waits until it is set.
+        let _ = seen.wait_for(|set| *set).await;
+    }
 }
 
 /// The git panel's operations on a project's main checkout (implemented by
@@ -2310,6 +2350,16 @@ impl Forge for Unavailable {
         self.later()
     }
     fn issue(&self, _: PathBuf, _: String, _: u64) -> BoxFuture<'_, Result<Issue>> {
+        self.later()
+    }
+    fn clone_repo(
+        &self,
+        _: CloneId,
+        _: String,
+        _: PathBuf,
+        _: EventSink,
+        _: CloneCancel,
+    ) -> BoxFuture<'_, Result<()>> {
         self.later()
     }
 }

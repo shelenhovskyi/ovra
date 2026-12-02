@@ -6,8 +6,9 @@ use std::sync::Mutex;
 
 use super::{lock, not_found};
 use crate::protocol::pr::{GhStatus, Issue, IssueSummary, PrDraft, PrInfo, PrState, PrStatus};
+use crate::protocol::projects::{CloneId, CloneStage, ProjectsEvent};
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{BoxFuture, Forge, Result};
+use crate::services::{BoxFuture, CloneCancel, EventSink, Forge, Result};
 
 /// Records every call. Branches are `(remote, branch)` to commit; `push`
 /// moves one only from where the caller expects it. `create` opens pull
@@ -35,6 +36,14 @@ pub struct MemoryForge {
     /// While set, `create` opens the pull request but fails, as when
     /// `gh pr create` timed out after GitHub made it.
     pub lose_create: Mutex<bool>,
+    /// `(url, dest)` of every clone that went through. A clone touches no
+    /// disk: the destinations taken are the ones listed here.
+    pub cloned: Mutex<Vec<(String, PathBuf)>>,
+    /// While set, a clone reports receiving at 50 % and waits to be
+    /// cancelled.
+    pub hold_clones: Mutex<bool>,
+    /// What the next clones fail with, as when git cannot sign in.
+    pub refuse_clone: Mutex<Option<ProtocolError>>,
 }
 
 impl Default for MemoryForge {
@@ -56,6 +65,9 @@ impl Default for MemoryForge {
             issues: Mutex::default(),
             refuse_create: Mutex::default(),
             lose_create: Mutex::default(),
+            cloned: Mutex::default(),
+            hold_clones: Mutex::default(),
+            refuse_clone: Mutex::default(),
         }
     }
 }
@@ -209,6 +221,41 @@ impl Forge for MemoryForge {
             .find(|i| i.number == number)
             .cloned();
         Box::pin(async move { found.ok_or_else(|| not_found(format!("issue {number}"))) })
+    }
+
+    fn clone_repo(
+        &self,
+        id: CloneId,
+        url: String,
+        dest: PathBuf,
+        sink: EventSink,
+        cancel: CloneCancel,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            if lock(&self.cloned).iter().any(|(_, d)| *d == dest) {
+                return Err(ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "a folder by that name is there already",
+                ));
+            }
+            if let Some(refused) = lock(&self.refuse_clone).clone() {
+                return Err(refused);
+            }
+            let stage = CloneStage::Receiving;
+            sink.emit(ProjectsEvent::CloneProgress {
+                id,
+                stage,
+                percent: 50,
+            });
+            if *lock(&self.hold_clones) {
+                cancel.cancelled().await;
+            }
+            if cancel.is_cancelled() {
+                return Err(ProtocolError::new(ErrorCode::Conflict, "cancelled"));
+            }
+            lock(&self.cloned).push((url, dest));
+            Ok(())
+        })
     }
 }
 

@@ -22,6 +22,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             ProjectsRequest::List => true,
             ProjectsRequest::Add { .. }
             | ProjectsRequest::Create { .. }
+            // Cloning writes a new folder on the computer.
+            | ProjectsRequest::Clone { .. }
+            | ProjectsRequest::CloneCancel { .. }
             | ProjectsRequest::Remove { .. }
             | ProjectsRequest::Open { .. }
             | ProjectsRequest::Trust { .. }

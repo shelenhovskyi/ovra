@@ -153,6 +153,44 @@ pub enum ProjectsRequest {
     /// name is there already. Answers `projects.project`.
     #[serde(rename = "projects.create")]
     Create { parent: String, name: String },
+    /// "Clone from URL": copies the repository at `url` into the new folder
+    /// `name` inside the absolute `parent` with the person's own git and
+    /// sign-in, then adds it as a project the person does not trust yet.
+    /// Only `https://` and ssh addresses (`ssh://host/path`,
+    /// `user@host:path`); no hook runs and no submodule is fetched.
+    /// Answers `projects.clone_started` at once; `projects.clone_progress`
+    /// and one `projects.clone_done` follow. `bad_request` for a name that
+    /// is not one plain folder name.
+    #[serde(rename = "projects.clone")]
+    Clone {
+        url: String,
+        parent: String,
+        name: String,
+    },
+    /// Stops a clone and removes its folder; `projects.clone_done` with
+    /// `cancelled` follows unless it already ended. Answers `ok`, also for
+    /// a clone that ended.
+    #[serde(rename = "projects.clone_cancel")]
+    CloneCancel { id: CloneId },
+}
+
+/// Assigned by the core when a clone starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CloneId(pub u64);
+
+/// What a running clone does now, as git reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloneStage {
+    /// Reaching the host and signing in; no count yet.
+    Connecting,
+    /// Downloading the repository's objects.
+    Receiving,
+    /// Working out the downloaded objects.
+    Resolving,
+    /// Writing the files of the default branch.
+    CheckingOut,
 }
 
 /// The answer to `projects.folders`.
@@ -191,6 +229,8 @@ pub enum ProjectsResponse {
     State(ProjectState),
     #[serde(rename = "projects.folders")]
     Folders(FolderListing),
+    #[serde(rename = "projects.clone_started")]
+    CloneStarted { id: CloneId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -201,6 +241,24 @@ pub enum ProjectsEvent {
     /// connection holds the project it opened last), sorted by id.
     #[serde(rename = "projects.changed")]
     Changed { open: Vec<ProjectId> },
+    /// How far a clone is; `percent` of the stage, 0 to 100.
+    #[serde(rename = "projects.clone_progress")]
+    CloneProgress {
+        id: CloneId,
+        stage: CloneStage,
+        percent: u8,
+    },
+    /// A clone ended: with the new `project`, with an `error` (its folder
+    /// removed), or `cancelled` (its folder removed).
+    #[serde(rename = "projects.clone_done")]
+    CloneDone {
+        id: CloneId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<Project>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<crate::protocol::ProtocolError>,
+        cancelled: bool,
+    },
 }
 
 #[cfg(test)]
@@ -228,6 +286,38 @@ mod tests {
                 },
             ],
             "response": ProjectsResponse::Folders(listing),
+        }));
+    }
+
+    #[test]
+    fn clone_wire_format_is_stable() {
+        let id = CloneId(3);
+        insta::assert_json_snapshot!(serde_json::json!({
+            "requests": [
+                ProjectsRequest::Clone {
+                    url: "https://github.com/o/r.git".into(),
+                    parent: "/home/ada".into(),
+                    name: "r".into(),
+                },
+                ProjectsRequest::CloneCancel { id },
+            ],
+            "response": ProjectsResponse::CloneStarted { id },
+            "events": [
+                ProjectsEvent::CloneProgress {
+                    id,
+                    stage: CloneStage::CheckingOut,
+                    percent: 40,
+                },
+                ProjectsEvent::CloneDone {
+                    id,
+                    project: None,
+                    error: Some(crate::protocol::ProtocolError::new(
+                        crate::protocol::ErrorCode::NotFound,
+                        "no repository there",
+                    )),
+                    cancelled: false,
+                },
+            ],
         }));
     }
 }
