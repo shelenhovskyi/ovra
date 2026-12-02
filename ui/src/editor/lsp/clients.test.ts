@@ -302,8 +302,9 @@ test("hover and problems are reachable from the keyboard", async () => {
   await show("src/a b.ts");
   await until(() => expect(core.got("s1", "textDocument/didOpen")).toHaveLength(1));
   view.dispatch({ selection: { anchor: 6 } });
-  view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true }));
-  view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "i", code: "KeyI", ctrlKey: true }));
+  view.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "\u0448", code: "KeyI", keyCode: 73, ctrlKey: true, altKey: true }),
+  );
   await until(() => expect(view.dom.querySelector(".cm-tooltip")?.textContent).toContain("const x: 1"));
   view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
   expect(view.dom.querySelector(".cm-lsp-hover-tooltip")).toBeNull();

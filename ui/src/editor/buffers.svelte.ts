@@ -18,6 +18,7 @@ import {
   indentMore,
   insertNewlineAndIndent,
   redo,
+  selectParentSyntax,
   toggleBlockComment,
   undo,
 } from "@codemirror/commands";
@@ -50,6 +51,7 @@ import type { HighlightClient, HighlightedDoc } from "./highlight/client";
 import { treeSitterHighlighting } from "./highlight/extension";
 import type { LanguageSource } from "./highlight/protocol";
 import { dedentLines, fileIndentation, indentLines, indentTab, newlineKeepIndent, smartIndent } from "./indent";
+import { type EditHost, inlineEditExtension } from "./inline-edit";
 import { commentTokens, type Language, languageFor, languageSource } from "./languages";
 import type { LocalHistory, VersionReason } from "./local-history";
 import { formatBeforeSave } from "./lsp/format";
@@ -72,6 +74,7 @@ export function exactKey(keys: string, run: (view: EditorView) => boolean): KeyB
  * would take a global shortcut keep only their Mac key: block comment
  * (Alt+Shift+A goes to approvals in a browser tab) and find previous on
  * Mod-Shift-g (Ctrl+Shift+G shows Git; Shift-F3 still finds previous).
+ * Selecting the parent syntax has no key (Mod+I edits with an agent).
  * Moving by syntax keeps its Mac keys only: Alt+Left and Alt+Right go back
  * and forward elsewhere (./navigation.svelte.ts).
  * Indenting and Enter follow the tab size preferences (`./indent`); go to
@@ -86,6 +89,8 @@ export function editorKeymap(save: () => void): KeyBinding[] {
     [gotoLine, goToLine],
   ]);
   const ownKey = (binding: KeyBinding): KeyBinding[] => {
+    // Mod+I edits the selection with an agent (./inline-edit).
+    if (binding.run === selectParentSyntax) return [];
     if (binding.run === toggleBlockComment) return [macOnly(binding)];
     if (binding.run === cursorSyntaxLeft || binding.run === cursorSyntaxRight) return [{ ...binding, key: undefined }];
     const run = binding.run && ownRun.get(binding.run);
@@ -582,8 +587,23 @@ export class Buffer {
       mirror ? [] : this.server.of(this.serverExtension),
       gitExtension({ file: this.git, dirty: () => this.dirty, saved: () => this.saved }),
       agentPartsExtension(),
+      inlineEditExtension(this.askEdit),
     ];
   }
+
+  /** Asks the agent for new text of selected lines (`agents.edit`, inline-edit.ts). */
+  private readonly askEdit: EditHost = async (ask) => {
+    try {
+      const response = await this.options.transport.call({
+        method: "agents.edit",
+        params: { project: this.options.project, path: this.path, ...ask },
+      });
+      return response.type === "agents.edited" ? { edited: response.data.text } : { warning: response.data.warning };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new Error(`${message.charAt(0).toUpperCase()}${message.slice(1).replace(/\.?$/, ".")}`);
+    }
+  };
 }
 
 /** The buffers of one project, by path. */

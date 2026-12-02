@@ -130,7 +130,7 @@ function changeMarks(hunks: readonly LineHunk[], doc: Text): RangeSet<GutterMark
 }
 
 /** The edit that puts the index lines `old` back in place of `hunk`'s buffer lines. */
-function revertChange(doc: Text, hunk: LineHunk, old: readonly string[]): ChangeSpec {
+export function revertChange(doc: Text, hunk: LineHunk, old: readonly string[]): ChangeSpec {
   const { newStart: start, newCount: count } = hunk;
   const text = old.join("\n");
   if (count > 0) {

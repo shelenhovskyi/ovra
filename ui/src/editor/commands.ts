@@ -9,6 +9,7 @@ import { registerEditorContext } from "./agent-context";
 import { foldCommands } from "./folding";
 import { editorReady, goToChange, readBlame, showChangeAtCursor, toggleBlame } from "./git/extension";
 import { showLocalHistory } from "./history-list";
+import { openEditBox } from "./inline-edit";
 import type { LspAction } from "./lsp/actions";
 import { modeMemory } from "./mode-memory";
 import { registerNavigation } from "./navigation.svelte";
@@ -122,7 +123,7 @@ const LSP_ACTIONS: [LspAction, string, string?][] = [
   ["references", "Find references", "Shift+F12"],
   ["rename", "Rename symbol", "F2"],
   ["format", "Format document", "Shift+Alt+F"],
-  ["hover", "Show hover at cursor", "Mod+I"],
+  ["hover", "Show hover at cursor", "Mod+Alt+I"],
   ["quick_fix", "Quick fix…", "Mod+."],
   ["next_problem", "Go to next problem", "F8"],
 ];
@@ -233,6 +234,17 @@ export function registerEditorCommands(workspace: Target): () => void {
     registerCommand({ id: "editor.toggle_blame", title: "Git: toggle blame", run: toggleBlame }),
     registerCommand({ id: "editor.read_blame", title: "Git: read blame of cursor line", run: readCursorBlame }),
     registerCommand({ id: "editor.show_git_change", title: "Git: show change at cursor", run: showChange }),
+    // As VS Code's inline chat; the editor's own binding answers it while the text has focus.
+    registerCommand({
+      id: "editor.edit_with_agent",
+      title: "Edit selection with agent",
+      keys: "Mod+I",
+      keywords: ["claude", "change", "rewrite", "inline"],
+      run: inEditor(workspace, () => {
+        const view = shownView();
+        if (view) openEditBox(view);
+      }),
+    }),
     registerCommand({
       id: "editor.close_tab",
       title: "Close tab",

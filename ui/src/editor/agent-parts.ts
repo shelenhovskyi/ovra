@@ -56,11 +56,13 @@ export function agentParts(hunks: readonly ParsedHunk[], kept: ReadonlySet<strin
 
 /** What the part did, in a few words. */
 export function partText(part: AgentPart): string {
+  return changeText(part.added.length, part.removed);
+}
+
+/** "Claude: 2 lines added, 1 line removed". */
+export function changeText(added: number, removed: number): string {
   const n = (count: number, what: string) => `${count} ${count === 1 ? "line" : "lines"} ${what}`;
-  const said = [
-    part.added.length > 0 ? n(part.added.length, "added") : "",
-    part.removed > 0 ? n(part.removed, "removed") : "",
-  ];
+  const said = [added > 0 ? n(added, "added") : "", removed > 0 ? n(removed, "removed") : ""];
   return `Claude: ${said.filter(Boolean).join(", ")}`;
 }
 
@@ -101,8 +103,8 @@ class PartLine extends WidgetType {
     dom.setAttribute("aria-label", text);
     const label = document.createElement("span");
     label.textContent = text;
-    const keep = button("Keep", `Keep this part: ${text}`, () => this.actions.keep(this.part.key));
-    const undo = button("Undo", `Undo this part: ${text}`, () => this.actions.undo(this.part.key));
+    const keep = partButton("Keep", `Keep this part: ${text}`, () => this.actions.keep(this.part.key));
+    const undo = partButton("Undo", `Undo this part: ${text}`, () => this.actions.undo(this.part.key));
     dom.append(label, keep, undo);
     return dom;
   }
@@ -112,7 +114,8 @@ class PartLine extends WidgetType {
   }
 }
 
-function button(text: string, label: string, run: () => void): HTMLButtonElement {
+/** A small quiet button of the part's line; a press leaves the text's selection alone. */
+export function partButton(text: string, label: string, run: () => void): HTMLButtonElement {
   const dom = document.createElement("button");
   dom.type = "button";
   // The app's own small quiet button (kit/buttons.css).

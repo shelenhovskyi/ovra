@@ -7,6 +7,7 @@ import { nextDiagnostic, previousDiagnostic } from "@codemirror/lint";
 import { formatDocument, jumpToDefinition, LSPPlugin, renameSymbol } from "@codemirror/lsp-client";
 import { StateEffect, StateField } from "@codemirror/state";
 import { type EditorView, type KeyBinding, showTooltip, type Tooltip } from "@codemirror/view";
+import { isApple } from "../../keys/shortcut";
 
 export type LspAction = "definition" | "references" | "rename" | "format" | "hover" | "quick_fix" | "next_problem";
 
@@ -78,8 +79,23 @@ export function actionKeys(context: Context): KeyBinding[] {
     { key: "Shift-F12", run: run("references"), preventDefault: true },
     { key: "F2", run: run("rename"), preventDefault: true },
     { key: "Shift-Alt-f", run: run("format"), preventDefault: true },
-    // One press: a Mod-k chord would take the global Mod+K (Search or run).
-    { key: "Mod-i", run: run("hover"), preventDefault: true },
+    // One press: a Mod-k chord would take the global Mod+K (Search or run);
+    // Mod+I edits the selection with an agent (inline-edit.ts).
+    // By the physical key: Option+I is a dead key on a Mac, and layouts differ.
+    {
+      any: (view, event) => {
+        const apple = isApple();
+        const hit =
+          event.code === "KeyI" &&
+          event.altKey &&
+          !event.shiftKey &&
+          event.metaKey === apple &&
+          event.ctrlKey === !apple;
+        if (!hit) return false;
+        event.preventDefault();
+        return run("hover")(view);
+      },
+    },
     { key: "Mod-.", run: run("quick_fix"), preventDefault: true },
     { key: "F8", run: run("next_problem"), preventDefault: true },
     { key: "Shift-F8", run: previousDiagnostic, preventDefault: true },

@@ -148,3 +148,32 @@ test("the editor's context menu finds in the file, Ctrl+G and file:line go to a 
   await page.keyboard.press(forward);
   await expect(facts).toContainText("Ln 60, Col 4");
 });
+
+test("Mod+I edits the selected lines with the agent; each part keeps or undoes", async ({ page }) => {
+  const url = process.env.OVRA_URL;
+  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
+  const dir = mkdtempSync(join(tmpdir(), "ovra-inline-"));
+  writeFileSync(join(dir, "main.rs"), "fn main() {\n    run();\n\n    stop();\n}\n");
+  await loadProject(page, dir, url, { side: { tab: "files", width: "full" } });
+  await page.getByRole("treeitem", { name: /main\.rs/ }).click();
+  await page.keyboard.press("ControlOrMeta+Alt+E");
+  const editor = page.getByTestId("side-over");
+  await editor.locator(".cm-line").nth(1).click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("ControlOrMeta+I");
+  const ask = page.getByRole("textbox", { name: "What to change in lines 2 to 4" });
+  await ask.fill("shout");
+  await ask.press("Enter");
+  // The fake agent answers with the lines in capitals.
+  await expect(editor.locator(".cm-line").nth(1)).toHaveText("    RUN();");
+  const parts = page.getByTestId("inline-part");
+  await expect(parts).toHaveCount(2);
+  await parts.last().getByRole("button", { name: /^Undo/ }).click();
+  await expect(editor.locator(".cm-line").nth(3)).toHaveText("    stop();");
+  await parts.first().getByRole("button", { name: /^Keep/ }).click();
+  await expect(parts).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+S");
+  await expect(page.getByTestId("editor-dirty")).toBeHidden();
+  expect(readFileSync(join(dir, "main.rs"), "utf8")).toBe("fn main() {\n    RUN();\n\n    stop();\n}\n");
+});
