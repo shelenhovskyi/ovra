@@ -320,7 +320,12 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     ></span>
     {#if needs.length > 0}
       <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
-      <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
+      <!-- Rows settle in place once decided; the heading says at once when none of them waits any more. -->
+      {#if needs.some((c) => c.needs !== null)}
+        <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
+      {:else}
+        <h2 class="group">Nothing needs you</h2>
+      {/if}
       {#each needs as card (card.id)}<Row
           {card}
           {selected}
