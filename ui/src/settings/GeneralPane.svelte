@@ -3,6 +3,7 @@
 // Ovra looks, how it tells you a task needs you and whether the computer
 // stays awake. The editor, keys, accessibility and the project's servers and
 // copies are panes under it, listed below these fields.
+import OutsideFields from "../outside/OutsideFields.svelte";
 import KeepAwakeField from "../power/KeepAwakeField.svelte";
 import NotifyFields from "./NotifyFields.svelte";
 </script>
@@ -17,6 +18,7 @@ import NotifyFields from "./NotifyFields.svelte";
   <h3 id="general-notify">Notifications and power</h3>
   <div class="box">
     <NotifyFields />
+    <OutsideFields />
     <KeepAwakeField />
   </div>
 </section>
