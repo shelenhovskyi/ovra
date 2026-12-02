@@ -12,6 +12,7 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   agentPrefs.planFirst = false;
+  agentPrefs.levelRule = { kind: "auto" };
 });
 
 async function settle() {
@@ -148,4 +149,31 @@ it("takes a typed /model out of the text, and refuses a word that is no model", 
 
   await send("/model sonnet fix the login");
   expect(core.sent("coordinator.send")[0]?.params).toMatchObject({ text: "fix the login", model: "sonnet" });
+});
+
+it("sends Settings' ceiling with a task, and a model picked for it instead", async () => {
+  agentPrefs.levelRule = { kind: "cap", model: "sonnet", effort: "high" };
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector<HTMLTextAreaElement>("#coordinator-dock");
+  if (!field) throw new Error("no field");
+  const send = async (text: string) => {
+    field.value = text;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+    await settle();
+  };
+  await send("fix the login");
+  expect(core.sent("coordinator.send")[0]?.params).toMatchObject({
+    text: "fix the login",
+    levels: { cap: { model: "sonnet", effort: "high" } },
+  });
+  await send("/model opus fix the chart");
+  const picked = core.sent("coordinator.send")[1]?.params;
+  expect(picked).toMatchObject({ model: "opus" });
+  expect(picked).not.toHaveProperty("levels");
 });

@@ -34,6 +34,7 @@ import EditorPane from "./EditorPane.svelte";
 import ExtrasPane from "./ExtrasPane.svelte";
 import FoldersPane from "./FoldersPane.svelte";
 import GeneralPane from "./GeneralPane.svelte";
+import LevelRuleField from "./LevelRuleField.svelte";
 import PaneLinks from "./PaneLinks.svelte";
 import ProviderCard from "./ProviderCard.svelte";
 import { findPanes, type PaneId, panesFor, settings } from "./panes.svelte";
@@ -346,6 +347,7 @@ function onListKeydown(event: KeyboardEvent): void {
             {/each}
           </div>
           <div class="box">
+            <LevelRuleField />
             <AgentLimitField />
             <ArchiveField />
             {#if workspace.project}
