@@ -1717,6 +1717,8 @@ pub struct FakeResources {
     system: Mutex<crate::protocol::resources::SystemLoad>,
     trees: Mutex<BTreeMap<u32, crate::protocol::resources::Usage>>,
     asked: Mutex<Vec<Vec<u32>>>,
+    prompting: Mutex<BTreeMap<u32, Vec<crate::services::Prompting>>>,
+    stopped: Mutex<Vec<(u32, u32, String)>>,
 }
 
 impl FakeResources {
@@ -1735,6 +1737,23 @@ impl FakeResources {
         lock(&self.trees).insert(pid, usage);
     }
 
+    /// The tree rooted at `root` runs `name` as `pid`, using `cpu_percent`.
+    pub fn set_prompting(&self, root: u32, pid: u32, name: &str, cpu_percent: u32) {
+        let mut prompting = lock(&self.prompting);
+        let list = prompting.entry(root).or_default();
+        list.retain(|p| p.pid != pid);
+        list.push(crate::services::Prompting {
+            pid,
+            name: name.to_owned(),
+            cpu_percent,
+        });
+    }
+
+    /// Each process stopped so far: its root, pid and name.
+    pub fn stopped(&self) -> Vec<(u32, u32, String)> {
+        lock(&self.stopped).clone()
+    }
+
     /// The roots of every sample so far.
     pub fn asked(&self) -> Vec<Vec<u32>> {
         lock(&self.asked).clone()
@@ -1745,9 +1764,28 @@ impl crate::services::ResourceMonitor for FakeResources {
     fn sample(&self, roots: &[u32]) -> crate::services::ResourceSample {
         lock(&self.asked).push(roots.to_vec());
         let trees = lock(&self.trees);
+        let prompting = lock(&self.prompting);
         crate::services::ResourceSample {
             system: *lock(&self.system),
             trees: roots.iter().map(|pid| trees.get(pid).copied()).collect(),
+            prompting: roots
+                .iter()
+                .map(|pid| prompting.get(pid).cloned().unwrap_or_default())
+                .collect(),
         }
+    }
+
+    fn stop(&self, root: u32, pid: u32, name: &str) -> bool {
+        let mut prompting = lock(&self.prompting);
+        let Some(list) = prompting.get_mut(&root) else {
+            return false;
+        };
+        let before = list.len();
+        list.retain(|p| !(p.pid == pid && p.name == name));
+        let stopped = list.len() < before;
+        if stopped {
+            lock(&self.stopped).push((root, pid, name.to_owned()));
+        }
+        stopped
     }
 }

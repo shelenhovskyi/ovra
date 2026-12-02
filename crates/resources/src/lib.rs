@@ -5,8 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
+use ovra_core::no_prompts::PROMPT_PROGRAMS;
 use ovra_core::protocol::resources::{SystemLoad, Usage};
-use ovra_core::services::{ResourceMonitor, ResourceSample};
+use ovra_core::services::{Prompting, ResourceMonitor, ResourceSample};
 use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 /// Samples with one `System` kept between calls: CPU use is measured
@@ -51,6 +52,7 @@ impl ResourceMonitor for SysResources {
                 parent: p.parent().map(Pid::as_u32),
                 memory: p.memory(),
                 cpu: p.cpu_usage(),
+                prompt: prompt_program(&p.name().to_string_lossy()),
             })
             .collect();
         ResourceSample {
@@ -60,8 +62,95 @@ impl ResourceMonitor for SysResources {
                 cpu_percent: percent(system.global_cpu_usage()),
             },
             trees: trees(&processes, roots),
+            prompting: prompting(&processes, roots),
         }
     }
+
+    fn stop(&self, root: u32, pid: u32, name: &str) -> bool {
+        // Never the agent itself, whatever it is called.
+        if pid == root {
+            return false;
+        }
+        let mut system = self.system.lock().unwrap_or_else(PoisonError::into_inner);
+        let kind = ProcessRefreshKind::nothing().without_tasks();
+        // Still under `root`, through its parents, each read fresh.
+        let mut at = Pid::from_u32(pid);
+        let mut under = false;
+        for _ in 0..64 {
+            system.refresh_processes_specifics(ProcessesToUpdate::Some(&[at]), true, kind);
+            let Some(parent) = system.process(at).and_then(sysinfo::Process::parent) else {
+                break;
+            };
+            if parent.as_u32() == root {
+                under = true;
+                break;
+            }
+            if parent == at {
+                break;
+            }
+            at = parent;
+        }
+        let Some(process) = system.process(Pid::from_u32(pid)) else {
+            return false;
+        };
+        if !under || prompt_program(&process.name().to_string_lossy()) != Some(name) {
+            return false;
+        }
+        // Nobody typed anything into it, so there is nothing to save: a
+        // kill, so that one that ignores a polite signal ends too.
+        process.kill()
+    }
+}
+
+/// `name` as listed in [`PROMPT_PROGRAMS`], without `.exe`; `None` for
+/// any other program.
+fn prompt_program(name: &str) -> Option<&'static str> {
+    let name = name.strip_suffix(".exe").unwrap_or(name);
+    PROMPT_PROGRAMS.iter().copied().find(|p| *p == name)
+}
+
+/// The prompt programs in each root's tree, root included.
+fn prompting(processes: &[Proc], roots: &[u32]) -> Vec<Vec<Prompting>> {
+    let by_pid: BTreeMap<u32, &Proc> = processes.iter().map(|p| (p.pid, p)).collect();
+    let children = children(processes);
+    roots
+        .iter()
+        .map(|root| {
+            descendants(&children, *root)
+                .into_iter()
+                .filter_map(|pid| by_pid.get(&pid))
+                .filter_map(|p| {
+                    Some(Prompting {
+                        pid: p.pid,
+                        name: p.prompt?.to_owned(),
+                        cpu_percent: percent(p.cpu),
+                    })
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn children(processes: &[Proc]) -> BTreeMap<u32, Vec<u32>> {
+    let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for p in processes {
+        if let Some(parent) = p.parent.filter(|&parent| parent != p.pid) {
+            children.entry(parent).or_default().push(p.pid);
+        }
+    }
+    children
+}
+
+/// `root` and every process under it, each once.
+fn descendants(children: &BTreeMap<u32, Vec<u32>>, root: u32) -> BTreeSet<u32> {
+    let mut seen = BTreeSet::new();
+    let mut next = vec![root];
+    while let Some(pid) = next.pop() {
+        if seen.insert(pid) {
+            next.extend(children.get(&pid).into_iter().flatten());
+        }
+    }
+    seen
 }
 
 /// One process as sampled.
@@ -72,34 +161,24 @@ struct Proc {
     memory: u64,
     /// 100 is one core.
     cpu: f32,
+    /// Which of [`PROMPT_PROGRAMS`] it runs, if any.
+    prompt: Option<&'static str>,
 }
 
 /// The usage of each root's tree: the root and every descendant; `None`
 /// for a root that is not running.
 fn trees(processes: &[Proc], roots: &[u32]) -> Vec<Option<Usage>> {
     let by_pid: BTreeMap<u32, &Proc> = processes.iter().map(|p| (p.pid, p)).collect();
-    let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
-    for p in processes {
-        if let Some(parent) = p.parent.filter(|&parent| parent != p.pid) {
-            children.entry(parent).or_default().push(p.pid);
-        }
-    }
+    let children = children(processes);
     roots
         .iter()
         .map(|root| {
             by_pid.get(root)?;
-            let mut seen = BTreeSet::new();
-            let mut next = vec![*root];
+            let seen = descendants(&children, *root);
             let (mut memory, mut cpu) = (0_u64, 0_f32);
-            while let Some(pid) = next.pop() {
-                if !seen.insert(pid) {
-                    continue;
-                }
-                if let Some(p) = by_pid.get(&pid) {
-                    memory = memory.saturating_add(p.memory);
-                    cpu += p.cpu;
-                }
-                next.extend(children.get(&pid).into_iter().flatten());
+            for p in seen.iter().filter_map(|pid| by_pid.get(pid)) {
+                memory = memory.saturating_add(p.memory);
+                cpu += p.cpu;
             }
             Some(Usage {
                 memory_bytes: memory,
@@ -132,7 +211,47 @@ mod tests {
             parent,
             memory,
             cpu,
+            prompt: None,
         }
+    }
+
+    #[test]
+    fn a_trees_editors_are_found_by_name() {
+        assert_eq!(prompt_program("vim"), Some("vim"));
+        assert_eq!(prompt_program("nano.exe"), Some("nano"));
+        assert_eq!(prompt_program("cargo"), None);
+        let named = |pid, parent, cpu, name| Proc {
+            prompt: prompt_program(name),
+            ..proc(pid, Some(parent), 1, cpu)
+        };
+        let processes = [
+            proc(100, Some(1), 1, 0.0),
+            named(101, 100, 0.0, "git"),
+            named(102, 101, 0.4, "vim"),
+            // Someone else's editor.
+            named(200, 1, 0.0, "vim"),
+        ];
+        let at = |pid, name: &str, cpu_percent| Prompting {
+            pid,
+            name: name.to_owned(),
+            cpu_percent,
+        };
+        assert_eq!(
+            prompting(&processes, &[100, 404]),
+            [vec![at(102, "vim", 0)], Vec::new()]
+        );
+    }
+
+    #[test]
+    fn only_a_prompt_program_under_the_root_is_stopped() {
+        let monitor = SysResources::new();
+        let me = std::process::id();
+        // Never the root; this test process is no editor, and pid 1 is not
+        // under it.
+        assert!(!monitor.stop(me, me, "vim"));
+        assert!(!monitor.stop(me, me, "cargo"));
+        assert!(!monitor.stop(me, 1, "vim"));
+        assert!(!monitor.stop(me, u32::MAX, "vim"));
     }
 
     #[test]
@@ -178,6 +297,7 @@ mod tests {
         let [Some(mine), None] = sample.trees[..] else {
             panic!("unexpected {:?}", sample.trees);
         };
+        assert_eq!(sample.prompting, [Vec::new(), Vec::new()]);
         assert!(mine.memory_bytes > 0);
         assert!(mine.processes >= 1);
     }

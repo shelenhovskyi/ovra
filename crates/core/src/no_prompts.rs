@@ -27,6 +27,29 @@ pub const NO_PROMPTS_ENV: [(&str, &str); 9] = [
     ("DEBIAN_FRONTEND", "noninteractive"),
 ];
 
+/// Programs that only wait for keys at a terminal: an agent's commands
+/// have none, so one of these in an agent's tree that uses no CPU waits
+/// for ever (`docs/specs/stuck-commands.md`, variant C). By the name the
+/// OS gives the process, without `.exe`.
+/// Pagers are left out: without a terminal they print like `cat` and sit
+/// idle only while what feeds them is slow.
+pub const PROMPT_PROGRAMS: [&str; 14] = [
+    "vi",
+    "vim",
+    "nvim",
+    "view",
+    "vimdiff",
+    "nano",
+    "pico",
+    "emacs",
+    "micro",
+    "joe",
+    "mcedit",
+    "pinentry",
+    "pinentry-curses",
+    "ssh-askpass",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
