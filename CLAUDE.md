@@ -164,6 +164,14 @@ Ask the owner only before:
 - Svelte 5 only: runes (`$state`, `$derived`, `$effect`, `$props`) and
   `onclick={...}` attributes. No `export let`, `$:`, stores for local state,
   or `on:click`.
+- Minimalism first, above all in new features: a screen shows only what the
+  person needs to act on now. Before adding a label, badge, count, hint, help
+  line or toast, check that the screen does not already say it
+  (`docs/glossary.md`, "Say each thing once") and leave it out if it does.
+  Show what differs from the default, not the default; keep shortcuts in
+  tooltips and Settings > Keyboard; put an explanation in a tooltip, a docs
+  page or the moment it matters, not in a standing line. Word budgets in
+  `tests/e2e/specs/words.spec.ts` go down freely and up only with a reason.
 - Small changes: aim for under ~400 changed lines per commit or PR; split larger work.
 - Conventional Commits. For now work lands directly on `main` without PRs;
   when PRs are used, their sections are Summary, Assumptions, Testing.

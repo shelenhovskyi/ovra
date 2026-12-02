@@ -83,6 +83,13 @@ does not repeat its section's word. A request card in its own task says
 "No sandbox" beside its title, so the task header's sandbox line gives way
 while the card is there.
 
+Less is the default (CLAUDE.md, "Minimalism first"). A screen does not
+show a default (the model when none was chosen, "From your message"), a
+wait shorter than an hour, a shortcut outside its tooltip, a line that
+explains what the button beside it says, a subtitle under a row whose name
+is enough, or an empty section. A part of a task says its state only when
+it differs from its task's.
+
 ### Words of the board (redesign)
 
 The list window (ADR 0020, `docs/specs/redesign-list.md`), the only window
