@@ -391,3 +391,32 @@ async fn a_part_read_before_the_project_moved_is_still_checked_before_the_merge(
         "nothing brought in"
     );
 }
+
+#[tokio::test]
+async fn a_write_to_the_part_after_its_merge_makes_keep_refuse() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    worker(&f, &mut rx).await;
+    let dir = second_part(&f, &mut rx, "worker b\n").await;
+    let first = item_of(&f, "s2").await;
+    ok(&f.core, approval(&f.core, &first.id.0, json!(null)).await).await;
+
+    let second = item_of(&f, "s3").await;
+    let merged = crate::orchestration::behind::merge_for_keep(
+        &f.core,
+        &second.id,
+        second.fingerprint.clone(),
+        false,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_ne!(merged, second.fingerprint, "the merge moved the base");
+    f.wt.put(&dir, "z.rs", "unseen\n");
+    let refused = call(
+        &f.core,
+        json!({"method": "review.approve", "params": {"id": second.id.0, "commit": null, "fingerprint": merged}}),
+    )
+    .await;
+    assert_eq!(code(refused), ErrorCode::Conflict);
+    assert!(!f.wt.files(ROOT).contains_key("z.rs"));
+}

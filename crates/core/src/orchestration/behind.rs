@@ -165,7 +165,9 @@ pub(super) async fn merge_for_keep(
     }
     // A protected file lands only as the person saw it: merged, it would
     // be a version nobody looked at. Keep then leaves it out, as before.
-    if include_protected && clashing.iter().any(|f| f.protected) {
+    // Ticked, any file may be one (the hooks folder is marked only by
+    // approve), so a ticked Keep never merges.
+    if include_protected {
         return Ok(reviewed);
     }
     match update_checked(core, id, false, Some(&expected)).await {
@@ -178,7 +180,11 @@ pub(super) async fn merge_for_keep(
             Ok(review::listed(core, &entry, Some(&merged)).await?.1)
         }
         // Nothing was written: Keep checks and copies as it always did.
-        _ => Ok(reviewed),
+        Ok(_) => Ok(reviewed),
+        Err(e) => {
+            tracing::debug!(review = %id.0, "a part's Keep did not merge: {e}");
+            Ok(reviewed)
+        }
     }
 }
 

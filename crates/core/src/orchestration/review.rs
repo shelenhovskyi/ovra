@@ -90,7 +90,6 @@ pub(super) struct Entry {
     /// person: the next comment tells it.
     #[serde(default)]
     pub(super) updates: super::behind::Updates,
-
     /// The last keep, while it can be undone (`review.undo_keep`).
     #[serde(default)]
     kept: Option<Kept>,
