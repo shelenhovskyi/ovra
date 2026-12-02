@@ -17,29 +17,30 @@ function memoryStorage(): Storage {
 }
 
 describe("which window", () => {
-  it("is the classic one until another is chosen, and back", () => {
+  it("is the new one until another is chosen, and back", () => {
     const store = memoryStorage();
-    expect(whichShell(store)).toBe("classic");
-    chooseShell("new", store);
     expect(whichShell(store)).toBe("new");
-    chooseShell("board", store);
-    expect(whichShell(store)).toBe("board");
     chooseShell("classic", store);
     expect(whichShell(store)).toBe("classic");
+    chooseShell("board", store);
+    expect(whichShell(store)).toBe("board");
+    chooseShell("new", store);
+    expect(whichShell(store)).toBe("new");
     expect(store.length).toBe(0);
   });
 
-  it("is the classic one when storage fails", () => {
+  it("is the new one when storage fails", () => {
     const broken = {
       getItem: () => {
         throw new Error("blocked");
       },
     } as unknown as Storage;
-    expect(whichShell(broken)).toBe("classic");
+    expect(whichShell(broken)).toBe("new");
   });
 
   it("offers the other window in the palette and reloads into it", () => {
     let reloads = 0;
+    chooseShell("classic");
     const off = registerShellSwitch("classic", () => reloads++);
     const command = listCommands().find((c) => c.id === "view.switch_window");
     expect(command?.title).toBe("Use the new window (preview)");
@@ -51,6 +52,6 @@ describe("which window", () => {
     const back = registerShellSwitch("board", () => reloads++);
     expect(listCommands().find((c) => c.id === "view.switch_window")?.title).toBe("Use the classic window");
     back();
-    chooseShell("classic");
+    chooseShell("new");
   });
 });

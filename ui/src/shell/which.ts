@@ -1,4 +1,4 @@
-// The temporary switch between today's window and the new one
+// The temporary switch between the new window (the default) and the classic one
 // (docs/specs/redesign-board.md, S1; redesign-list.md, W; ADR 0020). One
 // stored choice, read once when the window starts; changing it reloads the
 // window. "new" is the list layout; "board" still mounts the board, with no way
@@ -19,20 +19,20 @@ function storage(): Storage | null {
   }
 }
 
-/** The window to mount: the classic one unless another was chosen. */
+/** The window to mount: the new one unless another was chosen. */
 export function whichShell(store = storage()): Which {
   try {
     const stored = store?.getItem(KEY);
-    return stored === "new" || stored === "board" ? stored : "classic";
+    return stored === "classic" || stored === "board" ? stored : "new";
   } catch {
-    return "classic";
+    return "new";
   }
 }
 
 /** Stores `which` as the window to mount from now on. */
 export function chooseShell(which: Which, store = storage()): void {
   try {
-    if (which !== "classic") store?.setItem(KEY, which);
+    if (which !== "new") store?.setItem(KEY, which);
     else store?.removeItem(KEY);
   } catch {
     // Blocked storage: the window stays as it is.
