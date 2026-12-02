@@ -27,19 +27,32 @@ const MAX_TEXT: usize = 300;
 
 /// Words of a failure that may pass by itself: an overloaded or failing
 /// API, or the network. Anything else needs the person.
-const TRANSIENT: [&str; 12] = [
+const TRANSIENT: [&str; 11] = [
     "overloaded",
-    "529",
+    "request timed out",
+    "connection error",
     "api error: 500",
     "api error: 502",
     "api error: 503",
     "api error: 504",
+    "api error: 529",
     "internal server error",
-    "timed out",
-    "timeout",
     "econnreset",
-    "connection",
-    "network",
+    "etimedout",
+];
+
+/// Words that keep a failure from being retried even when it also names a
+/// passing error: the person must act (sign in, limits, billing, access).
+const NEEDS_PERSON: [&str; 9] = [
+    "limit",
+    "login",
+    "log in",
+    "sign in",
+    "auth",
+    "credit",
+    "billing",
+    "denied",
+    "permission",
 ];
 
 /// What the Coordinator holds back and has said; in memory only.
@@ -57,9 +70,12 @@ struct Inner {
     reported: BTreeMap<TaskId, Outcome>,
     /// Tasks whose lead Ovra resumed after a failure.
     retried: BTreeSet<TaskId>,
-    /// Tasks whose lead Ovra is resuming right now: another look at them
-    /// meanwhile says nothing.
-    retrying: BTreeSet<TaskId>,
+    /// Tasks whose lead Ovra is resuming, by the lead's run that failed: a
+    /// look that still finds that run says nothing, a later run's failure
+    /// is the second one.
+    retrying: BTreeMap<TaskId, u64>,
+    /// Parts that asked for review in the turn they are in: its end says so.
+    asked: BTreeSet<SessionId>,
 }
 
 impl Lead {
@@ -233,15 +249,20 @@ async fn outcome(core: &Core, task: &Followed) -> Option<(Outcome, Option<String
                 .take(200)
                 .collect();
             let lead = &core.orchestration_state().lead;
+            let run = core.sessions().find(&task.lead, |s| s.run()).unwrap_or(0);
             // Decided under one lock: a look at the task meanwhile sees the
-            // retry under way and says nothing.
+            // retry under way and says nothing, until the resumed run ends.
             let (retry, busy) = lead.with(|i| {
-                if i.retrying.contains(&task.id) {
-                    return (false, true);
+                match i.retrying.get(&task.id) {
+                    Some(failed) if *failed == run => return (false, true),
+                    Some(_) => {
+                        i.retrying.remove(&task.id);
+                    }
+                    None => {}
                 }
                 let retry = retryable(&line) && i.retried.insert(task.id.clone());
                 if retry {
-                    i.retrying.insert(task.id.clone());
+                    i.retrying.insert(task.id.clone(), run);
                 }
                 (retry, false)
             });
@@ -282,10 +303,22 @@ async fn outcome(core: &Core, task: &Followed) -> Option<(Outcome, Option<String
     }
 }
 
+/// The part `worker` asked for review in the turn it is in.
+pub(super) fn asked_in_turn(core: &Core, worker: &SessionId) {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.asked.insert(worker.clone()));
+}
+
+/// Whether the part `worker` asked for review in the turn that just ended.
+pub(super) fn take_asked(core: &Core, worker: &SessionId) -> bool {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.asked.remove(worker))
+}
+
 /// Whether a failure may go away when the lead goes on.
 fn retryable(line: &str) -> bool {
     let line = line.to_lowercase();
-    !line.contains("limit") && TRANSIENT.iter().any(|w| line.contains(w))
+    !NEEDS_PERSON.iter().any(|w| line.contains(w)) && TRANSIENT.iter().any(|w| line.contains(w))
 }
 
 /// Resumes the failed `lead` with Ovra's note; `false` if it could not.
@@ -481,8 +514,8 @@ pub(super) fn words(outcome: &Outcome, text: Option<&str>) -> String {
     }
 }
 
-/// The lead of `task` if it is one the Coordinator started and it may take
-/// the person's message now, for passing a follow-up on.
+/// The lead of `task` if it is one the Coordinator started, with its
+/// project.
 pub(super) fn lead_of(core: &Core, task: &TaskId) -> Option<(ProjectId, SessionId)> {
     followed(core, task).map(|t| (t.project, t.lead))
 }
@@ -537,5 +570,13 @@ mod tests {
         assert!(!retryable("API Error: 429 rate limit"));
         assert!(!retryable("Prompt is too long"));
         assert!(!retryable("Operation not permitted"));
+        assert!(retryable("API Error: Connection error."));
+        assert!(!retryable("network access denied by the sandbox"));
+        assert!(!retryable("request 7f529a failed: invalid model"));
+        assert!(!retryable(
+            "API Error: 503 authentication service unavailable"
+        ));
+        assert!(!retryable("Credit balance is too low"));
+        assert!(!retryable("API Error: 500 billing"));
     }
 }

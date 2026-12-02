@@ -1143,6 +1143,8 @@ pub enum Step {
     },
     /// Fails the session.
     Fail(&'static str),
+    /// Goes on after this many milliseconds (of paused time in a test).
+    Wait(u64),
 }
 
 /// An agent that plays a script: turn 0 on start, turn N on the N-th
@@ -1553,6 +1555,7 @@ async fn play(
                 });
                 return false;
             }
+            Step::Wait(ms) => tokio::time::sleep(std::time::Duration::from_millis(ms)).await,
         }
     }
     true

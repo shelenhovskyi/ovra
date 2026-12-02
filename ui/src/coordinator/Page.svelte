@@ -108,7 +108,7 @@ function visibility(): void {
     const words = awayWords(Date.now() - leftAt);
     // What the reports written meanwhile came to: "While you were away (40 minutes): 2 done, 1 failed."
     const since = words ? sinceWords(entries, leftAt) : null;
-    away = words && since ? `${words.slice(0, -1)}: ${since}.` : words;
+    away = words && since ? `${words.replace(/\.$/, "")}: ${since}.` : words;
     leftAt = null;
   }
 }

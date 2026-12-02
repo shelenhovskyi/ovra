@@ -172,8 +172,12 @@ impl Core {
         super::slots::start_queued(self, &caller.project);
         // The coordinator hears of it when the worker's turn ends
         // (`tasks::turn_ended`): the worker may still be writing its report.
-        if caller.role == ToolRole::Worker && !worker_busy(self, &session) {
-            tasks::tell_coordinator(self, &session, "asked for review");
+        if caller.role == ToolRole::Worker {
+            if worker_busy(self, &session) {
+                super::lead::asked_in_turn(self, &session);
+            } else {
+                tasks::tell_coordinator(self, &session, "asked for review");
+            }
         }
         review::item(self, &entry).await
     }

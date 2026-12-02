@@ -149,8 +149,17 @@ async fn results_wait_for_tasks_still_working_at_most_ten_minutes() {
 async fn a_failed_lead_is_resumed_once_and_a_second_failure_is_reported() {
     let fail = || vec![Step::Fail("API Error: 529 Overloaded")];
     let (core, agent) = core_with(vec![
-        // Ovra's note names the failure: the resumed run plays on.
-        (vec!["Broken", "529"], vec![fail(), fail(), fail()]),
+        // Ovra's note names the failure: the resumed run plays on. The
+        // first run works longer than a task takes to settle, the resumed
+        // one fails at once: still the second failure.
+        (vec!["529"], vec![fail()]),
+        (
+            vec!["Broken"],
+            vec![vec![
+                Step::Wait(5_000),
+                Step::Fail("API Error: 529 Overloaded"),
+            ]],
+        ),
         (
             vec!["Signed out"],
             vec![vec![Step::Fail("Not logged in · Please run /login")]],
@@ -167,13 +176,8 @@ async fn a_failed_lead_is_resumed_once_and_a_second_failure_is_reported() {
             retried: true
         }
     );
-    let broken = agent
-        .of("Broken")
-        .started
-        .lock()
-        .map(|s| s.len())
-        .unwrap_or(0);
-    assert_eq!(broken, 2, "resumed once");
+    let started = |word| agent.of(word).started.lock().map(|s| s.len()).unwrap_or(0);
+    assert_eq!((started("Broken"), started("529")), (1, 1), "resumed once");
 
     // A failure the person must fix is reported without a retry.
     start(&core, "Signed out check").await;
@@ -398,4 +402,70 @@ async fn a_task_goes_on_when_its_part_ends_the_turn_it_asked_for_review_in() {
     let notes = notes(transcript(&core, "s1").await);
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].starts_with("Ovra: Worker triage asked for review and ended its turn.\n"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_s_turn_that_only_ovra_started_tells_its_lead_nothing() {
+    // Otherwise a lead and its part would wake each other in turn.
+    let agent = Arc::new(
+        ScriptedAgent::new(Vec::new())
+            .for_role(
+                ToolRole::Coordinator,
+                vec![
+                    vec![Step::Say("A part is on it.")],
+                    vec![Step::Say("Noted.")],
+                ],
+            )
+            .for_role(ToolRole::Worker, vec![vec![Step::Say("Sorted it.")]]),
+    );
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent)
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "orchestration.start", "params": {
+            "project": "p1", "prompt": "Triage the feedback", "from_coordinator": true}}),
+    )
+    .await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let spawned = core.spawn_agent(&boss, "triage", "Sort it.", false).await;
+    assert!(spawned.is_ok(), "{spawned:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let notes = |messages: Vec<AgentMessage>| {
+        messages
+            .iter()
+            .filter(|m| {
+                matches!(m, AgentMessage::UserText { text, .. } if text.starts_with("Ovra: Worker"))
+            })
+            .count()
+    };
+    assert_eq!(
+        notes(transcript(&core, "s1").await),
+        1,
+        "the lead's own ask"
+    );
+    // An Ovra note alone starts the part's next turn: its end says nothing.
+    let sent = crate::agents::send(
+        &core.agents_ctx(),
+        SessionId("s2".into()),
+        vec![("Ovra: main moved.".into(), MessageFrom::Ovra)],
+    );
+    assert!(sent.is_ok(), "{sent:?}");
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert_eq!(notes(transcript(&core, "s1").await), 1);
 }

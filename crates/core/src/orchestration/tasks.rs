@@ -639,8 +639,10 @@ pub(super) fn tell_coordinator(core: &Core, worker: &SessionId, what: &str) {
 /// that ended its turn waiting for the worker goes on. Whether the worker
 /// asked for review in that turn goes with it.
 pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
-    // A turn that only Ovra's notes or board entries started tells nobody:
-    // the coordinator and the worker would wake each other in turn.
+    let asked = super::lead::take_asked(core, worker);
+    // A turn that only Ovra's notes or board entries started tells nobody,
+    // unless the worker asked for review in it: the coordinator and the
+    // worker would wake each other in turn.
     let Ok(transcript) = core.sessions().find(worker, |s| s.transcript()) else {
         return;
     };
@@ -654,11 +656,9 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
             _ => None,
         })
         .collect();
-    if senders.iter().all(|f| *f == MessageFrom::Ovra) {
+    if !asked && senders.iter().all(|f| *f == MessageFrom::Ovra) {
         return;
     }
-    let asked = super::review::of_session(core, worker)
-        .is_some_and(|r| r.requested && super::review::live(r.state));
     let what = if asked {
         "asked for review and ended its turn"
     } else {

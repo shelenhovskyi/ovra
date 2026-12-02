@@ -4,9 +4,9 @@
 
 import type { CoordinatorEntry, Outcome, ReportItem, SessionId } from "../lib/protocol";
 
-export type Group = "needs" | "failed" | "done";
+type Group = "needs" | "failed" | "done";
 
-export type Row = { item: ReportItem; group: Group; word: string };
+type Row = { item: ReportItem; group: Group; word: string };
 
 export type ReportView = {
   /** The first line: '"Fix the login" is done.' or "3 tasks: 1 needs you, 2 done." */
@@ -19,13 +19,13 @@ export type ReportView = {
 
 const ORDER: Group[] = ["needs", "failed", "done"];
 
-export function groupOf(outcome: Outcome): Group {
+function groupOf(outcome: Outcome): Group {
   if (outcome.state === "failed") return "failed";
   return outcome.state === "done" ? "done" : "needs";
 }
 
 /** The row's word, as the list's status words say it. */
-export function wordOf(outcome: Outcome): string {
+function wordOf(outcome: Outcome): string {
   switch (outcome.state) {
     case "approval":
       return "Wants approval";

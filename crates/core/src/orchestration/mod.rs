@@ -250,6 +250,9 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     };
     check::on_status(core, session, status);
     lead::on_status(core, session);
+    if status.is_ended() {
+        lead::take_asked(core, session);
+    }
     if *status == AgentStatus::Idle || status.is_ended() {
         review::waits_from_now(core, session);
     }
