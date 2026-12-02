@@ -284,7 +284,8 @@ export function foldMeta(steps: Step[]): string {
   let added = 0;
   let removed = 0;
   for (const step of steps) {
-    if (step.result?.is_error) continue;
+    // Failed, or not done yet (waiting for an answer): nothing changed.
+    if (!step.result || step.result.is_error) continue;
     const match = /^\+(\d+)(?: −(\d+))?$/.exec(stepMeta(step));
     added += Number(match?.[1] ?? 0);
     removed += Number(match?.[2] ?? 0);
@@ -473,7 +474,9 @@ function count(n: number, verb: string, noun: string): string {
 export function burstLabel(steps: Step[], answeredNo?: AnsweredNo): string {
   const parts: string[] = [];
   const denied = steps.filter((s) => isDenied(s, answeredNo));
-  const done = steps.filter((s) => !denied.includes(s));
+  // A step still waiting for its answer, or still running, has not happened yet: no past tense for it.
+  const open = steps.filter((s) => s.use !== null && s.result === null && !denied.includes(s));
+  const done = steps.filter((s) => !denied.includes(s) && !open.includes(s));
   for (const [kind, say] of DID) {
     const of = done.filter((s) => kindOf(s) === kind);
     if (of.length > 0) parts.push(say(of.length, of));
@@ -481,6 +484,7 @@ export function burstLabel(steps: Step[], answeredNo?: AnsweredNo): string {
   const failed = done.filter((s) => s.result?.is_error).length;
   if (failed > 0) parts.push(`${failed} failed`);
   if (denied.length > 0) parts.push(`${denied.length} denied`);
+  if (open.length > 0) parts.push(`${open.length} not done yet`);
   const text = parts.join(", ") || "Thought it over";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

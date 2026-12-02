@@ -271,11 +271,15 @@ it("joins the steps between two messages into one burst, said in one line", () =
     entries([
       { kind: "assistant_text", text: "Looking." },
       use("r1", "Read", { file_path: "a.ts" }),
+      result("r1"),
       use("r2", "Read", { file_path: "b.ts" }),
+      result("r2"),
       use("x1", "Bash", { command: "npm test" }),
       result("x1", true),
       use("e1", "Edit", { file_path: "a.ts", old_string: "a", new_string: "b" }),
+      result("e1"),
       use("e2", "Edit", { file_path: "a.ts", old_string: "b", new_string: "c" }),
+      result("e2"),
       { kind: "assistant_text", text: "Done." },
       use("x2", "Bash", { command: "ls" }),
     ]),
@@ -286,6 +290,17 @@ it("joins the steps between two messages into one burst, said in one line", () =
     "Edited 1 file, ran 1 command, read 2 files, 1 failed",
   );
   expect(burstLabel([])).toBe("Thought it over");
+});
+
+it("says nothing in the past tense of a step that waits for its answer, and counts no lines for it", () => {
+  const steps: Step[] = [
+    { use: use("x1", "Bash", { command: "ls -la" }) as Step["use"], result: result("x1") as Step["result"] },
+    {
+      use: use("e1", "Edit", { file_path: "README.md", old_string: "a", new_string: "b" }) as Step["use"],
+      result: null,
+    },
+  ];
+  expect([burstLabel(steps), foldMeta(steps)]).toEqual(["Ran 1 command, 1 not done yet", ""]);
 });
 
 it("counts a denied step as denied, not as done or failed, and adds no lines for it", () => {
