@@ -71,6 +71,10 @@ it("stays closed until toggled, shows a task's changes with their count, and lay
   expect(target.querySelector("[data-testid=side]")).not.toBeNull();
   expect(target.querySelector("[data-testid=side-over]")?.getAttribute("aria-label")).toBe("Export invoices: Changes");
   expect(target.querySelector("[data-testid=side] [data-testid=side-body]")).toBeNull();
+  // Its back button says where Esc goes, at Full too.
+  workspace.setSide({ width: "full" });
+  flushSync();
+  expect(target.querySelector("[data-testid=side-over] .head button")?.textContent).toBe("Back to the taskEsc");
 
   workspace.stepBackSide();
   flushSync();

@@ -332,7 +332,7 @@ $effect(() => {
       <div class="head">
         <div class="row">
           <button type="button" class="btn quiet sm back" onclick={() => workspace.stepBackSide()}
-            >{side.width === "full" ? "Half" : "Back to the task"}<kbd>Esc</kbd></button
+            >{info ? "Back to the task" : "Back to the Coordinator"}<kbd>Esc</kbd></button
           >
           <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
           {@render widthSeg()}

@@ -302,9 +302,11 @@ $effect(() => {
       --list-w: 256px;
     }
   }
+  /* The start screen and connection pages lie in the same cell as the places, not in a column beside them. */
   .places {
     position: relative;
     grid-row: 3;
+    grid-column: 1;
     display: grid;
     grid-template-columns: var(--list-w) minmax(0, 1fr);
     gap: var(--gap-island);
@@ -356,6 +358,7 @@ $effect(() => {
   .whole {
     z-index: 2;
     grid-row: 3;
+    grid-column: 1;
     min-height: 0;
     background: var(--s0);
   }
