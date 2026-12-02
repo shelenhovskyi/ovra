@@ -322,6 +322,7 @@ $effect(() => {
     <div
       class="over"
       role="dialog"
+      aria-modal="true"
       aria-label="{info?.title ?? 'Your project'}: {tabs.find((t) => t.id === tab)?.label}"
       data-testid="side-over"
       bind:this={over}
@@ -332,8 +333,8 @@ $effect(() => {
     >
       <div class="head">
         <div class="row">
-          <button type="button" class="btn quiet sm back" onclick={() => workspace.stepBackSide()}
-            >{info ? "Back to the task" : "Back to the Coordinator"}<kbd>Esc</kbd></button
+          <button type="button" class="btn quiet sm back" aria-keyshortcuts="Escape" onclick={() => workspace.stepBackSide()}
+            >{info ? "Back to the task" : "Back to the Coordinator"}<kbd aria-hidden="true">Esc</kbd></button
           >
           <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
           {@render widthSeg()}
