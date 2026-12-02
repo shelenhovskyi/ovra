@@ -25,7 +25,8 @@ export type Arrangement = { needs: SessionId[]; other: SessionId[] };
 /** One row under a task: a part, or "N more parts" standing for the folded ones. */
 export type PartRow =
   | { kind: "part"; id: SessionId; name: string; word: Word; needs: boolean }
-  | { kind: "more"; id: SessionId; count: number };
+  | { kind: "more"; id: SessionId; count: number }
+  | { kind: "ready"; id: SessionId; count: number };
 
 /**
  * Where each task goes. Fresh (`held` null): tasks that wait for the person
@@ -117,15 +118,19 @@ function same(a: Card, b: Card): boolean {
 
 /**
  * The part rows under `card`. All of them while the task or one of its parts
- * is open; otherwise only the parts that wait for the person, and one
- * "N more parts" row for the rest.
+ * is open; otherwise only the parts that wait for the person (one "N parts
+ * ready" row when they are all just ready), and one "N more parts" row for
+ * the rest.
  */
 export function partRows(card: Card, selected: SessionId | "coordinator"): PartRow[] {
   const rows: PartRow[] = card.parts.map((p) => ({ kind: "part", ...p, needs: NEED_WORDS.has(p.word) }));
   if (selected === card.id || card.parts.some((p) => p.id === selected)) return rows;
   const waiting = rows.filter((r) => r.kind === "part" && r.needs);
   const more = rows.length - waiting.length;
-  return more > 0 ? [...waiting, { kind: "more", id: card.id, count: more }] : waiting;
+  // Several parts that are all just ready say so once: one line, not a row each that reads the same.
+  const ready = waiting.length > 1 && waiting.every((r) => r.kind === "part" && r.word === "ready-for-review");
+  const shown: PartRow[] = ready ? [{ kind: "ready", id: card.id, count: waiting.length }] : waiting;
+  return more > 0 ? [...shown, { kind: "more", id: card.id, count: more }] : shown;
 }
 
 /** Whether a task's own word waits for the person: its row is warm. */

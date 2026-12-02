@@ -80,6 +80,17 @@ it("folds parts unless the task is open; a waiting part always shows", () => {
   expect(partRows(card("u", { parts: [parts[1] as Card["parts"][number]] }), "coordinator")).toEqual([
     { kind: "more", id: "u", count: 1 },
   ]);
+  // Parts that are all just ready read once, as one line; the rest still fold under "N more parts".
+  const ready = (id: string, name: string) => ({ id, name, word: "ready-for-review" as const });
+  expect(
+    partRows(
+      card("r", { parts: [ready("a", "docs"), ready("b", "tests"), parts[1] as Card["parts"][number]] }),
+      "coordinator",
+    ),
+  ).toEqual([
+    { kind: "ready", id: "r", count: 2 },
+    { kind: "more", id: "r", count: 1 },
+  ]);
   expect(waits(card("w", { word: "asks-you" }))).toBe(true);
   expect(waits(card("w", { word: "kept" }))).toBe(false);
 });
