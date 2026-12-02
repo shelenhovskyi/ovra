@@ -114,6 +114,62 @@ describe("ProjectList start screen", () => {
     expect(opened).toHaveLength(1);
   });
 
+  it("clones from an address into a folder named after it, shows progress, stops, and says why one failed", async () => {
+    const core = new FakeCore();
+    core.folders.set(FAKE_HOME, []);
+    const { target, opened } = mountList(core);
+    await settle();
+    target.querySelector<HTMLButtonElement>("[data-testid=clone-project]")?.click();
+    await settle();
+    const url = target.querySelector<HTMLInputElement>("#clone-url");
+    const name = target.querySelector<HTMLInputElement>("#clone-name");
+    expect(document.activeElement).toBe(url);
+    expect(target.querySelector<HTMLInputElement>("#clone-parent")?.value).toBe(FAKE_HOME);
+    const typeUrl = (value: string) => {
+      if (url) url.value = value;
+      url?.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+    };
+    const submit = async () => {
+      target.querySelector<HTMLFormElement>("form[aria-label='Clone a repository']")?.requestSubmit();
+      await settle();
+    };
+
+    // A held clone shows how far it is; Stop ends it and nothing opens.
+    core.holdClones = true;
+    typeUrl("https://github.com/owner/my-app.git");
+    expect(name?.value).toBe("my-app");
+    await submit();
+    expect(target.querySelector("[data-testid=clone-progress]")?.textContent).toContain("Downloading · 30%");
+    expect(url?.readOnly).toBe(true);
+    [...target.querySelectorAll("button")].find((b) => b.textContent === "Stop")?.click();
+    await settle();
+    expect(core.calls.map((c) => c.method)).toContain("projects.clone_cancel");
+    expect(target.querySelector("[data-testid=clone-progress]")).toBeNull();
+    expect(opened).toEqual([]);
+
+    // A failure is said in the core's words.
+    core.holdClones = false;
+    core.cloneError = { code: "not_found", message: "No repository at that address." };
+    await submit();
+    expect(target.querySelector("#clone-error")?.textContent).toBe("No repository at that address.");
+
+    // A name typed by hand stays when the address changes; the clone opens.
+    core.cloneError = null;
+    if (name) name.value = "work";
+    name?.dispatchEvent(new Event("input", { bubbles: true }));
+    typeUrl("git@github.com:owner/other.git");
+    expect(name?.value).toBe("work");
+    await submit();
+    const clone = core.calls.filter((c) => c.method === "projects.clone").at(-1);
+    expect(clone).toEqual({
+      method: "projects.clone",
+      params: { url: "git@github.com:owner/other.git", parent: FAKE_HOME, name: "work" },
+    });
+    expect(opened).toHaveLength(1);
+    expect(core.projects.at(-1)?.root).toBe(`${FAKE_HOME}/work`);
+  });
+
   it("puts where a new project goes before Create, and Escape cancels back to New project", async () => {
     const core = new FakeCore();
     core.folders.set(FAKE_HOME, []);

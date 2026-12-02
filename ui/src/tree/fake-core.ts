@@ -63,6 +63,11 @@ export class FakeCore implements Transport {
   /** `projects.folders`: the folders in each absolute path. */
   folders = new Map<string, Folder[]>();
   private listeners = new Set<(event: CoreEvent) => void>();
+  /** `projects.clone` reports 30% and waits for `projects.clone_cancel` instead of finishing. */
+  holdClones = false;
+  /** What `projects.clone` ends with instead of a project. */
+  cloneError: { code: "not_found" | "unavailable"; message: string } | null = null;
+  private clones = 0;
 
   constructor(
     public dirs: Dirs = new Map([["", []]]),
@@ -186,6 +191,33 @@ export class FakeCore implements Transport {
         };
         this.projects.push(project);
         return { type: "projects.project", data: project };
+      }
+      case "projects.clone": {
+        const id = ++this.clones;
+        const { parent, name } = request.params;
+        queueMicrotask(() => {
+          this.emit({ type: "projects.clone_progress", data: { id, stage: "receiving", percent: 30 } });
+          if (this.holdClones) return;
+          if (this.cloneError) {
+            this.emit({ type: "projects.clone_done", data: { id, error: this.cloneError, cancelled: false } });
+            return;
+          }
+          const project = {
+            id: `p${this.projects.length + 1}`,
+            name,
+            root: `${parent}/${name}`,
+            last_opened_ms: null,
+            trusted: false,
+          };
+          this.projects.push(project);
+          this.emit({ type: "projects.clone_done", data: { id, project, cancelled: false } });
+        });
+        return { type: "projects.clone_started", data: { id } };
+      }
+      case "projects.clone_cancel": {
+        const { id } = request.params;
+        queueMicrotask(() => this.emit({ type: "projects.clone_done", data: { id, cancelled: true } }));
+        return { type: "ok" };
       }
       case "projects.create": {
         const { parent, name } = request.params;

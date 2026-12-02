@@ -2,7 +2,7 @@
 // screen, picked in the system's folder dialog, or dropped onto the window.
 // Every path goes through `projects.add`, so the core validates them alike.
 
-import type { Project } from "../lib/protocol";
+import type { CloneId, CloneStage, CoreEvent, Project, ProtocolError } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 
 /** A Unix path, a Windows drive path, or a UNC path (`\\server\share`). */
@@ -32,6 +32,8 @@ export class FolderOpener {
   busy = $state(false);
   /** Ovra's own folder browser is up, where there is no system dialog. */
   browsing = $state(false);
+  /** The clone that runs, and how far it is; `id` is null until the core answers. */
+  cloning = $state<{ id: CloneId | null; stage: CloneStage; percent: number } | null>(null);
 
   constructor(
     private readonly transport: Transport,
@@ -111,6 +113,85 @@ export class FolderOpener {
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Clones the repository at `url` into the new folder `name` in `parent` and
+   * opens it; returns whether it opened. `cloning` follows its progress.
+   */
+  async clone(url: string, parent: string, name: string): Promise<boolean> {
+    if (this.busy) return false;
+    this.error = null;
+    if (!url.trim()) {
+      this.error = "Paste the repository's address.";
+      return false;
+    }
+    if (!name.trim()) {
+      this.error = "Give the project a name.";
+      return false;
+    }
+    this.busy = true;
+    this.cloning = { id: null, stage: "connecting", percent: 0 };
+    // Events can come before the answer: kept until the id is known.
+    const early: CoreEvent[] = [];
+    let finish: (end: { project?: Project; error?: ProtocolError; cancelled: boolean }) => void = () => {};
+    const ended = new Promise<Parameters<typeof finish>[0]>((resolve) => {
+      finish = resolve;
+    });
+    const seen = (event: CoreEvent): void => {
+      const id = this.cloning?.id;
+      if (id == null) {
+        early.push(event);
+        return;
+      }
+      if (event.type === "projects.clone_progress" && event.data.id === id) {
+        this.cloning = { id, stage: event.data.stage, percent: event.data.percent };
+      } else if (event.type === "projects.clone_done" && event.data.id === id) {
+        finish(event.data);
+      }
+    };
+    const offEvent = this.transport.onEvent(seen);
+    const offStatus = this.transport.onStatus?.((status) => {
+      if (status === "closed")
+        finish({
+          error: {
+            code: "unavailable",
+            message: "Lost the connection to Ovra. If the clone finished, it is under Recent.",
+          },
+          cancelled: false,
+        });
+    });
+    try {
+      const started = await this.transport.call({
+        method: "projects.clone",
+        params: { url: url.trim(), parent: await this.expandHome(parent), name },
+      });
+      this.cloning = { ...this.cloning, id: started.data.id };
+      for (const event of early.splice(0)) seen(event);
+      const end = await ended;
+      if (end.cancelled) return false;
+      if (!end.project) {
+        this.error = end.error?.message ?? "The clone failed.";
+        return false;
+      }
+      this.onopen((await this.transport.call({ method: "projects.open", params: { id: end.project.id } })).data);
+      return true;
+    } catch (err) {
+      this.error = folderError(err);
+      return false;
+    } finally {
+      offEvent();
+      offStatus?.();
+      this.cloning = null;
+      this.busy = false;
+    }
+  }
+
+  /** Stops the clone that runs; its folder is removed. */
+  async cancelClone(): Promise<void> {
+    const id = this.cloning?.id;
+    if (id == null) return;
+    await this.transport.call({ method: "projects.clone_cancel", params: { id } }).catch(() => {});
   }
 
   /** Opens a project from the list of known ones. */

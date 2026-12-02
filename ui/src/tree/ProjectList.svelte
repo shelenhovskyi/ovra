@@ -1,7 +1,8 @@
 <script lang="ts">
 // Start screen: one button to choose a folder (the system's dialog, or Ovra's
 // folder browser where there is none), one to start a new project (a new
-// folder with git, in the home folder unless changed), the known projects
+// folder with git, in the home folder unless changed), one to clone a
+// repository from its address into a new folder there, the known projects
 // most recently opened first, and, tucked away, a field to type a folder's path. In the
 // app a folder dropped onto the window opens too (Tree).
 import { tick } from "svelte";
@@ -10,7 +11,7 @@ import type { Project } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import Icon from "../shell/Icon.svelte";
 import { type FolderOpener, folderError } from "./folder-opener.svelte";
-import { openedAgo, shortPath } from "./start";
+import { cloneStageText, openedAgo, repoFolder, shortPath } from "./start";
 
 /** `bare`: a step of the board's first run, which has its own title: no header, no outer padding. */
 let { transport, opener, bare = false }: { transport: Transport; opener: FolderOpener; bare?: boolean } = $props();
@@ -30,6 +31,13 @@ let newName = $state("");
 let parent = $state("");
 let nameField = $state<HTMLInputElement>();
 let newButton = $state<HTMLButtonElement>();
+/** The clone form is shown: the address, the folder name it suggests (until edited) and where it goes. */
+let cloneOpen = $state(false);
+let cloneUrl = $state("");
+let cloneName = $state("");
+let nameEdited = $state(false);
+let urlField = $state<HTMLInputElement>();
+let cloneButton = $state<HTMLButtonElement>();
 
 const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const error = $derived(opener.error ?? loadError);
@@ -81,16 +89,56 @@ async function showField(): Promise<void> {
 
 async function startNew(): Promise<void> {
   creating = true;
+  cloneOpen = false;
   typing = false;
   opener.error = null;
   await tick();
   nameField?.focus();
+  await homeParent();
+}
+
+/** Where a new or cloned project goes: the home folder, as the core sees it, until changed. */
+async function homeParent(): Promise<void> {
   if (parent) return;
-  // The home folder, as the core sees it.
   parent = await transport
     .call({ method: "projects.folders", params: {} })
     .then((r) => r.data.path)
     .catch(() => "");
+}
+
+async function startClone(): Promise<void> {
+  cloneOpen = true;
+  creating = false;
+  typing = false;
+  opener.error = null;
+  await tick();
+  urlField?.focus();
+  await homeParent();
+}
+
+/** Closes the clone form, focus back on Clone; a running clone stays (Stop ends it). */
+async function cancelClone(e?: KeyboardEvent): Promise<void> {
+  e?.preventDefault();
+  e?.stopPropagation();
+  if (opener.cloning) return;
+  cloneOpen = false;
+  opener.error = null;
+  await tick();
+  cloneButton?.focus();
+}
+
+function urlEdited(): void {
+  edited();
+  if (!nameEdited) cloneName = repoFolder(cloneUrl);
+}
+
+async function clone(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  if (await opener.clone(cloneUrl, parent.trim(), cloneName)) {
+    cloneUrl = "";
+    cloneName = "";
+    nameEdited = false;
+  } else if (!opener.error) urlField?.focus();
 }
 
 /** Closes the New project form and hands focus back to the button that opened it. */
@@ -155,6 +203,9 @@ function move(e: KeyboardEvent): void {
     <button type="button" class="btn lg" bind:this={newButton} disabled={opener.busy} onclick={() => void startNew()} data-testid="new-project"
       ><Icon name="plus" />New project…</button
     >
+    <button type="button" class="btn lg" bind:this={cloneButton} disabled={opener.busy} onclick={() => void startClone()} data-testid="clone-project"
+      ><Icon name="branch" />Clone…</button
+    >
     {#if opener.native}<span class="muted">or drop one here</span>{/if}
   </div>
   {#if creating}
@@ -198,7 +249,81 @@ function move(e: KeyboardEvent): void {
       <p class="muted hint">Ovra sets up git in it, so changes can be reviewed and undone.</p>
     </form>
   {/if}
-  {#if error && !typing && !creating && !opener.browsing}<p class="error" role="alert">{error}</p>{/if}
+  {#if cloneOpen}
+    <!-- Address, then the folder name it suggests, then where it goes, then Clone. Escape cancels. -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <form class="new" onsubmit={clone} onkeydown={(e) => e.code === "Escape" && void cancelClone(e)} aria-label="Clone a repository">
+      <label for="clone-url">Repository address</label>
+      <input
+        id="clone-url"
+        class="wide"
+        bind:this={urlField}
+        bind:value={cloneUrl}
+        oninput={urlEdited}
+        readonly={opener.cloning !== null}
+        placeholder="https://github.com/owner/repo"
+        spellcheck="false"
+        autocomplete="off"
+        aria-invalid={error ? "true" : undefined}
+        aria-describedby={error ? "clone-error" : "clone-hint"}
+      />
+      <label for="clone-name" class="hint">Name</label>
+      <input
+        id="clone-name"
+        class="wide"
+        bind:value={cloneName}
+        oninput={() => {
+          nameEdited = true;
+          edited();
+        }}
+        readonly={opener.cloning !== null}
+        spellcheck="false"
+        autocomplete="off"
+      />
+      {#if opener.native}
+        <p class="muted hint">
+          {parent ? `In ${shortPath(parent)}` : "Choose where it goes."}
+          <button type="button" class="btn quiet sm link" disabled={opener.busy} onclick={() => void changeParent()}
+            >{parent ? "Change…" : "Choose…"}</button
+          >
+        </p>
+      {:else}
+        <label for="clone-parent" class="muted hint">In folder</label>
+        <input id="clone-parent" class="wide" bind:value={parent} readonly={opener.cloning !== null} spellcheck="false" autocomplete="off" />
+      {/if}
+      {#if opener.cloning}
+        {@const counted = opener.cloning.stage !== "connecting"}
+        <div class="progress" data-testid="clone-progress">
+          <span>{cloneStageText(opener.cloning.stage)}{counted ? ` · ${opener.cloning.percent}%` : ""}</span>
+          <div
+            class="bar"
+            role="progressbar"
+            aria-label={cloneStageText(opener.cloning.stage)}
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={counted ? opener.cloning.percent : undefined}
+          >
+            <span style:width="{counted ? opener.cloning.percent : 0}%"></span>
+          </div>
+        </div>
+      {/if}
+      {#if error}
+        <p id="clone-error" class="error" role="alert">{error}</p>
+      {/if}
+      <div class="row actions">
+        {#if opener.cloning}
+          <button type="button" class="btn" disabled={opener.cloning.id === null} onclick={() => void opener.cancelClone()}
+            >Stop</button
+          >
+        {:else}
+          <button type="submit" class="btn primary" disabled={opener.busy || !parent}>Clone</button>
+          <button type="button" class="btn quiet" onclick={() => void cancelClone()}>Cancel</button>
+        {/if}
+      </div>
+      <p id="clone-hint" class="muted hint">Uses your git sign-in. Its agent settings stay off until you trust it.</p>
+    </form>
+  {/if}
+  {#if error && !typing && !creating && !cloneOpen && !opener.browsing}<p class="error" role="alert">{error}</p>{/if}
   {#if projects?.length}
     <h3 id="recent">Recent</h3>
     <!-- Arrow keys bubble up from the project buttons. -->
@@ -247,7 +372,7 @@ function move(e: KeyboardEvent): void {
         <p id="project-root-hint" class="muted hint">Full path, like ~/my-app or /home/you/my-app</p>
       {/if}
     </form>
-  {:else if !creating}
+  {:else if !creating && !cloneOpen}
     <button type="button" class="btn quiet sm link" onclick={() => void showField()}>Type a path instead</button>
   {/if}
   </div>
@@ -385,9 +510,39 @@ function move(e: KeyboardEvent): void {
   .new #new-project-name {
     font: var(--t-body);
   }
-  .new input#new-project-parent {
+  .new input#new-project-parent,
+  .new input.wide {
+    display: block;
     width: 100%;
     box-sizing: border-box;
+  }
+  .progress {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-top: var(--sp-3);
+    font-size: var(--fs-ui);
+    color: var(--text-2);
+  }
+  .bar {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--s3);
+    overflow: hidden;
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.2s ease-out;
+  }
+  @media (forced-colors: active) {
+    .bar {
+      border: 1px solid CanvasText;
+    }
+    .bar span {
+      background: Highlight;
+    }
   }
   .new label.hint {
     margin: var(--sp-3) 0 var(--sp-2);
