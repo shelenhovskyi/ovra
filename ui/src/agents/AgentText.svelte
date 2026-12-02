@@ -5,6 +5,8 @@
 // the text still grows.
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { renderChat, renderChatKept } from "./markdown";
+import ReportSections from "./ReportSections.svelte";
+import { reportSections } from "./sections";
 
 /**
  * While the text streams in, it is rendered again at most this often (ms)…
@@ -43,11 +45,14 @@ $effect.pre(() => {
   const timer = setTimeout(render, wait);
   return () => clearTimeout(timer);
 });
-const html = $derived(streaming ? streamed : renderChatKept(text));
+/** A finished answer in the report shape shows as sections; while it streams it is text. */
+const report = $derived(streaming ? null : reportSections(text));
+const html = $derived(streaming ? streamed : report ? "" : renderChatKept(text));
 let root = $state<HTMLElement>();
 
 $effect(() => {
   void html;
+  void report;
   if (root && !streaming) paintCodeBlocks(root);
 });
 
@@ -72,8 +77,12 @@ function onclick(event: MouseEvent): void {
     if ((event.target as Element).closest("a")) event.preventDefault();
   }}
 >
-  <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
-  {@html html}
+  {#if report}
+    <ReportSections {report} />
+  {:else}
+    <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
+    {@html html}
+  {/if}
 </div>
 
 <style>

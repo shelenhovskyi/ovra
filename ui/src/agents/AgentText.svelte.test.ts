@@ -31,3 +31,23 @@ it("renders streaming text at once, then at most every 100 ms with the latest te
   expect(shown()).toBe("Done.");
   unmount(app);
 });
+
+it("shows a finished report as its result and sections, Needs you open, the rest on press", () => {
+  const onlink = vi.fn();
+  const text =
+    "All 33 archives are new.\n\n## Needs you\n- Which prototype is the latest? (#24)\n\n## A. Create\nLook fixes only.\n\n- #32 see `Record/RecordAppearance.swift:12`";
+  const app = mount(AgentText, { target: document.body, props: { text, onlink } });
+  flushSync();
+  const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=report-sections] button")];
+  expect(rows.map((b) => [b.textContent?.replace(/\s+/g, " ").trim(), b.getAttribute("aria-expanded")])).toEqual([
+    ["Needs you 1 question", "true"],
+    ["A. Create Look fixes only.", "false"],
+  ]);
+  expect(document.body.textContent).toContain("Which prototype is the latest?");
+  expect(document.body.textContent).not.toContain("#32");
+  rows[1]?.click();
+  flushSync();
+  document.querySelector<HTMLElement>("a.file")?.click();
+  expect(onlink).toHaveBeenCalledWith("Record/RecordAppearance.swift:12");
+  unmount(app);
+});

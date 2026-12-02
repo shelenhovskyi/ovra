@@ -1,0 +1,130 @@
+<script lang="ts">
+// An agent's report (sections.ts) as calm rows: the result as text, then
+// each section as its heading and one line that opens to the rest. Needs
+// you opens by itself and is the only warm thing (owner, 2026-12-02: one
+// font, colour only for what waits for the person). The agent's text goes
+// through `renderChatKept` like any answer; the click handler of the
+// AgentText around it follows the links.
+import { SvelteSet } from "svelte/reactivity";
+import Icon from "../shell/Icon.svelte";
+import { paintCodeBlocks } from "../viewers/paint-code";
+import { plainChat, renderChatKept } from "./markdown";
+import type { Report } from "./sections";
+
+let { report }: { report: Report } = $props();
+
+/** Sections the person opened, and the open ones they closed, by place. */
+const toggled = new SvelteSet<number>();
+const isOpen = (n: number) => (report.sections[n]?.needs ?? false) !== toggled.has(n);
+const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(n));
+</script>
+
+{#if report.intro}
+  <!-- Safe: renderChatKept escapes raw HTML and keeps only an allowlist of tags and attributes. -->
+  {@html renderChatKept(report.intro)}
+{/if}
+<div class="sections" data-testid="report-sections">
+  {#each report.sections as section, n (n)}
+    <section class="section" class:needs={section.needs}>
+      <h5 class="head">
+        <button type="button" aria-expanded={isOpen(n)} onclick={() => toggle(n)}>
+          <span class="turn" class:open={isOpen(n)}><Icon name="chevron-right" small /></span>
+          {#if section.needs}<span class="dot" aria-hidden="true"></span>{/if}
+          <span class="title">{plainChat(section.title)}</span>
+          {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
+        </button>
+      </h5>
+      {#if isOpen(n) && section.body}
+        <div class="body" {@attach paintCodeBlocks}>{@html renderChatKept(section.body)}</div>
+      {/if}
+    </section>
+  {/each}
+</div>
+
+<style>
+  /* Rows apart by hairlines, no frames; the body starts on the title's line. */
+  .sections {
+    margin: var(--sp-4) 0 0;
+  }
+  .section {
+    border-top: 1px solid var(--s3);
+  }
+  .section:last-child {
+    border-bottom: 1px solid var(--s3);
+  }
+  .head {
+    margin: 0;
+    font: inherit;
+  }
+  .head button {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    width: 100%;
+    min-height: var(--ctl-lg);
+    padding-block: var(--sp-2);
+    cursor: pointer;
+  }
+  .head button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: var(--r-xs);
+  }
+  /* Title and line share a baseline; the chevron and dot sit on the title's middle. */
+  .turn {
+    display: grid;
+    flex: none;
+    align-self: center;
+    color: var(--text-3);
+  }
+  .turn.open {
+    transform: rotate(90deg);
+  }
+  .dot {
+    flex: none;
+    align-self: center;
+    width: var(--sp-2);
+    height: var(--sp-2);
+    border-radius: 50%;
+    background: var(--waits);
+  }
+  .title {
+    flex: none;
+    max-width: 60%;
+    font: var(--t-title3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .needs .title {
+    color: var(--waits);
+  }
+  .line {
+    flex: 1;
+    font-size: var(--fs-ui-sm);
+    font-weight: 400;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The chevron's width and the gap: the body lines up with the title. */
+  .body {
+    padding: 0 0 var(--sp-3) calc(var(--icon-sm) + var(--sp-2));
+  }
+  /* Who answers (### Designer) or a sub-part: a quiet label, not a heading that competes with the row. */
+  .body :global(:is(h4, h5, h6)) {
+    margin: var(--sp-3) 0 var(--sp-1);
+    font-size: var(--fs-ui-sm);
+    font-weight: 500;
+    color: var(--text-2);
+  }
+  .body > :global(:first-child) {
+    margin-top: 0;
+  }
+  .body > :global(:last-child) {
+    margin-bottom: 0;
+  }
+</style>

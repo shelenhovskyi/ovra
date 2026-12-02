@@ -137,9 +137,19 @@ impl Conversation {
 
 /// What a coordinator and a worker are told about their role, after Claude
 /// Code's own system prompt.
-const COORDINATOR_PROMPT: &str = include_str!("../../../agents/roles/coordinator.md");
-const WORKER_PROMPT: &str = include_str!("../../../agents/roles/worker.md");
-const RESEARCH_PROMPT: &str = include_str!("../../../agents/roles/research.md");
+/// Each ends with how to write what the person reads (`answers.md`).
+const COORDINATOR_PROMPT: &str = concat!(
+    include_str!("../../../agents/roles/coordinator.md"),
+    include_str!("../../../agents/roles/answers.md")
+);
+const WORKER_PROMPT: &str = concat!(
+    include_str!("../../../agents/roles/worker.md"),
+    include_str!("../../../agents/roles/answers.md")
+);
+const RESEARCH_PROMPT: &str = concat!(
+    include_str!("../../../agents/roles/research.md"),
+    include_str!("../../../agents/roles/answers.md")
+);
 /// What a plain session (one agent, no IDE tools) is told: end a task with
 /// the three-line summary the UI shows before review. One line, so it gets
 /// through `cmd.exe` when `claude` is a `.cmd` script.
@@ -486,6 +496,20 @@ pub(crate) mod tests {
         assert!(resume.ends_with("--setting-sources user --strict-mcp-config --mcp-config {\"mcpServers\":{}} --append-system-prompt <task> --resume abc --fork-session"));
         assert!(!TASK_PROMPT.contains('\n'));
         assert!(!resume.contains("--bare"));
+    }
+
+    #[test]
+    fn every_role_is_told_how_to_write_what_the_person_reads() {
+        for prompt in [
+            COORDINATOR_PROMPT,
+            WORKER_PROMPT,
+            RESEARCH_PROMPT,
+            TASK_PROMPT,
+        ] {
+            assert!(prompt.contains("## Needs you"), "{prompt}");
+        }
+        // The rules start on a line of their own after the role's text.
+        assert!(WORKER_PROMPT.contains(".\n\nHow to write what the person reads"));
     }
 
     #[test]
