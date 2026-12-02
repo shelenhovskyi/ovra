@@ -6,6 +6,7 @@
 
 mod aside;
 mod claude_lists;
+mod conversations;
 mod detect;
 mod driver;
 mod env;
@@ -25,13 +26,13 @@ use std::sync::Arc;
 
 use ovra_core::protocol::agents::{
     AgentKind, AgentSetup, AgentStatus, Capabilities, ProjectAgentConfig, ProviderInfo,
-    SandboxNetwork, SandboxReport, ToolCall,
+    SandboxNetwork, SandboxReport, TerminalConversation, ToolCall,
 };
 use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
     AgentHost, AgentImage, AgentRuntime, AgentSpec, BoxFuture, CommandLine, ProfileNetwork, Result,
-    RunningAgent, Sandbox, SandboxStatus,
+    ResumeCommand, RunningAgent, Sandbox, SandboxStatus,
 };
 use tokio::io::{AsyncReadExt, BufReader};
 use tokio::sync::mpsc;
@@ -205,6 +206,51 @@ impl AgentRuntime for ClaudeCli {
         let chosen = path.or_else(|| self.executable.clone());
         Box::pin(async move {
             detect::setup(chosen, config_dir.as_deref(), &detect::Env::current()).await
+        })
+    }
+
+    fn conversations(
+        &self,
+        agent: AgentKind,
+        cwd: PathBuf,
+        config_dir: Option<PathBuf>,
+        limit: usize,
+    ) -> BoxFuture<'_, Vec<TerminalConversation>> {
+        Box::pin(async move {
+            let Some(account) =
+                conversations::account_dir(config_dir).filter(|_| agent == AgentKind::Claude)
+            else {
+                return Vec::new();
+            };
+            tokio::task::spawn_blocking(move || conversations::list(&account, &cwd, limit))
+                .await
+                .unwrap_or_default()
+        })
+    }
+
+    /// The person's `claude --resume <id>`, found as Ovra finds it for its
+    /// sessions, run in the terminal outside the sandbox.
+    fn resume_command(&self, resume: ResumeCommand) -> BoxFuture<'_, Result<CommandLine>> {
+        let chosen = resume
+            .executable
+            .clone()
+            .or_else(|| self.executable.clone());
+        Box::pin(async move {
+            if resume.agent != AgentKind::Claude || !conversations::is_id(&resume.id) {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "this is no Claude conversation that a terminal can continue",
+                ));
+            }
+            let executable = found(chosen.as_deref())
+                .await
+                .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))?;
+            Ok(launch::line(
+                &executable,
+                conversations::resume_args(&resume.id, resume.trusted),
+                &resume.cwd,
+                resume.config_dir.as_deref(),
+            ))
         })
     }
 

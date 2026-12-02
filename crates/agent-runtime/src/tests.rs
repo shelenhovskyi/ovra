@@ -562,6 +562,48 @@ mod process {
         }
     }
 
+    #[tokio::test]
+    async fn a_terminal_continues_a_conversation_with_the_persons_own_claude() {
+        use ovra_core::services::{AgentRuntime, ResumeCommand};
+        let dir = Dir::new("resume-command");
+        let claude = dir.claude("2.1.331 (Claude Code)", "true");
+        let runtime = ClaudeCli::new(None, unsandboxed());
+        let resume = |id: &str| ResumeCommand {
+            agent: AgentKind::Claude,
+            id: id.to_owned(),
+            cwd: dir.0.clone(),
+            executable: Some(claude.clone()),
+            config_dir: Some(dir.0.join("work-account")),
+            trusted: false,
+        };
+        let line = runtime
+            .resume_command(resume("abc-1"))
+            .await
+            .expect("a command");
+        assert_eq!(line.program, claude);
+        assert_eq!(
+            line.args,
+            [
+                "--resume",
+                "abc-1",
+                "--setting-sources",
+                "user",
+                "--strict-mcp-config"
+            ]
+        );
+        assert_eq!(line.cwd, dir.0);
+        assert!(line.env.contains(&("CLAUDECODE".into(), None)));
+        assert!(line.env.contains(&(
+            "CLAUDE_CONFIG_DIR".into(),
+            Some(dir.0.join("work-account").into_os_string())
+        )));
+        let refused = runtime
+            .resume_command(resume("--help"))
+            .await
+            .expect_err("refused");
+        assert_eq!(refused.code, ErrorCode::BadRequest);
+    }
+
     const ONE_TURN: &str = r#"read init
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"init","response":{}}}'
 read prompt
