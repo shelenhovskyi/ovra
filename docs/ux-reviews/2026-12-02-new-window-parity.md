@@ -90,21 +90,17 @@ It now shows the Code with its Git pane.
 | 5.13 GitHub issues as context                                      | ok         | `@` in the box                                             |
 | 5.13 Git agent actions, Write tests, What's new                    | fixed      | Git pane (now always registered)                           |
 
-## Open
+## Open items, closed the same day
 
-1. **Things to check.** Setup check problems other than Claude (and the
-   API-key warning "once in Needs you") show nowhere in the new window, as on
-   the board. Owner of `needs/`.
-2. **Machine in the project menu** (plan S2) is still missing; remote machines
-   are in Settings > Devices and the palette.
-3. **The terminal and files in a narrow side.** The project's Terminal and
-   Files tabs show the whole Code (tree, editor, drawer); at Side width it is
-   cramped. Opening them from a key goes Full; a tab click keeps the width.
-   A narrow layout of the Code (drawer only, or tree only) is the side
-   track's choice.
-4. **"Part of "Write the notes"" in a part's header** shows its quotes with
-   spaces inside them at 1440 (`Part of “ Write the notes ”`). Centre track.
-5. **Earlier tasks lists a running task** of this sitting as "Stopped" (seen
-   with the fake agent's Coordinator task). Owner of `home/past`.
-6. The side's close button sits alone on a third row of the side's head at
-   1440 (side track).
+1. **Things to check**: the Coordinator page names what the setup check
+   found ("This can get in the way of tasks: …", Check setup) and shows the
+   ANTHROPIC_API_KEY warning once, until Got it.
+2. **Machine in the project menu**: "Open on a remote machine…" leads to
+   Settings > Remote machines; a remote window keeps its "on <name>" chip.
+3. **The Code in a narrow side**: below 640 px the panes sit above the
+   editor instead of beside it.
+4. **"Part of “name”"** no longer has the button's gap inside the quotes.
+5. **Earlier tasks** says of a task still in the list what the list says
+   (a Coordinator whose parts work reads Working, not Stopped).
+6. The side's close button on its own row: left to the side track (it wraps
+   with the width buttons by design of `.row`).

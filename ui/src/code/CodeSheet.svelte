@@ -244,6 +244,17 @@ function resizeGroups(width: number): void {
     background: var(--s1);
     border-right: 1px solid var(--separator);
   }
+  /* In a narrow place (the list layout's side at Side width) the panes sit above the editor, not beside it. */
+  @container code-place (max-width: 640px) {
+    .code {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+    }
+    .side {
+      border-right: 0;
+      border-bottom: 1px solid var(--separator);
+    }
+  }
   .side-head {
     flex: none;
     padding: var(--sp-2) var(--sp-2) var(--sp-1);

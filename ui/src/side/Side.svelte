@@ -381,6 +381,10 @@ const ids = $derived(`side-${selected}`);
     flex-direction: column;
     min-height: 0;
   }
+  /* The project's Code lays itself out by the room it gets here (code/CodeSheet.svelte). */
+  [data-testid="side-code"] {
+    container: code-place / inline-size;
+  }
   .pad {
     padding: var(--sp-3) var(--pad-panel);
   }
