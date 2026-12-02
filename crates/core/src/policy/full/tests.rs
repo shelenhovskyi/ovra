@@ -3,7 +3,9 @@ use std::path::Path;
 use serde_json::json;
 
 use super::{Guard, allows};
-use crate::protocol::policy::{Policy, PolicyAction, PolicyRule};
+use crate::protocol::policy::Policy;
+#[cfg(unix)]
+use crate::protocol::policy::{PolicyAction, PolicyRule};
 
 const WORK: &str = if cfg!(windows) { "C:\\w" } else { "/w" };
 
@@ -86,6 +88,8 @@ fn full_access_runs_everything_but_the_always_asks_list() {
     }
 }
 
+// Only the Unix tests below write folder rules.
+#[cfg(unix)]
 fn folder(tool: &str, folder: &str, action: PolicyAction) -> PolicyRule {
     PolicyRule {
         tool: tool.to_owned(),
