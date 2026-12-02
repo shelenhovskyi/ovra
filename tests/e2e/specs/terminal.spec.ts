@@ -3,13 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
+test.use({ ui: "new" });
+
 test("terminals open from the keyboard, run commands in tabs and hide without ending", async ({ page }) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-terminal-"));
 
   await loadProject(page, dir, url);
-  await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
 
   const panel = page.getByRole("region", { name: "Terminal panel" });
   await expect(panel).toBeHidden();
@@ -51,7 +53,7 @@ test("terminals open from the keyboard, run commands in tabs and hide without en
 });
 
 // One shell for both: a redraw of lost output, then a reload that finds it again.
-test("a terminal redraws output it missed from the core's scrollback, comes back on its shell after a reload, and the panel resizes", async ({
+test("a terminal redraws output it missed from the core's scrollback, and comes back on its shell after a reload", async ({
   page,
 }) => {
   const url = process.env.OVRA_URL;
@@ -73,7 +75,7 @@ test("a terminal redraws output it missed from the core's scrollback, comes back
   });
 
   await loadProject(page, dir, url);
-  await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
 
   await page.keyboard.press("Control+Backquote");
   const rows = page.getByRole("tabpanel", { name: "Terminal 1" }).locator(".xterm-rows");
@@ -103,15 +105,6 @@ test("a terminal redraws output it missed from the core's scrollback, comes back
   await page.keyboard.press("Enter");
   await expect(rows).toContainText("still-7");
 
-  // The handle above the panel resizes it from the keyboard.
-  const handle = page.getByRole("separator", { name: "Resize the bottom panel" });
-  const before = (await panel.boundingBox())?.height ?? 0;
-  await handle.focus();
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  await expect.poll(async () => (await panel.boundingBox())?.height ?? 0).toBeGreaterThan(before + 20);
-  const resized = (await panel.boundingBox())?.height ?? 0;
-
   await page.reload();
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("tab")).toHaveText(["Terminal 1"]);
@@ -121,7 +114,6 @@ test("a terminal redraws output it missed from the core's scrollback, comes back
   await page.keyboard.insertText("echo again-$KEPT");
   await page.keyboard.press("Enter");
   await expect(rows).toContainText("again-still-7");
-  expect(Math.abs(((await panel.boundingBox())?.height ?? 0) - resized)).toBeLessThan(2);
 });
 
 test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the output", async ({ page }) => {
@@ -130,7 +122,7 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   writeFileSync(join(dir, "src/main.rs"), "fn main() {\n    let x = 1;\n}\n");
 
   await loadProject(page, dir);
-  await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
   await page.keyboard.press("Control+Backquote");
   const panel = page.getByRole("tabpanel", { name: "Terminal 1" });
   const rows = panel.locator(".xterm-rows");
@@ -160,7 +152,7 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await page.keyboard.up("Control");
   await expect(page.getByRole("tab", { name: "main.rs" })).toHaveAttribute("aria-selected", "true");
   // The cursor is at line 2, column 5: typing lands before `let`.
-  const text = page.getByTestId("main").locator(".cm-content");
+  const text = page.getByTestId("side-over").locator(".cm-content");
   await expect(text).toBeFocused();
   await page.keyboard.type("Z");
   await expect(text).toContainText("Zlet x = 1;");

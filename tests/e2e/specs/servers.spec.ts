@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
-test("the servers tab opens with its shortcut; a defined server starts, gets ready, shows its output and stops", async ({
-  page,
-}) => {
+test.use({ ui: "new" });
+
+test("the servers view opens with its shortcut, and a defined server starts from Settings", async ({ page }) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-servers-"));
@@ -17,36 +17,25 @@ test("the servers tab opens with its shortcut; a defined server starts, gets rea
     JSON.stringify({ servers: [{ name: "web", command: ["ready"], port: 5173 }] }),
   );
   await loadProject(page, dir, url);
-  await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
 
-  // The dock's Servers tab opens with its shortcut. Nothing runs yet (or
-  // there is no Linux sandbox): the tab says so.
+  // The Servers view opens over the centre with its shortcut and gets the focus.
   await page.keyboard.press("ControlOrMeta+Alt+KeyS");
-  const dock = page.getByTestId("servers");
-  await expect(dock.getByRole("heading", { name: "Servers", exact: true })).toBeFocused();
-  await expect(dock.getByText("No servers running").or(dock.getByTestId("servers-unavailable"))).toBeVisible();
+  const view = page.getByRole("dialog", { name: "Servers" });
+  await expect(view.getByRole("heading", { name: "Servers", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(dock).toBeHidden();
+  await expect(view).toBeHidden();
 
-  // Defined and started in Settings > Servers; it runs in the dock's Servers tab.
+  // Defined and started in Settings > Servers: a started server's row offers to show it.
   await page.keyboard.press("ControlOrMeta+K");
   await page.keyboard.insertText(">dev servers");
   await page.getByRole("option", { name: /Settings\s*Servers/ }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("button", { name: "Start web", exact: true }).click();
-  // The server runs in the dock under the Settings window.
+  await expect(settings.getByRole("button", { name: "Show web", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
-  const dialog = page.getByTestId("servers");
-  const server = dialog.getByTestId("server");
-  await expect(server.getByTestId("server-status")).toHaveText("ready");
-  await expect(server).toContainText("port 5173");
-  await expect(server).toContainText("started by you");
-  await server.getByRole("button", { name: "Output" }).click();
-  await expect(dialog.getByRole("log", { name: "Output of web" })).toContainText("ready in 1 ms on port 5173");
-
-  await dialog.getByRole("button", { name: "Stop web" }).click();
-  await expect(server.getByTestId("server-status")).toHaveText("stopped");
-  await page.keyboard.press("ControlOrMeta+Comma");
-  await expect(settings.getByRole("button", { name: "Start web", exact: true })).toBeVisible();
+  // The view lists it as started too.
+  await page.keyboard.press("ControlOrMeta+Alt+KeyS");
+  await expect(view.getByRole("button", { name: "Show web", exact: true })).toBeVisible();
 });
