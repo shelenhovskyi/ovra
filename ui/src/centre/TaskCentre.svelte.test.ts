@@ -189,6 +189,21 @@ it("marks nothing on a task that works in its own copy", async () => {
   expect(document.querySelector("[data-testid=task-in-folder]")).toBeNull();
 });
 
+it("marks nothing on a task's lead: it runs in the folder, its parts change copies", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Write the notes", { state: "idle" }).mode = "direct";
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  sessions.roles.set("s1", { kind: "coordinator", task: "t1" });
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  expect(document.querySelector("[data-testid=centre] h2")?.textContent?.trim()).toBe("Write the notes");
+  expect(document.querySelector("[data-testid=task-in-folder]")).toBeNull();
+});
+
 it("says where a request runs: the person's own folder, or the task's copy", async () => {
   const core = new FakeAgentCore();
   const info = core.addSession("p1", "Fix the export", { state: "working" });

@@ -39,11 +39,15 @@ let taking = $state<string | null>(null);
 let archived = $state<{ id: string; title: string } | null>(null);
 let undone = $state<string | null>(null);
 
-/** A Coordinator's workers are on its own row. */
+/**
+ * A Coordinator's workers are on its own row. A task still in the list is
+ * there already: it is shown here only when a search finds it.
+ */
 const tasks = $derived(
   past.entries.filter((e) => {
     const role = sessions.roles.get(e.session.id);
-    return !(role?.kind === "worker" && role.coordinator !== null);
+    if (role?.kind === "worker" && role.coordinator !== null) return false;
+    return past.query.trim() !== "" || !shown.has(e.session.id);
   }),
 );
 const groups = $derived(byDay(tasks, Date.now()));
@@ -58,7 +62,7 @@ $effect(() => {
   return () => clearTimeout(timer);
 });
 
-// A task still in the list says what the list says: a Coordinator whose parts work or wait is not "Stopped".
+// A task still in the list (found by a search) says what the list says: a Coordinator whose parts work or wait is not "Stopped".
 const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
 const waiting = liveNeeds(transport);
@@ -159,7 +163,8 @@ function undo(): void {
               {#if entry.snippet}<span class="snippet">{entry.snippet.text}</span>{/if}
               <span class="meta">
                 <StatusGlyph kind={WORD_GLYPH[w].kind} still={WORD_GLYPH[w].still} />
-                {WORD[w]}{sessions.closed.has(s.id) ? " · Archived" : ""}
+                <!-- Without search words every row is archived: only a search's rows say it. -->
+                {WORD[w]}{past.query.trim() && sessions.closed.has(s.id) ? " · Archived" : ""}
                 <span class="time">{timeLabel(s.active_ms ?? s.started_ms)}</span>
               </span>
             </button>

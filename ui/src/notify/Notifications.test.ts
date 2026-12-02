@@ -105,6 +105,31 @@ describe("Notifications", () => {
     expect(toasts()).toBe(0);
   });
 
+  it("puts the toast aside once the request's box comes on the page after it", async () => {
+    vi.useFakeTimers();
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    await settle();
+    core.status("s1", { state: "working" });
+    core.ask(bash("perm1"));
+    await vi.runAllTimersAsync();
+    await settle();
+    const toasts = () => target.querySelectorAll("[data-testid=toast]").length;
+    expect(toasts()).toBe(1);
+    // The task opens: its box comes on the page, focus does not move.
+    const box = document.createElement("div");
+    box.dataset.testid = "approval-box";
+    box.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 40, width: 300, height: 200 });
+    target.append(box);
+    await settle();
+    expect(toasts()).toBe(0);
+    // It goes (another task opens): the toast is back.
+    box.remove();
+    await settle();
+    expect(toasts()).toBe(1);
+  });
+
   it("says what a new request asks, once and politely, while an approval card is in sight", async () => {
     vi.useFakeTimers();
     const core = new FakeAgentCore();

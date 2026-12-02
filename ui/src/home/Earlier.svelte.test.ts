@@ -47,7 +47,18 @@ it("drops the reply of an older search", async () => {
   expect(past.entries.map((e) => e.session.title)).toEqual(["Fix sync"]);
 });
 
-it("lists, finds and opens earlier tasks, and archives one at once with Undo", async () => {
+/** Types `words` into the search field and lets the search run. */
+async function searchFor(words: string) {
+  const search = target.querySelector<HTMLInputElement>('input[type="search"]');
+  if (!search) throw new Error("no search");
+  search.value = words;
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  vi.advanceTimersByTime(PAUSE_MS);
+  await settle();
+}
+
+it("lists tasks no longer in the list, finds any task, opens one, and archives one at once with Undo", async () => {
   const core = new HistoryCore();
   core.addSession("p1", "Fix sync", { state: "idle" });
   core.addSession("p1", "Add export", { state: "stopped" });
@@ -59,8 +70,19 @@ it("lists, finds and opens earlier tasks, and archives one at once with Undo", a
   app = mount(TestHost, { target, props: { transport: core, workspace, view: "earlier" } });
   await settle();
   const titles = () => [...target.querySelectorAll(".row .title")].map((e) => e.textContent);
-  expect(titles()).toEqual(["Fix sync", "Add export"]);
+  const metas = () => [...target.querySelectorAll(".row .meta")].map((e) => e.textContent?.trim());
+  // Both are still in the list: nothing is earlier yet.
+  expect(titles()).toEqual([]);
+  expect(target.textContent).toContain("No earlier tasks in this project.");
 
+  await sessions.close("s2");
+  await settle();
+  expect(titles()).toEqual(["Add export"]);
+  expect(metas()[0]).not.toContain("Archived");
+
+  // A search finds a task still in the list too, and archives it.
+  await searchFor("sync");
+  expect(titles()).toEqual(["Fix sync"]);
   const archive = [...target.querySelectorAll<HTMLElement>("li")]
     .find((li) => li.textContent?.includes("Fix sync"))
     ?.querySelector<HTMLElement>(".btn");
@@ -68,19 +90,13 @@ it("lists, finds and opens earlier tasks, and archives one at once with Undo", a
   await settle();
   expect(sessions.closed.has("s1")).toBe(true);
   expect(document.activeElement?.textContent).toBe('Archived "Fix sync".');
+  expect(metas()[0]).toContain("Archived");
   [...target.querySelectorAll<HTMLElement>(".done .btn")].find((b) => b.textContent === "Undo")?.click();
   await settle();
   expect(sessions.closed.has("s1")).toBe(false);
 
-  const search = target.querySelector<HTMLInputElement>('input[type="search"]');
-  if (!search) throw new Error("no search");
-  search.value = "export";
-  search.dispatchEvent(new Event("input", { bubbles: true }));
-  flushSync();
-  vi.advanceTimersByTime(PAUSE_MS);
-  await settle();
+  await searchFor("export");
   expect(titles()).toEqual(["Add export"]);
-
   target.querySelector<HTMLElement>(".row")?.click();
   flushSync();
   expect(workspace.selected).toBe("s2");
@@ -103,8 +119,12 @@ it("says what the list says of a Coordinator whose parts still work", async () =
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   const sessions = agentSessions(core);
   await sessions.load("p1");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   app = mount(TestHost, { target, props: { transport: core, workspace, view: "earlier" } });
   await settle();
+  // Still in the list: only a search shows it here.
+  expect(target.textContent).not.toContain("Write the notes");
+  await searchFor("notes");
   const row = [...target.querySelectorAll("li")].find((li) => li.textContent?.includes("Write the notes"));
   expect(row?.textContent).toContain("Working");
   expect(row?.textContent).not.toContain("Stopped");

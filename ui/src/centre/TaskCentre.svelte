@@ -237,7 +237,8 @@ function show(tab: SideTab): void {
       />
       <UndoDecision {review} />
       <LevelChip session={info} />
-      {#if info.mode === "direct"}
+      <!-- A lead runs in the folder but its parts change copies: only a task that changes the folder itself says so. -->
+      {#if info.mode === "direct" && role?.kind !== "coordinator"}
         <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
           >In your folder</span
         >

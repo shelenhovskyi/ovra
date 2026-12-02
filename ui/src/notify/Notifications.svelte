@@ -197,6 +197,22 @@ function place(): void {
   atTop = !!focused && overlaps(low, focused);
 }
 
+// A card that comes on the page later than its request (a task opened after it
+// asked, a box that waits for its transcript) puts the toast aside at once:
+// looked at again whenever an approval box comes or goes, while the toast waits.
+const asking = $derived(notifier.toasts.some((t) => t.key === APPROVALS_KEY));
+$effect(() => {
+  if (!asking || typeof MutationObserver === "undefined") return;
+  const box = "[data-testid=approval-box]";
+  const has = (nodes: NodeList) =>
+    [...nodes].some((n) => n instanceof Element && (n.matches(box) || n.querySelector(box) !== null));
+  const watch = new MutationObserver((records) => {
+    if (records.some((r) => has(r.addedNodes) || has(r.removedNodes))) look();
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  return () => watch.disconnect();
+});
+
 // Shown again: look once the cards are back on the page.
 $effect(() => {
   if (!approvals.hidden) void tick().then(look);
