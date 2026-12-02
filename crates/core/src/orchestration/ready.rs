@@ -67,7 +67,7 @@ pub(super) struct Ahead {
     /// A worker is taking it: its folder and ports stay out of reach
     /// until the worker holds them ([`settle`]).
     #[serde(default)]
-    taken: bool,
+    taken: Option<String>,
 }
 
 /// The first ports of the copies made ahead, taken like workers' blocks.
@@ -178,9 +178,9 @@ pub(super) async fn take(
         let copy = ready
             .copy
             .as_mut()
-            .filter(|c| on && c.ready && !c.taken)
+            .filter(|c| on && c.ready && c.taken.is_none())
             .map(|c| {
-                c.taken = true;
+                c.taken = Some(taker(task, name));
                 c.clone()
             });
         // Its ports go with it, taken by the worker under the same lock;
@@ -199,7 +199,7 @@ pub(super) async fn take(
         Err(_) => None,
     };
     let Some(root) = fits else {
-        drop_taken(core, &project);
+        drop_taken(core, &project, task, name);
         if let Ok(root) = core.root(&project) {
             discard(core, &root, copy).await;
         }
@@ -242,20 +242,25 @@ async fn fits(core: &Core, root: &Path, copy: &Ahead, base: &str, branch: &str) 
         .is_ok()
 }
 
-/// Forgets `project`'s taken copy.
-fn drop_taken(core: &Core, project: &ProjectId) {
+fn taker(task: &TaskId, name: &str) -> String {
+    format!("{}/{name}", task.0)
+}
+
+/// Forgets the copy the worker `name` of `task` took.
+fn drop_taken(core: &Core, project: &ProjectId, task: &TaskId, name: &str) {
     let state = core.orchestration_state();
     let mut guard = state.lock();
-    settle(&mut guard, project);
+    settle(&mut guard, project, task, name);
     state.save(&guard);
 }
 
 /// Forgets `project`'s taken copy, under the lock that registers the
 /// worker that took it (or drops it): from then on its folder is the
 /// worker's, or gone. Saved by the caller.
-pub(super) fn settle(state: &mut State, project: &ProjectId) {
+pub(super) fn settle(state: &mut State, project: &ProjectId, task: &TaskId, name: &str) {
+    let by = taker(task, name);
     if let Some(ready) = state.ready.get_mut(project) {
-        ready.copy.take_if(|c| c.taken);
+        ready.copy.take_if(|c| c.taken.as_ref() == Some(&by));
     }
 }
 
@@ -270,7 +275,7 @@ pub(super) fn restore(core: &Core, state: &mut State) {
         .collect();
     let mut stale = Vec::new();
     for (project, ready) in &mut state.ready {
-        if let Some(copy) = ready.copy.take_if(|c| !c.ready || c.taken)
+        if let Some(copy) = ready.copy.take_if(|c| !c.ready || c.taken.is_some())
             && !held.contains(&copy.dir)
         {
             stale.push((project.clone(), copy));
@@ -353,7 +358,7 @@ fn claim(core: &Core, project: &ProjectId, limit: usize) -> (bool, Option<Ahead>
         return (false, None);
     }
     // One left half made goes first.
-    let stale = ready.copy.take_if(|c| !c.ready && !c.taken);
+    let stale = ready.copy.take_if(|c| !c.ready && c.taken.is_none());
     if ready.copy.is_some() {
         return (false, stale);
     }
@@ -440,7 +445,7 @@ async fn make(core: &Core, project: &ProjectId) {
                 included: Vec::new(),
                 ready: false,
                 disk: None,
-                taken: false,
+                taken: None,
             };
             // Its folder and ports are taken from now on.
             ready.copy = Some(copy.clone());
@@ -536,7 +541,7 @@ pub(super) async fn view(core: &Core, project: &ProjectId) -> Result<ReadyCopy> 
     let ready = guard.ready.get(project).cloned().unwrap_or_default();
     let copy = ready.copy.as_ref();
     let state = match copy {
-        Some(c) if c.taken => ReadyState::None,
+        Some(c) if c.taken.is_some() => ReadyState::None,
         Some(c) if c.ready => ReadyState::Ready,
         Some(_) => ReadyState::Making,
         None if ready.making => ReadyState::Making,
@@ -563,7 +568,7 @@ pub(super) async fn set(core: &Core, project: &ProjectId, on: bool) -> Result<Re
         let gone = if on {
             None
         } else {
-            ready.copy.take_if(|c| c.ready && !c.taken)
+            ready.copy.take_if(|c| c.ready && c.taken.is_none())
         };
         state.save(&guard);
         gone

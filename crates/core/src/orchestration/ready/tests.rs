@@ -371,7 +371,7 @@ async fn a_copy_left_half_made_or_half_taken_goes_after_a_restart() {
         let mut guard = state.lock();
         for ready in guard.ready.values_mut() {
             if let Some(copy) = ready.copy.as_mut() {
-                copy.taken = true;
+                copy.taken = Some("t9/agent".into());
             }
         }
         super::restore(&f.core, &mut guard);

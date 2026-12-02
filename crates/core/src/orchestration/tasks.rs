@@ -581,7 +581,7 @@ pub(crate) async fn start_solo(
     let result = create_worker(core, &entry, &worktrees_dir, new).await;
     {
         let mut guard = state.lock();
-        super::ready::settle(&mut guard, &project);
+        super::ready::settle(&mut guard, &project, &entry.id, SOLO);
         match &result {
             Ok((worker, _, prep, _)) => {
                 if let Some(task) = guard.tasks.iter_mut().find(|t| t.id == entry.id) {
@@ -596,6 +596,8 @@ pub(crate) async fn start_solo(
         }
         state.save(&guard);
     }
+    // The copy made ahead was taken, or one would have helped.
+    super::ready::nudge(core, &project);
     let (worker, workspace, _, linked) = result?;
     review::set_workspace(core, &worker.session, workspace);
     for (project, workspace) in linked {
@@ -1014,7 +1016,7 @@ pub(super) async fn spawn(
     let result = create_worker(core, &entry, &worktrees_dir, new).await;
     {
         let mut guard = state.lock();
-        super::ready::settle(&mut guard, &entry.project);
+        super::ready::settle(&mut guard, &entry.project, &entry.id, &name);
         if let Some(task) = guard.tasks.iter_mut().find(|t| t.id == entry.id) {
             task.starting.retain(|s| s.name != name);
             task.failed.retain(|f| f.name != name);
@@ -1039,6 +1041,8 @@ pub(super) async fn spawn(
         }
         state.save(&guard);
     }
+    // The copy made ahead was taken, or one would have helped.
+    super::ready::nudge(core, &entry.project);
     if result.is_err() {
         core.emit(OrchestrationEvent::Changed {
             project: entry.project.clone(),
@@ -1217,9 +1221,6 @@ async fn create_worker(
             )
         }
     };
-    if ahead {
-        super::ready::nudge(core, &task.project);
-    }
     let (path, branch, base) = match &made {
         Some(made) => (made.path.clone(), made.branch.clone(), made.base.clone()),
         None => (dir, branch, base),
