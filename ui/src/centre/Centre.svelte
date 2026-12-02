@@ -94,6 +94,9 @@ const headingId = `centre-title-${++centres}`;
     box-shadow: var(--card-shadow);
   }
   .col {
+    /* The hairline under the header and over the dock: as wide as the text
+       between them, not the column's padding (a box shadow drew it wider). */
+    --rule: linear-gradient(var(--separator), var(--separator)) no-repeat;
     width: min(100%, calc(var(--centre-col) + 2 * var(--pad-panel)));
     margin-inline: auto;
     padding-inline: var(--pad-panel);
@@ -119,7 +122,7 @@ const headingId = `centre-title-${++centres}`;
   }
   .head .col {
     padding-bottom: var(--sp-3);
-    box-shadow: inset 0 -1px 0 var(--separator);
+    background: var(--rule) center bottom / calc(100% - 2 * var(--pad-panel)) 1px;
   }
   .r1,
   .r2 {
@@ -166,15 +169,26 @@ const headingId = `centre-title-${++centres}`;
     flex: none;
     min-width: 0;
   }
+  /* The live line, a review's servers and the footer, each --sp-2 apart: the
+     live line never sits on the composer's edge. */
   .dock .col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
     padding-top: var(--sp-3);
     padding-bottom: var(--pad-panel);
-    box-shadow: inset 0 1px 0 var(--separator);
+    background: var(--rule) center top / calc(100% - 2 * var(--pad-panel)) 1px;
   }
   /* Forced colours drop the shadow that lifts the centre off the window. */
   @media (forced-colors: active) {
     .centre {
       border: 1px solid CanvasText;
+    }
+    .head .col {
+      border-bottom: 1px solid CanvasText;
+    }
+    .dock .col {
+      border-top: 1px solid CanvasText;
     }
   }
 </style>

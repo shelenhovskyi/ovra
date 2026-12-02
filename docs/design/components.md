@@ -91,6 +91,11 @@ link is only for leaving Ovra (a web page, a file in another app).
 - Buttons side by side in one row sit `--btn-gap` (8 px) apart, whatever their
   size or style: the row's `gap` is `var(--btn-gap)`. A narrow row wraps
   rather than squeezing them together.
+- A button never reaches past the box drawn around it (a card, a warning
+  panel, a menu). A label that can be long (it names a project or a count)
+  takes `wrap`: it breaks onto a second line and the capsule grows, beside
+  its Cancel on the same line. `expectAccessible` fails on a control out of
+  its box (`tests/e2e/boxed.ts`).
 
 ## Status
 

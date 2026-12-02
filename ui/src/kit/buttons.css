@@ -105,6 +105,20 @@
   height: var(--ctl-lg);
   padding: 0 var(--sp-5);
 }
+/* "wrap" (default and sm sizes): a long label (a confirm that names the project) may take a second
+   line instead of running out of a narrow box; the capsule grows with it. */
+:is(.btn, #kit).wrap {
+  height: auto;
+  min-height: var(--ctl);
+  padding-block: var(--sp-1);
+  line-height: var(--sp-4);
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.btn, #kit).wrap.sm {
+  min-height: var(--ctl-sm);
+}
 :is(.btn, #kit).icon {
   width: var(--ctl);
   padding: 0;

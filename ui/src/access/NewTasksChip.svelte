@@ -145,6 +145,9 @@ function folders(): void {
     right: 0;
     z-index: 3;
     width: min(380px, 80vw);
+    /* A short window: the menu scrolls inside, its last row never past the window's edge. */
+    max-height: calc(100vh - var(--sp-16));
+    overflow-y: auto;
     margin-top: var(--sp-1);
   }
   hr {

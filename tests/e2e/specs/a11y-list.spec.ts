@@ -10,7 +10,8 @@ import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test
 // the review dock and the side; the focus goes where the person went and back
 // (Next, the box, Show changes, Half, Esc, Keep), never to the page itself.
 test("the new window passes axe and keeps the focus along a task, the side and back", async ({ page }) => {
-  const dir = mkdtempSync(join(tmpdir(), "ovra-a11y-list-"));
+  // A long folder name: the Full access yes names the project and must stay in its box.
+  const dir = mkdtempSync(join(tmpdir(), "ovra-a11y-list-window-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
   git("init", "-q", "-b", "main");
@@ -34,6 +35,11 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await expectAccessible(page, "on the Coordinator page");
     // Every part asks before its change, so the approval box shows in the centre.
     await level.click();
+    // Full access asks again in a box of its own; its long yes stays inside the box and the menu.
+    await page.getByRole("radio", { name: /^Full access/ }).click();
+    await expect(page.getByTestId("access-confirm")).toBeVisible();
+    await expectAccessible(page, "in the access menu's Full access box", "[data-testid=access-menu]");
+    await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("radio", { name: /^Ask first/ }).click();
     await expect(level).toHaveText(/Ask first/);
     await page.keyboard.press("Escape");

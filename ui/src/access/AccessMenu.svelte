@@ -261,7 +261,7 @@ function focusBox(node: HTMLElement): void {
         <button type="button" class="btn quiet sm" disabled={busy} onclick={cancel}>Cancel</button>
         <button
           type="button"
-          class="btn primary sm"
+          class="btn primary sm wrap"
           disabled={busy}
           data-testid="access-confirm"
           onclick={() => pending && void choose(pending, true)}>{confirmLabel(pending, waiting, project)}</button
@@ -371,11 +371,17 @@ function focusBox(node: HTMLElement): void {
   .risk .quiet {
     padding: 0;
   }
+  /* Cancel and the yes stay on one line inside the box: a long yes (it names
+     the project) takes a second line of its own words instead (kit "wrap"). */
   .buttons {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
     gap: var(--btn-gap);
+  }
+  .buttons .wrap {
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .error {
     margin: 0;
