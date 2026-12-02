@@ -5,9 +5,14 @@ import { report } from "../metrics";
 
 let daemon: Daemon;
 
-// A first visit opens in Tasks (docs/specs/tasks-window.md); the gate times the file tree.
+// The tree is in the side, closed until opened: the gate opens it on Files beside the Coordinator.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("ovra.view", "code"));
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "ovra.sides",
+      JSON.stringify({ coordinator: { open: true, tab: "files", scope: "project", width: "side" } }),
+    ),
+  );
 });
 
 test.beforeAll(async () => {
