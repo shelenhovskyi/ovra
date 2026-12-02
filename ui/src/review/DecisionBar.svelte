@@ -89,6 +89,7 @@ const keepTitle = $derived(keepLine(keeps, review.branch));
 const keepKeys = formatShortcut("Mod+Shift+K", isApple());
 
 let asking = $state(false);
+let barEl = $state<HTMLDivElement>();
 let draft = $state("");
 let confirming = $state(false);
 let discardButton = $state<HTMLButtonElement>();
@@ -173,6 +174,13 @@ async function send(): Promise<void> {
   }
 }
 
+/** Closes the box without sending: the focus goes back to Ask for changes, never to the page. */
+async function cancelAsk(): Promise<void> {
+  asking = false;
+  await tick();
+  barEl?.querySelector<HTMLElement>("[data-ask]")?.focus();
+}
+
 async function fix(): Promise<void> {
   if (busy || fixedFor === failedKey) return;
   fixedFor = failedKey;
@@ -186,7 +194,7 @@ function onDraftKeydown(event: KeyboardEvent): void {
   } else if (event.code === "Escape") {
     event.preventDefault();
     event.stopPropagation();
-    asking = false;
+    void cancelAsk();
   }
 }
 
@@ -225,7 +233,7 @@ $effect(() => {
 });
 </script>
 
-<div class="bar" data-testid="review-decision">
+<div class="bar" data-testid="review-decision" bind:this={barEl}>
   {#if open.length === 0}
     {#each partly as item (item.id)}
       <div class="case" role="group" aria-label="Not copied">
@@ -277,7 +285,7 @@ $effect(() => {
         <button type="button" class="btn lg primary" aria-disabled={busy || (!draft.trim() && review.comments.length === 0)} onclick={() => void send()}
           >Send to the agent</button
         >
-        <button type="button" class="btn lg quiet" onclick={() => (asking = false)}>Cancel</button>
+        <button type="button" class="btn lg quiet" onclick={() => void cancelAsk()}>Cancel</button>
       </div>
     {:else}
       <div class="row decide">
@@ -310,7 +318,7 @@ $effect(() => {
           {:else}
             <button type="button" class="btn lg" onclick={showChanges}>Show changes</button>
           {/if}
-          <button type="button" class="btn lg" aria-disabled={busy} onclick={() => void ask()}
+          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
             >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
           >
           <button type="button" class="btn lg primary" data-testid="review-bring-in" aria-disabled={busy} onclick={() => void bringIn()}
@@ -326,7 +334,7 @@ $effect(() => {
             >Ask the agent to fix it</button
           >
         {:else}
-          <button type="button" class="btn lg" aria-disabled={busy} onclick={() => void ask()}
+          <button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
             >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
           >
           {#if shown}

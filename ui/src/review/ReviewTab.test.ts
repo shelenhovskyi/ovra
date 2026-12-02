@@ -141,6 +141,20 @@ describe("a task's Review tab", () => {
     expect(text("review-decision")).toContain("Discarded.");
   });
 
+  it("sends focus back to Ask for changes when its box closes unsent, by Esc or Cancel", async () => {
+    await setup(review("r1", { mode: "isolated", files: [change("README.md")] }), { tab: false });
+    for (const close of ["Escape", "Cancel"]) {
+      named("Ask for changes")?.click();
+      await settle();
+      const box = target.querySelector<HTMLTextAreaElement>("textarea");
+      expect(document.activeElement).toBe(box);
+      if (close === "Escape") box?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+      else named("Cancel")?.click();
+      await settle();
+      expect(document.activeElement).toBe(named("Ask for changes"));
+    }
+  });
+
   it("shows a moved project as a banner on the summary and makes Bring in the main button while files clash", async () => {
     const { core } = await setup(
       review("r1", { mode: "isolated", behind: { files: 3, clashes: ["a.ts"] }, files: [change("a.ts")] }),
