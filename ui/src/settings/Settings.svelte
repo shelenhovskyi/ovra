@@ -29,7 +29,6 @@ import AgentLimitField from "./AgentLimitField.svelte";
 import AgentsPane from "./AgentsPane.svelte";
 import ArchiveField from "./ArchiveField.svelte";
 import CopiesPane from "./CopiesPane.svelte";
-import DevicesPane from "./DevicesPane.svelte";
 import EditorPane from "./EditorPane.svelte";
 import ExtrasPane from "./ExtrasPane.svelte";
 import FoldersPane from "./FoldersPane.svelte";
@@ -335,8 +334,6 @@ function onListKeydown(event: KeyboardEvent): void {
           <GeneralPane />
         {:else if pane.id === "extras"}
           <ExtrasPane />
-        {:else if pane.id === "devices"}
-          <DevicesPane />
         {:else if pane.id === "copies"}
           <CopiesPane />
         {:else if pane.id === "agents"}

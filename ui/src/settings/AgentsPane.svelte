@@ -117,11 +117,11 @@ async function savePath(value: string | null): Promise<void> {
       </form>
     {:else}
       <div class="xrow">
+        <!-- The path says itself only when the person set it: a found claude is the default. -->
         <span class="text"
-          ><span>Program</span><span class="hint"
-            ><code data-testid="claude-executable">{setup.executable ?? "claude"}</code>
-            {setup.path ? "chosen by you" : "found automatically"}</span
-          ></span
+          ><span>Program</span>{#if setup.path}<span class="hint"
+              ><code data-testid="claude-executable">{setup.executable ?? setup.path}</code></span
+            >{/if}</span
         >
         <button type="button" class="btn sm" onclick={() => (editing = true)}>Set path…</button>
       </div>

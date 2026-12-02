@@ -98,11 +98,8 @@ const qr = $derived(
       </ul>
     {/if}
     {#if phone.error}<p class="error" role="alert">{phone.error}</p>{/if}
-    <p class="hint">
-      A paired phone can see your agents and tasks, answer their requests, send them messages and stop them. It can't
-      open files, run commands, start agents or change settings. Phone access turns itself off after 7 days without a
-      phone, and a phone not seen for 30 days is forgotten.
-    </p>
+    <p class="hint">Answers requests, replies and stops tasks. No files, commands, new agents or settings.</p>
+    <p class="hint">Off after 7 days without a phone; a phone unseen for 30 days is forgotten.</p>
   </div>
 {/if}
 

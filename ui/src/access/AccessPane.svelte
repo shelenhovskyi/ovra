@@ -150,10 +150,9 @@ function log(): void {
     <p class="line">Open a project to set what its agents may do without asking.</p>
   {:else}
     <section>
-      <h3>New tasks start with</h3>
       <div class="box">
         <AccessMenu
-          heading="A task can change its own."
+          heading="New tasks start with"
           levels={policy.levels}
           current={level}
           {here}
@@ -240,6 +239,8 @@ function log(): void {
       {#if checksOnly(here)}<p class="line after">{checksOnly(here)}</p>{/if}
     </details>
 
+    <!-- Shown once there is a saved answer: an empty section says nothing. -->
+    {#if saved.length > 0 || removed}
     <section>
       <h3>Never asks about</h3>
       <div class="box" data-testid="access-saved">
@@ -261,8 +262,6 @@ function log(): void {
               onclick={() => void remove(answer)}><Icon name="close" small /></button
             >
           </div>
-        {:else}
-          <p class="line">None yet.</p>
         {/each}
         {#if removed}
           <span class="row">
@@ -273,6 +272,7 @@ function log(): void {
       </div>
       {#if saved.length > 0}<p class="line after">{onlyYou(here)}</p>{/if}
     </section>
+    {/if}
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 

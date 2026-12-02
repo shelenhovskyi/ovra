@@ -34,7 +34,6 @@ $effect(() => untrack(() => power.follow()));
       </label>
     {/each}
     <p class="hint" data-testid="keep-awake-state">{describe(power.state)}.</p>
-    <p class="hint">The display may still turn off. Off again each time Ovra starts.</p>
     {#if power.error}<p class="error" role="alert">{power.error}</p>{/if}
   </fieldset>
 {/if}

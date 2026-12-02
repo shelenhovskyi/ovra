@@ -90,7 +90,6 @@ function onkeydown(event: KeyboardEvent): void {
 <main class="first" data-testid="first-run" data-scroll-fallback>
   <header>
     <h1>Welcome to Ovra</h1>
-    <p class="lead">You say what you want. An agent does the work. You approve the result.</p>
   </header>
   {#if opener.browsing}
     <FolderBrowser {transport} {opener} onclose={() => (opener.browsing = false)} />
@@ -105,14 +104,13 @@ function onkeydown(event: KeyboardEvent): void {
             <p class="warning" role="note">{billing.warning}</p>
           {:else}
             <p class="note">
-              {billing?.paid ?? "Usage is billed to your own account."} Ovra adds no bill of its own.
+              {billing?.paid ?? "Billed to your own account."}
             </p>
           {/if}
         {:else}
           <h2>Choose an agent</h2>
           <p class="note">
-            Ovra works with an agent you install and sign in to with your own account: Claude, Gemini or Codex. Their
-            usage is billed to that account. Ovra adds no bill of its own and does not handle your sign-in.
+            Claude, Gemini or Codex, installed and signed in with your own account. Usage is billed to that account.
           </p>
           {#if accounts.overview}
             <SetupCard open plain />
@@ -137,8 +135,7 @@ function onkeydown(event: KeyboardEvent): void {
         {:else}
           <h2>Choose your project folder</h2>
           <p class="note">
-            The folder with your code. Agents work in their own copy of it; your folder changes only when you keep a
-            result.
+            Agents work in a copy; your folder changes only when you keep a result.
           </p>
           <ProjectList {transport} {opener} bare />
         {/if}
@@ -169,7 +166,8 @@ function onkeydown(event: KeyboardEvent): void {
               class="btn primary"
               disabled={busy || !agent || task.trim() === ""}
               onclick={() => void start()}
-              data-testid="first-start">{busy ? "Starting…" : "Start task"}<kbd>Enter</kbd></button
+              title="Start task (Enter)"
+              data-testid="first-start">{busy ? "Starting…" : "Start task"}</button
             >
           </div>
         {/if}
@@ -192,13 +190,8 @@ function onkeydown(event: KeyboardEvent): void {
     margin: 0 auto;
   }
   h1 {
-    margin: 0 0 var(--sp-2);
-    font: var(--t-title1);
-  }
-  .lead {
     margin: 0 0 var(--sp-8);
-    font: var(--t-body);
-    color: var(--text-2);
+    font: var(--t-title1);
   }
   ol {
     display: flex;

@@ -560,7 +560,6 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
   expect(copies?.querySelector("[data-testid=no-leftovers]")).not.toBeNull();
 
   const devices = await show("devices");
-  expect(devices?.textContent).toContain("It cannot start tasks");
   expect(rows(devices)).toEqual(["Phone", "Remote machines"]);
 
   const agents = await show("agents");

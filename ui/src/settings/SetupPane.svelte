@@ -104,7 +104,10 @@ function open(url: string): void {
           <li class="card {row.level}" data-testid={`setup-${row.id}`}>
             <p class="card-title">
               <span class="tile" role="img" aria-label={LABEL[row.level]}><Icon name={ICON[row.level]} small /></span>
-              <span><span class="name">{row.name}: </span>{row.title}</span>
+              <!-- "No sandbox: …" names its row itself: no "Sandbox:" before it. -->
+              <span
+                >{#if !row.title.toLowerCase().includes(row.name.toLowerCase())}<span class="name">{row.name}:</span>{" "}{/if}{row.title}</span
+              >
             </p>
             {#each row.commands as command (command.command)}
               <div class="cmd">

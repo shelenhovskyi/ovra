@@ -53,7 +53,10 @@ async function show(known: Project[]) {
 it("says who bills, takes a new folder and starts the first task in it", async () => {
   const { core, workspace, step, pick } = await show([]);
   expect(step("agent")?.textContent).toContain("Claude is ready");
-  expect(step("agent")?.textContent).toContain("Ovra adds no bill of its own.");
+  // Where usage is billed stays on screen (ADR 0006).
+  expect(step("agent")?.textContent).toMatch(
+    /Usage counts against your Claude plan's limits\.|Billed to your own account\./,
+  );
   expect(step("folder")?.getAttribute("aria-current")).toBe("step");
   expect(step("task")?.querySelector("textarea")).toBeNull();
 

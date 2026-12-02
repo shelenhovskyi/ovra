@@ -53,8 +53,8 @@ async function again(): Promise<void> {
   {#if said.detail}<p class="muted">{said.detail}</p>{/if}
   {#if said.fix}<p class="fix"><code>{said.fix}</code></p>{/if}
   {#if rules}<p class="muted" data-testid={`provider-${id}-rules`}>{rules}</p>{/if}
-  {#if setup?.executable}
-    <p class="muted"><code>{setup.executable}</code> {setup.path ? "chosen by you" : "found automatically"}</p>
+  {#if setup?.executable && setup.path}
+    <p class="muted"><code>{setup.executable}</code></p>
   {/if}
   {#if editing}
     <form

@@ -70,8 +70,8 @@ it("shows a ready Claude as plain facts, with no repair form until something is 
   const text = pane?.textContent ?? "";
   expect(text).toContain("Claude 2.1.0 is ready");
   expect(text).toContain("Usage counts against your Claude plan's limits.");
-  expect(pane?.querySelector("[data-testid=claude-executable]")?.textContent).toBe("/usr/local/bin/claude");
-  expect(text).toContain("found automatically");
+  // A claude found on its own is the default: its path goes unsaid.
+  expect(pane?.querySelector("[data-testid=claude-executable]")).toBeNull();
   // NEW-24: nothing to fix, so no "How to fix", no filled Check again and no path field.
   expect(text).not.toContain("How to fix");
   expect(pane?.querySelector("input#claude-pane-path")).toBeNull();

@@ -1,6 +1,6 @@
 <script lang="ts">
 // A group page's rows that open the panes under it (the board's Settings):
-// each row says what the pane is and what it does, the whole row opens it.
+// each row names the pane (what it does is its tooltip), the whole row opens it.
 import Icon from "../shell/Icon.svelte";
 import type { Pane, PaneId } from "./panes.svelte";
 
@@ -13,8 +13,8 @@ const { panes, onopen, label }: { panes: Pane[]; onopen: (id: PaneId) => void; l
     <ul class="rows">
       {#each panes as pane (pane.id)}
         <li>
-          <button type="button" onclick={() => onopen(pane.id)} data-testid={`open-${pane.id}`}
-            ><span class="text"><span class="name">{pane.title}</span><span class="line">{pane.line}</span></span
+          <button type="button" title={pane.line} onclick={() => onopen(pane.id)} data-testid={`open-${pane.id}`}
+            ><span class="text"><span class="name">{pane.title}</span></span
             ><Icon name="chevron-right" small /></button
           >
         </li>
@@ -80,11 +80,6 @@ const { panes, onopen, label }: { panes: Pane[]; onopen: (id: PaneId) => void; l
     flex: 1;
     flex-direction: column;
     min-width: 0;
-  }
-  .line {
-    color: var(--text-2);
-    font: var(--t-caption);
-    font-weight: 400;
   }
   @media (forced-colors: active) {
     .rows {

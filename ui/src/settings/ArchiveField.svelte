@@ -12,13 +12,12 @@ const KEEP: Record<number, string> = { 0: "All of them", 10: "10", 20: "20", 50:
   <div class="xrow">
     <span class="text">
       <label for="archive-after">Archive finished tasks</label>
-      <span class="hint" id="archive-why">They stay in Earlier tasks, where you can open them again.</span>
     </span>
     <select
       id="archive-after"
       value={agentPrefs.archiveAfterHours}
       onchange={(e) => (agentPrefs.archiveAfterHours = Number(e.currentTarget.value))}
-      aria-describedby="archive-why"
+      title="They stay in Earlier tasks"
     >
       {#each ARCHIVE_AFTER_HOURS as hours (hours)}<option value={hours}>{AFTER[hours]}</option>{/each}
     </select>
@@ -27,7 +26,7 @@ const KEEP: Record<number, string> = { 0: "All of them", 10: "10", 20: "20", 50:
     <span class="text"><label for="archive-keep">Finished tasks to keep in the list</label></span>
     <select
       id="archive-keep"
-      aria-describedby="archive-why"
+      title="They stay in Earlier tasks"
       value={agentPrefs.finishedKeep}
       onchange={(e) => (agentPrefs.finishedKeep = Number(e.currentTarget.value))}
     >
