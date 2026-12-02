@@ -43,7 +43,7 @@ function record(event: KeyboardEvent): void {
   <div class="xrow">
     <span class="text">
       <label for="outside-icon">Icon in the menu bar</label>
-      <span class="hint" id="outside-icon-why">Shows what needs you. On Windows and Linux it is in the system tray.</span>
+      <span class="hint" id="outside-icon-why">Shows what needs you.</span>
     </span>
     <input
       id="outside-icon"
@@ -58,7 +58,6 @@ function record(event: KeyboardEvent): void {
   <div class="xrow">
     <span class="text">
       <label for="outside-badge">Count on the Dock icon</label>
-      <span class="hint" id="outside-badge-why">How many things need you.</span>
     </span>
     <input
       id="outside-badge"
@@ -66,7 +65,6 @@ function record(event: KeyboardEvent): void {
       role="switch"
       checked={outsidePrefs.badge}
       onchange={(e) => (outsidePrefs.badge = e.currentTarget.checked)}
-      aria-describedby="outside-badge-why"
       data-testid="outside-badge"
     />
   </div>
@@ -74,8 +72,7 @@ function record(event: KeyboardEvent): void {
     <span class="text">
       <span id="outside-shortcut-label">Open from anywhere</span>
       <span class="hint" id="outside-shortcut-why"
-        >{#if recording}Press the keys, with Alt or two modifier keys. Esc to cancel.{:else if outsidePrefs.shortcut}Opens
-          Ovra with the Coordinator's box.{:else}A shortcut that opens Ovra with the Coordinator's box.{/if}</span
+        >{#if recording}Press the keys, with Alt or two modifier keys. Esc to cancel.{:else}Opens Ovra with the Coordinator's box.{/if}</span
       >
     </span>
     <span class="keys">
