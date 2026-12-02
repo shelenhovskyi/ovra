@@ -250,7 +250,13 @@ function show(tab: SideTab): void {
       <Conversation {task} session={info} {agent} root={folder()} {onlink} />
     {/snippet}
     {#snippet dock()}
-      <LiveLine session={info} {messages} writing={false} root={folder()} disabled={task.busy} />
+      <LiveLine
+        session={info}
+        {messages}
+        writing={!!sessions.partial.get(info.id)}
+        root={folder()}
+        disabled={task.busy}
+      />
       <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}
   </Centre>

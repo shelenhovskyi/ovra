@@ -93,3 +93,18 @@ it("asks the core for the access rules and servers once, not at every step the a
   }
   expect(asked()).toEqual(before);
 });
+
+it("says Writing in the live line while the agent streams its answer", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the export", from: "person" }]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  core.emit({ type: "agents.text_delta", data: { session: "s1", text: "The export" } });
+  await settle();
+  expect(document.querySelector("[data-testid=task-live]")?.textContent).toContain("Writing");
+});
