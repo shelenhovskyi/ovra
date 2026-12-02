@@ -50,6 +50,16 @@ $effect(() => {
   };
 });
 
+// A project that opens (or a reload) leaves the focus nowhere: the page's box takes it, so typing
+// goes there. Focus that something else holds stays.
+$effect(() => {
+  if (!project?.id) return;
+  void tick().then(() => {
+    const at = document.activeElement;
+    if (!at || at === document.body) field?.focus();
+  });
+});
+
 // On screen, every line is read: the row goes quiet.
 $effect(() => {
   if (project && threads.unread(project.id) > 0) void threads.read(project.id);

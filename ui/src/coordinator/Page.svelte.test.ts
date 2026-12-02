@@ -35,6 +35,8 @@ it("starts from the dock into the conversation, and Mod+N over a task tells it w
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
+  // An opened project leaves the focus nowhere: the box takes it, so typing goes there.
+  expect(document.activeElement?.id).toBe("coordinator-dock");
 
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
   await settle();
