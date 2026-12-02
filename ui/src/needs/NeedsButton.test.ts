@@ -92,3 +92,34 @@ it("counts what waits, answers an approval in its row without moving a row, and 
   await settle();
   expect(next()).toBe("Nothing else needs you.");
 });
+
+it("names the part beside its task, so a split task's rows tell its parts apart", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Write the notes", { state: "idle" });
+  const docs = core.addSession("p1", "docs", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [{ session: docs.id, name: "docs", branch: "ovra/docs", worktree: "/w/docs", kept: null }],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.reviews = [
+    {
+      id: "r1",
+      project: "p1",
+      session: docs.id,
+      state: "open",
+      ready_ms: Date.now(),
+      files: [{ path: "a.rs", by: "agent" }],
+      git_changes: [],
+    } as unknown as ReviewItem,
+  ];
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  void agentSessions(core).show("p1");
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=needs-button]")?.click();
+  await settle(ARM_MS);
+  expect(words(target.querySelector("[data-testid=needs-row] button"))).toContain("Write the notes · docs");
+});

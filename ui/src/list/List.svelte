@@ -234,7 +234,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   </div>
   <div class="body">
     {#if needs.length > 0}
-      <h2 class="group warm"><Icon name="shield" small />Needs you · {needs.length}</h2>
+      <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
+      <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
       {#each needs as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} onmenu={menu} />{/each}
     {:else if all.length > 0}
       <h2 class="group">Nothing needs you</h2>

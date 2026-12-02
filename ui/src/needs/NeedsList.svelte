@@ -54,7 +54,7 @@ let {
             <StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="word waits">{WORD[text.word]}</span>
           {/if}
           <span class="what"
-            ><Cut text={title(row.need.lead)} />{" "}<span class="line"
+            ><Cut text={row.need.session === row.need.lead ? title(row.need.lead) : `${title(row.need.lead)} · ${title(row.need.session)}`} />{" "}<span class="line"
               ><Cut text={text.line} />{#if risk}<span class="risk" data-testid="needs-risk">· {risk}</span>{/if}<span
                 class="since">· {row.settled ? "no longer waits" : waited(row.need.since, now)}</span
               ></span

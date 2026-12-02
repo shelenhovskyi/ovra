@@ -45,7 +45,7 @@ it("pins the Coordinator, groups what waits, opens rows and walks them by keys",
   expect(coordinator?.querySelector(".status.fresh")?.textContent).toBe("2 new replies");
   // The hint is the key that works here: in a browser tab the browser keeps Ctrl+N.
   expect(coordinator?.querySelector("kbd")?.textContent).toBe("Alt+N");
-  expect(text(".group")).toEqual(["Needs you · 1", "Other tasks"]);
+  expect(text(".group")).toEqual(["Needs you", "Other tasks"]);
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Bump the lockfile", "Fix the login form"]);
   expect(target.querySelector('[data-need-lead="s2"]')).not.toBeNull();
   expect(target.querySelector('[data-row="s2"]')?.classList.contains("warm")).toBe(true);
