@@ -16,6 +16,7 @@ import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
 import ResourcesField from "./ResourcesField.svelte";
 import SecondOpinionField from "./SecondOpinionField.svelte";
+import TakeRecommendedField from "./TakeRecommendedField.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TerminalStartField from "./TerminalStartField.svelte";
 
@@ -52,6 +53,7 @@ const review = ROWS.filter((r) => r.group === "review" && !on.has(r.pref));
   <div class="box">
     {#each tasks as row (row.pref)}<row.field />{/each}
     <SchedulesSwitch />
+    <TakeRecommendedField />
     <AgentLimitField research />
   </div>
 </section>

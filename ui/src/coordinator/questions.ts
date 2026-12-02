@@ -46,3 +46,57 @@ export function toSend(all: readonly Group[]): { task: TaskId; question: string;
     }),
   );
 }
+
+/** A question Ovra answered with its recommendation (the 30-minute rule), as its row reads it. */
+export type Decided = {
+  key: string;
+  lead: SessionId;
+  task: TaskId;
+  question: BoardEntry;
+  text: string;
+  choices: Choices;
+  taken: number;
+};
+
+/** How long a decision stays listed. */
+const DECIDED_FOR_MS = 24 * 60 * 60_000;
+
+/** The person's note that changes an answer Ovra took; its start names the question. */
+export function changeNote(question: BoardEntry, option: string): string {
+  const text = question.body.kind === "question" ? question.body.text : "";
+  return `Changed my answer to ${question.id} ("${text}"): ${option}`;
+}
+
+/**
+ * Questions of `tasks` (task to lead) that Ovra answered in the last day and the
+ * person has not changed, oldest first; `seen` holds the keys the person put away.
+ */
+export function decided(
+  boards: ReadonlyMap<TaskId, readonly BoardEntry[]>,
+  tasks: ReadonlyMap<TaskId, SessionId>,
+  seen: ReadonlySet<string>,
+  now: number,
+): Decided[] {
+  const out: Decided[] = [];
+  for (const [task, lead] of tasks) {
+    const entries = boards.get(task) ?? [];
+    for (const entry of entries) {
+      if (entry.author.kind !== "ovra" || entry.body.kind !== "answer") continue;
+      const key = `decided:${task}:${entry.id}`;
+      if (seen.has(key) || now - (entry.at_ms ?? 0) > DECIDED_FOR_MS) continue;
+      const asked = entry.body.question;
+      const question = entries.find((e) => e.id === asked);
+      if (question?.body.kind !== "question") continue;
+      const changed = entries.some(
+        (e) =>
+          e.author.kind === "person" &&
+          e.body.kind === "note" &&
+          e.body.text.startsWith(`Changed my answer to ${asked} `),
+      );
+      if (changed) continue;
+      const { text, to: _, kind: __, ...choices } = question.body;
+      out.push({ key, lead, task, question, text, choices, taken: choices.recommended ?? 0 });
+    }
+  }
+  return out;
+}

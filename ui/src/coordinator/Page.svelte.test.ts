@@ -248,3 +248,57 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   // Answered rows leave; the question in words stays.
   expect(rows().map((r) => r.textContent?.trim())).toEqual(["Reply"]);
 });
+
+it("shows what Ovra decided after 30 minutes; Change tells the agent with a note, Got it puts it away", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Screenshots", { state: "working" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const ask = (id: string) => ({
+    id,
+    author: { kind: "coordinator" as const },
+    body: {
+      kind: "question" as const,
+      to: { kind: "person" as const },
+      text: `Dark too? ${id}`,
+      options: ["Light", "Both"],
+      recommended: 0,
+    },
+  });
+  const took = (id: string, question: string) => ({
+    id,
+    author: { kind: "ovra" as const },
+    body: { kind: "answer" as const, question, text: "Light. No answer from the person in 30 minutes…" },
+    at_ms: Date.now(),
+  });
+  core.boards.set("t1", [ask("b1"), took("b2", "b1"), ask("b3"), took("b4", "b3")]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const block = () => target.querySelector<HTMLElement>('[data-testid="coordinator-decided"]');
+  const rows = () =>
+    [...(block()?.querySelectorAll("li .row") ?? [])].map((r) => r.textContent?.replace(/\s+/g, " ").trim());
+  expect(rows()).toEqual(["Dark too? b1 Light Change", "Dark too? b3 Light Change"]);
+
+  block()?.querySelector<HTMLButtonElement>("li .row button")?.click();
+  await settle();
+  const other = [...(block()?.querySelectorAll<HTMLButtonElement>(".others button") ?? [])];
+  expect(other.map((b) => b.textContent)).toEqual(["Both"]);
+  other[0]?.click();
+  await settle();
+  expect(core.sent("board.post").map((c) => c.params)).toEqual([
+    { task: "t1", text: 'Changed my answer to b1 ("Dark too? b1"): Both' },
+  ]);
+  expect(rows()).toEqual(["Dark too? b3 Light Change"]);
+
+  [...(block()?.querySelectorAll<HTMLButtonElement>(".end button") ?? [])][0]?.click();
+  await settle();
+  expect(block()).toBeNull();
+});

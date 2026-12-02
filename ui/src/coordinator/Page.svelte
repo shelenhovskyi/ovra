@@ -9,11 +9,13 @@
 // on the project) and never shows a commit form. Lines that arrive while it
 // is on screen are read.
 import { tick, untrack } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import NewTasksChip from "../access/NewTasksChip.svelte";
 import AgentText from "../agents/AgentText.svelte";
 import { chatLink } from "../agents/links";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
+import { taskBoards } from "../board/boards.svelte";
 import Centre from "../centre/Centre.svelte";
 import { rise } from "../kit/motion";
 import type { ReportItem } from "../lib/protocol";
@@ -21,8 +23,10 @@ import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import Box from "./Box.svelte";
+import Decided from "./Decided.svelte";
 import { coordinatorBox } from "./dock.svelte";
 import Questions from "./Questions.svelte";
+import { decided } from "./questions";
 import { reportView, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import { coordinatorThread } from "./thread.svelte";
@@ -41,6 +45,15 @@ const inProject = (lead: string) => sessions.byId.get(lead)?.project === project
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
 /** The project's open board questions for the person: their own rows, under what else waits. */
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
+const boards = taskBoards(transport);
+/** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
+const seen = new SvelteSet<string>();
+const decidedRows = $derived.by(() => {
+  const tasks = new Map<string, string>();
+  for (const [session, role] of sessions.roles)
+    if (role.kind === "coordinator" && inProject(session)) tasks.set(role.task, session);
+  return decided(boards.entries, tasks, seen, Date.now());
+});
 
 let talk = $state<HTMLElement>();
 let field = $state<Box>();
@@ -82,7 +95,7 @@ $effect(() => {
 let drawn = 0;
 $effect(() => {
   // What waits is the last line: its rows count as lines too.
-  const count = entries.length + waiting.length + asked.length;
+  const count = entries.length + waiting.length + asked.length + decidedRows.length;
   const shown = threads.shown;
   // A chat opens at its latest lines, and moves only when a new one comes.
   const grew = count > drawn;
@@ -245,7 +258,7 @@ export function focus(): void {
               <p class="thinking">Thinking…</p>
             </li>
           {/if}
-          {#if waiting.length > 0 || asked.length > 0 || away}
+          {#if waiting.length > 0 || asked.length > 0 || decidedRows.length > 0 || away}
             <li class="said" data-testid="coordinator-waits" in:rise>
               <p class="who">Coordinator</p>
               <p>
@@ -268,6 +281,9 @@ export function focus(): void {
                     </li>
                   {/each}
                 </ul>
+              {/if}
+              {#if decidedRows.length > 0}
+                <div class="asked"><Decided rows={decidedRows} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
               {/if}
               {#if asked.length > 0}
                 <div class="asked"><Questions list={asked} title={titleOf} onreply={(lead) => workspace.openTask(lead)} /></div>

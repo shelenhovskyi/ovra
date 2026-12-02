@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
 import { registerContextKeys } from "../keys/context-keys";
@@ -599,4 +600,26 @@ it("lists the extras that were on first, and a switch flipped now stays in its r
   await settle();
   expect(agentPrefs.planFirst).toBe(true);
   expect(groups()[0]?.rows).toEqual(["offer-second-opinion"]);
+});
+
+it("takes the recommended answer after 30 minutes only once the person turns it on", async () => {
+  const core = new FakeAgentCore();
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  cleanup.push(registerSettingsCommands(), () => {
+    unmount(app);
+    target.remove();
+  });
+  await listCommands()
+    .find((c) => c.id === "settings.extras")
+    ?.run();
+  await settle();
+  await settle();
+  const toggle = target.querySelector<HTMLInputElement>("[data-testid=take-recommended]");
+  expect(toggle?.checked).toBe(false);
+  toggle?.click();
+  await settle();
+  expect(core.sent("board.set_take_recommended").map((c) => c.params)).toEqual([{ on: true }]);
+  expect(core.takeRecommended).toBe(true);
 });
