@@ -7,6 +7,7 @@
 
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
+import { unowned } from "../kit/unowned.svelte";
 import type { Transport } from "../lib/transport";
 import type { TaskTab, Workspace } from "../shell/workspace.svelte";
 import { type LiveNeeds, liveNeeds } from "./live.svelte";
@@ -66,7 +67,7 @@ const instances = new WeakMap<Transport, NeedsWalk>();
 export function needsWalk(transport: Transport): NeedsWalk {
   let walk = instances.get(transport);
   if (!walk) {
-    walk = new NeedsWalk(liveNeeds(transport));
+    walk = unowned(() => new NeedsWalk(liveNeeds(transport)));
     instances.set(transport, walk);
   }
   return walk;

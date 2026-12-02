@@ -7,6 +7,7 @@ import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
 import { type ApprovalQueue, approvalQueue } from "../approvals/queue.svelte";
 import { type TaskBoards, taskBoards } from "../board/boards.svelte";
 import { type SessionBrowsers, sessionBrowsers } from "../browser/browser.svelte";
+import { unowned } from "../kit/unowned.svelte";
 import type { BoardEntry, SessionId, TaskId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { type Need, type NeedsSource, needs } from "./queue";
@@ -77,7 +78,7 @@ const instances = new WeakMap<Transport, LiveNeeds>();
 export function liveNeeds(transport: Transport): LiveNeeds {
   let live = instances.get(transport);
   if (!live) {
-    live = new LiveNeeds(transport);
+    live = unowned(() => new LiveNeeds(transport));
     instances.set(transport, live);
   }
   return live;

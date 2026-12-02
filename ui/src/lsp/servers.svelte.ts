@@ -4,6 +4,7 @@
 // which languages it needed a server for.
 
 import { SvelteSet } from "svelte/reactivity";
+import { unowned } from "../kit/unowned.svelte";
 import type { CoreEvent, KnownServer, LspStatus, ProjectId, ServerId, ServerInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 
@@ -98,7 +99,7 @@ const instances = new WeakMap<Transport, LanguageServerStatus>();
 export function languageServers(transport: Transport): LanguageServerStatus {
   let servers = instances.get(transport);
   if (!servers) {
-    servers = new LanguageServerStatus(transport);
+    servers = unowned(() => new LanguageServerStatus(transport));
     instances.set(transport, servers);
   }
   return servers;
