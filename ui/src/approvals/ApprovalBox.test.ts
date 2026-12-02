@@ -334,3 +334,46 @@ it("says when a long request is cut, and shows the rest in place", async () => {
     target.querySelectorAll("[data-testid=approval-box]")[1]?.querySelector("[data-testid=approval-whole]"),
   ).toBeNull();
 });
+
+it("the open task's request takes its keys from the page, but not from a field, another request, a menu, a dialog or a held key", async () => {
+  const core = new FakeAgentCore();
+  app = mount(BoxHost, { target, props: { transport: core, page: true } });
+  await settle();
+  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
+  core.ask({ id: "q2", session: "s1", project: "p1", tool: "Bash", input: { command: "rm -rf build" }, title: null });
+  await settle();
+  const [, other] = [...target.querySelectorAll<HTMLElement>("[data-testid=approval-box]")];
+  const $ = (id: string) => target.querySelector(`[data-testid=${id}]`) as Element;
+  const answered = () => core.sent("permissions.answer").map((c) => c.params);
+
+  // Not before it is armed.
+  key($("elsewhere"), "Enter");
+  await settle();
+  expect(answered()).toEqual([]);
+  await settle(ARM_MS);
+
+  // A field, a menu, a second request's box, an open dialog and a held key keep their own keys.
+  key($("field"), "Enter");
+  key($("menu"), "Enter");
+  key($("elsewhere"), "Enter", { repeat: true });
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  document.body.append(dialog);
+  key($("elsewhere"), "Enter");
+  dialog.remove();
+  await settle();
+  expect(answered()).toEqual([]);
+
+  // Inside another request's box they answer that one only.
+  key(other as Element, "Backspace");
+  await settle();
+  expect(answered()).toEqual([{ id: "q2", decision: "deny" }]);
+  // From anywhere else on the page they answer the open task's request.
+  key($("elsewhere"), "Enter");
+  await settle();
+  expect(answered()).toEqual([
+    { id: "q2", decision: "deny" },
+    { id: "q1", decision: "allow" },
+  ]);
+});

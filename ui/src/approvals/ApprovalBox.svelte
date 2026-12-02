@@ -53,6 +53,7 @@ let {
   where = "",
   runs = "",
   compact = false,
+  page = false,
   onanswer,
 }: {
   asked: Asked;
@@ -66,6 +67,11 @@ let {
   runs?: string;
   /** Inside the Needs you list: no key hints, the agent's words may wrap. */
   compact?: boolean;
+  /**
+   * The open task's own request: its keys work from anywhere on the page that
+   * is not a text field, another request or a menu, not only inside the box.
+   */
+  page?: boolean;
   /**
    * After the core took the answer, with the request as it was asked: the
    * place that drew this box may be gone by then (the request resolved),
@@ -334,7 +340,8 @@ function inField(target: EventTarget | null): boolean {
 }
 
 function keydown(event: KeyboardEvent): void {
-  if (event.defaultPrevented || inField(event.target)) return;
+  // A held key repeats onto the next request once this one is answered: never its answer.
+  if (event.defaultPrevented || event.repeat || inField(event.target)) return;
   // Not from a menu opened in the box ("Change access..."): its own buttons take the keys.
   if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
   const decision = ALLOW && matchesShortcut(event, ALLOW) ? "allow" : DENY && matchesShortcut(event, DENY) ? "deny" : null;
@@ -342,9 +349,25 @@ function keydown(event: KeyboardEvent): void {
   event.preventDefault();
   void answer(decision);
 }
+
+/**
+ * The open task's request answers its keys from the rest of the page too: a press
+ * there (the task list, the transcript, nothing focused) means this request, the
+ * only one in view. A text field keeps its own keys; another request, a menu or a
+ * dialog keeps them for itself.
+ */
+function pageKeydown(event: KeyboardEvent): void {
+  if (!page || event.defaultPrevented) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('[data-testid="approval-box"], [role="dialog"], [role="menu"], [role="listbox"]')) return;
+  if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return;
+  keydown(event);
+}
 </script>
 
-<!-- The keys belong to the box only while focus is inside it (ROUND-3 rule 2). -->
+<svelte:window onkeydown={pageKeydown} />
+
+<!-- The keys belong to the box while focus is inside it, and to the open task's request from the rest of the page (`page`). -->
 <!-- A group, not a region (section): several boxes in the Needs you list would be landmarks with one name. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
@@ -437,7 +460,7 @@ function keydown(event: KeyboardEvent): void {
         class="btn"
         aria-disabled={!armed}
         aria-keyshortcuts={apple ? "Meta+Backspace" : "Control+Backspace"}
-        title="Deny ({formatShortcut('Mod+Backspace', apple)}, while this box has focus)"
+        title="Deny ({formatShortcut('Mod+Backspace', apple)}{page ? '' : ', while this box has focus'})"
         onclick={() => void answer("deny")}>Deny</button
       >
       <button
@@ -445,7 +468,7 @@ function keydown(event: KeyboardEvent): void {
         class="btn primary"
         aria-disabled={!armed}
         aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
-        title="{allowLabel(asked)} ({formatShortcut('Mod+Enter', apple)}, while this box has focus)"
+        title="{allowLabel(asked)} ({formatShortcut('Mod+Enter', apple)}{page ? '' : ', while this box has focus'})"
         onclick={() => void answer("allow")}
         >{allowLabel(asked)}{#if !compact}<kbd>{formatShortcut("Mod+Enter", apple)}</kbd>{/if}</button
       >

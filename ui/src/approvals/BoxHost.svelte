@@ -8,7 +8,16 @@ import ApprovalBox from "./ApprovalBox.svelte";
 import type { Asked } from "./box";
 import { approvalQueue } from "./queue.svelte";
 
-let { transport, onanswer }: { transport: Transport; onanswer?: (decision: Decision, asked: Asked) => void } = $props();
+let {
+  transport,
+  onanswer,
+  page = false,
+}: {
+  transport: Transport;
+  onanswer?: (decision: Decision, asked: Asked) => void;
+  /** The first box is the open task's request, whose keys work from the page. */
+  page?: boolean;
+} = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace: new Workspace() });
@@ -22,6 +31,8 @@ $effect(() => {
 </script>
 
 <input data-testid="field" aria-label="Elsewhere" />
-{#each shown as request (request.id)}
-  <ApprovalBox asked={{ kind: "tool", request }} where="demo" {onanswer} />
+<button type="button" data-testid="elsewhere">Elsewhere</button>
+<div role="menu" data-testid="menu" tabindex="-1">Menu</div>
+{#each shown as request, i (request.id)}
+  <ApprovalBox asked={{ kind: "tool", request }} where="demo" page={page && i === 0} {onanswer} />
 {/each}

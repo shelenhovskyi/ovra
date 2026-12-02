@@ -85,8 +85,9 @@ test("a task in your folder is answered from the keyboard, and its steps fold on
   await expect(row).toHaveAttribute("aria-current", "page");
   await expectAccessible(page, "with a request waiting", "[data-testid=centre]");
 
-  // The keys belong to the box while it has the focus: Mod+Enter allows once.
-  await run.focus();
+  // The open task's request takes Mod+Enter from the rest of the page too (here its row in the list), not
+  // only while the box has the focus.
+  await row.focus();
   await page.clock.fastForward(600);
   await page.keyboard.press("ControlOrMeta+Enter");
   // The next request comes into the same place; Deny and explain sends a message with the Deny.
