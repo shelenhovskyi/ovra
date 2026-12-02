@@ -486,6 +486,7 @@ async fn kept_elsewhere(h: &Harness, path: &str, text: &str) {
     let tree = h.mem().snapshot("/w".into()).await;
     let tree = tree.unwrap_or_else(|e| panic!("{e:?}"));
     h.put(path, text);
+    h.direct.person_saved(&h.project, path);
     h.direct
         .kept_elsewhere(&h.project, &tree, &[path.to_owned()])
         .await;
@@ -519,7 +520,24 @@ async fn what_another_tasks_keep_wrote_stays_listed_when_the_agent_wrote_it() {
     let h = Harness::start(&[]).await;
     h.agent_writes("t1", "NOTES.md", "kept\n").await;
     kept_elsewhere(&h, "NOTES.md", "kept\n").await;
-    assert_eq!(h.by().await, by(&[("NOTES.md", Agent)]));
+    // Listed, and written by someone else too: never reverted.
+    assert_eq!(h.by().await, by(&[("NOTES.md", Both)]));
+}
+
+#[tokio::test]
+async fn a_keep_whose_command_ends_before_it_is_recorded_is_not_the_agents_alone() {
+    let h = Harness::start(&[]).await;
+    h.started("t1", "Bash", json!({"command": "make"})).await;
+    h.put("NOTES.md", "kept\n");
+    h.direct.person_saved(&h.project, "NOTES.md");
+    // The command's result is queued before the keep's versions are read.
+    assert!(h.direct.tool_ended(&h.session, "t1"));
+    h.direct
+        .kept_elsewhere(&h.project, "none", &["NOTES.md".to_owned()])
+        .await;
+    assert_eq!(h.by().await, by(&[("NOTES.md", Both)]));
+    assert_eq!(h.reject().await, ["NOTES.md"]);
+    assert_eq!(h.text("NOTES.md").as_deref(), Some("kept\n"));
 }
 
 #[tokio::test]

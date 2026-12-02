@@ -840,13 +840,17 @@ impl Direct {
     }
 
     /// Another task's Keep wrote `paths` of `project`'s checkout as they
-    /// are in `tree`: what the person reviewed and kept there. A session
-    /// running a tool counts them as saved by the person meanwhile, so
-    /// they are never the agent's alone. Any other session leaves them out
+    /// are in `tree`: what the person reviewed and kept there. The caller
+    /// already reported them with [`Self::person_saved`] as soon as they
+    /// were written, so a session running a tool never counts them as the
+    /// agent's alone. Any other session leaves them out
     /// of its review while they hold exactly that content: the person
     /// already decided on them, and they are not this agent's (JUN-1).
     /// Changed again by anyone, they show again, as changed outside.
     pub(crate) async fn kept_elsewhere(&self, project: &ProjectId, tree: &str, paths: &[String]) {
+        if paths.is_empty() {
+            return;
+        }
         let worktrees = &*self.worktrees;
         let writers: Vec<Arc<Writer>> = lock(&self.writers)
             .values()
@@ -859,9 +863,6 @@ impl Direct {
                 continue;
             };
             if t.open.is_some() {
-                for path in paths {
-                    t.saved(path.clone());
-                }
                 continue;
             }
             let Ok(changed) = worktrees

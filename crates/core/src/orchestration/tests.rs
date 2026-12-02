@@ -2242,6 +2242,24 @@ async fn a_direct_item_does_not_list_what_a_workers_keep_wrote() {
 }
 
 #[tokio::test]
+async fn a_direct_item_does_not_list_what_a_workers_replace_wrote() {
+    let f = DirectFx::start().await;
+    f.wt.put(&f.worktree, "NOTES.md", "worker\n");
+    f.wt.put(ROOT, "NOTES.md", "mine\n");
+    let id = f.worker_item().await.id.0;
+    ok(&f.core, approval(&f.core, &id, json!(null)).await).await;
+    let direct = |items: Vec<ReviewItem>| items.into_iter().find(|i| i.mode == SessionMode::Direct);
+    assert!(direct(reviews(&f.core).await).is_some());
+    let take = json!({"method": "review.take", "params": {"id": id}});
+    ok(&f.core, take).await;
+    assert_eq!(
+        f.wt.files(ROOT).get("NOTES.md").map(String::as_str),
+        Some("worker\n")
+    );
+    assert_eq!(direct(reviews(&f.core).await), None);
+}
+
+#[tokio::test]
 async fn a_workers_rename_waits_when_the_direct_session_edits_its_old_path() {
     let f = DirectFx::start().await;
     f.wt.delete(&f.worktree, "a.rs");

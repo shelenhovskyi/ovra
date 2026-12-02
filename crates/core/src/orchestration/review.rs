@@ -1268,6 +1268,7 @@ async fn approve(
         .filter(|p| !conflicts.iter().any(|c| c == p.as_str()))
         .collect();
     let written: Vec<String> = applied.iter().map(|p| p.as_str().to_owned()).collect();
+    saved_by_person(core, &entry.project, &written);
     let kept = match before {
         Some(before) => worktrees
             .snapshot(root.clone())
@@ -1441,6 +1442,7 @@ async fn take(
             .filter(|p| !done.skipped.contains(p))
             .collect();
         skipped.extend(done.skipped);
+        saved_by_person(core, &entry.project, &written);
         // A folder task's review does not claim what this wrote (JUN-1).
         core.sessions()
             .direct
@@ -1465,6 +1467,15 @@ async fn take(
         e.taken = taken;
     })?;
     Ok((item(core, &entry).await?, skipped, written))
+}
+
+/// Tells direct mode at once, before anything awaits, that a Keep wrote
+/// `paths`: a direct tool's result handled meanwhile then never makes them
+/// the agent's alone.
+fn saved_by_person(core: &Core, project: &ProjectId, paths: &[String]) {
+    for path in paths {
+        core.sessions().direct.person_saved(project, path);
+    }
 }
 
 /// Whether `path`, left by an approve, is protected: one of the `decided`
