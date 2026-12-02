@@ -50,6 +50,12 @@ group("describe", () => {
       by: { kind: "role" },
     });
     expect([review.title, review.input]).toEqual(["Allowed Ovra: request review", "Wrote NOTES.md."]);
+    // A step the access level let through says so; a project rule is named.
+    const by = (rule: string) => line({ ...bash(true), by: { kind: "policy", rule } } as AuditEvent).detail;
+    expect([by("quiet mode"), by("auto Bash npm test")]).toEqual([
+      "Allowed by the task's access level.",
+      "Allowed by the project's policy (auto Bash npm test).",
+    ]);
     // Cut to 4 KiB, the input may not parse: it is kept for the details only.
     const cut = line({ ...bash(true), input: { kind: "json", text: '{"command":"ls' } } as AuditEvent);
     expect([cut.input, cut.raw]).toEqual([null, '{"command":"ls']);
@@ -95,6 +101,10 @@ group("describe", () => {
     expect(line({ kind: "policy_changed", policy: { rules: [] } }).detail).toBe("Access: Ask first. No rules.");
     expect(line({ kind: "policy_changed", policy: { rules: [], quiet: true, ask_commands: true } }).detail).toBe(
       "Access: Edit files. No rules.",
+    );
+    // Full access is stored on Work alone's switches: the log names the level in force.
+    expect(line({ kind: "policy_changed", policy: { rules: [], quiet: true, full_access: true } }).detail).toBe(
+      "Access: Full access. No rules.",
     );
     expect(line({ kind: "policy_changed", policy: { rules: [], unsandboxed: true } }).detail).toBe(
       "Access: Ask first, also without a sandbox. No rules.",

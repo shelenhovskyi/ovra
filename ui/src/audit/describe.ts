@@ -1,28 +1,10 @@
 // Plain-language lines for audit entries. Kept apart from the component so
 // every kind of entry is tested without mounting it.
 
+import { newTasksLevel } from "../access/levels";
+import { LEVEL_NAMES } from "../access/words";
 import { authorName } from "../board/describe";
-import type {
-  AccessLevel,
-  AuditEntry,
-  AuditEvent,
-  BoardEntryKind,
-  DecidedBy,
-  NavigationBy,
-  ReviewAction,
-} from "../lib/protocol";
-import { type Level, levelOf } from "../policy/levels";
-
-/** ADR 0019's names of the four access levels. */
-const ACCESS_NAMES: Record<AccessLevel, string> = {
-  ask_first: "Ask first",
-  edit_files: "Edit files",
-  work_alone: "Work alone",
-  full_access: "Full access",
-};
-
-/** The policy's switches under the access level names Settings and the task menu use. */
-const ACCESS_OF: Record<Level, AccessLevel> = { ask: "ask_first", commands: "edit_files", own: "work_alone" };
+import type { AuditEntry, AuditEvent, BoardEntryKind, DecidedBy, NavigationBy, ReviewAction } from "../lib/protocol";
 
 export type Described = {
   /** What happened, e.g. "Allowed Bash". */
@@ -208,7 +190,7 @@ export function describe(entry: AuditEntry): Described {
       const rules = event.policy.rules.map((r) => `${r.action} ${r.tool}${r.match ? ` ${r.match}` : ""}`);
       return {
         title: "Policy changed",
-        detail: `Access: ${ACCESS_NAMES[ACCESS_OF[levelOf(event.policy.quiet === true, event.policy.ask_commands === true)]]}${
+        detail: `Access: ${LEVEL_NAMES[newTasksLevel(event.policy)]}${
           event.policy.unsandboxed ? ", also without a sandbox" : ""
         }. ${rules.length === 0 ? "No rules." : `${rules.length} ${rules.length === 1 ? "rule" : "rules"}.`}`,
         input: rules.length === 0 ? null : rules.join("\n"),
@@ -218,8 +200,8 @@ export function describe(entry: AuditEntry): Described {
     }
     case "access_changed":
       return {
-        title: `Access set to ${ACCESS_NAMES[event.level]}`,
-        detail: `Changed by you from ${event.from ? ACCESS_NAMES[event.from] : "the project's level"}. Its next steps follow the new level.`,
+        title: `Access set to ${LEVEL_NAMES[event.level]}`,
+        detail: `Changed by you from ${event.from ? LEVEL_NAMES[event.from] : "the project's level"}. Its next steps follow the new level.`,
         input: null,
         raw: null,
         tone: "plain",

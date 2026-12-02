@@ -7,12 +7,6 @@ import type { SandboxCheck } from "../lib/protocol";
 
 export type Level = "ask" | "commands" | "own";
 
-export const LEVELS: { id: Level; title: string; line: string }[] = [
-  { id: "ask", title: "Ask me first", line: "Asks before edits and commands." },
-  { id: "commands", title: "Ask before commands", line: "In a separate copy, edits do not ask." },
-  { id: "own", title: "Work on its own", line: "Inside the sandbox only." },
-];
-
 /** The level the policy's switches make; `ask_commands` without quiet changes nothing, so it is "ask". */
 export function levelOf(quiet: boolean, askCommands: boolean): Level {
   if (!quiet) return "ask";

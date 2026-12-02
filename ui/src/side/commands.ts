@@ -32,6 +32,10 @@ export function agentCommands(messages: readonly AgentMessage[]): AgentCommand[]
 /** The last line of what a command printed, for its folded row: where an error or a test summary says how it ended. */
 export function lastLine(output: string | null): string {
   if (output === null) return "Running…";
-  const line = output.split("\n").findLast((l) => l.trim() !== "");
-  return line ?? "Printed nothing.";
+  const lines = output.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i] ?? "";
+    if (line.trim() !== "") return line;
+  }
+  return "Printed nothing.";
 }

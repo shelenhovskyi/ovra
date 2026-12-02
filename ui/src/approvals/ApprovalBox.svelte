@@ -121,6 +121,8 @@ const computer = thisComputer(transport);
 let confirming = $state<{ id: string; prefix: boolean } | null>(null);
 let armTimer: ReturnType<typeof setTimeout> | undefined;
 $effect(() => () => clearTimeout(armTimer));
+/** The slot line's id: unique per box, also when one request shows in two boxes. */
+const slotId = $props.id();
 /** The request it was shown for: a box that now shows another request shows that one's buttons. */
 const requestId = $derived(asked.kind === "tool" ? asked.request.id : null);
 $effect(() => {
@@ -399,7 +401,7 @@ function pageKeydown(event: KeyboardEvent): void {
     <p class="line" class:wrap={compact}>{#if compact}The agent says: {text.says}{:else}<Cut text="The agent says: {text.says}" />{/if}</p>
   {/if}
   <!-- Read whole, never cut: the reason it asks is what the person decides on, and the opt-in's risk is a project-wide loosening (SEC-9). -->
-  <p class="line slot wrap" class:error={failed !== null} data-testid="approval-slot" id="approval-slot-{requestId}">{failed ?? slot}</p>
+  <p class="line slot wrap" class:error={failed !== null} data-testid="approval-slot" id={slotId}>{failed ?? slot}</p>
   <div class="acts" class:wrap={confirming !== null}>
     {#if answered}
       <ResultLine text={result} />
@@ -429,7 +431,7 @@ function pageKeydown(event: KeyboardEvent): void {
           class="btn"
           data-testid="approval-saved-answers"
           aria-disabled={!confirmArmed}
-          aria-describedby="approval-slot-{requestId}"
+          aria-describedby={slotId}
           bind:this={confirmButton}
           onkeydown={optInKeydown}
           onclick={() => void answer("allow", true, confirming?.prefix ?? false)}
