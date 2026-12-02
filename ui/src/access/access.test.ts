@@ -152,9 +152,9 @@ describe("words", () => {
   });
 
   it("say what saved answers do", () => {
-    expect(savedAnswersSwitch(MAC, false, 0)).toMatch(/not offered until/);
+    expect(savedAnswersSwitch(MAC, false, 0)).toMatch(/Always allow first asks you to turn this on/);
     expect(savedAnswersSwitch(MAC, false, 2)).toMatch(
-      /^Off\. In tasks without a sandbox, the 2 saved answers below ask again until you turn this on; tasks in a sandbox use them\. Turned on, .* nothing on this Mac contains/,
+      /^Off\. In tasks without a sandbox, the 2 saved answers below ask again until you turn this on; tasks in a sandbox that limits the network use them\. Turned on, .* nothing on this Mac contains/,
     );
     expect(savedAnswersSwitch(MAC, true, 2)).toMatch(/This Mac has no sandbox/);
   });
