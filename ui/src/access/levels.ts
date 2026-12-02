@@ -111,7 +111,15 @@ export function taskHere(computer: Here, session: Pick<SessionInfo, "sandbox" | 
   return { ...computer, sandbox: computer.sandbox && contained };
 }
 
-/** The old risk marks of the approval box, now beside the level: how the task's agent runs. */
+/**
+ * The mark beside a task's level: only what differs between its tasks. "No
+ * sandbox" is the computer's, said once by the setup line and Setup check.
+ */
+export function taskMark(session: Pick<SessionInfo, "sandbox" | "sandbox_reported">): string | null {
+  return riskMark(session) === "Network open" ? "Network open" : null;
+}
+
+/** How the task's agent runs when that is a risk: what Always allow warns of. */
 export function riskMark(session: Pick<SessionInfo, "sandbox" | "sandbox_reported">): string | null {
   if (session.sandbox) return session.sandbox.network === "open" ? "Network open" : null;
   return session.sandbox_reported ? "No sandbox" : null;

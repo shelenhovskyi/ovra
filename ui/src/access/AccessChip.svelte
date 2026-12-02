@@ -1,9 +1,9 @@
 <script lang="ts">
 // A task's access chip in its sheet's header (docs/specs/redesign-board.md,
-// A1): the level its calls are decided by, and beside it how its agent runs
-// when that is a risk ("No sandbox", "Network open": the marks the approval
-// box used to carry live here, next to every request of the task). Its menu
-// changes the level of the whole task, the coordinator and every part.
+// A1): the level its calls are decided by, and beside it "Network open" when
+// its sandbox lets the network through. "No sandbox" is the computer's, said
+// once by the Coordinator's setup line and Setup check, not on every task.
+// Its menu changes the level of the whole task, the coordinator and every part.
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -16,11 +16,10 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
 import { thisComputer } from "./here.svelte";
-import { type Choice, inForce, levelsCount, offered, riskMark, taskHere, taskLevel } from "./levels";
+import { type Choice, inForce, levelsCount, offered, taskHere, taskLevel, taskMark } from "./levels";
 import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach } from "./words";
 
-/** `label`: a plain button with these words in the chip's place, as an approval's "Change access...". */
-let { session, label }: { session: SessionInfo; label?: string } = $props();
+let { session }: { session: SessionInfo } = $props();
 
 const { transport, workspace } = useOvra();
 const computer = thisComputer(transport);
@@ -49,7 +48,7 @@ const counts = $derived(levelsCount(here, policy.unsandboxed));
 const stored = $derived(taskLevel(session, policy.newTasks));
 const level = $derived(inForce(stored, counts, mode));
 const levels = $derived(offered(mode, policy.levels));
-const mark = $derived(riskMark(session));
+const mark = $derived(taskMark(session));
 /** The task's sessions: its coordinator and every part. */
 const task = $derived(new Set([session.id, ...sessions.workers(session.id)]));
 const waiting = $derived(queue.pending.filter((r) => task.has(r.session)));
@@ -81,21 +80,21 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     <button
       type="button"
       class="btn quiet sm chip"
-      class:full={!label && level === "full_access"}
+      class:full={level === "full_access"}
       aria-haspopup="dialog"
       aria-expanded={open}
       title="What this task may do without asking"
-      data-testid={label ? "change-access" : "task-access"}
+      data-testid="task-access"
       onclick={() => (open = !open)}
-      >{#if label}{label}{:else}<Icon name={level === "full_access" ? "shield-alert" : "shield"} small />{LEVEL_NAMES[level]}{#if mark}<span
+      ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small />{LEVEL_NAMES[level]}{#if mark}<span
           class="risk"
           title={MARK_MEANS[mark] ?? mark}
           data-testid="task-access-risk">· {mark}</span
-        >{/if}{/if}</button
+        >{/if}</button
     >
     {#if open}
-      <!-- From a request in the dock it opens upward; either way it scrolls inside, never past the window. -->
-      <div class="place" class:up={!!label}>
+      <!-- It scrolls inside, never past the window. -->
+      <div class="place">
         <Popover label="Access" onclose={() => (open = false)}>
           <AccessMenu
             heading="What this task may do without asking"
@@ -148,12 +147,5 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     max-height: 70vh;
     overflow-y: auto;
     margin-top: var(--sp-1);
-  }
-  /* The dock sits low: above it there is less room than under the header. */
-  .place.up {
-    top: auto;
-    bottom: 100%;
-    max-height: 55vh;
-    margin: 0 0 var(--sp-1);
   }
 </style>

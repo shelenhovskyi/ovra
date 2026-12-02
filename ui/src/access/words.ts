@@ -127,12 +127,10 @@ export function optInReach(here: Here, project: string, newTasks: AccessLevel): 
 /** A task in the person's own folder: why it offers only Ask first and Full access. */
 /** What the marks beside a task's level mean, in their tooltip. */
 export const MARK_MEANS: Record<string, string> = {
-  "No sandbox": "Nothing contains this task's commands once they run: they run as you.",
   "Network open": "Its sandbox lets commands reach any site.",
 };
 
-export const OWN_FOLDER =
-  "This task works in your project folder, not in a copy, so its edits and commands always ask below Full access.";
+export const OWN_FOLDER = "In your folder, so it asks below Full access.";
 
 /** The "Always asks, even with full access" list (round-1 section 5.3, with the ROUND-3 sentences). */
 export const ALWAYS_ASKS: { title: string; line: string }[] = [

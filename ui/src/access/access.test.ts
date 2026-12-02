@@ -15,6 +15,7 @@ import {
   switchesOf,
   taskHere,
   taskLevel,
+  taskMark,
   turnOffLevel,
 } from "./levels";
 import {
@@ -85,6 +86,9 @@ describe("levels", () => {
   it("mark a task without a sandbox or with an open network", () => {
     const report = { name: "bubblewrap", gaps: [], network: "proxy" } as NonNullable<SessionInfo["sandbox"]>;
     expect(riskMark({ sandbox: null, sandbox_reported: true })).toBe("No sandbox");
+    // The task's chip says only what differs between tasks.
+    expect(taskMark({ sandbox: null, sandbox_reported: true })).toBeNull();
+    expect(taskMark({ sandbox: { network: "open" }, sandbox_reported: true } as never)).toBe("Network open");
     expect(riskMark({ sandbox: null, sandbox_reported: false })).toBeNull();
     expect(riskMark({ sandbox: { ...report, network: "open" }, sandbox_reported: true })).toBe("Network open");
     expect(riskMark({ sandbox: report, sandbox_reported: true })).toBeNull();

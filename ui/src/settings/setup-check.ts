@@ -142,6 +142,11 @@ function gitRow({ git }: SetupReport): CheckRow {
   return { ...row, level: "skipped", title: "git was not checked", fix: null };
 }
 
+/** A problem in one short sentence, for the Coordinator's setup line; Setup check says the rest. */
+export function problemLine(row: CheckRow): string {
+  return row.id === "sandbox" ? "No sandbox on this computer" : row.title;
+}
+
 function sandboxRow({ sandbox }: SetupReport): CheckRow {
   const row = { id: "sandbox", name: "Sandbox", commands: [] };
   if (sandbox.state === "available") {

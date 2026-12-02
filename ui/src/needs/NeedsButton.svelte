@@ -4,7 +4,7 @@
 // opens and kept as it was while it is open (`frozen`); closing it leaves
 // the sheet behind as it was.
 import { untrack } from "svelte";
-import { riskMark } from "../access/levels";
+import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { announce } from "../kit/announce.svelte";
@@ -94,7 +94,7 @@ function title(lead: SessionId): string {
 
 function mark(session: SessionId): string | null {
   const info = sessions.byId.get(session);
-  return info ? riskMark(info) : null;
+  return info ? taskMark(info) : null;
 }
 
 function open(need: Need): void {

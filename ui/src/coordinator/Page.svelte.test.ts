@@ -143,7 +143,7 @@ it("names what the setup check found, and the API key warning until Got it", asy
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   expect(target.querySelector("[data-testid=coordinator-setup]")?.textContent).toContain(
-    "This can get in the way of tasks: git is not installed, and 1 more.",
+    "No sandbox on this computer, and 1 more.",
   );
   const key = target.querySelector("[data-testid=coordinator-api-key]");
   expect(key?.textContent).toContain("ANTHROPIC_API_KEY");

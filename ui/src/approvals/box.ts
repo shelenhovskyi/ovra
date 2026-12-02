@@ -219,8 +219,8 @@ export function sameRule(rule: PolicyRule, offered: PolicyRule): boolean {
 
 /**
  * Beside "Always allow" for an agent nothing fully contains: what a saved rule
- * then lets run; null when contained. From the task's risk mark (`riskMark`),
- * the one the access chip shows, so the two never disagree.
+ * then lets run; null when contained. From the task's risk mark (`riskMark`);
+ * the access chip shows only its "Network open" (`taskMark`).
  */
 export function uncontainedLine(session: Pick<SessionInfo, "sandbox" | "sandbox_reported">): string | null {
   switch (riskMark(session)) {

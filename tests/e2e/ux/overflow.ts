@@ -189,7 +189,6 @@ export default async function overflow(session: Session): Promise<void> {
         .waitFor({ timeout: 10000 })
         .catch(() => {});
       await screen("approval");
-      await press("approval-access", () => centre.getByTestId("change-access").click({ timeout: 2000 }));
 
       // Settings: every group page and every page behind its rows.
       await bar.getByTestId("open-settings").click();

@@ -175,28 +175,31 @@ it("saves a rule only from a deliberate press, and says the truth about Undo", a
   expect(status(first)).toBe("Allowed once. The rule is removed: next time it asks again.");
 });
 
-it("Change access opens the task's access menu, whose keys never answer; Deny and explain sends the reason, Escape goes back", async () => {
+it("says what a saved rule reaches beside Always allow, has no access chip of its own, and Deny and explain sends the reason", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();
-  core.addSession("p1", "Fix the chart", { state: "waiting_for_approval" });
+  const info = core.addSession("p1", "Fix the chart", { state: "waiting_for_approval" });
+  Object.assign(info, { sandbox: null, sandbox_reported: true });
   await agentSessions(core).show("p1");
   app = mount(BoxHost, { target, props: { transport: core } });
   await settle();
-  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "rm -rf build" }, title: null });
+  core.ask({
+    id: "q1",
+    session: "s1",
+    project: "p1",
+    tool: "Bash",
+    input: { command: "rm -rf build" },
+    title: null,
+    always: { tool: "Bash", match: "rm -rf build", action: "auto", exact: true },
+  });
   await settle(ARM_MS);
   const box = target.querySelector<HTMLElement>("[data-testid=approval-box]");
 
-  const change = box?.querySelector<HTMLButtonElement>("[data-testid=change-access]");
-  expect(change?.textContent).toBe("Change access…");
-  change?.click();
-  await settle();
-  const menu = box?.querySelector<HTMLElement>("[role=dialog]");
-  expect(menu).not.toBeNull();
-  key(menu?.querySelector("button") ?? (menu as Element), "Enter");
-  await settle();
-  expect(core.sent("permissions.answer")).toEqual([]);
-  change?.click();
-  await settle();
+  // The task's header has the access chip: the card does not repeat it.
+  expect(box?.querySelector("[data-testid=change-access]")).toBeNull();
+  // Nothing contains the agent: the card's reserved line says what Always allow would save, in sight.
+  expect(box?.querySelector(".slot")?.textContent?.trim()).toBe("Not contained: a saved rule runs with your access.");
+
   const explain = () => box?.querySelector<HTMLButtonElement>("[data-testid=approval-explain]")?.click();
   explain();
   await settle();
