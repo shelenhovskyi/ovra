@@ -66,7 +66,7 @@ describe("a task's Review tab", () => {
 
     press("ArrowDown", { key: "ArrowDown", altKey: true });
     await settle();
-    expect(target.querySelector("#review-file-name")?.textContent).toBe("plan.ts");
+    expect(target.querySelector("[data-testid=review-file] h3")?.textContent).toBe("plan.ts");
     expect(text("review-file")).toContain("the readme");
     named("Mark as read")?.click();
     await settle();
@@ -204,5 +204,48 @@ describe("a big change", () => {
     task.show(task.list.files[0]?.key ?? null);
     await settle();
     expect(task.shown).toBe(true);
+  });
+});
+
+describe("a small change in a narrow side", () => {
+  it("reads as one stream: the summary, every file's diff with its own Mark as read, folded groups as a line", async () => {
+    // The side is 400 px wide: jsdom lays nothing out, so its width is told here.
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("frame") ? 400 : 0;
+      },
+    });
+    const observed = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly seen: ResizeObserverCallback) {}
+      observe(): void {
+        this.seen([], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const files = [change("src/plan.ts"), change("README.md"), change("dist/app.min.js")];
+      const { task } = await setup(review("r1", { mode: "isolated", summary: "Done: renamed the plan", files }));
+      expect(target.querySelector("[data-testid=review-tab]")?.classList.contains("stream")).toBe(true);
+      expect(target.querySelector("[data-testid=review-summary]")).not.toBeNull();
+      const shown = () => [...target.querySelectorAll("[data-testid=review-file] h3")].map((h) => h.textContent);
+      expect(shown()).toEqual(["plan.ts", "README.md"]);
+      expect(target.querySelector("[aria-label='Next file']")).toBeNull();
+      // Each file is marked read on its own.
+      target.querySelectorAll<HTMLButtonElement>("[data-testid=review-mark-read]")[1]?.click();
+      flushSync();
+      expect([...task.read]).toEqual([task.list.files.find((f) => f.name === "README.md")?.key]);
+      // The generated file stays folded until opened.
+      named("Generated files")?.click();
+      await settle();
+      expect(shown()).toEqual(["plan.ts", "README.md", "app.min.js"]);
+      expect(task.shown).toBe(true);
+    } finally {
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      globalThis.ResizeObserver = observed;
+    }
   });
 });

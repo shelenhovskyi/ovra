@@ -144,9 +144,8 @@ export class OpenReview {
     else if (by === -1 && this.file) this.show(null);
   }
 
-  /** Marks the file in view read, or not read. */
-  toggleRead(): void {
-    const file = this.file;
+  /** Marks `file` (the file in view by default) read, or not read. */
+  toggleRead(file: ReviewFile | null = this.file): void {
     if (file) this.reads.mark(this.session, file, !this.read.has(file.key));
   }
 

@@ -7,6 +7,8 @@
 // last step only, where it had an earlier one.
 // A protected file's diff counts as seen only when it was read from the
 // version of the files Keep would land (`ProtectedLooks.saw`).
+// In a stream (`stream`: every file of a small review one under another, in
+// a narrow side) it has no Previous and Next: the person scrolls.
 import { untrack } from "svelte";
 import { protectedReason } from "../inbox/describe";
 import HunkDiff from "../inbox/HunkDiff.svelte";
@@ -19,7 +21,10 @@ import PatchView from "../viewers/PatchView.svelte";
 import type { ReviewFile } from "./model";
 import type { OpenReview } from "./open-review.svelte";
 
-let { review, file }: { review: OpenReview; file: ReviewFile } = $props();
+let { review, file, stream = false }: { review: OpenReview; file: ReviewFile; stream?: boolean } = $props();
+
+/** The heading's id, one per file: a stream shows several. */
+const headingId = $derived(`review-file-name-${file.key.replace(/[^\w-]/g, "_")}`);
 
 const inbox = $derived(review.inbox);
 const item = $derived(file.item);
@@ -68,19 +73,21 @@ const discardable = $derived.by((): true | string => {
 const steps = $derived(fileSteps(review.messages, file.file.path));
 </script>
 
-<article class="file" data-testid="review-file" aria-labelledby="review-file-name">
+<article class="file" data-testid="review-file" aria-labelledby={headingId}>
   <header>
     <div class="title">
-      <h3 id="review-file-name"><Cut text={file.name} middle /></h3>
+      <h3 id={headingId}><Cut text={file.name} middle /></h3>
       {#if where}<span class="where"><Cut text={where} middle /></span>{/if}
     </div>
-    <button type="button" class="btn quiet icon" aria-label="Previous file" title="Previous file (Alt+↑)" onclick={() => review.step(-1)}
-      ><Icon name="chevron-left" /></button
-    >
-    <button type="button" class="btn quiet icon" aria-label="Next file" title="Next file (Alt+↓)" onclick={() => review.step(1)}
-      ><Icon name="chevron-right" /></button
-    >
-    <button type="button" class="btn mark" aria-pressed={read} data-testid="review-mark-read" onclick={() => review.toggleRead()}>
+    {#if !stream}
+      <button type="button" class="btn quiet icon" aria-label="Previous file" title="Previous file (Alt+↑)" onclick={() => review.step(-1)}
+        ><Icon name="chevron-left" /></button
+      >
+      <button type="button" class="btn quiet icon" aria-label="Next file" title="Next file (Alt+↓)" onclick={() => review.step(1)}
+        ><Icon name="chevron-right" /></button
+      >
+    {/if}
+    <button type="button" class="btn mark" aria-pressed={read} data-testid="review-mark-read" onclick={() => review.toggleRead(file)}>
       <span class:shown={!read}>Mark as read</span><span class:shown={read}><Icon name="check" small />Read</span>
     </button>
   </header>

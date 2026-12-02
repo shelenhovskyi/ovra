@@ -6,6 +6,9 @@
 // and scroll last seen come back when the person returns to the task.
 // Alt+Down and Alt+Up go to the next and previous file (in a code editor
 // those keys stay the editor's: it handles them first).
+// In a narrow side a small review (under BIG_REVIEW files) reads as one
+// stream instead: the Summary, then every file's diff one under another, so
+// nothing sits in a list squeezed over a file. Folded groups stay folded.
 import { tick, untrack } from "svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import Cut from "../kit/Cut.svelte";
@@ -16,6 +19,9 @@ import FilePane from "./FilePane.svelte";
 import { readLine, sizeLine } from "./model";
 import type { OpenReview } from "./open-review.svelte";
 import Summary from "./Summary.svelte";
+
+/** The widest side that streams a small review (the list sits over the file up to here). */
+const STREAM_WIDTH = 560;
 
 let { review }: { review: OpenReview } = $props();
 
@@ -64,6 +70,25 @@ const read = $derived(review.read);
 let unfolded = $state<string[]>([]);
 
 let pane = $state<HTMLElement>();
+let width = $state(0);
+/** The side is narrow and the review small: one stream instead of a list over one file. */
+const stream = $derived(width > 0 && width <= STREAM_WIDTH && list.files.length < BIG_REVIEW);
+/** The files the stream shows: all but those of folded groups the person did not open. */
+const streamed = $derived(
+  list.repos.flatMap((repo) =>
+    repo.groups.flatMap((group) =>
+      !group.folded || unfolded.includes(`${repo.project}\n${group.kind}`) ? group.files : [],
+    ),
+  ),
+);
+/** Folded groups the stream leaves out, as one line each. */
+const foldedOut = $derived(
+  list.repos.flatMap((repo) =>
+    repo.groups
+      .filter((group) => group.folded && !unfolded.includes(`${repo.project}\n${group.kind}`))
+      .map((group) => ({ fold: `${repo.project}\n${group.kind}`, label: group.label, count: group.files.length })),
+  ),
+);
 // A file, or the summary, opens where the person left it.
 $effect(() => {
   void file?.key;
@@ -74,10 +99,28 @@ $effect(() => {
 });
 </script>
 
-<div class="frame">
-  <div class="review" data-testid="review-tab">
+<div class="frame" bind:clientWidth={width}>
+  <div class="review" class:stream data-testid="review-tab">
     {#if list.files.length === 0 && review.items.every((i) => i.git_changes.length === 0)}
       <p class="empty">No changes to review.</p>
+    {:else if stream}
+      <section
+        class="pane"
+        aria-label="Summary and changes"
+        bind:this={pane}
+        onscroll={(e) => review.scrolled(e.currentTarget.scrollTop)}
+      >
+        <Summary {review} />
+        {#each streamed as entry (entry.key)}
+          <FilePane {review} file={entry} stream />
+        {/each}
+        {#each foldedOut as group (group.fold)}
+          <button type="button" class="row fold out" aria-expanded="false" onclick={() => (unfolded = [...unfolded, group.fold])}>
+            <Icon name="chevron-right" small /><span class="label">{group.label}</span>
+            <span class="count">{group.count}</span>
+          </button>
+        {/each}
+      </section>
     {:else}
       <nav class="files" aria-label="Changed files">
         <button
@@ -257,6 +300,14 @@ $effect(() => {
   .pane {
     min-width: 0;
     overflow: auto;
+  }
+  .review.stream {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .out {
+    width: auto;
+    margin: var(--sp-2) var(--pad-panel) var(--pad-panel);
   }
   @container review (max-width: 560px) {
     .review {
