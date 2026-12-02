@@ -48,6 +48,7 @@ Tasks
   ---
   Next Thing That Needs You CmdOrCtrl+J -> needs.next
   Earlier Tasks -> agents.history
+  Agent Browser        CmdOrCtrl+Shift+B -> browser.toggle
   Servers              Alt+CmdOrCtrl+S -> servers.toggle
   Activity Log         Alt+CmdOrCtrl+L -> audit.toggle
 Window

@@ -141,6 +141,7 @@ pub(crate) const MENU_BAR: &[Group] = &[
             Sep,
             run("needs.next", "Next Thing That Needs You", "Mod+J"),
             run_unbound("agents.history", "Earlier Tasks"),
+            run("browser.toggle", "Agent Browser", "Mod+Shift+B"),
             run("servers.toggle", "Servers", "Alt+Mod+S"),
             run("audit.toggle", "Activity Log", "Alt+Mod+L"),
         ],
