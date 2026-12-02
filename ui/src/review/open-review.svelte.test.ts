@@ -91,6 +91,8 @@ describe("the open task's review", () => {
     expect(direct.task.said).toBe("Discarded. Undo is beside “Discarded” at the top.");
     const copy = await open([review("r1", { mode: "isolated" })]);
     expect(copy.task.discardUndoes).toBe(false);
+    await copy.task.discard();
+    expect(copy.task.said).toBe("Discarded.");
   });
 
   it("sends Ask for changes with the line comments and leaves the person where they were", async () => {

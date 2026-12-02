@@ -275,9 +275,11 @@ export class OpenReview {
   async discard(): Promise<boolean> {
     const open = this.open;
     if (open.length === 0 || this.busy) return false;
+    // Read before the items leave `open`: of none, every one is "direct".
+    const undoes = this.discardUndoes;
     for (const item of open) if (!(await this.inbox.reject(item.id))) return false;
     this.comments = [];
-    this.said = this.discardUndoes ? "Discarded. Undo is beside “Discarded” at the top." : "Discarded.";
+    this.said = undoes ? "Discarded. Undo is beside “Discarded” at the top." : "Discarded.";
     return true;
   }
 
