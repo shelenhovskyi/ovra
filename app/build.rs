@@ -13,6 +13,8 @@ fn main() {
         "ovra_remote_restart",
         "ovra_remote_install",
         "ovra_open_url",
+        "ovra_attention",
+        "ovra_global_shortcut",
     ]);
     remote_builds();
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

@@ -1,0 +1,12 @@
+---
+source: app/src/outside.rs
+expression: outline(&lines(&attention))
+---
+Fix login · Wants to run npm test -> need:tool:7
+Sort imports · 3 changed files -> need:review:3
+---
+(2 agents working)
+Tell the Coordinator…
+Open Ovra
+---
+Quit Ovra

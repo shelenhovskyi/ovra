@@ -7,6 +7,7 @@
 mod frame_rate;
 mod mailbox;
 mod menu;
+mod outside;
 mod remote;
 
 use std::sync::Arc;
@@ -157,6 +158,33 @@ async fn ovra_remote_install(
 #[tauri::command]
 fn ovra_open_url(url: String) -> Result<(), String> {
     remote::open_url(&url)
+}
+
+/// What waits for the person, from the main window: the menu-bar icon
+/// (when the person turned it on) and the Dock badge show it (`outside`).
+#[tauri::command]
+fn ovra_attention(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    outside: tauri::State<'_, outside::Outside>,
+    attention: outside::Attention,
+) -> Result<(), String> {
+    main_only(&window)?;
+    outside
+        .show(&app, &attention)
+        .map_err(|err| format!("Ovra could not update its menu-bar icon: {err}"))
+}
+
+/// The keys that bring Ovra up from any app, as the person set them in
+/// Settings; `None` turns them off. For the main window only.
+#[tauri::command]
+fn ovra_global_shortcut(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    keys: Option<String>,
+) -> Result<(), String> {
+    main_only(&window)?;
+    outside::set_shortcut(&app, keys.as_deref())
 }
 
 /// Shows the system's folder dialog over `window` and returns the chosen
@@ -372,6 +400,9 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         // Folder dialogs, opened from Rust only (`ovra_pick_folder`).
         .plugin(tauri_plugin_dialog::init())
+        // The shortcut that brings Ovra up, registered from Rust only
+        // (`ovra_global_shortcut`).
+        .plugin(outside::shortcut_plugin())
         .plugin(window_chrome())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -436,6 +467,7 @@ fn main() {
             app.manage(ServersDir(servers_dir));
             app.manage(remote::Remotes::new(ssh));
             app.manage(mailbox::Mailboxes::default());
+            app.manage(outside::Outside::default());
             app.manage(Importer {
                 fs: fs.clone(),
                 projects: store.clone(),
@@ -493,7 +525,9 @@ fn main() {
             ovra_remote_stop,
             ovra_remote_restart,
             ovra_remote_install,
-            ovra_open_url
+            ovra_open_url,
+            ovra_attention,
+            ovra_global_shortcut
         ])
         .build(tauri::generate_context!());
     match result {
