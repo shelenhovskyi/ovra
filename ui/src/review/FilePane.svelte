@@ -43,6 +43,8 @@ const key = $derived(`${item.id}\n${file.file.path}\n${lastStep}\n${inbox.change
 $effect(() => {
   const at = key;
   const [shown, path, step] = [item, file.file, lastStep];
+  // Drawn from the copy instead (`shape`): no diff to load.
+  if (shape) return;
   let live = true;
   untrack(() => {
     inbox

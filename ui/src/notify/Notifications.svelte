@@ -167,8 +167,10 @@ const shown = $derived(
 const heard = new Set<number>();
 $effect(() => {
   for (const toast of notifier.toasts) {
-    if (heard.has(toast.id) || toast.level !== "info") continue;
+    if (heard.has(toast.id) || toast.key === APPROVALS_KEY || toast.level === "error") continue;
     heard.add(toast.id);
+    // A request for the person (setup failed) whose toast shows is said by the urgent region; one beside its row, here.
+    if (toast.level !== "info" && untrack(() => !(rowSays(toast) && seen(toast)))) continue;
     if (!(toast.about ?? []).some((lead) => untrack(() => open(lead)))) announce(toast.text);
   }
 });
@@ -200,8 +202,14 @@ function showApprovals(): void {
 /** Requests and errors in sight are said at once, without the toast's buttons. */
 const urgent = $derived(shown.filter((t) => t.level !== "info"));
 // What these regions say counts as said: the Needs you count then does not say it again.
+const spokenIds = new Set<string>();
 $effect(() => {
-  if (urgent.length > 0 || said) spoke();
+  const ids = [...urgent.map((t) => `t${t.id}`), ...(said ? [`r${said.id}`] : [])];
+  untrack(() => {
+    const fresh = ids.filter((id) => !spokenIds.has(id));
+    for (const id of fresh) spokenIds.add(id);
+    if (fresh.length > 0) spoke();
+  });
 });
 
 /** The gaps under and over the stack, as in the styles. */

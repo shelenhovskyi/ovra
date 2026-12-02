@@ -141,6 +141,16 @@ function fileOf(step: Step): string | null {
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+/**
+ * Whether a step's file is one "Open" can show: inside the session's folder
+ * (relative to it, or under `root`), a plain path, never an address.
+ */
+function canOpen(path: string): boolean {
+  if (/[\\?#%]|^[a-z][a-z0-9+.-]*:/i.test(path)) return false;
+  if (!path.startsWith("/")) return !path.split("/").includes("..");
+  return root !== null && path.startsWith(`${root}/`) && !path.split("/").includes("..");
+}
+
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The entries last shown: their rows need no update when a message comes. */
@@ -377,8 +387,7 @@ const LITERAL: ReadonlySet<string> = new Set([
     </summary>
     <div class="body">
       <!-- The file it wrote or read opens where its task shows files: from the task's copy, read-only, if it changed it. -->
-      <!-- (A Windows path with backslashes is not a link: nothing would open.) -->
-      {#if file && onlink && !failed && !denied && !file.includes("\\")}
+      {#if file && onlink && !failed && !denied && canOpen(file)}
         <button type="button" class="btn sm open-file" onclick={() => onlink(file)}>Open {baseName(file)}</button>
       {/if}
       {#if summary}

@@ -4,7 +4,8 @@ import { MAX_ROWS, parseTable, shapeOf } from "./copy-file";
 describe("copy-file", () => {
   it("draws images and new tables, never a deleted file or a changed table", () => {
     expect(shapeOf("out/plot.PNG", "added")).toBe("image");
-    expect(shapeOf("logo.svg", "modified")).toBe("image");
+    expect(shapeOf("logo.svg", "added")).toBe("image");
+    expect(shapeOf("logo.svg", "modified")).toBeNull();
     expect(shapeOf("out/result.csv", "added")).toBe("table");
     expect(shapeOf("out/result.tsv", "added")).toBe("table");
     expect(shapeOf("out/result.csv", "modified")).toBeNull();

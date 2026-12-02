@@ -22,7 +22,8 @@ function extension(path: string): string {
 export function shapeOf(path: string, kind: ChangeKind): Shape | null {
   if (kind === "deleted") return null;
   const ext = extension(path);
-  if (IMAGES.has(ext)) return "image";
+  // An SVG is text too: a changed one keeps its diff, whose parts can be discarded.
+  if (IMAGES.has(ext) && (ext !== "svg" || kind === "added")) return "image";
   if ((ext === "csv" || ext === "tsv") && kind === "added") return "table";
   return null;
 }

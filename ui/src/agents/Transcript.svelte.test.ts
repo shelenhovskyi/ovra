@@ -150,46 +150,29 @@ it("names files relative to the session's folder, with the whole path on hover",
   expect(summary?.querySelector("code")?.classList.contains("path")).toBe(true);
 });
 
-it("opens the file a step wrote from its body, through onlink", () => {
+it("opens a file a step wrote inside the task's folder, through onlink", () => {
   const onlink = vi.fn();
   const file_path = "/tmp/copy/out/plot.png";
+  const step = (id: string, name: string, path: string, is_error = false): AgentMessage[] => [
+    { kind: "tool_use", id, name, input: { file_path: path }, call: { kind: "edit", paths: [path] } },
+    { kind: "tool_result", tool_use_id: id, output: "ok", is_error },
+  ];
   app = mount(Transcript, {
     target: document.body,
     props: {
+      root: "/tmp/copy",
       onlink,
       messages: [
-        {
-          kind: "tool_use",
-          id: "t1",
-          name: "Write",
-          input: { file_path, content: "png" },
-          call: { kind: "edit", paths: [file_path] },
-        },
-        {
-          kind: "tool_result",
-          tool_use_id: "t1",
-          output: "ok",
-          is_error: false,
-        },
-        {
-          kind: "tool_use",
-          id: "t2",
-          name: "Write",
-          input: { file_path: "b.txt" },
-          call: { kind: "edit", paths: ["b.txt"] },
-        },
-        {
-          kind: "tool_result",
-          tool_use_id: "t2",
-          output: "denied",
-          is_error: true,
-        },
+        ...step("t1", "Write", file_path),
+        ...step("t2", "Write", "b.txt", true),
+        ...step("t3", "Read", "/etc/hosts"),
+        ...step("t4", "Read", "https://x.test/a"),
       ],
     },
   });
   flushSync();
   const open = [...document.querySelectorAll<HTMLButtonElement>(".step .body button")].map((b) => b.textContent);
-  // A failed write made no file to open.
+  // A failed write made no file; a file outside the task's folder, or an address, is not opened from here.
   expect(open).toEqual(["Open plot.png"]);
   document.querySelector<HTMLButtonElement>(".step .body button")?.click();
   expect(onlink).toHaveBeenCalledWith(file_path);
