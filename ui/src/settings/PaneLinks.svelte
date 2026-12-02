@@ -25,42 +25,55 @@ const { panes, onopen, label }: { panes: Pane[]; onopen: (id: PaneId) => void; l
 
 <style>
   .links:not(:first-child) {
-    margin-top: var(--sp-4);
+    margin-top: var(--sp-5);
   }
   h3 {
-    margin: 0 0 var(--sp-2);
+    margin: 0 0 var(--sp-2) var(--sp-1);
     font: var(--t-small);
     font-weight: 600;
     color: var(--text-2);
   }
+  /* An island of rows (Settings B): a hairline between rows, the whole row opens its pane. */
   .rows {
     margin: 0;
-    padding: var(--sp-1);
+    padding: 0;
     list-style: none;
-    background: var(--s1);
-    border-radius: var(--r-lg);
-    box-shadow: 0 0 0 1px var(--separator);
+    background: var(--s2);
+    border-radius: var(--r-md);
+  }
+  li + li button {
+    border-top: 1px solid var(--separator);
+  }
+  li:first-child button {
+    border-radius: var(--r-md) var(--r-md) 0 0;
+  }
+  li:last-child button {
+    border-radius: 0 0 var(--r-md) var(--r-md);
+  }
+  li:only-child button {
+    border-radius: var(--r-md);
   }
   button {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
     width: 100%;
-    padding: var(--sp-2) var(--sp-3);
-    font: var(--t-small);
+    min-height: 44px;
+    padding: var(--sp-2) var(--sp-4);
+    font: var(--t-body);
     text-align: left;
     color: var(--text);
     background: transparent;
     border: 0;
-    border-radius: var(--r-sm);
+    border-radius: 0;
     cursor: default;
   }
   button:hover {
-    background: var(--s3);
+    background: var(--sel-focus);
   }
   button > :global(.icon) {
     flex: none;
-    color: var(--text-2);
+    color: var(--text-3);
   }
   .text {
     display: flex;
@@ -68,10 +81,14 @@ const { panes, onopen, label }: { panes: Pane[]; onopen: (id: PaneId) => void; l
     flex-direction: column;
     min-width: 0;
   }
-  .name {
-    font-weight: 500;
-  }
   .line {
     color: var(--text-2);
+    font: var(--t-caption);
+    font-weight: 400;
+  }
+  @media (forced-colors: active) {
+    .rows {
+      border: 1px solid CanvasText;
+    }
   }
 </style>

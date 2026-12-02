@@ -18,37 +18,26 @@ async function turnOn(): Promise<void> {
 }
 </script>
 
-<p class="field">
-  <span>System notifications</span>
-  <strong data-testid="notifications-state"
-    >{{ granted: "On", denied: "Blocked", default: "Off", unsupported: "Not available here" }[permission]}</strong
-  >
-</p>
-{#if permission === "default"}
-  <button type="button" class="btn primary" onclick={() => void turnOn()}>Turn on</button>
-{:else if permission === "denied"}
-  <p class="note">Allow them for Ovra in your system's settings.</p>
-{/if}
-<p class="note">Only while Ovra is in the background.</p>
+<div class="xrow">
+  <span class="text">
+    <span>System notifications</span>
+    <span class="hint"
+      >{permission === "denied" ? "Allow them for Ovra in your system's settings." : "Only while Ovra is in the background."}</span
+    >
+  </span>
+  {#if permission === "default"}
+    <button type="button" class="btn sm" onclick={() => void turnOn()}>Turn on</button>
+  {:else}
+    <strong class="state" data-testid="notifications-state"
+      >{{ granted: "On", denied: "Blocked", default: "Off", unsupported: "Not available here" }[permission]}</strong
+    >
+  {/if}
+</div>
 <DoneSoundField />
 
 <style>
-  .field {
-    display: flex;
-    gap: var(--sp-3);
-    max-width: 480px;
-    margin: 0;
-  }
-  .field span {
-    min-width: 160px;
+  .state {
     color: var(--text-2);
-  }
-  .field strong {
-    font-weight: 500;
-  }
-  .note {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
+    font-weight: 400;
   }
 </style>

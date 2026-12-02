@@ -57,50 +57,37 @@ async function save(input: HTMLInputElement): Promise<void> {
 </script>
 
 {#if limit}
-  <div class="limit" data-testid={id}>
-    <label class="field">
-      <span>{research ? "Research agents at once" : "Agents at once"}</span>
-      <input
-        type="number"
-        min={limit.min}
-        max={limit.max}
-        step="1"
-        value={limit.limit}
-        aria-describedby="{id}-why"
-        aria-invalid={error !== null}
-        onchange={(e) => void save(e.currentTarget)}
-      />
-    </label>
-    <p class="hint" id="{id}-why">
-      {#if research}
-        They only read, and use your Claude limits too. 0 turns research off.
-      {:else}
-      More agents finish sooner but use more of your Claude limits. Extra tasks wait their turn.
-      {/if}
-    </p>
+  <div class="xrow limit" data-testid={id}>
+    <span class="text">
+      <label for="{id}-field">{research ? "Research agents at once" : "Agents at once"}</label>
+      <span class="hint" id="{id}-why">
+        {#if research}
+          They only read, and use your Claude limits too. 0 turns research off.
+        {:else}
+          More finish sooner but use more of your Claude limits. Extra tasks wait their turn.
+        {/if}
+      </span>
+    </span>
+    <input
+      id="{id}-field"
+      type="number"
+      min={limit.min}
+      max={limit.max}
+      step="1"
+      value={limit.limit}
+      aria-describedby="{id}-why"
+      aria-invalid={error !== null}
+      onchange={(e) => void save(e.currentTarget)}
+    />
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
 {/if}
 
 <style>
-  .limit {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .field {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .field span {
-    min-width: 160px;
-  }
   /* A field as in the other panes: a grey capsule, no browser border. */
-  .field input {
+  input {
     box-sizing: border-box;
-    width: 80px;
+    width: 72px;
     height: var(--ctl);
     padding: 0 var(--sp-3);
     font: inherit;
@@ -111,16 +98,9 @@ async function save(input: HTMLInputElement): Promise<void> {
     border-radius: var(--r-control);
   }
   @media (forced-colors: active) {
-    .field input {
+    input {
       border: 1px solid ButtonText;
     }
-  }
-  p {
-    margin: 0;
-  }
-  .hint {
-    font: var(--t-small);
-    color: var(--text-2);
   }
   .error {
     color: var(--danger);

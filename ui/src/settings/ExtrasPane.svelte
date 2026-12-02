@@ -42,14 +42,14 @@ const review = ROWS.filter((r) => r.group === "review" && !on.has(r.pref));
 {#if first.length > 0}
   <section aria-labelledby="extras-on" class="group">
     <h3 id="extras-on">On</h3>
-    <div class="isl">
+    <div class="box">
       {#each first as row (row.pref)}<row.field />{/each}
     </div>
   </section>
 {/if}
 <section aria-labelledby="extras-tasks" class="group">
   <h3 id="extras-tasks">Starting tasks</h3>
-  <div class="isl">
+  <div class="box">
     {#each tasks as row (row.pref)}<row.field />{/each}
     <SchedulesSwitch />
     <AgentLimitField research />
@@ -57,7 +57,7 @@ const review = ROWS.filter((r) => r.group === "review" && !on.has(r.pref));
 </section>
 <section aria-labelledby="extras-review" class="group">
   <h3 id="extras-review">Reviewing and watching</h3>
-  <div class="isl">
+  <div class="box">
     {#each review as row (row.pref)}<row.field />{/each}
     <TerminalStartField />
   </div>
@@ -65,56 +65,11 @@ const review = ROWS.filter((r) => r.group === "review" && !on.has(r.pref));
 <!-- The list is the region; this heading names it. -->
 <div class="group">
   <h3 id="extras-templates">Task templates</h3>
-  <div class="isl pad"><TemplatesField labelledby="extras-templates" /></div>
+  <div class="box"><TemplatesField labelledby="extras-templates" /></div>
 </div>
 
 <style>
   .group + .group {
     margin-top: var(--sp-5);
-  }
-  h3 {
-    margin: 0 0 var(--sp-2) var(--sp-1);
-    font: var(--t-caption);
-    font-weight: 600;
-    color: var(--text-2);
-  }
-  /* An island of rows: name and one short line on the left, the switch at the end. */
-  .isl {
-    background: var(--s2);
-    border-radius: var(--r-md);
-  }
-  .isl.pad {
-    padding: var(--sp-3) var(--sp-4);
-  }
-  .isl > :global(*) {
-    padding: var(--sp-2) var(--sp-4);
-  }
-  .isl > :global(* + *) {
-    border-top: 1px solid var(--separator);
-  }
-  .isl :global(.xrow) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 var(--sp-4);
-    min-height: 44px;
-  }
-  .isl :global(.xrow > .text) {
-    display: flex;
-    flex-direction: column;
-  }
-  .isl :global(.xrow > .error) {
-    grid-column: 1 / -1;
-  }
-  .isl :global(.hint) {
-    margin: 0;
-    font: var(--t-caption);
-    font-weight: 400;
-    color: var(--text-2);
-  }
-  @media (forced-colors: active) {
-    .isl {
-      border: 1px solid CanvasText;
-    }
   }
 </style>

@@ -80,24 +80,21 @@ async function again(): Promise<void> {
     </form>
   {:else}
     <div class="row">
-      <button type="button" class="btn" disabled={busy} onclick={() => void again()}>Check again</button>
-      <button type="button" class="btn" onclick={() => ((path = setup?.path ?? ""), (editing = true))}>Set path…</button>
+      <button type="button" class="btn sm" disabled={busy} onclick={() => void again()}>Check again</button>
+      <button type="button" class="btn sm" onclick={() => ((path = setup?.path ?? ""), (editing = true))}>Set path…</button>
     </div>
   {/if}
 </section>
 
 <style>
-  /* One agent in Settings > Agents' card, under a hairline: the same left
-     edge, type and buttons as Claude's section above it. */
+  /* One agent, one row of Settings > Agents' island (its hairline is the island's). */
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-    padding-top: var(--sp-4);
+    gap: var(--sp-1);
     font: var(--t-small);
-    border-top: 1px solid var(--separator);
   }
-  h3 {
+  .card h3 {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -105,7 +102,7 @@ async function again(): Promise<void> {
     font: var(--t-headline);
   }
   /* Something to do: a small amber dot, not a coloured title. */
-  .problem h3::after {
+  .card.problem h3::after {
     content: "";
     width: 8px;
     height: 8px;
@@ -135,6 +132,7 @@ async function again(): Promise<void> {
   .row {
     display: flex;
     gap: var(--sp-2);
+    margin-top: var(--sp-1);
   }
   input {
     height: var(--ctl);

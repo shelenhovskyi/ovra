@@ -11,36 +11,18 @@ function onchange(event: Event & { currentTarget: HTMLInputElement }) {
 }
 </script>
 
-<div class="sound">
-  <label class="check">
-    <input
-      type="checkbox"
-      role="switch"
-      checked={agentPrefs.doneSound}
-      {onchange}
-      aria-describedby="done-sound-why"
-      data-testid="done-sound"
-    />
-    Play a sound when a task is done
-  </label>
-  <p class="hint" id="done-sound-why">Also while Ovra is in front.</p>
+<div class="xrow sound">
+  <span class="text">
+    <label for="done-sound">Play a sound when a task is done</label>
+    <span class="hint" id="done-sound-why">Also while Ovra is in front.</span>
+  </span>
+  <input
+    id="done-sound"
+    type="checkbox"
+    role="switch"
+    checked={agentPrefs.doneSound}
+    {onchange}
+    aria-describedby="done-sound-why"
+    data-testid="done-sound"
+  />
 </div>
-
-<style>
-  .sound {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
-  }
-</style>
