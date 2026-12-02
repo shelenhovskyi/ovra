@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
+import { coordinatorThread } from "../coordinator/thread.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -19,10 +20,17 @@ async function settle() {
   flushSync();
 }
 
-it("shows the task with its state, Stop and the side's button in the header, the composer in the dock, and settles in place", async () => {
+it("shows the task with its state, Stop and the side's button in the header, the composer in the dock, links back to the person's message and settles in place", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the export", { state: "working" });
   core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the export", from: "person" }]);
+  core.coordinator.set("p1", {
+    entries: [
+      { id: 1, at_ms: 1, kind: "you", text: "Fix the export" },
+      { id: 2, at_ms: 2, kind: "started", reply_to: 1, task: "t1", session: "s1" },
+    ],
+    read: 2,
+  });
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   const sessions = agentSessions(core);
@@ -49,6 +57,12 @@ it("shows the task with its state, Stop and the side's button in the header, the
   flushSync();
   expect(workspace.side).toMatchObject({ open: true, tab: "activity" });
   expect(side()?.getAttribute("aria-expanded")).toBe("true");
+
+  // "From your message" opens the Coordinator conversation at the person's line.
+  document.querySelector<HTMLButtonElement>("[data-testid=task-from-message]")?.click();
+  expect([workspace.selected, coordinatorThread(core).shown]).toEqual(["coordinator", 1]);
+  workspace.openTask("s1");
+  flushSync();
 
   // The task leaves the list: it stays on screen until the person leaves it.
   sessions.byId.delete("s1");

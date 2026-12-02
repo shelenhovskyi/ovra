@@ -2,7 +2,8 @@
 // One task in the centre (docs/specs/redesign-list.md, track CT): the header
 // says its title, its state in words (the same word as its row), the
 // repositories it changes and its access, with Stop while the agent works and
-// More; "Changes N" at the top right opens the side on its changes (or its
+// More; "From your message" goes back to the person's line in the Coordinator
+// conversation that started it; "Changes N" at the top right opens the side on its changes (or its
 // activity before it has any). The conversation scrolls under it; the dock
 // holds what the task waits on now (the boxes of task/footer.ts). After a
 // decision the task settles in place: it stays here, with its result line,
@@ -17,6 +18,7 @@ import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { takeAsks, taskAsks } from "../code/task-asks.svelte";
 import { followTaskLink, taskLink } from "../code/task-links";
+import { coordinatorThread, startedBy } from "../coordinator/thread.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
 import type { SessionInfo } from "../lib/protocol";
@@ -51,6 +53,7 @@ const drafts = contextDrafts(transport);
 const browsers = sessionBrowsers(transport);
 const servers = new ProjectServers(transport);
 const needs = liveNeeds(transport);
+const coordinator = coordinatorThread(transport);
 
 /** The last word on the task: it stays on screen when the task leaves the list (settle in place). */
 let last = $state<SessionInfo | null>(null);
@@ -66,6 +69,11 @@ const whole = $derived(
   role?.kind === "worker" && role.coordinator ? (sessions.byId.get(role.coordinator) ?? null) : null,
 );
 const messages = $derived(sessions.transcripts.get(session) ?? []);
+// "From your message": the person's line in the Coordinator conversation that started this task.
+$effect(() => {
+  if (info) coordinator.watch(info.project);
+});
+const fromLine = $derived(info ? startedBy(coordinator.entries(info.project), session) : null);
 const agent = $derived(info ? names.name(info.agent) : "The agent");
 const project = $derived(workspace.project);
 
@@ -207,6 +215,15 @@ function show(tab: SideTab): void {
         repos={review.list.repos.flatMap((r) => (r.name ? [r.name] : []))}
       />
       <UndoDecision {review} />
+      {#if fromLine}
+        <button
+          type="button"
+          class="btn quiet sm"
+          data-testid="task-from-message"
+          title="Open the Coordinator conversation at your message"
+          onclick={() => fromLine && coordinator.show(workspace, fromLine.id)}>From your message</button
+        >
+      {/if}
       {#if whole}
         <button type="button" class="btn quiet sm link" onclick={() => workspace.openTask(whole.id)}
           >Part of “<span class="name">{whole.title}</span>”</button
