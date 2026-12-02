@@ -76,6 +76,12 @@ describe("a task's review", () => {
     expect(isGenerated(change("api/v1.pb.go"))).toBe(true);
     expect(isGenerated(change("pnpm-lock.yaml"))).toBe(false);
     expect(isGenerated(change("build/hook.sh", { protected: true }))).toBe(false);
+    // A table or a plot a script made is its result, not build output.
+    expect([
+      isGenerated(change("out/prices.csv")),
+      isGenerated(change("out/plot.png")),
+      isGenerated(change("out/app.js")),
+    ]).toEqual([false, false, true]);
   });
 
   it("says how much is read and how big a change is", () => {

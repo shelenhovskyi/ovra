@@ -66,9 +66,12 @@ const HEADINGS: Record<GroupKind, string> = {
 const GENERATED =
   /(^|\/)(dist|build|out|target|coverage|__generated__|__snapshots__)\/|\.(min\.(js|css)|snap|map)$|\.(generated|gen|pb)\.[a-z]+$|_pb2\.py$/i;
 
-/** Whether `file` was written by a program; a protected file never counts as one. */
+/** Data and pictures a script made are its results, not build output, even under `out/` or `build/`. */
+const RESULTS = /\.(csv|tsv|parquet|xlsx|png|jpe?g|gif|webp|pdf)$/i;
+
+/** Whether `file` was written by a program; a protected file, or a result like a table or a plot, never counts as one. */
 export function isGenerated(file: FileChange): boolean {
-  return !file.protected && GENERATED.test(file.path);
+  return !file.protected && GENERATED.test(file.path) && !RESULTS.test(file.path);
 }
 
 /**
