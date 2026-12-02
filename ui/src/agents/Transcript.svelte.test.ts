@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
-import type { AgentMessage } from "../lib/protocol";
+import type { AgentMessage, AgentStatus } from "../lib/protocol";
 import Transcript from "./Transcript.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -282,4 +282,52 @@ it("marks where the agent compacted its context, and leaves the passport out of 
   expect(line?.title).toContain("Claude summarized the conversation");
   expect(document.querySelectorAll(".entries > li")).toHaveLength(2);
   expect(document.body.textContent).not.toContain("2.1.331");
+});
+
+it("opens a long conversation at its last 60 entries and draws older ones on request, in the same conversation", () => {
+  const said = (n: number): AgentMessage[] =>
+    Array.from({ length: n }, (_, i) => ({ kind: "user_text", text: `Message ${i}`, from: "person" }) as AgentMessage);
+  const props = $state<{ messages: AgentMessage[] }>({ messages: said(150) });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const texts = () => [...document.querySelectorAll("li.user_text p")].map((p) => p.textContent);
+  const earlier = () => document.querySelector<HTMLButtonElement>("[data-testid=show-earlier]");
+  expect(texts()).toHaveLength(60);
+  expect(texts()[0]).toBe("Message 90");
+  // New messages join below; the first drawn one stays.
+  props.messages = [...props.messages, { kind: "user_text", text: "Message 150", from: "person" }];
+  flushSync();
+  expect(texts()).toHaveLength(61);
+  expect(texts()[0]).toBe("Message 90");
+  earlier()?.click();
+  flushSync();
+  expect(texts()[0]).toBe("Message 30");
+  earlier()?.click();
+  flushSync();
+  expect(texts()).toHaveLength(151);
+  expect(earlier()).toBeNull();
+  // Another conversation opens at its own end again.
+  props.messages = said(100).map((m, i) => ({ ...m, text: `Other ${i}` }) as AgentMessage);
+  flushSync();
+  expect(texts()[0]).toBe("Other 40");
+});
+
+it("follows the end on a new state, not on each new status object of the same state", () => {
+  const props = $state<{ messages: AgentMessage[]; status: AgentStatus }>({
+    messages: [{ kind: "user_text", text: "Fix it", from: "person" }],
+    status: { state: "working" },
+  });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const log = document.querySelector<HTMLElement>("[role=log]");
+  if (!log) throw new Error("no log");
+  Object.defineProperty(log, "scrollHeight", { value: 1000 });
+  // Each step of the agent brings a new status object: reading the log's height each time costs a layout.
+  log.scrollTop = 990;
+  props.status = { state: "working" };
+  flushSync();
+  expect(log.scrollTop).toBe(990);
+  props.status = { state: "idle" };
+  flushSync();
+  expect(log.scrollTop).toBe(1000);
 });

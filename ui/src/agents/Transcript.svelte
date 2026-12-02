@@ -5,7 +5,7 @@
 // full; each tool call is a one-line step that opens for its details, and
 // reads and searches in a row fold into one group (`steps.ts`). It follows
 // new messages only while scrolled to within 60 px of the end.
-import { type Snippet, untrack } from "svelte";
+import { type Snippet, tick, untrack } from "svelte";
 import { describeTool } from "../approvals/describe";
 import type { AgentMessage, AgentStatus, Billing, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
@@ -147,6 +147,39 @@ const shown = $derived.by(() => {
   return bursts ? joinBursts(previous) : previous;
 });
 
+/**
+ * A long conversation opens with its last entries drawn; older ones come as
+ * the person scrolls up, or presses "Show earlier messages". Drawing every
+ * entry of a 300-message task took about 100 ms each time it opened.
+ */
+const FIRST = 60;
+const MORE = 60;
+/** The conversation's first message: a new one is another conversation (or the same one read again). */
+const head = $derived(messages[0]);
+/** How many entries there were when this conversation was first drawn: new ones join below. */
+const base = $derived.by(() => {
+  void head;
+  return untrack(() => shown.length);
+});
+/** The older entries the person asked for, in this conversation. */
+let older = $state.raw<{ head: AgentMessage | undefined; count: number }>({ head: undefined, count: 0 });
+const from = $derived(
+  Math.min(Math.max(0, base - FIRST - (older.head === head ? older.count : 0)), Math.max(0, shown.length - FIRST)),
+);
+const drawn = $derived(from > 0 ? shown.slice(from) : shown);
+
+/** Draws `MORE` older entries above, and keeps what the person reads where it was. */
+function showEarlier(): void {
+  if (from === 0) return;
+  const before = box ? { top: box.scrollTop, height: box.scrollHeight } : null;
+  older = { head, count: (older.head === head ? older.count : 0) + MORE };
+  void tick().then(() => {
+    if (!box || !before) return;
+    // Chromium keeps the reading in place on its own (scroll anchoring); WebKit does not.
+    if (Math.abs(box.scrollTop - before.top) < 1) box.scrollTop = before.top + box.scrollHeight - before.height;
+  });
+}
+
 const turnOf = $derived(turnsOf(messages));
 /** While the agent works, the burst it is in stays open: its steps show as they happen. */
 const openBurst = $derived(bursts && isBusy(status) && shown.at(-1)?.kind === "burst" ? shown.length - 1 : -1);
@@ -184,15 +217,15 @@ function lines(text: string): string {
 }
 
 /** The last thing the agent said, for the live region. */
+const lastSaid = $derived.by(() => {
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i]?.kind === "assistant_text") return messages[i];
+  return undefined;
+});
+/** Worked out again only when the agent says something new, not at each of its steps. */
 const spoken = $derived.by(() => {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i];
-    if (message?.kind === "assistant_text") {
-      const text = plainChat(message.text);
-      return `${agent}: ${text.length > MAX_SPOKEN ? `${text.slice(0, MAX_SPOKEN)}…` : text}`;
-    }
-  }
-  return "";
+  if (lastSaid?.kind !== "assistant_text") return "";
+  const text = plainChat(lastSaid.text);
+  return `${agent}: ${text.length > MAX_SPOKEN ? `${text.slice(0, MAX_SPOKEN)}…` : text}`;
 });
 
 /** Scrolled further than this from the end, new messages no longer pull the view down. */
@@ -205,8 +238,12 @@ let faded = $state(false);
 let seen = $state(0);
 const fresh = $derived(detached ? Math.max(0, shown.length - seen) : 0);
 
+/** Closer than this to the top, the older entries are drawn. */
+const EARLIER_PX = 400;
+
 function onscroll(): void {
   if (!box) return;
+  if (from > 0 && box.scrollTop < EARLIER_PX) showEarlier();
   faded = box.scrollTop > 0;
   const away = box.scrollHeight - box.scrollTop - box.clientHeight > FOLLOW_PX;
   if (away && !detached) seen = shown.length;
@@ -223,8 +260,11 @@ function jump(): void {
 
 // Follow new messages, and the text that streams in, unless scrolled away.
 // The person's own message always brings the view down: they want to see the answer.
+// Keyed by what changes the end, not by the status object: every activity
+// of the agent brings a new one, and each follow costs a layout of the log.
+const end = $derived(`${messages.length} ${partial.length} ${status?.state ?? ""}`);
 $effect(() => {
-  void [messages.length, partial, status, tail];
+  void [end, tail];
   const last = messages[messages.length - 1];
   const sent = last?.kind === "user_text" && last.from === "person";
   if (!box || (!sent && untrack(() => detached))) return;
@@ -340,7 +380,15 @@ const lastError = $derived.by(() => {
   data-testid="transcript"
 >
 <ol class="entries">
-  {#each shown as entry, i (i)}
+  {#if from > 0}
+    <li class="earlier">
+      <button type="button" class="btn quiet sm" data-testid="show-earlier" onclick={showEarlier}
+        >Show earlier messages</button
+      >
+    </li>
+  {/if}
+  {#each drawn as entry, n (from + n)}
+    {@const i = from + n}
     {@const turn = turnAt[i] ?? 0}
     {#if undone && turn === undone.from && turnAt[i - 1] !== turn}
       <li class="set-back" data-testid="set-back-divider">
@@ -572,6 +620,9 @@ const lastError = $derived.by(() => {
   .entries {
     display: contents;
     list-style: none;
+  }
+  .earlier {
+    align-self: center;
   }
   .transcript.faded {
     mask-image: linear-gradient(to bottom, transparent, currentColor 20px);
