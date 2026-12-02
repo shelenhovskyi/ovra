@@ -99,7 +99,7 @@ async function seed(session: Session, project: string): Promise<void> {
   // A task through the Coordinator in eight parts with long names; each writes its notes and asks for review.
   await call(url, "orchestration.start", {
     project,
-    prompt: title("Harsh split", 1),
+    prompt: title("Split", 1),
     limits: { max_workers: 8, budget_micro_usd: null },
   });
   // Tasks that wait for an approval of a 400-character command.
@@ -240,7 +240,7 @@ export default async function harshList(session: Session): Promise<void> {
         await page.keyboard.press("Escape");
 
         // The task in eight parts, then its changes beside it.
-        await open("split", "Harsh split 1:");
+        await open("split", "Split 1:");
         await screen("split");
         await page.getByTestId("centre-side").click();
         await page.getByTestId("side").waitFor();

@@ -952,20 +952,21 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             input: serde_json::json!({ "summary": "Wrote HARSH.md and the other files." }),
         },
     ]])
-    // Split through the Coordinator, a harsh task has eight parts with long
-    // names; each part plays the workers' script.
-    .for_role(
+    .writes_files(|path, text| std::fs::write(path, text));
+    // Tasks that start with "Split" go through the Coordinator in eight
+    // parts with long names (tests/e2e/ux/harsh-list.ts); each part plays the
+    // workers' script.
+    let split = ScriptedAgent::new(Vec::new()).for_role(
         ovra_core::services::ToolRole::Coordinator,
         vec![
             std::iter::once(Step::Say("I will split this among eight parts."))
-                .chain(HARSH_PARTS.iter().map(|name| Step::Use {
+                .chain(SPLIT_PARTS.iter().map(|name| Step::Use {
                     tool: "mcp__ovra__spawn_agent",
                     input: serde_json::json!({ "name": name, "task": format!("Write the {name} notes.") }),
                 }))
                 .collect(),
         ],
-    )
-    .writes_files(|path, text| std::fs::write(path, text));
+    );
     // Tasks that start with "Long" have a long conversation: forty messages
     // and twenty reads, asking nothing.
     let long = ScriptedAgent::new(vec![
@@ -985,6 +986,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
     Arc::new(FakeAgent {
         script,
         harsh,
+        split,
         long,
         git_actions,
         browsing,
@@ -1023,10 +1025,10 @@ const HARSH_MESSAGE: &str = concat!(
     "Next I run the command below.",
 );
 
-/// The parts of a harsh task split through the Coordinator: names as long
+/// The parts of a task that starts with "Split": names as long
 /// as a part may have (40 characters).
 #[cfg(feature = "fake-agent")]
-const HARSH_PARTS: [&str; 8] = [
+const SPLIT_PARTS: [&str; 8] = [
     "customer-portal-notification-settings-mv",
     "shared-billing-integration-package-clean",
     "old-links-redirect-table-for-every-route",
@@ -1085,6 +1087,8 @@ struct FakeAgent {
     checkpoints: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Harsh".
     harsh: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Split".
+    split: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Long".
     long: ovra_core::fakes::ScriptedAgent,
     claude: ClaudeCli,
@@ -1122,6 +1126,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Harsh") {
             return self.harsh.start(spec, host);
+        }
+        if spec.prompt.starts_with("Split") {
+            return self.split.start(spec, host);
         }
         if spec.prompt.starts_with("Long") {
             return self.long.start(spec, host);
