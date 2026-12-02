@@ -435,3 +435,26 @@ fn terminal_escapes_and_hidden_characters_are_dropped_from_output() {
         "red and plain"
     );
 }
+
+#[test]
+fn a_long_command_is_cut_in_the_agents_note() {
+    let run = RunInfo {
+        id: RunId(1),
+        session: crate::protocol::agents::SessionId("s1".into()),
+        command: "x".repeat(300),
+        state: RunState::Ended {
+            end: RunEnd::Exited { code: Some(0) },
+            ms: 0,
+        },
+        lines: Vec::new(),
+        dropped: 0,
+        after_seq: 0,
+        started_ms: 0,
+        to_agent: ToAgent::Waits,
+    };
+    let note = super::note(&[&run], usize::MAX);
+    assert!(
+        note.contains(&format!("$ {}…\n", "x".repeat(200))),
+        "{note}"
+    );
+}

@@ -412,7 +412,8 @@ fn head(run: &RunInfo) -> String {
             }
         }
     };
-    format!("$ {}\n({how})", one_line(&run.command))
+    // Long commands are cut here so ten runs' headers stay small.
+    format!("$ {}\n({how})", cut_to(&one_line(&run.command), 200))
 }
 
 fn one_line(text: &str) -> String {
@@ -494,11 +495,15 @@ fn plain(line: &str) -> String {
     out
 }
 
-fn cut_line(line: &str) -> String {
-    match line.char_indices().nth(MAX_LINE) {
-        Some((at, _)) => format!("{}…", &line[..at]),
-        None => line.to_owned(),
+fn cut_to(text: &str, chars: usize) -> String {
+    match text.char_indices().nth(chars) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text.to_owned(),
     }
+}
+
+fn cut_line(line: &str) -> String {
+    cut_to(line, MAX_LINE)
 }
 
 fn bad_request(message: &str) -> ProtocolError {
