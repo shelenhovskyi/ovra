@@ -188,6 +188,7 @@ mod tests {
                 turn_stopped: false,
                 terminal: false,
                 stuck: None,
+                plan_wait_ms: None,
                 schedule: None,
             },
             agent_session: None,

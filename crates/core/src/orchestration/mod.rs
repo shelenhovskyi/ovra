@@ -245,6 +245,12 @@ pub(crate) async fn orchestration(core: &Core, request: OrchestrationRequest) ->
 /// Called whenever a session changes state (and with `starting` when it
 /// starts or resumes). A running session holds its project like an open
 /// window does, so its review diff stays live; the end lets go.
+/// `session` started or stopped waiting for its plan's limit: its task
+/// looks again whether it still works.
+pub(crate) fn on_plan_wait(core: &Core, session: &SessionId) {
+    lead::on_status(core, session);
+}
+
 pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) {
     let Ok(project) = core.sessions().find(session, |s| s.info().project) else {
         return;

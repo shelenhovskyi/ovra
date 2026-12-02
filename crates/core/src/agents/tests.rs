@@ -2195,6 +2195,7 @@ mod access;
 mod activity;
 mod aside;
 mod plan_queue;
+mod plan_wait;
 mod rename;
 mod times;
 

@@ -41,6 +41,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             }
             AgentsRequest::List { .. }
             | AgentsRequest::Unqueue { .. }
+            | AgentsRequest::CancelPlanWait { .. }
             | AgentsRequest::Interrupt { .. }
             | AgentsRequest::Stop { .. }
             | AgentsRequest::Transcript { .. }
@@ -182,7 +183,8 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::Planning { .. }
             | AgentsEvent::Renamed { .. }
             | AgentsEvent::Level { .. }
-            | AgentsEvent::Stuck { .. } => true,
+            | AgentsEvent::Stuck { .. }
+            | AgentsEvent::PlanWait { .. } => true,
             AgentsEvent::ResearchLimitChanged(_)
             | AgentsEvent::TerminalChanged { .. }
             | AgentsEvent::Screen { .. }
