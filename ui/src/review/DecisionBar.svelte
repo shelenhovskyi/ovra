@@ -72,7 +72,11 @@ const clash = $derived(
     null,
 );
 const shown = $derived(review.shown);
-const readCount = $derived(bigReadLine(review.list, review.read));
+/** The read count that leads the line and its tooltip, if any. */
+const readFirst = $derived.by(() => {
+  const count = bigReadLine(review.list, review.read);
+  return count ? `${count} ` : "";
+});
 const keepTitle = $derived(keepLine(keeps, review.branch));
 const keepKeys = formatShortcut("Mod+Shift+K", isApple());
 
@@ -236,11 +240,13 @@ $effect(() => {
           {:else if review.said}
             <ResultLine text={review.said} />
           {:else if clash && !failed}
-            <span class="say">Bring in adds your project's newest changes to the agent's copy first.</span>
+            <span class="say" title="Bring in adds your project's newest changes to the agent's copy first."
+              >Bring in adds your project's newest changes to the agent's copy first.</span
+            >
           {:else if !shown}
-            <span class="say">{showFirstLine(review.list)}</span>
+            <span class="say" title={showFirstLine(review.list)}>{showFirstLine(review.list)}</span>
           {:else}
-            <span class="say" title={keepTitle}>{readCount ? `${readCount} ` : ""}{keepLine(keeps, null)}</span>
+            <span class="say" title={`${readFirst}${keepTitle}`}>{readFirst}{keepLine(keeps, null)}</span>
           {/if}
         </div>
         <ReviewMore {review} {sessions} />

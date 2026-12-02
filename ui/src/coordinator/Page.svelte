@@ -156,7 +156,7 @@ export function focus(): void {
                     <li>
                       <button type="button" onclick={() => workspace.openTask(wait.need.lead)}>
                         <span class="w">{wait.word}</span>
-                        <span class="t">{titleOf(wait.need.lead)}</span>
+                        <span class="t" title={titleOf(wait.need.lead)}>{titleOf(wait.need.lead)}</span>
                         <span class="v">{wait.verb}</span>
                         <Icon name="chevron-right" small />
                       </button>

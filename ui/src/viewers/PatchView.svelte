@@ -282,6 +282,8 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
   }
   .badge {
     padding: 0 var(--sp-1);
+    /* Inside a line of the diff: its border never makes the line taller. */
+    line-height: 1.2;
     border: 1px solid currentColor;
     border-radius: var(--radius-xs);
     font-size: var(--fs-ui-sm);

@@ -331,10 +331,10 @@ $effect(() => {
     >
       <div class="head">
         <div class="row">
-          <button type="button" class="btn quiet sm" onclick={() => workspace.stepBackSide()}
+          <button type="button" class="btn quiet sm back" onclick={() => workspace.stepBackSide()}
             >{side.width === "full" ? "Half" : "Back to the task"}<kbd>Esc</kbd></button
           >
-          <h2 class="title">{info?.title ?? "Your project"}</h2>
+          <h2 class="title" title={info?.title ?? "Your project"}>{info?.title ?? "Your project"}</h2>
           {@render widthSeg()}
         </div>
         <div class="row">{@render tabList()}<span class="spacer"></span>{@render scopeSeg()}</div>
@@ -385,6 +385,10 @@ $effect(() => {
   }
   .spacer {
     flex: 1;
+  }
+  /* The way back keeps its words and key; the title gives way. */
+  .back {
+    flex: none;
   }
   .title {
     flex: 1;
