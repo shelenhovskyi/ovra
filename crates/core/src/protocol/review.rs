@@ -161,8 +161,14 @@ pub struct Behind {
     /// Files of the project, uncommitted ones too, that differ from the
     /// worker's base.
     pub files: u32,
-    /// The worker's files among them: Keep would not copy these.
+    /// The worker's files among them: Keep would not copy these, unless
+    /// `merges`.
     pub clashes: Vec<String>,
+    /// A part of a split task: Keep brings the project's changes in itself
+    /// when they merge cleanly, and copies the clashes too
+    /// (`docs/specs/keep-all-parts.md`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merges: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

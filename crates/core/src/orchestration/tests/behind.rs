@@ -50,7 +50,8 @@ async fn the_inbox_learns_which_files_keep_would_leave_out() {
         item.behind,
         Some(Behind {
             files: 2,
-            clashes: vec!["b.rs".to_owned()]
+            clashes: vec!["b.rs".to_owned()],
+            merges: true,
         })
     );
 }
@@ -235,4 +236,106 @@ async fn undecided_changes_of_the_direct_agent_stay_out_of_workers() {
         .into_iter()
         .find(|i| i.mode == SessionMode::Direct);
     assert_eq!(direct.map(|d| d.behind), Some(None));
+}
+
+/// A second part `s3` ("v") that changed `b.rs` too, and is idle.
+async fn second_part(f: &Fx, rx: &mut broadcast::Receiver<Event>, b: &str) -> String {
+    let boss = caller("s1", ToolRole::Coordinator);
+    let other = f.core.spawn_agent(&boss, "v", "y", false).await;
+    let other = other.unwrap_or_else(|e| panic!("{e}"));
+    until(rx, "s3", AgentStatus::Idle).await;
+    f.wt.put(&other.worktree, "b.rs", b);
+    other.worktree
+}
+
+/// The open item of `session`.
+async fn item_of(f: &Fx, session: &str) -> ReviewItem {
+    reviews(&f.core)
+        .await
+        .into_iter()
+        .find(|i| i.session.0 == session && i.state == ReviewState::Open)
+        .unwrap_or_else(|| panic!("no open item of {session}"))
+}
+
+#[tokio::test]
+async fn keeping_a_part_after_another_merges_the_files_both_changed() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    worker(&f, &mut rx).await;
+    // The second part writes the same b.rs as the first: the merge is clean.
+    let dir = second_part(&f, &mut rx, "worker b\n").await;
+    f.wt.put(&dir, "c.rs", "v\n");
+    let first = item_of(&f, "s2").await;
+    ok(&f.core, approval(&f.core, &first.id.0, json!(null)).await).await;
+
+    let second = item_of(&f, "s3").await;
+    let behind = second.behind.clone().unwrap_or_else(|| panic!("behind"));
+    assert_eq!(
+        (behind.clashes, behind.merges),
+        (vec!["b.rs".to_owned()], true)
+    );
+    let done = ok(&f.core, approval(&f.core, &second.id.0, json!(null)).await).await;
+    let Response::Review(ReviewResponse::Done {
+        item, conflicts, ..
+    }) = done
+    else {
+        panic!("unexpected {done:?}");
+    };
+    assert_eq!(item.state, ReviewState::Approved);
+    assert!(conflicts.is_empty(), "{conflicts:?}");
+    let main = f.wt.files(ROOT);
+    assert_eq!(main.get("b.rs").map(String::as_str), Some("worker b\n"));
+    assert_eq!(main.get("c.rs").map(String::as_str), Some("v\n"));
+    assert_eq!(main.get("a.rs").map(String::as_str), Some("one\nworker\n"));
+}
+
+#[tokio::test]
+async fn a_real_conflict_between_parts_keeps_nothing_and_names_the_kept_part() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    worker(&f, &mut rx).await;
+    let dir = second_part(&f, &mut rx, "other b\n").await;
+    let first = item_of(&f, "s2").await;
+    ok(&f.core, approval(&f.core, &first.id.0, json!(null)).await).await;
+
+    let second = item_of(&f, "s3").await;
+    let refused = call(&f.core, approval(&f.core, &second.id.0, json!(null)).await).await;
+    let Err(err) = refused else {
+        panic!("kept despite a conflict");
+    };
+    assert_eq!(err.code, ErrorCode::Conflict);
+    assert!(
+        err.message
+            .contains("b.rs changed in the same place in w, which you kept"),
+        "{}",
+        err.message
+    );
+    assert_eq!(item_of(&f, "s3").await.state, ReviewState::Open);
+    assert_eq!(
+        f.wt.files(ROOT).get("b.rs").map(String::as_str),
+        Some("worker b\n"),
+        "the kept part stays"
+    );
+    assert_eq!(
+        f.wt.files(&dir).get("b.rs").map(String::as_str),
+        Some("other b\n"),
+        "nothing written into the part's copy"
+    );
+}
+
+#[tokio::test]
+async fn a_part_read_before_the_project_moved_is_still_checked_before_the_merge() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let dir = worker(&f, &mut rx).await;
+    let before = approval(&f.core, "r1", json!(null)).await;
+    // The part changes again after the person looked, and the project moves on.
+    f.wt.put(&dir, "a.rs", "changed again\n");
+    f.wt.put(ROOT, "b.rs", "mine\n");
+    assert_eq!(code(call(&f.core, before).await), ErrorCode::Conflict);
+    assert_eq!(
+        f.wt.files(&dir).get("b.rs").map(String::as_str),
+        Some("worker b\n"),
+        "nothing brought in"
+    );
 }

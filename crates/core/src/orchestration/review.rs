@@ -467,9 +467,11 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             if main_item(core, &entry) {
                 super::check::forget(core, &entry.session);
             }
+            // A part of a split task merges with what the project holds now.
+            let reviewed = super::behind::merge_for_keep(core, &id, fingerprint).await?;
             let choice = Approval {
                 commit,
-                reviewed: fingerprint,
+                reviewed,
                 include_protected,
             };
             let (item, conflicts) = approve(core, &id, choice).await?;

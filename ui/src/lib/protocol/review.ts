@@ -100,8 +100,10 @@ export type ReviewItem = {
 export type Behind = {
   /** Files of the project, uncommitted ones too, that differ from the worker's base. */
   files: number;
-  /** The worker's files among them: Keep would not copy these. */
+  /** The worker's files among them: Keep would not copy these, unless `merges`. */
   clashes: string[];
+  /** A part of a split task: Keep brings the project's changes in itself when they merge cleanly (docs/specs/keep-all-parts.md). */
+  merges?: boolean;
 };
 
 /** `not_run`: it could not run here (no sandbox for it, for example); `detail` says why. */
