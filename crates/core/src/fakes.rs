@@ -1174,8 +1174,10 @@ pub struct ScriptedAgent {
     /// Every `answer_once` spec, in order. A message (the text inside
     /// `<message>` marks) that ends with `?` is answered `Answer: <message>`
     /// and the facts' git line if it names a branch; one that starts with
-    /// "Also" goes to the last task the facts label (`TASK Tn`); any other
-    /// asks for a task.
+    /// "Also" goes to the last task the facts label (`TASK Tn`); one that
+    /// starts with "Resume" goes on with every stopped or failed line of
+    /// the project's tasks and agents (`RESUME A1 A3`); any other asks for
+    /// a task.
     pub answered_once: Mutex<Vec<AgentSpec>>,
     /// Set, `answer_once` fails with it.
     pub answer_error: Mutex<Option<String>>,
@@ -1421,6 +1423,14 @@ impl AgentRuntime for ScriptedAgent {
             .rev()
             .filter_map(|l| l.strip_prefix("- T")?.split_once(':'))
             .find_map(|(n, _)| n.parse::<usize>().ok());
+        // Every stopped or failed line of the project's tasks and agents.
+        let ended: Vec<String> = spec
+            .prompt
+            .lines()
+            .filter_map(|l| l.strip_prefix("- A")?.split_once(':'))
+            .filter(|(_, rest)| rest.contains(": stopped") || rest.contains(": failed"))
+            .map(|(n, _)| format!("A{n}"))
+            .collect();
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
@@ -1429,6 +1439,8 @@ impl AgentRuntime for ScriptedAgent {
             format!("Answer: {message}{branch}")
         } else if let (true, Some(label)) = (message.starts_with("Also"), label) {
             format!("TASK T{label}")
+        } else if message.starts_with("Resume") && !ended.is_empty() {
+            format!("RESUME {}", ended.join(" "))
         } else {
             "START_TASK".to_owned()
         };

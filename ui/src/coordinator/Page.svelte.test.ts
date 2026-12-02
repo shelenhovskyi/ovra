@@ -77,6 +77,18 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   );
   expect(rows).toEqual(["Wants approval Add a health check endpoint", "Done the task Wrote the notes."]);
 
+  // Asked to go on, it says what continued, and what could not and why.
+  core.say("p1", {
+    kind: "resumed",
+    reply_to: 5,
+    sessions: [started],
+    not_resumed: [{ session: "gone", reason: "every agent place in this project is taken" }],
+  });
+  await settle();
+  const resumed = target.querySelector('[data-testid="coordinator-resumed"]');
+  expect(resumed?.textContent?.replace(/\s+/g, " ")).toContain('Continued "Add a health check endpoint". Open');
+  expect(resumed?.textContent).toContain(": every agent place in this project is taken");
+
   // Over a task, Mod+N opens the box there; the task stays selected.
   const task = core.sessions[0]?.id ?? "";
   workspace.openTask(task);

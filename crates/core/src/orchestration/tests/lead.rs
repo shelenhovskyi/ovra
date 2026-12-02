@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::protocol::coordinator::{CoordinatorEvent, Outcome, ReportItem, Said};
+use crate::protocol::policy::AccessLevel;
 use crate::services::BoxFuture;
 
 /// Plays a script chosen by a word in the session's first message.
@@ -468,4 +469,141 @@ async fn a_part_s_turn_that_only_ovra_started_tells_its_lead_nothing() {
     until(&mut rx, "s2", AgentStatus::Idle).await;
     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     assert_eq!(notes(transcript(&core, "s1").await), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn asked_to_go_on_the_coordinator_resumes_a_stopped_task_at_its_own_level() {
+    let (core, agent) = core_with(vec![(
+        vec!["Slow"],
+        vec![vec![Step::Partial("Reading the code")]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Slow refactor", "solo": true,
+        "from_coordinator": true, "access": "work_alone"}});
+    let lead = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => {
+            task.workers[0].session.clone()
+        }
+        other => panic!("unexpected {other:?}"),
+    };
+    until(&mut rx, &lead.0, AgentStatus::Working).await;
+    ok(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": lead.0}}),
+    )
+    .await;
+    until(&mut rx, &lead.0, AgentStatus::Stopped).await;
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Resume all the Slow tasks"}}),
+    )
+    .await;
+    let said = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && !matches!(entry.said, Said::You { .. } | Said::Report { .. })
+        {
+            break entry.said;
+        }
+    };
+    assert!(
+        matches!(&said, Said::Resumed { sessions, not_resumed, .. } if sessions == std::slice::from_ref(&lead) && not_resumed.is_empty()),
+        "{said:?}"
+    );
+    // The facts labelled it, and said it stopped.
+    let asked = agent.other.answered_once.lock().map(|a| a.clone());
+    let asked = asked.unwrap_or_default();
+    assert!(
+        asked[0]
+            .prompt
+            .contains("- A1: \"Slow refactor\": stopped\n"),
+        "{}",
+        asked[0].prompt
+    );
+    until(&mut rx, &lead.0, AgentStatus::Working).await;
+    // The same conversation goes on, as it was set up: no new task, the
+    // same sandbox and rules, the level the person gave it.
+    let started = agent.scripts[0].1.started.lock().map(|s| s.clone());
+    let started = started.unwrap_or_default();
+    assert_eq!(started.len(), 2);
+    assert!(started[1].resume.is_some());
+    assert_eq!(started[1].policy, started[0].policy);
+    assert_eq!(started[1].sandbox, started[0].sandbox);
+    assert_eq!(started[1].outside_sandbox, started[0].outside_sandbox);
+    let access = core.sessions().find(&lead, |s| s.info().access);
+    assert_eq!(access.ok().flatten(), Some(AccessLevel::WorkAlone));
+    assert_eq!(core.sessions().list(&ProjectId("p1".into())).len(), 1);
+    let lines = transcript(&core, &lead.0).await;
+    assert!(
+        lines.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Ovra } if text.starts_with("The person asked the Coordinator to go on"))),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stopped_task_whose_copy_is_gone_starts_again_from_its_first_ask() {
+    let (core, _) = core_with(vec![(
+        vec!["Slow"],
+        vec![vec![Step::Partial("Reading the code")]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Slow refactor", "solo": true,
+        "from_coordinator": true, "access": "work_alone"}});
+    let lead = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => {
+            task.workers[0].session.clone()
+        }
+        other => panic!("unexpected {other:?}"),
+    };
+    until(&mut rx, &lead.0, AgentStatus::Working).await;
+    ok(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": lead.0}}),
+    )
+    .await;
+    until(&mut rx, &lead.0, AgentStatus::Stopped).await;
+    // Stopped with nothing changed: Ovra removes its copy.
+    crate::orchestration::tasks::mark_cleaned(&core, &lead);
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Resume all the tasks"}}),
+    )
+    .await;
+    let said = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && !matches!(entry.said, Said::You { .. } | Said::Report { .. })
+        {
+            break entry.said;
+        }
+    };
+    // A new task, from what the person first asked, at the same level.
+    let Said::Started { session, .. } = said else {
+        panic!("{said:?}")
+    };
+    assert_ne!(session, lead);
+    let info = core.sessions().find(&session, |s| s.info());
+    let info = info.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(info.access, Some(AccessLevel::WorkAlone));
+    let lines = transcript(&core, &session.0).await;
+    assert!(
+        lines.iter().any(
+            |m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("Slow refactor"))
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(
+            |m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("Resume all"))
+        ),
+        "{lines:?}"
+    );
 }

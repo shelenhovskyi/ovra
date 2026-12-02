@@ -65,6 +65,28 @@ always start a task. The box's other ways (one agent in a copy, the folder,
 reading only) are explicit choices and still start a task with
 `orchestration.start` and `from_coordinator`. The phone cannot send.
 
+## Going on with stopped work
+
+Found on a Mac (2026-12-02): after a restart the person wrote "start all the
+tasks", and the Coordinator answered that it cannot resume stopped tasks and
+asked them to type the first request again. Now the facts label every line of
+the project's tasks and agents (`A1`, `A2`, ...; a line cut off when Ovra
+closed says so), and the Coordinator may answer `RESUME T1 A4 A6`:
+
+- A session that ended (stopped or failed) continues its own conversation
+  (`agents::resume`): same copy, same rules, same access level, same
+  account, with Ovra's note "The person asked the Coordinator to go on with
+  this work" and the person's words. A task's lead brings its ended parts
+  along; parts whose copy was already removed stay settled, the lead may
+  hand their work out again. Leads go first. Nothing working, idle or done
+  is touched, and nothing is resumed for a message with `@` items.
+- A one-session task stopped with no changes has no copy any more (Ovra
+  removes it): it starts again as a new task from the person's first message
+  to it, at its access level, model and account, and the conversation says
+  `Started "…"`. The person's "go on" is never its prompt.
+- The conversation says `Continued "…"`, and for each that could not go on
+  (all agent places taken, account removed, ...) why (`Said::Resumed`).
+
 ## Assumptions
 
 - One short run per message, not a lasting Coordinator session: nothing is

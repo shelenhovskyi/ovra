@@ -1,6 +1,6 @@
 // Mirrors crates/core/src/protocol/coordinator.rs (docs/specs/redesign-list.md).
 
-import type { AgentKind, AgentModel, SessionId } from "./agents";
+import type { AgentKind, AgentModel, NotResumed, SessionId } from "./agents";
 import type { ContextItem } from "./context";
 import type { TaskLevels } from "./levels";
 import type { TaskId } from "./orchestration";
@@ -20,7 +20,9 @@ export type Said =
   /** Tasks it started settled (docs/specs/coordinator-lead.md): what each came to, and those still working. */
   | { kind: "report"; items: ReportItem[]; working?: SessionId[] }
   /** The person's line `reply_to` was passed on, unchanged, to the running task led by `session`. */
-  | { kind: "forwarded"; reply_to: number; task: TaskId; session: SessionId };
+  | { kind: "forwarded"; reply_to: number; task: TaskId; session: SessionId }
+  /** The person's line `reply_to` asked to go on with stopped or failed work: the sessions continued, each at its own access level, and those that could not, with why. */
+  | { kind: "resumed"; reply_to: number; sessions?: SessionId[]; not_resumed?: NotResumed[] };
 
 /** What a settled task came to. */
 export type Outcome =

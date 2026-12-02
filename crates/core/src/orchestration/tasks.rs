@@ -64,7 +64,7 @@ pub(super) struct Entry {
     /// Workers whose worktree was removed, or is being removed, after the
     /// task ended.
     #[serde(default)]
-    cleaned: Vec<SessionId>,
+    pub(super) cleaned: Vec<SessionId>,
     /// Someone stopped the coordinator; only then are worktrees removed.
     #[serde(default)]
     ended: bool,
@@ -261,6 +261,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
 }
 
 /// How the Coordinator's task for a message runs ([`start_split`]).
+#[derive(Debug)]
 pub(super) struct Split {
     pub(super) agent: AgentKind,
     pub(super) levels: TaskLevels,

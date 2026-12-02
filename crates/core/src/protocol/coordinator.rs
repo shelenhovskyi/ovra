@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::agents::{AgentKind, AgentModel, SessionId};
+use super::agents::{AgentKind, AgentModel, NotResumed, SessionId};
 use super::context::ContextItem;
 use super::levels::TaskLevels;
 use super::orchestration::TaskId;
@@ -56,6 +56,16 @@ pub enum Said {
         task: TaskId,
         session: SessionId,
     },
+    /// The person's line `reply_to` asked to go on with stopped or failed
+    /// work: the sessions continued, each with its own access level, and
+    /// those that could not, with why.
+    Resumed {
+        reply_to: u64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sessions: Vec<SessionId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        not_resumed: Vec<NotResumed>,
+    },
 }
 
 /// One settled task in a [`Said::Report`].
@@ -100,7 +110,8 @@ impl Said {
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
-            | Self::Forwarded { reply_to, .. } => Some(*reply_to),
+            | Self::Forwarded { reply_to, .. }
+            | Self::Resumed { reply_to, .. } => Some(*reply_to),
         }
     }
 }
@@ -251,6 +262,18 @@ mod tests {
                 session: SessionId("s1".into()),
             },
         };
+        let resumed = Entry {
+            id: 9,
+            at_ms: 1_900,
+            said: Said::Resumed {
+                reply_to: 8,
+                sessions: vec![SessionId("s1".into()), SessionId("s2".into())],
+                not_resumed: vec![NotResumed {
+                    session: SessionId("s4".into()),
+                    reason: "every agent place in this project is taken".into(),
+                }],
+            },
+        };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
                 Request::Coordinator(CoordinatorRequest::History { project: project.clone() }),
@@ -267,7 +290,7 @@ mod tests {
                 }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {
-                entries: vec![you, started.clone(), failed, reply, report, forwarded],
+                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed],
                 unread: 3,
                 answering: vec![5],
             }))],

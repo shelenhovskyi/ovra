@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::{board, coordinator, review};
 use crate::Core;
-use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId};
+use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, NotResumed, SessionId};
 use crate::protocol::coordinator::{Outcome, ReportItem, Said};
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::projects::ProjectId;
@@ -576,6 +576,134 @@ pub(super) async fn pass_on(core: &Core, lead: &SessionId, text: String) -> supe
     } else {
         crate::agents::queue_parts(&core.agents_ctx(), lead, parts)
     }
+}
+
+/// What a session the person asks to go on with is told, in Ovra's words:
+/// the first line is the one the person reads in the transcript.
+const GO_ON_NOTE: &str = "The person asked the Coordinator to go on with this work.\n\
+     Continue the task where it stopped: check what is already done first, and do not redo it.";
+
+/// What came of the person's ask to go on with stopped work.
+#[derive(Debug, Default)]
+pub(super) struct GoneOn {
+    /// Sessions that continued their own conversation.
+    pub(super) resumed: Vec<SessionId>,
+    /// Sessions that could not, with why.
+    pub(super) left: Vec<NotResumed>,
+    /// Tasks of one session whose copy is gone (stopped with no changes,
+    /// so Ovra cleaned it up): each starts again as a new task from what
+    /// the person first asked of it, at the access level it had.
+    pub(super) anew: Vec<Again>,
+}
+
+/// A stopped task to start again: what the person first asked, and how it ran.
+#[derive(Debug)]
+pub(super) struct Again {
+    pub(super) session: SessionId,
+    pub(super) prompt: String,
+    pub(super) with: super::tasks::Split,
+}
+
+/// The person asked the Coordinator, in `text`, to go on with `asked`:
+/// each ended session of them continues, a task's lead before its parts.
+/// A task's lead brings its ended parts along; a part whose copy was
+/// already cleaned up is settled work and stays as it is, and the lead may
+/// hand its work out again. Each continues as it was set up, at its own
+/// access level (`agents::resume`); a one-session task whose copy is gone
+/// starts again from its first ask at the same level.
+pub(super) async fn resume_asked(core: &Core, asked: &[SessionId], text: &str) -> GoneOn {
+    let mut leads = Vec::new();
+    let mut parts = Vec::new();
+    let mut gone = Vec::new();
+    {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        for session in asked {
+            match state.tasks.iter().find(|t| t.has_session(session)) {
+                // A solo task: its one worker is the task, and its copy went.
+                Some(task) if task.cleaned.contains(session) => {
+                    if task.workers.len() == 1 && task.workers[0].session == task.coordinator {
+                        gone.push(session.clone());
+                    }
+                }
+                Some(task) if &task.coordinator == session => {
+                    leads.push(session.clone());
+                    parts.extend(
+                        task.workers
+                            .iter()
+                            .filter(|w| !task.cleaned.contains(&w.session))
+                            .map(|w| w.session.clone()),
+                    );
+                }
+                Some(_) => parts.push(session.clone()),
+                None => leads.push(session.clone()),
+            }
+        }
+    }
+    let ended = |session: &SessionId| status(core, session).is_some_and(|s| s.is_ended());
+    let mut seen = BTreeSet::new();
+    let mut out = GoneOn::default();
+    for session in gone {
+        if !seen.insert(session.clone()) || !ended(&session) {
+            continue;
+        }
+        match again(core, &session) {
+            Some(again) => out.anew.push(again),
+            None => out.left.push(NotResumed {
+                session,
+                reason:
+                    "its copy was removed when it stopped, and Ovra does not know what it was asked"
+                        .into(),
+            }),
+        }
+    }
+    for session in leads.into_iter().chain(parts) {
+        if !seen.insert(session.clone()) || !ended(&session) {
+            continue;
+        }
+        let note = vec![
+            (GO_ON_NOTE.to_owned(), MessageFrom::Ovra),
+            (text.to_owned(), MessageFrom::Person),
+        ];
+        match review::continue_session(core, &session, note).await {
+            Ok(()) => out.resumed.push(session),
+            Err(error) => out.left.push(NotResumed {
+                session,
+                reason: error.message,
+            }),
+        }
+    }
+    out
+}
+
+/// `session` as a new task: the person's first message to it, with its
+/// agent, account, model and access level.
+fn again(core: &Core, session: &SessionId) -> Option<Again> {
+    let (info, transcript) = core
+        .sessions()
+        .find(session, |s| (s.info(), s.transcript()))
+        .ok()?;
+    let prompt = transcript.iter().find_map(|m| match m {
+        AgentMessage::UserText {
+            text,
+            from: MessageFrom::Person,
+        } if !text.trim().is_empty() => Some(text.clone()),
+        _ => None,
+    })?;
+    let levels = crate::protocol::levels::TaskLevels {
+        fixed: crate::agents::level_of(&info),
+        ..Default::default()
+    };
+    Some(Again {
+        session: session.clone(),
+        prompt,
+        with: super::tasks::Split {
+            agent: info.agent,
+            levels,
+            access: info.access,
+            account: info.account,
+        },
+    })
 }
 
 #[cfg(test)]

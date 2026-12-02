@@ -6,7 +6,7 @@
 
 use super::{coordinator, lead, tasks};
 use crate::Core;
-use crate::protocol::agents::{AgentKind, AgentStatus};
+use crate::protocol::agents::{AgentKind, AgentStatus, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{Entry, Said};
@@ -23,6 +23,9 @@ const START: &str = "START_TASK";
 
 /// The answer that passes the message on to a listed task: `TASK T2`.
 const PASS: &str = "TASK T";
+
+/// The answer that goes on with stopped or failed work: `RESUME T1 A3`.
+const RESUME: &str = "RESUME";
 
 /// How many of the conversation's last lines go with the message.
 const LINES: usize = 12;
@@ -107,6 +110,25 @@ async fn answer(core: &Core, message: Message) {
                 },
             );
         }
+        Ok(Answer::Resume(asked)) => {
+            let gone_on = lead::resume_asked(core, &asked, &text).await;
+            if !gone_on.resumed.is_empty() || !gone_on.left.is_empty() {
+                let said = Said::Resumed {
+                    reply_to,
+                    sessions: gone_on.resumed,
+                    not_resumed: gone_on.left,
+                };
+                coordinator::say(core, &project, said);
+            }
+            // A task whose copy is gone starts again, as the person first
+            // asked it: never with the person's "go on" as its prompt.
+            for again in gone_on.anew {
+                tracing::info!(session = %again.session.0, "the Coordinator starts a stopped task again");
+                let task =
+                    tasks::start_split(core, project.clone(), again.prompt, &[], again.with).await;
+                coordinator::started(core, &project, reply_to, &task);
+            }
+        }
         Ok(Answer::PassOn(task, lead)) => {
             let said = match lead::pass_on(core, &lead, text).await {
                 Ok(()) => Said::Forwarded {
@@ -172,6 +194,8 @@ enum Answer {
         crate::protocol::orchestration::TaskId,
         crate::protocol::agents::SessionId,
     ),
+    /// The person asked to go on with these listed sessions or tasks' leads.
+    Resume(Vec<SessionId>),
 }
 
 /// The Coordinator's own answer, or why the message becomes a task.
@@ -195,10 +219,31 @@ async fn answered(
     let answer = crate::agents::answer_once(&ctx, project, account, prompt, how.levels.first().0)
         .await
         .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
+    if let Some(asked) = resume_labels(&answer) {
+        // Only the person's own words ask for it: a message with `@` items
+        // starts a task of its own, as for `TASK Tn`.
+        let sessions: Vec<SessionId> = asked
+            .iter()
+            .filter(|_| context.is_empty())
+            .filter_map(|label| match label {
+                Label::Task(n) => labels
+                    .tasks
+                    .get(n.wrapping_sub(1))
+                    .and_then(|task| lead::lead_of(core, task))
+                    .map(|(_, lead)| lead),
+                Label::Agent(n) => labels.agents.get(n.wrapping_sub(1)).cloned(),
+            })
+            .collect();
+        if sessions.is_empty() {
+            return Err("the Coordinator named nothing it could go on with".into());
+        }
+        return Ok(Answer::Resume(sessions));
+    }
     if let Some(label) = pass_label(&answer) {
         // Only the person's own words go on: a message with `@` items
         // starts a task of its own.
         let task = labels
+            .tasks
             .get(label.wrapping_sub(1))
             .filter(|_| context.is_empty())
             .and_then(|task| lead::pass_target(core, task).map(|lead| (task.clone(), lead)));
@@ -215,6 +260,38 @@ async fn answered(
 fn pass_label(answer: &str) -> Option<usize> {
     let first = answer.trim().lines().next()?.trim().trim_matches('`');
     first.strip_prefix(PASS)?.trim().parse().ok()
+}
+
+/// A label in the facts: `T2` a task started from the conversation, `A3`
+/// a line of the project's tasks and agents.
+#[derive(Debug, PartialEq, Eq)]
+enum Label {
+    Task(usize),
+    Agent(usize),
+}
+
+/// The labels of a `RESUME T1 A3` answer; `None` for any other answer, or
+/// one that names no label it can read.
+fn resume_labels(answer: &str) -> Option<Vec<Label>> {
+    let first = answer.trim().lines().next()?.trim().trim_matches('`');
+    let rest = first.strip_prefix(RESUME)?;
+    if !rest.is_empty() && !rest.starts_with([' ', ':']) {
+        return None;
+    }
+    let labels: Option<Vec<Label>> = rest
+        .split([' ', ',', ':'])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let (kind, n) = w.split_at_checked(1)?;
+            let n = n.parse().ok()?;
+            match kind {
+                "T" => Some(Label::Task(n)),
+                "A" => Some(Label::Agent(n)),
+                _ => None,
+            }
+        })
+        .collect();
+    labels.filter(|l| !l.is_empty())
 }
 
 /// The first 1000 characters of an error, for the log.
@@ -239,8 +316,16 @@ fn parsed(answer: &str) -> Option<String> {
     })
 }
 
+/// What the facts' labels name: `T1`, `T2`, ... the tasks started from
+/// the conversation, `A1`, `A2`, ... the project's sessions.
+#[derive(Debug, Default)]
+struct Labels {
+    tasks: Vec<crate::protocol::orchestration::TaskId>,
+    agents: Vec<SessionId>,
+}
+
 /// The whole prompt: instructions, what Ovra knows, the conversation so
-/// far and the message, with the tasks its labels `T1`, `T2`, ... name.
+/// far and the message, with what its labels name.
 /// `None` when an attached item cannot be read: the task's start says why.
 async fn prompt(
     core: &Core,
@@ -248,7 +333,7 @@ async fn prompt(
     reply_to: u64,
     text: &str,
     context: &[ContextItem],
-) -> Option<(String, Vec<crate::protocol::orchestration::TaskId>)> {
+) -> Option<(String, Labels)> {
     let attached = if context.is_empty() {
         String::new()
     } else {
@@ -267,15 +352,13 @@ async fn prompt(
     ))
 }
 
-/// The project, its git state and its tasks, in lines, with the tasks the
+/// The project, its git state and its tasks, in lines, with what the
 /// labels name.
-async fn facts(
-    core: &Core,
-    project: &ProjectId,
-) -> (String, Vec<crate::protocol::orchestration::TaskId>) {
+async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
     let mut out = String::new();
+    let mut labels = Labels::default();
     let Ok(found) = core.project_store().get(project) else {
-        return (out, Vec::new());
+        return (out, labels);
     };
     out.push_str(&format!(
         "Project: {}\nFolder: {}\n",
@@ -320,17 +403,23 @@ async fn facts(
     if tasks.is_empty() {
         out.push_str("Tasks: none\n");
     } else {
-        out.push_str("Tasks and agents, oldest first:\n");
+        out.push_str("Tasks and agents, by label, oldest first:\n");
         for info in tasks {
+            let interrupted = if info.interrupted && info.status.is_ended() {
+                " (cut off when Ovra closed)"
+            } else {
+                ""
+            };
+            labels.agents.push(info.id.clone());
             out.push_str(&format!(
-                "- \"{}\": {}\n",
+                "- A{}: \"{}\": {}{interrupted}\n",
+                labels.agents.len(),
                 escaped(&info.title),
                 words(&info.status)
             ));
         }
     }
     let followed = lead::facts(core, project);
-    let mut labels = Vec::new();
     if !followed.is_empty() {
         out.push_str("Tasks started from this conversation, by label, oldest first:\n");
         for (n, (task, state)) in followed.into_iter().enumerate() {
@@ -341,7 +430,7 @@ async fn facts(
                 escaped(&title),
                 state
             ));
-            labels.push(task);
+            labels.tasks.push(task);
         }
     }
     (out, labels)
@@ -406,6 +495,29 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                 let title = labels_title(core, task);
                 format!("Coordinator: passed the message on to the task \"{title}\"")
             }
+            Said::Resumed {
+                sessions,
+                not_resumed,
+                ..
+            } => {
+                let title = |s: &SessionId| {
+                    core.sessions()
+                        .find(s, |v| v.info().title)
+                        .unwrap_or_default()
+                };
+                let mut said = "Coordinator: went on with".to_owned();
+                for session in sessions {
+                    said.push_str(&format!("\n\"{}\"", title(session)));
+                }
+                for left in not_resumed {
+                    said.push_str(&format!(
+                        "\ncould not go on with \"{}\": {}",
+                        title(&left.session),
+                        left.reason
+                    ));
+                }
+                said
+            }
         };
         // Lines after the first are indented: no text but the person's
         // starts a line with "Person:".
@@ -417,7 +529,23 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{parsed, pass_label};
+    use super::{Label, parsed, pass_label, resume_labels};
+
+    #[test]
+    fn resume_names_the_labels_to_go_on_with() {
+        assert_eq!(
+            resume_labels("RESUME T1 A3"),
+            Some(vec![Label::Task(1), Label::Agent(3)])
+        );
+        assert_eq!(
+            resume_labels(" `RESUME: A2, A10`\nall stopped"),
+            Some(vec![Label::Agent(2), Label::Agent(10)])
+        );
+        assert_eq!(resume_labels("RESUME"), None);
+        assert_eq!(resume_labels("RESUME T1 X2"), None);
+        assert_eq!(resume_labels("RESUMED T1"), None);
+        assert_eq!(resume_labels("I will RESUME T1"), None);
+    }
 
     #[test]
     fn task_tn_passes_the_message_on() {

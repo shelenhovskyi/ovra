@@ -212,6 +212,34 @@ export function focus(): void {
                   <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
                 </p>
               </li>
+            {:else if entry.kind === "resumed"}
+              {@const went = entry.sessions ?? []}
+              {@const left = entry.not_resumed ?? []}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-resumed" in:rise>
+                <p class="who">Coordinator</p>
+                {#if went.length === 1 && went[0]}
+                  {@const session = went[0]}
+                  <p class="line">
+                    <span>Continued "{titleOf(session)}".</span>
+                    <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
+                  </p>
+                {:else if went.length > 1}
+                  <p>Continued {went.length} tasks:</p>
+                  <ul class="waits">
+                    {#each went as session (session)}
+                      <li>
+                        <button type="button" class="report-row" onclick={() => workspace.openTask(session)}>
+                          <span class="body"><span class="t" title={titleOf(session)}>{titleOf(session)}</span></span>
+                          <Icon name="chevron-right" small />
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#each left as miss (miss.session)}
+                  <p class="said-text">Could not continue "{titleOf(miss.session)}": {miss.reason}</p>
+                {/each}
+              </li>
             {:else if entry.kind === "report"}
               {@const view = reportView(entry.items, entry.working ?? [], titleOf)}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">

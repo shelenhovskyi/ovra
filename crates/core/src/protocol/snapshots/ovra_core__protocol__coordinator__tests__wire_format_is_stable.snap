@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/coordinator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, access:\n        None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries: vec![you, started.clone(), failed, reply, report, forwarded],\n        unread: 3, answering: vec![5],\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), unread: 1, answering:\n        vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    { project, entry: None, unread: 0, answering: Vec::new(), }),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, levels:\n        Default::default(), access: None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries:\n        vec![you, started.clone(), failed, reply, report, forwarded, resumed],\n        unread: 3, answering: vec![5],\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), unread: 1, answering:\n        vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    { project, entry: None, unread: 0, answering: Vec::new(), }),],\n})"
 ---
 {
   "events": [
@@ -121,6 +121,22 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
             "reply_to": 6,
             "session": "s1",
             "task": "t1"
+          },
+          {
+            "at_ms": 1900,
+            "id": 9,
+            "kind": "resumed",
+            "not_resumed": [
+              {
+                "reason": "every agent place in this project is taken",
+                "session": "s4"
+              }
+            ],
+            "reply_to": 8,
+            "sessions": [
+              "s1",
+              "s2"
+            ]
           }
         ],
         "unread": 3
