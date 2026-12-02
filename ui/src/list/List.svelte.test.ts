@@ -78,3 +78,31 @@ it("pins the Coordinator, groups what waits, opens rows and walks them by keys",
   expect(text(".group")).toEqual(["Nothing needs you", "Other tasks"]);
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Bump the lockfile"]);
 });
+
+it("gives each row a menu and lists the tasks in Search or run", async () => {
+  localStorage.clear();
+  const { contextMenu } = await import("../menu/context-menu.svelte");
+  const { searchExtras } = await import("../palette/extras");
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p1", "Write the notes", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  const labels = (row: string) => {
+    target.querySelector(`[data-row="${row}"]`)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    return contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label));
+  };
+  // A working task can be stopped, a finished one archived.
+  expect(labels("s1")).toEqual(["Open", "Stop"]);
+  expect(labels("s2")).toEqual(["Open", "Archive"]);
+  contextMenu.open = null;
+
+  const extras = searchExtras();
+  expect(extras?.entries().map((e) => e.label)).toEqual(["Fix the login form", "Write the notes"]);
+  expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new"]);
+  workspace.openTask("s1");
+  expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new", "ask:send"]);
+});

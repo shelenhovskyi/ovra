@@ -7,6 +7,7 @@ import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
+import { isMenuKey } from "../menu/context-menu.svelte";
 import Icon from "../shell/Icon.svelte";
 import { partRows, waits } from "./groups";
 
@@ -16,6 +17,7 @@ let {
   now,
   stop,
   onopen,
+  onmenu,
 }: {
   card: Card;
   selected: SessionId | "coordinator";
@@ -23,6 +25,8 @@ let {
   /** The row the Tab key lands on: the selected one, else the first. */
   stop: SessionId | null;
   onopen: (id: SessionId) => void;
+  /** The task's context menu, from a right click or the menu key. */
+  onmenu?: (event: MouseEvent | KeyboardEvent, id: SessionId) => void;
 } = $props();
 
 const glyph = $derived(WORD_GLYPH[card.word]);
@@ -42,6 +46,10 @@ const warm = $derived(waits(card));
   tabindex={stop === card.id ? 0 : -1}
   title={card.title}
   onclick={() => onopen(card.id)}
+  oncontextmenu={(event) => onmenu?.(event, card.id)}
+  onkeydown={(event) => {
+    if (isMenuKey(event)) onmenu?.(event, card.id);
+  }}
 >
   <StatusGlyph kind={glyph.kind} still={glyph.still} />
   <span class="text">

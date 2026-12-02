@@ -182,17 +182,20 @@ let atTop = $state(false);
 
 /**
  * On the board the stack lies over column 1, just above the Coordinator
- * field: the decisions sit at the bottom of the sheet (columns 2 and 3), and
+ * field (in the list layout: over the list, above its foot): the decisions sit at the bottom of the sheet (columns 2 and 3), and
  * the field is where the person types. With the board hidden, column 1 is
  * under the sheet: the stack goes to the top there.
  */
 let spot = $state<{ left: number; width: number; bottom: number; top: number; hidden: boolean } | null>(null);
 
 function boardSpot(): typeof spot {
-  const column = document.querySelector<HTMLElement>('[data-column="needs"]');
+  // The board's column 1, or the list of the list layout: the stack sits over its foot there.
+  const column = document.querySelector<HTMLElement>('[data-column="needs"], [data-toasts-over]');
   if (!column) return null;
   const box = column.getBoundingClientRect();
-  const field = column.querySelector<HTMLElement>("[data-testid=coordinator-field]")?.getBoundingClientRect();
+  const field = column
+    .querySelector<HTMLElement>("[data-testid=coordinator-field], [data-toasts-above]")
+    ?.getBoundingClientRect();
   const bar = document.querySelector<HTMLElement>("[data-testid=top-bar]")?.getBoundingClientRect();
   return {
     left: box.left,
@@ -246,8 +249,8 @@ $effect(() => {
   const again = () => untrack(place);
   void tick().then(() => {
     if (gone) return;
-    const column = document.querySelector('[data-column="needs"]');
-    const field = column?.querySelector("[data-testid=coordinator-field]");
+    const column = document.querySelector('[data-column="needs"], [data-toasts-over]');
+    const field = column?.querySelector("[data-testid=coordinator-field], [data-toasts-above]");
     // Not in every test DOM.
     if (field && typeof ResizeObserver !== "undefined") {
       resized = new ResizeObserver(again);

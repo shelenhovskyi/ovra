@@ -9,15 +9,21 @@ import { untrack } from "svelte";
 import { autoArchive } from "../agents/archive.svelte";
 import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import { isBusy, isEnded } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
+import { coordinatorBox } from "../coordinator/dock.svelte";
 import { finishedAt, known } from "../home/archive";
 import { cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
+import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
 import type { SessionId } from "../lib/protocol";
+import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
+import { provideSearchExtras } from "../palette/extras";
+import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { type Arrangement, arrange, toEarlier } from "./groups";
@@ -111,12 +117,91 @@ function onkeydown(event: KeyboardEvent): void {
 function open(id: SessionId): void {
   workspace.openTask(id);
 }
+
+/** A row's menu: open it, stop it while it works, or put it in Earlier tasks. */
+function menu(at: MenuAnchor, id: SessionId): void {
+  const info = sessions.byId.get(id);
+  const title = byId.get(id)?.title ?? "task";
+  const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
+  openContextMenu(at, [
+    { label: "Open", run: () => open(id) },
+    busy && { label: "Stop", run: () => sessions.stop(id) },
+    !busy && {
+      label: "Archive",
+      run: async () => {
+        await sessions.close(id);
+        if (workspace.selected === id) workspace.openCoordinator();
+        announce(`Archived "${title}". It is in Earlier tasks.`);
+      },
+    },
+  ]);
+}
+
+// "Search or run" finds the tasks by name, and hands the typed text to the
+// Coordinator as a new task, or to the open task while it runs.
+const box = coordinatorBox(transport);
+$effect(() =>
+  provideSearchExtras({
+    entries: () =>
+      all.map((card) => ({
+        id: `task:${card.id}`,
+        label: card.title,
+        detail: card.needs ? "Needs you" : "Task",
+        group: "Tasks",
+        run: () => open(card.id),
+      })),
+    forText: (text) => {
+      if (!text) return [];
+      const rows: Entry[] = [
+        { id: "ask:new", label: text, category: "New task", group: "Ask agent", run: () => startTyped(text) },
+      ];
+      const info = selected === "coordinator" ? undefined : sessions.byId.get(selected);
+      if (info && !isEnded(info.status)) {
+        const id = info.id;
+        const title = info.title || "New task";
+        rows.push({
+          id: "ask:send",
+          label: text,
+          category: "Send",
+          group: "Ask agent",
+          detail: `to "${title}"`,
+          run: () => sendTyped(id, title, text),
+        });
+      }
+      return rows;
+    },
+  }),
+);
+
+/** Starts `text` through the Coordinator at once; what the box held stays. A start that cannot go shows the box. */
+async function startTyped(text: string): Promise<void> {
+  const draft = box.composer.text;
+  box.composer.take({ text, how: "coordinator" });
+  if ((await box.composer.start()) === null) {
+    workspace.openCoordinator();
+    return;
+  }
+  box.composer.text = draft;
+  announce(`Started "${text}"`);
+}
+
+/** Sends `text` to the open task: now while it waits, after this step while it works. */
+async function sendTyped(id: SessionId, title: string, text: string): Promise<void> {
+  try {
+    if (sessions.byId.get(id)?.status.state === "idle") await sessions.send(id, text);
+    else await sessions.queue(id, text);
+    announce(`Sent to "${title}"`);
+  } catch (err) {
+    announce(`Could not send to "${title}": ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <nav
   class="list"
   aria-label="Tasks"
+  data-toasts-over
   onpointerenter={() => (pointer = true)}
   onpointerleave={() => (pointer = false)}
   onfocusin={() => (focus = true)}
@@ -144,19 +229,19 @@ function open(id: SessionId): void {
   <div class="body">
     {#if needs.length > 0}
       <h2 class="group warm"><Icon name="shield" small />Needs you · {needs.length}</h2>
-      {#each needs as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} />{/each}
+      {#each needs as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} onmenu={menu} />{/each}
     {:else if all.length > 0}
       <h2 class="group">Nothing needs you</h2>
     {/if}
     {#if other.length > 0}
       <h2 class="group">Other tasks</h2>
-      {#each other as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} />{/each}
+      {#each other as card (card.id)}<Row {card} {selected} {now} {stop} onopen={open} onmenu={menu} />{/each}
     {/if}
     {#if all.length === 0}
       <p class="empty">No tasks yet. Tell the Coordinator what to do, and its tasks show here.</p>
     {/if}
   </div>
-  <div class="foot">
+  <div class="foot" data-toasts-above>
     <button type="button" class="row" onclick={() => run("agents.history")}>
       <Icon name="clock" /><span class="grow">Earlier tasks</span>
     </button>
