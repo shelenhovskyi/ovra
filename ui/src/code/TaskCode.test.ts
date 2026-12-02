@@ -57,7 +57,7 @@ it("shows one changed file's diff at a time, read-only, and leads to the review 
     onEvent: () => () => {},
   };
   reviewInbox(transport).items = [
-    review("r1", { files: [change("src/b.ts"), change("broken.ts")] }),
+    review("r1", { mode: "isolated", files: [change("src/b.ts"), change("broken.ts")] }),
     review("other", { session: "s2", files: [change("nope.ts")] }),
   ];
   const workspace = new Workspace();
@@ -79,7 +79,7 @@ it("shows one changed file's diff at a time, read-only, and leads to the review 
   // Only this task's files, by path; one repository needs no tabs.
   expect(rows().map((r) => r.title)).toEqual(["broken.ts", "src/b.ts"]);
   expect($("[role=tablist]")).toBeNull();
-  expect($("h3")?.textContent).toBe("2 changed files in the task's copy");
+  expect($("h3")?.textContent?.replace(/\s+/g, " ").trim()).toBe("2 changed files in the task's copy");
   // The first is shown; its load failed, and says so.
   expect($("[role=alert]")?.textContent).toBe("Could not show the changes of broken.ts. gone");
 
@@ -107,4 +107,20 @@ it("shows one changed file's diff at a time, read-only, and leads to the review 
     { id: "r1", path: "broken.ts" },
     { id: "r1", path: "src/b.ts" },
   ]);
+});
+
+it("says a task in the person's folder changed the folder, not a copy", async () => {
+  const transport: Transport = {
+    call: (() => Promise.reject(new CoreError({ code: "not_found", message: "x" }))) as Transport["call"],
+    onEvent: () => () => {},
+  };
+  reviewInbox(transport).items = [review("r1", { mode: "direct", files: [change("a.ts")] })];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const target = document.createElement("div");
+  document.body.replaceChildren(target);
+  app = mount(TaskCodeHost, { target, props: { transport, workspace, session: "s1" } });
+  flushSync();
+  expect(target.querySelector("h3")?.textContent?.replace(/\s+/g, " ").trim()).toBe("1 changed file in your folder");
+  expect(target.querySelector(".say")?.textContent).toBe("A list to read. These changes are in your folder already.");
 });

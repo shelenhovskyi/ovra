@@ -332,7 +332,7 @@ async fn needs_git(core: &Core, project: &ProjectId, what: &str) -> Result<Strin
             ErrorCode::BadRequest,
             format!(
                 "{what} needs a git repository, because the agent works on its own copy of \
-                 the project. Choose \"In this folder\" to work in this folder. ({})",
+                 the project. Choose to work in your folder instead of a copy. ({})",
                 err.message
             ),
         )),

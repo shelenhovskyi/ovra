@@ -26,6 +26,8 @@ const inbox = reviewInbox(transport);
 const repos = $derived(changedRepos(taskItems(session, inbox.items)));
 let wantedRepo = $state<ProjectId | null>(null);
 const repo = $derived(repos.find((r) => r.project === wantedRepo) ?? repos[0]);
+/** A task in the person's own folder has no copy: its changes are on disk already. */
+const inFolder = $derived(repo?.item.mode === "direct");
 // The chosen file is kept per task, so a link in an answer can choose it and the tab finds it again.
 const file = $derived(shownFile(repo, taskFiles.get(session) ?? null));
 
@@ -96,7 +98,10 @@ function chooseRepo(project: ProjectId): void {
       </div>
     {/if}
     {#if repo}
-      <h3>{repo.files.length === 1 ? "1 changed file" : `${repo.files.length} changed files`} in the task's copy</h3>
+      <h3>
+        {repo.files.length === 1 ? "1 changed file" : `${repo.files.length} changed files`}
+        {inFolder ? "in your folder" : "in the task's copy"}
+      </h3>
       <ul class="files">
         {#each repo.files as f (f.path)}
           <li>
@@ -138,9 +143,15 @@ function chooseRepo(project: ProjectId): void {
     </div>
   </section>
   <div class="foot">
-    <span class="say" title="A list to read. These changes reach your project only through Keep on the Review tab."
-      >A list to read. These changes reach your project only through Keep.</span
-    >
+    {#if inFolder}
+      <span class="say" title="A list to read. These changes are in your folder already; Undo these changes puts it back."
+        >A list to read. These changes are in your folder already.</span
+      >
+    {:else}
+      <span class="say" title="A list to read. These changes reach your project only through Keep on the Review tab."
+        >A list to read. These changes reach your project only through Keep.</span
+      >
+    {/if}
     <button
       type="button"
       class="btn sm"
