@@ -14,6 +14,14 @@ export type Toast = {
   action?: { label: string; run: () => void };
   /** It points to a task's changes: it goes once nothing waits there. */
   review?: boolean;
+  /** The task's name `text` starts with: drawn on its own, cut short before the rest is. */
+  subject?: string;
+  /**
+   * The tasks it is about, by the session of each one's row in the list (a
+   * task's coordinator, or its one agent): while all of them can be seen,
+   * in the list or open, the window shows no toast.
+   */
+  about?: string[];
 };
 
 type Permission = "granted" | "denied" | "default" | "unsupported";

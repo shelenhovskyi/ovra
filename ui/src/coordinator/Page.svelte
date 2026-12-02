@@ -382,7 +382,8 @@ export function focus(): void {
             {/if}
           {/each}
           {#if thinking}
-            <li class="said" data-testid="coordinator-thinking" aria-busy="true" in:rise={{ y: 0 }}>
+            <!-- Not read out: the answer that follows is (one action, one announcement). -->
+            <li class="said" data-testid="coordinator-thinking" aria-hidden="true" in:rise={{ y: 0 }}>
               <p class="who">Coordinator</p>
               <p class="thinking">Thinking…</p>
             </li>

@@ -30,6 +30,13 @@ export function watchAgents(
   const last = new Map<SessionId, AgentStatus["state"]>();
   const name = (id: SessionId) => sessions.name(id);
   const state = (id: SessionId) => last.get(id) ?? sessions.byId.get(id)?.status.state;
+  /** The session of the list row that shows `id`: its task's, for a part. */
+  const lead = (id: SessionId): SessionId => {
+    const role = sessions.roles.get(id);
+    return role?.kind === "worker" && role.coordinator !== null ? role.coordinator : id;
+  };
+  /** What a toast about `id` names and which row shows it. */
+  const of = (id: SessionId) => ({ subject: name(id), about: [lead(id)] });
   const busy = (id: SessionId) => ["starting", "working", "waiting_for_approval"].includes(state(id) ?? "");
   /** The coordinator behind each task's "to review" toast, to see when nothing waits any more. */
   const taskToasts = new Map<string, SessionId>();
@@ -76,6 +83,7 @@ export function watchAgents(
           {
             key: `session:${session}`,
             level: "error",
+            ...of(session),
             text: `${name(session)} stopped${error?.kind === "error" ? `: ${error.message}` : "."}`,
           },
           "Agent stopped",
@@ -88,6 +96,7 @@ export function watchAgents(
       notifier.notify({
         key: `session:${session}`,
         level: "info",
+        ...of(session),
         ...(changed > 0
           ? {
               text: `${name(session)} is ready for review: ${changed === 1 ? "1 file" : `${changed} files`} changed.`,
@@ -113,7 +122,13 @@ export function watchAgents(
     if (setupFailed.length > 0) {
       const which = setupFailed.length === 1 ? (setupFailed[0]?.name ?? "") : `${setupFailed.length} workers`;
       notifier.notify(
-        { key: `task:${task.id}`, level: "attention", text: `${title}: setup failed for ${which}` },
+        {
+          key: `task:${task.id}`,
+          level: "attention",
+          subject: title,
+          about: [task.coordinator],
+          text: `${title}: setup failed for ${which}`,
+        },
         "Setup failed",
       );
       return;
@@ -123,6 +138,8 @@ export function watchAgents(
     notifier.notify({
       key: `task:${task.id}`,
       level: "info",
+      about: [task.coordinator],
+      subject: waiting > 0 ? title : name(task.coordinator),
       ...(waiting > 0
         ? {
             text: `${title}: ${waiting === 1 ? "1 change" : `${waiting} changes`} to review`,
@@ -152,8 +169,16 @@ export function watchAgents(
       return;
     }
     const text = pending.size === 1 ? asks(first) : `${pending.size} requests need you`;
+    const about = [...new Set([...pending.values()].map((r) => lead(r.session)))];
     notifier.notify(
-      { key: APPROVALS_KEY, level: "attention", text, action: { label: "Show", run: () => review(first.id) } },
+      {
+        key: APPROVALS_KEY,
+        level: "attention",
+        text,
+        ...(pending.size === 1 ? { subject: name(first.session) } : {}),
+        about,
+        action: { label: "Show", run: () => review(first.id) },
+      },
       "Approval needed",
       system,
     );
@@ -213,7 +238,12 @@ export function watchAgents(
           void finished(project, session);
         } else if (status.state === "failed") {
           notifier.notify(
-            { key: `session:${session}`, level: "error", text: `${name(session)} failed: ${status.message}` },
+            {
+              key: `session:${session}`,
+              level: "error",
+              ...of(session),
+              text: `${name(session)} failed: ${status.message}`,
+            },
             "Agent failed",
           );
         }

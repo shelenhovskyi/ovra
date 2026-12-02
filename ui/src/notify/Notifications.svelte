@@ -5,11 +5,17 @@
 // screen (a new request is then said politely, by itself, for screen
 // readers); while a modal covers the window, a banner over it says that
 // approvals wait, so a request is never hidden. While the list is in sight
-// it says what waits, what is done and what to review: those toasts are then
-// only said, and a system notification still comes while Ovra is behind.
+// it says what waits, what is done and what to review: a toast about tasks
+// whose rows are in sight, or that are open, is only said, and a system
+// notification still comes while Ovra is behind. One toast shows at a time,
+// in one line, with "+N" for the rest. The visible toast is not a live
+// region: what it says is read without its buttons, and never about the
+// task open in the centre, whose own lines say it.
 import { tick, untrack } from "svelte";
+import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { registerCommand } from "../keys/commands";
+import { announce, spoke } from "../kit/announce.svelte";
 import type { PermissionId, SessionId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { toolKey } from "../needs/queue";
@@ -19,10 +25,16 @@ import Icon from "../shell/Icon.svelte";
 import { APPROVALS_KEY, watchAgents } from "./agent-events";
 import { Notifier, overlaps, type SystemNotifications, type Toast } from "./notifier.svelte";
 
-/** What the list says too: requests, done tasks and sessions, changes to review. Not errors. */
-function listSays(toast: Toast): boolean {
+/** What a task's row says too: requests, done tasks and sessions, changes to review. Not errors. */
+function rowSays(toast: Toast): boolean {
   if (toast.key === APPROVALS_KEY) return true;
   return toast.level !== "error" && (toast.key?.startsWith("task:") || toast.key?.startsWith("session:")) === true;
+}
+
+/** The most pressing first, then the newest: the one toast in sight. */
+function rank(a: Toast, b: Toast): number {
+  const weight = { error: 0, attention: 1, info: 2 };
+  return weight[a.level] - weight[b.level] || b.id - a.id;
 }
 
 /** A notification opens its task, and the title counts the Needs you list. */
@@ -31,6 +43,8 @@ let { system }: { system?: SystemNotifications } = $props();
 const { transport, workspace } = useOvra();
 // svelte-ignore state_referenced_locally
 const needs = liveNeeds(transport);
+// svelte-ignore state_referenced_locally
+const sessions = agentSessions(transport);
 // svelte-ignore state_referenced_locally
 const notifier = new Notifier(system);
 
@@ -111,26 +125,53 @@ function modal(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[role=dialog][aria-modal=true], dialog[open][aria-modal=true]");
 }
 
-/** The list is on screen, not under something. */
-function listInSight(): boolean {
+/** The task whose row is `lead` is open in the centre: itself, or one of its parts. */
+function open(lead: string): boolean {
+  const selected = workspace.selected;
+  if (selected === lead) return true;
+  const role = selected === "coordinator" ? undefined : sessions.roles.get(selected);
+  return role?.kind === "worker" && role.coordinator === lead;
+}
+
+/** The task's row is on screen, not under something. */
+function rowInSight(lead: string): boolean {
+  const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(lead)}"]`);
+  return row !== null && row.closest("[inert]") === null && inSight(row);
+}
+
+/** Every task the toast is about can be seen: open, or its row in sight. */
+function seen(toast: Toast): boolean {
   void looked;
-  const column = document.querySelector<HTMLElement>("[data-toasts-over]");
-  return column !== null && !column.hasAttribute("inert") && inSight(column);
+  const about = toast.about ?? [];
+  return about.length > 0 && about.every((lead) => open(lead) || rowInSight(lead));
 }
 
 const covered = $derived(approvals.pending.length > 0 && modal() !== null);
 /** Requests still to answer: one just answered gets no toast while its card goes, before the core says it is resolved. */
 const unanswered = $derived(approvals.pending.some((r) => !approvals.answering.has(r.id)));
-const listed = $derived(listInSight());
 const shown = $derived(
-  notifier.toasts.filter(
-    (t) =>
-      !(listed && listSays(t)) &&
-      (t.key !== APPROVALS_KEY || (unanswered && approvals.focused === null && !covered && !cardInSight())),
-  ),
+  notifier.toasts
+    .filter(
+      (t) =>
+        !(rowSays(t) && seen(t)) &&
+        (t.key !== APPROVALS_KEY || (unanswered && approvals.focused === null && !covered && !cardInSight())),
+    )
+    .sort(rank),
 );
-/** Said only, for screen readers: the list shows them. Requests are said by `said`. */
-const onlySaid = $derived(listed ? notifier.toasts.filter((t) => listSays(t) && t.key !== APPROVALS_KEY) : []);
+
+/**
+ * Said once each, politely, whether shown or not: a task's news that is not
+ * about the task open in the centre (its own lines say it). Requests are
+ * said by the assertive region or `said`; errors by the assertive region.
+ */
+const heard = new Set<number>();
+$effect(() => {
+  for (const toast of notifier.toasts) {
+    if (heard.has(toast.id) || toast.level !== "info") continue;
+    heard.add(toast.id);
+    if (!(toast.about ?? []).some((lead) => untrack(() => open(lead)))) announce(toast.text);
+  }
+});
 
 /**
  * A new request while its toast steps aside (a card in sight, focus on one, a
@@ -156,8 +197,12 @@ function showApprovals(): void {
   const first = approvals.pending[0];
   if (first) setTimeout(() => review(first.id));
 }
+/** Requests and errors in sight are said at once, without the toast's buttons. */
 const urgent = $derived(shown.filter((t) => t.level !== "info"));
-const polite = $derived(shown.filter((t) => t.level === "info"));
+// What these regions say counts as said: the Needs you count then does not say it again.
+$effect(() => {
+  if (urgent.length > 0 || said) spoke();
+});
 
 /** The gaps under and over the stack, as in the styles. */
 const BOTTOM = 32;
@@ -281,7 +326,7 @@ $effect(() => {
 
 // Again whenever the stack changes size, focus moves or the window resizes.
 $effect(() => {
-  void shown.length;
+  void shown[0]?.id;
   untrack(place);
 });
 
@@ -302,10 +347,14 @@ $effect(() => {
 });
 </script>
 
-{#snippet toast(item: Toast)}
+{#snippet toast(item: Toast, more: number)}
+  {@const subject = item.subject && item.text.startsWith(item.subject) ? item.subject : ""}
   <div class="toast {item.level}" data-testid="toast">
     <span class="dot" aria-hidden="true"></span>
-    <p>{item.text}</p>
+    <p title={item.text}>
+      {#if subject}<b class="subject">{subject}</b>{/if}<span class="rest">{item.text.slice(subject.length)}</span>
+    </p>
+    {#if more > 0}<span class="more" title="{more} more">+{more}</span>{/if}
     <div class="actions">
       {#if item.action}
         {@const action = item.action}
@@ -344,18 +393,13 @@ $effect(() => {
   style:top={spot && atTop ? `${spot.top}px` : undefined}
   bind:this={stack}
 >
-  <div aria-live="assertive">
-    {#each urgent as item (item.id)}{@render toast(item)}{/each}
-  </div>
-  <div aria-live="polite">
-    {#each polite as item (item.id)}{@render toast(item)}{/each}
+  {#each shown.slice(0, 1) as item (item.id)}{@render toast(item, shown.length - 1)}{/each}
+  <div class="visually-hidden" aria-live="assertive" data-testid="toasts-urgent">
+    {#each urgent as item (item.id)}<p>{item.text}</p>{/each}
   </div>
   <div class="visually-hidden" aria-live="polite" data-testid="approvals-said">
     <!-- A new node per request: the same words for the next one are said again. -->
     {#if said}{#key said.id}<p>{said.text}</p>{/key}{/if}
-  </div>
-  <div class="visually-hidden" aria-live="polite" data-testid="toasts-said">
-    {#each onlySaid as item (item.id)}<p>{item.text}</p>{/each}
   </div>
 </div>
 
@@ -375,11 +419,6 @@ $effect(() => {
   .notifications.top {
     top: 44px;
     bottom: auto;
-  }
-  .notifications > div {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
   }
   /* Over any modal and its scrim: an approval is never hidden. Just under
      the title bar (36 px), so it never covers the title bar's search. */
@@ -433,10 +472,32 @@ $effect(() => {
   .error .dot {
     background: var(--danger);
   }
+  /* One line: the task's name is cut short first, then the rest. */
   p {
-    margin: 0;
+    display: flex;
     flex: 1;
-    overflow-wrap: anywhere;
+    min-width: 0;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .subject,
+  .rest {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .subject {
+    flex: 0 1000 auto;
+    min-width: 4ch;
+    font-weight: 600;
+  }
+  .rest {
+    flex: 0 1 auto;
+  }
+  .more {
+    flex: none;
+    color: var(--text-2);
+    font: var(--t-small);
   }
   .actions {
     display: flex;

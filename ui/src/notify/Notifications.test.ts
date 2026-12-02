@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
+import { announced } from "../kit/announce.svelte";
 import type { PermissionRequest, ReviewItem } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -344,28 +345,66 @@ describe("Notifications", () => {
     expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "review" });
   });
 
-  it("only says a done task while the list, which shows it, is in sight", async () => {
+  it("only says a done task while its row is in sight, and says nothing about the task open in the centre", async () => {
     const column = document.createElement("section");
     column.dataset.toastsOver = "";
-    column.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: 48, width: 420, height: 700 });
+    const row = document.createElement("button");
+    row.dataset.row = "s1";
+    row.getBoundingClientRect = () => DOMRect.fromRect({ x: 16, y: 48, width: 420, height: 40 });
+    column.append(row);
     target.append(column);
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
     await agentSessions(core).show("p1");
-    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    const workspace = new Workspace();
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
     await settle();
-    core.status("s1", { state: "working" });
-    core.status("s1", { state: "idle" });
-    const said = () => target.querySelector("[data-testid=toasts-said]")?.textContent ?? "";
-    await vi.waitFor(() => {
-      flushSync();
-      expect(said()).toContain("Fix the typo is done.");
-    });
+    const done = async () => {
+      core.status("s1", { state: "working" });
+      core.status("s1", { state: "idle" });
+      await new Promise((resolve) => setTimeout(resolve));
+      await settle();
+    };
+    const said = announced.count;
+    await done();
+    await vi.waitFor(() => expect(announced.text).toBe("Fix the typo is done."));
+    expect(announced.count).toBe(said + 1);
     expect(target.querySelector("[data-testid=toast]")).toBeNull();
 
+    // The list goes under something: the toast shows, without saying it again.
     column.setAttribute("inert", "");
     await settle();
     expect(target.querySelector("[data-testid=toast]")?.textContent).toContain("Fix the typo is done.");
-    expect(said()).toBe("");
+    expect(announced.count).toBe(said + 1);
+    // The task is open: its own lines say it is done.
+    column.removeAttribute("inert");
+    workspace.openTask("s1");
+    await done();
+    expect(target.querySelector("[data-testid=toast]")).toBeNull();
+    expect(announced.count).toBe(said + 1);
+  });
+
+  it("shows one toast in one line, the most pressing, and counts the rest", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    core.addSession("p1", "Write the notes", { state: "working" });
+    await agentSessions(core).show("p1");
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    await settle();
+    core.status("s2", { state: "working" });
+    core.status("s2", { state: "idle" });
+    core.ask(bash("perm1"));
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    const toasts = [...target.querySelectorAll("[data-testid=toast]")];
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]?.querySelector(".subject")?.textContent).toBe("Fix the typo");
+    expect(toasts[0]?.querySelector(".rest")?.textContent).toBe(" needs you: Run ls");
+    expect(toasts[0]?.querySelector(".more")?.textContent).toBe("+1");
+    // Read without its buttons: the stack is no live region, a hidden one says the request.
+    expect(target.querySelector("[data-testid=notifications]")?.getAttribute("aria-live")).toBeNull();
+    expect(target.querySelector("[data-testid=toasts-urgent]")?.textContent?.trim()).toBe(
+      "Fix the typo needs you: Run ls",
+    );
   });
 });

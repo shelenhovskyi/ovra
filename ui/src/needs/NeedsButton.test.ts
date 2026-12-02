@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
+import { announced, spoke } from "../kit/announce.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
@@ -68,6 +69,8 @@ it("counts what waits, answers an approval in its row without moving a row, and 
     "Ready for review Upgrade sqlx 1 changed file",
   ]);
 
+  await settle(1000);
+  const before = announced.count;
   rows()[0]?.querySelector<HTMLButtonElement>("[data-testid=approval-box] button.primary")?.click();
   await settle();
   expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "q1", decision: "allow" }]);
@@ -77,10 +80,9 @@ it("counts what waits, answers an approval in its row without moving a row, and 
   expect(words(rows()[0])).toContain("Answered");
   expect(words(rows()[0])).toContain("Allowed once.");
   expect(words(button)).toBe("Needs you · 1");
-  // Read out once the count rests: one count, not each step.
-  expect(words(target.querySelector(".announcer"))).not.toBe("Needs you: 1.");
+  // A count that drops is the person's own answer, which says its result: not read out again.
   await settle(1000);
-  expect(words(target.querySelector(".announcer"))).toBe("Needs you: 1.");
+  expect(announced.count).toBe(before);
 
   rows()[1]?.querySelector<HTMLButtonElement>("button")?.click();
   await settle();
@@ -140,4 +142,35 @@ it("rolls the count and warms the button once something new waits, never while t
   expect(words(button)).toBe("Needs you · 2");
   expect(button?.querySelector(".n.rolled.rose")).not.toBeNull();
   expect(button?.querySelectorAll(".glow")).toHaveLength(1);
+});
+
+it("reads out a count that grows, unless the news was just said", async () => {
+  // Long after anything other tests said.
+  vi.setSystemTime(Date.now() + 3_600_000);
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the typo", { state: "working" });
+  app = mount(TestHost, {
+    target,
+    props: { transport: core, workspace: new Workspace() },
+  });
+  void agentSessions(core).show("p1");
+  await settle();
+  const ask = (id: string) =>
+    core.ask({
+      id,
+      session: "s1",
+      project: "p1",
+      tool: "Bash",
+      input: { command: "ls" },
+      title: null,
+    });
+  ask("q1");
+  await settle(1000);
+  expect(words(target.querySelector(".announcer"))).toBe("Needs you: 1.");
+  // A toast said the request a moment ago: the count does not say it again.
+  ask("q2");
+  await settle();
+  spoke();
+  await settle(1000);
+  expect(words(target.querySelector(".announcer"))).toBe("Needs you: 1.");
 });
