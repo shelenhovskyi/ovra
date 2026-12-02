@@ -368,7 +368,7 @@ $effect(() => {
           {@attach codeHost.node ? codeSlot : undefined}
         ></div>{/if}
     {:else if tab === "files"}
-      {#if scope === "task" && shown}{@render parts()}<div class="fill task-code-place"><TaskCode session={shown} /></div>{:else}<div
+      {#if scope === "task" && shown}{@render parts()}<div class="fill task-code-place" data-bleed><TaskCode session={shown} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
           data-bleed
@@ -410,7 +410,7 @@ $effect(() => {
   <aside class="side" aria-label={label} bind:this={slot} data-testid="side">
     <div class="head">
       <div class="row">
-        {@render tabList()}<span class="spacer"></span>{@render widthToggle()}{@render closeButton()}
+        {@render tabList()}{@render widthToggle()}{@render closeButton()}
       </div>
       {@render titleLine()}
     </div>
@@ -493,6 +493,11 @@ $effect(() => {
   }
   .spacer {
     flex: 1;
+  }
+  /* Expand and close keep to the right without a spacer: its two gaps would push close onto a line of its own
+     at the side's least width. */
+  .side .row > :global([data-width-toggle]) {
+    margin-inline-start: auto;
   }
   /* The way back keeps its words and key; the title gives way. */
   .back {

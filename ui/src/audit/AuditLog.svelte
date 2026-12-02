@@ -112,7 +112,7 @@ function who(session: string | null): string {
       <div class="entries" aria-label="Audit entries, newest first" role="group">
         {#each runs as run (run.rows[0]?.entry.seq)}
           <section class="run">
-          <h3 class="who">{who(run.session)}</h3>
+          <h3 class="who" title={who(run.session)}>{who(run.session)}</h3>
           <ol>
           {#each run.rows as row (row.entry.seq)}
             {@const shownWhole = open.includes(row.entry.seq)}

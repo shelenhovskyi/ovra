@@ -564,6 +564,7 @@ function choose(option: Row): void {
           choose(option);
         }}
         onpointermove={() => (active = i)}
+        title={option.detail.includes(option.label) ? option.detail : `${option.label} (${option.detail})`}
       >
         <Icon name={option.icon} small />
         <span class="name">{option.label}</span>
