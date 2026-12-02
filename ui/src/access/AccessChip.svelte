@@ -87,7 +87,8 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
         >{/if}{/if}</button
     >
     {#if open}
-      <div class="place">
+      <!-- From a request in the dock it opens upward; either way it scrolls inside, never past the window. -->
+      <div class="place" class:up={!!label}>
         <Popover label="Access" onclose={() => (open = false)}>
           <AccessMenu
             heading="What this task may do without asking"
@@ -130,6 +131,15 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
     right: 0;
     z-index: 3;
     width: min(380px, 80vw);
+    max-height: 70vh;
+    overflow-y: auto;
     margin-top: var(--sp-1);
+  }
+  /* The dock sits low: above it there is less room than under the header. */
+  .place.up {
+    top: auto;
+    bottom: 100%;
+    max-height: 55vh;
+    margin: 0 0 var(--sp-1);
   }
 </style>

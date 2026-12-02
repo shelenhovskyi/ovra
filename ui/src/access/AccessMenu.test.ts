@@ -35,7 +35,10 @@ it("takes a second press for a level nothing contains, runs waiting work only wh
   expect(target.querySelector<HTMLElement>("[role=radiogroup]")?.inert).toBe(true);
   const confirm = target.querySelector<HTMLButtonElement>("[data-testid=access-confirm]");
   expect(confirm?.textContent).toBe("Use Work alone and run the 1 waiting command");
-  expect(document.activeElement).toBe(confirm);
+  // The box holds the focus, not its yes: a repeated Enter does not confirm.
+  expect(document.activeElement).toBe(box);
+  box?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true, cancelable: true }));
+  flushSync();
   expect(onchoose).toHaveBeenCalledTimes(1);
 
   // Escape: the box goes, the focus returns to the level that opened it.

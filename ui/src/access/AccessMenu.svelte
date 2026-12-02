@@ -183,8 +183,14 @@ function arrows(event: KeyboardEvent): void {
   radios[(at + step + radios.length) % radios.length]?.focus();
 }
 
+/**
+ * The risk box takes the focus itself, brought into view: the yes is a press
+ * of its own after the sentence was on screen, never the press that opened
+ * the box repeated (a double Enter, a key held down).
+ */
 function focusBox(node: HTMLElement): void {
-  node.querySelector<HTMLElement>("button.primary")?.focus();
+  node.scrollIntoView?.({ block: "nearest" });
+  node.focus();
 }
 </script>
 
@@ -235,6 +241,7 @@ function focusBox(node: HTMLElement): void {
       class="risk"
       role="group"
       aria-label={LEVEL_NAMES[pending]}
+      tabindex="-1"
       data-testid="access-risk"
       onkeydown={boxKey}
       {@attach focusBox}
