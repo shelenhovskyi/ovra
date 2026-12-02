@@ -178,7 +178,8 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   await settle();
   expect(pane()).toContain("Not trusted");
 
-  // "Check and trust…" goes to Tasks from Code without Agents before it opens the trust card there.
+  // "Check and trust…" closes Settings, which lies over the card, and goes to
+  // Tasks from Code without Agents before it opens the trust card there.
   const ran: string[] = [];
   const column = document.createElement("div");
   column.dataset.testid = "agents";
@@ -192,6 +193,14 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   [...target.querySelectorAll("button")].find((b) => b.textContent === "Check and trust…")?.click();
   await settle();
   expect(ran).toEqual(["unfold", "trust card"]);
+  expect(settingsWindow.open).toBe(false);
+  await listCommands()
+    .find((c) => c.id === "settings.trust")
+    ?.run();
+  await settle();
+  asked[1]?.answer(skills);
+  await settle();
+  expect(pane()).toContain("Not trusted");
 
   // A read for p1 still on its way when p2 opens: p1's list neither stays nor comes back.
   emit({ type: "fs.changed", data: { project: "p1", paths: [".claude/skills/a/SKILL.md"] } });
@@ -200,16 +209,16 @@ it("shows only the open project's Claude settings, and re-reads them when they m
   expect(pane()).toContain("Reading the project's settings");
   // The project panes name the project they change.
   expect(target.querySelectorAll("nav h3")[1]?.textContent).toBe("This project · p2");
-  expect(asked.map((a) => a.project)).toEqual(["p1", "p1", "p2"]);
-  asked[2]?.answer(config([]));
-  asked[1]?.answer(skills);
+  expect(asked.map((a) => a.project)).toEqual(["p1", "p1", "p1", "p2"]);
+  asked[3]?.answer(config([]));
+  asked[2]?.answer(skills);
   await settle();
   expect(pane()).toContain("None: this project brings no Claude settings");
 
   emit({ type: "review.changed", data: { project: "p1", id: "r1" } });
   emit({ type: "review.changed", data: { project: "p2", id: "r2" } });
   await settle();
-  expect(asked.map((a) => a.project)).toEqual(["p1", "p1", "p2", "p2"]);
+  expect(asked.map((a) => a.project)).toEqual(["p1", "p1", "p1", "p2", "p2"]);
 });
 
 it("sets how many agents work at once and shows what the core kept", async () => {

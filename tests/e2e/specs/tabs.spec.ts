@@ -4,6 +4,8 @@ import { basename, dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, loadProject, projectState, test } from "../test";
 
+test.use({ ui: "new" });
+
 function project(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "ovra-tabs-"));
   for (const [name, text] of Object.entries(files)) {
@@ -16,7 +18,7 @@ function project(files: Record<string, string>): string {
 async function open(page: Page, dir: string): Promise<void> {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
-  await loadProject(page, dir, url);
+  await loadProject(page, dir, url, { side: { tab: "files", width: "full" } });
 }
 
 test("tabs switch with the keyboard, keep undo and focus, and ask before closing unsaved text", async ({ page }) => {
@@ -26,7 +28,7 @@ test("tabs switch with the keyboard, keep undo and focus, and ask before closing
   await page.getByRole("treeitem", { name: /b\.txt/ }).click();
 
   const tabs = page.getByRole("tablist", { name: "Open files" });
-  const content = page.getByTestId("main").locator(".cm-content");
+  const content = page.getByTestId("side-over").locator(".cm-content");
   await expect(tabs.getByRole("tab")).toHaveText(["a.txt", "b.txt"]);
 
   // Ctrl+E puts the caret in the text right away.
@@ -69,14 +71,15 @@ test("tabs switch with the keyboard, keep undo and focus, and ask before closing
   await page.keyboard.press("ControlOrMeta+Alt+E");
   await expect(content).toBeFocused();
   await page.keyboard.insertText("more ");
+  const again = page.getByRole("dialog", { name: "Save changes to b.txt before closing?" });
   await page.keyboard.press("Alt+W");
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(again).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(content).toBeFocused();
   await page.keyboard.press("Alt+W");
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(again).toBeVisible();
   await page.keyboard.press("ControlOrMeta+S");
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(again).toBeHidden();
   // The question closes as the save starts; the file is written a moment later.
   await expect.poll(() => readFileSync(join(dir, "b.txt"), "utf8")).toContain("more ");
 
@@ -188,7 +191,7 @@ test("the keyboard keeps a preview tab, a focused tab shows its actions, and at 
   const tree = page.getByRole("tree", { name: "Files" });
   await expect(page.getByRole("treeitem", { name: /a\.txt/ })).toBeVisible();
   await tree.focus();
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
   await expect(tabs.getByRole("tab", { name: "a.txt, preview" })).toBeVisible();
   // Enter on the file already shown keeps it, as a double click does.
@@ -225,7 +228,7 @@ test("the keyboard keeps a preview tab, a focused tab shows its actions, and at 
   for (const width of [640, 512]) {
     await page.setViewportSize({ width, height: 400 });
     await page.getByRole("treeitem", { name: /a\.txt/ }).click();
-    const main = await page.getByTestId("main").boundingBox();
+    const main = await page.getByTestId("side-over").boundingBox();
     expect(main?.width, `${width} px`).toBeGreaterThanOrEqual(300);
     const scroll = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -239,7 +242,7 @@ test("unsaved text survives a reload and an outside change becomes a conflict", 
   await open(page, dir);
   await page.getByRole("treeitem", { name: /notes\.txt/ }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const content = page.getByTestId("main").locator(".cm-content");
+  const content = page.getByTestId("side-over").locator(".cm-content");
   await expect(content).toBeFocused();
   await page.keyboard.insertText("draft ");
   await expect(page.getByTestId("editor-dirty")).toBeVisible();
@@ -269,12 +272,12 @@ test("the viewer shows unsaved text, binary files explain why they cannot be edi
   await open(page, dir);
   await page.getByRole("treeitem", { name: /readme\.md/ }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const content = page.getByTestId("main").locator(".cm-content");
+  const content = page.getByTestId("side-over").locator(".cm-content");
   await expect(content).toBeFocused();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("Draft paragraph");
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const main = page.getByTestId("main");
+  const main = page.getByTestId("side-over");
   await expect(main.getByTestId("unsaved-preview")).toHaveText("Showing unsaved changes from the editor.");
   await expect(main.getByText("Draft paragraph")).toBeVisible();
 

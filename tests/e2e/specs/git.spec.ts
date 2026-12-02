@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, expectAccessible, openByPath, test } from "../test";
+import { expect, expectAccessible, openByPath, openSide, test } from "../test";
+
+test.use({ ui: "new" });
 
 function daemonUrl(): string {
   const raw = process.env.OVRA_URL;
@@ -45,12 +47,9 @@ function repo(): string {
 
 async function open(page: Page, dir: string): Promise<void> {
   await page.goto(daemonUrl());
-  const choose = page.getByTestId("project-list").getByRole("button", { name: /^Choose folder…/ });
-  // Without a project the git shortcut goes to where a folder is opened.
-  await expect(choose).toBeVisible();
-  await page.keyboard.press("Alt+Shift+G");
-  await expect(choose).toBeFocused();
+  await expect(page.getByTestId("project-list").getByRole("button", { name: /^Choose folder…/ })).toBeVisible();
   await openByPath(page, dir);
+  await openSide(page, { tab: "files", width: "full" });
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 }
 
@@ -132,7 +131,7 @@ test("the editor marks changed lines against the index", async ({ page }) => {
   await open(page, dir);
   await page.getByRole("treeitem", { name: /notes\.txt/ }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const main = page.getByTestId("main");
+  const main = page.getByTestId("side-over");
   const text = main.locator(".cm-content");
   await expect(text).toContainText("line 30");
   await text.click();

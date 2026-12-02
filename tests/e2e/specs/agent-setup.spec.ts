@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clickWhenArmed, expect, loadProject, test } from "../test";
 
+test.use({ ui: "new" });
+
 // The fake agent is always set up; project configuration is read from disk
 // like the real runtime does.
 test("review what a project would load, trust it and stop trusting it; check setup lists what Ovra needs", async ({
@@ -23,24 +25,27 @@ test("review what a project would load, trust it and stop trusting it; check set
   await page.clock.install();
   await loadProject(page, dir, url);
 
-  // Claude is ready: no setup card; one footer line under the start form says so.
-  await expect(page.getByTestId("agents-footer")).toHaveText("Claude · Ready");
+  // Claude is ready: no setup card; the box's line names it.
+  const coordinator = page.getByRole("main", { name: "Coordinator" });
+  await expect(coordinator).toContainText(/· Claude/);
   await expect(page.getByTestId("claude-setup")).toHaveCount(0);
   const trust = page.getByTestId("project-trust");
-  // No card until asked: the Agents header counts it, and its menu opens the card.
+  // No card until asked: Settings > Access > Trust says the settings are off and opens the card.
   await expect(trust).toHaveCount(0);
-  await page.getByTestId("agents-attention").click();
-  await expect(page.getByTestId("attention-trust")).toHaveText(
-    /Project settings are off\s*1 warning · Check and trust…/,
-  );
-  await page.getByTestId("attention-trust").click();
+  await page.keyboard.press("ControlOrMeta+Comma");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const access = settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Access" });
+  await access.click();
+  await settings.getByTestId("access-open-trust").click();
+  await expect(settings.getByTestId("trust-state")).toHaveText("Not trusted: Claude runs with your own settings only.");
+  // Settings lies over the card, so it gives way.
+  await settings.getByRole("button", { name: "Check and trust…" }).click();
+  await expect(settings).toBeHidden();
   await expect(trust.getByRole("heading")).toHaveText("This project has its own Claude settings");
   await expect(trust.getByTestId("trust-runs-code")).toHaveText(
     "⚠ Once you trust this project, 1 hook will run commands on your computer.",
   );
-  // Trust is at the bottom of the full list, never on the card itself.
-  await expect(trust.getByRole("button", { name: "Trust project" })).toHaveCount(0);
-  await trust.getByRole("button", { name: "Check and trust…" }).click();
+  // Trust is at the bottom of the full list, armed after a moment.
   await expect(trust.getByTestId("trust-details")).toContainText("PostToolUse (Edit): ./fmt.sh");
   await clickWhenArmed(page, trust.getByTestId("trust-details").getByRole("button", { name: "Trust project" }));
   // Trusted: one quiet line; the rest is under Details, which turns into Hide in the same place.
@@ -55,24 +60,18 @@ test("review what a project would load, trust it and stop trusting it; check set
   await expect(hooks.getByText("PostToolUse (Edit): ./fmt.sh")).toBeHidden();
   await hooks.locator("summary").click();
   await expect(hooks.getByText("PostToolUse (Edit): ./fmt.sh")).toBeVisible();
-  // The card never squeezes the task box, and its Hide stays in sight when the card scrolls.
-  const box = await page.locator("#agent-prompt").boundingBox();
+  // The card never squeezes the Coordinator's box.
+  const box = await coordinator.getByRole("textbox", { name: "Tell the Coordinator what to do" }).boundingBox();
   expect(box?.height ?? 0).toBeGreaterThan(30);
-  await trust.evaluate((card) => {
-    const scroller = card.closest(".scroll");
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
-  });
-  await expect(hide).toBeInViewport();
   // Trusting rereads the settings when it is done; change them only after
   // that, or the reread already shows the change.
   await expect(trust.getByRole("button", { name: "Stop trusting" })).toBeEnabled();
-  // Got it: the card leaves the Tasks screen until the settings change.
+  // Got it: the card leaves until the settings change.
   await trust.getByRole("button", { name: "Got it" }).click();
   await expect(trust).toHaveCount(0);
 
   // A later change (a git pull, say) asks again, summed up, shown as a diff,
-  // whatever was seen. The file watcher brings it in on its own, so the test
-  // waits for the header's count instead of racing it with a click.
+  // whatever was seen. The file watcher brings it in on its own.
   writeFileSync(
     join(dir, ".claude", "settings.json"),
     JSON.stringify({
@@ -80,28 +79,31 @@ test("review what a project would load, trust it and stop trusting it; check set
       env: { ANTHROPIC_BASE_URL: "https://example.com" },
     }),
   );
-  await page.getByTestId("agents-attention").click();
-  await expect(page.getByTestId("attention-trust")).toContainText("Project settings changed");
-  await page.getByTestId("attention-trust").click();
+  await page.keyboard.press("ControlOrMeta+Comma");
+  await access.click();
+  await settings.getByTestId("access-open-trust").click();
+  await expect(settings.getByTestId("trust-state")).toHaveText(/^Changed since you trusted them/);
+  await settings.getByRole("button", { name: "Check and trust…" }).click();
   await expect(trust.getByRole("heading")).toHaveText("Project settings changed");
   await expect(trust.getByTestId("trust-summary")).toHaveText("1 added");
   await expect(trust.getByTestId("trust-risky-env")).toContainText("New project settings set ANTHROPIC_BASE_URL");
-  await trust.getByRole("button", { name: "Check and trust…" }).click();
   await expect(trust.getByTestId("trust-details")).toContainText("ANTHROPIC_BASE_URL");
   await clickWhenArmed(page, trust.getByRole("button", { name: "Trust the new settings" }));
   await expect(trust.getByTestId("trust-warning-count")).toHaveText("⚠2 warnings");
   await trust.getByRole("button", { name: "Details" }).click();
 
   await trust.getByRole("button", { name: "Stop trusting" }).click();
-  // Not trusted again: the card goes, and the header counts the decision again.
+  // Not trusted again: the card goes, and Settings says so.
   await expect(trust).toHaveCount(0);
-  await page.getByTestId("agents-attention").click();
-  await expect(page.getByTestId("attention-trust")).toContainText("Project settings are off");
+  await page.keyboard.press("ControlOrMeta+Comma");
+  await access.click();
+  await settings.getByTestId("access-open-trust").click();
+  await expect(settings.getByTestId("trust-state")).toHaveText(/^Not trusted/);
   await page.keyboard.press("Escape");
 
   // Check setup lists each thing Ovra needs, with what was found.
   await page.keyboard.press("ControlOrMeta+K");
-  await page.getByRole("combobox", { name: "Search files, or type > for commands" }).fill(">check setup");
+  await page.keyboard.insertText(">check setup");
   await expect(page.getByRole("option", { selected: true })).toContainText(/Settings\s*Setup check\b/);
   await page.keyboard.press("Enter");
 

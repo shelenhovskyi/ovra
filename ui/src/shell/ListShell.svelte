@@ -195,15 +195,22 @@ $effect(() => {
   });
 });
 
-/** Esc closes the innermost thing of the window, unless Settings, the palette or a popover is over it. */
+/**
+ * Esc closes the innermost thing of the window, unless Settings, the palette,
+ * a popover or a modal question (an unsaved file's) is over it: the question's
+ * own cancel comes from this key, so it must not be taken.
+ */
 function onEscape(event: KeyboardEvent): void {
   if (event.code !== "Escape" || event.defaultPrevented) return;
   if (settingsWindow.open || workspace.paletteOpen || !places || places.closest("[inert]")) return;
+  if (document.querySelector("dialog:modal")) return;
   if (escapeInnermost(workspace, () => quickBox.close())) event.preventDefault();
 }
 
 $effect(() => {
-  document.addEventListener("keydown", onEscape);
+  // On the window, after the document: a part that closes its own thing on
+  // Esc (a diff tab, a menu) takes it first and marks it handled.
+  window.addEventListener("keydown", onEscape);
   const off = [
     registerSettingsCommands(true),
     registerMachineCommands(),
@@ -218,7 +225,7 @@ $effect(() => {
     }),
   ];
   return () => {
-    document.removeEventListener("keydown", onEscape);
+    window.removeEventListener("keydown", onEscape);
     for (const unregister of off) unregister();
   };
 });

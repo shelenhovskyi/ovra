@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
+test.use({ ui: "new" });
+
 function daemonUrl(): string {
   const raw = process.env.OVRA_URL;
   if (!raw) throw new Error("OVRA_URL is not set; globalSetup did not run");
@@ -24,7 +26,7 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
   writeFileSync(join(dir, "closed.txt"), "an old (old)\n");
 
   await page.clock.install();
-  await loadProject(page, dir, daemonUrl());
+  await loadProject(page, dir, daemonUrl(), { side: { tab: "files", width: "full" } });
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
 
   await page.keyboard.press("ControlOrMeta+Shift+F");
@@ -41,12 +43,12 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
 
   await search.getByRole("button", { name: /src\/main\.rs line 2/ }).click();
   await expect(page.getByRole("tab", { name: "main.rs" })).toHaveAttribute("aria-selected", "true");
-  const text = page.getByTestId("main").locator(".cm-content");
+  const text = page.getByTestId("side-over").locator(".cm-content");
   await expect(text).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe("needle");
 
   // The tree is one click away and kept its state.
-  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await page.getByRole("tablist", { name: "Code panes" }).getByRole("tab", { name: "Files" }).click();
   await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
   await expect(search).toBeHidden();
 

@@ -262,7 +262,7 @@ $effect(() => {
 {/snippet}
 
 {#snippet body()}
-  <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body">
+  <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body" data-scroll-fallback>
     {#if tab === "changes"}
       {#if scope === "task" && review}{@render parts()}<div class="fill"><ReviewTab {review} /></div>{:else}<div
           class="fill"

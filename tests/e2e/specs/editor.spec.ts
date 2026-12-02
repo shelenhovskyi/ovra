@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
+test.use({ ui: "new" });
+
 test("edit a file with highlighting and save it to disk", async ({ page }) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
@@ -10,11 +12,11 @@ test("edit a file with highlighting and save it to disk", async ({ page }) => {
   writeFileSync(join(dir, "main.rs"), "fn main() {\n    run();\n}\n");
 
   await page.clock.install();
-  await loadProject(page, dir, url);
+  await loadProject(page, dir, url, { side: { tab: "files", width: "full" } });
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
 
-  const editor = page.getByTestId("main");
+  const editor = page.getByTestId("side-over");
   await expect(editor.locator(".cm-line").first()).toHaveText("fn main() {");
   await expect(editor.locator(".tok-keyword").first()).toHaveText("fn");
 
@@ -78,15 +80,15 @@ test("reopens the file that was open when the project was left", async ({ page }
     });
   });
 
-  await loadProject(page, dir, url);
+  await loadProject(page, dir, url, { side: { tab: "files", width: "full" } });
   await page.getByRole("treeitem", { name: /notes\.md/ }).click();
-  await expect(page.getByTestId("main")).toContainText("Notes");
+  await expect(page.getByTestId("side-over")).toContainText("Notes");
   await saved;
 
   // A reload opens the project again by itself, with its file.
   await page.reload();
   await expect(page.getByTestId("project-name")).toContainText(basename(dir));
-  await expect(page.getByTestId("main")).toContainText("Notes");
+  await expect(page.getByTestId("side-over")).toContainText("Notes");
 });
 
 test("the editor's context menu finds in the file, Ctrl+G and file:line go to a line, and Go back returns", async ({
@@ -98,10 +100,10 @@ test("the editor's context menu finds in the file, Ctrl+G and file:line go to a 
   writeFileSync(join(dir, "main.rs"), "fn main() {}\n");
   writeFileSync(join(dir, "long.rs"), Array.from({ length: 80 }, (_, i) => `// line ${i + 1}`).join("\n"));
 
-  await loadProject(page, dir, url);
+  await loadProject(page, dir, url, { side: { tab: "files", width: "full" } });
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const content = page.getByTestId("main").locator(".cm-content");
+  const content = page.getByTestId("side-over").locator(".cm-content");
   await expect(content).toHaveText("fn main() {}");
 
   await content.click({ button: "right" });

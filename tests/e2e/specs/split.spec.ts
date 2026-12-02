@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
+test.use({ ui: "new" });
+
 test("split right shows one text in two groups; an edit on the right saves, a reload keeps both, and a group closes with its last tab", async ({
   page,
 }) => {
@@ -11,11 +13,11 @@ test("split right shows one text in two groups; an edit on the right saves, a re
   writeFileSync(join(dir, "b.txt"), "beta\n");
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
-  await loadProject(page, dir, url);
+  await loadProject(page, dir, url, { side: { tab: "files", width: "full" } });
   await page.getByRole("treeitem", { name: /a\.txt/ }).dblclick();
   await page.keyboard.press("ControlOrMeta+Alt+E");
 
-  const main = page.getByTestId("main");
+  const main = page.getByTestId("side-over");
   const left = main.locator('[data-group="0"]');
   const right = main.locator('[data-group="1"]');
   const strips = page.getByRole("tablist", { name: "Open files" });

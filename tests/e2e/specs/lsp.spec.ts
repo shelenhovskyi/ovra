@@ -2,7 +2,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { clickWhenArmed, expect, loadProject, test } from "../test";
+import { clickWhenArmed, expect, loadProject, openSide, test } from "../test";
+
+test.use({ ui: "new" });
 
 /** Opens a fresh project holding `files`, trusts it and shows `main.rs` in the viewer. */
 async function trustedProject(page: Page, files: Record<string, string>): Promise<string> {
@@ -12,7 +14,7 @@ async function trustedProject(page: Page, files: Record<string, string>): Promis
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   // Trust buttons wait a moment after the card changes; the clock skips that.
   await page.clock.install();
-  await loadProject(page, dir, url);
+  await loadProject(page, dir, url, { side: { tab: "files", width: "full" } });
   // No .claude/ here: no trust card until the status bar's item asks for it.
   const trust = page.getByTestId("project-trust");
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
@@ -24,7 +26,9 @@ async function trustedProject(page: Page, files: Record<string, string>): Promis
   await expect(trust.getByTestId("trust-language-servers")).toContainText("language servers");
   await clickWhenArmed(page, trust.getByRole("button", { name: "Trust project" }));
   await expect(trust).toHaveCount(0);
-  // The server starts; then back to the viewer, where each test starts.
+  // The card is on the Coordinator page: the side stepped back to show it; widened again,
+  // the server has started; then back to the viewer, where each test starts.
+  await openSide(page, { tab: "files", width: "full" });
   await expect(page.getByRole("button", { name: /fake-lsp/ })).toBeVisible();
   await page.getByRole("treeitem", { name: /main\.rs/ }).click();
   await page.keyboard.press("ControlOrMeta+Alt+E");
@@ -39,7 +43,7 @@ test("a trusted project's rust file gets diagnostics and hover from its language
   // The viewer has no language features and says where they are.
   await expect(page.getByTestId("lsp-edit-hint")).toHaveText("fake-lsp in Edit");
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const editor = page.getByTestId("main");
+  const editor = page.getByTestId("side-over");
   await expect(editor.locator(".cm-lintRange-error")).toHaveCount(1);
 
   // The status bar counts it, and the Problems list opens it at its spot.
@@ -93,7 +97,7 @@ test("references and rename reach files that are not open; renamed files wait un
     "other.rs": "use crate::greet;\n",
   });
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const editor = page.getByTestId("main");
+  const editor = page.getByTestId("side-over");
   // The cursor goes on the word only once the editor shows the file.
   await expect(page.getByRole("button", { name: /fake-lsp/ })).toBeVisible();
   // Into `greet` on the first line.

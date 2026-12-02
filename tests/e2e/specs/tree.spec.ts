@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, openByPath, test } from "../test";
+import { expect, openByPath, openSide, test } from "../test";
+
+test.use({ ui: "new" });
 
 function daemonUrl(): string {
   const url = process.env.OVRA_URL;
@@ -17,6 +19,7 @@ test("an added project shows its files and picks up new ones", async ({ page }) 
 
   await page.goto(daemonUrl());
   await openByPath(page, dir);
+  await openSide(page, { tab: "files", width: "full" });
 
   const tree = page.getByTestId("file-tree");
   await expect(tree.getByRole("treeitem")).toHaveText([/src/, /README\.md/]);
@@ -33,6 +36,7 @@ test("new file from the tree's menu, F2 rename in place and drag to move", async
 
   await page.goto(daemonUrl());
   await openByPath(page, dir);
+  await openSide(page, { tab: "files", width: "full" });
 
   const tree = page.getByTestId("file-tree");
   const notes = tree.getByRole("treeitem", { name: "notes.md" });
@@ -95,6 +99,7 @@ test("several rows cut with Mod+X paste into a folder with Mod+V, and Mod+Z move
 
   await page.goto(daemonUrl());
   await openByPath(page, dir);
+  await openSide(page, { tab: "files", width: "full" });
 
   const tree = page.getByTestId("file-tree");
   await tree.getByRole("treeitem", { name: "a.md" }).click();

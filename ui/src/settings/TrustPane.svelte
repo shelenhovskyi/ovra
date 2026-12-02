@@ -11,6 +11,7 @@ import { listCommands } from "../keys/commands";
 import type { ProjectConfigReview } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
+import { settingsWindow } from "./window.svelte";
 
 const { transport, workspace } = useOvra();
 
@@ -117,6 +118,8 @@ async function reviewAndTrust(): Promise<void> {
     listCommands()
       .find((c) => c.id === id)
       ?.run();
+  // The card sits under Settings: Settings gives way to it.
+  settingsWindow.close(false);
   // The trust card lives in the Agents panel: from Code without its column, Tasks shows it.
   if (document.querySelector("[data-testid=agents][data-hidden]")) await run("view.switch");
   await tick();

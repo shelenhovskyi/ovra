@@ -3,21 +3,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
+test.use({ ui: "new" });
+
 test("a project's rules are added in Settings, refused inline and kept", async ({ page }) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
   const dir = mkdtempSync(join(tmpdir(), "ovra-policy-"));
   writeFileSync(join(dir, "README.md"), "readme\n");
   await loadProject(page, dir, url);
-  await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
 
   await page.getByTestId("open-settings").click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByRole("searchbox", { name: "Search settings" })).toBeFocused();
-  // Rules sit under Safety, whose level starts at asking first.
-  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Safety" }).click();
-  await expect(settings.getByRole("radio", { name: /^Ask me first/ })).toBeChecked();
-  await settings.getByTestId("safety-open-rules").click();
+  // Rules sit under Access, whose level starts at asking first.
+  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Access" }).click();
+  await expect(settings.getByRole("radio", { name: /^Ask first/ })).toBeChecked();
+  await settings.getByTestId("access-open-rules").click();
   const dialog = settings.getByRole("region", { name: "Rules" });
   await expect(dialog.getByTestId("policy-empty")).toHaveText(/No rules yet/);
 
@@ -42,7 +44,7 @@ test("a project's rules are added in Settings, refused inline and kept", async (
   // A new page reads the rules from the core again; the project opens by
   // itself after a reload, and Mod+K finds the pane by another name.
   await page.reload();
-  await expect(page.getByRole("treeitem", { name: /README\.md/ })).toBeVisible();
+  await expect(page.getByTestId("project-name")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+K");
   await page.keyboard.insertText(">permissions");
   await page.getByRole("option", { name: /Rules/ }).click();
