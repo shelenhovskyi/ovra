@@ -54,6 +54,23 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     expect(at.code.right).toBeGreaterThan(at.text.right);
     expect(at.code.right - at.code.left).toBeLessThanOrEqual(root.wide);
     expect(at.code.right).toBeLessThan(at.frame.right);
+
+    // A wide window keeps the whole reading width with the side open too.
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.keyboard.press("Escape");
+    await centre
+      .getByRole("button", { name: /^(Changes|Activity)/ })
+      .first()
+      .click();
+    await expect(page.getByTestId("side")).toBeVisible();
+    await expect
+      .poll(() =>
+        centre
+          .locator(".md > p")
+          .first()
+          .evaluate((p) => Math.round(p.getBoundingClientRect().width)),
+      )
+      .toBe(root.read);
   } finally {
     await stopAgents(page);
   }

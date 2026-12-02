@@ -85,13 +85,14 @@ Rules (owner, 2026-12-01: "not symmetric, extra space in many places"):
 ## Reading width
 
 ```css
---read-w: 720px;      /* a conversation's text, its header and its dock */
---read-w-wide: 960px; /* code blocks, tables and tool output in it */
+--read-w: 768px;       /* a conversation's text, its header and its dock */
+--read-w-wide: 1024px; /* code blocks, tables and tool output in it */
 ```
 
 Owner, 2026-12-02: on a wide window the task and Coordinator conversations
-keep one column in the middle instead of running the window's width
-(Bringhurst's 45-75 characters, WCAG 1.4.8's 80; chat apps sit near 768 px).
+keep one column in the middle instead of running the window's width. The
+owner compared it with the Claude app on a Mac (2026-12-02) and wanted the
+same width: 768 px (48rem), about 110 characters of 15 px text a line.
 
 - `Centre.svelte` sets `--centre-col: var(--read-w)` and `--centre-inset`,
   the side padding that holds the body to that column; the header's and
@@ -103,6 +104,9 @@ keep one column in the middle instead of running the window's width
   text's line (a step's output keeps its indent), stay the text's width when
   their lines are short, and grow to the right only as far as their lines
   need; past the reach they scroll.
+- With the side open, `ListShell`'s `--col-w` is the centre's column:
+  `--read-w` on windows over 1600 px, 640 px up to 1600 and 520 px up to
+  1360, so the side keeps room; the centre gives way first.
 - When the frame is narrower than the column, the text fills it with
   `--pad-panel` on each side and nothing widens.
 

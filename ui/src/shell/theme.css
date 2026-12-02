@@ -140,8 +140,8 @@
   /* Reading widths (docs/design/tokens.md, "Reading width"): a conversation's
      text, its header and its dock keep to --read-w in the middle of a wide
      window; code blocks and tool output may widen to --read-w-wide. */
-  --read-w: 720px;
-  --read-w-wide: 960px;
+  --read-w: 768px;
+  --read-w-wide: 1024px;
   /* Between capsule buttons in one row (Stop · End task, Keep · Discard). */
   --btn-gap: var(--gap-ctl);
   --ctl-sm: 28px;

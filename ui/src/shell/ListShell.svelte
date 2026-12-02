@@ -308,7 +308,9 @@ $effect(() => {
 <style>
   .list-shell {
     --list-w: 288px;
-    --col-w: 640px;
+    /* The centre's text column while the side is open: the reading width
+       (docs/design/tokens.md) where the window has room for both. */
+    --col-w: var(--read-w);
     --side-min: 320px;
     position: relative;
     display: grid;
@@ -319,6 +321,11 @@ $effect(() => {
   }
   .list-shell > :global(header) {
     grid-row: 2;
+  }
+  @media (max-width: 1600px) {
+    .list-shell {
+      --col-w: 640px;
+    }
   }
   @media (max-width: 1360px) {
     .list-shell {

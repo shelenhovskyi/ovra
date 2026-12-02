@@ -102,7 +102,10 @@ const headingId = `centre-title-${++centres}`;
   .corner {
     flex: none;
   }
-  @container centre (min-width: 960px) {
+  /* Room for the corner beside the column: --read-w (768) and its padding
+     (2 x 16), plus up to 168 px a side for the button and its gap. A
+     container query cannot read a custom property; change both together. */
+  @container centre (min-width: 1136px) {
     .corner {
       position: absolute;
       top: var(--sp-3);
