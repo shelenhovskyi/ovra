@@ -1,0 +1,381 @@
+<script lang="ts">
+// The side beside the centre (docs/specs/redesign-list.md, SD): closed until
+// the person opens it ("Changes N" in the task header, "Show changes" in the
+// review dock, `side.toggle`), then kept per task. Tabs Changes, Files,
+// Terminal, Preview and Activity, each for the task's copy or for the
+// person's project; the Coordinator page's side shows the project only.
+//
+// Three widths. Side sits in its slot beside the conversation. Half and Full
+// lie over the window and nothing under them moves: the slot keeps its
+// header, the body moves into the overlay. Half covers the element marked
+// `data-side-half` (the centre), Full the one marked `data-side-full` (list
+// and centre); without them, the side's own slot and the window. `Esc` steps
+// back (the shell calls `escapeInnermost`); so does the overlay's back button.
+//
+// The parts are the existing ones: the review tab, the task's Code tab, the
+// project's Code sheet, the Git panel, terminals, Preview, servers, the
+// activity log. `dock` is what the overlay shows under a task's changes (the
+// review's decision bar), so the person can decide without stepping back.
+import type { Snippet } from "svelte";
+import DidAlone from "../access/DidAlone.svelte";
+import AgentScreen from "../agents/AgentScreen.svelte";
+import { providers } from "../agents/providers.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { isEnded } from "../agents/status";
+import AuditLog from "../audit/AuditLog.svelte";
+import CodeSheet from "../code/CodeSheet.svelte";
+import TaskCode from "../code/TaskCode.svelte";
+import Git from "../git/Git.svelte";
+import { reviewInbox } from "../inbox/reviews.svelte";
+import { registerBoardCommand } from "../keys/board-commands";
+import type { SessionId } from "../lib/protocol";
+import { OpenReview } from "../review/open-review.svelte";
+import ReviewTab from "../review/ReviewTab.svelte";
+import ServersPanel from "../servers/ServersPanel.svelte";
+import { ProjectServers } from "../servers/servers.svelte";
+import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
+import type { Side, SideTab } from "../shell/workspace.svelte";
+import Preview from "../task/Preview.svelte";
+import { ownServers } from "../task/tabs";
+import Terminals from "../terminal/Terminals.svelte";
+import { changeCount, changedSessions, loadSides, saveSides, sideTabs } from "./model";
+
+let { dock }: { dock?: Snippet } = $props();
+
+const { transport, workspace } = useOvra();
+const sessions = agentSessions(transport);
+const inbox = reviewInbox(transport);
+const names = providers(transport);
+const servers = new ProjectServers(transport);
+
+// Sides kept from an earlier sitting; what this sitting changed wins.
+for (const [selected, kept] of Object.entries(loadSides()))
+  if (!(selected in workspace.sides)) workspace.sides[selected] = kept;
+$effect(() => saveSides($state.snapshot(workspace.sides)));
+
+$effect(() => registerBoardCommand("side.toggle", () => workspace.toggleSide()));
+
+const side = $derived(workspace.side);
+const selected = $derived(workspace.selected);
+const info = $derived(selected === "coordinator" ? null : (sessions.byId.get(selected) ?? null));
+const tabs = $derived(sideTabs(selected));
+const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
+const scope = $derived(info ? side.scope : "project");
+/** The task and its parts; a split task's changes are its parts'. */
+const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
+const count = $derived(changeCount(task, inbox.items));
+const changed = $derived(changedSessions(task, inbox.items));
+/** Whose changes show: the part the person picked, else the first that has any. */
+let picked = $state<SessionId | null>(null);
+const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0] ?? info?.id ?? null));
+const label = $derived(info ? "What this task touches" : "Your project");
+
+/** The task's review, one per selected task; the dock's decision bar shares what was read through `reviewReads`. */
+const review = $derived(shown ? new OpenReview(inbox, shown, () => sessions.transcripts.get(shown) ?? []) : null);
+$effect(() => {
+  const open = review;
+  return () => open?.close();
+});
+
+// The task's servers run in its copy; the project's in the checkout.
+$effect(() => {
+  if (!side.open || tab !== "preview") return;
+  const role = info ? sessions.roles.get(info.id) : undefined;
+  void servers
+    .show(info?.project ?? workspace.project?.id ?? null, role?.kind === "worker" ? (info?.id ?? null) : null)
+    .catch(() => {});
+});
+$effect(() => () => servers.dispose());
+
+function set(patch: Partial<Side>): void {
+  workspace.setSide(patch);
+}
+
+const tabButtons: Partial<Record<SideTab, HTMLButtonElement>> = {};
+
+/** Left and Right (Home, End) move along the tabs and show each, as a tab list does. */
+function tabKey(event: KeyboardEvent, index: number): void {
+  const last = tabs.length - 1;
+  const steps: Record<string, number> = {
+    ArrowRight: index === last ? 0 : index + 1,
+    ArrowLeft: index === 0 ? last : index - 1,
+    Home: 0,
+    End: last,
+  };
+  const to = steps[event.code];
+  const next = to === undefined ? undefined : tabs[to]?.id;
+  if (!next) return;
+  event.preventDefault();
+  set({ tab: next });
+  tabButtons[next]?.focus();
+}
+
+/** Where the overlay lies, in window coordinates; measured, so nothing under it is laid out again. */
+let slot = $state<HTMLElement>();
+let place = $state<{ top: number; right: number; bottom: number; left: number } | null>(null);
+$effect(() => {
+  const width = side.width;
+  const own = slot;
+  if (!side.open || width === "side" || !own) {
+    place = null;
+    return;
+  }
+  const measure = (): void => {
+    const cover = document.querySelector(`[data-side-${width}]`) ?? (width === "half" ? own : null);
+    const r = cover?.getBoundingClientRect() ?? own.getBoundingClientRect();
+    place = {
+      top: r.top,
+      right: window.innerWidth - r.right,
+      bottom: window.innerHeight - r.bottom,
+      left: cover ? r.left : 0,
+    };
+  };
+  measure();
+  window.addEventListener("resize", measure);
+  return () => window.removeEventListener("resize", measure);
+});
+
+const ids = $derived(`side-${selected}`);
+</script>
+
+{#snippet tabList()}
+  <div class="seg" role="tablist" aria-label="Side">
+    {#each tabs as each, index (each.id)}
+      <button
+        type="button"
+        role="tab"
+        class="btn quiet sm"
+        id="{ids}-{each.id}"
+        aria-selected={each.id === tab}
+        aria-controls="{ids}-panel"
+        tabindex={each.id === tab ? 0 : -1}
+        data-testid="side-tab-{each.id}"
+        bind:this={tabButtons[each.id]}
+        onkeydown={(event) => tabKey(event, index)}
+        onclick={() => set({ tab: each.id })}
+        >{each.label}{#if each.id === "changes" && count > 0}<span class="n">{count}</span>{/if}</button
+      >
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet scopeSeg()}
+  {#if info}
+    <div class="seg" role="radiogroup" aria-label="Show files of">
+      {#each [["task", "Task's copy"], ["project", "Your project"]] as const as [id, name] (id)}
+        <button
+          type="button"
+          role="radio"
+          class="btn quiet sm"
+          aria-checked={scope === id}
+          onclick={() => set({ scope: id })}>{name}</button
+        >
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet widthSeg()}
+  <div class="seg" role="group" aria-label="Width">
+    {#each [["side", "Side"], ["half", "Half"], ["full", "Full"]] as const as [id, name] (id)}
+      <button type="button" class="btn quiet sm" aria-pressed={side.width === id} onclick={() => set({ width: id })}
+        >{name}</button
+      >
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet parts()}
+  {#if changed.length > 1}
+    <div class="seg parts" role="group" aria-label="Changes of">
+      {#each changed as each (each)}
+        <button type="button" class="btn quiet sm" aria-pressed={each === shown} onclick={() => (picked = each)}
+          >{sessions.name(each)}<span class="n">{changeCount([each], inbox.items)}</span></button
+        >
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet body()}
+  <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body">
+    {#if tab === "changes"}
+      {#if scope === "task" && review}{@render parts()}<div class="fill"><ReviewTab {review} /></div>{:else}<Git />{/if}
+    {:else if tab === "files"}
+      {#if scope === "task" && shown}{@render parts()}<div class="fill"><TaskCode session={shown} /></div>{:else}<CodeSheet />{/if}
+    {:else if tab === "terminal"}
+      {#if scope === "task" && info}
+        {#if info.terminal}
+          <AgentScreen session={info.id} ended={isEnded(info.status)} agent={names.name(info.agent)} />
+        {:else}
+          <p class="empty">
+            Its commands and what they printed are in the conversation. Your own shells are under Your project.
+          </p>
+        {/if}
+      {:else}
+        <Terminals open />
+      {/if}
+    {:else if tab === "preview"}
+      {#if scope === "task" && info}
+        <Preview session={info} servers={ownServers(info.id, servers.list?.servers ?? null)} />
+      {:else}
+        <ServersPanel />
+      {/if}
+    {:else if scope === "task" && info}
+      <div class="pad"><DidAlone session={info} onlog={() => set({ scope: "project" })} /></div>
+    {:else}
+      <AuditLog />
+    {/if}
+  </div>
+{/snippet}
+
+{#if side.open}
+  <aside class="side" aria-label={label} bind:this={slot} data-testid="side">
+    <div class="head">
+      <div class="row">{@render tabList()}</div>
+      <div class="row">
+        {@render scopeSeg()}<span class="spacer"></span>{@render widthSeg()}
+        <button
+          type="button"
+          class="btn quiet sm icon"
+          title="Hide the side (Esc)"
+          aria-label="Hide the side"
+          onclick={() => set({ open: false })}><Icon name="close" small /></button
+        >
+      </div>
+    </div>
+    {#if side.width === "side"}{@render body()}{/if}
+  </aside>
+  {#if side.width !== "side" && place}
+    <div
+      class="over"
+      role="dialog"
+      aria-label="{info?.title ?? 'Your project'}: {tabs.find((t) => t.id === tab)?.label}"
+      data-testid="side-over"
+      style:top="{place.top}px"
+      style:right="{place.right}px"
+      style:bottom="{place.bottom}px"
+      style:left="{place.left}px"
+    >
+      <div class="head">
+        <div class="row">
+          <button type="button" class="btn quiet sm" onclick={() => workspace.stepBackSide()}
+            >{side.width === "full" ? "Half" : "Back to the task"}<kbd>Esc</kbd></button
+          >
+          <h2 class="title">{info?.title ?? "Your project"}</h2>
+          {@render widthSeg()}
+        </div>
+        <div class="row">{@render tabList()}<span class="spacer"></span>{@render scopeSeg()}</div>
+      </div>
+      {@render body()}
+      {#if dock && info && tab === "changes" && scope === "task"}<div class="dock">{@render dock()}</div>{/if}
+    </div>
+  {/if}
+{/if}
+
+<style>
+  .side,
+  .over {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--s1);
+  }
+  .side {
+    flex: 1;
+    height: 100%;
+    border-left: 1px solid var(--separator);
+  }
+  .over {
+    position: fixed;
+    z-index: 20;
+    border: 1px solid var(--separator);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow);
+  }
+  .head {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--sp-1);
+    padding: var(--sp-3) var(--pad-panel);
+    border-bottom: 1px solid var(--separator);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-ctl);
+    min-width: 0;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font: var(--t-headline);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .seg {
+    display: flex;
+    flex: none;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  /* The chosen tab or segment is filled; no line under it (owner's fix 7). */
+  .seg :global(:is(.btn, #kit)[aria-selected="true"]),
+  .seg :global(:is(.btn, #kit)[aria-checked="true"]),
+  .seg :global(:is(.btn, #kit)[aria-pressed="true"]) {
+    background: var(--sel);
+    color: var(--text);
+  }
+  .parts {
+    flex-wrap: wrap;
+    padding: var(--sp-2) var(--pad-panel) 0;
+  }
+  .n {
+    margin-left: var(--sp-1);
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+  .fill {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .pad {
+    padding: var(--sp-3) var(--pad-panel);
+  }
+  .empty {
+    margin: 0;
+    padding: var(--pad-panel);
+    color: var(--text-2);
+    font: var(--t-body);
+  }
+  .dock {
+    flex: none;
+    padding: var(--sp-3) var(--pad-panel) var(--pad-panel);
+    border-top: 1px solid var(--separator);
+  }
+  @media (forced-colors: active) {
+    .seg :global(.btn[aria-selected="true"]),
+    .seg :global(.btn[aria-checked="true"]),
+    .seg :global(.btn[aria-pressed="true"]) {
+      outline: 1px solid Highlight;
+    }
+  }
+</style>
