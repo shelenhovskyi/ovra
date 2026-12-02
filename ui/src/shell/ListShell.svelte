@@ -8,7 +8,7 @@
 // list (L), Coordinator (P), centre (CT) and side (SD) tracks fill; the
 // review's decision bar (R2) sits in the task's dock and under its changes
 // when the side lies over the window.
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
 import TaskCentre from "../centre/TaskCentre.svelte";
@@ -173,6 +173,29 @@ $effect(() => {
   return () => open?.close();
 });
 let places: HTMLElement | null = null;
+
+/**
+ * A focus lost to the page lands on the centre's title: the control that had
+ * it went with the centre it was in (a Started line's Open), or the Mod+N
+ * box closed with nothing to give it back to. Not on the window's first
+ * draw, where the Coordinator page puts it in its own box.
+ */
+function catchFocus(): void {
+  void tick().then(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body) return;
+    places?.querySelector<HTMLElement>('[data-testid="centre"] h2[tabindex="-1"]')?.focus();
+  });
+}
+let drawn = false;
+$effect(() => {
+  void workspace.selected;
+  const open = quickBox.open;
+  untrack(() => {
+    if (drawn && !open) catchFocus();
+    drawn = true;
+  });
+});
 
 /** Esc closes the innermost thing of the window, unless Settings, the palette or a popover is over it. */
 function onEscape(event: KeyboardEvent): void {
