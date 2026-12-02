@@ -13,6 +13,12 @@ export default defineConfig({
   // Hard limits; budgets are in scripts/test-budgets.json.
   timeout: 10_000,
   globalTimeout: 120_000,
+  // An assertion that fails polls again after 20, 50, 100, 100 ms, then
+  // every 500 ms, but leaves out any step over a fifth of its timeout: under
+  // 2.5 s it polls every 100 ms. Things that take 0.3-0.8 s (a review list,
+  // a git status) were each caught up to half a second late, about a seventh
+  // of the parallel run. Slower steps pass their own timeout.
+  expect: { timeout: 2_400 },
   reporter: [process.env.CI ? ["github"] : ["list"], ["json", { outputFile: "test-results/report.json" }]],
   use: {
     trace: "off",

@@ -116,9 +116,7 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   // Undo, beside the state word and never where Keep was, takes the Keep back; it can be kept again.
   await task.getByTestId("review-undo").click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
-  const keep = dock.getByRole("button", { name: /^Keep changes/ });
-  await expect(keep).toHaveAttribute("aria-disabled", "false");
-  await keep.click();
+  await clickWhenArmed(page, dock.getByRole("button", { name: /^Keep changes/ }));
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
 
   // Discard of a separate copy cannot be undone, so it asks once, in the middle of the bar.
@@ -137,14 +135,14 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await dock.getByRole("button", { name: "Send to the agent" }).click();
   const rework = dock.getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }));
-  // The project moved on with the docs part's Keep: Bring in is offered first, Show changes still shows them.
-  await expect(dock.getByTestId("review-bring-in")).toBeVisible();
   await dock.getByRole("button", { name: "Show changes" }).click();
   await review
     .getByRole("navigation", { name: "Changed files" })
     .getByRole("button", { name: /NOTES\.md/ })
     .click();
   await expect(review).toContainText("Notes reworked after your comment.");
+  // The project moved on with the docs part's Keep: Bring in is offered too.
+  await expect(dock.getByTestId("review-bring-in")).toBeVisible();
 });
 
 test("one agent's copy is explained, gets a second opinion and is kept from the keyboard", async ({ page }) => {
