@@ -275,6 +275,13 @@ async function start(name: string): Promise<void> {
     gap: var(--sp-2);
     margin-bottom: var(--sp-3);
   }
+  /* A long part name stays inside the row: the choice shortens, never the words before it. */
+  .where select {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
   input,
   select {
     font: inherit;
@@ -338,16 +345,20 @@ async function start(name: string): Promise<void> {
     gap: var(--sp-2);
     margin: var(--sp-2) 0 var(--sp-1);
   }
+  /* The fields share the row and wrap in a narrow place; each is wide enough for its example. */
   .add label {
     display: flex;
+    flex: 1 1 10em;
     flex-direction: column;
     gap: var(--sp-1);
+    min-width: 10em;
+  }
+  .add label:has(input[data-field="command"]) {
+    flex-basis: 14em;
   }
   .add input {
-    width: 9em;
-  }
-  .add input[data-field="command"] {
-    width: 14em;
+    width: 100%;
+    min-width: 0;
   }
   details {
     margin-top: var(--sp-3);

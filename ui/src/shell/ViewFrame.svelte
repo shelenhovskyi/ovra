@@ -24,6 +24,7 @@ let { testid, tools, children }: { testid?: string; tools?: Snippet; children: S
   .sheet-tools {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     gap: var(--gap-ctl);
     justify-content: flex-end;
     padding: 0 var(--pad-panel) var(--sp-2);

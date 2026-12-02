@@ -138,7 +138,7 @@ function who(session: string | null): string {
     gap: var(--sp-2);
   }
   .note {
-    margin: var(--sp-1) var(--sp-5) var(--sp-2);
+    margin: var(--sp-1) var(--pad-panel) var(--sp-2);
   }
   input,
   select {
@@ -159,7 +159,7 @@ function who(session: string | null): string {
   }
   .error {
     color: var(--danger);
-    margin: var(--sp-2) var(--sp-5);
+    margin: var(--sp-2) var(--pad-panel);
   }
   .visually-hidden {
     position: absolute;
@@ -175,7 +175,7 @@ function who(session: string | null): string {
     align-content: start;
     gap: var(--sp-1);
     margin: 0;
-    padding: var(--sp-1) var(--sp-5) var(--sp-4);
+    padding: var(--sp-1) var(--pad-panel) var(--sp-4);
   }
   li {
     padding: var(--sp-2) var(--sp-3);
@@ -193,7 +193,7 @@ function who(session: string | null): string {
     align-items: center;
     gap: var(--sp-2);
     margin: 0;
-    padding: var(--sp-2) var(--sp-5) var(--sp-4);
+    padding: var(--sp-2) var(--pad-panel) var(--sp-4);
   }
   .line {
     display: flex;

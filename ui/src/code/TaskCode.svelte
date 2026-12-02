@@ -308,4 +308,15 @@ function chooseRepo(project: ProjectId): void {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* In a narrow place (the side at Side width) the list sits above the file, as the project's Code does. */
+  @container code-place (max-width: 640px) {
+    .task-code {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 2fr) minmax(0, 3fr) auto;
+    }
+    .side {
+      border-right: 0;
+      border-bottom: 1px solid var(--separator);
+    }
+  }
 </style>

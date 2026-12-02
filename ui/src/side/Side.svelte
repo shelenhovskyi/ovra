@@ -272,31 +272,35 @@ $effect(() => {
       {#if scope === "task" && review}{@render parts()}<div class="fill"><ReviewTab {review} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
+          data-bleed
           {@attach codeHost.node ? codeSlot : undefined}
         ></div>{/if}
     {:else if tab === "files"}
-      {#if scope === "task" && shown}{@render parts()}<div class="fill"><TaskCode session={shown} /></div>{:else}<div
+      {#if scope === "task" && shown}{@render parts()}<div class="fill task-code-place"><TaskCode session={shown} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
+          data-bleed
           {@attach codeHost.node ? codeSlot : undefined}
         ></div>{/if}
     {:else if tab === "terminal"}
       {#if scope === "task" && info}
         {#if info.terminal}
-          <AgentScreen session={info.id} ended={isEnded(info.status)} agent={names.name(info.agent)} />
+          <div class="fill" data-bleed>
+            <AgentScreen session={info.id} ended={isEnded(info.status)} agent={names.name(info.agent)} />
+          </div>
         {:else}
           <p class="empty">
             Its commands and what they printed are in the conversation. Your own shells are under Your project.
           </p>
         {/if}
       {:else}
-        <div class="fill" data-testid="side-code" {@attach codeHost.node ? codeSlot : undefined}></div>
+        <div class="fill" data-testid="side-code" data-bleed {@attach codeHost.node ? codeSlot : undefined}></div>
       {/if}
     {:else if tab === "preview"}
       {#if scope === "task" && info}
-        <Preview session={info} servers={ownServers(info.id, servers.list?.servers ?? null)} />
+        <div class="pad"><Preview session={info} servers={ownServers(info.id, servers.list?.servers ?? null)} /></div>
       {:else}
-        <ServersPanel />
+        <div class="pad"><ServersPanel /></div>
       {/if}
     {:else if scope === "task" && info}
       <div class="pad"><DidAlone session={info} onlog={() => set({ scope: "project" })} /></div>
@@ -443,10 +447,21 @@ $effect(() => {
     min-height: 0;
   }
   /* The project's Code lays itself out by the room it gets here (code/CodeSheet.svelte). */
-  [data-testid="side-code"] {
+  [data-testid="side-code"],
+  .task-code-place {
     container: code-place / inline-size;
   }
+  /*
+   * Every tab's content is one of two kinds, so none touches the side's edge:
+   * a full-bleed view with panes and gutters of its own (`.fill` with
+   * `data-bleed`: code, terminals, diffs), or content in `.pad`, the one
+   * container that keeps --pad-panel from the edge (tests/e2e/edges.ts).
+   */
   .pad {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
     padding: var(--sp-3) var(--pad-panel);
   }
   .empty {

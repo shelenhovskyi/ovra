@@ -176,7 +176,8 @@ async function openExternal() {
   {#if !workspace.project}
     <p class="note">Open a project to see its files here.</p>
   {:else if !workspace.openPath}
-    <StartPanel />
+    <!-- A short place (the side with its terminal open) scrolls the start steps; nothing covers them. -->
+    <div class="start"><StartPanel /></div>
   {:else}
     <div class="bar">
       <span class="path" title={workspace.openPath}>{workspace.openPath}</span>
@@ -261,6 +262,11 @@ async function openExternal() {
     flex-direction: column;
     background: var(--s2);
     container-type: inline-size;
+  }
+  .start {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
   .bar {
     display: flex;
