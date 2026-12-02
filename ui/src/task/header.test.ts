@@ -60,6 +60,14 @@ it("says the task's word with how long it waits for the person or has worked", (
   ]);
 });
 
+it("says until when a task waits for its plan's limit to reset", () => {
+  const resets = new Date(2026, 11, 2, 18, 40).getTime();
+  const now = new Date(2026, 11, 2, 15, 0).getTime();
+  expect(headerState(input({ status: { state: "idle" }, planWait: resets, now })).line).toBe(
+    "Waits for your plan · until 18:40",
+  );
+});
+
 it("tags only a task that changes more than its project's repository", () => {
   expect([reposTag(["api"]), reposTag(["api", "web", "docs"])]).toEqual([null, "3 repositories"]);
 });

@@ -23,6 +23,7 @@ function state(change: Partial<FooterState> = {}): FooterState {
     decision: null,
     partsReview: [],
     turnFailed: false,
+    planWait: null,
     report: false,
     answered: null,
     moved: false,
@@ -52,6 +53,10 @@ describe("footer", () => {
       [{ planReady: true }, "composer"],
       [{ status: idle, report: true, turnFailed: true }, "research"],
       [{ status: idle, turnFailed: true }, "error"],
+      // The plan's limit: Ovra goes on by itself, and says when, rather than offering Retry.
+      [{ status: idle, turnFailed: true, planWait: 50_000 }, "plan-wait"],
+      [{ planWait: 50_000 }, "composer"],
+      [{ status: idle, approval: request, planWait: 50_000 }, "approval"],
     ];
     expect(rows.map(([change]) => kind(change))).toEqual(rows.map(([, want]) => want));
   });

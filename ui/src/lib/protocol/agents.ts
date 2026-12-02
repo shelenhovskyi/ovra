@@ -138,6 +138,11 @@ export type SessionInfo = {
   terminal?: boolean;
   /** Why it may be stuck while it works; absent when it looks fine (`agents.stuck` sends changes). */
   stuck?: Stuck | null;
+  /**
+   * When Ovra continues it by itself, in ms since the Unix epoch: its last turn hit the plan's
+   * usage limit, which resets then. Absent when nothing waits (`agents.plan_wait` sends changes).
+   */
+  plan_wait_ms?: number | null;
   /** The name of the schedule that started it (ADR 0017); absent for a person's start. */
   schedule?: string;
   /**
@@ -264,7 +269,9 @@ export type AgentMessage =
   | { kind: "cleared" }
   /** What the agent's process started with; recorded at each start and when it changes. */
   | { kind: "started"; passport: SessionPassport }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  /** The turn hit the plan's usage limit, which resets at `resets_at_ms`; Ovra continues then. */
+  | { kind: "plan_limit"; resets_at_ms: number; message: string };
 
 /** Why an agent compacted its context: it was full, or someone asked (`/compact`). */
 export type CompactTrigger = "auto" | "manual";
@@ -431,6 +438,8 @@ export type AgentsRequest =
   | { method: "agents.aside"; params: { session: SessionId; question: string } }
   /** `not_found` once it was sent. */
   | { method: "agents.unqueue"; params: { session: SessionId; id: number } }
+  /** Ovra no longer continues the session by itself when its plan's limit resets. */
+  | { method: "agents.cancel_plan_wait"; params: { session: SessionId } }
   /** Lets a planning session change files and tells it to go ahead; `conflict` while a turn runs. */
   | { method: "agents.approve_plan"; params: { session: SessionId } }
   | { method: "agents.rename"; params: { session: SessionId; title: string } }
@@ -553,5 +562,7 @@ export type AgentsEvent =
   | { type: "agents.renamed"; data: { session: SessionId; title: string } }
   /** The session's model, effort or context, or who set them, changed (`agents.set_level`). */
   | { type: "agents.level"; data: { session: SessionId; level: Level; pick?: LevelPick } }
+  /** Ovra continues the session by itself at `until_ms`, or no longer will (absent). */
+  | { type: "agents.plan_wait"; data: { session: SessionId; until_ms?: number | null } }
   /** A working session may be stuck, or no longer looks so (`null`). */
   | { type: "agents.stuck"; data: { session: SessionId; stuck: Stuck | null } };

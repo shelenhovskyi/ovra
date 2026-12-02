@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { span } from "./time";
+import { aheadText, span } from "./time";
+
+it("says a moment ahead by its time, its day and time within the week", () => {
+  const now = new Date(2026, 11, 2, 15, 0).getTime();
+  const at = (day: number, h: number, m: number) => aheadText(new Date(2026, 11, day, h, m).getTime(), now);
+  expect([at(2, 18, 40), at(3, 9, 5), at(5, 18, 0)]).toEqual(["18:40", "tomorrow 09:05", "Sat 18:00"]);
+});
 
 it("says a span in one rounded-down unit", () => {
   const min = 60_000;

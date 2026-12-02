@@ -15,6 +15,7 @@ import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { handOff } from "../home/hand-off.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
+import { aheadText } from "../kit/time";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
 import DecisionBar from "../review/DecisionBar.svelte";
@@ -298,6 +299,17 @@ function copy(value: string): void {
             >
           {/if}
           <button type="button" class="btn sm" data-testid="report-task" onclick={toTask}>Turn into task</button>
+        </span>
+      </div>
+    {:else if box.kind === "plan-wait"}
+      <div class="card" data-testid="task-plan-wait">
+        <span class="buttons spread">
+          <p class="line">
+            Your plan reached its usage limit. The task goes on by itself at {aheadText(box.until, Date.now())}.
+          </p>
+          <button type="button" class="btn sm" disabled={task.busy} onclick={() => void task.cancelPlanWait()}
+            >Don't continue</button
+          >
         </span>
       </div>
     {:else if box.kind === "error"}
