@@ -32,11 +32,22 @@ $effect(() => {
   });
 });
 
+/** The keys the app took last: the earlier ones keep working when it refuses new ones. */
+let applied: string | null = null;
 $effect(() => {
   const keys = outsidePrefs.shortcut;
-  transport.setGlobalShortcut?.(keys).catch((err: unknown) => {
-    outsidePrefs.shortcutError = err instanceof Error ? err.message : String(err);
-  });
+  transport.setGlobalShortcut?.(keys).then(
+    () => {
+      applied = keys;
+    },
+    (err: unknown) => {
+      // The person chose again meanwhile: that answer counts, not this one.
+      if (outsidePrefs.shortcut !== keys) return;
+      // Back to the keys that work, so the next start does not try the refused ones again.
+      outsidePrefs.shortcut = applied;
+      outsidePrefs.shortcutError = err instanceof Error ? err.message : String(err);
+    },
+  );
 });
 
 $effect(() =>

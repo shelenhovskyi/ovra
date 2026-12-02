@@ -238,6 +238,8 @@ mod tests {
                 "allow-ovra-remote-show",
                 "allow-ovra-remote-restart",
                 "allow-ovra-remote-install",
+                "allow-ovra-attention",
+                "allow-ovra-global-shortcut",
                 "core:window:allow-start-dragging",
                 "notification:allow-is-permission-granted",
                 "notification:allow-request-permission",
