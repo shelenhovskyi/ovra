@@ -14,7 +14,7 @@ import { taskBoards } from "../board/boards.svelte";
 import { finishedAt, known } from "../home/archive";
 import { cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
-import { formatShortcut, isApple } from "../keys/shortcut";
+import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { clock, tickClock } from "../kit/clock.svelte";
 import type { SessionId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
@@ -36,6 +36,8 @@ const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
 const waiting = liveNeeds(transport);
 const apple = isApple();
+/** The keys as they work here: in a browser tab, Mod+N belongs to the browser and Alt+N stands in. */
+const hint = (keys: string) => formatShortcut(liveKeys(keys, inBrowserTab()), apple);
 
 const project = $derived(workspace.project);
 const all = $derived(project ? cards(factsOf(sessions, approvals, boards, project.id, waiting.list)) : []);
@@ -128,7 +130,7 @@ function open(id: SessionId): void {
       data-row="coordinator"
       aria-current={selected === "coordinator" ? "page" : undefined}
       tabindex={stop === null ? 0 : -1}
-      title="The Coordinator: tell it what to do ({formatShortcut('Mod+N', apple)} from anywhere)"
+      title="The Coordinator: tell it what to do ({hint('Mod+N')} from anywhere)"
       onclick={() => workspace.openCoordinator()}
     >
       <span class="badge"><Icon name="network" /></span>
@@ -136,7 +138,7 @@ function open(id: SessionId): void {
         <span class="title">Coordinator</span>
         <span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>
       </span>
-      <kbd aria-hidden="true">{formatShortcut("Mod+N", apple)}</kbd>
+      <kbd aria-hidden="true">{hint("Mod+N")}</kbd>
     </button>
   </div>
   <div class="body">
@@ -160,7 +162,7 @@ function open(id: SessionId): void {
     </button>
     <button type="button" class="row" onclick={() => run("settings.open")}>
       <Icon name="sliders" /><span class="grow">Settings</span>
-      <kbd aria-hidden="true">{formatShortcut("Mod+,", apple)}</kbd>
+      <kbd aria-hidden="true">{hint("Mod+,")}</kbd>
     </button>
   </div>
 </nav>

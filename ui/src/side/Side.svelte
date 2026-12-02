@@ -303,9 +303,12 @@ const ids = $derived(`side-${selected}`);
     padding: var(--sp-3) var(--pad-panel);
     border-bottom: 1px solid var(--separator);
   }
+  /* A narrow side wraps its tabs and segments to more lines; none is cut off. */
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    row-gap: var(--sp-1);
     gap: var(--gap-ctl);
     min-width: 0;
   }
@@ -323,7 +326,8 @@ const ids = $derived(`side-${selected}`);
   }
   .seg {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     gap: var(--sp-1);
     min-width: 0;
   }

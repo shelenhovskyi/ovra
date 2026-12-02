@@ -475,11 +475,19 @@ function keydown(event: KeyboardEvent): void {
     outline: 0;
     box-shadow: inset 0 0 0 2px var(--accent);
   }
+  /* On a narrow centre the buttons go to a line of their own, never over the words. */
   .top {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: var(--sp-2);
     min-width: 0;
+  }
+  .top > :global(*) {
+    flex-shrink: 0;
+  }
+  .top > .where {
+    flex-shrink: 1;
   }
   .head {
     flex: none;
@@ -551,8 +559,11 @@ function keydown(event: KeyboardEvent): void {
     display: flex;
     min-width: 0;
   }
+  /* The long "Always allow …" label is cut at its middle; it never runs under Deny. */
   .always > .btn:first-child {
+    flex: 0 1 auto;
     min-width: 0;
+    overflow: hidden;
     margin-left: calc(-1 * var(--sp-4));
   }
   .menu {
