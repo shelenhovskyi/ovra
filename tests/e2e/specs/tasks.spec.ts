@@ -1,0 +1,339 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Locator, Page } from "@playwright/test";
+import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test } from "../test";
+
+// Tasks in the new window (docs/specs/redesign-list.md): started from the
+// Coordinator's box, waiting in the list's Needs you group, answered in the
+// task's dock. The daemon runs with --fake-agent: a session asks to run
+// `ls -la` and to edit README.md, then waits; each reply asks to run `git
+// status`. A Coordinator task starts three parts (docs, tests, lint), and each
+// asks to write NOTES.md in its copy, then waits for review.
+// Approvals are shared by a daemon's projects, so these tests take turns, and
+// each stops its agents when it ends.
+test.use({ ui: "new" });
+test.describe.configure({ mode: "serial" });
+test.afterEach(({ page }) => stopAgents(page));
+
+/** A repository with README.md committed, made once per worker and copied for each test. */
+let template: string | undefined;
+function gitTemplate(): string {
+  if (template) return template;
+  const dir = mkdtempSync(join(tmpdir(), "ovra-tasks-template-"));
+  writeFileSync(join(dir, "README.md"), "teh readme\n");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  git("add", ".");
+  git("commit", "-q", "-m", "start");
+  template = dir;
+  return dir;
+}
+
+/** Opens a project with README.md (a git repository with `git`) on the Coordinator page; returns its folder. */
+async function openProject(page: Page, prefix: string, { git = false } = {}): Promise<string> {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  if (git) cpSync(gitTemplate(), dir, { recursive: true });
+  else writeFileSync(join(dir, "README.md"), "teh readme\n");
+  await page.clock.install();
+  await loadProject(page, dir);
+  await expect(page.getByRole("main", { name: "Coordinator" })).toBeVisible();
+  return dir;
+}
+
+/** The Coordinator's box. */
+function box(page: Page): Locator {
+  return page.getByRole("textbox", { name: "Tell the Coordinator what to do" });
+}
+
+/** Picks the box's options for the next task, then closes the menu. */
+async function options(page: Page, ...names: string[]): Promise<void> {
+  await page.getByRole("button", { name: "Options" }).click();
+  for (const name of names) await page.getByRole("menuitemcheckbox", { name }).click();
+  await page.keyboard.press("Escape");
+}
+
+/** A task in the person's folder: one agent, no copy, no Coordinator. */
+async function startInFolder(page: Page, text: string, ...more: string[]): Promise<void> {
+  await options(page, "Work in my folder, not in a copy", ...more);
+  await box(page).fill(text);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page
+    .getByRole("navigation", { name: "Tasks" })
+    .getByRole("button", { name: new RegExp(`^${text}`) })
+    .click();
+  await expect(page.getByRole("main", { name: "Task" }).getByRole("heading", { name: text })).toBeVisible();
+}
+
+/** The approval box in the open task's dock asking `head` (Wants to run a command, Wants to change a file). */
+function approval(page: Page, head: string): Locator {
+  return page.getByTestId("centre-dock").getByRole("group", { name: `Approval: ${head}` });
+}
+
+test("a task in your folder is answered from the keyboard, and its steps fold once the turn ends", async ({ page }) => {
+  const dir = await openProject(page, "ovra-tasks-keys-");
+  await startInFolder(page, "Fix the typo");
+  const task = page.getByRole("main", { name: "Task" });
+  const run = approval(page, "Wants to run a command");
+  await expect(run.locator("pre")).toHaveText("ls -la");
+  await expect(run).toContainText("The agent says: List files");
+  // The task header says what waits, in the same words as its row.
+  await expect(task).toContainText("Wants approval");
+  const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Fix the typo/ });
+  await expect(row).toContainText("Wants approval");
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await expectAccessible(page, "with a request waiting", "[data-testid=centre]");
+
+  // The keys belong to the box while it has the focus: Mod+Enter allows once.
+  await run.focus();
+  await page.clock.fastForward(600);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  // The next request comes into the same place; Deny and explain sends a message with the Deny.
+  const edit = approval(page, "Wants to change a file");
+  await expect(edit).toContainText("README.md");
+  await clickWhenArmed(page, edit.getByRole("button", { name: "Deny and explain…" }));
+  const why = edit.getByRole("textbox", { name: "Why not: sent to the agent with the Deny" });
+  await expect(why).toBeFocused();
+  await page.keyboard.insertText("Leave the readme alone");
+  await page.keyboard.press("Enter");
+
+  await expect(task.getByText("Claude: Done.")).toBeVisible();
+  expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("teh readme\n");
+  const transcript = task.getByTestId("transcript");
+  // Once the turn is over, its steps fold into one line; opened, a command is a card: verb, mono object, result inside.
+  const burst = transcript.getByTestId("burst");
+  await expect(burst).toHaveCount(1);
+  await expect(burst).not.toHaveAttribute("open");
+  await burst.locator("summary").first().click();
+  const ran = burst.locator(".step summary", { hasText: "Ran ls -la" });
+  await expect(ran).toBeVisible();
+  await expect(ran.locator("code")).toHaveText("ls -la");
+  await expect(burst.getByTestId("tool-detail").first()).toBeHidden();
+  await ran.click();
+  await expect(burst.getByTestId("tool-detail").first()).toBeVisible();
+  await expectAccessible(page, "with the transcript open", "[data-testid=centre]");
+});
+
+test("a Coordinator task's parts wait in Needs you, and Next walks the person through their requests", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-parts-", { git: true });
+  await box(page).fill("Write the notes");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  // The conversation says it started, and the person stays in the (empty) box for the next one.
+  const conversation = page.getByRole("log", { name: "Conversation with the Coordinator" });
+  await expect(conversation).toContainText('Started "Write the notes"');
+  await expect(box(page)).toBeFocused();
+  await expect(box(page)).toHaveValue("");
+
+  // Its parts ask one by one; the list's warm group and the top bar count what waits, and so does the title.
+  const list = page.getByRole("navigation", { name: "Tasks" });
+  await expect(page.getByTestId("top-bar").getByRole("button", { name: /^Needs you/ })).toHaveText(/3/);
+  await expect(page).toHaveTitle("(3) Ovra");
+  for (const part of ["docs", "tests", "lint"])
+    await expect(list.getByRole("button", { name: new RegExp(`^${part}`) })).toContainText("Wants approval");
+
+  // Next (Alt+J in a browser tab) opens the first part that waits, its request in the dock and focused.
+  const task = page.getByRole("main", { name: "Task" });
+  const write = approval(page, "Wants to change a file");
+  await page.keyboard.press("Alt+J");
+  await expect(write).toBeFocused();
+  await expect(write).toContainText("NOTES.md");
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  // The others from their rows in the warm group.
+  const waiting = list.getByRole("button", { name: /Wants approval$/ });
+  for (let left = 2; left > 0; left--) {
+    await expect(waiting).toHaveCount(left);
+    await waiting.first().click();
+    await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+    await expect(waiting).toHaveCount(left - 1);
+  }
+  // The last part then waits for review: the dock holds its decision bar.
+  await expect(task.getByRole("button", { name: "Ask for changes" })).toBeVisible();
+  // Each part now waits for review instead, in words on its row; the title still counts them.
+  await expect(page).toHaveTitle("(3) Ovra");
+  for (const part of ["docs", "tests", "lint"])
+    await expect(list.getByRole("button", { name: new RegExp(`^${part}`) })).not.toContainText("Wants approval");
+});
+
+test("a working agent's text streams under a live line; a reply waits for its step and a side question does not", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-stream-");
+  // The fake agent stays mid-sentence for prompts that start with "Stream".
+  await startInFolder(page, "Stream the notes");
+  const task = page.getByRole("main", { name: "Task" });
+  const transcript = task.getByTestId("transcript");
+  await expect(transcript.getByTestId("streaming-text")).toHaveText(
+    /Reading the code first, then I will run the tests/,
+  );
+  // The line above the box says what it does now and for how long.
+  const live = task.getByTestId("task-live");
+  await expect(live).toBeVisible();
+  await page.clock.fastForward(3000);
+  await expect(live).toContainText("· 3s");
+
+  // A reply while it works waits for the step to end; a side question is answered beside the turn.
+  const reply = task.getByRole("textbox", { name: "Message to Claude" });
+  await reply.fill("Also look at the docs");
+  await task.getByRole("button", { name: "Send after this step" }).click();
+  await expect(task.getByTestId("queued-message")).toHaveText(/Also look at the docs/);
+  await reply.fill("/btw what comes next?");
+  await task.getByRole("button", { name: "Ask now" }).click();
+  await expect(task.getByTestId("side-answer")).toContainText("Aside: what comes next?");
+  await expect(transcript.getByTestId("streaming-text")).toBeVisible();
+
+  // Stop ends the step, and the queued reply goes.
+  await task.getByTestId("task-stop").click();
+  await expect(task.getByTestId("queued-message")).toHaveCount(0);
+  await expect(transcript.getByText("Also look at the docs")).toBeVisible();
+  await expect(transcript.getByTestId("streaming-text")).toHaveCount(0);
+});
+
+test("reply to an agent, allow with the mouse, read who decided in the activity log, stop it while it waits and archive it", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-reply-");
+  await startInFolder(page, "Tidy up");
+  const task = page.getByRole("main", { name: "Task" });
+  for (const head of ["Wants to run a command", "Wants to change a file"])
+    await clickWhenArmed(page, approval(page, head).getByRole("button", { name: /^Allow once/ }));
+  await expect(task.getByText("Claude: Done.")).toBeVisible();
+
+  const reply = task.getByRole("textbox", { name: "Message to Claude" });
+  await reply.fill("Check the status too");
+  await task.getByRole("button", { name: "Send", exact: true }).click();
+  const status = approval(page, "Wants to run a command");
+  await expect(status.locator("pre")).toHaveText("git status");
+  const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Tidy up/ });
+  await expect(row).toContainText("Wants approval");
+
+  // The task's activity, then the project's log: what was decided and by whom, newest first.
+  await task.getByRole("button", { name: "Activity" }).click();
+  const side = page.getByTestId("side");
+  await expect(side.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
+  await side.getByRole("radio", { name: "Your project" }).click();
+  const entries = side.getByTestId("audit-entry");
+  await expect(entries.first()).toContainText("Allowed by a person");
+  await expect(side.getByTestId("side-body")).toContainText("SHA-256 of what it writes");
+  await expect(side.getByTestId("side-body")).toContainText("no sandbox");
+
+  // Stop ends the step it waits in: its request goes, and the task waits for the person.
+  await task.getByTestId("task-stop").click();
+  await expect(status).toHaveCount(0);
+  await expect(row).not.toContainText("Wants approval");
+  await expect(page).toHaveTitle("Ovra");
+  // Archive asks nothing then: the window goes back to the Coordinator and the row leaves the list.
+  await task.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await expect(page.getByRole("main", { name: "Coordinator" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
+test("at 1024x700 the request's answers are in sight and nothing covers them", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await openProject(page, "ovra-tasks-small-");
+  await startInFolder(page, "Fix the typo");
+  const run = approval(page, "Wants to run a command");
+  await expect(run.locator("pre")).toHaveText("ls -la");
+  await page.clock.fastForward(600);
+  for (const name of [/^Deny$/, /^Allow once/, /^Deny and explain…$/, /^Always allow/]) {
+    const button = run.getByRole("button", { name });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    // Nothing is drawn over it: a click lands on the button.
+    const box = await button.boundingBox();
+    const hit = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x ?? 0, y ?? 0)?.closest("button")?.textContent ?? "",
+      [(box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2],
+    );
+    expect(hit, `what a click on ${name} hits`).toMatch(name.source.replace(/[$^]/g, ""));
+  }
+  await expect(page).toHaveTitle("(1) Ovra");
+});
+
+test("plan first holds the agent's changes until the person approves its plan", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ovra.agents.prefs", JSON.stringify({ planFirst: true })));
+  const dir = await openProject(page, "ovra-tasks-plan-");
+  // Turned on in Settings > Extras, it is offered for one agent's tasks.
+  await startInFolder(page, "Plan the typo fix", "Show me a plan first");
+  const task = page.getByRole("main", { name: "Task" });
+  // Even a command the fake agent's settings would allow comes to the person, and says why.
+  const run = approval(page, "Wants to run a command");
+  await expect(run.locator("pre")).toHaveText("ls -la");
+  await expect(run).toContainText("Plan first: the agent wants to run this before you approved its plan.");
+  // Its edit is refused without asking; the turn ends with the plan to approve.
+  await clickWhenArmed(page, run.getByRole("button", { name: /^Allow once/ }));
+  const bar = task.getByTestId("plan-bar");
+  await expect(bar.getByRole("button", { name: "Approve plan" })).toBeVisible();
+  await expect(approval(page, "Wants to change a file")).toHaveCount(0);
+  expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("teh readme\n");
+
+  await bar.getByRole("button", { name: "Approve plan" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(approval(page, "Wants to run a command").locator("pre")).toHaveText("git status");
+});
+
+test("an answer's numbered items each start their own task in one press", async ({ page }) => {
+  await openProject(page, "ovra-tasks-items-", { git: true });
+  await startInFolder(page, "Find bugs");
+  const items = page.getByTestId("agent-items");
+  await items.getByRole("checkbox", { name: /Race in watch\.rs/ }).check();
+  await items.getByRole("checkbox", { name: /Typo in README\.md/ }).check();
+  await items.getByRole("button", { name: "Start 1 and 2" }).click();
+  await expect(items.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
+  await expect(page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Item/ })).toHaveCount(2);
+});
+
+test("a file and an issue added with @ go with the task, and always allow adds a rule that the next request meets", async ({
+  page,
+}) => {
+  await openProject(page, "ovra-tasks-context-");
+  await options(page, "Work in my folder, not in a copy");
+  // Tasks that start with "Sandboxed" run `npm test` twice in a fake sandbox with a limited network.
+  const field = box(page);
+  await field.fill("Sandboxed: run the tests for ");
+  await field.press("End");
+  await page.keyboard.insertText("@READ");
+  const menu = page.getByTestId("context-menu");
+  await expect(menu.getByRole("option", { name: /README\.md/ }).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveValue("Sandboxed: run the tests for README.md ");
+  await expect(page.getByTestId("context-chip")).toHaveText(/README\.md/);
+  // `@#` lists GitHub issues through the fake forge; the chosen one goes too.
+  await page.keyboard.insertText("and @#login");
+  await expect(menu.getByRole("option", { name: /#12/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("context-chip")).toHaveText([/README\.md/, /#12/]);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page
+    .getByRole("navigation", { name: "Tasks" })
+    .getByRole("button", { name: /^Sandboxed/ })
+    .click();
+  const task = page.getByRole("main", { name: "Task" });
+  // The agent gets the file's name and the issue after the task; the conversation folds them.
+  const sent = task.locator("details", { hasText: "Context sent" });
+  await sent.locator("summary").click();
+  await expect(sent).toContainText("File: `README.md`");
+  await expect(sent).toContainText("GitHub issue #12");
+
+  const run = approval(page, "Wants to run a command");
+  await expect(run.locator("pre")).toHaveText("npm test");
+  const always = run.getByTestId("approval-always");
+  await expect(always).toHaveText(/^Always allow/);
+  await clickWhenArmed(page, always);
+  // The second `npm test` asks nobody: the turn ends with both runs.
+  await expect(task.getByTestId("transcript").getByText("The tests ran twice.")).toBeVisible();
+  await expect(approval(page, "Wants to run a command")).toHaveCount(0);
+
+  // The rule shows in Settings > Rules, exact and marked, with Remove.
+  await page.keyboard.press("ControlOrMeta+K");
+  await page.keyboard.insertText(">rules");
+  await page.getByRole("option", { name: /Rules/ }).click();
+  const rule = page.getByTestId("policy-rule");
+  await expect(rule).toHaveCount(1);
+  await expect(rule).toContainText(/Bash\(npm test\)\s*exactly\s*Auto\s*From an approval/);
+  await expect(rule.getByRole("button", { name: "Remove Bash(npm test) exactly auto" })).toBeVisible();
+});
