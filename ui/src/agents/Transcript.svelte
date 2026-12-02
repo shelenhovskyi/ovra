@@ -24,6 +24,7 @@ import {
   foldLabel,
   foldMeta,
   inFolder,
+  isDenied,
   bursts as joinBursts,
   keepSame,
   noteLine,
@@ -106,8 +107,6 @@ const FROM: Record<MessageFrom, string> = {
 };
 const MAX_OUTPUT = 2000;
 const MAX_SPOKEN = 300;
-/** How the claude CLI tells the model that a person denied or interrupted a tool call. */
-const REJECTED = "The user doesn't want to proceed with this tool use";
 let box = $state<HTMLElement>();
 
 function clip(text: string): string {
@@ -303,7 +302,7 @@ const lastError = $derived.by(() => {
   {@const sub = step.use?.parent || step.result?.parent ? "Subagent: " : ""}
   {@const failed = step.result?.is_error ?? false}
   {@const said = failed && step.use !== null && answeredNo(step.use)}
-  {@const denied = said || (failed && (step.result?.output.startsWith(REJECTED) ?? false))}
+  {@const denied = isDenied(step, answeredNo)}
   {@const summary = step.use ? describe(step.use.name, step.use.input, step.use.call) : null}
   {@const plain = step.use && step.result && !failed ? ideResult(step.use.name, step.result.output) : null}
   {@const parts = verbAndObject(stepLabel(step, summary?.action ?? ""), summary?.object ?? "")}
@@ -351,7 +350,7 @@ const lastError = $derived.by(() => {
     <details class="group burst" data-testid="burst" open={current}>
       <summary
         ><span class="turn" aria-hidden="true"><Icon name="chevron-right" small /></span><span class="label"
-          >{burstLabel(entry.steps)}</span
+          >{burstLabel(entry.steps, answeredNo)}</span
         >{#if meta}<span class="meta">{meta}</span>{/if}</summary
       >
       <div class="cards">

@@ -14,6 +14,7 @@ import {
   liveStep,
   noteLine,
   nowLine,
+  type Step,
   stepIcon,
   stepLabel,
   stepMeta,
@@ -246,6 +247,21 @@ it("joins the steps between two messages into one burst, said in one line", () =
     "Edited 1 file, ran 1 command, read 2 files, 1 failed",
   );
   expect(burstLabel([])).toBe("Thought it over");
+});
+
+it("counts a denied step as denied, not as done or failed, and adds no lines for it", () => {
+  const edit = use("e1", "Edit", { file_path: "README.md", old_string: "a", new_string: "b" });
+  const denied = (output: string): Step[] => [
+    { use: use("x1", "Bash", { command: "ls -la" }) as Step["use"], result: result("x1") as Step["result"] },
+    { use: edit as Step["use"], result: { kind: "tool_result", tool_use_id: "e1", output, is_error: true } },
+  ];
+  // The CLI's own words for a denial, or the window's record of the person's No.
+  const cli = denied("The user doesn't want to proceed with this tool use. The tool use was rejected.");
+  expect([burstLabel(cli), foldMeta(cli)]).toEqual(["Ran 1 command, 1 denied", ""]);
+  const answered = denied("Blocked.");
+  expect(burstLabel(answered, (u) => u.id === "e1")).toBe("Ran 1 command, 1 denied");
+  expect(burstLabel(answered)).toBe("Edited 1 file, ran 1 command, 1 failed");
+  expect(foldMeta(answered)).toBe("");
 });
 
 it("says what a working session does now from the core's activity, else from its transcript", () => {

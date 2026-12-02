@@ -217,11 +217,27 @@ export function stepMeta(step: Step): string {
   return typeof input.content === "string" ? `+${lineCount(input.content)}` : "";
 }
 
-/** A fold's numbers: the lines its edits added and removed together, empty for reads and searches. */
+/** How the claude CLI tells the model that a person denied or interrupted a tool call. */
+const REJECTED = "The user doesn't want to proceed with this tool use";
+
+/** Whether a person's answer said no to `use`, when the window knows (it watched the request). */
+export type AnsweredNo = (use: ToolUse) => boolean;
+
+/** Whether `step` did not run because the person denied it (or interrupted the turn). */
+export function isDenied(step: Step, answeredNo: AnsweredNo = () => false): boolean {
+  if (!step.result?.is_error) return false;
+  return (step.use !== null && answeredNo(step.use)) || step.result.output.startsWith(REJECTED);
+}
+
+/**
+ * A fold's numbers: the lines its edits added and removed together, empty for
+ * reads and searches. An edit that failed or was denied changed nothing.
+ */
 export function foldMeta(steps: Step[]): string {
   let added = 0;
   let removed = 0;
   for (const step of steps) {
+    if (step.result?.is_error) continue;
     const match = /^\+(\d+)(?: −(\d+))?$/.exec(stepMeta(step));
     added += Number(match?.[1] ?? 0);
     removed += Number(match?.[2] ?? 0);
@@ -402,15 +418,22 @@ function count(n: number, verb: string, noun: string): string {
   return `${verb} ${n} ${n === 1 ? noun : `${noun}s`}`;
 }
 
-/** A burst in one line, in the order of what matters: "Edited 9 files, ran 4 commands, 1 failed". */
-export function burstLabel(steps: Step[]): string {
+/**
+ * A burst in one line, in the order of what matters: "Edited 9 files, ran 4
+ * commands, 1 failed". A step the person denied did not happen: it is
+ * counted as denied, not as an edit or a command, nor as a failure.
+ */
+export function burstLabel(steps: Step[], answeredNo?: AnsweredNo): string {
   const parts: string[] = [];
+  const denied = steps.filter((s) => isDenied(s, answeredNo));
+  const done = steps.filter((s) => !denied.includes(s));
   for (const [kind, say] of DID) {
-    const of = steps.filter((s) => kindOf(s) === kind);
+    const of = done.filter((s) => kindOf(s) === kind);
     if (of.length > 0) parts.push(say(of.length, of));
   }
-  const failed = steps.filter((s) => s.result?.is_error).length;
+  const failed = done.filter((s) => s.result?.is_error).length;
   if (failed > 0) parts.push(`${failed} failed`);
+  if (denied.length > 0) parts.push(`${denied.length} denied`);
   const text = parts.join(", ") || "Thought it over";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
