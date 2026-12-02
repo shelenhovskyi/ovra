@@ -136,6 +136,34 @@ describe("the Tauri transport", () => {
   });
 });
 
+describe("Ovra outside its window", () => {
+  it("tells the app what waits and the person's shortcut, and passes on refusals", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    const attention = { icon: true, badge: true, working: 1, needs: [{ key: "tool:1", title: "Fix login" }] };
+    tauri.invoke.mockResolvedValueOnce(null);
+    await transport.setAttention?.(attention);
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_attention", { attention });
+    tauri.invoke.mockRejectedValueOnce("Another app uses Alt+Space. Choose other keys.");
+    await expect(transport.setGlobalShortcut?.("Alt+Space")).rejects.toThrow("Another app uses Alt+Space");
+    tauri.invoke.mockResolvedValueOnce(null);
+    await transport.setGlobalShortcut?.(null);
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_global_shortcut", { keys: null });
+  });
+
+  it("hands the need picked in the icon's menu to listeners", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    const picked: string[] = [];
+    const off = transport.onOpenNeed?.((key) => picked.push(key));
+    await vi.waitFor(() => expect(tauri.state.channel).not.toBeNull());
+    send({ need: "tool:1" });
+    off?.();
+    send({ need: "tool:2" });
+    expect(picked).toEqual(["tool:1"]);
+  });
+});
+
 describe("a remote machine's Tauri window", () => {
   const remoteWindow = () => {
     tauri.state.channel = null;
@@ -165,6 +193,9 @@ describe("a remote machine's Tauri window", () => {
     expect(transport.onDrop).toBeUndefined();
     expect(transport.importDrop).toBeUndefined();
     expect(transport.openRemote).toBeUndefined();
+    expect(transport.setAttention).toBeUndefined();
+    expect(transport.setGlobalShortcut).toBeUndefined();
+    expect(transport.onOpenNeed).toBeUndefined();
   });
 
   it("follows its own machine's link only", async () => {

@@ -43,8 +43,10 @@ ovra-resources.workspace = true
 ovra-transport.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
+# The shortcut that brings Ovra up from any app (`src/outside.rs`).
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tokio = { workspace = true, features = ["sync", "time"] }
 

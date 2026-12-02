@@ -52,9 +52,29 @@ export interface Transport {
   restartRemote?(id: string): Promise<void>;
   /** Copies this computer's build of Ovra to machine `id`, after the person confirmed. Laptop's app window only. */
   installRemote?(id: string): Promise<void>;
+  /**
+   * Tells the app what waits for the person, for its menu-bar icon and Dock
+   * badge (`app/src/outside.rs`). Laptop's app window only.
+   */
+  setAttention?(attention: Attention): Promise<void>;
+  /** The keys that bring Ovra up from any app; null turns them off. Rejects with the app's words. Laptop's app window only. */
+  setGlobalShortcut?(keys: string | null): Promise<void>;
+  /** Keys of the waiting things the person picks in the menu-bar icon's menu. Laptop's app window only. */
+  onOpenNeed?(listener: (key: string) => void): () => void;
   /** How far an install's upload is, in bytes. Laptop's app window only. */
   onInstallProgress?(listener: (id: string, sent: number, total: number) => void): () => void;
 }
+
+/** What the menu-bar icon and the Dock badge show; the app draws it as it is. */
+export type Attention = {
+  /** The menu-bar icon is on (Settings > General). */
+  icon: boolean;
+  /** The Dock badge counts what waits. */
+  badge: boolean;
+  working: number;
+  /** Everything that waits, in the Needs you order: its key and one line. */
+  needs: { key: string; title: string }[];
+};
 
 /** A remote machine as its window knows it: from the app, never from the machine. */
 type RemoteMachine = { id: string; name: string };
@@ -192,6 +212,7 @@ function inTauri(): boolean {
 type AppMessage =
   | { frame: string }
   | { menu: string }
+  | { need: string }
   | { drop: WindowDrop }
   | { dragOver: Point | null }
   | { sshStatus: RemoteLink & { id: string } }
@@ -233,12 +254,14 @@ export function connectTauri(): Transport {
   const links = new Map<string, RemoteLink>();
   const linkListeners = new Set<(id: string, link: RemoteLink) => void>();
   const installListeners = new Set<(id: string, sent: number, total: number) => void>();
+  const needListeners = new Set<(key: string) => void>();
   // Everything the app tells this window comes on the window's own channel:
   // app events would reach every window, a remote machine's too.
   const ready = import("@tauri-apps/api/core").then(async (core) => {
     const channel = new core.Channel<AppMessage>((message) => {
       if ("frame" in message) router.deliver(message.frame);
       else if ("menu" in message) for (const listener of menuListeners) listener(message.menu);
+      else if ("need" in message && !machine) for (const listener of needListeners) listener(message.need);
       else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
       // The app follows the drag too, so its position is in CSS pixels on every platform.
       else if ("dragOver" in message) for (const listener of overListeners) listener(message.dragOver);
@@ -321,6 +344,17 @@ export function connectTauri(): Transport {
     onInstallProgress: (listener: (id: string, sent: number, total: number) => void) => {
       installListeners.add(listener);
       return () => installListeners.delete(listener);
+    },
+    setAttention: (attention: Attention) => ready.then((invoke) => invoke<void>("ovra_attention", { attention })),
+    setGlobalShortcut: (keys: string | null) =>
+      ready
+        .then((invoke) => invoke<void>("ovra_global_shortcut", { keys }))
+        .catch((err: unknown) => {
+          throw err instanceof Error ? err : new Error(String(err));
+        }),
+    onOpenNeed: (listener: (key: string) => void) => {
+      needListeners.add(listener);
+      return () => needListeners.delete(listener);
     },
   });
 }

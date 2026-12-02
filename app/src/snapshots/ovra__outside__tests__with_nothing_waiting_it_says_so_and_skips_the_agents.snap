@@ -1,0 +1,10 @@
+---
+source: app/src/outside.rs
+expression: "outline(&lines(&Attention::default()))"
+---
+(Nothing needs you)
+---
+Tell the Coordinator…
+Open Ovra
+---
+Quit Ovra
