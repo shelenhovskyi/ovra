@@ -1297,6 +1297,13 @@ impl AgentRuntime for FakeAgent {
         self.script.answer_once(spec)
     }
 
+    fn ask_once(
+        &self,
+        spec: ovra_core::services::AgentSpec,
+    ) -> ovra_core::services::BoxFuture<'_, ovra_core::services::Result<String>> {
+        self.script.ask_once(spec)
+    }
+
     fn project_config(
         &self,
         root: PathBuf,

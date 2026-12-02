@@ -69,6 +69,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Rename { .. }
             // Side questions have no place in the phone's task view yet.
             | AgentsRequest::Aside { .. }
+            // Edits go into the computer's editor.
+            | AgentsRequest::Edit { .. }
             | AgentsRequest::Resume { .. }
             | AgentsRequest::ResumeInterrupted { .. }
             // The computer's own conversations and terminals stay there.

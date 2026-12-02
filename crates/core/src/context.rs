@@ -461,6 +461,25 @@ fn check(
         .collect()
 }
 
+/// Why `text` of `path`, which the editor sends whole to an agent
+/// (`docs/specs/inline-edit.md`), needs the person's Send anyway; the
+/// same rules as an item's.
+pub(crate) async fn text_warning(
+    core: &Core,
+    project: &ProjectId,
+    path: &RelPath,
+    text: &str,
+) -> Option<ContextWarning> {
+    if let Some(warning) = path_warning(path.as_str()) {
+        return Some(warning);
+    }
+    let secret = match known(core, project).await {
+        Some(known) => holds_secret(text, &known),
+        None => true,
+    };
+    secret.then_some(ContextWarning::SecretText)
+}
+
 fn path_warning(path: &str) -> Option<ContextWarning> {
     if crate::protected::is_protected(path) {
         return Some(ContextWarning::Protected);

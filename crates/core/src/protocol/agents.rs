@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::context::ContextItem;
+use super::context::{ContextItem, ContextWarning};
 use super::levels::{AgentContext, AgentEffort, Level, LevelPick, TaskLevels};
 use super::policy::AccessLevel;
 use super::projects::ProjectId;
@@ -1092,6 +1092,25 @@ pub enum AgentsRequest {
         session: SessionId,
         question: String,
     },
+    /// New text for lines `from_line` to `to_line` (1-based, whole lines)
+    /// of `path`, as `ask` says (`docs/specs/inline-edit.md`): the agent
+    /// answers once, without tools, from the lines and those around them;
+    /// it never writes the file. `text` is the file as the editor shows
+    /// it. Answers `agents.edited`, or `agents.edit_needs_include` when the
+    /// file looks secret and `confirmed` is not set; `unavailable` where
+    /// Claude runs in a terminal.
+    #[serde(rename = "agents.edit")]
+    Edit {
+        project: ProjectId,
+        path: String,
+        text: String,
+        from_line: u32,
+        to_line: u32,
+        ask: String,
+        /// The person chose Send anyway.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
+    },
     /// Takes a queued message back; `not_found` once it was sent. Answers
     /// `ok`.
     #[serde(rename = "agents.unqueue")]
@@ -1274,6 +1293,12 @@ pub enum AgentsResponse {
         /// `agents.undo_go_back` can undo it.
         can_undo: bool,
     },
+    /// The new text of the lines `agents.edit` named.
+    #[serde(rename = "agents.edited")]
+    Edited { text: String },
+    /// `agents.edit` sent nothing: the file needs the person's Send anyway.
+    #[serde(rename = "agents.edit_needs_include")]
+    EditNeedsInclude { warning: ContextWarning },
     /// The answer to `agents.aside`, as the agent wrote it (Markdown).
     #[serde(rename = "agents.aside")]
     Aside { answer: String },

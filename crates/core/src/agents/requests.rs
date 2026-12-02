@@ -303,6 +303,26 @@ pub(crate) async fn agents(
             let answer = super::aside::ask(ctx, &session, question).await?;
             Ok(Response::Agents(AgentsResponse::Aside { answer }))
         }
+        AgentsRequest::Edit {
+            project,
+            path,
+            text,
+            from_line,
+            to_line,
+            ask,
+            confirmed,
+        } => {
+            let edit = super::edit::Edit {
+                project,
+                path,
+                text,
+                from_line,
+                to_line,
+                ask,
+                confirmed,
+            };
+            Ok(Response::Agents(super::edit::edit(ctx, edit).await?))
+        }
         AgentsRequest::CancelPlanWait { session } => {
             super::plan_wait::cancel(ctx, &session)?;
             Ok(OK)

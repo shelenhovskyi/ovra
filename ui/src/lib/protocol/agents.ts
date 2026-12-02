@@ -1,4 +1,4 @@
-import type { ContextItem } from "./context";
+import type { ContextItem, ContextWarning } from "./context";
 import type { AgentContext, AgentEffort, Level, LevelPick, TaskLevels } from "./levels";
 import type { PermissionId } from "./permissions";
 import type { AccessLevel } from "./policy";
@@ -442,6 +442,24 @@ export type AgentsRequest =
    * `conflict` once the task ended or while another one is answered.
    */
   | { method: "agents.aside"; params: { session: SessionId; question: string } }
+  /**
+   * New text for lines `from_line` to `to_line` (1-based, whole lines) of `path`, as `ask` says
+   * (`docs/specs/inline-edit.md`). `text` is the file as the editor shows it; the agent never
+   * writes the file. `unavailable` where Claude runs in a terminal.
+   */
+  | {
+      method: "agents.edit";
+      params: {
+        project: ProjectId;
+        path: string;
+        text: string;
+        from_line: number;
+        to_line: number;
+        ask: string;
+        /** The person chose Send anyway. */
+        confirmed?: boolean;
+      };
+    }
   /** `not_found` once it was sent. */
   | { method: "agents.unqueue"; params: { session: SessionId; id: number } }
   /** Ovra no longer continues the session by itself when its plan's limit resets. */
@@ -515,6 +533,10 @@ export type AgentsResponse =
   | { type: "agents.resumed"; data: { resumed: SessionId[]; left: NotResumed[] } }
   | { type: "agents.went_back"; data: { restored: string[]; conflicts: string[]; can_undo: boolean } }
   | { type: "agents.undid_go_back"; data: { restored: string[]; conflicts: string[] } }
+  /** The new text of the lines `agents.edit` named. */
+  | { type: "agents.edited"; data: { text: string } }
+  /** `agents.edit` sent nothing: the file needs the person's Send anyway. */
+  | { type: "agents.edit_needs_include"; data: { warning: ContextWarning } }
   /** The answer to `agents.aside`, Markdown. */
   | { type: "agents.aside"; data: { answer: string } };
 

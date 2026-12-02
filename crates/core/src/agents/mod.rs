@@ -7,6 +7,7 @@ pub(crate) mod accounts;
 mod answer;
 mod aside;
 mod from_terminal;
+pub(crate) mod edit;
 mod history;
 mod keys;
 mod level;

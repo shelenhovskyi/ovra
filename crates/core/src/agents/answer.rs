@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use super::net::NetOnce;
 use super::requests::{Ctx, profile};
 use crate::protocol::agents::{AgentKind, SessionId, SessionMode};
 use crate::protocol::levels::Level;
@@ -28,6 +29,23 @@ pub(crate) async fn ask(
     prompt: String,
     level: Level,
 ) -> Result<String> {
+    let (spec, _proxy) =
+        once_spec(ctx, "coordinator-answer", project, account, prompt, level).await?;
+    ctx.runtime.answer_once(spec).await
+}
+
+/// The spec of one answer that is not kept, its id named after `kind`: in the project's main
+/// checkout, in a read-only sandbox whose network reaches Claude's own
+/// hosts alone, with the project's hooks off. The proxy lives as long as
+/// the [`NetOnce`] does.
+pub(super) async fn once_spec(
+    ctx: &Ctx<'_>,
+    kind: &str,
+    project: &ProjectId,
+    account: Option<&str>,
+    prompt: String,
+    level: Level,
+) -> Result<(AgentSpec, NetOnce)> {
     let found = ctx.projects.get(project)?;
     let settings = ctx.projects.agent_settings()?;
     if super::terminal::starts_in(ctx.runtime, &settings, AgentKind::Claude) {
@@ -38,10 +56,10 @@ pub(crate) async fn ask(
     }
     let account = super::accounts::choose(&settings, project, account)?;
     let id = SessionId(format!(
-        "coordinator-answer-{}",
+        "{kind}-{}",
         MADE.fetch_add(1, Ordering::Relaxed) + 1
     ));
-    let (network, _proxy) = ctx
+    let (network, proxy) = ctx
         .sessions
         .net_once(project, &id, ctx.sink.clone())
         .await?;
@@ -69,5 +87,5 @@ pub(crate) async fn ask(
         terminal: false,
         policy: None,
     };
-    ctx.runtime.answer_once(spec).await
+    Ok((spec, proxy))
 }

@@ -124,6 +124,13 @@ impl AgentRuntime for AgentRuntimes {
         }
     }
 
+    fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        match self.of(spec.agent) {
+            Some(runtime) => runtime.ask_once(spec),
+            None => Box::pin(async move { Err(unknown(spec.agent)) }),
+        }
+    }
+
     fn tool_call(&self, agent: AgentKind, name: &str, input: &serde_json::Value) -> ToolCall {
         self.of(agent)
             .map(|r| r.tool_call(agent, name, input))

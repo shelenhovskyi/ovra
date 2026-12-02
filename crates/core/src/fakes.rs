@@ -1492,12 +1492,32 @@ impl AgentRuntime for ScriptedAgent {
     }
 
     fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
+        let edited = edited(&spec.prompt);
         lock(&self.asked_once).push(spec);
-        let answer = lock(&self.once).clone();
+        let answer = lock(&self.once).clone().or(edited);
         Box::pin(async move {
             answer.ok_or_else(|| ProtocolError::new(ErrorCode::Unavailable, "no answer"))
         })
     }
+}
+
+/// The answer to an edit (`docs/specs/inline-edit.md`) when `once` is
+/// not set: the selection with its lines that are not blank in capitals,
+/// in a fence.
+fn edited(prompt: &str) -> Option<String> {
+    if !prompt.starts_with(crate::agents::edit::PROMPT_START) {
+        return None;
+    }
+    let mut lines = prompt
+        .lines()
+        .skip_while(|l| !l.starts_with("The selection, lines"));
+    lines.next()?;
+    let fence = lines.next()?;
+    let selection: Vec<String> = lines
+        .take_while(|l| *l != fence)
+        .map(str::to_uppercase)
+        .collect();
+    Some(format!("```\n{}\n```", selection.join("\n")))
 }
 
 /// Whether `text` is one note from Ovra and nothing else, as
