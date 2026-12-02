@@ -5,13 +5,13 @@
 import { tick, untrack } from "svelte";
 import { providers } from "../agents/providers.svelte";
 import { MODE_WORDS } from "../agents/task-mode";
-import type { AgentKind, Schedule, ScheduleKind } from "../lib/protocol";
+import type { AgentKind, Schedule, ScheduleDraft, ScheduleKind } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import { schedules } from "./schedules.svelte";
 import { MORNING_SUMMARY, type Template } from "./templates";
-import { DAYS, lastText, localZone, momentText, whenText } from "./words";
+import { DAYS, eventText, lastText, localZone, momentText, whenText } from "./words";
 
 const { transport, workspace } = useOvra();
 const store = schedules(transport);
@@ -23,7 +23,17 @@ const agents = $derived(names.startable);
 /** Offered until the project has a schedule of that name. */
 const morning = $derived(!list.some((s) => s.name === MORNING_SUMMARY.name));
 
-type Form = { name: string; prompt: string; kind: ScheduleKind; agent: AgentKind; days: number[]; time: string };
+/** `runs`: at days and a time, or when a GitHub event happens (ADR 0017). */
+type Form = {
+  name: string;
+  prompt: string;
+  kind: ScheduleKind;
+  agent: AgentKind;
+  days: number[];
+  time: string;
+  runs: "time" | "checks_failed" | "issue_labeled";
+  label: string;
+};
 const blank = (): Form => ({
   name: "",
   prompt: "",
@@ -31,9 +41,13 @@ const blank = (): Form => ({
   agent: "claude",
   days: [1, 2, 3, 4, 5, 6, 7],
   time: "09:00",
+  runs: "time",
+  label: "",
 });
 
 let form = $state<Form>(blank());
+/** Anyone may write an issue, so a label only starts research. */
+const researchOnly = $derived(form.runs === "issue_labeled");
 /** The schedule being changed, or null for a new one; the form shows while `open`. */
 let editing = $state<Schedule | null>(null);
 let open = $state(false);
@@ -51,6 +65,10 @@ $effect(() => {
 });
 
 $effect(() => {
+  if (researchOnly && form.kind !== "research") form.kind = "research";
+});
+
+$effect(() => {
   const timer = setInterval(() => (now = Date.now()), 60_000);
   return () => clearInterval(timer);
 });
@@ -65,12 +83,14 @@ async function show(schedule: Schedule | null, template?: Template): Promise<voi
   error = null;
   form = schedule
     ? {
+        ...blank(),
         name: schedule.name,
         prompt: schedule.prompt,
         kind: schedule.kind,
         agent: schedule.agent,
-        days: [...schedule.when.days],
-        time: schedule.when.time,
+        ...(schedule.when ? { days: [...schedule.when.days], time: schedule.when.time } : {}),
+        runs: schedule.on?.event ?? "time",
+        label: schedule.on?.event === "issue_labeled" ? schedule.on.label : "",
       }
     : template
       ? { ...blank(), ...template, days: [...template.days] }
@@ -90,13 +110,13 @@ async function save(event: SubmitEvent): Promise<void> {
   saving = true;
   error = null;
   try {
-    const draft = {
-      name: form.name,
-      prompt: form.prompt,
-      kind: form.kind,
-      agent: form.agent,
-      when: { days: form.days, time: form.time, time_zone: localZone() },
-    };
+    const base = { name: form.name, prompt: form.prompt, kind: form.kind, agent: form.agent };
+    const draft: ScheduleDraft =
+      form.runs === "time"
+        ? { ...base, when: { days: form.days, time: form.time, time_zone: localZone() } }
+        : form.runs === "checks_failed"
+          ? { ...base, when: null, on: { event: "checks_failed" } }
+          : { ...base, kind: "research", when: null, on: { event: "issue_labeled", label: form.label } };
     await store.save(project, draft, editing?.id);
     open = false;
     editing = null;
@@ -137,18 +157,24 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
         <li data-testid="schedule-row">
           <div class="head">
             <strong>{schedule.name}</strong>
-            <span class="muted">{whenText(schedule.when)}</span>
+            <span class="muted">{schedule.on ? eventText(schedule.on) : schedule.when ? whenText(schedule.when) : ""}</span>
             <span class="muted">{MODE_WORDS[schedule.kind === "research" ? "research" : "own"].label}</span>
           </div>
-          <p class="muted" data-testid="schedule-next">
-            {schedule.paused ? "Paused" : schedule.next_ms ? `Next run ${momentText(schedule.next_ms, now)}` : "Not scheduled"}
-          </p>
+          {#if schedule.paused || !schedule.on}
+            <p class="muted" data-testid="schedule-next">
+              {schedule.paused ? "Paused" : schedule.next_ms ? `Next run ${momentText(schedule.next_ms, now)}` : "Not scheduled"}
+            </p>
+          {/if}
           {#if schedule.last}
             <p class="muted" data-testid="schedule-last">{lastText(schedule.last, now)}</p>
           {/if}
           {#if rowError[schedule.id]}<p class="error" role="alert">{rowError[schedule.id]}</p>{/if}
           <p class="actions-row">
-            <button class="btn sm" type="button" onclick={() => void act(schedule, () => store.runNow(schedule.id))}>Run now</button>
+            {#if !schedule.on}
+              <button class="btn sm" type="button" onclick={() => void act(schedule, () => store.runNow(schedule.id))}
+                >Run now</button
+              >
+            {/if}
             <button class="btn sm" type="button" onclick={() => void act(schedule, () => store.setPaused(schedule.id, !schedule.paused))}
               >{schedule.paused ? "Resume" : "Pause"}</button
             >
@@ -187,14 +213,41 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
         ></textarea>
       </label>
       <fieldset>
+        <legend>Starts</legend>
+        <label class="choice">
+          <input type="radio" name="schedule-runs" value="time" bind:group={form.runs} />
+          At set times
+        </label>
+        <label class="choice">
+          <input type="radio" name="schedule-runs" value="checks_failed" bind:group={form.runs} />
+          When a check fails on my pull requests
+        </label>
+        <label class="choice">
+          <input type="radio" name="schedule-runs" value="issue_labeled" bind:group={form.runs} />
+          When an issue gets a label
+        </label>
+        {#if form.runs !== "time"}
+          <p class="muted" data-testid="schedule-event-hint">
+            Ovra looks at GitHub with your gh every 5 minutes. What it reads goes to the agent as untrusted text.
+          </p>
+        {/if}
+      </fieldset>
+      {#if form.runs === "issue_labeled"}
+        <label>
+          Label
+          <input bind:value={form.label} data-field="label" required placeholder="For example needs-triage" autocomplete="off" />
+        </label>
+      {/if}
+      <fieldset>
         <legend>Kind</legend>
         <label class="choice">
           <input type="radio" name="schedule-kind" value="research" bind:group={form.kind} />
           {MODE_WORDS.research.label} <span class="muted">{MODE_WORDS.research.more}</span>
         </label>
-        <label class="choice">
-          <input type="radio" name="schedule-kind" value="own_copy" bind:group={form.kind} />
-          {MODE_WORDS.own.label} <span class="muted">{MODE_WORDS.own.more}</span>
+        <label class="choice" class:off={researchOnly}>
+          <input type="radio" name="schedule-kind" value="own_copy" bind:group={form.kind} disabled={researchOnly} />
+          {MODE_WORDS.own.label}
+          <span class="muted">{researchOnly ? "Not for issues: anyone can write one." : MODE_WORDS.own.more}</span>
         </label>
       </fieldset>
       {#if agents.length > 1}
@@ -205,6 +258,7 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
           </select>
         </label>
       {/if}
+      {#if form.runs === "time"}
       <fieldset>
         <legend>Days</legend>
         <div class="days">
@@ -220,6 +274,7 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
         Time
         <input type="time" bind:value={form.time} required data-field="time" />
       </label>
+      {/if}
       {#if error}<p class="error" role="alert" data-testid="schedule-error">{error}</p>{/if}
       <p class="actions-row">
         <button type="submit" class="btn primary" aria-busy={saving}>{editing ? "Save" : "Add schedule"}</button>
@@ -296,6 +351,9 @@ async function act(schedule: Schedule, run: () => Promise<unknown>): Promise<voi
   }
   .choice .muted {
     margin-left: var(--sp-1);
+  }
+  .choice.off {
+    color: var(--text-2);
   }
   .days {
     display: flex;

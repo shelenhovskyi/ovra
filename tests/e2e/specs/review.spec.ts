@@ -238,7 +238,7 @@ test("a research task changes nothing, its report is saved as a doc, and a sched
     await pane.getByLabel("What to do").fill("How does the readme read?");
     // Twelve hours away, so the clock leaves it alone during the test.
     const hour = String((new Date().getHours() + 12) % 24).padStart(2, "0");
-    await pane.getByLabel("Time").fill(`${hour}:00`);
+    await pane.getByLabel("Time", { exact: true }).fill(`${hour}:00`);
     await pane.getByRole("button", { name: "Add schedule" }).click();
     const schedule = pane.getByTestId("schedule-row");
     await expect(schedule).toContainText("Every day at");

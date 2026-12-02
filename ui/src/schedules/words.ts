@@ -1,6 +1,6 @@
 // What a schedule's row says: when it runs, when next, and how the last run went.
 
-import type { LastRun, ScheduleTime } from "../lib/protocol";
+import type { LastRun, ScheduleEvent, ScheduleTime } from "../lib/protocol";
 
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
@@ -17,6 +17,13 @@ export function whenText(when: ScheduleTime): string {
           ? "Weekends"
           : days.map((d) => DAYS[d - 1] ?? "?").join(", ");
   return `${which} at ${when.time}`;
+}
+
+/** What starts an event schedule, as its row says it. */
+export function eventText(on: ScheduleEvent): string {
+  return on.event === "checks_failed"
+    ? "When a check fails on my pull requests"
+    : `When an issue has the label “${on.label}”`;
 }
 
 /** A moment as "today 03:00", "tomorrow 03:00" or "Mon 30 Nov, 03:00", in this computer's time. */

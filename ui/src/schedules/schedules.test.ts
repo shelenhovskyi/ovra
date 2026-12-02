@@ -194,3 +194,58 @@ it("fills the form from the morning summary template: research, every day at 08:
   // Once the project has one, it is not offered again.
   expect(pane()?.querySelector("[data-testid=schedules-add-morning]")).toBeNull();
 });
+
+it("adds a schedule that starts when an issue gets a label, research only, without Run now", async () => {
+  const { state, transport } = fakeCore();
+  state.on = true;
+  const target = document.createElement("div");
+  document.body.append(target);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "p1", root: "/p1", last_opened_ms: null, trusted: false };
+  const app = mount(TestHost, { target, props: { transport, workspace } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  settings.pane = "schedules";
+  settingsWindow.show();
+  await settle();
+  const pane = () => target.querySelector("[data-testid=schedules-pane]");
+  pane()?.querySelector<HTMLButtonElement>("[data-testid=schedules-empty] button")?.click();
+  await settle();
+  const form = pane()?.querySelector<HTMLFormElement>("[data-testid=schedule-form]");
+  if (!form) throw new Error("no form");
+  const fill = (selector: string, value: string) => {
+    const input = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+    if (!input) throw new Error(`no ${selector}`);
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  form.querySelector<HTMLInputElement>("input[value=own_copy]")?.click();
+  form.querySelector<HTMLInputElement>("input[value=issue_labeled]")?.click();
+  await settle();
+  // Anyone may write an issue: no own copy, and no days or time.
+  expect(form.querySelector<HTMLInputElement>("input[value=own_copy]")?.disabled).toBe(true);
+  expect(form.querySelector<HTMLInputElement>("input[value=research]")?.checked).toBe(true);
+  expect(form.querySelector("[data-field=time]")).toBeNull();
+  expect(form.querySelector("[data-testid=schedule-event-hint]")?.textContent).toContain("untrusted");
+  fill("[data-field=name]", "Triage");
+  fill("textarea", "Find where it breaks");
+  fill("[data-field=label]", "bug");
+  form.requestSubmit();
+  await settle();
+  const saved = state.asked.find((r) => r.method === "schedules.save");
+  expect(saved?.method === "schedules.save" && saved.params.draft).toEqual({
+    name: "Triage",
+    prompt: "Find where it breaks",
+    kind: "research",
+    agent: "claude",
+    when: null,
+    on: { event: "issue_labeled", label: "bug" },
+  });
+  const row = pane()?.querySelector("[data-testid=schedule-row]");
+  expect(row?.textContent).toContain("When an issue has the label “bug”");
+  // It waits for its event: no next run to show.
+  expect(row?.querySelector("[data-testid=schedule-next]")).toBeNull();
+  expect([...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent?.trim())).not.toContain("Run now");
+});

@@ -17,12 +17,17 @@ export type ScheduleTime = {
   time_zone: string;
 };
 
+/** A GitHub event that starts a run instead of a time; `issue_labeled` runs research only. */
+export type ScheduleEvent = { event: "checks_failed" } | { event: "issue_labeled"; label: string };
+
+/** `when` for a schedule that runs at times, or `on` for one that runs on an event. */
 export type ScheduleDraft = {
   name: string;
   prompt: string;
   kind: ScheduleKind;
   agent: AgentKind;
-  when: ScheduleTime;
+  when: ScheduleTime | null;
+  on?: ScheduleEvent;
 };
 
 export type RunOutcome =
@@ -37,10 +42,12 @@ export type Schedule = ScheduleDraft & {
   id: ScheduleId;
   project: ProjectId;
   paused: boolean;
-  /** The next run, ms since the Unix epoch; null while paused or switched off. */
+  /** The next run (or an event schedule's next look), ms since the Unix epoch; null while paused or switched off. */
   next_ms: number | null;
   last: LastRun | null;
   last_session: SessionId | null;
+  /** An event schedule's events already handled; absent before its first look. */
+  seen?: string[];
 };
 
 export type SchedulesRequest =

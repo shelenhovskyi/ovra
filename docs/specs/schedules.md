@@ -35,8 +35,8 @@ every morning. Today the person must start each run themselves.
 - The form's **Starts**: "At set times" (days and time), "When a check
   fails on my pull requests" or "When an issue gets a label" (with a Label
   field; Separate copy is off there: "Not for issues: anyone can write
-  one."). An event's row says "When an issue has the label “bug”" and
-  "Looks at GitHub every 5 minutes", and has no Run now. A look that
+  one."). An event's row says "When an issue has the label “bug”" (no next
+  run line unless paused), and has no Run now. A look that
   failed shows as "Could not start …: Could not read GitHub: …".
 
 ## Core
