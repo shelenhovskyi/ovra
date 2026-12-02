@@ -113,8 +113,26 @@ impl Store {
         let file = data_dir.join(DB_FILE);
         owner_only(&file)?;
         let mut db = Connection::open(&file).map_err(db_error)?;
-        db.pragma_update(None, "journal_mode", "WAL")
+        // Not waiting: a store in use stays in use.
+        db.busy_timeout(std::time::Duration::ZERO)
             .map_err(db_error)?;
+        // Before the first read: in shared locking mode WAL keeps its index
+        // in a memory-mapped `-shm` file, and a page of that mapping whose
+        // file is truncated or revoked underneath kills the whole app with
+        // SIGBUS. Exclusive mode keeps the index in heap memory instead, and
+        // also keeps a second Ovra off the same store.
+        db.pragma_update(None, "locking_mode", "EXCLUSIVE")
+            .map_err(db_error)?;
+        db.pragma_update(None, "journal_mode", "WAL")
+            .map_err(|e| match e.sqlite_error_code() {
+                Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
+                    internal(format!(
+                        "project database {} is in use by another Ovra",
+                        file.display()
+                    ))
+                }
+                _ => db_error(e),
+            })?;
         db.pragma_update(None, "foreign_keys", true)
             .map_err(db_error)?;
         db.busy_timeout(std::time::Duration::from_secs(2))

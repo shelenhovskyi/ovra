@@ -405,6 +405,7 @@ async fn switching_projects_through_the_core_is_remembered() {
         call(ProjectsRequest::Open { id: id.clone() }).await;
     }
     assert_eq!(fs.watched_ids(), [ids[0].clone()]);
+    drop(core);
 
     // A fresh store over the same data sees the same order.
     let reopened = Store::open(data.path()).expect("reopen");
@@ -544,4 +545,35 @@ fn a_projects_servers_are_kept_across_opens() {
     drop(store);
     let store = Store::open(data.path()).expect("reopen");
     assert_eq!(store.servers(&a.id), Ok(servers));
+}
+
+#[test]
+fn files_changed_underneath_never_crash_the_app() {
+    let (data, folders) = (TempDir::new().expect("temp dir"), Folders::new());
+    // Left over by an Ovra that kept the WAL index in it and crashed.
+    let shm = data.path().join(format!("{DB_FILE}-shm"));
+    std::fs::write(&shm, [0xAB; 32 * 1024]).expect("leftover index");
+    let store = Store::open(data.path()).expect("open");
+    store.add(&folders.path("a")).expect("add a");
+    // With the index mapped from this file, truncating it made the next
+    // read fault with SIGBUS and took the whole app down.
+    std::fs::File::options()
+        .write(true)
+        .open(&shm)
+        .and_then(|f| f.set_len(0))
+        .expect("truncate");
+    store.add(&folders.path("b")).expect("add b");
+    std::fs::remove_file(&shm).expect("delete");
+    store.add(&folders.path("c")).expect("add c");
+    assert_eq!(names(&store.list().expect("list")), ["a", "b", "c"]);
+}
+
+#[test]
+fn a_second_ovra_cannot_open_the_store_in_use() {
+    let data = TempDir::new().expect("temp dir");
+    let first = Store::open(data.path()).expect("open");
+    let err = Store::open(data.path()).expect_err("must refuse");
+    assert!(err.message.contains("another Ovra"), "{}", err.message);
+    drop(first);
+    Store::open(data.path()).expect("open once the first is gone");
 }
