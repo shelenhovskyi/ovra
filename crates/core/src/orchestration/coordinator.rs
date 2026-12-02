@@ -6,10 +6,11 @@ use serde::{Deserialize, Serialize};
 use super::Result;
 use crate::Core;
 use crate::agents::now_ms;
+use crate::protocol::agents::SessionId;
 use crate::protocol::coordinator::{
     CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Entry, Said, Thread,
 };
-use crate::protocol::orchestration::Task;
+use crate::protocol::orchestration::{Task, TaskId};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, OkResponse, Response};
 
@@ -51,6 +52,29 @@ impl Log {
             };
             self.add(said, at_ms);
         }
+    }
+
+    /// The lead of `task` if the Coordinator started it.
+    pub(super) fn started(&self, task: &TaskId) -> Option<SessionId> {
+        self.entries.iter().find_map(|e| match &e.said {
+            Said::Started {
+                task: t, session, ..
+            } if t == task => Some(session.clone()),
+            _ => None,
+        })
+    }
+
+    /// The tasks the Coordinator started, oldest first.
+    pub(super) fn started_tasks(&self) -> Vec<TaskId> {
+        let mut tasks = Vec::new();
+        for entry in &self.entries {
+            if let Said::Started { task, .. } = &entry.said
+                && !tasks.contains(task)
+            {
+                tasks.push(task.clone());
+            }
+        }
+        tasks
     }
 
     fn unread(&self) -> u32 {
@@ -207,7 +231,15 @@ pub(super) fn started(core: &Core, project: &ProjectId, reply_to: u64, result: &
             message: error.message.clone(),
         },
     };
+    let task = match &said {
+        Said::Started { task, .. } => Some(task.clone()),
+        _ => None,
+    };
     say(core, project, said);
+    // It may have settled already, before this line made it followed.
+    if let Some(task) = task {
+        super::lead::changed(core, &task);
+    }
 }
 
 /// Forgets the conversations of projects that were removed; a store that

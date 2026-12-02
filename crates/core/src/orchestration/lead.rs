@@ -1,0 +1,541 @@
+//! The Coordinator leads the work it started
+//! (`docs/specs/coordinator-lead.md`): when a task it started settles, it
+//! says in the conversation what the task came to, holding the results
+//! while other tasks still work, and resumes a failed lead once.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use super::{board, coordinator, review};
+use crate::Core;
+use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId};
+use crate::protocol::coordinator::{Outcome, ReportItem, Said};
+use crate::protocol::orchestration::TaskId;
+use crate::protocol::projects::ProjectId;
+use crate::untrusted::untrusted;
+
+/// How long a settled task's result waits for the others still working.
+const HOLD: Duration = Duration::from_secs(10 * 60);
+
+/// How long a task stays settled before it is looked at: a lead often ends
+/// a turn with a message already waiting (a part's note), and works on.
+const SETTLE: Duration = Duration::from_millis(1500);
+
+/// The longest outcome text kept, in characters.
+const MAX_TEXT: usize = 300;
+
+/// Words of a failure that may pass by itself: an overloaded or failing
+/// API, or the network. Anything else needs the person.
+const TRANSIENT: [&str; 12] = [
+    "overloaded",
+    "529",
+    "api error: 500",
+    "api error: 502",
+    "api error: 503",
+    "api error: 504",
+    "internal server error",
+    "timed out",
+    "timeout",
+    "econnreset",
+    "connection",
+    "network",
+];
+
+/// What the Coordinator holds back and has said; in memory only.
+#[derive(Debug, Default)]
+pub(super) struct Lead(Mutex<Inner>);
+
+#[derive(Debug, Default)]
+struct Inner {
+    /// Settled tasks not reported yet, per project.
+    held: BTreeMap<ProjectId, Vec<ReportItem>>,
+    /// The hold running for a project, by its number.
+    timers: BTreeMap<ProjectId, u64>,
+    timers_made: u64,
+    /// What each task was last reported as, until it works again.
+    reported: BTreeMap<TaskId, Outcome>,
+    /// Tasks whose lead Ovra resumed after a failure.
+    retried: BTreeSet<TaskId>,
+    /// Tasks whose lead Ovra is resuming right now: another look at them
+    /// meanwhile says nothing.
+    retrying: BTreeSet<TaskId>,
+}
+
+impl Lead {
+    fn with<T>(&self, f: impl FnOnce(&mut Inner) -> T) -> T {
+        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+/// A followed task: its id, project, lead and every session of it.
+struct Followed {
+    id: TaskId,
+    project: ProjectId,
+    lead: SessionId,
+    sessions: Vec<SessionId>,
+    /// Parts being set up, which have no session yet.
+    setting_up: bool,
+}
+
+/// `session` changed state: looks at its task again, later, as reading
+/// its review takes a moment.
+pub(super) fn on_status(core: &Core, session: &SessionId) {
+    let task = core
+        .orchestration_state()
+        .lock()
+        .tasks
+        .iter()
+        .find(|t| t.has_session(session))
+        .map(|t| t.id.clone());
+    if let Some(task) = task {
+        changed(core, &task);
+    }
+}
+
+/// Something of `task` changed (a session's state, a question on its
+/// board): looks at it again.
+pub(super) fn changed(core: &Core, task: &TaskId) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let (core, task) = (core.downgrade(), task.clone());
+    runtime.spawn(async move {
+        tokio::time::sleep(SETTLE).await;
+        if let Some(core) = core.upgrade() {
+            settle(&core, &task).await;
+        }
+    });
+}
+
+/// `task`, if the Coordinator started it.
+fn followed(core: &Core, task: &TaskId) -> Option<Followed> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let entry = state.tasks.iter().find(|t| &t.id == task)?;
+    let started = state.coordinator.get(&entry.project)?.started(task)?;
+    let mut sessions = vec![entry.coordinator.clone()];
+    sessions.extend(entry.workers.iter().map(|w| w.session.clone()));
+    sessions.dedup();
+    let (queued, starting) = entry.starting();
+    Some(Followed {
+        setting_up: queued + starting > 0,
+        id: entry.id.clone(),
+        project: entry.project.clone(),
+        lead: started,
+        sessions,
+    })
+}
+
+fn status(core: &Core, session: &SessionId) -> Option<AgentStatus> {
+    core.sessions().find(session, |s| s.status().clone()).ok()
+}
+
+fn busy(status: &AgentStatus) -> bool {
+    matches!(
+        status,
+        AgentStatus::Queued | AgentStatus::Preparing | AgentStatus::Starting | AgentStatus::Working
+    )
+}
+
+/// Whether something of the task waits for the person whatever the rest
+/// does: an approval or an open question.
+fn asks(core: &Core, task: &Followed) -> Option<(Outcome, Option<String>)> {
+    if let Some(question) = board::open_question(core, &task.id) {
+        return Some((Outcome::Question, Some(cut(&question))));
+    }
+    let waits = task
+        .sessions
+        .iter()
+        .any(|s| status(core, s) == Some(AgentStatus::WaitingForApproval));
+    waits.then_some((Outcome::Approval, None))
+}
+
+/// Whether the task works on and nothing of it waits for the person.
+fn working(core: &Core, task: &Followed) -> bool {
+    (task.setting_up
+        || task
+            .sessions
+            .iter()
+            .any(|s| status(core, s).is_some_and(|s| busy(&s))))
+        && asks(core, task).is_none()
+}
+
+async fn settle(core: &Core, task: &TaskId) {
+    let Some(task) = followed(core, task) else {
+        return;
+    };
+    look(core, &task).await;
+    // Whatever came of it, held results go once nothing works any more (a
+    // person's Stop of the last working task, too).
+    let held = core
+        .orchestration_state()
+        .lead
+        .with(|i| i.held.get(&task.project).is_some_and(|h| !h.is_empty()));
+    if held && still_working(core, &task.project).is_empty() {
+        flush(core, &task.project, Vec::new());
+    }
+}
+
+/// Holds what the settled `task` came to, or forgets its last result when
+/// it works again.
+async fn look(core: &Core, task: &Followed) {
+    let lead = &core.orchestration_state().lead;
+    if working(core, task) {
+        // Its earlier result no longer holds.
+        lead.with(|i| {
+            i.reported.remove(&task.id);
+            i.retrying.remove(&task.id);
+            if let Some(held) = i.held.get_mut(&task.project) {
+                held.retain(|item| item.task != task.id);
+            }
+        });
+        return;
+    }
+    let Some((outcome, text)) = outcome(core, task).await else {
+        return;
+    };
+    let item = ReportItem {
+        task: task.id.clone(),
+        session: task.lead.clone(),
+        outcome,
+        text,
+    };
+    let new = lead.with(|i| {
+        if i.reported.get(&task.id) == Some(&item.outcome) {
+            return false;
+        }
+        i.reported.insert(task.id.clone(), item.outcome.clone());
+        let held = i.held.entry(task.project.clone()).or_default();
+        held.retain(|h| h.task != task.id);
+        held.push(item);
+        true
+    });
+    if new && !still_working(core, &task.project).is_empty() {
+        hold(core, &task.project);
+    }
+}
+
+/// What the settled `task` came to, or `None` when there is nothing to say
+/// (a person's Stop, or Ovra resumed its failed lead).
+async fn outcome(core: &Core, task: &Followed) -> Option<(Outcome, Option<String>)> {
+    if let Some(asked) = asks(core, task) {
+        return Some(asked);
+    }
+    match status(core, &task.lead)? {
+        AgentStatus::Stopped => None,
+        AgentStatus::Failed { message } => {
+            let line: String = message
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(200)
+                .collect();
+            let lead = &core.orchestration_state().lead;
+            // Decided under one lock: a look at the task meanwhile sees the
+            // retry under way and says nothing.
+            let (retry, busy) = lead.with(|i| {
+                if i.retrying.contains(&task.id) {
+                    return (false, true);
+                }
+                let retry = retryable(&line) && i.retried.insert(task.id.clone());
+                if retry {
+                    i.retrying.insert(task.id.clone());
+                }
+                (retry, false)
+            });
+            if busy {
+                return None;
+            }
+            if retry {
+                if resume(core, &task.lead, &line).await {
+                    return None;
+                }
+                lead.with(|i| {
+                    i.retried.remove(&task.id);
+                    i.retrying.remove(&task.id);
+                });
+            }
+            let retried = lead.with(|i| i.retried.contains(&task.id));
+            Some((
+                Outcome::Failed {
+                    message: line,
+                    retried,
+                },
+                None,
+            ))
+        }
+        _ => {
+            let mut review_wait = false;
+            for session in &task.sessions {
+                review_wait |= review::waits_for_review(core, session).await;
+            }
+            let said = last_words(core, &task.lead);
+            if review_wait {
+                let text = said.or_else(|| summaries(core, task));
+                Some((Outcome::Review, text))
+            } else {
+                Some((Outcome::Done, said))
+            }
+        }
+    }
+}
+
+/// Whether a failure may go away when the lead goes on.
+fn retryable(line: &str) -> bool {
+    let line = line.to_lowercase();
+    !line.contains("limit") && TRANSIENT.iter().any(|w| line.contains(w))
+}
+
+/// Resumes the failed `lead` with Ovra's note; `false` if it could not.
+async fn resume(core: &Core, lead: &SessionId, line: &str) -> bool {
+    let note = format!(
+        "Ovra: your last turn failed. Go on with the task from where it stopped. The \
+         error, as the runtime reported it: {}",
+        crate::untrusted::untrusted("failure", line)
+    );
+    let parts = vec![(note, MessageFrom::Ovra)];
+    review::continue_session(core, lead, parts).await.is_ok()
+}
+
+/// The tasks of `project` the Coordinator started that still work, by
+/// their leads.
+fn still_working(core: &Core, project: &ProjectId) -> Vec<SessionId> {
+    let tasks: Vec<TaskId> = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .coordinator
+            .get(project)
+            .map(coordinator::Log::started_tasks)
+            .unwrap_or_default()
+    };
+    tasks
+        .iter()
+        .filter_map(|t| followed(core, t))
+        .filter(|t| working(core, t))
+        .map(|t| t.lead)
+        .collect()
+}
+
+/// Holds `project`'s results for [`HOLD`] unless a hold already runs.
+fn hold(core: &Core, project: &ProjectId) {
+    let lead = &core.orchestration_state().lead;
+    let Some(number) = lead.with(|i| {
+        if i.timers.contains_key(project) {
+            return None;
+        }
+        i.timers_made += 1;
+        i.timers.insert(project.clone(), i.timers_made);
+        Some(i.timers_made)
+    }) else {
+        return;
+    };
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let (weak, project) = (core.downgrade(), project.clone());
+    runtime.spawn(async move {
+        tokio::time::sleep(HOLD).await;
+        let Some(core) = weak.upgrade() else { return };
+        let ours = core
+            .orchestration_state()
+            .lead
+            .with(|i| i.timers.get(&project) == Some(&number));
+        if ours {
+            let working = still_working(&core, &project);
+            flush(&core, &project, working);
+        }
+    });
+}
+
+/// Says what `project` held, with the tasks still `working`.
+fn flush(core: &Core, project: &ProjectId, working: Vec<SessionId>) {
+    let items = core.orchestration_state().lead.with(|i| {
+        i.timers.remove(project);
+        i.held.remove(project).unwrap_or_default()
+    });
+    if items.is_empty() {
+        return;
+    }
+    coordinator::say(core, project, Said::Report { items, working });
+}
+
+/// What the lead said last in its latest turn, as the outcome: the
+/// "Done:" and "Left:" lines when it wrote them (agents/roles/task.md),
+/// else its first sentences.
+fn last_words(core: &Core, lead: &SessionId) -> Option<String> {
+    let transcript = core.sessions().find(lead, |s| s.transcript()).ok()?;
+    let text = transcript
+        .iter()
+        .rev()
+        .take_while(|m| !matches!(m, AgentMessage::UserText { .. }))
+        .find_map(|m| match m {
+            AgentMessage::AssistantText { text, parent: None } if !text.trim().is_empty() => {
+                Some(text.clone())
+            }
+            _ => None,
+        })?;
+    Some(outcome_text(&text))
+}
+
+/// The summaries the task's parts asked for review with.
+fn summaries(core: &Core, task: &Followed) -> Option<String> {
+    let said: Vec<String> = task
+        .sessions
+        .iter()
+        .filter_map(|s| review::of_session(core, s).and_then(|r| r.summary))
+        .map(|s| outcome_text(&s))
+        .collect();
+    (!said.is_empty()).then(|| cut(&said.join(" ")))
+}
+
+/// `text` as one short outcome: its `Done:` line (and `Left:` unless
+/// "Nothing"), or its first three sentences.
+fn outcome_text(text: &str) -> String {
+    let line = |name: &str| {
+        text.lines()
+            .map(str::trim)
+            .find_map(|l| l.strip_prefix(name).map(str::trim))
+            .filter(|l| !l.is_empty())
+    };
+    if let Some(done) = line("Done:") {
+        let left =
+            line("Left:").filter(|l| !l.trim_end_matches('.').eq_ignore_ascii_case("nothing"));
+        return cut(&match left {
+            Some(left) => format!("{done} Left: {left}"),
+            None => done.to_owned(),
+        });
+    }
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut end = flat.len();
+    let mut sentences = 0;
+    for (at, c) in flat.char_indices() {
+        if matches!(c, '.' | '!' | '?') && flat[at + 1..].starts_with(' ') {
+            sentences += 1;
+            if sentences == 3 {
+                end = at + 1;
+                break;
+            }
+        }
+    }
+    cut(&flat[..end])
+}
+
+/// At most [`MAX_TEXT`] characters, on one line.
+fn cut(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match flat.char_indices().nth(MAX_TEXT) {
+        Some((at, _)) => format!("{}…", flat[..at].trim_end()),
+        None => flat,
+    }
+}
+
+/// A one-line view of each followed task of `project` for the
+/// Coordinator's facts: label, state and last words.
+pub(super) fn facts(core: &Core, project: &ProjectId) -> Vec<(TaskId, String)> {
+    let tasks: Vec<TaskId> = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .coordinator
+            .get(project)
+            .map(coordinator::Log::started_tasks)
+            .unwrap_or_default()
+    };
+    let reported = core.orchestration_state().lead.with(|i| i.reported.clone());
+    tasks
+        .into_iter()
+        .filter_map(|t| followed(core, &t))
+        .map(|t| {
+            let state = if working(core, &t) {
+                "working".to_owned()
+            } else if let Some((outcome, text)) = asks(core, &t) {
+                words(&outcome, text.as_deref())
+            } else {
+                match (reported.get(&t.id), status(core, &t.lead)) {
+                    (_, Some(AgentStatus::Stopped)) => "stopped by the person".to_owned(),
+                    (Some(outcome), _) => words(outcome, None),
+                    (None, _) => "finished its turn".to_owned(),
+                }
+            };
+            let said = last_words(core, &t.lead)
+                .map(|s| format!("; its last words: {}", untrusted("agent", &s)))
+                .unwrap_or_default();
+            (t.id, format!("{state}{said}"))
+        })
+        .collect()
+}
+
+pub(super) fn words(outcome: &Outcome, text: Option<&str>) -> String {
+    match outcome {
+        Outcome::Done => "done".to_owned(),
+        Outcome::Review => "needs the person: its changes wait for Keep or Discard".to_owned(),
+        Outcome::Approval => "needs the person: waits for an approval".to_owned(),
+        Outcome::Question => match text {
+            Some(text) => format!("needs the person: asks {}", untrusted("agent", text)),
+            None => "needs the person: asks a question".to_owned(),
+        },
+        Outcome::Failed { message, .. } => format!("failed: {}", untrusted("failure", message)),
+    }
+}
+
+/// The lead of `task` if it is one the Coordinator started and it may take
+/// the person's message now, for passing a follow-up on.
+pub(super) fn lead_of(core: &Core, task: &TaskId) -> Option<(ProjectId, SessionId)> {
+    followed(core, task).map(|t| (t.project, t.lead))
+}
+
+/// [`lead_of`], unless the person stopped the task: only they go on with it.
+pub(super) fn pass_target(core: &Core, task: &TaskId) -> Option<SessionId> {
+    let (_, lead) = lead_of(core, task)?;
+    (status(core, &lead) != Some(AgentStatus::Stopped)).then_some(lead)
+}
+
+/// Passes the person's `text` on to `lead`: now if it is idle, after its
+/// turn if it works, resuming it if it ended.
+pub(super) async fn pass_on(core: &Core, lead: &SessionId, text: String) -> super::Result<()> {
+    let parts = vec![(text, MessageFrom::Person)];
+    let ended = status(core, lead).is_none_or(|s| s.is_ended());
+    if ended {
+        review::continue_session(core, lead, parts).await
+    } else {
+        crate::agents::queue_parts(&core.agents_ctx(), lead, parts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{outcome_text, retryable};
+
+    #[test]
+    fn the_outcome_is_the_done_line_or_the_first_sentences() {
+        assert_eq!(
+            outcome_text(
+                "I read it.\n\nDone: added the switch.\nChecked: tests pass.\nLeft: Nothing."
+            ),
+            "added the switch."
+        );
+        assert_eq!(
+            outcome_text("Done: added it\nLeft: the icons"),
+            "added it Left: the icons"
+        );
+        assert_eq!(
+            outcome_text("One. Two!  Three? Four. Five."),
+            "One. Two! Three?"
+        );
+        assert_eq!(outcome_text("x".repeat(400).as_str()).chars().count(), 301);
+    }
+
+    #[test]
+    fn only_failures_that_pass_by_themselves_are_retried() {
+        assert!(retryable("API Error: 529 Overloaded"));
+        assert!(!retryable("Not logged in · Please run /login"));
+        assert!(!retryable("You've hit your usage limit"));
+        assert!(retryable("Request timed out"));
+        assert!(!retryable("API Error: 429 rate limit"));
+        assert!(!retryable("Prompt is too long"));
+        assert!(!retryable("Operation not permitted"));
+    }
+}

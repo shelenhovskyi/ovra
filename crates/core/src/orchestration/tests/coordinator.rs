@@ -16,8 +16,15 @@ async fn history(core: &Core) -> Thread {
     }
 }
 
+/// The lines, without the reports on settled tasks (`tests/lead.rs`), which
+/// come whenever a task settles.
 fn said(thread: &Thread) -> Vec<Said> {
-    thread.entries.iter().map(|e| e.said.clone()).collect()
+    thread
+        .entries
+        .iter()
+        .map(|e| e.said.clone())
+        .filter(|s| !matches!(s, Said::Report { .. }))
+        .collect()
 }
 
 #[tokio::test]
@@ -61,6 +68,16 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
     assert_eq!(code(call(&core, bad).await), ErrorCode::BadRequest);
 
     let thread = history(&core).await;
+    let plan_it = thread
+        .entries
+        .iter()
+        .find(|e| {
+            e.said
+                == Said::You {
+                    text: "plan it".into(),
+                }
+        })
+        .map_or(0, |e| e.id);
     let started = Said::Started {
         reply_to: 1,
         task: crate::protocol::orchestration::TaskId("t1".into()),
@@ -77,19 +94,26 @@ async fn a_message_and_the_task_it_started_stay_in_the_conversation_until_read()
                 text: "plan it".into()
             },
             Said::NotStarted {
-                reply_to: 3,
+                reply_to: plan_it,
                 message: "plan first is for one agent in the project or in its own copy".into()
             },
         ]
     );
-    assert_eq!(thread.unread, 2);
+    // Every Coordinator line counts as unread, the report too if it came.
+    let replies = thread
+        .entries
+        .iter()
+        .filter(|e| !matches!(e.said, Said::You { .. }))
+        .count();
+    assert_eq!(thread.unread as usize, replies);
     let mut unread = Vec::new();
     while let Ok(event) = events.try_recv() {
         if let Event::Coordinator(CoordinatorEvent::Message { unread: n, .. }) = event {
             unread.push(n);
         }
     }
-    assert_eq!(unread, [0, 1, 1, 2]);
+    assert_eq!(unread.first(), Some(&0));
+    assert!(unread.windows(2).all(|w| w[0] <= w[1]), "{unread:?}");
 
     // Kept across a restart; reading it clears the count everywhere.
     drop(core);
@@ -132,6 +156,7 @@ async fn next_line(events: &mut tokio::sync::broadcast::Receiver<Event>) -> (Sai
             answering,
             ..
         })) = events.recv().await
+            && !matches!(entry.said, Said::Report { .. })
         {
             return (entry.said, answering);
         }
@@ -208,7 +233,7 @@ async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work()
     );
     assert!(answering.is_empty());
     let thread = history(&core).await;
-    assert_eq!(thread.entries.len(), 4);
+    assert_eq!(said(&thread).len(), 4);
     assert!(thread.answering.is_empty());
     let asked = agent
         .answered_once

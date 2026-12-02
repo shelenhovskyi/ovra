@@ -4,7 +4,7 @@
 //! reads ([`crate::agents::answer_once`]); whatever goes wrong, the message
 //! starts a task as it did before.
 
-use super::{coordinator, tasks};
+use super::{coordinator, lead, tasks};
 use crate::Core;
 use crate::protocol::agents::{AgentKind, AgentModel, AgentStatus};
 use crate::protocol::audit::AuditEvent;
@@ -19,6 +19,9 @@ const PROMPT: &str = include_str!("../../../../agents/roles/coordinator-answer.m
 
 /// The answer that asks for a task.
 const START: &str = "START_TASK";
+
+/// The answer that passes the message on to a listed task: `TASK T2`.
+const PASS: &str = "TASK T";
 
 /// How many of the conversation's last lines go with the message.
 const LINES: usize = 12;
@@ -92,7 +95,7 @@ async fn answer(core: &Core, message: Message) {
         account,
     };
     match answered(core, &project, reply_to, &text, &context, &how).await {
-        Ok(answer) => {
+        Ok(Answer::Reply(answer)) => {
             coordinator::say(
                 core,
                 &project,
@@ -101,6 +104,20 @@ async fn answer(core: &Core, message: Message) {
                     text: answer,
                 },
             );
+        }
+        Ok(Answer::PassOn(task, lead)) => {
+            let said = match lead::pass_on(core, &lead, text).await {
+                Ok(()) => Said::Forwarded {
+                    reply_to,
+                    task,
+                    session: lead,
+                },
+                Err(error) => Said::NotStarted {
+                    reply_to,
+                    message: format!("could not pass it on to the task: {}", error.message),
+                },
+            };
+            coordinator::say(core, &project, said);
         }
         Err(why) => {
             // The reason may hold what the run read: only the redacted
@@ -144,6 +161,17 @@ struct How {
     account: Option<String>,
 }
 
+/// What the Coordinator does with a message it does not start a task for.
+enum Answer {
+    /// Its own reply.
+    Reply(String),
+    /// The message goes, unchanged, to this running task's lead.
+    PassOn(
+        crate::protocol::orchestration::TaskId,
+        crate::protocol::agents::SessionId,
+    ),
+}
+
 /// The Coordinator's own answer, or why the message becomes a task.
 async fn answered(
     core: &Core,
@@ -152,12 +180,12 @@ async fn answered(
     text: &str,
     context: &[ContextItem],
     how: &How,
-) -> std::result::Result<String, String> {
+) -> std::result::Result<Answer, String> {
     // Only Claude's runtime answers this way (ADR 0011: others in a task).
     if how.agent != AgentKind::Claude {
         return Err("only Claude answers in the Coordinator conversation".into());
     }
-    let Some(prompt) = prompt(core, project, reply_to, text, context).await else {
+    let Some((prompt, labels)) = prompt(core, project, reply_to, text, context).await else {
         return Err("an item added with @ could not be read".into());
     };
     let ctx = core.agents_ctx();
@@ -165,7 +193,26 @@ async fn answered(
     let answer = crate::agents::answer_once(&ctx, project, account, prompt, how.model)
         .await
         .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
-    parsed(&answer).ok_or_else(|| "the Coordinator chose a task for it".into())
+    if let Some(label) = pass_label(&answer) {
+        // Only the person's own words go on: a message with `@` items
+        // starts a task of its own.
+        let task = labels
+            .get(label.wrapping_sub(1))
+            .filter(|_| context.is_empty())
+            .and_then(|task| lead::pass_target(core, task).map(|lead| (task.clone(), lead)));
+        return task
+            .map(|(task, lead)| Answer::PassOn(task, lead))
+            .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
+    }
+    parsed(&answer)
+        .map(Answer::Reply)
+        .ok_or_else(|| "the Coordinator chose a task for it".into())
+}
+
+/// The label `n` of a `TASK Tn` answer.
+fn pass_label(answer: &str) -> Option<usize> {
+    let first = answer.trim().lines().next()?.trim().trim_matches('`');
+    first.strip_prefix(PASS)?.trim().parse().ok()
 }
 
 /// The first 1000 characters of an error, for the log.
@@ -191,15 +238,15 @@ fn parsed(answer: &str) -> Option<String> {
 }
 
 /// The whole prompt: instructions, what Ovra knows, the conversation so
-/// far and the message. `None` when an attached item cannot be read: the
-/// task's start says why.
+/// far and the message, with the tasks its labels `T1`, `T2`, ... name.
+/// `None` when an attached item cannot be read: the task's start says why.
 async fn prompt(
     core: &Core,
     project: &ProjectId,
     reply_to: u64,
     text: &str,
     context: &[ContextItem],
-) -> Option<String> {
+) -> Option<(String, Vec<crate::protocol::orchestration::TaskId>)> {
     let attached = if context.is_empty() {
         String::new()
     } else {
@@ -208,18 +255,25 @@ async fn prompt(
             .ok()??;
         format!("<attached>\n{}\n</attached>\n\n", escaped(&message.text))
     };
-    let facts = facts(core, project).await;
+    let (facts, labels) = facts(core, project).await;
     let conversation = conversation(core, project, reply_to);
-    Some(format!(
-        "{PROMPT}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{conversation}</conversation>\n\n{attached}<message>\n{text}\n</message>\n"
+    Some((
+        format!(
+            "{PROMPT}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{conversation}</conversation>\n\n{attached}<message>\n{text}\n</message>\n"
+        ),
+        labels,
     ))
 }
 
-/// The project, its git state and its tasks, in lines.
-async fn facts(core: &Core, project: &ProjectId) -> String {
+/// The project, its git state and its tasks, in lines, with the tasks the
+/// labels name.
+async fn facts(
+    core: &Core,
+    project: &ProjectId,
+) -> (String, Vec<crate::protocol::orchestration::TaskId>) {
     let mut out = String::new();
     let Ok(found) = core.project_store().get(project) else {
-        return out;
+        return (out, Vec::new());
     };
     out.push_str(&format!(
         "Project: {}\nFolder: {}\n",
@@ -273,7 +327,29 @@ async fn facts(core: &Core, project: &ProjectId) -> String {
             ));
         }
     }
-    out
+    let followed = lead::facts(core, project);
+    let mut labels = Vec::new();
+    if !followed.is_empty() {
+        out.push_str("Tasks started from this conversation, by label, oldest first:\n");
+        for (n, (task, state)) in followed.into_iter().enumerate() {
+            let title = labels_title(core, &task);
+            out.push_str(&format!(
+                "- T{}: \"{}\": {}\n",
+                n + 1,
+                escaped(&title),
+                state
+            ));
+            labels.push(task);
+        }
+    }
+    (out, labels)
+}
+
+/// The title of `task`: its lead's name.
+fn labels_title(core: &Core, task: &crate::protocol::orchestration::TaskId) -> String {
+    lead::lead_of(core, task)
+        .and_then(|(_, lead)| core.sessions().find(&lead, |s| s.info().title).ok())
+        .unwrap_or_default()
 }
 
 fn words(status: &AgentStatus) -> &'static str {
@@ -308,6 +384,26 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
             Said::NotStarted { message, .. } => {
                 format!("Coordinator: could not start a task: {message}")
             }
+            Said::Report { items, working } => {
+                let mut said = "Coordinator: reported".to_owned();
+                for item in items {
+                    let title = labels_title(core, &item.task);
+                    let state = lead::words(&item.outcome, None);
+                    said.push_str(&format!("\n\"{title}\": {state}"));
+                    if let Some(text) = &item.text {
+                        let text = crate::untrusted::untrusted("agent", text);
+                        said.push_str(&format!(" {text}"));
+                    }
+                }
+                if !working.is_empty() {
+                    said.push_str(&format!("\n{} still working", working.len()));
+                }
+                said
+            }
+            Said::Forwarded { task, .. } => {
+                let title = labels_title(core, task);
+                format!("Coordinator: passed the message on to the task \"{title}\"")
+            }
         };
         // Lines after the first are indented: no text but the person's
         // starts a line with "Person:".
@@ -319,7 +415,15 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::parsed;
+    use super::{parsed, pass_label};
+
+    #[test]
+    fn task_tn_passes_the_message_on() {
+        assert_eq!(pass_label("TASK T2"), Some(2));
+        assert_eq!(pass_label(" `TASK T10`\nbecause"), Some(10));
+        assert_eq!(pass_label("TASK T"), None);
+        assert_eq!(pass_label("The TASK T1 is done"), None);
+    }
 
     #[test]
     fn start_task_asks_for_a_task_and_anything_else_is_the_reply() {

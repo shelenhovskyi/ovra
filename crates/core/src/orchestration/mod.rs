@@ -16,6 +16,7 @@ mod coordinator;
 pub(crate) mod direct;
 mod hunks;
 mod ide;
+mod lead;
 pub(crate) mod lists;
 pub(crate) mod looks;
 mod overlap;
@@ -89,6 +90,8 @@ pub(crate) struct Orchestration {
     lists: lists::Lists,
     /// The Coordinator's answers, one at a time per project ([`answer`]).
     answers: answer::Queue,
+    /// What the Coordinator holds back and has said of its tasks ([`lead`]).
+    lead: lead::Lead,
 }
 
 #[derive(Debug, Default)]
@@ -141,6 +144,7 @@ impl Orchestration {
             looks: Arc::default(),
             lists: lists::Lists::default(),
             answers: answer::Queue::default(),
+            lead: lead::Lead::default(),
         }
     }
 
@@ -245,6 +249,7 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         return;
     };
     check::on_status(core, session, status);
+    lead::on_status(core, session);
     if *status == AgentStatus::Idle || status.is_ended() {
         review::waits_from_now(core, session);
     }

@@ -411,6 +411,15 @@ fn push(
         entry: entry.clone(),
     });
     audited(core, &seat.task, &entry);
+    if matches!(
+        entry.body,
+        EntryBody::Question {
+            to: Recipient::Person,
+            ..
+        } | EntryBody::Answer { .. }
+    ) {
+        super::lead::changed(core, &seat.task.id);
+    }
     Ok((entry, index))
 }
 
@@ -1337,6 +1346,22 @@ fn answered(entries: &[BoardEntry], question: &EntryId) -> bool {
     entries
         .iter()
         .any(|e| matches!(&e.body, EntryBody::Answer { question: q, .. } if q == question))
+}
+
+/// The first question to the person on `task`'s board without an answer.
+pub(super) fn open_question(core: &Core, task: &TaskId) -> Option<String> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let entries = &state.boards.get(task)?.entries;
+    let open = open_for_person(entries);
+    let first = open.first()?;
+    entries
+        .iter()
+        .find(|e| &e.id == first)
+        .and_then(|e| match &e.body {
+            EntryBody::Question { text, .. } => Some(text.clone()),
+            _ => None,
+        })
 }
 
 /// Questions for the person without an answer yet.

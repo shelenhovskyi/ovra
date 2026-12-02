@@ -51,6 +51,23 @@ pub(crate) use requests::{
     stop, stop_project, trust,
 };
 pub(crate) use transcript::MAX_TEXT_BYTES;
+
+/// `agents.queue` from Ovra on the person's behalf: `parts` wait for the
+/// running turn, or go now to an idle session. Refused for a session in a
+/// terminal, which takes messages only from the person's own typing.
+pub(crate) fn queue_parts(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    parts: Parts,
+) -> Result<(), ProtocolError> {
+    if ctx.sessions.find(session, |s| s.info().terminal)? {
+        return Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this session runs in a terminal: type the message on its screen",
+        ));
+    }
+    queue::queue(ctx, session, parts, Vec::new())
+}
 use transcript::Transcript;
 
 /// What a rule (or a level) decided about a call, and by which rule;
