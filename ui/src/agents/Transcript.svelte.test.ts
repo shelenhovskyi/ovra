@@ -354,6 +354,23 @@ it("marks where a new conversation started, and the agent forgot what came befor
   expect(line?.getAttribute("title")).toBe("Claude remembers nothing from above this line");
 });
 
+it("says when Ovra stopped a program that waited for input nobody can give", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "user_text", text: "Fix it", from: "person" },
+        { kind: "command_stopped", program: "vim", seconds: 20 },
+      ],
+      agent: "Claude",
+    },
+  });
+  flushSync();
+  const line = document.querySelector('[data-testid="command-stopped"]');
+  expect(line?.textContent?.trim()).toBe("Ovra stopped vim after 20 s: it waited for input");
+  expect(line?.getAttribute("title")).toContain("Claude got the reason");
+});
+
 it("shows a turn's tokens on its end line and its hover only with usage on in Settings", () => {
   const usage = { input_tokens: 40_000, output_tokens: 3_600, cost_micro_usd: null };
   const messages: AgentMessage[] = [

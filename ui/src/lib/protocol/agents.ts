@@ -273,6 +273,8 @@ export type AgentMessage =
   | { kind: "compacted"; trigger: CompactTrigger; tokens_before?: number }
   /** The agent started a new conversation (`/clear`, or a fresh context after a plan): it remembers nothing from before. */
   | { kind: "cleared" }
+  /** Ovra stopped `program`, which waited `seconds` for keys at a terminal nobody has; the agent is told too. */
+  | { kind: "command_stopped"; program: string; seconds: number }
   /** What the agent's process started with; recorded at each start and when it changes. */
   | { kind: "started"; passport: SessionPassport }
   | { kind: "error"; message: string }
