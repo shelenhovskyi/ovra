@@ -91,7 +91,7 @@ remembered View or Edit per file type). This list only adds the menu.
 | Breadcrumbs (path and symbol)                                                | yes     | yes | yes       | yes    | yes (in edit mode)          | done                   |
 | Word wrap toggle                                                             | yes     | yes | yes       | yes    | yes (Alt+Z)                 | done                   |
 | Auto save (after delay / on focus change)                                    | yes     | yes | yes       | yes    | no                          | P1                     |
-| Font size zoom (Mod+= / Mod+-)                                               | yes     | yes | yes       | yes    | yes                         | done                   |
+| Font size zoom (Alt+Mod+= / Alt+Mod+-; Mod+= zooms the window)               | yes     | yes | yes       | yes    | yes                         | done                   |
 | Comment line (Mod+/)                                                         | yes     | yes | yes       | yes    | yes                         | done                   |
 | Code folding                                                                 | yes     | yes | yes       | yes    | yes (indentation, headings) | done                   |
 | Change language mode of a file                                               | yes     | yes | yes       | yes    | no                          | P2                     |

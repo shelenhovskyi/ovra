@@ -66,6 +66,7 @@ import {
 import TopBar from "./TopBar.svelte";
 import WindowState from "./WindowState.svelte";
 import { type Side as SideState, type SideTab, type TaskTab, Workspace } from "./workspace.svelte";
+import { registerZoomCommands, windowZoom } from "./zoom.svelte";
 
 let { transport, workspace = new Workspace() }: { transport: Transport; workspace?: Workspace } = $props();
 
@@ -83,6 +84,12 @@ $effect(() => {
 });
 
 $effect(() => persistOpenFiles(transport, workspace));
+
+// The window's size (Settings > General): the app zooms its webview; a browser tab keeps its own zoom.
+$effect(() => {
+  const level = windowZoom.level;
+  untrack(() => void transport.setZoom?.(level).catch(() => {}));
+});
 
 // The window opens the project it had before a reload; until that is decided, nothing is forgotten.
 let restoring = $state(rememberedProject() !== null);
@@ -301,6 +308,7 @@ $effect(() => {
     registerSettingsCommands(),
     registerMachineCommands(),
     registerViewSheets(workspace),
+    registerZoomCommands(!!transport.setZoom),
     registerCommand({
       id: "agents.history",
       title: "Earlier tasks",

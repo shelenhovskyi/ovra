@@ -9,8 +9,8 @@ import { expect, loadProject, test } from "../test";
 // commands the UI registers: every item's shortcut is the command's own.
 const MENU = readFileSync(join(root, "app/src/menu.rs"), "utf8");
 const bound = [...MENU.matchAll(/\brun\("([^"]+)", "[^"]+", "([^"]+)"\)/g)].map(([, id, keys]) => ({ id, keys }));
-/** Commands only the desktop window registers: it has the folder dialog. */
-const DESKTOP_ONLY = new Set(["tree.open_folder"]);
+/** Commands only the desktop window registers: it has the folder dialog, and a browser tab keeps its own zoom keys. */
+const DESKTOP_ONLY = new Set(["tree.open_folder", "window.zoom_in", "window.zoom_out", "window.zoom_reset"]);
 const unbound = [...MENU.matchAll(/\brun_unbound\("([^"]+)", "[^"]+"\)/g)].map(([, id]) => id);
 
 test("the menu bar shows the shortcuts the commands have", async ({ page }) => {

@@ -15,6 +15,7 @@ fn main() {
         "ovra_open_url",
         "ovra_attention",
         "ovra_global_shortcut",
+        "ovra_zoom",
     ]);
     remote_builds();
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

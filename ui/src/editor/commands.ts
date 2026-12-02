@@ -178,24 +178,25 @@ export function registerEditorCommands(workspace: Target): () => void {
       keys: "Mod+Shift+T",
       run: () => reopenClosedTab(workspace),
     }),
-    // Mod+0 is the sidebar's, so resetting has no default key.
+    // Mod+= / Mod+- / Mod+0 size the whole window (shell/zoom.svelte.ts); file text takes them with Alt.
     registerCommand({
       id: "editor.zoom_in",
       title: "Zoom in file text",
-      keys: "Mod+=",
+      keys: "Alt+Mod+=",
       keywords: ["font", "size", "larger"],
       run: () => editorPrefs.zoom(1),
     }),
     registerCommand({
       id: "editor.zoom_out",
       title: "Zoom out file text",
-      keys: "Mod+-",
+      keys: "Alt+Mod+-",
       keywords: ["font", "size", "smaller"],
       run: () => editorPrefs.zoom(-1),
     }),
     registerCommand({
       id: "editor.zoom_reset",
       title: "Reset file text size",
+      keys: "Alt+Mod+0",
       keywords: ["font", "zoom"],
       run: () => editorPrefs.zoom(0),
     }),

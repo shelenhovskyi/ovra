@@ -187,6 +187,21 @@ fn ovra_global_shortcut(
     outside::set_shortcut(&app, keys.as_deref())
 }
 
+/// The sizes Settings > General offers for a window (`ui/src/shell/zoom.svelte.ts`).
+const ZOOM: std::ops::RangeInclusive<f64> = 0.9..=2.0;
+
+/// Draws `window` at `scale` (1 is the default size), as the person set it in
+/// Settings or with Mod+= / Mod+-. Only the calling window changes.
+#[tauri::command]
+fn ovra_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
+    if !ZOOM.contains(&scale) {
+        return Err(format!("A window size of {scale} is not offered."));
+    }
+    window
+        .set_zoom(scale)
+        .map_err(|err| format!("Ovra could not resize the window's contents: {err}"))
+}
+
 /// Shows the system's folder dialog over `window` and returns the chosen
 /// folder, or `None` when the person cancels. The UI hands the path to
 /// `projects.add`, which validates it like a typed one. Called from Rust, so
@@ -527,7 +542,8 @@ fn main() {
             ovra_remote_install,
             ovra_open_url,
             ovra_attention,
-            ovra_global_shortcut
+            ovra_global_shortcut,
+            ovra_zoom
         ])
         .build(tauri::generate_context!());
     match result {
