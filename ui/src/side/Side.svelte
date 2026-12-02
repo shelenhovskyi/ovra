@@ -146,7 +146,13 @@ function widen(): void {
  * the list has loaded; a file the person was on stays.
  */
 let firstFile = false;
+let firstFor = untrack(() => selected);
 $effect.pre(() => {
+  // Another task opened while Full stays: its changes begin on their first file too.
+  if (selected !== firstFor) {
+    firstFor = selected;
+    firstFile = true;
+  }
   if (side.open && side.width === "full" && tab === "changes" && scope === "task") return;
   firstFile = true;
 });
