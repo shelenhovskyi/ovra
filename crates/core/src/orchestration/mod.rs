@@ -25,6 +25,7 @@ mod policy;
 mod prepare;
 mod publish;
 mod push;
+mod ready;
 mod repos;
 mod review;
 mod saved;
@@ -132,6 +133,8 @@ struct State {
     /// Each worker's latest check before review ([`check`]); not saved.
     checks: BTreeMap<SessionId, check::Run>,
     checks_made: u64,
+    /// Each project's copy made ahead ([`ready`]).
+    ready: BTreeMap<ProjectId, ready::Ready>,
 }
 
 impl Orchestration {
@@ -320,8 +323,9 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
     if !(status.is_ended() || *status == AgentStatus::Idle) {
         return;
     }
-    // It may have made room for a queued worker.
+    // It may have made room for a queued worker, then for a copy made ahead.
     slots::start_queued(core, &project);
+    ready::nudge(core, &project);
     // A finished turn may have changed files another worker changed too.
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         let (core, session) = (core.clone(), session.clone());

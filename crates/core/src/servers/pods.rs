@@ -40,9 +40,11 @@ pub(super) async fn pod(core: &Core, place: &Place, defs: &[ServerDef]) -> Resul
             network
         }
     };
+    // A worker's worktree, or a copy made ahead with no worker yet
+    // (`docs/specs/ready-copy.md`), gets what its worker would.
     let mode = match place.session {
-        Some(_) => SessionMode::Isolated,
-        None => SessionMode::Direct,
+        None if place.dir == std::path::Path::new(&project.root) => SessionMode::Direct,
+        _ => SessionMode::Isolated,
     };
     let mut profile = crate::agents::profile(&project, mode, &place.dir, network, Vec::new());
     profile.expose = defs.iter().map(|d| d.port).collect();

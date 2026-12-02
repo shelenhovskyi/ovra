@@ -1,0 +1,456 @@
+//! A copy of the project made and set up ahead (`docs/specs/ready-copy.md`):
+//! for a project whose copies run setup steps, Ovra keeps one copy with no
+//! task, made from a snapshot and set up like a worker's. The next worker
+//! that starts from the project as it is takes it, moved to the project's
+//! files of that moment, and skips its own setup; then Ovra makes the next
+//! one when there is room. A change to what the setup reads (its files, a
+//! manifest or lock file) makes the copy useless: the task makes its own.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
+
+use super::{Result, State, prepare, slots, tasks};
+use crate::Core;
+use crate::protocol::orchestration::{DiskUsage, ReadyCopy, ReadyState, TaskId};
+use crate::protocol::projects::ProjectId;
+use crate::services::{IncludedFile, SetupEnd, SetupSink, SetupStep};
+
+/// A setup that takes longer than this is heavy...
+const HEAVY_SETUP: Duration = Duration::from_secs(5 * 60);
+/// ...and so is a copy larger than this: none is kept unless the person
+/// turns it on.
+const HEAVY_DISK: u64 = 2 << 30;
+/// How long counting a ready copy's size may walk.
+const USAGE_BUDGET: Duration = Duration::from_secs(2);
+
+/// One project's copy made ahead and the person's choice about it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Ready {
+    /// The person's "Keep a copy ready"; `None` follows `heavy`.
+    choice: Option<bool>,
+    /// A setup or copy of the project was heavy ([`HEAVY_SETUP`], [`HEAVY_DISK`]).
+    heavy: bool,
+    /// A task of the project made a copy of its own, or the person turned
+    /// it on: one made ahead helps.
+    wanted: bool,
+    copy: Option<Copy>,
+    /// Copies made so far, for their names.
+    made: u64,
+    /// A copy is being made now.
+    #[serde(skip)]
+    making: bool,
+}
+
+impl Ready {
+    fn on(&self) -> bool {
+        self.choice.unwrap_or(!self.heavy)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Copy {
+    dir: PathBuf,
+    branch: String,
+    /// The snapshot it was made from.
+    base: String,
+    /// The first of its ports, which go with it to the task.
+    port: u16,
+    included: Vec<IncludedFile>,
+    /// Its setup succeeded: a task may take it.
+    ready: bool,
+    disk: Option<DiskUsage>,
+}
+
+/// The first ports of the copies made ahead, taken like workers' blocks.
+pub(super) fn ports(state: &State) -> impl Iterator<Item = u16> + '_ {
+    state
+        .ready
+        .values()
+        .filter_map(|r| r.copy.as_ref().map(|c| c.port))
+}
+
+/// The folder of `project`'s copy made ahead, which is no leftover.
+pub(super) fn dir(state: &State, project: &ProjectId) -> Option<PathBuf> {
+    let copy = state.ready.get(project)?.copy.as_ref()?;
+    Some(copy.dir.clone())
+}
+
+/// The project and first port of the copy made ahead at `dir`.
+pub(super) fn at(state: &State, dir: &Path) -> Option<(ProjectId, u16)> {
+    state.ready.iter().find_map(|(project, ready)| {
+        let copy = ready.copy.as_ref().filter(|c| c.dir == dir)?;
+        Some((project.clone(), copy.port))
+    })
+}
+
+/// Whether a change to `path` may make the setup give something else: its
+/// own files, the list of files copied in, or a package manifest or lock
+/// file.
+fn shapes_setup(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    path.starts_with(".ovra/")
+        || path == ".worktreeinclude"
+        || path == ".gitignore"
+        || matches!(
+            name,
+            "package.json"
+                | "Cargo.toml"
+                | "go.mod"
+                | "go.sum"
+                | "pyproject.toml"
+                | "Gemfile"
+                | ".npmrc"
+                | ".nvmrc"
+                | ".node-version"
+                | ".tool-versions"
+        )
+        || name.ends_with(".lock")
+        || name.contains("-lock.")
+        || name.starts_with("rust-toolchain")
+        || (name.starts_with("requirements") && name.ends_with(".txt"))
+}
+
+/// A copy made ahead that a worker claimed.
+pub(super) struct Taken {
+    /// The worker's first port from now on: the copy's ports went with it.
+    pub(super) port: u16,
+    /// Its folder and what was copied in, unless it did not fit after all
+    /// (removed by then): the worker then makes its own.
+    pub(super) copy: Option<(PathBuf, Vec<IncludedFile>)>,
+}
+
+/// Hands `project`'s copy made ahead to the worker `name` of `task`, which
+/// starts from the snapshot `base` on `branch`: the copy is moved to
+/// `base` and its branch renamed. `None` when there is none. Either way the
+/// project wants one from now on, and [`nudge`] makes the next.
+pub(super) async fn take(
+    core: &Core,
+    task: &TaskId,
+    name: &str,
+    base: &str,
+    branch: &str,
+    reason: String,
+) -> Option<Taken> {
+    let state = core.orchestration_state();
+    let (project, copy) = {
+        let mut guard = state.lock();
+        let project = guard.tasks.iter().find(|t| &t.id == task)?.project.clone();
+        let ready = guard.ready.entry(project.clone()).or_default();
+        ready.wanted = true;
+        let copy = if ready.on() {
+            ready.copy.take_if(|c| c.ready)
+        } else {
+            None
+        };
+        // Its ports go with it, taken by the worker under the same lock;
+        // the worker's block until now is free again.
+        if let Some(copy) = &copy
+            && let Some(entry) = guard.tasks.iter_mut().find(|t| &t.id == task)
+        {
+            entry.set_port(name, copy.port);
+        }
+        state.save(&guard);
+        (project, copy?)
+    };
+    let port = copy.port;
+    let Ok(root) = core.root(&project) else {
+        return Some(Taken { port, copy: None });
+    };
+    let worktrees = core.worktrees();
+    let fits = match worktrees
+        .diff(root.clone(), copy.base.clone(), base.to_owned())
+        .await
+    {
+        Ok(deltas) => !deltas
+            .iter()
+            .any(|d| shapes_setup(&d.path) || d.from.as_deref().is_some_and(shapes_setup)),
+        Err(_) => false,
+    };
+    let reused = fits
+        && worktrees
+            .reuse(
+                root.clone(),
+                copy.dir.clone(),
+                branch.to_owned(),
+                base.to_owned(),
+            )
+            .await
+            .is_ok();
+    if !reused {
+        discard(core, &root, copy).await;
+        return Some(Taken { port, copy: None });
+    }
+    let _ = worktrees.lock(root, copy.dir.clone(), reason).await;
+    Some(Taken {
+        port,
+        copy: Some((copy.dir, copy.included)),
+    })
+}
+
+/// Removes a copy made ahead with its branch. It holds no one's work; if
+/// it cannot be removed it is left for the person, listed with the copies
+/// no task uses.
+async fn discard(core: &Core, root: &Path, copy: Copy) {
+    if tasks::remove(core, root, copy.dir, copy.included)
+        .await
+        .is_ok()
+    {
+        let _ = core
+            .worktrees()
+            .delete_branch(root.to_owned(), copy.branch, copy.base)
+            .await;
+    }
+}
+
+/// Makes `project`'s next copy ahead in the background if it wants one,
+/// has none and fewer agents work than may.
+pub(super) fn nudge(core: &Core, project: &ProjectId) {
+    {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        let Some(ready) = guard.ready.get(project) else {
+            return;
+        };
+        let has = ready.copy.as_ref().is_some_and(|c| c.ready);
+        if !ready.wanted || !ready.on() || ready.making || has {
+            return;
+        }
+    }
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let (core, project) = (core.clone(), project.clone());
+    runtime.spawn(async move { make(&core, &project).await });
+}
+
+/// Claims the making of `project`'s copy; `false` when it is not wanted
+/// now, already made or being made, or there is no room.
+fn claim(core: &Core, project: &ProjectId, limit: usize) -> (bool, Option<Copy>) {
+    let state = core.orchestration_state();
+    let mut guard = state.lock();
+    let room = slots::count(core, &guard, project).0 < limit;
+    let Some(ready) = guard.ready.get_mut(project) else {
+        return (false, None);
+    };
+    if !ready.wanted || !ready.on() || ready.making || !room {
+        return (false, None);
+    }
+    // One left half made (Ovra stopped while it was set up) goes first.
+    let stale = ready.copy.take_if(|c| !c.ready);
+    if ready.copy.is_some() {
+        return (false, stale);
+    }
+    ready.making = true;
+    state.save(&guard);
+    (true, stale)
+}
+
+/// Ends making `project`'s copy: `copy` is kept if set up and still
+/// wanted, else removed.
+async fn finish(core: &Core, project: &ProjectId, root: &Path, copy: Option<Copy>) {
+    let state = core.orchestration_state();
+    let gone = {
+        let mut guard = state.lock();
+        let ready = guard.ready.entry(project.clone()).or_default();
+        ready.making = false;
+        let gone = match copy {
+            Some(copy) if copy.ready && ready.on() => {
+                ready.copy = Some(copy);
+                None
+            }
+            other => {
+                ready.copy = None;
+                other
+            }
+        };
+        state.save(&guard);
+        gone
+    };
+    if let Some(copy) = gone {
+        discard(core, root, copy).await;
+    }
+}
+
+async fn make(core: &Core, project: &ProjectId) {
+    let (Some(worktrees_dir), Ok(root)) = (
+        core.orchestration_state().worktrees_dir.clone(),
+        core.root(project),
+    ) else {
+        return;
+    };
+    let limit = slots::limit(core);
+    if crate::resources::holds_back(core) {
+        return;
+    }
+    let (claimed, stale) = claim(core, project, limit);
+    if let Some(stale) = stale {
+        discard(core, &root, stale).await;
+    }
+    if !claimed {
+        return;
+    }
+    let steps = prepare::read(core, &root).await.unwrap_or_default();
+    if steps.is_empty() || prepare::low_disk(core, &worktrees_dir).await.is_some() {
+        return finish(core, project, &root, None).await;
+    }
+    let Ok(base) = core.worktrees().snapshot(root.clone()).await else {
+        return finish(core, project, &root, None).await;
+    };
+    let copy = {
+        let state = core.orchestration_state();
+        let mut guard = state.lock();
+        let port = prepare::free_port(&guard);
+        let ready = guard.ready.entry(project.clone()).or_default();
+        let copy = port.map(|port| {
+            ready.made += 1;
+            let copy = Copy {
+                dir: worktrees_dir
+                    .join(&project.0)
+                    .join("ready")
+                    .join(ready.made.to_string()),
+                branch: format!("ovra/ready/{}", ready.made),
+                base,
+                port,
+                included: Vec::new(),
+                ready: false,
+                disk: None,
+            };
+            // Its folder and ports are taken from now on.
+            ready.copy = Some(copy.clone());
+            copy
+        });
+        state.save(&guard);
+        copy
+    };
+    let Some(copy) = copy else {
+        return finish(core, project, &root, None).await;
+    };
+    let copy = set_up(core, project, &root, copy).await;
+    finish(core, project, &root, copy).await;
+}
+
+/// Makes the copy's worktree and runs its setup as a worker's runs; the
+/// copy with `ready` set, or `None` when a step failed (removed by then).
+async fn set_up(core: &Core, project: &ProjectId, root: &Path, mut copy: Copy) -> Option<Copy> {
+    let made = prepare::make(
+        core,
+        root,
+        copy.dir.clone(),
+        copy.branch.clone(),
+        copy.base.clone(),
+        "Ovra: copy made ahead".to_owned(),
+    )
+    .await;
+    let Ok(made) = made else {
+        return None;
+    };
+    copy.included = made.included;
+    let started = Instant::now();
+    let done = match prepare::read(core, &copy.dir).await {
+        Ok(steps) if !steps.is_empty() => {
+            let lines = steps
+                .into_iter()
+                .map(|def| SetupStep {
+                    line: prepare::step_line(&def.command, &copy.dir, root, copy.port),
+                    timeout: def.timeout,
+                })
+                .collect();
+            let end = crate::servers::run_steps(
+                core,
+                project,
+                None,
+                copy.dir.clone(),
+                lines,
+                Arc::new(Quiet),
+            )
+            .await;
+            matches!(end, Ok(SetupEnd::Done))
+        }
+        _ => false,
+    };
+    if !done {
+        discard(core, root, copy).await;
+        return None;
+    }
+    let took = started.elapsed();
+    let disk = core
+        .worktrees()
+        .usage(copy.dir.clone(), USAGE_BUDGET)
+        .await
+        .ok();
+    let heavy = took > HEAVY_SETUP || disk.is_some_and(|d| d.bytes > HEAVY_DISK);
+    if heavy {
+        let state = core.orchestration_state();
+        let mut guard = state.lock();
+        guard.ready.entry(project.clone()).or_default().heavy = true;
+        state.save(&guard);
+    }
+    copy.ready = true;
+    copy.disk = disk;
+    Some(copy)
+}
+
+/// A copy made ahead shows no progress: no one waits for it.
+#[derive(Debug)]
+struct Quiet;
+
+impl SetupSink for Quiet {
+    fn step(&self, _: usize) {}
+    fn output(&self, _: usize, _: Vec<String>) {}
+}
+
+/// `orchestration.ready`.
+pub(super) async fn view(core: &Core, project: &ProjectId) -> Result<ReadyCopy> {
+    let root = core.root(project)?;
+    let needed = prepare::read(core, &root)
+        .await
+        .is_ok_and(|steps| !steps.is_empty());
+    let guard = core.orchestration_state().lock();
+    let ready = guard.ready.get(project).cloned().unwrap_or_default();
+    let copy = ready.copy.as_ref();
+    let state = match copy {
+        Some(c) if c.ready => ReadyState::Ready,
+        Some(_) => ReadyState::Making,
+        None if ready.making => ReadyState::Making,
+        None => ReadyState::None,
+    };
+    Ok(ReadyCopy {
+        needed,
+        on: ready.on(),
+        state,
+        disk: copy.and_then(|c| c.disk),
+    })
+}
+
+/// `orchestration.set_ready`: on makes a copy when there is room, off
+/// removes the one that is ready; one being made goes once it is.
+pub(super) async fn set(core: &Core, project: &ProjectId, on: bool) -> Result<ReadyCopy> {
+    let root = core.root(project)?;
+    let gone = {
+        let state = core.orchestration_state();
+        let mut guard = state.lock();
+        let ready = guard.ready.entry(project.clone()).or_default();
+        ready.choice = Some(on);
+        ready.wanted |= on;
+        let gone = if on {
+            None
+        } else {
+            ready.copy.take_if(|c| c.ready)
+        };
+        state.save(&guard);
+        gone
+    };
+    if let Some(copy) = gone {
+        discard(core, &root, copy).await;
+    }
+    nudge(core, project);
+    view(core, project).await
+}
+
+#[cfg(test)]
+mod tests;

@@ -124,11 +124,12 @@ pub(super) struct Made {
 /// main checkout and folders no worker has.
 pub(crate) fn work_env(core: &Core, dir: &Path) -> Option<WorkEnv> {
     let state = core.orchestration_state().lock();
-    let (project, port) = state.tasks.iter().find_map(|t| {
+    let worker = state.tasks.iter().find_map(|t| {
         let worker = t.workers.iter().find(|w| Path::new(&w.worktree) == dir)?;
         let prep = t.prep.iter().find(|p| p.session == worker.session)?;
         Some((t.project.clone(), prep.port))
-    })?;
+    });
+    let (project, port) = worker.or_else(|| super::ready::at(&state, dir))?;
     drop(state);
     let main_root = core.root(&project).ok()?;
     Some(WorkEnv {
@@ -140,8 +141,12 @@ pub(crate) fn work_env(core: &Core, dir: &Path) -> Option<WorkEnv> {
 
 /// The first free block of ports, or `None` when all are taken.
 pub(super) fn free_port(state: &State) -> Option<u16> {
-    let taken: std::collections::BTreeSet<u16> =
-        state.tasks.iter().flat_map(tasks::Entry::ports).collect();
+    let taken: std::collections::BTreeSet<u16> = state
+        .tasks
+        .iter()
+        .flat_map(tasks::Entry::ports)
+        .chain(super::ready::ports(state))
+        .collect();
     (FIRST_PORT..=LAST_PORT - (PORT_BLOCK - 1))
         .step_by(PORT_BLOCK.into())
         .find(|p| !taken.contains(p))
@@ -533,7 +538,10 @@ async fn run_setup(
 }
 
 /// The worktree's setup steps, or why the file cannot be used.
-async fn read(core: &Core, dir: &Path) -> std::result::Result<Vec<setup::SetupDef>, String> {
+pub(super) async fn read(
+    core: &Core,
+    dir: &Path,
+) -> std::result::Result<Vec<setup::SetupDef>, String> {
     let path = RelPath::parse(setup::FILE).map_err(|e| e.message)?;
     match core.fs_service().read_file(dir.to_owned(), path).await {
         Ok(file) => match file.body {
@@ -547,7 +555,7 @@ async fn read(core: &Core, dir: &Path) -> std::result::Result<Vec<setup::SetupDe
 
 /// A setup step's command line: no shell, in the worktree, with the
 /// roots and the first of its ports.
-fn step_line(command: &[String], dir: &Path, root: &Path, port: u16) -> CommandLine {
+pub(super) fn step_line(command: &[String], dir: &Path, root: &Path, port: u16) -> CommandLine {
     let var = |k: &str, v: OsString| (OsString::from(k), Some(v));
     CommandLine {
         program: PathBuf::from(&command[0]),
@@ -735,6 +743,7 @@ pub(super) async fn leftovers(core: &Core, project: &ProjectId) -> Result<Vec<Le
                     .chain(w.repos.iter().map(|c| PathBuf::from(&c.worktree)))
             })
             .chain(starting)
+            .chain(super::ready::dir(&guard, project))
             .collect()
     };
     let fs = core.fs_service();

@@ -111,6 +111,13 @@ impl Entry {
         self.starting.iter().map(|s| s.name.as_str())
     }
 
+    /// Gives the worker `name`, being set up, the ports from `port` on.
+    pub(super) fn set_port(&mut self, name: &str, port: u16) {
+        for starting in self.starting.iter_mut().filter(|s| s.name == name) {
+            starting.port = port;
+        }
+    }
+
     /// The first ports of its workers' blocks, those being set up too.
     pub(super) fn ports(&self) -> impl Iterator<Item = u16> + '_ {
         let made = self.prep.iter().map(|p| p.port);
@@ -277,6 +284,12 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             prepare::remove_leftover(core, &project, &path).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
+        OrchestrationRequest::Ready { project } => Ok(Response::Orchestration(
+            OrchestrationResponse::Ready(super::ready::view(core, &project).await?),
+        )),
+        OrchestrationRequest::SetReady { project, on } => Ok(Response::Orchestration(
+            OrchestrationResponse::Ready(super::ready::set(core, &project, on).await?),
+        )),
         OrchestrationRequest::Unlink { task, drop } => {
             let task = after::unlink(core, &task, drop).await?;
             Ok(Response::Orchestration(OrchestrationResponse::Task(task)))
@@ -1162,21 +1175,49 @@ async fn create_worker(
         .join(name);
     let branch = format!("ovra/{}/{name}", task.id.0);
     let reason = format!("Ovra: {}/{name}", task.id.0);
-    let made = match low {
-        Some(_) => None,
-        None if defer => None,
-        None => Some(
-            prepare::make(
-                core,
-                &root,
-                dir.clone(),
-                branch.clone(),
-                base.clone(),
-                reason,
-            )
-            .await?,
-        ),
+    // A worker that starts from the project as it is now takes the copy
+    // made ahead, set up already (`docs/specs/ready-copy.md`).
+    let ahead = low.is_none() && !defer && task.after.is_none() && repos.is_empty();
+    let taken = match ahead {
+        true => super::ready::take(core, &task.id, name, &base, &branch, reason.clone()).await,
+        false => None,
     };
+    let mut port = port;
+    let mut set_up = false;
+    let made = match taken {
+        _ if low.is_some() || defer => None,
+        Some(super::ready::Taken {
+            port: from,
+            copy: Some((path, included)),
+        }) => {
+            port = from;
+            set_up = true;
+            Some(prepare::Made {
+                path,
+                branch: branch.clone(),
+                base: base.clone(),
+                included,
+                note: None,
+            })
+        }
+        taken => {
+            port = taken.map_or(port, |t| t.port);
+            Some(
+                prepare::make(
+                    core,
+                    &root,
+                    dir.clone(),
+                    branch.clone(),
+                    base.clone(),
+                    reason,
+                )
+                .await?,
+            )
+        }
+    };
+    if ahead {
+        super::ready::nudge(core, &task.project);
+    }
     let (path, branch, base) = match &made {
         Some(made) => (made.path.clone(), made.branch.clone(), made.base.clone()),
         None => (dir, branch, base),
@@ -1251,7 +1292,7 @@ async fn create_worker(
         }
     };
     let mut prep = prepare::Prep::new(session.clone(), port, base.clone());
-    prep.ready = skip_setup;
+    prep.ready = skip_setup || set_up;
     if low.is_some() {
         prep.disk_checked = Some(tokio::time::Instant::now());
     }
