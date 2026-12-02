@@ -251,6 +251,10 @@ it("where saved answers are off, Always allow first shows the risk, and only a s
   expect(first?.querySelector(".slot")?.textContent?.trim()).toBe(
     "Nothing contains it on this computer. Saved answers also let this project's other auto and folder rules count here, for every task, without asking.",
   );
+  // Read whole, wrapping, never cut; the buttons wrap rather than run past the box.
+  expect(first?.querySelector(".slot")?.classList.contains("wrap")).toBe(true);
+  expect(first?.querySelector(".slot .cut, .slot [data-cut]")).toBeNull();
+  expect(first?.querySelector(".acts")?.classList.contains("wrap")).toBe(true);
   expect(document.activeElement).toBe(turnOn());
   // Cancel, then press again: the first press's timer does not arm the new button early.
   press(first, "approval-saved-answers-cancel");

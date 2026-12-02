@@ -387,10 +387,11 @@ function keydown(event: KeyboardEvent): void {
   {#if text.says}
     <p class="line" class:wrap={compact}>{#if compact}The agent says: {text.says}{:else}<Cut text="The agent says: {text.says}" />{/if}</p>
   {/if}
-  <p class="line slot" class:error={failed !== null}>
-    {#if failed}{failed}{:else if slot}<Cut text={slot} />{/if}
+  <!-- The opt-in's risk is a project-wide loosening: it is read whole, never cut (SEC-9). -->
+  <p class="line slot" class:error={failed !== null} class:wrap={confirming !== null} data-testid="approval-slot">
+    {#if failed}{failed}{:else if slot && confirming}{slot}{:else if slot}<Cut text={slot} />{/if}
   </p>
-  <div class="acts">
+  <div class="acts" class:wrap={confirming !== null}>
     {#if answered}
       <ResultLine text={result} />
     {:else if gone}
@@ -594,6 +595,10 @@ function keydown(event: KeyboardEvent): void {
     align-items: center;
     gap: var(--btn-gap);
     min-height: var(--ctl);
+  }
+  /* The opt-in's buttons are long: the row wraps rather than run past the box. */
+  .acts.wrap {
+    flex-wrap: wrap;
   }
   .grow {
     flex: 1;
