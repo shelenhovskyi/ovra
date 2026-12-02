@@ -160,7 +160,7 @@ function onkeydown(event: KeyboardEvent): void {
           {#if !agent}<p class="note">Set up an agent in step 1 to start it.</p>{/if}
           <div class="buttons">
             <button type="button" class="btn quiet" onclick={() => (workspace.project = chosen)}
-              >Open the board without a task</button
+              >Open the project without a task</button
             >
             <button
               type="button"

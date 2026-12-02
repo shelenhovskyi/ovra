@@ -8,6 +8,7 @@
 import { tick, untrack } from "svelte";
 import NewTasksChip from "../access/NewTasksChip.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import Centre from "../centre/Centre.svelte";
 import { announce } from "../kit/announce.svelte";
 import { liveNeeds } from "../needs/live.svelte";
@@ -107,6 +108,8 @@ export function focus(): void {
     {#snippet meta()}<span class="sub">{project.name}</span>{/snippet}
     {#snippet actions()}<NewTasksChip {project} />{/snippet}
     {#snippet body()}
+      <!-- The project's own Claude settings wait for a decision: its card is the first thing here. -->
+      <div class="trust"><ProjectTrust /></div>
       <ol class="talk" role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
         <li class="said">
           <p class="who">Coordinator</p>
@@ -164,6 +167,9 @@ export function focus(): void {
 {/if}
 
 <style>
+  .trust:empty {
+    display: none;
+  }
   .sub {
     color: var(--text-2);
     font: var(--t-small);
