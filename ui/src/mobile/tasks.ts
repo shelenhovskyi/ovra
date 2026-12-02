@@ -6,7 +6,7 @@
 // much, comes from the same list the desktop counts (`needs/queue.ts`).
 
 import { describeTool, verbAndObject } from "../approvals/describe";
-import { type Needs, type StatusKind, statusKind, type Word, word } from "../kit/status";
+import { type Needs, type StatusKind, statusKind, type Word, word, wordStatus } from "../kit/status";
 import type {
   AgentStatus,
   PermissionRequest,
@@ -153,7 +153,7 @@ function build(source: TaskSource, lead: SessionId, ids: SessionId[], task: Task
   const [first] = asking;
   const status =
     (sessions.find((s) => BUSY.includes(s.status.state)) ?? sessions.find((s) => s.status.state === "queued"))
-      ?.status ?? leadInfo?.status;
+      ?.status ?? (leadInfo ? wordStatus(leadInfo) : undefined);
   const own = source.reviews.filter((r) => mine.has(r.session));
   const review = own.find((r) => r.state === "open" || r.state === "published") ?? own[0];
   const needs = needsOf(waiting, lead);

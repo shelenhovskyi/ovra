@@ -129,6 +129,9 @@ struct Session {
     asked_name: bool,
     /// What a session in a terminal showed; empty for the others.
     screen: screen::Screen,
+    /// The assistant text streamed since its last complete message: kept
+    /// in the transcript when the person stops the turn mid-sentence.
+    partial: String,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -233,6 +236,7 @@ impl Sessions {
                 aside: None,
                 asked_name: false,
                 screen: screen::Screen::default(),
+                partial: String::new(),
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -316,6 +320,7 @@ impl Sessions {
             aside: None,
             asked_name: false,
             screen: screen::Screen::default(),
+            partial: String::new(),
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -612,6 +617,21 @@ impl SessionView<'_> {
     }
     /// Adds a message and returns it as kept (long texts cut), with its number.
     pub(crate) fn push(&mut self, message: AgentMessage) -> (AgentMessage, u64) {
+        match &message {
+            AgentMessage::Interrupted => self.session.info.turn_stopped = true,
+            AgentMessage::UserText { .. } => self.session.info.turn_stopped = false,
+            _ => {}
+        }
+        if matches!(
+            message,
+            AgentMessage::AssistantText { parent: None, .. }
+                | AgentMessage::TurnEnd { .. }
+                | AgentMessage::Interrupted
+                | AgentMessage::Error { .. }
+                | AgentMessage::UserText { .. }
+        ) {
+            self.session.partial.clear();
+        }
         let kept = self.session.transcript.push(message);
         self.session.watch.see(&kept);
         self.session.doing.see(&kept);
@@ -1227,6 +1247,17 @@ impl AgentHost {
         if let AgentMessage::ToolResult { tool_use_id, .. } = &message {
             self.sessions.direct.tool_ended(&self.session, tool_use_id);
         }
+        if message == AgentMessage::Interrupted {
+            // What the agent was writing when the person stopped it stays in view.
+            let partial = self
+                .sessions
+                .find(&self.session, |s| std::mem::take(&mut s.session.partial));
+            if let Ok(text) = partial.map(|t| t.trim_end().to_owned())
+                && !text.is_empty()
+            {
+                self.message(AgentMessage::AssistantText { text, parent: None });
+            }
+        }
         if let Ok(((message, seq), stuck, activity)) = self.sessions.find(&self.session, |s| {
             (s.push(message), s.stuck_changed(), s.activity_changed())
         }) {
@@ -1268,6 +1299,7 @@ impl AgentHost {
     pub fn text_delta(&self, text: String) {
         let stuck = self.sessions.find(&self.session, |s| {
             s.session.watch.active();
+            s.session.partial.push_str(&text);
             s.stuck_changed()
         });
         if let Ok(Some(stuck)) = stuck {

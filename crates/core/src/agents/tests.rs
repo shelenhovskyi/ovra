@@ -438,6 +438,10 @@ async fn an_interrupt_ends_the_turn_and_denies_the_waiting_tool() {
     let interrupt = json!({"method": "agents.interrupt", "params": {"session": "s1"}});
     ok(&core, interrupt.clone()).await;
     until(&mut rx, AgentStatus::Idle).await;
+    assert!(
+        sessions(&core).await[0].turn_stopped,
+        "the person stopped it"
+    );
     // The session goes on with the next message.
     ok(
         &core,
@@ -456,6 +460,10 @@ async fn an_interrupt_ends_the_turn_and_denies_the_waiting_tool() {
         })
         .collect();
     assert_eq!(texts, ["the turn was interrupted", "next"]);
+    assert!(
+        !sessions(&core).await[0].turn_stopped,
+        "a new message clears it"
+    );
     ok(
         &core,
         json!({"method": "agents.stop", "params": {"session": "s1"}}),
@@ -1661,7 +1669,7 @@ async fn sessions_run_with_their_accounts_folder_and_resume_only_with_it() {
 }
 
 #[tokio::test]
-async fn streamed_text_is_shown_but_never_kept() {
+async fn streamed_text_is_kept_only_when_complete_or_when_the_person_stops_it() {
     let core = core_with(ScriptedAgent::new(vec![vec![
         Step::Stream("Reading the code."),
         Step::Partial("Now the tests"),
@@ -1679,7 +1687,7 @@ async fn streamed_text_is_shown_but_never_kept() {
     }
     assert!(deltas.len() > 2, "{deltas:?} came in one piece");
     // Only the complete message is kept; the one still being written
-    // waits until the turn is interrupted, and is not kept either.
+    // waits until the turn is interrupted, and then stays where it stopped.
     let said = |t: &[AgentMessage]| {
         t.iter()
             .filter(|m| matches!(m, AgentMessage::AssistantText { .. }))
@@ -1692,7 +1700,17 @@ async fn streamed_text_is_shown_but_never_kept() {
     )
     .await;
     until(&mut rx, AgentStatus::Idle).await;
-    assert_eq!(said(&transcript(&core).await), 1);
+    let kept = transcript(&core).await;
+    assert_eq!(said(&kept), 2);
+    assert!(matches!(
+        &kept[kept.len() - 3..],
+        [
+            AgentMessage::AssistantText { text, .. },
+            AgentMessage::Interrupted,
+            AgentMessage::TurnEnd { .. }
+        ] if text == "Now the tests"
+    ));
+    assert!(sessions(&core).await[0].turn_stopped);
 }
 
 #[tokio::test]

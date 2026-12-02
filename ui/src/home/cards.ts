@@ -9,7 +9,7 @@ import { describeTool } from "../approvals/describe";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import { itemSummary } from "../inbox/describe";
-import { type Needs, WORD, type Word, word } from "../kit/status";
+import { type Needs, WORD, type Word, word, wordStatus } from "../kit/status";
 import { span } from "../kit/time";
 import type {
   AgentCapacity,
@@ -222,7 +222,7 @@ function part(facts: Facts, s: SessionInfo): Part {
       : facts.waitsForReview(s.id)
         ? "review"
         : null;
-  const shown = word(s.status, facts.reviews.get(s.id)?.state ?? null, needs, setupOnly(facts, s));
+  const shown = word(wordStatus(s), facts.reviews.get(s.id)?.state ?? null, needs, setupOnly(facts, s));
   return { id: s.id, name, word: shown };
 }
 
@@ -247,7 +247,7 @@ function liveStatus(all: SessionInfo[]): AgentStatus {
   const busy = all.find((s) => ["preparing", "starting", "working", "waiting_for_approval"].includes(s.status.state));
   if (busy) return { state: "working" };
   if (all.some((s) => s.status.state === "queued")) return { state: "queued" };
-  return head.status;
+  return wordStatus(head);
 }
 
 /** One state for a task's review items: open wins, then kept, then discarded. */
@@ -273,7 +273,7 @@ function finishedLine(facts: Facts, head: SessionInfo, reviews: ReviewItem[]): s
   if (label.startsWith("Failed") || label === "Stopped when Ovra closed") return label;
   const item = reviews[0];
   if (item && item.files.length > 0) return itemSummary(item);
-  return head.status.state === "stopped" ? "Stopped before it finished" : "Finished without changing files";
+  return wordStatus(head).state === "stopped" ? "Stopped before it finished" : "Finished without changing files";
 }
 
 function earliest(times: (number | undefined)[]): number | null {

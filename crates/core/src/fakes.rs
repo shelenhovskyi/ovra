@@ -1324,6 +1324,10 @@ impl AgentRuntime for ScriptedAgent {
                         return;
                     }
                 }
+                // As the Claude runtime: a stopped turn says so before it ends.
+                if interrupted.flag.load(Ordering::SeqCst) {
+                    host.message(AgentMessage::Interrupted);
+                }
                 host.message(AgentMessage::TurnEnd {
                     usage: TurnUsage::default(),
                 });

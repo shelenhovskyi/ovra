@@ -766,6 +766,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         planning: new.plan_first,
         queue: Vec::new(),
         interrupted: false,
+        turn_stopped: false,
         terminal: target.terminal,
         stuck: None,
         schedule: new.schedule.as_deref().map(Into::into),

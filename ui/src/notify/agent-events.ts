@@ -82,6 +82,8 @@ export function watchAgents(
         );
         return;
       }
+      // The person stopped it: they know, and it did not finish.
+      if (info?.turn_stopped) return;
       const changed = sessions.changes(session).length;
       notifier.notify({
         key: `session:${session}`,

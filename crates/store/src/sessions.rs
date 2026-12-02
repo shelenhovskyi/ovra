@@ -182,6 +182,7 @@ mod tests {
                 activity: None,
                 access: None,
                 interrupted: false,
+                turn_stopped: false,
                 terminal: false,
                 stuck: None,
                 schedule: None,

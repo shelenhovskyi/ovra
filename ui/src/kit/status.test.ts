@@ -2,7 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { expect, it } from "vitest";
 import type { AgentStatus } from "../lib/protocol";
 import StatusGlyph from "./StatusGlyph.svelte";
-import { isStill, STATUS_WORD, statusKind, WORD, WORD_GLYPH, word } from "./status";
+import { isStill, STATUS_WORD, statusKind, WORD, WORD_GLYPH, word, wordStatus } from "./status";
 
 const at = (state: AgentStatus["state"]): AgentStatus =>
   (state === "failed" ? { state, message: "boom" } : { state }) as AgentStatus;
@@ -86,4 +86,13 @@ it("draws a decorative glyph that names its kind", () => {
   expect(span?.dataset.status).toBe("working");
   expect(span?.classList.contains("still")).toBe(true);
   unmount(glyph);
+});
+
+it("reads a turn the person stopped as stopped, not as finished", () => {
+  const idle = { status: { state: "idle" } as AgentStatus };
+  expect(word(wordStatus({ ...idle, turn_stopped: true }), null, null)).toBe("stopped");
+  expect(word(wordStatus(idle), null, null)).toBe("no-changes");
+  // Its changes still wait for review.
+  expect(word(wordStatus({ ...idle, turn_stopped: true }), "open", null)).toBe("ready-for-review");
+  expect(wordStatus({ status: { state: "working" }, turn_stopped: true })).toEqual({ state: "working" });
 });

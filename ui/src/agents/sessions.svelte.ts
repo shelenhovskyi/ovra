@@ -820,6 +820,9 @@ export class AgentSessions {
         this.seqs.set(session, event.data.seq);
         this.transcripts.set(session, [...transcript, message]);
       }
+      // The core keeps the same mark (`SessionInfo.turn_stopped`) for a reload.
+      if (message.kind === "interrupted") this.patch(session, { turn_stopped: true });
+      else if (message.kind === "user_text") this.patch(session, { turn_stopped: false });
       const known = this.byId.get(session);
       if (known && message.kind === "turn_end")
         this.byId.set(session, { ...known, usage: add(known.usage, message.usage) });

@@ -125,6 +125,8 @@ export type SessionInfo = {
   queue?: QueuedMessage[];
   /** It was working when Ovra last quit or crashed and has not run since: `agents.resume_interrupted` continues it (absent when false). */
   interrupted?: boolean;
+  /** The person stopped its last turn before it finished (an `interrupted` message); a new message clears it (absent when false). */
+  turn_stopped?: boolean;
   /** It runs in a terminal: the agent asks there, not through Ovra. */
   terminal?: boolean;
   /** Why it may be stuck while it works; absent when it looks fine (`agents.stuck` sends changes). */

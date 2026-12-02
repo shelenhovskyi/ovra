@@ -2,7 +2,7 @@
 // place that shows where a task is: the task list, Focus, Reviews and the
 // phone. Words follow docs/glossary.md ("Words in the UI").
 
-import type { AgentStatus, ReviewState } from "../lib/protocol";
+import type { AgentStatus, ReviewState, SessionInfo } from "../lib/protocol";
 
 export type StatusKind = "working" | "needs-you" | "ready" | "done" | "failed";
 
@@ -90,6 +90,14 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   stopped: { kind: "stopped" },
   queued: { kind: "working", still: true },
 };
+
+/**
+ * The state a session's word goes by: one that is idle because the person
+ * stopped its turn reads as stopped, not as a turn that finished.
+ */
+export function wordStatus(info: Pick<SessionInfo, "status" | "turn_stopped">): AgentStatus {
+  return info.turn_stopped && info.status.state === "idle" ? { state: "stopped" } : info.status;
+}
 
 /** What of a task waits in the "needs you" list, by the list's kinds; null when nothing does. */
 export type Needs = "approval" | "question" | "failed" | "review";

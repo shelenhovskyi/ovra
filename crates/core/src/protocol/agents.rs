@@ -228,6 +228,10 @@ pub struct SessionInfo {
     /// since: `agents.resume_interrupted` continues it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub interrupted: bool,
+    /// The person stopped its last turn before it finished (an
+    /// `interrupted` message); a new message clears it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turn_stopped: bool,
     /// It runs in a terminal (`docs/specs/claude-terminal-fallback.md`):
     /// the agent asks there, not through Ovra.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

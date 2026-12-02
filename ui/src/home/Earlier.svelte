@@ -10,7 +10,7 @@ import { taskBoards } from "../board/boards.svelte";
 import { byDay, timeLabel } from "../history/days";
 import ResultLine from "../kit/ResultLine.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
-import { WORD, WORD_GLYPH, word } from "../kit/status";
+import { WORD, WORD_GLYPH, word, wordStatus } from "../kit/status";
 import type { HistoryEntry, ProjectId, SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { openTask } from "../sheet/memory.svelte";
@@ -62,7 +62,7 @@ function wordOf(s: SessionInfo) {
   const card = shown.get(s.id);
   if (card) return card.word;
   const live = sessions.byId.get(s.id) ?? s;
-  return word(live.status, sessions.reviews.get(s.id)?.state ?? null, null);
+  return word(wordStatus(live), sessions.reviews.get(s.id)?.state ?? null, null);
 }
 
 function open(entry: HistoryEntry): void {

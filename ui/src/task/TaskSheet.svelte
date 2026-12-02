@@ -18,6 +18,7 @@ import { takeAsks, taskAsks } from "../code/task-asks.svelte";
 import { followTaskLink, taskLink } from "../code/task-links";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
+import { wordStatus } from "../kit/status";
 import { liveNeeds } from "../needs/live.svelte";
 import Next from "../needs/Next.svelte";
 import { needsOf } from "../needs/queue";
@@ -230,7 +231,7 @@ const TAB_LABEL: Record<TaskTab, string> = {
     {#if info}
       <TaskState
         info={{
-          status: info.status,
+          status: wordStatus(info),
           statusSince: info.status_since_ms,
           review: review.items[0] ?? null,
           approval: waits.box.kind === "approval" ? waits.box.request : null,

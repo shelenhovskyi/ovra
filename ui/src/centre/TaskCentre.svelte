@@ -21,6 +21,7 @@ import { followTaskLink, taskLink } from "../code/task-links";
 import { coordinatorThread, startedBy } from "../coordinator/thread.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
+import { wordStatus } from "../kit/status";
 import type { SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
@@ -212,7 +213,7 @@ function show(tab: SideTab): void {
     {#snippet meta()}
       <TaskState
         info={{
-          status: info.status,
+          status: wordStatus(info),
           statusSince: info.status_since_ms,
           review: review.items[0] ?? null,
           approval: waits.box.kind === "approval" ? waits.box.request : null,
