@@ -39,9 +39,9 @@ pub(super) struct Message {
     pub(super) access: Option<AccessLevel>,
 }
 
-/// One answer at a time per project, in the order they were sent: a
-/// follow-up's prompt then has the answer before it, and a burst of
-/// messages runs one `claude` at a time.
+/// One answer at a time per project: a follow-up's prompt usually has the
+/// answer before it (two quick sends may still swap places), and a burst
+/// of messages runs one `claude` at a time.
 #[derive(Debug, Default)]
 pub(super) struct Queue(
     std::sync::Mutex<std::collections::BTreeMap<ProjectId, std::sync::Arc<tokio::sync::Mutex<()>>>>,
@@ -67,8 +67,6 @@ pub(super) async fn reply(core: &crate::core::WeakCore, message: Message) {
     else {
         return;
     };
-    // The queue is entered in the order the lines were written: each
-    // waits for the one before it.
     let _turn = turn.lock().await;
     let Some(core) = core.upgrade() else { return };
     answer(&core, message).await;
@@ -250,7 +248,9 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                 format!("Coordinator: could not start a task: {message}")
             }
         };
-        out.push_str(&escaped(&line));
+        // Lines after the first are indented: no text but the person's
+        // starts a line with "Person:".
+        out.push_str(&escaped(&line).replace('\n', "\n  "));
         out.push('\n');
     }
     out
