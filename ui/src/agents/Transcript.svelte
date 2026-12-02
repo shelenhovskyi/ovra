@@ -654,7 +654,8 @@ const lastError = $derived.by(() => {
     padding-inline: var(--sp-1);
     margin-inline: calc(-1 * var(--sp-1));
   }
-  .burst > summary::before {
+  .burst > summary::before,
+  .burst[open] > summary::before {
     content: none;
   }
   .burst > summary:hover {
