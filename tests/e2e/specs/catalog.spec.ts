@@ -3,8 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
-test.use({ ui: "new" });
-
 test("see a project's skills and instructions and open one", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-catalog-"));
   mkdirSync(join(dir, ".claude", "skills", "release"), { recursive: true });

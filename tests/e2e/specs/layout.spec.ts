@@ -4,8 +4,6 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, loadProject, openSide, test } from "../test";
 
-test.use({ ui: "new" });
-
 /** How far the icon's middle is from its button's middle, in px. */
 function iconOffset(button: Locator): Promise<number> {
   return button.evaluate((b) => {

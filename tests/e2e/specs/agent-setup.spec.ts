@@ -3,8 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clickWhenArmed, expect, loadProject, test } from "../test";
 
-test.use({ ui: "new" });
-
 // The fake agent is always set up; project configuration is read from disk
 // like the real runtime does.
 test("review what a project would load, trust it and stop trusting it; check setup lists what Ovra needs", async ({

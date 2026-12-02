@@ -6,8 +6,6 @@ import { type AxeStep, expect, expectAccessible, loadProject, test } from "../te
 // axe on the screens every session passes through, in each look a person can
 // ask the system for. The task, review and side flows run it in
 // a11y-list.spec.ts and in their own tests, where those screens are reached.
-test.use({ ui: "new" });
-
 // One test, so the page starts once.
 test("the start screen, an open file and the palette pass axe in every look; forced colors keep focus rings", async ({
   page,

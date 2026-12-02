@@ -5,8 +5,6 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, loadProject, openSide, test } from "../test";
 
-test.use({ ui: "new" });
-
 // How much the screens say, and whether they say it in the glossary's words
 // (docs/glossary.md, "Words in the UI"). Each budget is the most words a
 // screen may show; cutting copy lowers it here, adding copy needs a reason.

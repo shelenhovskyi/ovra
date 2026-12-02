@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
+// The classic window: the person opens pages in the agent browser only there yet.
+test.use({ ui: "classic" });
+
 // The daemon runs with --fake-browser: every page shows one still frame (a dark
 // bar on grey) and its one element, button "Save", is under every point. A task
 // that starts with "Browse" runs in a fake sandbox behind its netproxy, so its

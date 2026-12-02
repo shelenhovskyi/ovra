@@ -1,8 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../test";
 
-test.use({ ui: "new" });
-
 /**
  * Answers `remote.*` for this page alone and passes every other frame to
  * the daemon: phone access is Ovra-wide, so turning it on in the shared

@@ -4,8 +4,6 @@ import { basename, dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, loadProject, projectState, test } from "../test";
 
-test.use({ ui: "new" });
-
 function project(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "ovra-tabs-"));
   for (const [name, text] of Object.entries(files)) {

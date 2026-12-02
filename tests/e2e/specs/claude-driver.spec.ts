@@ -5,6 +5,9 @@ import type { Page } from "@playwright/test";
 import { binary, root, startDaemon } from "../daemon";
 import { expect, loadProject, test } from "../test";
 
+// The classic window: the recordings expect the classic task box.
+test.use({ ui: "classic" });
+
 // The real claude driver against `fake-claude`, which plays the recorded
 // session (crates/agent-runtime/fixtures) whose prompt each test sends: the
 // contract tests replay the same files. This file has its own daemon: the

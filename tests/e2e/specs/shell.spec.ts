@@ -3,8 +3,6 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, expectAccessible, loadProject, openByPath, shortcutLabel, skipFirstTask, test } from "../test";
 
-test.use({ ui: "new" });
-
 function daemonUrl(): URL {
   const raw = process.env.OVRA_URL;
   if (!raw) throw new Error("OVRA_URL is not set; globalSetup did not run");

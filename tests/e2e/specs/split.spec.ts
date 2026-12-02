@@ -3,8 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
-test.use({ ui: "new" });
-
 test("split right shows one text in two groups; an edit on the right saves, a reload keeps both, and a group closes with its last tab", async ({
   page,
 }) => {

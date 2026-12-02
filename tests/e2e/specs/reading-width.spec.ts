@@ -17,7 +17,6 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
   git("add", ".");
   git("commit", "-q", "-m", "start");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(() => localStorage.setItem("ovra.ui", "new"));
   await loadProject(page, dir);
   try {
     const box = page.getByRole("textbox", { name: "Tell the Coordinator what to do" });

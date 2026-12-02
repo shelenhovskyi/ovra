@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { root } from "../daemon";
 import { expect, loadProject, test } from "../test";
 
+// The classic window: the desktop menu still names the classic window's commands.
+test.use({ ui: "classic" });
+
 // The macOS menu bar (app/src/menu.rs) shows each command's shortcut as its
 // accelerator. Only the window has it, so this checks its table against the
 // commands the UI registers: every item's shortcut is the command's own.

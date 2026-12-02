@@ -12,9 +12,10 @@ import { scrollingHeaders } from "./pinned";
 // plain browser lets it pass. Uncaught page errors fail the test for the same
 // reason: in the window nothing else would show them.
 export const test = base.extend<{ ui: "classic" | "new" }, { daemon: string }>({
-  // Which window the pages open (ui/src/shell/which.ts): the classic one
-  // until each spec moves to the new list window (redesign-list.md, C3).
-  ui: ["classic", { option: true }],
+  // Which window the pages open (ui/src/shell/which.ts): the new list window,
+  // or the classic one for the few specs whose screens it alone has yet. The
+  // choice is always stored, so it holds whichever window the app defaults to.
+  ui: ["new", { option: true }],
   // One daemon per worker, started before the worker's first test: a page
   // gets the events of every project its daemon holds, so a worker's pages
   // do not also handle the other workers' agents, approvals and toasts.
@@ -30,7 +31,7 @@ export const test = base.extend<{ ui: "classic" | "new" }, { daemon: string }>({
   ],
   context: async ({ context, ui }, use) => {
     await context.addInitScript(() => Object.freeze(Object.prototype));
-    if (ui === "new") await context.addInitScript(() => localStorage.setItem("ovra.ui", "new"));
+    await context.addInitScript((which) => localStorage.setItem("ovra.ui", which), ui);
     // A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are about Code,
     // with the Agents column beside it, which Code hides until the person shows it.
     await context.addInitScript(() => {

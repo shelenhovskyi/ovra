@@ -4,8 +4,6 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { clickWhenArmed, expect, loadProject, openSide, test } from "../test";
 
-test.use({ ui: "new" });
-
 /** Opens a fresh project holding `files`, trusts it and shows `main.rs` in the viewer. */
 async function trustedProject(page: Page, files: Record<string, string>): Promise<string> {
   const url = process.env.OVRA_URL;

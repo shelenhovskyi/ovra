@@ -12,9 +12,7 @@ import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test
 // status`. A Coordinator task starts three parts (docs, tests, lint), and each
 // asks to write NOTES.md in its copy, then waits for review.
 // Approvals are shared by a daemon's projects, so these tests take turns, and
-// each stops its agents when it ends.
-test.use({ ui: "new" });
-test.describe.configure({ mode: "serial" });
+// each stops its agents when it ends.test.describe.configure({ mode: "serial" });
 test.afterEach(({ page }) => stopAgents(page));
 
 /** A repository with README.md committed, made once per worker and copied for each test. */

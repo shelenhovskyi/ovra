@@ -4,8 +4,6 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, loadProject, shortcutLabel, test } from "../test";
 
-test.use({ ui: "new" });
-
 function daemonUrl(): string {
   const raw = process.env.OVRA_URL;
   if (!raw) throw new Error("OVRA_URL is not set; globalSetup did not run");

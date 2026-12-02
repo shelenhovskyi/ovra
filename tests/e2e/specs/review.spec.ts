@@ -11,9 +11,7 @@ import { clickWhenArmed, expect, loadProject, openSide, stopAgents, test } from 
 // at once with Undo beside the state word. The daemon runs with
 // --fake-agent: a Coordinator task starts three parts (docs, tests, lint),
 // each asks to write NOTES.md in its copy, then waits for review.
-// Approvals are shared by a daemon's projects, so these tests take turns.
-test.use({ ui: "new" });
-test.describe.configure({ mode: "serial" });
+// Approvals are shared by a daemon's projects, so these tests take turns.test.describe.configure({ mode: "serial" });
 test.afterEach(({ page }) => stopAgents(page));
 
 /** A repository with README.md committed, made once per worker and copied for each test. */
