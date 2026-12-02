@@ -354,7 +354,7 @@ it("marks where a new conversation started, and the agent forgot what came befor
   expect(line?.getAttribute("title")).toBe("Claude remembers nothing from above this line");
 });
 
-it("shows a turn's tokens on its end line only with usage on in Settings", () => {
+it("shows a turn's tokens on its end line and its hover only with usage on in Settings", () => {
   const usage = { input_tokens: 40_000, output_tokens: 3_600, cost_micro_usd: null };
   const messages: AgentMessage[] = [
     { kind: "user_text", text: "Fix it", from: "person" },
@@ -363,10 +363,13 @@ it("shows a turn's tokens on its end line only with usage on in Settings", () =>
   app = mount(Transcript, { target: document.body, props: { messages, billing: { kind: "subscription" } } });
   flushSync();
   const line = () => document.querySelector(".divider")?.textContent ?? "";
+  const hover = () => document.querySelector(".divider")?.getAttribute("title") ?? null;
   expect(line()).toBe("Turn ended");
+  expect(hover()).toBeNull();
   agentPrefs.showResources = true;
   flushSync();
   expect(line()).toContain("43.6k tokens");
+  expect(hover()).toContain("40,000 tokens in");
   agentPrefs.showResources = false;
 });
 

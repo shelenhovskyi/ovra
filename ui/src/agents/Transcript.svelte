@@ -505,8 +505,8 @@ const lastError = $derived.by(() => {
             onstart={message === lastAnswer ? onstartitems : undefined}
           />
         {:else if message.kind === "turn_end"}
-          <!-- A thin divider, not a row: the full numbers on hover; tokens on the line only with usage on in Settings. -->
-          <span class="divider" title={usageText(message.usage, billing)}
+          <!-- A thin divider, not a row: tokens on the line and the full numbers on hover only with usage on in Settings. -->
+          <span class="divider" title={agentPrefs.showResources ? usageText(message.usage, billing) : undefined}
             >Turn ended{#if agentPrefs.showResources}&nbsp;· {turnCost(message.usage, billing)}{/if}</span
           >
         {:else if message.kind === "compacted"}
