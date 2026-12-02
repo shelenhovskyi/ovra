@@ -53,3 +53,25 @@ it("shows a finished report as its result and sections, Needs you open, the rest
   expect(onlink).toHaveBeenCalledWith("Record/RecordAppearance.swift:12");
   unmount(app);
 });
+
+it("offers Answer in reply on Needs you and Start as tasks on Ready to start, only when given", () => {
+  const text =
+    "Done.\n\n## Needs you\n- Which one?\n\n## Ready to start\n1. Fix the race\n2. Fix the test\n\n## A. Look\nFine.";
+  const bare = mount(AgentText, { target: document.body, props: { text } });
+  flushSync();
+  expect(document.querySelector("[data-testid=report-answer], [data-testid=report-start]")).toBeNull();
+  unmount(bare);
+  const onanswer = vi.fn();
+  const onstart = vi.fn();
+  const app = mount(AgentText, { target: document.body, props: { text, onanswer, onstart } });
+  flushSync();
+  const actions = [...document.querySelectorAll<HTMLButtonElement>(".action")];
+  expect(actions.map((b) => [b.dataset.testid, b.textContent?.trim()])).toEqual([
+    ["report-answer", "Answer in reply"],
+    ["report-start", "Start as tasks"],
+  ]);
+  actions[0]?.click();
+  actions[1]?.click();
+  expect([onanswer.mock.calls.length, onstart.mock.calls.length]).toEqual([1, 1]);
+  unmount(app);
+});

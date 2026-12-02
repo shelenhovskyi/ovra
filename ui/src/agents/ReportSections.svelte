@@ -4,14 +4,34 @@
 // you opens by itself and is the only warm thing (owner, 2026-12-02: one
 // font, colour only for what waits for the person). The agent's text goes
 // through `renderChatKept` like any answer; the click handler of the
-// AgentText around it follows the links.
+// AgentText around it follows the links. On the last answer, Needs you
+// offers "Answer in reply" and Ready to start "Start as tasks": quiet words
+// at the row's end, the only buttons a report has.
 import { SvelteSet } from "svelte/reactivity";
 import Icon from "../shell/Icon.svelte";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { plainChat, renderChatKept } from "./markdown";
 import type { Report, Section } from "./sections";
 
-let { report }: { report: Report } = $props();
+let {
+  report,
+  onanswer,
+  onstart,
+}: {
+  report: Report;
+  /** Puts the Needs you questions in the reply box; only on the answer the agent waits on. */
+  onanswer?: () => void;
+  /** Goes to the pick list of the Ready to start items; only while they can be started. */
+  onstart?: () => void;
+} = $props();
+
+const READY = /^ready to start$/i;
+/** The press a section offers, if any. */
+function actionOf(section: Section): { label: string; run: () => void; testid: string } | null {
+  if (section.needs && onanswer) return { label: "Answer in reply", run: onanswer, testid: "report-answer" };
+  if (READY.test(section.title) && onstart) return { label: "Start as tasks", run: onstart, testid: "report-start" };
+  return null;
+}
 
 /** Sections the person opened, and the open ones they closed, by place. */
 const toggled = new SvelteSet<number>();
@@ -31,18 +51,26 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
 
 <div class="sections" data-testid="report-sections">
   {#each report.sections as section, n (n)}
+    {@const action = actionOf(section)}
     <section class="section" class:needs={section.needs}>
-      <h5 class="head">
-        {#if section.body}
-          <button type="button" aria-expanded={isOpen(n)} onclick={() => toggle(n)}>
-            <span class="turn" class:open={isOpen(n)}><Icon name="chevron-right" small /></span>
-            {@render row(section)}
-          </button>
-        {:else}
-          <!-- Nothing to open: the line says it all, so no chevron and no button. -->
-          <span class="row"><span class="turn"></span>{@render row(section)}</span>
+      <div class="head-row">
+        <h5 class="head">
+          {#if section.body}
+            <button type="button" aria-expanded={isOpen(n)} onclick={() => toggle(n)}>
+              <span class="turn" class:open={isOpen(n)}><Icon name="chevron-right" small /></span>
+              {@render row(section)}
+            </button>
+          {:else}
+            <!-- Nothing to open: the line says it all, so no chevron and no button. -->
+            <span class="row"><span class="turn"></span>{@render row(section)}</span>
+          {/if}
+        </h5>
+        {#if action}
+          <button type="button" class="btn quiet sm action" data-testid={action.testid} onclick={action.run}
+            >{action.label}</button
+          >
         {/if}
-      </h5>
+      </div>
       {#if isOpen(n) && section.body}
         <div class="body" {@attach paintCodeBlocks}>{@html renderChatKept(section.body)}</div>
       {/if}
@@ -61,9 +89,21 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   .section:last-child {
     border-bottom: 1px solid var(--s3);
   }
+  /* The row and, at its end, the one thing to do with it, on the title's baseline. */
+  .head-row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
   .head {
+    flex: 1;
+    min-width: 0;
     margin: 0;
     font: inherit;
+  }
+  /* Quiet like the row: no fill until hover, in the row's own grey. */
+  .action {
+    font-size: var(--fs-ui-sm);
   }
   .head button,
   .head .row {

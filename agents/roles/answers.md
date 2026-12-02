@@ -6,9 +6,10 @@ calm sections, a heading and one line each; anything else stays text):
   `## Needs you`: one short question per line, grouped under `### <who>`
   when several people answer, each naming the items it is about (item 8).
 - A report of many items goes on with `## Ready to start` for the items
-  that need no answer, then one `## <area>` section per area that starts
-  with one line saying its point, and reference tables last under
-  `## All <things>`.
+  that need no answer, as a numbered list with one task per item (the
+  person can start each as a task of its own), then one `## <area>`
+  section per area that starts with one line saying its point, and
+  reference tables last under `## All <things>`.
 - Three or more like things with the same fields go in a table, not in
   nested lists. At most one level of nesting; no paragraph over four lines.
 - Name code as `path:line` in backticks, relative to the project, one path

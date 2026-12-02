@@ -4,10 +4,13 @@
 // shows each section as a heading and one line that opens to the rest, with
 // Needs you open; any other answer stays plain Markdown.
 
+import { type ListItem, listItems, plain } from "./items";
+
 /** Sections whose name marks an answer as such a report. */
 const MARKS = /^(needs you|ready to start)$/i;
 const H2 = /^ {0,3}## +(.+?)(?:\s+#+)?\s*$/;
 const FENCE = /^ {0,3}(```|~~~)/;
+const READY = /^ready to start$/i;
 const ITEM = /^ {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+\S/;
 const ROW = /^ {0,3}\|/;
 
@@ -17,6 +20,8 @@ export interface Section {
   line: string;
   /** The rest, as Markdown. */
   body: string;
+  /** The whole section under its heading, as Markdown. */
+  text: string;
   /** Needs you: it waits for the person, so it opens by itself and is the one warm thing. */
   needs: boolean;
 }
@@ -54,7 +59,7 @@ export function reportSections(text: string): Report | null {
       return;
     }
     const needs = /^needs you$/i.test(head.title);
-    sections.push({ title: head.title, ...lineOf(body, needs ? "question" : "item"), needs });
+    sections.push({ title: head.title, ...lineOf(body, needs ? "question" : "item"), text: body, needs });
   });
   return { intro, sections };
 }
@@ -80,4 +85,36 @@ function lineOf(body: string, noun: string): { line: string; body: string } {
   const count =
     items > 0 ? `${items} ${noun}${items === 1 ? "" : "s"}` : rows > 0 ? `${rows} ${rows === 1 ? "row" : "rows"}` : "";
   return { line: count, body };
+}
+
+/**
+ * The items under a report's `## Ready to start`, numbered as the section
+ * shows them, one or more; none when `text` is no report or has no such
+ * section. Bullets count as numbered in their order.
+ */
+export function readyItems(text: string): ListItem[] {
+  const ready = reportSections(text)?.sections.find((s) => READY.test(s.title));
+  if (!ready) return [];
+  let n = 0;
+  const numbered = ready.text.split("\n").map((line) => line.replace(/^[-*+][ \t]+(?=\S)/, () => `${++n}. `));
+  return listItems(numbered.join("\n"), 1);
+}
+
+/**
+ * The reply that answers a report's Needs you: each question quoted, with
+ * room under it for the person's answer. Null when there is no such section.
+ */
+export function answerScaffold(text: string): string | null {
+  const needs = reportSections(text)?.sections.find((s) => s.needs);
+  if (!needs) return null;
+  const lines = needs.text.split("\n");
+  const asked = lines.flatMap((line) => {
+    // Top-level items only: a sub-point is part of its question.
+    const item = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/.exec(line)?.[1];
+    return item ? [plain(item)] : [];
+  });
+  // Without a list the section is one question in prose.
+  const questions = asked.length > 0 ? asked : [plain(lines.filter((l) => l.trim() && !/^ {0,3}#/.test(l)).join(" "))];
+  // A blank line after each quote, or the answer would join it.
+  return `${questions.map((q) => `> ${q}`).join("\n\n\n")}\n\n`;
 }

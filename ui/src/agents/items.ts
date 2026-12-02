@@ -20,10 +20,10 @@ const FENCE = /^ {0,3}(```|~~~)/;
 
 /**
  * The items of the answer's longest numbered list (the last of equally long
- * ones), or none when it has fewer than two. Only lists at the left edge
+ * ones), or none when it has fewer than `least` (two by default). Only lists at the left edge
  * count: a nested list is part of its item, a list in a code block is code.
  */
-export function listItems(text: string): ListItem[] {
+export function listItems(text: string, least = 2): ListItem[] {
   const lists: ListItem[][] = [];
   let list: ListItem[] | null = null;
   let item: { n: number; lines: string[] } | null = null;
@@ -83,7 +83,7 @@ export function listItems(text: string): ListItem[] {
 
   let best: ListItem[] = [];
   for (const each of lists) if (each.length >= best.length) best = each;
-  return best.length >= 2 ? best : [];
+  return best.length >= least ? best : [];
 }
 
 function toItem(n: number, lines: string[]): ListItem {
@@ -100,7 +100,7 @@ function toItem(n: number, lines: string[]): ListItem {
 }
 
 /** A line without the Markdown marks that would show as noise in a pick list. */
-function plain(line: string): string {
+export function plain(line: string): string {
   return line
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__|\*|_|`)(.+?)\1/g, "$2")

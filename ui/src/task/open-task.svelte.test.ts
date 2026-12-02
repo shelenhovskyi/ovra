@@ -349,6 +349,27 @@ it("starts one agent in its own copy for each picked item of an answer, and list
   expect([task.items, task.itemsStarted]).toEqual([[], null]);
 });
 
+it("hands out a report's Ready to start items and puts its Needs you questions in the reply box", async () => {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Find bugs", from: "person" },
+    {
+      kind: "assistant_text",
+      text: "Found four.\n\n## Needs you\n- Keep the old API?\n\n## Ready to start\n- Fix the race\n\n## All bugs\n1. Race\n2. Slow test\n3. Typo",
+    },
+  ]);
+  const { task, focusReply } = await openTask(core);
+  expect(task.items.map((i) => [i.n, i.title])).toEqual([[1, "Fix the race"]]);
+  expect(task.canAnswer).toBe(true);
+  task.reply = "First,";
+  await task.answerInReply();
+  expect(task.reply).toBe("First,\n\n> Keep the old API?\n\n");
+  expect(focusReply).toHaveBeenCalled();
+  // A second press adds nothing.
+  await task.answerInReply();
+  expect(task.reply).toBe("First,\n\n> Keep the old API?\n\n");
+});
+
 it("makes a picked account the task's project's before its items start, whatever project was loaded", async () => {
   const core = session({ state: "idle" });
   core.transcripts.set("s1", [

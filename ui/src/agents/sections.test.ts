@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { reportSections } from "./sections";
+import { answerScaffold, readyItems, reportSections } from "./sections";
 
 const report = `All 33 archives are new; nothing from build 20 is fixed on dev.
 
@@ -57,4 +57,27 @@ it("takes a wrapped first paragraph whole as the line, and keeps C# in a title",
     ["Needs you", "One question about the keys.", "- Which? (item 8)"],
     ["C#", "1 item", "- a"],
   ]);
+});
+
+it("hands out the Ready to start items, numbered or bulleted, even one", () => {
+  const numbered =
+    "Done.\n\n## Ready to start\n1. Fix the race\n   in `watch.rs`\n2. Fix the test\n\n## B\n3. Not this";
+  expect(readyItems(numbered).map((i) => [i.n, i.title])).toEqual([
+    [1, "Fix the race"],
+    [2, "Fix the test"],
+  ]);
+  expect(readyItems(numbered)[0]?.body).toBe("Fix the race\nin `watch.rs`");
+  expect(readyItems("## Ready to start\n- **Bump** the lock\n  - a detail").map((i) => [i.n, i.title])).toEqual([
+    [1, "Bump the lock"],
+  ]);
+  expect(readyItems("## Ready to start\nItems 6 and 7.")).toEqual([]);
+  expect(readyItems("1. a\n2. b")).toEqual([]);
+});
+
+it("quotes each Needs you question in a reply, with room to answer under it", () => {
+  expect(answerScaffold(report)).toBe("> Which prototype is the latest? (#24, #29)\n\n\n> Stop or pause? (#08)\n\n");
+  expect(answerScaffold("## Needs you\nShould `main` be **kept**?\n\n## Ready to start\nNone")).toBe(
+    "> Should main be kept?\n\n",
+  );
+  expect(answerScaffold("## Ready to start\n1. a")).toBeNull();
 });

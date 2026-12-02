@@ -21,7 +21,17 @@ let {
   text,
   streaming = false,
   onlink,
-}: { text: string; streaming?: boolean; onlink?: (href: string) => void } = $props();
+  onanswer,
+  onstart,
+}: {
+  text: string;
+  streaming?: boolean;
+  onlink?: (href: string) => void;
+  /** A report's "Answer in reply" (`ReportSections`). */
+  onanswer?: () => void;
+  /** A report's "Start as tasks" (`ReportSections`). */
+  onstart?: () => void;
+} = $props();
 
 /** The streamed text as last rendered, and when and how long that took. */
 let streamed = $state("");
@@ -78,7 +88,7 @@ function onclick(event: MouseEvent): void {
   }}
 >
   {#if report}
-    <ReportSections {report} />
+    <ReportSections {report} {onanswer} {onstart} />
   {:else}
     <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html html}

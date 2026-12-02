@@ -56,6 +56,8 @@ import { ideResult } from "./tool-results";
  * `undone`: the turns a go-back undid, shown greyed under a divider.
  * `onlink`: a link the person clicked in what the agent said.
  * `tail`: what follows the last answer, such as its items to start as tasks.
+ * `onanswer`, `onstartitems`: what the last answer's report sections offer
+ *   (Answer in reply, Start as tasks); left out, they offer nothing.
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  */
@@ -76,6 +78,8 @@ let {
   ongoback,
   onlink,
   tail,
+  onanswer,
+  onstartitems,
   bursts = false,
   live = true,
 }: {
@@ -97,6 +101,8 @@ let {
   ongoback?: (turn: number, text: string) => void;
   onlink?: (href: string) => void;
   tail?: Snippet;
+  onanswer?: () => void;
+  onstartitems?: () => void;
   bursts?: boolean;
   live?: boolean;
 } = $props();
@@ -291,6 +297,16 @@ $effect(() => {
  * The error that ended the last turn: it gets Retry. Only the turn's end
  * line (with its usage, from the real driver) may follow it.
  */
+/** The agent's last answer, after the person's last message: its report sections offer what to do next. */
+const lastAnswer = $derived.by(() => {
+  for (let n = messages.length - 1; n >= 0; n--) {
+    const m = messages[n];
+    if (!m || m.kind === "user_text") return null;
+    if (m.kind === "assistant_text" && !m.parent) return m;
+  }
+  return null;
+});
+
 const lastError = $derived.by(() => {
   for (let i = shown.length - 1; i >= 0; i--) {
     const entry = shown[i];
@@ -482,7 +498,12 @@ const lastError = $derived.by(() => {
           {/if}
         {:else if message.kind === "assistant_text"}
           <span class="who">{sub}{agent}</span>
-          <AgentText text={message.text} {onlink} />
+          <AgentText
+            text={message.text}
+            {onlink}
+            onanswer={message === lastAnswer ? onanswer : undefined}
+            onstart={message === lastAnswer ? onstartitems : undefined}
+          />
         {:else if message.kind === "turn_end"}
           <!-- A thin divider, not a row: the full numbers on hover; tokens on the line only with usage on in Settings. -->
           <span class="divider" title={usageText(message.usage, billing)}

@@ -3,6 +3,7 @@
 // gives each its own agent in its own copy, so they run side by side and
 // come back one by one in Reviews. Beyond the agent limit they wait their
 // turn. Nothing starts without the press.
+import { tick } from "svelte";
 import { type ListItem, numbersText } from "./items";
 
 let {
@@ -23,6 +24,16 @@ let {
 } = $props();
 
 let picked = $state<number[]>([]);
+let box = $state<HTMLElement>();
+let start = $state<HTMLButtonElement>();
+
+/** "Start as tasks" on a report: every item ticked, in view, and the Start button ready to press. */
+export function pickAll(): void {
+  picked = items.map((i) => i.n);
+  box?.scrollIntoView({ block: "nearest" });
+  // The button is enabled once the ticks show.
+  void tick().then(() => start?.focus());
+}
 const ordered = $derived(items.map((i) => i.n).filter((n) => picked.includes(n)));
 
 function toggle(n: number): void {
@@ -42,7 +53,7 @@ const line = $derived(
 );
 </script>
 
-<section class="items" aria-labelledby="agent-items-heading" data-testid="agent-items">
+<section bind:this={box} class="items" aria-labelledby="agent-items-heading" data-testid="agent-items">
   <h4 id="agent-items-heading">Start items as separate tasks</h4>
   {#if !started}
     <ul aria-labelledby="agent-items-heading">
@@ -63,6 +74,7 @@ const line = $derived(
       <button
         class="btn sm"
         type="button"
+        bind:this={start}
         data-testid="agent-items-start"
         disabled={ordered.length === 0 || why !== null}
         onclick={() => onstart(ordered)}>{ordered.length === 0 ? "Start" : `Start ${numbersText(ordered)}`}</button

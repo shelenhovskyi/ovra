@@ -12,6 +12,7 @@ import { signedOutError, turnError } from "../agents/errors";
 import { itemPrompt, listItems } from "../agents/items";
 import { type Providers, providers } from "../agents/providers.svelte";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
+import { answerScaffold, readyItems } from "../agents/sections";
 import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
 import { type Accounts, claudeAccounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
 import { asideQuestion } from "../agents/slash";
@@ -456,7 +457,26 @@ export class OpenTask {
   }
 
   /** The numbered items of an idle session's last answer, which the person can hand to agents of their own. */
-  readonly items = $derived(this.#lastAnswer ? listItems(this.#lastAnswer) : []);
+  readonly items = $derived.by(() => {
+    const answer = this.#lastAnswer;
+    if (!answer) return [];
+    // A report's Ready to start is what it hands out, even one item.
+    const ready = readyItems(answer);
+    return ready.length > 0 ? ready : listItems(answer);
+  });
+
+  /** The reply that answers the last answer's Needs you, or null when it asks nothing. */
+  readonly #scaffold = $derived(this.#lastAnswer ? answerScaffold(this.#lastAnswer) : null);
+  readonly canAnswer = $derived(this.#scaffold !== null);
+
+  /** Answer in reply: the questions go in the reply box, after any draft, and the box takes focus. */
+  answerInReply(): Promise<void> {
+    const scaffold = this.#scaffold;
+    if (!scaffold) return Promise.resolve();
+    const draft = this.reply.trimEnd();
+    if (!draft.includes(scaffold.trim())) this.reply = draft ? `${draft}\n\n${scaffold}` : scaffold;
+    return this.#d.focusReply();
+  }
   /** The items already started from the open session's answer, while it is the one shown. */
   #startedItems = $state<{ session: SessionId; answer: string; ns: number[] } | null>(null);
   readonly itemsStarted = $derived.by(() => {

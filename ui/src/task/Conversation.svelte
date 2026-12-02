@@ -31,6 +31,7 @@ let {
 } = $props();
 
 const sessions = agentSessions(useOvra().transport);
+let picker = $state<ItemTasks>();
 const capacity = $derived(sessions.capacity.get(session.project));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
@@ -54,12 +55,15 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     ongoback={task.goesBack ? (turn, text) => void task.goBack(turn, text) : undefined}
     {onlink}
     tail={task.items.length > 0 ? items : undefined}
+    onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
+    onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
     bursts
     live={false}
   />
   {#snippet items()}
     {#key session.id}
       <ItemTasks
+        bind:this={picker}
         items={task.items}
         {free}
         why={null}
