@@ -7,6 +7,7 @@
 use super::requests::title;
 use crate::Core;
 use crate::protocol::agents::{AgentModel, AgentsEvent, SessionId};
+use crate::protocol::levels::Level;
 
 /// What the agent is told; the person's request follows it.
 const PROMPT: &str = "Name the task that starts with the request below, for a list of tasks: \
@@ -29,7 +30,10 @@ pub(super) fn name_once(core: &Core, session: &SessionId) {
         .nth(MAX_ASK)
         .map_or(ask.as_str(), |(at, _)| &ask[..at]);
     spec.prompt = format!("{PROMPT}\n\n<request>\n{cut}\n</request>");
-    spec.model = Some(AgentModel::Haiku);
+    spec.level = Level {
+        model: Some(AgentModel::Haiku),
+        ..Level::default()
+    };
     spec.resume = None;
     // Only the request: no tools, no servers, nothing to write.
     spec.tools = None;

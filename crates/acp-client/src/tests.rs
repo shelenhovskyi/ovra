@@ -709,7 +709,7 @@ fn spec() -> AgentSpec {
             work_env: None,
         },
         no_web: false,
-        model: None,
+        level: Default::default(),
         images: Vec::new(),
         servers: Vec::new(),
     }

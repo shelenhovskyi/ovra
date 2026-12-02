@@ -6,9 +6,10 @@ use super::{Result, Workspace, conflict, forbidden, not_found, prepare, review, 
 use crate::Core;
 use crate::agents::{self, NewSession};
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentModel, AgentStatus, MessageFrom, SessionId, SessionMode,
+    AgentKind, AgentMessage, AgentStatus, MessageFrom, SessionId, SessionMode,
 };
 use crate::protocol::coordinator::Said;
+use crate::protocol::levels::{Cap, Level, LevelPick, TaskLevels};
 use crate::protocol::orchestration::{
     FailedWorker, OrchestrationEvent, OrchestrationRequest, OrchestrationResponse, Task, TaskId,
     TaskLimits, Worker,
@@ -49,6 +50,10 @@ pub(super) struct Entry {
     #[serde(default)]
     failed: Vec<FailedWorker>,
     pub(super) limits: TaskLimits,
+    /// Settings' ceiling for the coordinator's parts
+    /// (`docs/specs/model-effort.md`).
+    #[serde(default)]
+    cap: Option<Cap>,
     /// Workers being set up, which count against `max_workers`.
     #[serde(skip)]
     starting: Vec<Starting>,
@@ -119,11 +124,13 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             solo,
             attempt_of,
             model,
+            levels,
             plan_first,
             repos,
             access,
             from_coordinator,
         } => {
+            let levels = levels.with_model(model);
             let message = if from_coordinator {
                 core.project_store().get(&project)?;
                 let said = Said::You {
@@ -160,14 +167,14 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                         "only one agent in its own copy can be another attempt",
                     ));
                 }
-                agents::check_model(agent, model)?;
+                agents::check_model(agent, levels.first().0)?;
                 let sees = agents::sees_images(&core.agents_ctx(), agent);
                 let context = crate::context::message(core, &project, None, &context, sees).await?;
                 if solo {
                     let solo = Solo {
                         agent,
                         attempt_of,
-                        model,
+                        levels,
                         plan_first,
                         schedule: None,
                         repos,
@@ -177,7 +184,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                 } else {
                     let with = Coordinator {
                         agent,
-                        model,
+                        levels,
                         access,
                         account: None,
                     };
@@ -256,7 +263,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
 /// How the Coordinator's task for a message runs ([`start_split`]).
 pub(super) struct Split {
     pub(super) agent: AgentKind,
-    pub(super) model: Option<AgentModel>,
+    pub(super) levels: TaskLevels,
     pub(super) access: Option<AccessLevel>,
     /// The Claude account; `None` for the project's.
     pub(super) account: Option<String>,
@@ -274,19 +281,19 @@ pub(super) async fn start_split(
 ) -> Result<Task> {
     let Split {
         agent,
-        model,
+        levels,
         access,
         account,
     } = with;
     if let Some(level) = access {
         crate::policy::access::check(Some(core), level)?;
     }
-    agents::check_model(agent, model)?;
+    agents::check_model(agent, levels.first().0)?;
     let sees = agents::sees_images(&core.agents_ctx(), agent);
     let context = crate::context::message(core, &project, None, context, sees).await?;
     let with = Coordinator {
         agent,
-        model,
+        levels,
         access,
         account,
     };
@@ -312,9 +319,11 @@ async fn start(
     // Workers need a snapshot of the checkout; find out now, not when the
     // coordinator's first spawn fails out of sight.
     needs_git(core, &project, "Split into parts").await?;
+    let (level, pick) = with.levels.first();
     let new = NewSession {
         no_web: false,
-        model: with.model,
+        level,
+        pick,
         access: with.access,
         project: project.clone(),
         agent: with.agent,
@@ -343,6 +352,12 @@ async fn start(
             workers: Vec::new(),
             failed: Vec::new(),
             limits,
+            // As `first` decides: a fixed level that fits to nothing leaves
+            // the ceiling in force.
+            cap: with
+                .levels
+                .cap
+                .filter(|_| with.levels.fixed.fitted().is_default()),
             starting: Vec::new(),
             stop_asked: false,
             cleaned: Vec::new(),
@@ -386,7 +401,8 @@ const SOLO: &str = "agent";
 /// What a task's coordinator starts with.
 struct Coordinator {
     agent: AgentKind,
-    model: Option<AgentModel>,
+    /// With the request's model in `fixed`.
+    levels: TaskLevels,
     /// `SessionInfo::access`, its workers' too.
     access: Option<AccessLevel>,
     /// Its Claude account; `None` for the project's.
@@ -397,7 +413,8 @@ struct Coordinator {
 pub(crate) struct Solo {
     pub(crate) agent: AgentKind,
     pub(crate) attempt_of: Option<TaskId>,
-    pub(crate) model: Option<AgentModel>,
+    /// With the request's model in `fixed`.
+    pub(crate) levels: TaskLevels,
     pub(crate) plan_first: bool,
     /// The schedule that starts it (ADR 0017).
     pub(crate) schedule: Option<String>,
@@ -420,7 +437,7 @@ pub(crate) async fn start_solo(
     let Solo {
         agent,
         attempt_of,
-        model,
+        levels,
         plan_first,
         schedule,
         repos,
@@ -466,6 +483,7 @@ pub(crate) async fn start_solo(
                 max_workers: 1,
                 budget_micro_usd: None,
             },
+            cap: None,
             starting: vec![Starting {
                 name: SOLO.to_owned(),
                 queued,
@@ -481,12 +499,14 @@ pub(crate) async fn start_solo(
         guard.tasks.push(entry.clone());
         (entry, queued, port)
     };
+    let (level, pick) = levels.first();
     let new = NewWorker {
         name: SOLO,
         prompt,
         context,
         agent,
-        model,
+        level,
+        pick,
         access,
         from: MessageFrom::Person,
         queued,
@@ -817,6 +837,7 @@ pub(super) async fn spawn(
     name: String,
     prompt: String,
     skip_setup: bool,
+    asked: Option<(Level, String)>,
 ) -> Result<Worker> {
     if !valid_name(&name) {
         return Err(ProtocolError::new(
@@ -883,19 +904,34 @@ pub(super) async fn spawn(
         });
         (entry.clone(), queued, port)
     };
-    // Workers ask for the model their coordinator asked for, and show its
-    // access level.
-    let (model, access) = core
+    // Workers show their coordinator's access level, and ask for the level
+    // the coordinator gave them, held under the task's ceiling, or else
+    // for the coordinator's own (`docs/specs/model-effort.md`).
+    let (coordinator_level, coordinator_pick, access) = core
         .agents_ctx()
         .sessions
-        .find(coordinator, |s| (s.info().model, s.info().access))
+        .find(coordinator, |s| {
+            let info = s.info();
+            (
+                agents::level_of(&info),
+                info.pick.as_deref().cloned(),
+                info.access,
+            )
+        })
         .unwrap_or_default();
+    let (level, pick) = crate::protocol::levels::part_level(
+        coordinator_level,
+        coordinator_pick.as_ref(),
+        asked,
+        entry.cap,
+    );
     let new = NewWorker {
         name: &name,
         prompt,
         context: None,
         agent: AgentKind::Claude,
-        model,
+        level,
+        pick,
         access,
         from: MessageFrom::Coordinator,
         queued,
@@ -1005,7 +1041,8 @@ struct NewWorker<'a> {
     /// images.
     context: Option<crate::context::Context>,
     agent: AgentKind,
-    model: Option<AgentModel>,
+    level: Level,
+    pick: Option<LevelPick>,
     access: Option<AccessLevel>,
     /// Who wrote `prompt`.
     from: MessageFrom,
@@ -1042,7 +1079,8 @@ async fn create_worker(
         prompt,
         mut context,
         agent,
-        model,
+        level,
+        pick,
         access,
         from,
         queued,
@@ -1124,7 +1162,8 @@ async fn create_worker(
     });
     let new = NewSession {
         no_web: false,
-        model,
+        level,
+        pick,
         access,
         project: task.project.clone(),
         agent,

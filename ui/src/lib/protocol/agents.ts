@@ -1,4 +1,5 @@
 import type { ContextItem } from "./context";
+import type { AgentContext, AgentEffort, Level, LevelPick, TaskLevels } from "./levels";
 import type { PermissionId } from "./permissions";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
@@ -113,6 +114,12 @@ export type SessionInfo = {
   no_web?: boolean;
   /** The model it asked for; absent for the account's default. */
   model?: AgentModel;
+  /** The effort it asked for; absent for the account's default. */
+  effort?: AgentEffort;
+  /** Absent for `auto`. */
+  context_size?: AgentContext;
+  /** Who set `model`, `effort` and `context_size`, and why; absent when nothing was picked. */
+  pick?: LevelPick;
   /** When it started, ms since the Unix epoch; null for sessions saved before it was kept (absent from older cores). */
   started_ms?: number | null;
   /** Its latest message or change of status, ms since the Unix epoch; null for sessions saved before it was kept. */
@@ -403,6 +410,8 @@ export type AgentsRequest =
         no_web?: boolean;
         /** Claude only: the model to ask for; left out runs the account's default. */
         model?: AgentModel;
+        /** Claude only: its effort and context, and Settings' ceiling. */
+        levels?: TaskLevels;
         /** Direct only: proposes a plan first and changes no file until the person approves it. */
         plan_first?: boolean;
         /** Research only: an open review item of the project, whose own folder the session reads. */
@@ -435,6 +444,11 @@ export type AgentsRequest =
    * for `full_access` or an id not waiting in the task, and then nothing changes.
    */
   | { method: "agents.set_access"; params: { session: SessionId; level: AccessLevel; run_waiting?: PermissionId[] } }
+  /**
+   * The person's model, effort and context for the session's task: every session of it, running ones from their
+   * next message; the coordinator no longer picks. Claude only.
+   */
+  | { method: "agents.set_level"; params: { session: SessionId; level: Level } }
   | { method: "agents.stop"; params: { session: SessionId } }
   | { method: "agents.transcript"; params: { session: SessionId } }
   | { method: "agents.capacity"; params: { project: ProjectId } }
@@ -537,5 +551,7 @@ export type AgentsEvent =
   /** The session entered or left plan first (`SessionInfo.planning`). */
   | { type: "agents.planning"; data: { session: SessionId; planning: boolean } }
   | { type: "agents.renamed"; data: { session: SessionId; title: string } }
+  /** The session's model, effort or context, or who set them, changed (`agents.set_level`). */
+  | { type: "agents.level"; data: { session: SessionId; level: Level; pick?: LevelPick } }
   /** A working session may be stuck, or no longer looks so (`null`). */
   | { type: "agents.stuck"; data: { session: SessionId; stuck: Stuck | null } };

@@ -142,6 +142,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             context,
             agent,
             model,
+            levels,
             access,
             account,
         } => {
@@ -154,7 +155,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
                 text,
                 context,
                 agent,
-                model,
+                levels: levels.with_model(model),
                 access,
                 account,
             };

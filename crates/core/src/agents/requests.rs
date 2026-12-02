@@ -7,11 +7,12 @@ use super::accounts;
 use super::transcript::MAX_TEXT_BYTES;
 use super::{AgentHost, Launch, Sessions};
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentModel, AgentStatus, AgentsRequest, AgentsResponse,
-    DEFAULT_ACCOUNT, MessageFrom, NotResumed, ProjectConfigReview, SessionId, SessionInfo,
-    SessionMode, SessionTranscript, SetupState, TurnUsage,
+    AgentKind, AgentMessage, AgentStatus, AgentsRequest, AgentsResponse, DEFAULT_ACCOUNT,
+    MessageFrom, NotResumed, ProjectConfigReview, SessionId, SessionInfo, SessionMode,
+    SessionTranscript, SetupState, TurnUsage,
 };
 use crate::protocol::audit::DecidedBy;
+use crate::protocol::levels::{Level, LevelPick};
 use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionsEvent, PermissionsRequest, PermissionsResponse,
 };
@@ -155,10 +156,12 @@ pub(crate) async fn agents(
             context,
             no_web,
             model,
+            levels,
             plan_first,
             review: reviewed,
             access,
         } => {
+            let (level, pick) = levels.with_model(model).first();
             if let Some(level) = access {
                 crate::policy::access::check(ctx.sessions.core().as_ref(), level)?;
             }
@@ -216,7 +219,8 @@ pub(crate) async fn agents(
                 queued: false,
                 preparing: false,
                 no_web,
-                model,
+                level,
+                pick,
                 plan_first,
                 schedule: None,
                 access,
@@ -330,6 +334,10 @@ pub(crate) async fn agents(
             run_waiting,
         } => {
             super::access::set(ctx, &session, level, &run_waiting, by)?;
+            Ok(OK)
+        }
+        AgentsRequest::SetLevel { session, level } => {
+            super::level::set(ctx, &session, level)?;
             Ok(OK)
         }
         AgentsRequest::Stop { session } => {
@@ -502,8 +510,10 @@ pub(crate) struct NewSession {
     pub(crate) account: Option<String>,
     /// A research session without `WebSearch`.
     pub(crate) no_web: bool,
-    /// The model to ask for; Claude only.
-    pub(crate) model: Option<AgentModel>,
+    /// The model, effort and context to ask for; Claude only.
+    pub(crate) level: Level,
+    /// Who set `level`, and why.
+    pub(crate) pick: Option<LevelPick>,
     /// Waits `queued` for [`start_queued`] instead of starting now.
     pub(crate) queued: bool,
     /// Waits `preparing` while its worktree is set up, then
@@ -527,9 +537,10 @@ struct Reviewing {
     worker: bool,
 }
 
-/// Only Claude takes a model for now (`docs/specs/task-commands.md`).
-pub(crate) fn check_model(agent: AgentKind, model: Option<AgentModel>) -> Result<()> {
-    if model.is_some() && agent != AgentKind::Claude {
+/// Only Claude takes a model, effort or context for now
+/// (`docs/specs/task-commands.md`, `docs/specs/model-effort.md`).
+pub(crate) fn check_model(agent: AgentKind, level: Level) -> Result<()> {
+    if !level.is_default() && agent != AgentKind::Claude {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
             "only a Claude session can choose its model",
@@ -661,7 +672,7 @@ fn program(agent: AgentKind) -> &'static str {
 /// Starts a session and returns it as it is now.
 pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo> {
     check_text(&new.prompt)?;
-    check_model(new.agent, new.model)?;
+    check_model(new.agent, new.level)?;
     if new.plan_first {
         check_plan_first(&new)?;
     }
@@ -759,7 +770,10 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         undone_from: None,
         can_undo_go_back: false,
         no_web: new.no_web,
-        model: new.model,
+        model: new.level.model,
+        effort: new.level.effort,
+        context_size: new.level.context,
+        pick: new.pick.clone().map(Box::new),
         started_ms: Some(super::now_ms()),
         active_ms: Some(super::now_ms()),
         status_since_ms: Some(super::now_ms()),
@@ -1212,9 +1226,9 @@ async fn run(
         host.message(AgentMessage::UserText { text, from });
     }
     turn_started(ctx, id, &parts);
-    let (agent, mode, no_web, model) = sessions.find(id, |s| {
+    let (agent, mode, no_web, level) = sessions.find(id, |s| {
         let info = s.info();
-        (info.agent, info.mode, info.no_web, info.model)
+        (info.agent, info.mode, info.no_web, super::level_of(&info))
     })?;
     let network = sessions
         .net_start(
@@ -1327,7 +1341,7 @@ async fn run(
         sandbox,
         outside_sandbox,
         no_web,
-        model,
+        level,
         images,
         servers,
         terminal: target.terminal,

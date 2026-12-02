@@ -15,6 +15,7 @@ pub mod coordinator;
 pub mod fs;
 pub mod git;
 pub mod info;
+pub mod levels;
 pub mod lsp;
 pub mod netproxy;
 pub mod open;

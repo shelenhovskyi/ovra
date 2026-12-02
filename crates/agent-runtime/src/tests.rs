@@ -1209,3 +1209,47 @@ fn full_access_runs_claude_outside_an_available_sandbox() {
     assert_eq!(report, None);
     assert_eq!(bare.program, std::path::PathBuf::from("claude"));
 }
+
+#[tokio::test]
+async fn a_new_level_reaches_the_running_session_as_control_requests() {
+    let steps = vec![
+        json!({"ovra": wire::initialize()}),
+        json!({"cli": {"type": "control_response",
+            "response": {"subtype": "success", "request_id": "init", "response": {}}}}),
+        json!({"ovra": wire::user("go", &[])}),
+        json!({"core": {"method": "agents.set_level", "params": {"session": "s1",
+            "level": {"model": "sonnet", "effort": "low", "context": "long"}}}}),
+        json!({"ovra": {"type": "control_request", "request_id": "level1-model",
+            "request": {"subtype": "set_model", "model": "sonnet[1m]"}}}),
+        json!({"ovra": {"type": "control_request", "request_id": "level1-settings",
+            "request": {"subtype": "apply_flag_settings",
+                "settings": {"effortLevel": "low", "autoCompactWindow": null}}}}),
+        json!({"core": {"method": "agents.set_level", "params": {"session": "s1",
+            "level": {"context": "compact_early"}}}}),
+        json!({"ovra": {"type": "control_request", "request_id": "level2-model",
+            "request": {"subtype": "set_model"}}}),
+        json!({"ovra": {"type": "control_request", "request_id": "level2-settings",
+            "request": {"subtype": "apply_flag_settings",
+                "settings": {"effortLevel": null, "autoCompactWindow": 200000}}}}),
+        json!({"core": {"method": "agents.stop", "params": {"session": "s1"}}}),
+        json!({"ovra": wire::interrupt("interrupt1")}),
+    ];
+    let runtime = Arc::new(Replay {
+        steps,
+        ..Replay::default()
+    });
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(runtime.clone())
+        .build();
+    let _ = runtime.core.set(core.clone());
+    start(&core, ROOT, "go").await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
+}

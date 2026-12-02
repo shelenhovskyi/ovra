@@ -43,6 +43,7 @@ export type * from "./git";
 // index exports the git panel's.
 export type { GitChange } from "./git";
 export type * from "./info";
+export type * from "./levels";
 export type * from "./lsp";
 // `servers.ts` and `lsp.ts` both have `ServerId` and `ServerInfo`; the index
 // exports the language servers' and names the managed servers' apart.

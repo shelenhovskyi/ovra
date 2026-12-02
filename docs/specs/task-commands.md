@@ -64,6 +64,7 @@ one may.
    the task form shows one more picker: "Default model", "Opus", "Sonnet",
    "Haiku", remembered per project. "Default model" sends nothing, so the
    account's own choice (`/model` in Claude, its settings) stays in charge.
+   Effort, context and the Coordinator's own picks: `docs/specs/model-effort.md`.
 5. **Core.** `agents.start` and `orchestration.start` take an optional
    `model` (`opus`, `sonnet` or `haiku`; nothing else parses). A session
    keeps it in `SessionInfo.model`, so a resume or a queued start uses it,

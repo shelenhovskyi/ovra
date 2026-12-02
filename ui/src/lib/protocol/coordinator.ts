@@ -2,6 +2,7 @@
 
 import type { AgentKind, AgentModel, SessionId } from "./agents";
 import type { ContextItem } from "./context";
+import type { TaskLevels } from "./levels";
 import type { TaskId } from "./orchestration";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
@@ -69,6 +70,7 @@ export type CoordinatorRequest =
         context?: ContextItem[];
         agent?: AgentKind;
         model?: AgentModel;
+        levels?: TaskLevels;
         access?: AccessLevel;
         /** Claude only: the account to answer and work with; the project's when left out. */
         account?: string;

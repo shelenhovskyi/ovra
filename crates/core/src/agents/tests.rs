@@ -1971,7 +1971,10 @@ async fn a_chosen_model_is_kept_for_the_session_and_its_resume() {
         }
         other => panic!("unexpected {other:?}"),
     }
-    assert_eq!(lock_started(&agent, 0).model, Some(AgentModel::Sonnet));
+    assert_eq!(
+        lock_started(&agent, 0).level.model,
+        Some(AgentModel::Sonnet)
+    );
     let mut rx = core.subscribe();
     ok(
         &core,
@@ -1984,7 +1987,10 @@ async fn a_chosen_model_is_kept_for_the_session_and_its_resume() {
         json!({"method": "agents.resume", "params": {"session": "s1", "prompt": "more"}}),
     )
     .await;
-    assert_eq!(lock_started(&agent, 1).model, Some(AgentModel::Sonnet));
+    assert_eq!(
+        lock_started(&agent, 1).level.model,
+        Some(AgentModel::Sonnet)
+    );
 }
 
 #[tokio::test]

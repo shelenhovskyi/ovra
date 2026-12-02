@@ -52,6 +52,7 @@ use crate::protocol::agents::{
 use crate::protocol::audit::{AuditEntry, AuditEvent, AuditOrder, AuditRange};
 use crate::protocol::catalog::ServerPins;
 use crate::protocol::fs::{DirEntry, DirListing, EntryKind, FileBody, FileContent, FileList};
+use crate::protocol::levels::Level;
 use crate::protocol::netproxy::{AllowedHost, Allowlist};
 use crate::protocol::permissions::Decision;
 use crate::protocol::policy::Policy;
@@ -1180,6 +1181,8 @@ pub struct ScriptedAgent {
     pub answer_error: Mutex<Option<String>>,
     /// The images sent with messages after a start, in order.
     pub images: Arc<Mutex<Vec<AgentImage>>>,
+    /// Every level a running session was asked for, in order.
+    pub levels: Arc<Mutex<Vec<Level>>>,
     /// What `project_config` reports for every project...
     pub config: Mutex<ProjectAgentConfig>,
     /// ...except for these folders.
@@ -1334,6 +1337,7 @@ impl AgentRuntime for ScriptedAgent {
             tx,
             interrupted: interrupted.clone(),
             images: self.images.clone(),
+            levels: self.levels.clone(),
             screen,
         };
         tokio::spawn(async move {
@@ -1600,6 +1604,7 @@ struct ScriptedProcess {
     tx: tokio::sync::mpsc::UnboundedSender<Option<String>>,
     interrupted: Arc<Interrupted>,
     images: Arc<Mutex<Vec<AgentImage>>>,
+    levels: Arc<Mutex<Vec<Level>>>,
     /// The host of a session in a terminal, which shows what is typed.
     screen: Option<AgentHost>,
 }
@@ -1618,6 +1623,11 @@ impl RunningAgent for ScriptedProcess {
 
     fn interrupt(&self) -> Result<()> {
         self.interrupted.set();
+        Ok(())
+    }
+
+    fn set_level(&self, level: Level) -> Result<()> {
+        lock(&self.levels).push(level);
         Ok(())
     }
 

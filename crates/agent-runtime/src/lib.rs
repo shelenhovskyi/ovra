@@ -27,6 +27,7 @@ use ovra_core::protocol::agents::{
     AgentKind, AgentSetup, AgentStatus, Capabilities, ProjectAgentConfig, ProviderInfo,
     SandboxNetwork, SandboxReport, ToolCall,
 };
+use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
     AgentHost, AgentImage, AgentRuntime, AgentSpec, BoxFuture, CommandLine, ProfileNetwork, Result,
@@ -246,7 +247,7 @@ impl AgentRuntime for ClaudeCli {
     fn answer_once(&self, mut spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
         spec.resume = None;
         let executable = spec.executable.clone().or_else(|| self.executable.clone());
-        let args = aside::lookup_args(spec.model);
+        let args = aside::lookup_args(spec.level);
         Box::pin(aside::run(executable, self.sandbox.clone(), spec, args))
     }
 
@@ -282,7 +283,7 @@ async fn session(
                 spec.tools,
                 spec.mode == ovra_core::protocol::agents::SessionMode::Research,
                 !spec.no_web,
-                spec.model,
+                spec.level,
             ),
             &spec,
         )
@@ -451,6 +452,9 @@ impl RunningAgent for ClaudeProcess {
     }
     fn interrupt(&self) -> Result<()> {
         self.command(Command::Interrupt)
+    }
+    fn set_level(&self, level: Level) -> Result<()> {
+        self.command(Command::Level(level))
     }
     fn stop(&self) {
         let _ = self.command(Command::Stop);

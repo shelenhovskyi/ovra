@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::requests::{Ctx, profile};
-use crate::protocol::agents::{AgentKind, AgentModel, SessionId, SessionMode};
+use crate::protocol::agents::{AgentKind, SessionId, SessionMode};
+use crate::protocol::levels::Level;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::AgentSpec;
@@ -25,7 +26,7 @@ pub(crate) async fn ask(
     project: &ProjectId,
     account: Option<&str>,
     prompt: String,
-    model: Option<AgentModel>,
+    level: Level,
 ) -> Result<String> {
     let found = ctx.projects.get(project)?;
     let settings = ctx.projects.agent_settings()?;
@@ -62,7 +63,7 @@ pub(crate) async fn ask(
         sandbox,
         outside_sandbox: false,
         no_web: true,
-        model,
+        level,
         images: Vec::new(),
         servers: Vec::new(),
         terminal: false,

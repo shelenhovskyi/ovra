@@ -22,8 +22,8 @@ pub use crate::agents::{AgentHost, BeforeTool, ToolRequest};
 pub use crate::lsp::ServerHost;
 use crate::path::RelPath;
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentModel, AgentSettings, AgentSetup, ProjectAgentConfig,
-    ProviderInfo, SessionId, SessionInfo, SessionMode, SetupState, ToolCall,
+    AgentKind, AgentMessage, AgentSettings, AgentSetup, ProjectAgentConfig, ProviderInfo,
+    SessionId, SessionInfo, SessionMode, SetupState, ToolCall,
 };
 use crate::protocol::audit::{AuditEntry, AuditEvent, AuditRange};
 use crate::protocol::browser::{
@@ -35,6 +35,7 @@ use crate::protocol::git::{
     Blame, BranchInfo, CommitInfo, Committed, FileDiff, GitFileText, GitRev, Hunk, Pulled,
     RepoStatus,
 };
+use crate::protocol::levels::Level;
 use crate::protocol::lsp::KnownServer;
 use crate::protocol::netproxy::{Allowlist, NetproxyEvent};
 use crate::protocol::orchestration::DiskUsage;
@@ -324,9 +325,9 @@ pub struct AgentSpec {
     pub outside_sandbox: bool,
     /// A research session without `WebSearch` ([`SessionInfo::no_web`]).
     pub no_web: bool,
-    /// The model to ask for ([`SessionInfo::model`]); `None` for the
-    /// account's default.
-    pub model: Option<AgentModel>,
+    /// The model, effort and context to ask for ([`SessionInfo::model`],
+    /// `effort`, `context_size`); defaults for the account's.
+    pub level: Level,
     /// Images that go with `prompt`, for a provider that sees images.
     pub images: Vec<AgentImage>,
     /// The project's own MCP servers the person turned on, as they were
@@ -1270,6 +1271,14 @@ pub trait RunningAgent: Send + Sync + Debug {
                 "this agent cannot see images",
             ))
         }
+    }
+    /// Asks for `level` from the next message on.
+    fn set_level(&self, level: Level) -> Result<()> {
+        let _ = level;
+        Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this agent cannot change its model while it runs",
+        ))
     }
     /// Stops the current turn; the session then waits for the next message.
     fn interrupt(&self) -> Result<()> {

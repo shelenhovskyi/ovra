@@ -55,6 +55,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Start { .. }
             // Access is changed on the computer only (ADR 0019).
             | AgentsRequest::SetAccess { .. }
+            | AgentsRequest::SetLevel { .. }
             // Approving a plan lets the agent change files: like Keep, on
             // the computer only.
             | AgentsRequest::ApprovePlan { .. }
@@ -164,6 +165,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::Queue { .. }
             | AgentsEvent::Planning { .. }
             | AgentsEvent::Renamed { .. }
+            | AgentsEvent::Level { .. }
             | AgentsEvent::Stuck { .. } => true,
             AgentsEvent::ResearchLimitChanged(_)
             | AgentsEvent::TerminalChanged { .. }

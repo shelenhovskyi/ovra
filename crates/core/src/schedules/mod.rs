@@ -425,7 +425,8 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
                 queued: false,
                 preparing: false,
                 no_web: false,
-                model: None,
+                level: Default::default(),
+                pick: None,
                 plan_first: false,
                 schedule: Some(draft.name.clone()),
                 review_of_worker: false,
@@ -437,7 +438,7 @@ async fn run(core: &Core, schedule: &Schedule) -> Run {
             let solo = Solo {
                 agent: draft.agent,
                 attempt_of: None,
-                model: None,
+                levels: Default::default(),
                 plan_first: false,
                 schedule: Some(draft.name.clone()),
                 repos: Vec::new(),

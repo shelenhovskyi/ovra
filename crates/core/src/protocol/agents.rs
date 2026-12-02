@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::context::ContextItem;
+use super::levels::{AgentContext, AgentEffort, Level, LevelPick, TaskLevels};
 use super::policy::AccessLevel;
 use super::projects::ProjectId;
 use super::review::ReviewId;
@@ -203,6 +204,16 @@ pub struct SessionInfo {
     /// The model it asked for; `None` runs the account's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<AgentModel>,
+    /// The effort it asked for; `None` runs the account's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<AgentEffort>,
+    #[serde(default, skip_serializing_if = "AgentContext::is_auto")]
+    pub context_size: AgentContext,
+    /// Who set `model`, `effort` and `context_size`, and why; `None` when
+    /// nothing was picked (`docs/specs/model-effort.md`). Boxed: rarely
+    /// set, and every response that carries a session carries it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<Box<LevelPick>>,
     /// When it was started, in ms since the Unix epoch; `None` for sessions
     /// saved before Ovra kept it.
     #[serde(default)]
@@ -973,6 +984,10 @@ pub enum AgentsRequest {
         /// default.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<AgentModel>,
+        /// Claude only: its effort and context, and Settings' ceiling
+        /// (`docs/specs/model-effort.md`).
+        #[serde(default, skip_serializing_if = "TaskLevels::is_default")]
+        levels: TaskLevels,
         /// Direct only: the agent proposes a plan first and changes no
         /// file until the person approves it (`docs/specs/plan-first.md`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1002,6 +1017,13 @@ pub enum AgentsRequest {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         run_waiting: Vec<super::permissions::PermissionId>,
     },
+    /// Sets the model, effort and context of `session`'s task: its
+    /// coordinator and every part, or the session alone outside a task;
+    /// the person's pick, which the coordinator no longer changes. A
+    /// running session takes it from its next message. Claude only: a
+    /// task's other sessions keep theirs. Answers `ok`.
+    #[serde(rename = "agents.set_level")]
+    SetLevel { session: SessionId, level: Level },
     /// Sends the next message. Answers `ok`.
     #[serde(rename = "agents.send")]
     Send {
@@ -1274,6 +1296,15 @@ pub enum AgentsEvent {
     /// The session entered or left plan first (`SessionInfo::planning`).
     #[serde(rename = "agents.planning")]
     Planning { session: SessionId, planning: bool },
+    /// The session's model, effort or context, or who set them, changed
+    /// (`agents.set_level`).
+    #[serde(rename = "agents.level")]
+    Level {
+        session: SessionId,
+        level: Level,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pick: Option<LevelPick>,
+    },
     /// The person renamed the task (`SessionInfo::title`).
     #[serde(rename = "agents.renamed")]
     Renamed { session: SessionId, title: String },

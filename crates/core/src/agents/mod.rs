@@ -8,6 +8,7 @@ mod answer;
 mod aside;
 mod history;
 mod keys;
+mod level;
 mod naming;
 mod net;
 mod permissions;
@@ -31,6 +32,7 @@ use crate::protocol::agents::{
     SessionMode, ToolCall, ToolKind,
 };
 use crate::protocol::audit::{AuditEvent, DecidedBy};
+use crate::protocol::levels::{Level, LevelPick};
 use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionId, PermissionReason, PermissionRequest, PermissionsEvent,
 };
@@ -67,6 +69,15 @@ pub(crate) fn queue_parts(
         ));
     }
     queue::queue(ctx, session, parts, Vec::new())
+}
+
+/// The model, effort and context `info` asks for.
+pub(crate) fn level_of(info: &SessionInfo) -> Level {
+    Level {
+        model: info.model,
+        effort: info.effort,
+        context: info.context_size,
+    }
 }
 use transcript::Transcript;
 
@@ -734,6 +745,29 @@ impl SessionView<'_> {
         info.sandbox_reported = true;
         self.save();
         true
+    }
+    /// Sets the session's model, effort and context and who set them; the
+    /// event that tells clients, if that changed anything.
+    pub(crate) fn set_level(
+        &mut self,
+        level: Level,
+        pick: Option<LevelPick>,
+    ) -> Option<AgentsEvent> {
+        let info = &mut self.session.info;
+        if level_of(info) == level && info.pick.as_deref() == pick.as_ref() {
+            return None;
+        }
+        info.model = level.model;
+        info.effort = level.effort;
+        info.context_size = level.context;
+        info.pick = pick.clone().map(Box::new);
+        let session = info.id.clone();
+        self.save();
+        Some(AgentsEvent::Level {
+            session,
+            level,
+            pick,
+        })
     }
     /// Sets the task's access level; the level before (`None`: the
     /// project's) if that changed it.

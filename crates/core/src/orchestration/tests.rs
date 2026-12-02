@@ -181,7 +181,7 @@ async fn a_tasks_workers_ask_for_its_coordinators_model() {
         .agent
         .started
         .lock()
-        .map(|s| s.iter().map(|spec| spec.model).collect())
+        .map(|s| s.iter().map(|spec| spec.level.model).collect())
         .unwrap_or_default();
     assert_eq!(models, [Some(AgentModel::Haiku), Some(AgentModel::Haiku)]);
     // One agent in its own copy asks for its own.
@@ -195,7 +195,7 @@ async fn a_tasks_workers_ask_for_its_coordinators_model() {
         .agent
         .started
         .lock()
-        .map(|s| s.last().and_then(|spec| spec.model))
+        .map(|s| s.last().and_then(|spec| spec.level.model))
         .unwrap_or_default();
     assert_eq!(last, Some(AgentModel::Opus));
     let other = json!({"method": "orchestration.start", "params": {
@@ -3772,6 +3772,7 @@ mod coordinator;
 mod keep;
 mod last_step;
 mod lead;
+mod levels;
 mod ready;
 
 /// A file change by `session` in its worktree, as the runtime maps one.

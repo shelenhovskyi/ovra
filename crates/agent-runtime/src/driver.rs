@@ -7,6 +7,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use ovra_core::protocol::agents::{AgentMessage, AgentStatus, Billing, SessionPassport};
+use ovra_core::protocol::levels::{
+    AgentContext, AgentEffort, COMPACT_EARLY_TOKENS, Level, model_arg,
+};
 use ovra_core::protocol::permissions::{Decision, PermissionReason};
 use ovra_core::services::{AgentHost, AgentImage, BeforeTool, ToolRole};
 use serde_json::Value;
@@ -25,6 +28,8 @@ pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
 pub(crate) enum Command {
     Send(String, Vec<AgentImage>),
     Interrupt,
+    /// The model, effort and context from the next message on.
+    Level(Level),
     /// Interrupts the turn and closes stdin, which ends the process.
     Stop,
 }
@@ -77,6 +82,8 @@ struct Driver {
     /// Permission requests waiting for a person, by control request id.
     asking: HashMap<String, JoinHandle<()>>,
     interrupts: u32,
+    /// Level changes asked for, for their request ids.
+    levels: u32,
     stopping: bool,
     /// The session's cost so far: `result.total_cost_usd` counts the whole
     /// session, `TurnEnd` one turn.
@@ -119,10 +126,27 @@ impl Driver {
         self.write(wire::interrupt(&format!("interrupt{}", self.interrupts)));
     }
 
+    /// Asks for `level` (`docs/specs/model-effort.md`): the model, effort
+    /// and compacting window, each set back to the account's when `level`
+    /// leaves it to the account.
+    fn level(&mut self, level: Level) {
+        self.levels += 1;
+        let model = level.model.map(|m| model_arg(m, level.context));
+        let id = format!("level{}", self.levels);
+        self.write(wire::set_model(&format!("{id}-model"), model.as_deref()));
+        let window = (level.context == AgentContext::CompactEarly).then_some(COMPACT_EARLY_TOKENS);
+        let settings = serde_json::json!({
+            "effortLevel": level.effort.map(AgentEffort::word),
+            "autoCompactWindow": window,
+        });
+        self.write(wire::apply_settings(&format!("{id}-settings"), settings));
+    }
+
     fn command(&mut self, command: Option<Command>) {
         match command {
             Some(Command::Send(text, images)) => self.send(text, images),
             Some(Command::Interrupt) => self.interrupt(),
+            Some(Command::Level(level)) => self.level(level),
             // A dropped handle means the core forgot the session.
             Some(Command::Stop) | None => {
                 if !self.stopping {
@@ -261,6 +285,14 @@ impl Driver {
                     let _ = task.await;
                 }
             }
+            // A level the session refused (a long context the account does
+            // not have): the session keeps running as it was.
+            Incoming::ControlResponse {
+                request_id,
+                error: Some(error),
+            } if request_id.starts_with("level") => {
+                tracing::warn!(%request_id, %error, "claude refused a model or effort change");
+            }
             Incoming::ControlResponse { .. } | Incoming::Ignored => {}
         }
         Ok(())
@@ -359,6 +391,7 @@ pub(crate) async fn run(
         queued: Some(vec![prompt]),
         asking: HashMap::new(),
         interrupts: 0,
+        levels: 0,
         stopping: false,
         cost_micro_usd: 0,
         rules,

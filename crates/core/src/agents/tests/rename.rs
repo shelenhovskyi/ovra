@@ -85,7 +85,7 @@ async fn as_its_first_turn_starts_the_agent_names_a_task_once() {
             .ends_with("<request>\nthe login page breaks when\nthe password is long\n</request>")
     );
     assert_eq!(
-        asked[0].model,
+        asked[0].level.model,
         Some(crate::protocol::agents::AgentModel::Haiku)
     );
     assert!(asked[0].tools.is_none() && asked[0].resume.is_none());

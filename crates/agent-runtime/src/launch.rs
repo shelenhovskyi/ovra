@@ -103,8 +103,8 @@ pub(crate) fn spawnable(line: &CommandLine) -> Command {
     command
 }
 
-use ovra_core::protocol::agents::AgentModel;
 use ovra_core::protocol::agents::SessionMode;
+use ovra_core::protocol::levels::{AgentContext, COMPACT_EARLY_TOKENS, Level, model_arg};
 use ovra_core::services::{AgentSpec, AgentState, CommandLine, SandboxProfile, ToolRole};
 
 use crate::claude_lists::CLAUDE_LISTS;
@@ -174,15 +174,15 @@ pub(crate) const RESEARCH_TOOLS_OFFLINE: &str = "Read,Grep,Glob";
 /// messages come back as `mcp_message` control requests. A coordinator only
 /// reads the project and directs workers: it gets no built-in tool that
 /// writes or runs anything (owner decision, 2026-11-24). A `research`
-/// session gets [`RESEARCH_TOOLS`] and no IDE tools. `model` asks for
-/// that model; `None` leaves the account's default.
+/// session gets [`RESEARCH_TOOLS`] and no IDE tools. `level` asks for its
+/// model, effort and context ([`level_args`]).
 pub(crate) fn args(
     conversation: &Conversation,
     trusted: bool,
     ide: Option<ToolRole>,
     research: bool,
     web: bool,
-    model: Option<AgentModel>,
+    level: Level,
 ) -> Vec<OsString> {
     let print = [
         "-p",
@@ -207,7 +207,7 @@ pub(crate) fn args(
             ide,
             research,
             web,
-            model,
+            level,
         ))
         .collect()
 }
@@ -220,7 +220,7 @@ pub(crate) fn session_args(
     ide: Option<ToolRole>,
     research: bool,
     web: bool,
-    model: Option<AgentModel>,
+    level: Level,
 ) -> Vec<OsString> {
     let ide = ide.filter(|_| !research);
     let mut args: Vec<&str> = vec![
@@ -266,9 +266,6 @@ pub(crate) fn session_args(
         ]),
         None => args.extend(["--append-system-prompt", TASK_PROMPT]),
     }
-    if let Some(model) = model {
-        args.extend(["--model", model.alias()]);
-    }
     match conversation {
         Conversation::New(id) => args.extend(["--session-id", id]),
         Conversation::Resume { id, fork } => {
@@ -277,6 +274,28 @@ pub(crate) fn session_args(
                 args.push("--fork-session");
             }
         }
+    }
+    args.into_iter()
+        .map(OsString::from)
+        .chain(level_args(level))
+        .collect()
+}
+
+/// `--model`, `--effort` and `--autocompact` for `level`; nothing for what
+/// it leaves to the account (`docs/specs/model-effort.md`).
+pub(crate) fn level_args(level: Level) -> Vec<OsString> {
+    let mut args = Vec::new();
+    if let Some(model) = level.model {
+        args.push("--model".to_owned());
+        args.push(model_arg(model, level.context));
+    }
+    if let Some(effort) = level.effort {
+        args.push("--effort".to_owned());
+        args.push(effort.word().to_owned());
+    }
+    if level.context == AgentContext::CompactEarly {
+        args.push("--autocompact".to_owned());
+        args.push(COMPACT_EARLY_TOKENS.to_string());
     }
     args.into_iter().map(OsString::from).collect()
 }
@@ -478,7 +497,7 @@ pub(crate) mod tests {
     }
 
     fn line_text(conversation: &Conversation, trusted: bool) -> String {
-        args(conversation, trusted, None, false, true, None)
+        args(conversation, trusted, None, false, true, Level::default())
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .map(|a| if a == TASK_PROMPT { "<task>".into() } else { a })
@@ -525,7 +544,7 @@ pub(crate) mod tests {
                 Some(role),
                 false,
                 true,
-                None,
+                Level::default(),
             );
             let args: Vec<_> = args
                 .iter()
@@ -566,7 +585,7 @@ pub(crate) mod tests {
             Some(ToolRole::Worker),
             true,
             true,
-            None,
+            Level::default(),
         )
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
@@ -585,7 +604,7 @@ pub(crate) mod tests {
             None,
             true,
             false,
-            None,
+            Level::default(),
         )
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
@@ -602,7 +621,7 @@ pub(crate) mod tests {
             None,
             true,
             true,
-            None,
+            Level::default(),
         )
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
@@ -615,27 +634,43 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_chosen_model_is_asked_for_by_its_alias() {
-        let with = |model| {
+    fn a_chosen_level_is_asked_for_by_model_effort_and_context() {
+        use ovra_core::protocol::agents::AgentModel;
+        use ovra_core::protocol::levels::{AgentContext, AgentEffort};
+        let with = |level| {
             args(
                 &Conversation::New("id".into()),
                 false,
                 None,
                 false,
                 true,
-                model,
+                level,
             )
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
         };
-        let sonnet = with(Some(AgentModel::Sonnet));
-        let at = sonnet.iter().position(|a| a == "--model");
-        assert_eq!(
-            at.and_then(|at| sonnet.get(at + 1)).map(String::as_str),
-            Some("sonnet")
-        );
-        assert!(!with(None).iter().any(|a| a == "--model"));
+        let value = |args: &[String], flag: &str| {
+            let at = args.iter().position(|a| a == flag)?;
+            args.get(at + 1).cloned()
+        };
+        let long = with(Level {
+            model: Some(AgentModel::Sonnet),
+            effort: Some(AgentEffort::Xhigh),
+            context: AgentContext::Long,
+        });
+        assert_eq!(value(&long, "--model").as_deref(), Some("sonnet[1m]"));
+        assert_eq!(value(&long, "--effort").as_deref(), Some("xhigh"));
+        assert_eq!(value(&long, "--autocompact"), None);
+        let early = with(Level {
+            context: AgentContext::CompactEarly,
+            ..Level::default()
+        });
+        assert_eq!(value(&early, "--autocompact").as_deref(), Some("200000"));
+        let account = with(Level::default());
+        for flag in ["--model", "--effort", "--autocompact"] {
+            assert!(!account.iter().any(|a| a == flag), "{flag}");
+        }
     }
 
     #[test]
@@ -659,7 +694,7 @@ pub(crate) mod tests {
             trusted: false,
             resume: None,
             no_web: false,
-            model: None,
+            level: Default::default(),
             images: Vec::new(),
             servers: Vec::new(),
             terminal: false,
@@ -696,7 +731,7 @@ pub(crate) mod tests {
                 Some(ToolRole::Worker),
                 false,
                 true,
-                None,
+                Level::default(),
             )
         };
         let mut worker = spec();

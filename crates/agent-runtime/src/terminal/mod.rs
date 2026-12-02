@@ -238,7 +238,7 @@ fn line(
             None,
             spec.mode == SessionMode::Research,
             !spec.no_web,
-            spec.model,
+            spec.level,
         ),
         spec,
     );

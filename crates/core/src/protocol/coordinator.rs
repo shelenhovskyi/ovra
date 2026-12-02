@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::agents::{AgentKind, AgentModel, SessionId};
 use super::context::ContextItem;
+use super::levels::TaskLevels;
 use super::orchestration::TaskId;
 use super::policy::AccessLevel;
 use super::projects::ProjectId;
@@ -139,6 +140,8 @@ pub enum CoordinatorRequest {
         agent: AgentKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<AgentModel>,
+        #[serde(default, skip_serializing_if = "TaskLevels::is_default")]
+        levels: TaskLevels,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,
         /// The Claude account the person sees in the box: the answer and
@@ -258,6 +261,7 @@ mod tests {
                     context: Vec::new(),
                     agent: AgentKind::Claude,
                     model: None,
+                    levels: Default::default(),
                     access: None,
                     account: None,
                 }),

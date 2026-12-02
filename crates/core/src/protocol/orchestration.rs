@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::agents::{AgentKind, AgentModel, SessionId};
 use super::context::ContextItem;
+use super::levels::TaskLevels;
 use super::policy::AccessLevel;
 use super::projects::ProjectId;
 use super::review::{ChangeKind, ReviewId};
@@ -219,6 +220,10 @@ pub enum OrchestrationRequest {
         /// workers use their coordinator's.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<AgentModel>,
+        /// Claude only: the effort, context and ceiling of its sessions
+        /// (`docs/specs/model-effort.md`).
+        #[serde(default, skip_serializing_if = "TaskLevels::is_default")]
+        levels: TaskLevels,
         /// With `solo`: the worker proposes a plan first and changes no
         /// file until the person approves it (`docs/specs/plan-first.md`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

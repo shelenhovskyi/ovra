@@ -7,6 +7,7 @@ use crate::Core;
 use crate::agents;
 use crate::path::RelPath;
 use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId, SessionMode};
+use crate::protocol::levels::Level;
 use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget, Worker};
 use crate::protocol::review::{ReviewId, ReviewItem, ReviewState};
 use crate::protocol::{ErrorCode, ProtocolError};
@@ -42,6 +43,21 @@ impl Core {
         task: &str,
         skip_setup: bool,
     ) -> Result<Worker> {
+        self.spawn_agent_at(caller, name, task, skip_setup, None)
+            .await
+    }
+
+    /// [`Core::spawn_agent`] with the level the coordinator `asked` for
+    /// and why, unless the person or Settings fixed the task's
+    /// (`docs/specs/model-effort.md`).
+    pub async fn spawn_agent_at(
+        &self,
+        caller: &ToolCaller,
+        name: &str,
+        task: &str,
+        skip_setup: bool,
+        asked: Option<(Level, String)>,
+    ) -> Result<Worker> {
         coordinator(caller)?;
         tasks::spawn(
             self,
@@ -49,6 +65,7 @@ impl Core {
             name.to_owned(),
             task.to_owned(),
             skip_setup,
+            asked,
         )
         .await
     }

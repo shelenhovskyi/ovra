@@ -6,10 +6,11 @@
 
 use super::{coordinator, lead, tasks};
 use crate::Core;
-use crate::protocol::agents::{AgentKind, AgentModel, AgentStatus};
+use crate::protocol::agents::{AgentKind, AgentStatus};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{Entry, Said};
+use crate::protocol::levels::TaskLevels;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::provenance::escaped;
@@ -39,7 +40,8 @@ pub(super) struct Message {
     pub(super) text: String,
     pub(super) context: Vec<ContextItem>,
     pub(super) agent: AgentKind,
-    pub(super) model: Option<AgentModel>,
+    /// With the request's model in `fixed`.
+    pub(super) levels: TaskLevels,
     pub(super) access: Option<AccessLevel>,
     /// `None` for the project's account.
     pub(super) account: Option<String>,
@@ -85,13 +87,13 @@ async fn answer(core: &Core, message: Message) {
         text,
         context,
         agent,
-        model,
+        levels,
         access,
         account,
     } = message;
     let how = How {
         agent,
-        model,
+        levels,
         account,
     };
     match answered(core, &project, reply_to, &text, &context, &how).await {
@@ -125,12 +127,12 @@ async fn answer(core: &Core, message: Message) {
             tracing::info!(project = %project.0, "the Coordinator starts a task instead of answering");
             let How {
                 agent,
-                model,
+                levels,
                 account,
             } = how;
             let with = tasks::Split {
                 agent,
-                model,
+                levels,
                 access,
                 account,
             };
@@ -157,7 +159,7 @@ async fn answer(core: &Core, message: Message) {
 /// Who answers, and runs the task if it comes to that.
 struct How {
     agent: AgentKind,
-    model: Option<AgentModel>,
+    levels: TaskLevels,
     account: Option<String>,
 }
 
@@ -190,7 +192,7 @@ async fn answered(
     };
     let ctx = core.agents_ctx();
     let account = how.account.as_deref();
-    let answer = crate::agents::answer_once(&ctx, project, account, prompt, how.model)
+    let answer = crate::agents::answer_once(&ctx, project, account, prompt, how.levels.first().0)
         .await
         .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
     if let Some(label) = pass_label(&answer) {

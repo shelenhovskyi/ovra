@@ -425,6 +425,25 @@ pub(crate) fn interrupt(request_id: &str) -> Value {
         "request": {"subtype": "interrupt"}})
 }
 
+/// Asks the running session for `model` (`claude --model`'s value) from
+/// its next message; `None` for the account's default. Checked on Claude
+/// Code 2.1.334.
+pub(crate) fn set_model(request_id: &str, model: Option<&str>) -> Value {
+    let mut request = json!({"subtype": "set_model"});
+    if let Some(model) = model {
+        request["model"] = json!(model);
+    }
+    json!({"type": "control_request", "request_id": request_id, "request": request})
+}
+
+/// Sets settings of the running session as its command line would: `null`
+/// takes one back. Checked on Claude Code 2.1.334 with `effortLevel` and
+/// `autoCompactWindow`.
+pub(crate) fn apply_settings(request_id: &str, settings: Value) -> Value {
+    json!({"type": "control_request", "request_id": request_id,
+        "request": {"subtype": "apply_flag_settings", "settings": settings}})
+}
+
 pub(crate) fn success(request_id: &str, response: Value) -> Value {
     json!({"type": "control_response", "response": {
         "subtype": "success", "request_id": request_id, "response": response}})

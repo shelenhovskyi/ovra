@@ -1,5 +1,6 @@
 import type { AgentKind, AgentModel, SessionId } from "./agents";
 import type { ContextItem } from "./context";
+import type { TaskLevels } from "./levels";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ChangeKind, ReviewId } from "./review";
@@ -146,6 +147,8 @@ export type OrchestrationRequest =
         attempt_of?: TaskId;
         /** Claude only: the model its sessions ask for; a coordinator's workers use their coordinator's. */
         model?: AgentModel;
+        /** Claude only: the effort, context and ceiling of its sessions (`docs/specs/model-effort.md`). */
+        levels?: TaskLevels;
         /** With `solo`: proposes a plan first and changes no file until the person approves it. */
         plan_first?: boolean;
         /** With `solo`: other projects the worker changes too, each in its own copy, at most three. */
