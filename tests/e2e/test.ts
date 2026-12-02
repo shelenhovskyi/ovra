@@ -139,7 +139,7 @@ export async function skipFirstTask(page: Page): Promise<void> {
 }
 
 /** Adds `root` to the daemon's projects over its WebSocket; resolves with the project's id. */
-export async function addProject(url: string, root: string): Promise<string> {
+async function addProject(url: string, root: string): Promise<string> {
   const [project] = await callCore(url, [{ method: "projects.add", params: { root } }]);
   const id = (project as { id: string }).id;
   // Tests start from the strictest policy, not the level the core suggests
@@ -331,13 +331,4 @@ export async function expectAccessible(
   expect(found, `accessibility problems ${where}`).toEqual([]);
   const scrolling = await page.evaluate(scrollingHeaders, within ?? null);
   expect(scrolling, `headers that scroll with their content ${where}`).toEqual([]);
-}
-
-/** Presses Tab (Shift+Tab with `back`) until `target` has focus; fails after `limit` presses. */
-export async function tabTo(page: Page, target: Locator, { back = false, limit = 25 } = {}): Promise<void> {
-  for (let presses = 0; presses < limit; presses++) {
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press(back ? "Shift+Tab" : "Tab");
-  }
-  await expect(target, `not reached with ${limit} presses`).toBeFocused({ timeout: 0 });
 }

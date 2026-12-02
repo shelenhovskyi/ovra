@@ -6,7 +6,7 @@ import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test
 
 // axe on the screens every session passes through, in each look a person can
 // ask the system for. The agent, review, git and Focus flows run it in their
-// own tests (agents.spec.ts, git.spec.ts), where those screens are reached.
+// own tests (review.spec.ts, git.spec.ts), where those screens are reached.
 // One test, so the page starts once.
 test("the start screen, an open file and the palette pass axe in every look; forced colors keep focus rings", async ({
   page,

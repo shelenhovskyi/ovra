@@ -1,0 +1,419 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Locator, Page } from "@playwright/test";
+import { clickWhenArmed, expect, loadProject, openSide, stopAgents, test } from "../test";
+
+// Reviews in the new window (docs/specs/redesign-list.md, R2 and SD): a task
+// that waits for review shows the decision bar in its dock; "Show changes"
+// opens the side on its changes, and Keep, Ask for changes and Discard act
+// at once with Undo beside the state word. The daemon runs with
+// --fake-agent: a Coordinator task starts three parts (docs, tests, lint),
+// each asks to write NOTES.md in its copy, then waits for review.
+// Approvals are shared by a daemon's projects, so these tests take turns.
+test.use({ ui: "new" });
+test.describe.configure({ mode: "serial" });
+test.afterEach(({ page }) => stopAgents(page));
+
+/** A repository with README.md committed, made once per worker and copied for each test. */
+let template: string | undefined;
+function gitTemplate(): string {
+  if (template) return template;
+  const dir = mkdtempSync(join(tmpdir(), "ovra-review-template-"));
+  writeFileSync(join(dir, "README.md"), "teh readme\n");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  git("init", "-q", "-b", "main");
+  // In the repository, not on the command line: Ovra's own git commits a
+  // pull request's work too, and CI has no identity of its own.
+  git("config", "user.name", "e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  git("add", ".");
+  git("commit", "-q", "-m", "start");
+  template = dir;
+  return dir;
+}
+
+/** Opens a new git repository with README.md and `files` committed, on the Coordinator page; returns its folder. */
+async function openGitProject(page: Page, prefix: string, files: Record<string, string> = {}): Promise<string> {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  cpSync(gitTemplate(), dir, { recursive: true });
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  if (Object.keys(files).length > 0) {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+    git("add", ".");
+    git("commit", "-q", "--amend", "--no-edit");
+  }
+  await page.clock.install();
+  await loadProject(page, dir);
+  await expect(page.getByRole("main", { name: "Coordinator" })).toBeVisible();
+  return dir;
+}
+
+/** The text of `path`, or `null` while it does not exist. */
+function readIfThere(path: string): string | null {
+  return existsSync(path) ? readFileSync(path, "utf8") : null;
+}
+
+/** Starts `text` from the Coordinator's box with the box's `options` picked. */
+async function start(page: Page, text: string, ...options: string[]): Promise<void> {
+  if (options.length > 0) {
+    await page.getByRole("button", { name: "Options" }).click();
+    for (const name of options) await page.getByRole("menuitemcheckbox", { name }).click();
+    await page.keyboard.press("Escape");
+  }
+  await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill(text);
+  await page.keyboard.press("ControlOrMeta+Enter");
+}
+
+/** The list's row named `name`. */
+function row(page: Page, name: string): Locator {
+  return page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: new RegExp(`^${name}`) });
+}
+
+/**
+ * Allows `count` requests "Wants to change a file", opening in turn each row
+ * that waits on one (`rows`: a part's row says only its state; a task's adds how long).
+ */
+async function allowWrites(page: Page, count: number, rows = /Wants approval$/): Promise<void> {
+  const waiting = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: rows });
+  const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
+  for (let left = count; left > 0; left--) {
+    await expect(waiting).toHaveCount(left);
+    await waiting.first().click();
+    await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+    await expect(waiting).toHaveCount(left - 1);
+  }
+}
+
+test("a task's three parts are kept, discarded and sent back from their dock, with Undo after the Keep", async ({
+  page,
+}) => {
+  const dir = await openGitProject(page, "ovra-review-parts-");
+  await start(page, "Write the notes");
+  await allowWrites(page, 3);
+  const task = page.getByRole("main", { name: "Task" });
+  const dock = page.getByTestId("centre-dock");
+  const side = page.getByTestId("side");
+
+  // Keep waits until the changes were on screen: Show changes opens the side on them.
+  await row(page, "docs").click();
+  await expect(task.getByRole("heading", { name: "Write the docs notes." })).toBeVisible();
+  await dock.getByTestId("review-show-changes").click();
+  await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
+  const review = side.getByTestId("review-tab");
+  // It opens on the summary: what was done, what was checked; each file opens its diff.
+  await expect(review).toContainText("Wrote NOTES.md.");
+  await review
+    .getByRole("navigation", { name: "Changed files" })
+    .getByRole("button", { name: /NOTES\.md/ })
+    .click();
+  await expect(review).toContainText("Notes from a worker.");
+  await dock.getByRole("button", { name: /^Keep changes/ }).click();
+  await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
+  await expect(task.getByText(/^Kept\./)).toBeVisible();
+  // Undo, beside the state word and never where Keep was, takes the Keep back; it can be kept again.
+  await task.getByTestId("review-undo").click();
+  await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
+  const keep = dock.getByRole("button", { name: /^Keep changes/ });
+  await expect(keep).toHaveAttribute("aria-disabled", "false");
+  await keep.click();
+  await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
+
+  // Discard of a separate copy cannot be undone, so it asks once, in the middle of the bar.
+  await row(page, "tests").click();
+  await expect(task.getByRole("heading", { name: "Write the tests notes." })).toBeVisible();
+  await dock.getByRole("button", { name: "Discard", exact: true }).click();
+  await dock.getByRole("button", { name: "Discard for good" }).click();
+  await expect(task.getByText(/^Discarded\./)).toBeVisible();
+  expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
+
+  // Ask for changes sends the person's words; the rework shows in the same review once the write is allowed.
+  await row(page, "lint").click();
+  await expect(task.getByRole("heading", { name: "Write the lint notes." })).toBeVisible();
+  await dock.getByRole("button", { name: "Ask for changes" }).click();
+  await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Say what lint checks.");
+  await dock.getByRole("button", { name: "Send to the agent" }).click();
+  const rework = dock.getByRole("group", { name: "Approval: Wants to change a file" });
+  await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }));
+  // The project moved on with the docs part's Keep: Bring in is offered first, Show changes still shows them.
+  await expect(dock.getByTestId("review-bring-in")).toBeVisible();
+  await dock.getByRole("button", { name: "Show changes" }).click();
+  await review
+    .getByRole("navigation", { name: "Changed files" })
+    .getByRole("button", { name: /NOTES\.md/ })
+    .click();
+  await expect(review).toContainText("Notes reworked after your comment.");
+});
+
+test("one agent's copy is explained, gets a second opinion and is kept from the keyboard", async ({ page }) => {
+  // The second opinion is turned on in Settings > Extras; here before the page loads.
+  await page.addInitScript(() => localStorage.setItem("ovra.agents.prefs", JSON.stringify({ secondOpinion: true })));
+  const dir = await openGitProject(page, "ovra-review-own-");
+  await start(page, "Write the notes", "One agent, no Coordinator");
+  await allowWrites(page, 1, /Wants approval/);
+  // It wrote its own copy, not the project's folder.
+  expect(readIfThere(join(dir, "NOTES.md"))).toBeNull();
+  const dock = page.getByTestId("centre-dock");
+  await dock.getByTestId("review-show-changes").click();
+  const review = page.getByTestId("side").getByTestId("review-tab");
+  const files = review.getByRole("navigation", { name: "Changed files" });
+
+  // Explain: a read-only agent's plain words, on the summary.
+  const more = dock.getByRole("button", { name: "More" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Explain in plain words" }).click();
+  await expect(review).toContainText("Adds a line about the agent's work.");
+  // Second opinion: another agent lists problems on the summary; sending one is the person's press.
+  await more.click();
+  await page.getByRole("menuitem", { name: /^Second opinion from/ }).click();
+  const opinion = review.getByTestId("inbox-opinion");
+  await expect(opinion).toContainText("The note does not say which worker wrote it.");
+  await opinion.getByTestId("inbox-opinion-send").click();
+  await expect(dock.getByRole("textbox", { name: "What should the agent change?" })).toHaveValue(
+    "A second opinion found this in NOTES.md:1: The note does not say which worker wrote it.",
+  );
+  await dock.getByRole("button", { name: "Cancel" }).click();
+
+  // Keep from the keyboard (Mod+Shift+K) once the changes were shown.
+  const keep = dock.getByRole("button", { name: /^Keep changes/ });
+  await expect(keep).toHaveAttribute("aria-disabled", "false");
+  await page.keyboard.press("ControlOrMeta+Shift+K");
+  await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
+  await expect(page.getByRole("main", { name: "Task" }).getByText(/^Kept\./)).toBeVisible();
+});
+
+// The daemon's fake forge has the project's own branches on `origin`, and
+// gives each pull request three checks: build passed, test failed, lint runs.
+test("a copy's changes open as a draft pull request whose checks show with its changes", async ({ page }) => {
+  await openGitProject(page, "ovra-review-pr-");
+  await start(page, "Write the notes", "One agent, no Coordinator");
+  await allowWrites(page, 1, /Wants approval/);
+  const dock = page.getByTestId("centre-dock");
+  await expect(dock.getByTestId("review-decision")).toBeVisible();
+  await dock.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Upload and open a pull request…" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Open pull request" });
+  await expect(dialog.getByRole("list", { name: "Files in the pull request" })).toContainText("NOTES.md");
+  await expect(dialog.getByTestId("pr-where")).toContainText("Signed in as octo on github.com");
+  await expect(dialog.getByRole("textbox", { name: "Base branch" })).toHaveValue("main");
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("Wrote NOTES.md.");
+  await expect(dialog.getByRole("checkbox", { name: "Draft" })).toBeChecked();
+  await dialog.getByRole("textbox", { name: "Title" }).fill("Add the notes");
+  await dialog.getByRole("button", { name: "Create pull request" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The task says its check failed; its changes' summary in the side has the pull request and its checks.
+  const task = page.getByRole("main", { name: "Task" });
+  await expect(task).toContainText("Check failed");
+  await task.getByTestId("centre-side").click();
+  const review = page.getByTestId("side").getByTestId("review-tab");
+  await expect(review.getByTestId("pr-chip")).toHaveText(/^PR #\d+ · draft · 1 of 3 checks passed$/);
+  const checks = review.getByRole("list", { name: "Checks" });
+  await expect(checks.getByRole("listitem")).toHaveText([/Passed\s*build/, /Failed\s*test/, /Running\s*lint/]);
+  await expect(checks.getByRole("button", { name: "Send the log of test to the agent" })).toBeVisible();
+});
+
+test("a research task changes nothing, its report is saved as a doc, and a schedule runs one", async ({ page }) => {
+  const dir = await openGitProject(page, "ovra-review-research-");
+  await start(page, "How does the readme read?", "Research only, change nothing");
+  // The fake agent asks to run `ls -la` and edit README.md: research refuses both without asking.
+  await row(page, "How does the readme read").click();
+  const task = page.getByRole("main", { name: "Task" });
+  const save = task.getByRole("button", { name: "Save as doc" });
+  await expect(save).toBeVisible();
+  await save.click();
+  const day = new Date().toISOString().slice(0, 10);
+  const path = `docs/research/${day}-how-does-the-readme-read.md`;
+  await expect(task.getByTestId("task-report")).toContainText(`Saved as ${path}`);
+  expect(readIfThere(join(dir, path))).toContain("# How does the readme read?");
+  expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("teh readme\n");
+
+  // A schedule, once switched on in Settings, runs the same kind of task.
+  await page.keyboard.press("ControlOrMeta+Comma");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const panes = settings.getByRole("navigation", { name: "Settings panes" });
+  // Schedules are an extra: off by default, and no Schedules pane until it is on.
+  await panes.getByRole("button", { name: "Extras" }).click();
+  const toggle = settings.getByTestId("schedules-switch");
+  await expect(toggle).not.toBeChecked();
+  await expect(panes.getByRole("button", { name: "Schedules" })).toHaveCount(0);
+  await toggle.check();
+  try {
+    await settings.getByRole("button", { name: "Set up schedules" }).click();
+    const pane = settings.getByTestId("schedules-pane");
+    await pane.getByRole("button", { name: "Add schedule" }).click();
+    await pane.getByLabel("Name").fill("Nightly check");
+    await pane.getByLabel("What to do").fill("How does the readme read?");
+    // Twelve hours away, so the clock leaves it alone during the test.
+    const hour = String((new Date().getHours() + 12) % 24).padStart(2, "0");
+    await pane.getByLabel("Time").fill(`${hour}:00`);
+    await pane.getByRole("button", { name: "Add schedule" }).click();
+    const schedule = pane.getByTestId("schedule-row");
+    await expect(schedule).toContainText("Every day at");
+    await expect(schedule.getByTestId("schedule-next")).toContainText("Next run");
+    await schedule.getByRole("button", { name: "Run now" }).click();
+    await expect(schedule.getByTestId("schedule-last")).toContainText("Last run started");
+    await page.keyboard.press("ControlOrMeta+Comma");
+    await expect(page.getByRole("navigation", { name: "Tasks" })).toContainText("Nightly check");
+  } finally {
+    // The daemon is shared: other tests see Settings as they expect.
+    await page.keyboard.press("ControlOrMeta+Comma");
+    await panes.getByRole("button", { name: "Extras" }).click();
+    await settings.getByTestId("schedules-switch").uncheck();
+  }
+});
+
+// Worktree setup (docs/specs/worktree-setup.md): the fake dev servers run a
+// setup step named `fail` as a failure, so each part stays preparing with the
+// failed step until the person starts it anyway.
+test("a part is prepared, its setup fails, and Start anyway starts it", async ({ page }) => {
+  const setup = { setup: [{ command: ["pnpm", "install"] }, { command: ["fail"] }] };
+  await openGitProject(page, "ovra-review-setup-", { ".ovra/worktree.json": JSON.stringify(setup) });
+  await start(page, "Write the notes");
+  // Parts fold under their task; a part's page says where its setup failed.
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "3 more parts" }).click();
+  const docs = row(page, "docs");
+  await docs.click();
+  const task = page.getByRole("main", { name: "Task" });
+  const prepared = task.getByTestId("worker-setup");
+  await expect(prepared.getByTestId("worker-setup-failed")).toHaveText("Step 2 of 2: fail exited with code 1");
+  await prepared.getByRole("button", { name: "Show output" }).click();
+  await expect(prepared.getByTestId("worker-setup-log")).toHaveText("fake fail");
+  await expect(prepared.getByRole("button", { name: "Retry" })).toBeVisible();
+  await prepared.getByRole("button", { name: "Start anyway" }).click();
+  // The part's agent starts in its copy and asks to write its notes.
+  const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await expect(prepared).toHaveCount(0);
+});
+test("a task in your folder: files that can run code and git hooks need a look before Keep", async ({ page }) => {
+  const dir = await openGitProject(page, "ovra-review-protected-");
+  await start(page, "Fix the typo", "Work in my folder, not in a copy");
+  await row(page, "Fix the typo").click();
+  const dock = page.getByTestId("centre-dock");
+  for (const head of ["Wants to run a command", "Wants to change a file"])
+    await clickWhenArmed(
+      page,
+      dock.getByRole("group", { name: `Approval: ${head}` }).getByRole("button", { name: "Deny", exact: true }),
+    );
+  const task = page.getByRole("main", { name: "Task" });
+  await expect(task.getByText("Claude: Done.")).toBeVisible();
+
+  // Not the agent's file tools: the person (here the test) writes these.
+  writeFileSync(join(dir, ".envrc"), "echo hi\n");
+  writeFileSync(join(dir, ".mcp.json"), "{}\n");
+  writeFileSync(join(dir, ".git/hooks/pre-commit"), "#!/bin/sh\n");
+  await expect(dock).toContainText("Look at .envrc, .mcp.json first: they can run code or change agent rules.");
+  await dock.getByRole("button", { name: "Show changes" }).click();
+  const review = page.getByTestId("side").getByTestId("review-tab");
+  await expect(review).toContainText(
+    "Git's settings changed while this task ran: .git/hooks/pre-commit (added). Git hooks run programs when you commit or push",
+  );
+  await expect(review).toContainText("Keep and Discard don't touch them.");
+  await expect(dock).toContainText("These changes are already in your folder; Keep accepts them.");
+  // Keep waits until each of those files was on screen.
+  const keep = dock.getByRole("button", { name: /^Keep changes/ });
+  await expect(keep).toHaveAttribute("aria-disabled", "true");
+  const files = review.getByRole("navigation", { name: "Changed files" });
+  await files.getByRole("button", { name: /\.envrc/ }).click();
+  await expect(review).toContainText("echo hi");
+  await expect(keep).toHaveAttribute("aria-disabled", "true");
+  await files.getByRole("button", { name: /\.mcp\.json/ }).click();
+  await expect(keep).toHaveAttribute("aria-disabled", "false");
+  await keep.click();
+  await expect(task.getByText(/^Kept\./)).toBeVisible();
+  expect(existsSync(join(dir, ".envrc"))).toBe(true);
+  expect(existsSync(join(dir, ".git/hooks/pre-commit"))).toBe(true);
+});
+
+test("an agent's answer ends with a three-line summary, and Earlier tasks finds it once archived", async ({ page }) => {
+  await openGitProject(page, "ovra-review-history-");
+  const word = `zebra${Date.now()}`;
+  await start(page, `Write a README.md about ${word}`, "Work in my folder, not in a copy");
+  await row(page, "Write a README.md").click();
+  const task = page.getByRole("main", { name: "Task" });
+  const summary = task.getByTestId("transcript");
+  await expect(summary).toContainText(/Done: wrote README\.md\s*Checked: every command in it ran\s*Left: Nothing/);
+
+  // Archived, it leaves the list; Earlier tasks finds it by a word in any case.
+  await task.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await expect(row(page, "Write a README.md")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: "Earlier tasks" }).click();
+  const earlier = page.getByTestId("sheet");
+  await earlier.getByRole("searchbox", { name: "Search earlier tasks" }).fill(word.toUpperCase());
+  const found = earlier.getByRole("button", { name: new RegExp(`Write a README\\.md about ${word}`) });
+  await expect(found).toHaveCount(1);
+  await expect(found).toContainText("Archived");
+  await found.click();
+  await expect(summary).toContainText(`Write a README.md about ${word}`);
+  await expect(summary).toContainText(/Done: wrote README\.md/);
+});
+
+test("go back to a message: its file is gone and the message is back in the box; undo brings it back, and the whole task undoes from its decision", async ({
+  page,
+}) => {
+  // Tasks that start with "Checkpoint" write one.txt, then two.txt on the reply.
+  const dir = await openGitProject(page, "ovra-review-checkpoints-");
+  await start(page, "Checkpoint: write one", "Work in my folder, not in a copy");
+  await row(page, "Checkpoint").click();
+  const task = page.getByRole("main", { name: "Task" });
+  const dock = page.getByTestId("centre-dock");
+  const write = dock.getByRole("group", { name: "Approval: Wants to change a file" });
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
+  // Its changes wait for review: Ask for changes is the way to tell it more.
+  await dock.getByRole("button", { name: "Ask for changes" }).click();
+  await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Now write two");
+  await dock.getByRole("button", { name: "Send to the agent" }).click();
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await expect.poll(() => readIfThere(join(dir, "two.txt"))).toBe("two.txt from the agent\n");
+
+  // From the keyboard: the quiet action shows on focus, and it asks nothing.
+  const back = task.getByRole("button", { name: "Go back to here" });
+  await expect(back).toHaveCount(2);
+  await back.nth(1).focus();
+  await page.keyboard.press("Enter");
+  const result = task.getByTestId("task-went-back");
+  await expect(result).toContainText("Set back: two.txt.");
+  expect(readIfThere(join(dir, "two.txt"))).toBeNull();
+  expect(readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
+  await expect(task.getByRole("textbox", { name: "Message to Claude" })).toHaveValue("Now write two");
+  await expect(task.getByTestId("set-back-divider")).toBeVisible();
+  await result.getByRole("button", { name: "Undo go back" }).click();
+  await expect(result).toContainText("Put back: two.txt.");
+  expect(readIfThere(join(dir, "two.txt"))).toBe("two.txt from the agent\n");
+  await expect(task.getByTestId("set-back-divider")).toBeHidden();
+
+  // The whole task, from its decision bar: Discard puts the folder back as it was, and Undo beside the state word brings it back.
+  await dock.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect.poll(() => [readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))]).toEqual([null, null]);
+  await task.getByTestId("review-undo").click();
+  await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
+});
+
+test("a folder task's part is undone in the editor, from the line above it", async ({ page }) => {
+  // The "Checkpoint" agent writes one.txt over what is there.
+  const dir = await openGitProject(page, "ovra-review-parts-", { "one.txt": "first\nsecond\n" });
+  await start(page, "Checkpoint: write one", "Work in my folder, not in a copy");
+  await row(page, "Checkpoint").click();
+  const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await expect(page.getByTestId("review-decision")).toBeVisible();
+
+  const code = await openSide(page, { tab: "files", width: "full" });
+  await code.getByRole("radio", { name: "Your project" }).check();
+  await code.getByRole("treeitem", { name: /one\.txt/ }).dblclick();
+  await page.keyboard.press("ControlOrMeta+Alt+E");
+  const part = code.getByTestId("agent-part");
+  await expect(part).toHaveAttribute("aria-label", "Claude: 1 line added, 2 lines removed");
+  await part.getByRole("button", { name: /^Undo this part/ }).click();
+  await expect(part).toHaveCount(0);
+  await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("first\nsecond\n");
+  await expect(code.locator(".cm-line").first()).toHaveText("first");
+});
