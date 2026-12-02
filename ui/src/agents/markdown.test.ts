@@ -95,27 +95,34 @@ it("shows a code span that names a file as its name and line, the whole path on 
     ),
     "text/html",
   );
-  const links = [...doc.querySelectorAll("a.file")];
+  const links = [...doc.querySelectorAll(".file")];
   expect(links.map((a) => a.textContent)).toEqual([
     "RecordModel.swift:179",
     "spec.md:137,145",
     "RecordSettingsBar.swift:28–44",
     "feedback/",
   ]);
+  // A folder shows its name but is no link: the editor opens files.
   expect(links.map((a) => a.getAttribute("href"))).toEqual([
     "Modules/Record/RecordModel.swift:179",
     "spec.md:137",
     "RecordSettingsBar.swift:28",
-    ".build/feedback/",
+    null,
   ]);
+  expect(links[3]?.localName).toBe("span");
   expect(links[0]?.getAttribute("title")).toBe("Modules/Record/RecordModel.swift:179");
   expect(links[0]?.querySelector(".line")?.textContent).toBe(":179");
 });
 
 it("leaves code that is no path as code", () => {
   const html = renderChat(
-    "`roll.radius: 12` `Spacing.sm` `.playing` `state == .ready` `origin/dev` `{A,B}.swift` `https://x.io/a.ts`\n\n```\na/b.ts\n```",
+    "`roll.radius: 12` `Spacing.sm` `.playing` `state == .ready` `origin/dev` `{A,B}.swift` `https://x.io/a.ts` `Node.js` `self.m`\n\n```\na/b.ts\n```\n\n[**`x.ts`**](https://example.com)",
   );
   expect(html).not.toContain('class="file"');
   expect(html).toContain("<code>Spacing.sm</code>");
+  expect(html).toContain("<code>Node.js</code>");
+  // Code in a link stays code: a press follows the link.
+  expect(html).toContain(
+    '<a href="https://example.com" title="https://example.com"><strong><code>x.ts</code></strong></a>',
+  );
 });

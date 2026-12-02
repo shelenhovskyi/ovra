@@ -1,6 +1,6 @@
 // A long message the agent was sent (a Coordinator's task brief, a pasted
-// spec) folds to its first sentence and a few lines, so the conversation
-// starts with what was asked, not a wall of text.
+// spec) folds to its first sentence until the person opens it, so the
+// conversation starts with what was asked, not a wall of text.
 
 /** A message longer than this many characters or lines folds. */
 const LONG_CHARS = 360;
@@ -11,7 +11,7 @@ const TITLE_CHARS = 120;
 export interface Brief {
   /** The first sentence, the message's heading. */
   title: string;
-  /** The rest of the message, shown a few lines at a time until opened. */
+  /** The rest of the message, hidden until the person opens it. */
   rest: string;
 }
 

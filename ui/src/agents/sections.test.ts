@@ -48,3 +48,13 @@ it("leaves an answer without Needs you or Ready to start as text", () => {
   expect(reportSections("Done.\n\n## Changes\n- a\n\n## Tests\n- b")).toBeNull();
   expect(reportSections("```\n## Needs you\n```")).toBeNull();
 });
+
+it("takes a wrapped first paragraph whole as the line, and keeps C# in a title", () => {
+  const parsed = reportSections(
+    "Done.\n\n## Needs you\nOne question about\nthe keys.\n\n- Which? (item 8)\n\n## C# ##\n- a",
+  );
+  expect(parsed?.sections.map((s) => [s.title, s.line, s.body])).toEqual([
+    ["Needs you", "One question about the keys.", "- Which? (item 8)"],
+    ["C#", "1 item", "- a"],
+  ]);
+});

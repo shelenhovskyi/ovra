@@ -35,7 +35,7 @@ it("renders streaming text at once, then at most every 100 ms with the latest te
 it("shows a finished report as its result and sections, Needs you open, the rest on press", () => {
   const onlink = vi.fn();
   const text =
-    "All 33 archives are new.\n\n## Needs you\n- Which prototype is the latest? (#24)\n\n## A. Create\nLook fixes only.\n\n- #32 see `Record/RecordAppearance.swift:12`";
+    "All 33 archives are new.\n\n## Needs you\n- Which prototype is the latest? (#24)\n\n## Ready to start\nItems 6 and 7.\n\n## A. Create\nLook fixes only.\n\n- #32 see `Record/RecordAppearance.swift:12`";
   const app = mount(AgentText, { target: document.body, props: { text, onlink } });
   flushSync();
   const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=report-sections] button")];
@@ -45,6 +45,8 @@ it("shows a finished report as its result and sections, Needs you open, the rest
   ]);
   expect(document.body.textContent).toContain("Which prototype is the latest?");
   expect(document.body.textContent).not.toContain("#32");
+  // A section that is only its line has nothing to open: no button.
+  expect(document.querySelector("[data-testid=report-sections] .row")?.textContent).toContain("Items 6 and 7.");
   rows[1]?.click();
   flushSync();
   document.querySelector<HTMLElement>("a.file")?.click();

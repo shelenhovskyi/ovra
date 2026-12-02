@@ -174,37 +174,43 @@ const FILE_PATH = new RegExp(
   `^(?!\\w+:)((?:~?/)?(?:[\\w.@+-]+/)*[\\w.@+-]+\\.(?:${FILE_TYPES}))((?::\\d+(?:[-–]\\d+)?(?:,\\d+)*)?)$|^((?:~?/)?(?:[\\w.@+-]+/)+)\\*?$`,
 );
 
+/** File types too often part of a name (`Node.js`, `self.m`) to link a bare name without a line. */
+const AMBIGUOUS = /\.(js|m|h|c)$/;
+
 /**
  * Code spans that name a file become links that show its name and line
  * (`RecordModel.swift:179`), the whole path on hover, so a long path no
  * longer wraps across lines. A press follows it like any link (`onlink`).
+ * A folder shows the same way but is no link: the editor opens files.
  * Built from the span's text, after `clean`, so nothing of the agent's
  * markup gets in.
  */
 function fileChips(body: HTMLElement): void {
   for (const code of body.querySelectorAll("code")) {
-    if (code.parentElement?.localName === "pre" || code.parentElement?.localName === "a") continue;
+    // Code in a block or inside a link stays: a link in a link would follow the inner one.
+    if (code.closest("pre, a")) continue;
     const text = code.textContent ?? "";
     const match = FILE_PATH.exec(text);
     if (!match) continue;
     const folder = match[3];
     const path = folder ?? match[1] ?? "";
     const line = folder ? "" : (match[2] ?? "");
+    if (!folder && !line && !path.includes("/") && AMBIGUOUS.test(path)) continue;
     const name = folder ? `${folder.split("/").at(-2) ?? folder}/` : (path.split("/").at(-1) ?? path);
     const doc = code.ownerDocument;
-    const link = doc.createElement("a");
-    link.className = "file";
+    const chip = doc.createElement(folder ? "span" : "a");
+    chip.className = "file";
     // The first line only: an editor opens one place.
-    link.setAttribute("href", `${path}${/^:\d+/.exec(line)?.[0] ?? ""}`);
-    link.setAttribute("title", text);
-    link.append(name);
+    if (!folder) chip.setAttribute("href", `${path}${/^:\d+/.exec(line)?.[0] ?? ""}`);
+    chip.setAttribute("title", text);
+    chip.append(name);
     if (line) {
       const at = doc.createElement("span");
       at.className = "line";
       at.append(line);
-      link.append(at);
+      chip.append(at);
     }
-    code.replaceWith(link);
+    code.replaceWith(chip);
   }
 }
 

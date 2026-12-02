@@ -137,17 +137,21 @@ impl Conversation {
 
 /// What a coordinator and a worker are told about their role, after Claude
 /// Code's own system prompt.
-/// Each ends with how to write what the person reads (`answers.md`).
+/// Each ends with how to write what the person reads (`answers.md`), a
+/// paragraph of its own.
 const COORDINATOR_PROMPT: &str = concat!(
     include_str!("../../../agents/roles/coordinator.md"),
+    "\n",
     include_str!("../../../agents/roles/answers.md")
 );
 const WORKER_PROMPT: &str = concat!(
     include_str!("../../../agents/roles/worker.md"),
+    "\n",
     include_str!("../../../agents/roles/answers.md")
 );
 const RESEARCH_PROMPT: &str = concat!(
     include_str!("../../../agents/roles/research.md"),
+    "\n",
     include_str!("../../../agents/roles/answers.md")
 );
 /// What a plain session (one agent, no IDE tools) is told: end a task with

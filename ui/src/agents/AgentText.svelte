@@ -164,6 +164,7 @@ function onclick(event: MouseEvent): void {
     font-size: 0.88em;
     background: color-mix(in srgb, var(--s3) 70%, transparent);
     padding: 0 var(--sp-1);
+    /* --r-xs (8 px) would make a pill of a code span; 4 px is the smallest radius allowed. */
     border-radius: 4px;
   }
   /* --s1: comments in code keep 4.5:1 on it, as in the Markdown viewer. */
@@ -194,6 +195,7 @@ function onclick(event: MouseEvent): void {
      stripe, the header stays on top while a long one scrolls inside it. */
   .md :global(table) {
     display: block;
+    /* About 14 rows: a longer table scrolls inside its box, as code blocks do at 360 px. */
     max-height: 420px;
     overflow: auto;
     border-collapse: collapse;
@@ -233,17 +235,21 @@ function onclick(event: MouseEvent): void {
   }
   /* A file the agent names: its name and line as a quiet link, the path on
      hover. No capsule: a line of names stays calm (owner, 2026-12-02). */
-  .md :global(a.file) {
+  .md :global(.file) {
     color: inherit;
     text-decoration: underline;
     text-decoration-color: var(--s4);
     text-underline-offset: 3px;
     white-space: nowrap;
   }
+  /* A folder is no link. */
+  .md :global(span.file) {
+    text-decoration: none;
+  }
   .md :global(a.file:hover) {
     text-decoration-color: currentColor;
   }
-  .md :global(a.file .line) {
+  .md :global(.file .line) {
     color: var(--text-2);
   }
   .md :global(hr) {

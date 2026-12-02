@@ -1,12 +1,12 @@
-// An agent's report in the shape its role prompt asks for (agents/roles/*.md,
-// "How to write answers"): the result first, then `## Needs you`, `## Ready
+// An agent's report in the shape its role prompt asks for (agents/roles/answers.md,
+// "How to write what the person reads"): the result first, then `## Needs you`, `## Ready
 // to start`, one `##` section per area and reference tables last. The UI
 // shows each section as a heading and one line that opens to the rest, with
 // Needs you open; any other answer stays plain Markdown.
 
 /** Sections whose name marks an answer as such a report. */
 const MARKS = /^(needs you|ready to start)$/i;
-const H2 = /^ {0,3}## +(.+?)\s*#*\s*$/;
+const H2 = /^ {0,3}## +(.+?)(?:\s+#+)?\s*$/;
 const FENCE = /^ {0,3}(```|~~~)/;
 const ITEM = /^ {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+\S/;
 const ROW = /^ {0,3}\|/;
@@ -59,12 +59,21 @@ export function reportSections(text: string): Report | null {
   return { intro, sections };
 }
 
-/** The body's own first line when it is plain text, else a count of what it holds. */
+/** A line that starts a block of its own: a heading, quote, table, fence or list item. */
+const BLOCK = /^ {0,3}(#{1,6}[ \t]|>|\||```|~~~|[-*+][ \t]|\d{1,3}[.)][ \t])/;
+/** The longest first paragraph that still reads as one line. */
+const LINE_CHARS = 160;
+
+/** The body's own first paragraph when it is short plain text, else a count of what it holds. */
 function lineOf(body: string, noun: string): { line: string; body: string } {
-  const [first = "", ...rest] = body.split("\n");
-  const plain = first.trim() !== "" && !/^ {0,3}(#{1,6}[ \t]|>|\||```|~~~|[-*+][ \t]|\d{1,3}[.)][ \t])/.test(first);
-  if (plain && first.length <= 160) return { line: first.trim(), body: rest.join("\n").trim() };
   const lines = body.split("\n");
+  let end = 0;
+  while (end < lines.length && (lines[end] ?? "").trim() !== "" && !BLOCK.test(lines[end] ?? "")) end++;
+  const first = lines
+    .slice(0, end)
+    .map((l) => l.trim())
+    .join(" ");
+  if (first !== "" && first.length <= LINE_CHARS) return { line: first, body: lines.slice(end).join("\n").trim() };
   const items = lines.filter((l) => ITEM.test(l)).length;
   // A table's rows, without its head and the line under it.
   const rows = Math.max(0, lines.filter((l) => ROW.test(l)).length - 2);

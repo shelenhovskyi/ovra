@@ -9,7 +9,7 @@ import { SvelteSet } from "svelte/reactivity";
 import Icon from "../shell/Icon.svelte";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { plainChat, renderChatKept } from "./markdown";
-import type { Report } from "./sections";
+import type { Report, Section } from "./sections";
 
 let { report }: { report: Report } = $props();
 
@@ -23,16 +23,25 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   <!-- Safe: renderChatKept escapes raw HTML and keeps only an allowlist of tags and attributes. -->
   {@html renderChatKept(report.intro)}
 {/if}
+{#snippet row(section: Section)}
+  {#if section.needs}<span class="dot" aria-hidden="true"></span>{/if}
+  <span class="title">{plainChat(section.title)}</span>
+  {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
+{/snippet}
+
 <div class="sections" data-testid="report-sections">
   {#each report.sections as section, n (n)}
     <section class="section" class:needs={section.needs}>
       <h5 class="head">
-        <button type="button" aria-expanded={isOpen(n)} onclick={() => toggle(n)}>
-          <span class="turn" class:open={isOpen(n)}><Icon name="chevron-right" small /></span>
-          {#if section.needs}<span class="dot" aria-hidden="true"></span>{/if}
-          <span class="title">{plainChat(section.title)}</span>
-          {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
-        </button>
+        {#if section.body}
+          <button type="button" aria-expanded={isOpen(n)} onclick={() => toggle(n)}>
+            <span class="turn" class:open={isOpen(n)}><Icon name="chevron-right" small /></span>
+            {@render row(section)}
+          </button>
+        {:else}
+          <!-- Nothing to open: the line says it all, so no chevron and no button. -->
+          <span class="row"><span class="turn"></span>{@render row(section)}</span>
+        {/if}
       </h5>
       {#if isOpen(n) && section.body}
         <div class="body" {@attach paintCodeBlocks}>{@html renderChatKept(section.body)}</div>
@@ -56,7 +65,8 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
     margin: 0;
     font: inherit;
   }
-  .head button {
+  .head button,
+  .head .row {
     all: unset;
     box-sizing: border-box;
     display: flex;
@@ -77,6 +87,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
     display: grid;
     flex: none;
     align-self: center;
+    min-width: var(--icon-sm);
     color: var(--text-3);
   }
   .turn.open {
@@ -113,6 +124,10 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   /* The chevron's width and the gap: the body lines up with the title. */
   .body {
     padding: 0 0 var(--sp-3) calc(var(--icon-sm) + var(--sp-2));
+  }
+  /* …and the dot and its gap under Needs you. */
+  .needs .body {
+    padding-left: calc(var(--icon-sm) + var(--sp-2) + var(--sp-2) + var(--sp-2));
   }
   /* Who answers (### Designer) or a sub-part: a quiet label, not a heading that competes with the row. */
   .body :global(:is(h4, h5, h6)) {
