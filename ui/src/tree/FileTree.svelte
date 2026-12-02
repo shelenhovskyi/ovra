@@ -110,6 +110,19 @@ let anchor: string | null = null;
 let scrollTop = $state(0);
 let height = $state(0);
 let viewport: HTMLDivElement | undefined = $state();
+// A tree moved to another place in the page (the side's Files tab lends the project's Code a place and gives
+// it back) or hidden on the way loses its scroll position, while the rows drawn still follow the old one: the
+// place came back empty. When it shows again, its scroll goes back to the rows it draws. This waits on a change of
+// height: every move goes through the hidden home of the Code (code/host.svelte.ts), where the height is 0.
+$effect(() => {
+  if (height <= 0 || !viewport) return;
+  const node = viewport;
+  untrack(() => {
+    if (node.scrollTop === scrollTop) return;
+    node.scrollTop = scrollTop;
+    scrollTop = node.scrollTop;
+  });
+});
 let typed = { text: "", at: 0 };
 /** A selected path whose row went away, and the row the selection moved to; restored if it comes back. */
 let lost: { path: string; movedTo: string | null } | null = null;
