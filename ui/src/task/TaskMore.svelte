@@ -161,7 +161,7 @@ function menu(): void {
   {:else if open === "did"}
     <div class="place">
       <Popover label="What it did without asking" onclose={() => (open = null)}>
-        <DidAlone {session} onlog={log} />
+        <div class="did-scroll"><DidAlone {session} onlog={log} /></div>
       </Popover>
     </div>
   {:else if open === "rename"}
@@ -239,5 +239,10 @@ function menu(): void {
     font: var(--t-small);
     color: var(--danger);
     white-space: nowrap;
+  }
+  /* In the popover the list scrolls; in the side its body does. */
+  .did-scroll {
+    max-height: min(60vh, 480px);
+    overflow-y: auto;
   }
 </style>

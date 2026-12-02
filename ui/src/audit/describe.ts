@@ -322,6 +322,18 @@ export function describe(entry: AuditEntry): Described {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+/** Local time for a list row: `14:35` today, `1 Dec 14:35` on another day, with the year when it is another year. */
+export function shortWhen(atMs: number, nowMs: number = Date.now()): string {
+  const d = new Date(atMs);
+  const now = new Date(nowMs);
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return time;
+  const day = DAY.format(d);
+  return d.getFullYear() === now.getFullYear() ? `${day} ${time}` : `${day} ${d.getFullYear()} ${time}`;
+}
+
 /** Local time as `YYYY-MM-DD HH:MM:SS`. */
 export function when(atMs: number): string {
   const d = new Date(atMs);

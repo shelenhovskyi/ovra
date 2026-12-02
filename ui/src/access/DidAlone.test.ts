@@ -1,0 +1,67 @@
+import { flushSync, mount, unmount } from "svelte";
+import { expect, it } from "vitest";
+import type { AuditEntry, Request, SessionInfo } from "../lib/protocol";
+import type { Transport } from "../lib/transport";
+import { FakePolicyCore } from "../policy/fake-policy";
+import { Workspace } from "../shell/workspace.svelte";
+import TestHost from "./TestHost.svelte";
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    flushSync();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  flushSync();
+}
+
+it("lists what a task did without asking by reason, each call on one line that opens to its whole input", async () => {
+  const core = new FakePolicyCore();
+  core.rules.set("p1", []);
+  const long = `make run open=learn scenario=default args="-latency 0" ${"x".repeat(200)}`;
+  const call = (seq: number, rule: string, command: string): AuditEntry => ({
+    seq,
+    at_ms: Date.now(),
+    project: "p1",
+    session: "s1",
+    event: {
+      kind: "tool_decided",
+      tool: "Bash",
+      input: { kind: "json", text: JSON.stringify({ command }) },
+      allowed: true,
+      by: { kind: "policy", rule },
+    },
+  });
+  const entries = [call(1, "full access", long), call(2, "quiet mode", "git log"), call(3, "full access", "ls")];
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      if (request.method.startsWith("policy.")) return core.call(request);
+      if (request.method === "audit.list") return Promise.resolve({ type: "audit.entries", data: entries });
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => core.onEvent(listener),
+  };
+  const did = { id: "s1", project: "p1", title: "Fix it", status: { state: "working" } } as unknown as SessionInfo;
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), did } });
+  await settle();
+
+  const groups = [...target.querySelectorAll("section")].map((s) => [
+    s.querySelector("h3")?.textContent,
+    [...s.querySelectorAll(".row")].map((r) => r.querySelector(".verb")?.textContent),
+  ]);
+  expect(groups).toEqual([
+    ["Allowed by Full access2", ["Ran", "Ran"]],
+    ["Its access level allows this1", ["Ran"]],
+  ]);
+  const first = target.querySelectorAll<HTMLButtonElement>(".row")[1];
+  expect(first?.querySelector("code")?.classList.contains("whole")).toBe(false);
+  first?.click();
+  flushSync();
+  expect(first?.getAttribute("aria-expanded")).toBe("true");
+  expect(first?.querySelector("code")?.classList.contains("whole")).toBe(true);
+  // Today's calls show the time only.
+  expect(first?.querySelector("time")?.textContent).toMatch(/^\d\d:\d\d$/);
+  unmount(app);
+  target.remove();
+});

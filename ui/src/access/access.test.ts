@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntry, DecidedBy, SessionInfo } from "../lib/protocol";
-import { didAlone } from "./did-alone";
+import { byReason, didAlone, verbOf } from "./did-alone";
 import {
   fullAccessTasks,
   hereOf,
@@ -207,21 +207,53 @@ describe("what it did without asking", () => {
       call(4, true, { kind: "policy", rule: "Bash(cargo test)" }),
       call(5, true, { kind: "policy", rule: "ReadFolder(/Users/me/docs)" }),
     ]);
-    expect(rows.map((r) => [r.seq, r.input, r.why])).toEqual([
-      [5, "cargo test", "Your folder rule: /Users/me/docs."],
-      [4, "cargo test", "Your rule: Bash(cargo test)."],
-      [1, "cargo test", "Its access level allows this."],
+    expect(rows.map((r) => [r.seq, r.verb, r.input, r.why])).toEqual([
+      [5, "Ran", "cargo test", "Your folder rule: /Users/me/docs"],
+      [4, "Ran", "cargo test", "Your rule: Bash(cargo test)"],
+      [1, "Ran", "cargo test", "Its access level allows this"],
     ]);
     // Full access is not a rule the person wrote.
-    expect(didAlone([call(6, true, { kind: "policy", rule: "full access" })])[0]?.why).toBe("Allowed by Full access.");
+    expect(didAlone([call(6, true, { kind: "policy", rule: "full access" })])[0]?.why).toBe("Allowed by Full access");
     const prefix = { tool: "Bash", match: "cargo test", action: "auto", from_approval: true } as const;
     expect(didAlone([call(4, true, { kind: "policy", rule: "Bash(cargo test)" })], [prefix])[0]?.why).toBe(
-      "Your prefix rule: anything that starts with cargo test.",
+      "Your prefix rule: anything that starts with cargo test",
     );
     expect(
       didAlone([call(4, true, { kind: "policy", rule: "Bash(cargo test)" })], [{ ...prefix, exact: true }])[0]?.why,
-    ).toBe("Your saved answer: cargo test.");
-    expect(didAloneLead(rows.length, false)).toMatch(/^Everything .* 3 steps\.$/);
-    expect(didAloneLead(rows.length, true)).toMatch(/^The latest .*older ones are in the activity log\.$/);
+    ).toBe("Your saved answer: cargo test");
+    expect(didAloneLead(rows.length, false)).toBe("3 steps it took without asking you.");
+    expect(didAloneLead(0, false)).toBe("It has not done anything without asking you.");
+    expect(didAloneLead(rows.length, true)).toMatch(/^The latest 3 steps .* Older ones are in the activity log\.$/);
+  });
+
+  it("says each reason once, over its calls, and each call as a verb and a short time", () => {
+    const at = (seq: number, rule: string, tool: string, atMs: number): AuditEntry => ({
+      seq,
+      at_ms: atMs,
+      project: "p1",
+      session: "s1",
+      event: {
+        kind: "tool_decided",
+        tool,
+        input: { kind: "json", text: '{"command":"ls","file_path":"a.ts","pattern":"*.ts"}' },
+        allowed: true,
+        by: { kind: "policy", rule },
+      },
+    });
+    const now = new Date(2026, 11, 2, 15, 0).getTime();
+    const rows = didAlone(
+      [
+        at(1, "full access", "Glob", new Date(2026, 11, 1, 9, 5).getTime()),
+        at(2, "quiet mode", "Write", new Date(2026, 11, 2, 14, 30).getTime()),
+        at(3, "full access", "Bash", new Date(2026, 11, 2, 14, 35).getTime()),
+      ],
+      [],
+      now,
+    );
+    expect(byReason(rows).map((g) => [g.why, g.rows.map((r) => `${r.verb} ${r.at}`)])).toEqual([
+      ["Allowed by Full access", ["Ran 14:35", "Searched 1 Dec 09:05"]],
+      ["Its access level allows this", ["Wrote 14:30"]],
+    ]);
+    expect(verbOf("mcp__ovra__request_review")).toBe("Ovra: request review");
   });
 });

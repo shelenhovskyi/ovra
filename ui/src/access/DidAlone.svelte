@@ -7,7 +7,8 @@ import { agentSessions } from "../agents/sessions.svelte";
 import type { AuditEntry, SessionInfo } from "../lib/protocol";
 import { ProjectPolicy, reason } from "../policy/policy.svelte";
 import { useOvra } from "../shell/context";
-import { didAlone } from "./did-alone";
+import Icon from "../shell/Icon.svelte";
+import { byReason, didAlone } from "./did-alone";
 import { didAloneLead } from "./words";
 
 let { session, onlog }: { session: SessionInfo; onlog: () => void } = $props();
@@ -51,6 +52,13 @@ $effect(() => {
 });
 
 const rows = $derived(entries ? didAlone(entries, policy.rules ?? []) : []);
+const groups = $derived(byReason(rows));
+/** The rows the person opened to read their whole input. */
+let open = $state<number[]>([]);
+
+function toggle(seq: number): void {
+  open = open.includes(seq) ? open.filter((s) => s !== seq) : [...open, seq];
+}
 </script>
 
 <div class="did" data-testid="did-alone">
@@ -60,46 +68,98 @@ const rows = $derived(entries ? didAlone(entries, policy.rules ?? []) : []);
     <p class="line">Reading the activity log…</p>
   {:else}
     <p class="line">{didAloneLead(rows.length, cut)}</p>
-    {#if rows.length > 0}
-      <ul>
-        {#each rows as row (row.seq)}
-          <li>
-            <span class="what">{row.what}</span>
-            {#if row.input}<code title={row.input}>{row.input}</code>{/if}
-            <span class="line">{row.why} {row.at}</span>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    {#each groups as group (group.why)}
+      <section aria-label={group.why}>
+        <h3 class="why"><span>{group.why}</span><span class="n">{group.rows.length}</span></h3>
+        <ul>
+          {#each group.rows as row (row.seq)}
+            {@const shown = open.includes(row.seq)}
+            <li>
+              <button
+                type="button"
+                class="row"
+                aria-expanded={row.input ? shown : undefined}
+                disabled={!row.input}
+                onclick={() => toggle(row.seq)}
+              >
+                <span class="verb">{row.verb}</span>
+                <code class:whole={shown}>{row.input ?? ""}</code>
+                <time title={row.full}>{row.at}</time>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/each}
   {/if}
-  <button type="button" class="btn quiet sm" onclick={onlog}>Open the activity log</button>
+  <button type="button" class="btn quiet sm log" onclick={onlog}>Open the activity log<Icon name="chevron-right" small /></button>
 </div>
 
 <style>
   .did {
     display: flex;
     flex-direction: column;
+    gap: var(--sp-3);
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+  .why {
+    display: flex;
+    justify-content: space-between;
     gap: var(--sp-2);
-    max-height: min(60vh, 480px);
-    overflow-y: auto;
+    margin: 0;
+    color: var(--text-2);
+    font: var(--t-caption);
   }
   ul {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
+    margin: 0 calc(-1 * var(--sp-2));
     padding: 0;
     list-style: none;
   }
-  li {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+  /* One line: the verb, its input cut at the end, the time. Pressed, the input shows whole. */
+  .row {
+    display: grid;
+    grid-template-columns: 5.5em minmax(0, 1fr) auto;
+    gap: var(--sp-3);
+    align-items: baseline;
+    width: 100%;
+    padding: var(--sp-1) var(--sp-2);
+    color: var(--text);
+    font: var(--t-small);
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: var(--r-sm);
+  }
+  .row:not(:disabled):hover {
+    background: var(--s2);
+  }
+  .row:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+  .verb {
+    color: var(--text-2);
   }
   code {
     overflow: hidden;
-    font-family: var(--mono);
+    font: 400 13px / 18px var(--mono);
+    white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  code.whole {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  time {
+    color: var(--text-3);
+    font: var(--t-small);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .line {
@@ -111,7 +171,9 @@ const rows = $derived(entries ? didAlone(entries, policy.rules ?? []) : []);
     margin: 0;
     color: var(--danger);
   }
-  .btn {
+  /* On the rows' text line, not indented by its own padding. */
+  .log {
     align-self: flex-start;
+    margin-left: calc(-1 * var(--sp-2));
   }
 </style>

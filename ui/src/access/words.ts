@@ -206,9 +206,10 @@ export const EVERYTHING_ELSE = {
  */
 export function didAloneLead(steps: number, cut: boolean): string {
   const count = steps === 1 ? "1 step" : `${steps} steps`;
+  if (steps === 0) return "It has not done anything without asking you.";
   return cut
-    ? `The latest things this task did without asking you, and why it did not ask. ${count}; older ones are in the activity log.`
-    : `Everything this task did without asking you, and why it did not ask. ${count}.`;
+    ? `The latest ${count} it took without asking you. Older ones are in the activity log.`
+    : `${count} it took without asking you.`;
 }
 
 function capital(text: string): string {
