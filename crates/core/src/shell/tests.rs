@@ -8,18 +8,16 @@ use crate::Core;
 use crate::fakes::{
     FakeDevServers, FakeNetProxy, MemoryAudit, MemoryFs, MemoryProjects, ScriptedAgent, Step,
 };
-use crate::protocol::audit::{AuditEvent, AuditRange};
-use crate::protocol::projects::ProjectId;
+use crate::protocol::audit::{AuditEvent, AuditLogEvent};
 use crate::protocol::shell::{RunEnd, RunId, RunInfo, RunState, ShellResponse, ToAgent};
 use crate::protocol::{ErrorCode, ProtocolError, Request, Response};
-use crate::services::{AuditLog, SetupEnd};
+use crate::services::SetupEnd;
 
 const ROOT: &str = crate::test_path!("/work/a");
 
 struct Fx {
     core: Core,
     dev: Arc<FakeDevServers>,
-    audit: Arc<MemoryAudit>,
 }
 
 /// Project `p1` with the direct session `s1`; pods unless `no_pods`.
@@ -50,7 +48,7 @@ async fn fx(no_pods: bool) -> Fx {
             "project": "p1", "agent": "claude", "mode": "direct", "prompt": "look"}}),
     )
     .await;
-    Fx { core, dev, audit }
+    Fx { core, dev }
 }
 
 async fn call(core: &Core, json: serde_json::Value) -> Result<Response, ProtocolError> {
@@ -292,25 +290,29 @@ async fn bad_commands_and_sessions_are_refused() {
 async fn the_audit_log_keeps_the_command_without_secrets() {
     let f = fx(false).await;
     let command = r#"curl -H "Authorization: Bearer sk-live-abcdef1234567890" https://example.com"#;
+    // The entry is written once the secrets' values are read (a blocking
+    // read): wait for it to be appended, not for a number of yields.
+    let mut events = f.core.subscribe();
     run(&f.core, command)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
-    let project = ProjectId("p1".into());
-    let mut kept = None;
-    for _ in 0..200 {
-        let entries = f
-            .audit
-            .list(&project, AuditRange::default(), 100)
-            .unwrap_or_default();
-        kept = entries.into_iter().find_map(|e| match e.event {
-            AuditEvent::PersonCommand { command } => Some(command),
-            _ => None,
-        });
-        if kept.is_some() {
-            break;
+    let wait = async {
+        loop {
+            match events.recv().await {
+                Ok(crate::protocol::Event::Audit(AuditLogEvent::Appended(entry))) => {
+                    if let AuditEvent::PersonCommand { command } = entry.event {
+                        return Some(command);
+                    }
+                }
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(_) => return None,
+            }
         }
-        tokio::task::yield_now().await;
-    }
+    };
+    let kept = tokio::time::timeout(std::time::Duration::from_secs(2), wait)
+        .await
+        .ok()
+        .flatten();
     let kept = kept.unwrap_or_else(|| panic!("not recorded"));
     assert!(kept.starts_with("curl -H"), "{kept}");
     assert!(!kept.contains("sk-live-abcdef1234567890"), "{kept}");
