@@ -6,15 +6,18 @@
 // reads and searches in a row fold into one group (`steps.ts`). It follows
 // new messages only while scrolled to within 60 px of the end.
 import { type Snippet, tick, untrack } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
 import type { AgentMessage, AgentStatus, Billing, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import AgentText from "./AgentText.svelte";
+import { briefOf } from "./brief";
 import { turnsOf } from "./checkpoints";
 import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
+import { agentPrefs } from "./prefs.svelte";
 import { usageText } from "./sessions.svelte";
 import { isBusy } from "./status";
 import {
@@ -208,6 +211,8 @@ const opens = $derived.by(() => {
 });
 /** The turn whose Go back the person pressed while it cannot run: it says why. */
 let asking = $state<number | null>(null);
+/** Long messages the person opened to read whole. */
+const opened = new SvelteSet<AgentMessage>();
 const isUndone = (turn: number) => undone !== null && turn >= undone.from && turn <= undone.to;
 
 function lines(text: string): string {
@@ -436,8 +441,23 @@ const lastError = $derived.by(() => {
         class:undone={isUndone(turn)}
       >
         {#if message.kind === "user_text"}
+          {@const brief = briefOf(message.text)}
           <span class="who">{FROM[message.from]}</span>
-          <p>{message.text}</p>
+          {#if brief}
+            <!-- A long brief: its first sentence, and the rest once opened. -->
+            <p class="brief-title">{brief.title}</p>
+            {#if opened.has(message)}<p>{brief.rest}</p>{/if}
+            <button
+              type="button"
+              class="more"
+              aria-expanded={opened.has(message)}
+              data-testid="brief-more"
+              onclick={() => (opened.has(message) ? opened.delete(message) : opened.add(message))}
+              >{opened.has(message) ? "Show less" : "Show all"}</button
+            >
+          {:else}
+            <p>{message.text}</p>
+          {/if}
           {#if ongoback && checkpoints.has(turn) && opens.has(message)}
             <!-- Quiet until hovered or focused; while a turn runs it says why it waits. -->
             <button
@@ -462,8 +482,10 @@ const lastError = $derived.by(() => {
           <span class="who">{sub}{agent}</span>
           <AgentText text={message.text} {onlink} />
         {:else if message.kind === "turn_end"}
-          <!-- A thin divider, not a row: the full numbers on hover. -->
-          <span class="divider" title={usageText(message.usage, billing)}>Turn ended · {turnCost(message.usage, billing)}</span>
+          <!-- A thin divider, not a row: the full numbers on hover; tokens on the line only with usage on in Settings. -->
+          <span class="divider" title={usageText(message.usage, billing)}
+            >Turn ended{#if agentPrefs.showResources}&nbsp;· {turnCost(message.usage, billing)}{/if}</span
+          >
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
           <span class="divider" title={text.title} data-testid="context-compacted">{text.line}</span>
@@ -660,6 +682,21 @@ const lastError = $derived.by(() => {
     padding: var(--sp-3) var(--sp-4);
     background: var(--s3);
     border-radius: var(--r-lg);
+  }
+  .brief-title {
+    font-weight: 600;
+  }
+  .more {
+    all: unset;
+    margin-top: var(--sp-1);
+    color: var(--accent);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  .more:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--r-xs);
   }
   .user_text:not(:first-child) {
     margin-top: var(--sp-3);

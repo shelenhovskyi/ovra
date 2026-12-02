@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentMessage, AgentStatus } from "../lib/protocol";
+import { agentPrefs } from "./prefs.svelte";
 import Transcript from "./Transcript.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -259,8 +260,11 @@ it("shows what the agent said as Markdown, and hands clicked links to onlink", (
   flushSync();
   const text = document.querySelector("[data-testid=agent-text]");
   expect(text?.querySelectorAll("li").length).toBe(2);
-  expect(text?.querySelector("code")?.textContent).toBe("main.rs");
-  text?.querySelector("a")?.click();
+  const file = text?.querySelector<HTMLElement>("a.file");
+  expect(file?.textContent).toBe("main.rs");
+  file?.click();
+  expect(onlink).toHaveBeenCalledWith("main.rs");
+  text?.querySelector<HTMLElement>("a:not(.file)")?.click();
   expect(onlink).toHaveBeenCalledWith("https://example.com");
 });
 
@@ -348,4 +352,36 @@ it("marks where a new conversation started, and the agent forgot what came befor
   const line = document.querySelector('[data-testid="conversation-cleared"]');
   expect(line?.textContent?.trim()).toBe("New conversation");
   expect(line?.getAttribute("title")).toBe("Claude remembers nothing from above this line");
+});
+
+it("shows a turn's tokens on its end line only with usage on in Settings", () => {
+  const usage = { input_tokens: 40_000, output_tokens: 3_600, cost_micro_usd: null };
+  const messages: AgentMessage[] = [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "turn_end", usage },
+  ];
+  app = mount(Transcript, { target: document.body, props: { messages, billing: { kind: "subscription" } } });
+  flushSync();
+  const line = () => document.querySelector(".divider")?.textContent ?? "";
+  expect(line()).toBe("Turn ended");
+  agentPrefs.showResources = true;
+  flushSync();
+  expect(line()).toContain("43.6k tokens");
+  agentPrefs.showResources = false;
+});
+
+it("folds a long brief to its first sentence until the person opens it", () => {
+  const text = `Triage TestFlight feedback. Read-only task.\n\n${"Step one, then the next. ".repeat(30)}`;
+  app = mount(Transcript, {
+    target: document.body,
+    props: { messages: [{ kind: "user_text", text, from: "coordinator" }] },
+  });
+  flushSync();
+  const bubble = () => document.querySelector(".user_text")?.textContent ?? "";
+  expect(document.querySelector(".brief-title")?.textContent).toBe("Triage TestFlight feedback.");
+  expect(bubble()).not.toContain("Step one");
+  document.querySelector<HTMLButtonElement>("[data-testid=brief-more]")?.click();
+  flushSync();
+  expect(bubble()).toContain("Step one");
+  expect(document.querySelector("[data-testid=brief-more]")?.getAttribute("aria-expanded")).toBe("true");
 });

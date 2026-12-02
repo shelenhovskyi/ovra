@@ -114,6 +114,7 @@ export function renderChat(text: string): string {
   }
   clean(doc.body);
   nestHeadings(doc.body);
+  fileChips(doc.body);
   return doc.body.innerHTML;
 }
 
@@ -158,6 +159,52 @@ function nestHeadings(body: HTMLElement): void {
     heading.className = `md-h${level}`;
     heading.append(...old.childNodes);
     old.replaceWith(heading);
+  }
+}
+
+/** File types a bare name such as `RecordModel.swift:179` is taken as a file for. */
+const FILE_TYPES =
+  "swift|kt|kts|java|ts|tsx|js|jsx|mjs|cjs|svelte|vue|rs|go|py|rb|php|c|h|cc|cpp|hpp|m|mm|cs|md|mdx|json|jsonc|toml|yaml|yml|css|scss|html|sql|sh|txt|xml|plist|gradle|lock|wit";
+/**
+ * A code span that is only a path: a file of a known type (`a/b.ts`,
+ * `b.ts:12`, `b.ts:28-44`, `spec.md:137,145`, `/abs/b.ts`) or a folder (`a/b/`,
+ * `a/b/*`). No spaces, no scheme, no braces.
+ */
+const FILE_PATH = new RegExp(
+  `^(?!\\w+:)((?:~?/)?(?:[\\w.@+-]+/)*[\\w.@+-]+\\.(?:${FILE_TYPES}))((?::\\d+(?:[-–]\\d+)?(?:,\\d+)*)?)$|^((?:~?/)?(?:[\\w.@+-]+/)+)\\*?$`,
+);
+
+/**
+ * Code spans that name a file become links that show its name and line
+ * (`RecordModel.swift:179`), the whole path on hover, so a long path no
+ * longer wraps across lines. A press follows it like any link (`onlink`).
+ * Built from the span's text, after `clean`, so nothing of the agent's
+ * markup gets in.
+ */
+function fileChips(body: HTMLElement): void {
+  for (const code of body.querySelectorAll("code")) {
+    if (code.parentElement?.localName === "pre" || code.parentElement?.localName === "a") continue;
+    const text = code.textContent ?? "";
+    const match = FILE_PATH.exec(text);
+    if (!match) continue;
+    const folder = match[3];
+    const path = folder ?? match[1] ?? "";
+    const line = folder ? "" : (match[2] ?? "");
+    const name = folder ? `${folder.split("/").at(-2) ?? folder}/` : (path.split("/").at(-1) ?? path);
+    const doc = code.ownerDocument;
+    const link = doc.createElement("a");
+    link.className = "file";
+    // The first line only: an editor opens one place.
+    link.setAttribute("href", `${path}${/^:\d+/.exec(line)?.[0] ?? ""}`);
+    link.setAttribute("title", text);
+    link.append(name);
+    if (line) {
+      const at = doc.createElement("span");
+      at.className = "line";
+      at.append(line);
+      link.append(at);
+    }
+    code.replaceWith(link);
   }
 }
 

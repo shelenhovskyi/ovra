@@ -148,14 +148,14 @@ function onclick(event: MouseEvent): void {
   .md :global(a) {
     color: var(--accent);
   }
-  /* Inline code: a hint of a box, a size under the text, so a line full of names stays calm. */
+  /* Inline code: a faint tint, no edge and no padding above or below, so it
+     is no taller than the text around it and a line full of names stays calm. */
   .md :global(code) {
     font-family: var(--mono);
     font-size: 0.88em;
-    background: var(--s2);
-    box-shadow: inset 0 0 0 1px var(--s3);
-    padding: 1px var(--sp-1);
-    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--s3) 70%, transparent);
+    padding: 0 var(--sp-1);
+    border-radius: 4px;
   }
   /* --s1: comments in code keep 4.5:1 on it, as in the Markdown viewer. */
   .md :global(pre) {
@@ -181,22 +181,61 @@ function onclick(event: MouseEvent): void {
     border-left: 3px solid var(--s4);
     color: var(--text-2);
   }
+  /* A table is a box of its own: rows apart by hairlines and a faint
+     stripe, the header stays on top while a long one scrolls inside it. */
   .md :global(table) {
     display: block;
-    overflow-x: auto;
+    max-height: 420px;
+    overflow: auto;
     border-collapse: collapse;
-    font-size: var(--fs-ui);
+    font-size: var(--fs-ui-sm);
+    line-height: 1.45;
+    background: var(--s2);
+    box-shadow: inset 0 0 0 1px var(--s3);
+    border-radius: var(--r-sm);
   }
   /* Cells break between words only; a table wider than the column scrolls sideways
      instead of splitting "Before" into "Befo re". */
   .md :global(th),
   .md :global(td) {
-    border: 1px solid var(--s4);
-    padding: var(--sp-1) var(--sp-2);
+    padding: var(--sp-1) var(--sp-3);
+    text-align: left;
+    vertical-align: top;
     overflow-wrap: normal;
   }
+  .md :global(td) {
+    border-top: 1px solid var(--s3);
+  }
   .md :global(th) {
+    position: sticky;
+    top: 0;
+    background: var(--s3);
+    color: var(--text-2);
+    font-weight: 600;
     white-space: nowrap;
+  }
+  .md :global(th[align="right"]),
+  .md :global(td[align="right"]) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .md :global(tbody tr:nth-child(even)) {
+    background: color-mix(in srgb, var(--s3) 35%, transparent);
+  }
+  /* A file the agent names: its name and line as a quiet link, the path on
+     hover. No capsule: a line of names stays calm (owner, 2026-12-02). */
+  .md :global(a.file) {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--s4);
+    text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+  .md :global(a.file:hover) {
+    text-decoration-color: currentColor;
+  }
+  .md :global(a.file .line) {
+    color: var(--text-2);
   }
   .md :global(hr) {
     margin: var(--sp-5) 0;

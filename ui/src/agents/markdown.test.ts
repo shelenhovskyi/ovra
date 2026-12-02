@@ -87,3 +87,35 @@ it("keeps a finished text's render: the second time it is not parsed again", () 
   expect(parse).not.toHaveBeenCalled();
   parse.mockRestore();
 });
+
+it("shows a code span that names a file as its name and line, the whole path on hover", () => {
+  const doc = new DOMParser().parseFromString(
+    renderChat(
+      "Cause in `Modules/Record/RecordModel.swift:179`, see `spec.md:137,145`, `RecordSettingsBar.swift:28–44` and `.build/feedback/`.",
+    ),
+    "text/html",
+  );
+  const links = [...doc.querySelectorAll("a.file")];
+  expect(links.map((a) => a.textContent)).toEqual([
+    "RecordModel.swift:179",
+    "spec.md:137,145",
+    "RecordSettingsBar.swift:28–44",
+    "feedback/",
+  ]);
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "Modules/Record/RecordModel.swift:179",
+    "spec.md:137",
+    "RecordSettingsBar.swift:28",
+    ".build/feedback/",
+  ]);
+  expect(links[0]?.getAttribute("title")).toBe("Modules/Record/RecordModel.swift:179");
+  expect(links[0]?.querySelector(".line")?.textContent).toBe(":179");
+});
+
+it("leaves code that is no path as code", () => {
+  const html = renderChat(
+    "`roll.radius: 12` `Spacing.sm` `.playing` `state == .ready` `origin/dev` `{A,B}.swift` `https://x.io/a.ts`\n\n```\na/b.ts\n```",
+  );
+  expect(html).not.toContain('class="file"');
+  expect(html).toContain("<code>Spacing.sm</code>");
+});
