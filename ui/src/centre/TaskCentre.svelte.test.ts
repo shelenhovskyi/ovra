@@ -69,3 +69,27 @@ it("shows the task with its state, Stop and the side's button in the header, the
   flushSync();
   expect(document.querySelector("[data-testid=centre] h2")?.textContent?.trim()).toBe("Fix the export");
 });
+
+it("asks the core for the access rules and servers once, not at every step the agent takes", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the export", from: "person" }]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const asked = () => [core.sent("policy.get").length, core.sent("servers.list").length];
+  const before = asked();
+  expect(before.every((n) => n > 0)).toBe(true);
+  for (const command of ["ls", "pnpm test", "git diff"]) {
+    core.emit({
+      type: "agents.activity",
+      data: { session: "s1", activity: { name: "Bash", call: { kind: "execute", command } } },
+    });
+    core.status("s1", { state: "working" });
+    await settle();
+  }
+  expect(asked()).toEqual(before);
+});

@@ -29,9 +29,11 @@ const queue = approvalQueue(transport);
 const policy = new ProjectPolicy(transport);
 
 $effect(() => () => policy.dispose());
+// The project, not the session: the session is a new object at every step the agent takes.
+const project = $derived(session.project);
 $effect(() => {
-  const project = session.project;
-  untrack(() => void policy.show(project));
+  const id = project;
+  untrack(() => void policy.show(id));
 });
 
 let open = $state(false);

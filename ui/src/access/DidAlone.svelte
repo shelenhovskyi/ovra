@@ -19,9 +19,11 @@ const policy = new ProjectPolicy(transport);
 const PAGE = 500;
 
 $effect(() => () => policy.dispose());
+// The project, not the session: the session is a new object at every step the agent takes.
+const projectId = $derived(session.project);
 $effect(() => {
-  const project = session.project;
-  untrack(() => void policy.show(project));
+  const id = projectId;
+  untrack(() => void policy.show(id));
 });
 
 let entries = $state<AuditEntry[] | null>(null);

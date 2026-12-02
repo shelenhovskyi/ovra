@@ -100,8 +100,11 @@ $effect(() => {
 });
 
 // Servers run per copy: a part's own, else the project's checkout. More offers Preview while one runs.
+// Keyed by strings: `info` is a new object at every step the agent takes.
+const serversProject = $derived(info?.project ?? null);
+const serversDir = $derived(role?.kind === "worker" ? session : null);
 $effect(() => {
-  void servers.show(info?.project ?? null, role?.kind === "worker" ? session : null).catch(() => {});
+  void servers.show(serversProject, serversDir).catch(() => {});
 });
 $effect(() => () => servers.dispose());
 
