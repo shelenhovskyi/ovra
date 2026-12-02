@@ -16,10 +16,11 @@ let {
   review,
   tab = true,
   onshow,
-}: { transport: Transport; review: OpenReview; tab?: boolean; onshow?: () => void } = $props();
+  workspace = new Workspace(),
+}: { transport: Transport; review: OpenReview; tab?: boolean; onshow?: () => void; workspace?: Workspace } = $props();
 
 // svelte-ignore state_referenced_locally
-provideOvra({ transport, workspace: new Workspace() });
+provideOvra({ transport, workspace });
 </script>
 
 <Keybindings />

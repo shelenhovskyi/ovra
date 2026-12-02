@@ -50,8 +50,9 @@ searched.
   undone and the same changes wait, or the core kept its copy (git would
   not remove it, for example because of an ignored `.env`); the row then
   says "Folder kept". A task the person archived stays archived.
-- Undo keep still works from Reviews, and the copy stays while it does, so
-  the undone review can be reworked.
+- Undo keep still works after archiving, until the kept files are
+  committed; the copy and its branch go with the archive, so the undo then
+  puts the person's files back and the review counts as discarded.
 - "Archived tasks" under the list opens History, where every archived task
   can be read and continued.
 - On the board (`ui/src/home/archive.ts`) a kept or discarded task goes to

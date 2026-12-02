@@ -146,6 +146,11 @@ struct Kept {
     /// A worker's copy into the project folder: snapshots of the folder
     /// from just before and just after, and the files it wrote.
     copied: Option<Taken>,
+    /// The project's HEAD commit just after the keep: once a commit takes
+    /// in a kept file, the keep can no longer be undone
+    /// ([`end_committed_keeps`]). `None` when it could not be read.
+    #[serde(default)]
+    head: Option<String>,
 }
 
 /// Records what `session`'s review compares, creating its item. Direct
@@ -284,6 +289,7 @@ async fn list(core: &Core, project: &ProjectId) -> Result<Vec<ReviewItem>> {
         linked.iter().flat_map(|(_, repos)| repos.clone()).collect();
     others.remove(project);
     follow_up(core, project).await;
+    end_committed_keeps(core, project).await;
     for other in &others {
         follow_up(core, other).await;
     }
@@ -485,8 +491,6 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
                 include_protected,
             };
             let (item, conflicts) = approve(core, &id, choice).await?;
-            // Only the project's latest decision can be a keep to undo.
-            end_other_keeps(core, &item).await;
             let action = if item.state == ReviewState::PartlyApproved {
                 ReviewAction::PartlyApproved
             } else {
@@ -515,7 +519,6 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             let outcome = reject(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::Rejected);
             super::after::decided(core, &outcome.0.session);
-            end_other_keeps(core, &outcome.0).await;
             prune(core, &outcome.0.project).await;
             clean_up(core, outcome.0.project.clone(), outcome.0.session.clone()).await;
             super::tasks::tell_coordinator(
@@ -550,7 +553,6 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
         } => {
             let outcome = take(core, &id, include_protected).await?;
             audit(core, &outcome.0, ReviewAction::Taken);
-            end_other_keeps(core, &outcome.0).await;
             prune(core, &outcome.0.project).await;
             clean_up(core, outcome.0.project.clone(), outcome.0.session.clone()).await;
             Ok(done(outcome))
@@ -698,13 +700,10 @@ pub(super) async fn settled(
                 .iter()
                 .filter(|r| &r.session == session && &r.project == project)
         };
-        // A replace or a keep that can still be undone keeps the worker's
-        // folder too: an undone keep opens its review again, to rework.
-        let partial = mine().any(|r| {
-            r.state == ReviewState::PartlyApproved
-                || r.taken.is_some()
-                || (r.kept.is_some() && r.pull_request.is_none())
-        });
+        // A replace that can still be undone keeps the worker's folder too.
+        // A keep's undo does not: it lasts until a commit, and once the
+        // task ended an undo puts the person's files back without it.
+        let partial = mine().any(|r| r.state == ReviewState::PartlyApproved || r.taken.is_some());
         (partial, mine().next_back().cloned())
     };
     let latest = latest.filter(|_| !partial)?;
@@ -1250,9 +1249,14 @@ async fn approve(
         let undoable = commit.is_none();
         let outcome = direct.approve(&entry.session, commit, &guard).await?;
         let diffs = freeze(core, &entry, &outcome.files, outcome.seen.as_ref()).await;
+        let head = match undoable {
+            true => head(core, &entry.project).await,
+            false => None,
+        };
         let kept = (undoable && direct.can_undo_keep(&entry.session)).then(|| Kept {
             base: entry.workspace.base.clone(),
             copied: None,
+            head,
         });
         let entry = update(core, id, |e| {
             e.state = ReviewState::Approved;
@@ -1326,18 +1330,18 @@ async fn approve(
     let written: Vec<String> = applied.iter().map(|p| p.as_str().to_owned()).collect();
     saved_by_person(core, &entry.project, &written);
     let kept = match before {
-        Some(before) => worktrees
-            .snapshot(root.clone())
-            .await
-            .ok()
-            .map(|after| Kept {
+        Some(before) => match worktrees.snapshot(root.clone()).await {
+            Ok(after) => Some(Kept {
                 base: ws.base.clone(),
                 copied: Some(Taken {
                     before,
                     after,
                     paths: written.clone(),
                 }),
+                head: head(core, &entry.project).await,
             }),
+            Err(_) => None,
+        },
         None => None,
     };
     // A folder task's review does not claim what this Keep wrote (JUN-1).
@@ -1589,6 +1593,7 @@ async fn undo_take(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String
 /// to review again: the copy is still taken back, and the item counts as
 /// discarded.
 async fn undo_keep(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    end_committed_keeps(core, &find(core, id)?.project).await;
     let entry = find(core, id)?;
     let Some(kept) = entry.kept.clone() else {
         return Err(conflict("there is no keep to undo"));
@@ -1710,25 +1715,82 @@ pub(super) fn published_kept(entry: &Entry) -> bool {
         && entry.pull_request.is_some()
 }
 
-/// Ends the undo of every keep in `decided`'s project but its own: a later
-/// decision ends it, so a direct keep's undo does not hold off pruning.
-async fn end_other_keeps(core: &Core, kept: &ReviewItem) {
-    let others: Vec<Entry> = {
+/// The project's HEAD commit, if git can say.
+async fn head(core: &Core, project: &ProjectId) -> Option<String> {
+    let root = core.root(project).ok()?;
+    core.git_service().status(root).await.ok()??.head
+}
+
+/// Ends the undo of each keep of `project` whose files a commit took in
+/// since: undoing it would leave the person an uncommitted change against
+/// their own commit. Another decision does not end it: an undo only puts
+/// back files nothing changed since. When HEAD moved and the commits
+/// cannot be compared, the undo ends too.
+pub(crate) async fn end_committed_keeps(core: &Core, project: &ProjectId) {
+    let kept: Vec<Entry> = core
+        .orchestration_state()
+        .lock()
+        .reviews
+        .iter()
+        .filter(|r| &r.project == project && r.kept.as_ref().is_some_and(|k| k.head.is_some()))
+        .cloned()
+        .collect();
+    if kept.is_empty() {
+        return;
+    }
+    let (Ok(root), Some(now)) = (core.root(project), head(core, project).await) else {
+        return;
+    };
+    for entry in kept {
+        let Some(was) = entry.kept.as_ref().and_then(|k| k.head.clone()) else {
+            continue;
+        };
+        if was == now {
+            continue;
+        }
+        let mine = kept_paths(&entry);
+        let committed = match core.worktrees().diff(root.clone(), was, now.clone()).await {
+            Ok(deltas) => deltas
+                .iter()
+                .flat_map(|d| std::iter::once(&d.path).chain(d.from.as_ref()))
+                .any(|p| mine.contains(p)),
+            Err(_) => true,
+        };
+        if committed {
+            end_keep(core, &entry).await;
+        }
+    }
+}
+
+/// The files `entry`'s keep wrote, or kept on disk for a direct session.
+fn kept_paths(entry: &Entry) -> BTreeSet<String> {
+    match entry.kept.as_ref().and_then(|k| k.copied.as_ref()) {
+        Some(copied) => copied.paths.iter().cloned().collect(),
+        None => entry
+            .decided
+            .iter()
+            .flat_map(|f| std::iter::once(f.path.clone()).chain(f.from.clone()))
+            .collect(),
+    }
+}
+
+/// Ends `entry`'s keep undo and says so.
+async fn end_keep(core: &Core, entry: &Entry) {
+    let ended = {
         let orchestration = core.orchestration_state();
         let mut state = orchestration.lock();
-        let mut ended = Vec::new();
-        for entry in state.reviews.iter_mut() {
-            if entry.project == kept.project && entry.id != kept.id && entry.kept.take().is_some() {
-                ended.push(entry.clone());
-            }
-        }
-        if !ended.is_empty() {
+        let found = state
+            .reviews
+            .iter_mut()
+            .find(|r| r.id == entry.id)
+            .and_then(|r| r.kept.take());
+        if found.is_some() {
             orchestration.save(&state);
         }
-        ended
+        found.is_some()
     };
-    for entry in others {
-        end_keep_undo(core, &entry).await;
+    if ended {
+        end_keep_undo(core, entry).await;
         core.emit(ReviewEvent::Changed {
             project: entry.project.clone(),
             id: entry.id.clone(),

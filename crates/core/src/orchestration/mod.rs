@@ -56,7 +56,7 @@ use crate::services::SessionStore;
 
 pub(crate) use prepare::work_env;
 pub(crate) use ready::forget_project as forget_ready_copy;
-pub(crate) use review::{review_folder, waits_for_review};
+pub(crate) use review::{end_committed_keeps, review_folder, waits_for_review};
 pub(crate) use saved::restore;
 pub(crate) use slots::{
     Reservation, capacity, research_view as research_limit, reserve, reserve_research, set_limit,

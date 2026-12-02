@@ -81,6 +81,8 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
                 )));
             }
             let committed = git.commit(core.root(&project)?, message, amend).await?;
+            // A kept agent's change that went into it can no longer be undone.
+            crate::orchestration::end_committed_keeps(core, &project).await;
             answer(GitResponse::Committed(committed))
         }
         GitRequest::Branches { project } => answer(GitResponse::Branches {

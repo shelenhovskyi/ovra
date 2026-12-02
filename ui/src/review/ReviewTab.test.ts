@@ -4,6 +4,7 @@ import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
 import { announced } from "../kit/announce.svelte";
 import type { ReviewItem } from "../lib/protocol";
+import { Workspace } from "../shell/workspace.svelte";
 import { OpenReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
 import TestHost from "./TestHost.svelte";
@@ -38,9 +39,10 @@ async function setup(item: ReviewItem, host: { tab?: boolean; onshow?: () => voi
   const inbox = new ReviewInbox(core);
   await inbox.show("p1");
   const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
-  app = mount(TestHost, { target, props: { transport: core, review: task, ...host } });
+  const workspace = new Workspace();
+  app = mount(TestHost, { target, props: { transport: core, review: task, workspace, ...host } });
   await settle();
-  return { core, task };
+  return { core, task, workspace };
 }
 
 const named = (name: string) =>
@@ -85,7 +87,7 @@ describe("a task's Review tab", () => {
   });
 
   it("opens on the summary, walks the files with Alt+Down, marks one read, keeps with the keys once and undoes", async () => {
-    const { core, task } = await setup(
+    const { core, task, workspace } = await setup(
       review("r1", {
         mode: "isolated",
         summary: "Done: renamed the plan\nLeft: nothing",
@@ -119,12 +121,16 @@ describe("a task's Review tab", () => {
     named("Keep changes")?.click();
     await settle();
     expect(core.sent("review.approve")).toHaveLength(1);
-    expect(document.activeElement?.textContent).toBe("Kept. Undo is beside “Kept” at the top.");
+    expect(document.activeElement?.textContent).toBe("Kept. In your folder, not committed yet.");
     expect(task.file?.file.path).toBe("src/billing/plan.ts");
 
+    // Commit… beside Undo opens the project's Git, where the kept files wait.
+    target.querySelector<HTMLButtonElement>("[data-testid=review-commit]")?.click();
+    expect(workspace.side).toMatchObject({ open: true, tab: "changes", scope: "project" });
     target.querySelector<HTMLButtonElement>("[data-testid=review-undo]")?.click();
     await settle();
     expect(core.sent("review.undo_keep")).toHaveLength(1);
+    expect(target.querySelector("[data-testid=review-commit]")).toBeNull();
     expect(named("Keep changes")).toBeTruthy();
     // The gone Undo says what happened and leaves the focus on the decision bar, not the page.
     expect(announced.text).toBe("Undone. The changes wait for your decision again.");

@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { coordinatorBox } from "../coordinator/dock.svelte";
+import { review } from "../inbox/fake-review";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -93,6 +94,8 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the login form", { state: "working" });
   core.addSession("p1", "Write the notes", { state: "idle" });
+  core.addSession("p1", "Kept the fix", { state: "idle" });
+  core.reviews = [review("r3", { session: "s3", state: "approved", can_undo_keep: true })];
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
@@ -105,10 +108,15 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
   // A working task can be stopped, a finished one archived.
   expect(labels("s1")).toEqual(["Open", "Stop"]);
   expect(labels("s2")).toEqual(["Open", "Archive"]);
+  // A keep stays undoable from its row until it is committed.
+  expect(labels("s3")).toEqual(["Open", "Undo keep", "Archive"]);
+  const undo = contextMenu.open?.entries.find((e) => e !== "separator" && e.label === "Undo keep");
+  if (undo && undo !== "separator") await undo.run();
+  expect(core.sent("review.undo_keep")[0]?.params).toEqual({ id: "r3" });
   contextMenu.open = null;
 
   const extras = searchExtras();
-  expect(extras?.entries().map((e) => e.label)).toEqual(["Fix the login form", "Write the notes"]);
+  expect(extras?.entries().map((e) => e.label)).toEqual(["Fix the login form", "Write the notes", "Kept the fix"]);
   expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new"]);
   // "New task" starts one, even a question: never the Coordinator's answer in its place.
   coordinatorBox(core).project = "p1";

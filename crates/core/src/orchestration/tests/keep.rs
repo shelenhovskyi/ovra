@@ -110,31 +110,74 @@ async fn undoing_a_keep_leaves_what_the_person_changed_since() {
 }
 
 #[tokio::test]
-async fn a_keep_that_committed_or_was_followed_by_another_cannot_be_undone() {
+async fn other_decisions_leave_the_undo_of_a_keep_but_a_commit_is_not_undone() {
     let f = fx(say()).await;
     start_task(&f.core, 3).await;
     worker_with(&f, "one", "s2", &[("b.rs", "one\n")]).await;
     worker_with(&f, "two", "s3", &[("c.rs", "two\n")]).await;
+    worker_with(&f, "three", "s4", &[("d.rs", "three\n")]).await;
     ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
-    assert!(item_of(&reviews(&f.core).await, "r1").can_undo_keep);
     ok(&f.core, approval(&f.core, "r2", json!("Add c")).await).await;
+    ok(
+        &f.core,
+        json!({"method": "review.reject", "params": {"id": "r3"}}),
+    )
+    .await;
     let items = reviews(&f.core).await;
-    assert!(
-        !item_of(&items, "r1").can_undo_keep,
-        "the later keep ends it"
-    );
+    assert!(item_of(&items, "r1").can_undo_keep, "lives until a commit");
     assert!(
         !item_of(&items, "r2").can_undo_keep,
         "a commit is not undone"
     );
-    for id in ["r1", "r2"] {
-        let undo = call(
-            &f.core,
-            json!({"method": "review.undo_keep", "params": {"id": id}}),
-        )
-        .await;
-        assert_eq!(code(undo), ErrorCode::Conflict);
-    }
+    let undo = call(
+        &f.core,
+        json!({"method": "review.undo_keep", "params": {"id": "r2"}}),
+    )
+    .await;
+    assert_eq!(code(undo), ErrorCode::Conflict);
+    let (item, _, restored) = undo_keep(&f.core, "r1").await;
+    assert_eq!(
+        (item.state, restored),
+        (ReviewState::Open, vec!["b.rs".to_owned()])
+    );
+}
+
+#[tokio::test]
+async fn a_commit_that_takes_in_a_kept_file_ends_the_undo_of_its_keep() {
+    let git = Arc::new(crate::fakes::MemoryGit::repo());
+    let f = fx_with_git(say(), Some(git.clone())).await;
+    let set_head = |head: String| {
+        if let Some(status) = git
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_mut()
+        {
+            status.head = Some(head);
+        }
+    };
+    let snapshot = || f.wt.snapshot(PathBuf::from(ROOT));
+    set_head(snapshot().await.unwrap_or_else(|e| panic!("{e}")));
+    start_task(&f.core, 3).await;
+    worker_with(&f, "w", "s2", &[("b.rs", "new\n")]).await;
+    ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
+    // A commit of another file leaves it: HEAD then holds other.rs, not b.rs.
+    f.wt.delete(ROOT, "b.rs");
+    f.wt.put(ROOT, "other.rs", "mine\n");
+    let unrelated = snapshot().await.unwrap_or_else(|e| panic!("{e}"));
+    f.wt.delete(ROOT, "other.rs");
+    f.wt.put(ROOT, "b.rs", "new\n");
+    set_head(unrelated);
+    assert!(item_of(&reviews(&f.core).await, "r1").can_undo_keep);
+    // One that took b.rs in ends it.
+    set_head(snapshot().await.unwrap_or_else(|e| panic!("{e}")));
+    assert!(!item_of(&reviews(&f.core).await, "r1").can_undo_keep);
+    let undo = call(
+        &f.core,
+        json!({"method": "review.undo_keep", "params": {"id": "r1"}}),
+    )
+    .await;
+    assert_eq!(code(undo), ErrorCode::Conflict);
 }
 
 #[tokio::test]
@@ -157,12 +200,11 @@ async fn the_workers_new_work_ends_the_undo_of_its_keep() {
 }
 
 #[tokio::test]
-async fn a_keep_that_can_be_undone_holds_the_workers_folder_until_it_ends() {
+async fn an_ended_task_takes_its_folder_and_branch_along() {
     let f = fx(say()).await;
     let mut rx = f.core.subscribe();
     start_task(&f.core, 3).await;
     let tree = worker_with(&f, "w", "s2", &[("b.rs", "new\n")]).await;
-    let other = worker_with(&f, "v", "s3", &[("c.rs", "other\n")]).await;
     ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
     ok(
         &f.core,
@@ -171,25 +213,22 @@ async fn a_keep_that_can_be_undone_holds_the_workers_folder_until_it_ends() {
     .await;
     until(&mut rx, "s1", AgentStatus::Stopped).await;
     let list = json!({"method": "orchestration.list", "params": {"project": "p1"}});
-    ok(&f.core, list.clone()).await;
-    assert!(f.wt.has(&tree), "the keep can be undone: its folder stays");
-    // Undone, its review opens again, to be reworked or decided anew.
+    ok(&f.core, list).await;
+    assert!(!f.wt.has(&tree), "the keep's undo does not hold the folder");
+    let deleted =
+        f.wt.deleted_branches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+    assert_eq!(deleted.len(), 1, "its branch goes with it");
+    // The keep can still be undone: the files go, the item counts as discarded.
+    assert!(item_of(&reviews(&f.core).await, "r1").can_undo_keep);
     let (item, _, restored) = undo_keep(&f.core, "r1").await;
     assert_eq!(
         (item.state, restored),
-        (ReviewState::Open, vec!["b.rs".to_owned()])
+        (ReviewState::Rejected, vec!["b.rs".to_owned()])
     );
-    ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
-    assert!(f.wt.has(&tree));
-    // A later decision ends that undo, and the folder goes.
-    ok(
-        &f.core,
-        json!({"method": "review.reject", "params": {"id": "r2"}}),
-    )
-    .await;
-    assert!(!item_of(&reviews(&f.core).await, "r1").can_undo_keep);
-    assert!(!f.wt.has(&tree), "kept for good: removed");
-    assert!(!f.wt.has(&other), "discarded: removed");
+    assert_eq!(f.wt.files(ROOT).get("b.rs"), None);
 }
 
 #[tokio::test]
@@ -278,19 +317,4 @@ async fn a_direct_keep_is_not_undone_once_the_agent_changed_files_again() {
     )
     .await;
     assert_eq!(code(undo), ErrorCode::Conflict);
-}
-
-#[tokio::test]
-async fn a_later_discard_in_the_project_ends_the_undo_of_a_keep() {
-    let f = fx(say()).await;
-    start_task(&f.core, 3).await;
-    worker_with(&f, "one", "s2", &[("b.rs", "one\n")]).await;
-    worker_with(&f, "two", "s3", &[("c.rs", "two\n")]).await;
-    ok(&f.core, approval(&f.core, "r1", json!(null)).await).await;
-    ok(
-        &f.core,
-        json!({"method": "review.reject", "params": {"id": "r2"}}),
-    )
-    .await;
-    assert!(!item_of(&reviews(&f.core).await, "r1").can_undo_keep);
 }

@@ -313,7 +313,7 @@ export class OpenReview {
     const kept =
       rest > 0
         ? `Kept ${keeps.map((i) => this.name(i.project)).join(", ")}. ${rest === 1 ? "1 repository waits" : `${rest} repositories wait`}.`
-        : `Kept. Undo is beside “Kept” at the top${this.remote ? "; to upload it, use More" : ""}.`;
+        : `${keptWhere(this.branch)}${this.remote ? " To upload it, use More." : ""}`;
     this.said = conflicts.length > 0 ? `${kept} Left for you to merge: ${conflicts.join(", ")}.` : kept;
     return true;
   }
@@ -434,4 +434,9 @@ export class OpenReview {
   commentsOn(item: ReviewItem, path: string): LineComment[] {
     return this.comments.filter((c) => c.item === item.id && c.path === path);
   }
+}
+
+/** Where a keep without a commit put the changes; Undo beside "Kept" lasts until they are committed. */
+export function keptWhere(branch: string | null): string {
+  return `Kept. In your folder${branch ? ` on ${branch}` : ""}, not committed yet.`;
 }

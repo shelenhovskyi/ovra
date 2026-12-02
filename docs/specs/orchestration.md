@@ -157,21 +157,26 @@ How direct mode tells them apart (`crates/core/src/orchestration/direct.rs`):
   (`ReviewItem.can_undo_keep`). A worker's copy is undone like a replace:
   the files it wrote go back to the person's versions from a snapshot taken
   just before, except those changed since (conflicts), and the item is open
-  again with the same changes. The worker's folder stays while its keep can
-  be undone, so the undone item can be reworked; if it was removed anyway
-  (an older Ovra did that), the copy is still undone and the item counts as
-  discarded. A direct
+  again with the same changes, to be reworked while the worker's folder
+  is there. The keep's undo does not hold that folder: once the task ended
+  (stopped or archived) its folder and branch go, and an undo then puts the
+  person's files back and the item counts as discarded. A direct
   session's files stay as they are: its attribution from before the keep
-  comes back and the item is open again, so discard can revert them. Only
-  a keep that is the project's latest decision (keep, discard or replace)
-  can be undone, only until the agent changes files again, and not once
-  its changes went out as a pull request.
+  comes back and the item is open again, so discard can revert them. Other
+  decisions in the project leave the undo (it only puts back files nothing
+  changed since); it ends once a commit takes in a kept file (HEAD at the
+  keep compared with HEAD now; a HEAD that cannot be compared ends it too),
+  once the agent changes files again, and once its changes went out as a
+  pull request.
 - Anything unknown leans towards keeping files: a failed snapshot makes the
   agent's earlier files count as both, a session that ends during a tool
   drops that interval, and ignored files are never in the diff. A person's
   edit made with another editor during a running `Bash` call is still the
   agent's (nothing tells them apart); undo is the way back.
-- One direct session per project runs at a time. Ended ones stay until
+- One direct session per project runs at a time. A new one stops an idle
+  one whose agent left nothing for the person (no changes, or all kept or
+  undone); `agents.resume` continues it later, and stops the other in turn
+  if that one is idle with nothing waiting. Ended ones stay until
   approved or rejected, and to an earlier session a later one's changes are
   changed outside it. Attribution lives in memory: after a restart the
   item's files all count as changed outside, and reject refuses with a

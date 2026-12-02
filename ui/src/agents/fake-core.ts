@@ -580,6 +580,12 @@ export class FakeAgentCore implements Transport {
         return { type: "review.list", data: this.reviews.filter((r) => r.project === request.params.project) };
       case "review.diff":
         return { type: "review.diff", data: { patch: `--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n` } };
+      case "review.undo_keep": {
+        const item = this.reviews.find((r) => r.id === request.params.id && r.can_undo_keep);
+        if (!item) throw new CoreError({ code: "conflict", message: "there is no keep to undo" });
+        Object.assign(item, { state: "open", can_undo_keep: false });
+        return { type: "review.done", data: { item: { ...item }, conflicts: [], restored: [] } };
+      }
       case "review.last_step":
         return { type: "review.last_step", data: { files: this.lastSteps.get(request.params.id) ?? [] } };
       case "review.warnings":

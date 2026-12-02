@@ -38,12 +38,21 @@ struct Fx {
 
 /// A core with project `p1` at [`ROOT`]; every session plays `turns`.
 async fn fx(turns: Vec<Vec<Step>>) -> Fx {
+    fx_with_git(turns, None).await
+}
+
+/// [`fx`], with `git` as the project's git when given.
+async fn fx_with_git(turns: Vec<Vec<Step>>, git: Option<Arc<crate::fakes::MemoryGit>>) -> Fx {
     let agent = Arc::new(ScriptedAgent::new(turns));
     let wt = Arc::new(MemoryWorktrees::default());
     let fs = Arc::new(MemoryFs::default());
     wt.put(ROOT, "a.rs", "one\n");
     let audit = Arc::new(MemoryAudit::default());
-    let core = Core::builder("test")
+    let mut builder = Core::builder("test");
+    if let Some(git) = git {
+        builder = builder.git(git);
+    }
+    let core = builder
         .audit(audit.clone())
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
@@ -1590,17 +1599,18 @@ async fn an_ended_tasks_settled_worktrees_are_removed_and_the_rest_kept() {
     .await;
     until(&mut rx, "s1", AgentStatus::Stopped).await;
     ok(&f.core, list.clone()).await;
-    assert!(f.wt.has(&done.worktree), "its keep can still be undone");
+    assert!(
+        !f.wt.has(&done.worktree),
+        "kept and ended: removed, though its keep can still be undone"
+    );
     assert!(f.wt.has(&busy.worktree), "undecided changes stay");
-    // Once its changes are decided, the other one goes, and the decision
-    // ends the first one's undo: it goes too.
+    // Once its changes are decided, the other one goes too.
     ok(
         &f.core,
         json!({"method": "review.reject", "params": {"id": "r2"}}),
     )
     .await;
     assert!(!f.wt.has(&busy.worktree));
-    assert!(!f.wt.has(&done.worktree), "approved and ended: removed");
     let deleted =
         f.wt.deleted_branches
             .lock()
@@ -1975,14 +1985,14 @@ async fn an_undone_replace_keeps_what_the_person_wrote_since() {
         (item.state, item.can_undo_take, item.can_undo_keep),
         (ReviewState::Approved, false, true)
     );
-    // The keep can still be undone, so the ended task's worktree stays
-    // until that ends too (`keep::a_keep_that_can_be_undone_holds_...`).
+    // A keep's undo does not hold the ended task's worktree
+    // (`keep::an_ended_task_takes_its_folder_and_branch_along`).
     ok(
         &f.core,
         json!({"method": "orchestration.list", "params": {"project": "p1"}}),
     )
     .await;
-    assert!(f.wt.has(&worker.worktree));
+    assert!(!f.wt.has(&worker.worktree));
 }
 
 #[tokio::test]
@@ -2193,6 +2203,37 @@ async fn the_review_marks_changes_to_protected_paths() {
         .unwrap_or_else(|| panic!("no direct item"));
     let mcp = direct.files.iter().find(|f| f.path == ".mcp.json");
     assert_eq!(mcp.map(|f| f.protected), Some(true));
+}
+
+#[tokio::test]
+async fn a_folder_task_keeps_the_folder_while_its_changes_wait() {
+    let f = DirectFx::start().await;
+    f.direct_writes("b.rs", "direct\n").await;
+    let host = f
+        .runtime
+        .direct
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .unwrap_or_else(|| panic!("no direct session"));
+    host.status(AgentStatus::Idle);
+    let next = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "next"}});
+    assert_eq!(code(call(&f.core, next.clone()).await), ErrorCode::Conflict);
+
+    // Kept: nothing waits, so the next folder task starts and this one stops.
+    let item = reviews(&f.core)
+        .await
+        .into_iter()
+        .find(|i| i.mode == SessionMode::Direct)
+        .unwrap_or_else(|| panic!("no direct item"));
+    ok(
+        &f.core,
+        json!({"method": "review.approve", "params": {
+            "id": item.id.0, "commit": null, "fingerprint": item.fingerprint}}),
+    )
+    .await;
+    ok(&f.core, next).await;
 }
 
 #[tokio::test]

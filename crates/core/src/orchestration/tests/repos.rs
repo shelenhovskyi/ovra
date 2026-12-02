@@ -122,8 +122,9 @@ async fn one_agent_changes_two_repositories_each_in_its_own_copy() {
     let tasks = json!({"method": "orchestration.list", "params": {"project": "p1"}});
     ok(&f.core, tasks).await;
     assert!(f.wt.has(&copy.worktree) && f.wt.has(&worker.worktree));
-    // Keeping the api item last lands in api only; both copies stay while
-    // that keep can be undone.
+    // Keeping the api item last lands in api only; the ended task's copies
+    // then go with their branches, without another look at the task,
+    // though the keep can still be undone.
     let keep = json!({"method": "review.approve", "params": {
         "id": api_item.id.0, "commit": null, "fingerprint": api_item.fingerprint}});
     ok(&f.core, keep).await;
@@ -135,14 +136,13 @@ async fn one_agent_changes_two_repositories_each_in_its_own_copy() {
         f.wt.files(ROOT).get("a.rs").map(String::as_str),
         Some("one\n")
     );
-    assert!(f.wt.has(&copy.worktree) && f.wt.has(&worker.worktree));
-    // Undone and then discarded, both copies go with their branches,
-    // without another look at the task.
+    assert!(!f.wt.has(&copy.worktree) && !f.wt.has(&worker.worktree));
     let undo = json!({"method": "review.undo_keep", "params": {"id": api_item.id.0}});
     ok(&f.core, undo).await;
-    let reject = json!({"method": "review.reject", "params": {"id": api_item.id.0}});
-    ok(&f.core, reject).await;
-    assert!(!f.wt.has(&copy.worktree) && !f.wt.has(&worker.worktree));
+    assert_eq!(
+        f.wt.files(API).get("lib.rs").map(String::as_str),
+        Some("pub fn v1() {}\n")
+    );
     let deleted =
         f.wt.deleted_branches
             .lock()

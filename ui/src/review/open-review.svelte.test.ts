@@ -3,7 +3,7 @@ import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
 import type { AgentMessage, ReviewItem } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
-import { OpenReview, openReview } from "./open-review.svelte";
+import { keptWhere, OpenReview, openReview } from "./open-review.svelte";
 import { ReviewReads } from "./read.svelte";
 import { checksRun, isCheck, reviewSummary } from "./summary";
 
@@ -56,11 +56,12 @@ describe("the open task's review", () => {
     expect(task.read.size).toBe(1);
   });
 
-  it("keeps at once and says where Undo and the upload are; Undo opens it again", async () => {
+  it("keeps at once and says where the changes are; Undo opens it again", async () => {
     const { core, task } = await open([review("r1")]);
     expect(await task.keep()).toBe(true);
     expect(core.sent("review.approve")[0]?.params).toMatchObject({ id: "r1", commit: null });
-    expect(task.said).toBe("Kept. Undo is beside “Kept” at the top.");
+    expect(task.said).toBe("Kept. In your folder, not committed yet.");
+    expect(keptWhere("main")).toBe("Kept. In your folder on main, not committed yet.");
     expect(task.undoable.map((i) => i.id)).toEqual(["r1"]);
     expect(await task.undo()).toBe(true);
     expect(task.open.map((i) => i.id)).toEqual(["r1"]);

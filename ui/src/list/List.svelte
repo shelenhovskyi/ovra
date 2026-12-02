@@ -200,14 +200,27 @@ function open(id: SessionId): void {
   workspace.openTask(id);
 }
 
-/** A row's menu: open it, stop it while it works, or put it in Earlier tasks. */
+/** A row's menu: open it, stop it while it works, take back its keep until that is committed, or put it in Earlier tasks. */
 function menu(at: MenuAnchor, id: SessionId): void {
   const info = sessions.byId.get(id);
   const title = byId.get(id)?.title ?? "task";
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
+  const kept = sessions.reviews.get(id);
   openContextMenu(at, [
     { label: "Open", run: () => open(id) },
     busy && { label: "Stop", run: () => sessions.stop(id) },
+    kept?.state === "approved" &&
+      kept.can_undo_keep && {
+        label: "Undo keep",
+        run: async () => {
+          try {
+            await transport.call({ method: "review.undo_keep", params: { id: kept.id } });
+            announce(`Undone. "${title}" waits for your decision again.`);
+          } catch (err) {
+            announce(err instanceof Error ? err.message : String(err));
+          }
+        },
+      },
     !busy && {
       label: "Archive",
       run: async () => {

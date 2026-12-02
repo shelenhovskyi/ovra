@@ -32,12 +32,13 @@ first.
   changes. One press puts the files Claude changed back as they were before
   the task; a file that changed after the task (you edited it) stays as it
   is, and the card names it. **Put the changes back** takes the undo back.
-- **Undo keep**: right after a keep, Reviews says "The changes are in your
-  folder" and offers Undo keep. For a separate copy it puts your files back
-  as they were before the keep; for In this folder your files stay and the
-  review waits again, so you can still discard. It is offered until you
-  commit, keep something else in the project, or Claude works on in that
-  folder.
+- **Undo keep**: after a keep the task says "Kept. In your folder on main,
+  not committed yet." and offers Undo beside "Kept" (also in the task row's
+  menu) and Commit…, which opens your project's Git. For a separate copy
+  Undo puts your files back as they were before the keep; for In this
+  folder your files stay and the review waits again, so you can still
+  discard. It is offered until you commit those files or Claude works on in
+  that folder; deciding other tasks does not end it.
 - **Go back to here**: in a task, hover one of your earlier messages and
   press Go back to here to undo Claude's changes since that message. Your
   own edits are kept; ignored files such as `node_modules` are not
