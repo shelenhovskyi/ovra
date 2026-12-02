@@ -1,5 +1,5 @@
 <script lang="ts">
-// Settings > Agents: when finished tasks leave the board for Earlier tasks
+// Settings > Agents: when finished tasks leave the list for Earlier tasks
 // on their own (ui/src/home/archive.ts). Archiving deletes nothing; Earlier
 // tasks brings a task back.
 import { ARCHIVE_AFTER_HOURS, agentPrefs, FINISHED_KEEP } from "../agents/prefs.svelte";
@@ -20,7 +20,7 @@ const KEEP: Record<number, string> = { 0: "All of them", 10: "10", 20: "20", 50:
     </select>
   </label>
   <label class="field">
-    <span>Finished tasks to keep on the board</span>
+    <span>Finished tasks to keep in the list</span>
     <select
       value={agentPrefs.finishedKeep}
       onchange={(e) => (agentPrefs.finishedKeep = Number(e.currentTarget.value))}

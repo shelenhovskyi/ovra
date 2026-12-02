@@ -68,10 +68,14 @@ it("says who bills, takes a new folder and starts the first task in it", async (
     field.value = "Add a health check";
     field.dispatchEvent(new Event("input"));
   }
-  field?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", ctrlKey: true, bubbles: true }));
+  // Shift+Enter is a new line; Enter starts, as in the Coordinator box.
+  field?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", shiftKey: true, bubbles: true }));
+  await settle();
+  expect(core.sent("orchestration.start")).toEqual([]);
+  field?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
   await settle();
   expect(core.sent("orchestration.start").map((c) => c.params)).toEqual([
-    { project: "p2", prompt: "Add a health check" },
+    { project: "p2", prompt: "Add a health check", from_coordinator: true },
   ]);
   expect(workspace.project?.id).toBe("p2");
 });

@@ -12,7 +12,6 @@ import { agentSessions } from "../agents/sessions.svelte";
 import SetupCard from "../agents/setup/AgentSetup.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { billingText } from "../agents/setup/claude-texts";
-import { formatShortcut, isApple } from "../keys/shortcut";
 import type { Project } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { openSettings } from "../settings/commands";
@@ -58,7 +57,6 @@ const claude = $derived(accounts.signedIn?.setup);
 const agent = $derived(firstAgent(claude !== undefined, names.startable));
 const states = $derived(stepStates(accounts.overview ? agent !== null : null, chosen !== null));
 const billing = $derived(claude ? billingText(claude) : null);
-const startKeys = formatShortcut("Mod+Enter", isApple());
 
 async function start(): Promise<void> {
   const project = chosen;
@@ -67,8 +65,9 @@ async function start(): Promise<void> {
   busy = true;
   error = null;
   try {
-    if (agent === "claude") await sessions.startTask(project.id, prompt);
-    else await sessions.startSolo(project.id, prompt, agent);
+    // Through the Coordinator: its conversation, where the person lands, holds their line and "Started".
+    if (agent === "claude") await sessions.startTask(project.id, prompt, [], "claude", null, true);
+    else await sessions.startAttempts(project.id, prompt, [agent], [], null, false, [], true);
     workspace.project = project;
   } catch (err) {
     error = err instanceof CoreError ? err.error.message : String(err);
@@ -77,8 +76,10 @@ async function start(): Promise<void> {
   }
 }
 
+/** Enter starts, Shift+Enter makes a new line: as in the Coordinator box the person lands on. */
 function onkeydown(event: KeyboardEvent): void {
-  if (event.code === "Enter" && (isApple() ? event.metaKey : event.ctrlKey)) {
+  const composing = event.isComposing || event.keyCode === 229;
+  if ((event.code === "Enter" || event.code === "NumpadEnter") && !event.shiftKey && !composing) {
     event.preventDefault();
     void start();
   }
@@ -168,7 +169,7 @@ function onkeydown(event: KeyboardEvent): void {
               class="btn primary"
               disabled={busy || !agent || task.trim() === ""}
               onclick={() => void start()}
-              data-testid="first-start">{busy ? "Starting…" : "Start task"}<kbd>{startKeys}</kbd></button
+              data-testid="first-start">{busy ? "Starting…" : "Start task"}<kbd>Enter</kbd></button
             >
           </div>
         {/if}
