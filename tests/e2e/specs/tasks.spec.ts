@@ -145,15 +145,22 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(write).toBeFocused();
   await expect(write).toContainText("NOTES.md");
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  // The others from their rows in the warm group.
+  // The others: one from its row in the warm group, the last from the whole
+  // task, which shows its parts' requests too. Allowed there, the result line
+  // holds Allow's place for a moment, then the field comes back.
   const waiting = list.getByRole("button", { name: /Wants approval$/ });
-  for (let left = 2; left > 0; left--) {
-    await expect(waiting).toHaveCount(left);
-    await waiting.first().click();
-    await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-    await expect(waiting).toHaveCount(left - 1);
-  }
-  // The last part then waits for review: the dock holds its decision bar.
+  await expect(waiting).toHaveCount(2);
+  await waiting.first().click();
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await expect(waiting).toHaveCount(1);
+  await list.getByRole("button", { name: /^Write the notes/ }).click();
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await expect(task.getByText("Allowed once.")).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+  await page.clock.fastForward(600);
+  await expect(task.getByTestId("task-composer")).toBeVisible();
+  // A part then waits for review: its dock holds its decision bar.
+  await list.getByRole("button", { name: /^lint/ }).click();
   await expect(task.getByRole("button", { name: "Ask for changes" })).toBeVisible();
   // Each part now waits for review instead, in words on its row; the title still counts them.
   await expect(page).toHaveTitle("(3) Ovra");

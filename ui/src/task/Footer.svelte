@@ -21,7 +21,7 @@ import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
 import Composer from "./Composer.svelte";
-import { DECIDES, type FooterKind, WITH_COMPOSER } from "./footer";
+import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 import type { SheetFooter } from "./sheet-footer.svelte";
 
@@ -71,7 +71,25 @@ $effect.pre(() => {
  * result's decision while it holds text: a message "Go back to here" put back
  * is never out of sight.
  */
-const withComposer = $derived(WITH_COMPOSER.has(box.kind) || (box.kind === "decision" && task.reply.trim() !== ""));
+const withComposer = $derived(
+  WITH_COMPOSER.has(box.kind) ||
+    (box.kind === "decision" && task.reply.trim() !== "") ||
+    // A result line never takes the field's place for good while the task
+    // still runs: once the line lets go of the answered box's height, the
+    // field comes back (Allow once on a part: the lead goes on).
+    (box.kind === "result" && decided === 0 && !ENDED.has(session.status.state)),
+);
+
+// The result line holds the answered box's height for RESULT_MS, so nothing
+// that takes a press lands where Allow was; then the composer takes its place.
+const showsResult = $derived(box.kind === "result");
+$effect(() => {
+  if (!showsResult || decided === 0) return;
+  const timer = setTimeout(() => {
+    decided = 0;
+  }, RESULT_MS);
+  return () => clearTimeout(timer);
+});
 
 /** Where the focus goes when the box that held it is replaced: never a button that decides. */
 function land(): void {

@@ -86,7 +86,8 @@ export const DECIDES: ReadonlySet<FooterKind> = new Set([
   "setup-failed",
 ]);
 
-const ENDED: ReadonlySet<AgentStatus["state"]> = new Set(["stopped", "failed"]);
+/** States in which the task takes no more messages. */
+export const ENDED: ReadonlySet<AgentStatus["state"]> = new Set(["stopped", "failed"]);
 
 /** The one box the footer shows for `state`. */
 export function footerBox(state: FooterState): FooterBox {
