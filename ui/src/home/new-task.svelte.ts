@@ -206,17 +206,20 @@ export class Composer {
     this.error = null;
     const context = this.drafts.items(this.target);
     const model = this.offersModel ? this.model : null;
+    // The text leaves the box at once: what the person types while the task starts is the next one.
+    this.text = "";
     try {
       if (this.agent === "claude" && this.account && this.account !== this.accounts.projectAccount)
         await this.accounts.setProject(project, this.account);
       const id = await this.begin(project, body, context, model);
       this.started = { id, title: body.split("\n")[0] ?? body };
-      this.text = "";
       this.drafts.clear(this.target);
       this.repos = [];
       return id;
     } catch (err) {
       this.error = `Could not start: ${err instanceof CoreError ? err.error.message : String(err)}`;
+      // Nothing is lost: the text that did not start comes back, above anything typed since.
+      this.text = this.text.trim() ? `${body}\n${this.text}` : body;
       return null;
     } finally {
       this.busy = false;

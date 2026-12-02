@@ -39,6 +39,27 @@ describe("the Coordinator field", () => {
     expect(composer.started).toEqual({ id, title: "Add a health check endpoint" });
   });
 
+  it("keeps what is typed while a task starts as the next one, and gives a refused text back above it", async () => {
+    const { core, composer } = setup();
+    composer.text = "Fix the login redirect";
+    const first = composer.start();
+    composer.text = "Write rel";
+    await first;
+    expect(core.sent("orchestration.start")[0]?.params.prompt).toBe("Fix the login redirect");
+    expect(composer.text).toBe("Write rel");
+
+    const call = core.call.bind(core);
+    core.call = (async (request: Parameters<typeof call>[0]) => {
+      if (request.method === "orchestration.start") throw new CoreError({ code: "conflict", message: "no" });
+      return call(request);
+    }) as typeof core.call;
+    composer.text = "Rename utils";
+    const refused = composer.start();
+    composer.text = "Add tests";
+    await refused;
+    expect(composer.text).toBe("Rename utils\nAdd tests");
+  });
+
   it("joins the Coordinator conversation when told there, also alone in a copy", async () => {
     const { core, composer } = setup();
     composer.fromCoordinator = true;
