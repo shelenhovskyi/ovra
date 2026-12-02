@@ -652,6 +652,14 @@ export class AgentSessions {
     return data;
   }
 
+  /** Takes the person's own conversation `id` from a terminal in as a stopped task; its next message continues it. */
+  async takeFromTerminal(project: ProjectId, id: string): Promise<SessionInfo> {
+    const { data } = await this.transport.call({ method: "agents.take_from_terminal", params: { project, id } });
+    this.byId.set(data.id, data);
+    this.reopen(data.id);
+    return data;
+  }
+
   async send(session: SessionId, text: string, context: ContextItem[] = []): Promise<void> {
     const params = { session, text, ...(context.length > 0 ? { context } : {}) };
     await this.transport.call({ method: "agents.send", params });

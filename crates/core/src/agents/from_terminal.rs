@@ -21,8 +21,8 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 
 /// The first line of a task taken in, in Ovra's words: what was said in the
 /// terminal stays there.
-pub(super) const TAKEN_NOTE: &str = "Started in a terminal. That conversation goes on \
-     here: write what to do next. Its earlier messages show only in the terminal.";
+pub(super) const TAKEN_NOTE: &str =
+    "Started in a terminal: its earlier messages show there. Write what to do next.";
 
 /// `agents.from_terminal`: the conversations of the project's account in
 /// its main checkout that no kept session of Ovra's has.

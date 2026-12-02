@@ -2,20 +2,24 @@
 // Earlier tasks, a sheet over the board (H6): the project's tasks by day,
 // newest first, with one search field. A row opens its task in the sheet,
 // back on the board if it was archived. Archive acts at once, with Undo.
+// Above them, the person's own conversations from a terminal
+// (docs/specs/terminal-sessions.md): one continues here as a task.
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
-import { byDay, timeLabel } from "../history/days";
+import { byDay, dayLabel, timeLabel } from "../history/days";
 import ResultLine from "../kit/ResultLine.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, word, wordStatus } from "../kit/status";
-import type { HistoryEntry, ProjectId, SessionInfo } from "../lib/protocol";
+import type { HistoryEntry, ProjectId, SessionInfo, TerminalConversation } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import Sheet from "../sheet/Sheet.svelte";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import { cards, factsOf } from "./cards";
+import { FromTerminal } from "./from-terminal.svelte";
 import { PAUSE_MS, PastTasks } from "./past.svelte";
 
 let { project }: { project: ProjectId } = $props();
@@ -24,6 +28,12 @@ const { transport, workspace } = useOvra();
 const sessions = agentSessions(transport);
 // svelte-ignore state_referenced_locally
 const past = new PastTasks(transport, project);
+// svelte-ignore state_referenced_locally
+const terminal = new FromTerminal(transport, project);
+void terminal.load();
+const fromTerminal = $derived(terminal.matching(past.query));
+/** The conversation being taken in, so a second press does nothing. */
+let taking = $state<string | null>(null);
 
 /** The last archive, until the next one or Undo. */
 let archived = $state<{ id: string; title: string } | null>(null);
@@ -69,6 +79,20 @@ function open(entry: HistoryEntry): void {
   workspace.openTask(entry.session.id);
 }
 
+async function continueHere(c: TerminalConversation): Promise<void> {
+  if (taking) return;
+  taking = c.id;
+  try {
+    const info = await sessions.takeFromTerminal(project, c.id);
+    terminal.taken(c.id);
+    workspace.openTask(info.id);
+  } catch (err) {
+    terminal.error = `Could not continue it here: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    taking = null;
+  }
+}
+
 async function archive(s: SessionInfo): Promise<void> {
   undone = null;
   await sessions.close(s.id);
@@ -97,9 +121,29 @@ function undo(): void {
     <div class="done"><ResultLine text={undone} /></div>
   {/if}
   <div class="list">
+    {#if terminal.error}<p class="quiet" role="alert">{terminal.error}</p>{/if}
+    {#if fromTerminal.length > 0}
+      <h3 id="earlier-from-terminal">From the terminal</h3>
+      <ul aria-labelledby="earlier-from-terminal">
+        {#each fromTerminal as c (c.id)}
+          <li>
+            <button type="button" class="row" disabled={taking !== null} onclick={() => continueHere(c)}>
+              <span class="title" title={c.title}>{c.title}</span>
+              <span class="meta">
+                <Icon name="terminal" small />
+                <span class="time">{dayLabel(c.active_ms, Date.now())}, {timeLabel(c.active_ms)}</span>
+              </span>
+            </button>
+            <button type="button" class="btn quiet sm" disabled={taking !== null} onclick={() => continueHere(c)}
+              >Continue here</button
+            >
+          </li>
+        {/each}
+      </ul>
+    {/if}
     {#if past.error}
       <p class="quiet" role="alert">{past.error}</p>
-    {:else if !past.loading && tasks.length === 0}
+    {:else if !past.loading && tasks.length === 0 && fromTerminal.length === 0}
       <p class="quiet">{past.query.trim() ? "No task has these words." : "No earlier tasks in this project."}</p>
     {/if}
     {#each groups as group (group.label)}

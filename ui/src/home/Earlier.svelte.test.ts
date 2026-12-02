@@ -109,3 +109,39 @@ it("says what the list says of a Coordinator whose parts still work", async () =
   expect(row?.textContent).toContain("Working");
   expect(row?.textContent).not.toContain("Stopped");
 });
+
+it("lists the person's conversations from a terminal and continues one here as a task", async () => {
+  const core = new HistoryCore();
+  core.addSession("p1", "Fix sync", { state: "stopped" });
+  core.fromTerminal.set("p1", [
+    { id: "c-1", title: "Add a dark theme", active_ms: Date.now() },
+    { id: "c-2", title: "Tidy the README", active_ms: Date.now() },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const sessions = agentSessions(core);
+  await sessions.load("p1");
+  app = mount(TestHost, { target, props: { transport: core, workspace, view: "earlier" } });
+  await settle();
+  const group = () => target.querySelector('ul[aria-labelledby="earlier-from-terminal"]');
+  const titles = () => [...(group()?.querySelectorAll(".title") ?? [])].map((e) => e.textContent);
+  expect(titles()).toEqual(["Add a dark theme", "Tidy the README"]);
+
+  // The search finds them by name too.
+  const search = target.querySelector<HTMLInputElement>('input[type="search"]');
+  if (!search) throw new Error("no search");
+  search.value = "readme";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  flushSync();
+  vi.advanceTimersByTime(PAUSE_MS);
+  await settle();
+  expect(titles()).toEqual(["Tidy the README"]);
+
+  [...(group()?.querySelectorAll<HTMLElement>(".btn") ?? [])].find((b) => b.textContent === "Continue here")?.click();
+  await settle();
+  expect(core.calls.at(-1)).toEqual({ method: "agents.take_from_terminal", params: { project: "p1", id: "c-2" } });
+  expect(workspace.selected).toBe("s2");
+  expect(sessions.byId.get("s2")?.resumable).toBe(true);
+  expect(group()).toBeNull();
+});

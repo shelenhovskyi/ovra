@@ -1306,6 +1306,47 @@ impl AgentRuntime for FakeAgent {
     > {
         self.claude.project_config(root)
     }
+
+    /// The conversations a test wrote to `.fake-terminal-conversations.json`
+    /// in the folder, as the core gets them; none without that file.
+    fn conversations(
+        &self,
+        _: ovra_core::protocol::agents::AgentKind,
+        cwd: PathBuf,
+        _: Option<PathBuf>,
+        limit: usize,
+    ) -> ovra_core::services::BoxFuture<'_, Vec<ovra_core::protocol::agents::TerminalConversation>>
+    {
+        let file = cwd.join(".fake-terminal-conversations.json");
+        let mut found: Vec<ovra_core::protocol::agents::TerminalConversation> = std::fs::read(file)
+            .ok()
+            .and_then(|text| serde_json::from_slice(&text).ok())
+            .unwrap_or_default();
+        found.truncate(limit);
+        Box::pin(async move { found })
+    }
+
+    /// A shell that says the command the real one would run, then waits.
+    fn resume_command(
+        &self,
+        resume: ovra_core::services::ResumeCommand,
+    ) -> ovra_core::services::BoxFuture<
+        '_,
+        ovra_core::services::Result<ovra_core::services::CommandLine>,
+    > {
+        let line = ovra_core::services::CommandLine {
+            program: PathBuf::from("/bin/sh"),
+            args: vec![
+                "-c".into(),
+                "printf '$ claude --resume %s\\n' \"$1\"; exec cat".into(),
+                "sh".into(),
+                resume.id.into(),
+            ],
+            env: Vec::new(),
+            cwd: resume.cwd,
+        };
+        Box::pin(async move { Ok(line) })
+    }
 }
 
 /// The pods' folder (`ovra_servers::servers_dir`), removed when the daemon

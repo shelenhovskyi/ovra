@@ -17,12 +17,13 @@ import { askAgent, registerContextSource } from "../agents/context.svelte";
 import { registerCommand } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { openContextMenu } from "../menu/context-menu.svelte";
+import type { ProjectId, TerminalId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { terminalText } from "./agent-context";
 import { copySelection, pasteClipboard } from "./clipboard";
 import { clipboardKeys } from "./keys";
-import { handleOpenTerminalIn } from "./open-in";
+import { handleOpenTerminalIn, handleShowTerminal } from "./open-in";
 import { loadOpen, loadScreenReader, saveOpen, saveScreenReader, tabStore } from "./prefs";
 import { exitNotice, LOST_NOTICE, type TerminalSession, TerminalSessions } from "./sessions.svelte";
 import TerminalView from "./TerminalView.svelte";
@@ -149,6 +150,16 @@ async function newTerminal(cwd?: string): Promise<void> {
   await focusActive();
 }
 
+/** Shows a terminal the core opened as a new tab, if `of` is the open project. */
+function showOpened(id: TerminalId, title: string, of: ProjectId): boolean {
+  if (project?.id !== of) return false;
+  rememberFocus();
+  setOpen(true);
+  sessions.adopt(of, id, title);
+  void focusActive();
+  return true;
+}
+
 async function close(session: TerminalSession, refocus: "tab" | "terminal"): Promise<void> {
   sessions.close(session);
   if (tabs.length === 0) {
@@ -232,6 +243,7 @@ $effect(() => {
   if (id && untrack(() => sessions.restore(id)) > 0 && wasOpen) open = true;
 });
 $effect(() => handleOpenTerminalIn(newTerminal));
+$effect(() => handleShowTerminal(showOpened));
 
 $effect(() => {
   const unregister = [

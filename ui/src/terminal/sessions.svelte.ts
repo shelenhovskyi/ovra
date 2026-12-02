@@ -192,6 +192,15 @@ export class TerminalSessions {
     return session;
   }
 
+  /** Adds a tab for a terminal the core already opened (`id`) and makes it active; its view takes it like a saved one. */
+  adopt(project: ProjectId, id: TerminalId, title: string): TerminalSession {
+    const session = new TerminalSession(this.nextKey++, project, title);
+    session.saved = id;
+    this.sessions.push(session);
+    this.activate(session);
+    return session;
+  }
+
   /** Opens the shell for a tab at the size its view measured. */
   async start(session: TerminalSession, size: TermSize): Promise<void> {
     if (session.state.kind !== "starting") return;

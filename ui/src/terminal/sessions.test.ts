@@ -221,6 +221,23 @@ describe("TerminalSessions", () => {
     });
   });
 
+  it("shows a terminal the core opened as a tab that takes it, without a shell of its own", async () => {
+    const { core, sessions } = setup();
+    // The core opened it for "Continue in terminal".
+    const opener = new TerminalSessions(core);
+    await opener.start(opener.add("p1"), SIZE);
+    core.output("t1", "claude\r\n");
+    const tab = sessions.adopt("p1", "t1", "Claude: Fix the build");
+    expect(sessions.active("p1")).toBe(tab);
+    const screen = view();
+    tab.attach(screen);
+    await sessions.start(tab, { cols: 100, rows: 30 });
+    expect(tab.state).toEqual({ kind: "running", id: "t1" });
+    expect(screen.screen).toBe("claude\r\n");
+    expect(core.open.get("t1")?.size).toEqual({ cols: 100, rows: 30 });
+    expect(core.methods().filter((m) => m === "terminals.open")).toHaveLength(1);
+  });
+
   describe("after a reload", () => {
     /** A tab store in memory, as the page's storage keeps it. */
     function memory(): TabStore & { saved: Map<string, SavedTabs> } {

@@ -36,6 +36,7 @@ import type {
   SessionInfo,
   SetupReport,
   Task,
+  TerminalConversation,
 } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 
@@ -148,6 +149,8 @@ export class FakeAgentCore implements Transport {
   runs: RunInfo[] = [];
   /** Makes the next call of this method fail with this error. */
   failNext = new Map<Request["method"], CoreError>();
+  /** The person's own conversations from a terminal, by project (`agents.from_terminal`). */
+  fromTerminal = new Map<ProjectId, TerminalConversation[]>();
   private listeners = new Set<(event: CoreEvent) => void>();
 
   async call<R extends Request>(request: R): Promise<ResponseFor<R>> {
@@ -437,6 +440,20 @@ export class FakeAgentCore implements Transport {
         this.message(info.id, { kind: "user_text", text: request.params.prompt, from: "person" });
         return { type: "agents.session", data: { ...info } };
       }
+      case "agents.from_terminal":
+        return { type: "agents.from_terminal", data: [...(this.fromTerminal.get(request.params.project) ?? [])] };
+      case "agents.take_from_terminal": {
+        const { project, id } = request.params;
+        const found = this.fromTerminal.get(project)?.find((c) => c.id === id);
+        if (!found) throw new CoreError({ code: "not_found", message: "this terminal conversation is gone" });
+        this.fromTerminal.set(project, this.fromTerminal.get(project)?.filter((c) => c !== found) ?? []);
+        const info = this.addSession(project, found.title, { state: "stopped" });
+        Object.assign(info, { mode: "direct", named: true, resumable: true });
+        this.message(info.id, { kind: "user_text", text: "Started in a terminal.", from: "ovra" });
+        return { type: "agents.session", data: { ...info } };
+      }
+      case "agents.continue_in_terminal":
+        return { type: "agents.in_terminal", data: { terminal: `t-${request.params.session}` } };
       case "agents.resume_interrupted": {
         const { project, session } = request.params;
         const cut = this.sessions.filter(

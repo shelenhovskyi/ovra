@@ -1,8 +1,10 @@
 <script lang="ts">
 // "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
 // (who pays, how it runs, what it used), What it did without asking, Rename,
-// the task's Terminal and Preview tabs while it has them, "Upload and open a pull request" once its changes
-// were kept, find in the conversation and the conversation as Markdown (copy, or save in the project), and Archive. Archive asks first only when parts of the task
+// the task's Terminal and Preview tabs while it has them, "Continue in terminal" once it stopped
+// (docs/specs/terminal-sessions.md), "Upload and open a pull request" once its changes were kept, find in
+// the conversation and the conversation as Markdown (copy, or save in the project), and Archive. Archive asks
+// first only when parts of the task
 // still work: stopping them is no step Undo takes back.
 
 import DidAlone from "../access/DidAlone.svelte";
@@ -26,6 +28,7 @@ import { openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { TaskTab } from "../shell/workspace.svelte";
+import { showTerminal } from "../terminal/open-in";
 
 let {
   session,
@@ -94,6 +97,29 @@ const stopsWork = $derived(
 );
 const archivable = $derived(!isBusy(session.status) && session.status.state !== "queued");
 
+/** Its conversation can go on in the person's own terminal: the task stopped and the agent said how. */
+const toTerminal = $derived(session.agent === "claude" && isEnded(session.status) && session.resumable);
+
+/** Opens the project's terminal with the agent's own command to continue there, in the task's folder. */
+async function continueInTerminal(): Promise<void> {
+  error = null;
+  try {
+    const { data } = await transport.call({
+      method: "agents.continue_in_terminal",
+      params: { session: session.id, size: { cols: 100, rows: 30 } },
+    });
+    if (showTerminal(data.terminal, `${agent}: ${session.title}`, session.project)) {
+      workspace.setSide({ open: true, tab: "terminal", scope: "project" });
+      return;
+    }
+    // Nobody here could see or close it: it ends at once.
+    await transport.call({ method: "terminals.close", params: { id: data.terminal } }).catch(() => {});
+    error = "Open this task's project to continue it in a terminal.";
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+}
+
 /** The whole log is a sheet over the board, in this task's place. */
 function log(): void {
   open = null;
@@ -146,6 +172,7 @@ function menu(): void {
     },
     tabs.includes("terminal") && { label: "Terminal", run: () => show("terminal") },
     tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
+    toTerminal && { label: "Continue in terminal", run: () => void continueInTerminal() },
     kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: () => (open = "pr") },
     "separator",
     findHere.current && { label: "Find in conversation", keys: "Mod+F", run: () => void findHere.current?.show() },
