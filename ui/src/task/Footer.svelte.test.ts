@@ -56,3 +56,31 @@ it("asks in the footer, then puts a focused result line where Allow was", async 
   expect(result?.textContent).toBe("Allowed once. A command that ran cannot be undone.");
   expect(document.activeElement).toBe(result);
 });
+
+it("says a saved rule was saved when the person pressed Always allow, not Allowed once", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Run the tests", { state: "waiting_for_approval" });
+  core.ask({
+    id: "q1",
+    session: "s1",
+    project: "p1",
+    tool: "Bash",
+    input: { command: "npm test" },
+    title: null,
+    call: { kind: "execute", command: "npm test" },
+    always: { tool: "Bash", match: "npm test", action: "auto", exact: true },
+  } as Parameters<typeof core.ask>[0]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await approvalQueue(core).load();
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle(ARM_MS);
+  document.querySelector<HTMLButtonElement>("[data-testid=approval-always]")?.click();
+  await settle();
+
+  expect(core.sent("permissions.answer")[0]?.params).toMatchObject({ decision: "allow", always: true });
+  const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
+  expect(result?.textContent).toContain("Allowed and saved");
+});

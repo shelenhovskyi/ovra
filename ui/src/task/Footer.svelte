@@ -12,7 +12,6 @@ import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { signInCommand } from "../agents/setup/claude-texts";
 import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
-import { resultText } from "../approvals/box";
 import { taskBoards } from "../board/boards.svelte";
 import { handOff } from "../home/hand-off.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
@@ -153,7 +152,7 @@ function copy(value: string): void {
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
-      <ApprovalBox {asked} onanswer={(decision, was) => footer.answer(resultText(decision, was))} />
+      <ApprovalBox {asked} onanswer={(_, __, said) => footer.answer(said)} />
     {:else if box.kind === "question"}
       {@const entry = box.entry}
       {@const body = entry.body.kind === "question" ? entry.body : null}

@@ -62,9 +62,10 @@ let {
   /**
    * After the core took the answer, with the request as it was asked: the
    * place that drew this box may be gone by then (the request resolved),
-   * and its own values with it.
+   * and its own values with it. `said` is what the answer did, as the box
+   * says it (a saved rule says so).
    */
-  onanswer?: (decision: Decision, asked: Asked) => void;
+  onanswer?: (decision: Decision, asked: Asked, said: string) => void;
 } = $props();
 
 const { transport } = useOvra();
@@ -250,14 +251,17 @@ async function answer(decision: Decision, always = false, prefix = false, reason
   if (!always) stopOptIn();
   failed = null;
   sending = true;
+  // Read before the answer goes: the box may be gone, with its values, when it comes back.
   const what = asked;
+  const was = { offer, where };
   const sent = await send(decision, always, prefix, reasonText);
   sending = false;
   if (sent) {
     if (always) saved = { prefix };
     explained = reasonText !== undefined;
     answered = decision;
-    onanswer?.(decision, what);
+    const said = always && was.offer ? savedText(was.offer, prefix, was.where) : resultText(decision, what, reasonText !== undefined);
+    onanswer?.(decision, what, said);
   }
 }
 
