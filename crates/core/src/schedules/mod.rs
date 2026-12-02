@@ -487,6 +487,7 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
                 schedule: Some(draft.name.clone()),
                 repos: Vec::new(),
                 access: None,
+                after: None,
             };
             orchestration::start_solo(core, project, draft.prompt.clone(), context, solo)
                 .await

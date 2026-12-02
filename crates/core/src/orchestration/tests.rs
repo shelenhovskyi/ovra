@@ -3798,6 +3798,7 @@ async fn a_workers_worktree_is_watched_once_and_let_go_when_it_ends() {
 }
 
 mod access;
+mod after;
 mod behind;
 mod check;
 mod coordinator;

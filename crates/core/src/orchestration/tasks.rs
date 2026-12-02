@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use super::{Result, Workspace, conflict, forbidden, not_found, prepare, review, slots};
+use super::{Result, Workspace, after, conflict, forbidden, not_found, prepare, review, slots};
 use crate::Core;
 use crate::agents::{self, NewSession};
 use crate::protocol::agents::{
@@ -11,8 +11,8 @@ use crate::protocol::agents::{
 use crate::protocol::coordinator::Said;
 use crate::protocol::levels::{Cap, Level, LevelPick, TaskLevels};
 use crate::protocol::orchestration::{
-    FailedWorker, OrchestrationEvent, OrchestrationRequest, OrchestrationResponse, Task, TaskId,
-    TaskLimits, Worker,
+    After, AfterStart, FailedWorker, OrchestrationEvent, OrchestrationRequest,
+    OrchestrationResponse, Task, TaskId, TaskLimits, Worker,
 };
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
@@ -45,7 +45,14 @@ pub(super) struct Entry {
     pub(super) solo: bool,
     /// A solo task trying the prompt of that first solo task again.
     #[serde(default)]
-    attempt_of: Option<TaskId>,
+    pub(super) attempt_of: Option<TaskId>,
+    /// The solo task it follows (`docs/specs/task-after-task.md`).
+    #[serde(default)]
+    pub(super) after: Option<After>,
+    /// Its link to the task it follows is done: an `after_keep` task's copy
+    /// was made, or the person unlinked or dropped it.
+    #[serde(default)]
+    pub(super) after_done: bool,
     /// Workers that could not start, latest attempt per name.
     #[serde(default)]
     failed: Vec<FailedWorker>,
@@ -67,7 +74,7 @@ pub(super) struct Entry {
     pub(super) cleaned: Vec<SessionId>,
     /// Someone stopped the coordinator; only then are worktrees removed.
     #[serde(default)]
-    ended: bool,
+    pub(super) ended: bool,
     /// Its workers' worktrees: ports, copied files, how far prepared.
     #[serde(default)]
     pub(super) prep: Vec<prepare::Prep>,
@@ -129,6 +136,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             repos,
             access,
             from_coordinator,
+            after,
         } => {
             let levels = levels.with_model(model);
             let message = if from_coordinator {
@@ -149,6 +157,13 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                     return Err(ProtocolError::new(
                         ErrorCode::BadRequest,
                         "plan first is for one agent in the project or in its own copy",
+                    ));
+                }
+                if after.is_some() && (!solo || attempt_of.is_some() || !repos.is_empty()) {
+                    return Err(ProtocolError::new(
+                        ErrorCode::BadRequest,
+                        "only one agent in its own copy, in one repository and as a first \
+                         attempt, follows another task",
                     ));
                 }
                 if !repos.is_empty() {
@@ -179,6 +194,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                         schedule: None,
                         repos,
                         access,
+                        after,
                     };
                     start_solo(core, project, prompt, context, solo).await
                 } else {
@@ -256,6 +272,10 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
         OrchestrationRequest::RemoveLeftover { project, path } => {
             prepare::remove_leftover(core, &project, &path).await?;
             Ok(Response::Ok(OkResponse::Ok))
+        }
+        OrchestrationRequest::Unlink { task, drop } => {
+            let task = after::unlink(core, &task, drop).await?;
+            Ok(Response::Orchestration(OrchestrationResponse::Task(task)))
         }
     }
 }
@@ -366,6 +386,8 @@ async fn start(
             prep: Vec::new(),
             solo: false,
             attempt_of: None,
+            after: None,
+            after_done: false,
         };
         state.tasks.push(entry.clone());
         orchestration.save(&state);
@@ -423,6 +445,8 @@ pub(crate) struct Solo {
     pub(crate) repos: Vec<ProjectId>,
     /// `SessionInfo::access`.
     pub(crate) access: Option<AccessLevel>,
+    /// The solo task it follows (`docs/specs/task-after-task.md`).
+    pub(crate) after: Option<After>,
 }
 
 /// Starts one agent of `agent`'s provider in its own worktree, without a
@@ -443,12 +467,24 @@ pub(crate) async fn start_solo(
         schedule,
         repos,
         access,
+        after,
     } = solo;
     agents::check_text(&prompt)?;
     if plan_first {
         agents::can_plan_first(&core.agents_ctx(), agent)?;
     }
-    let base = needs_git(core, &project, "Separate copy").await?;
+    let mut base = needs_git(core, &project, "Separate copy").await?;
+    let mut context = context;
+    if let Some(after) = &after
+        && let Some(on_top) = after::check(core, &project, after).await?
+    {
+        base = on_top;
+        context = Some(after::with_note(context));
+    }
+    // It waits for the keep of the task it follows, without a copy yet.
+    let waits = after
+        .as_ref()
+        .is_some_and(|a| a.start == AfterStart::AfterKeep);
     let state = core.orchestration_state();
     let Some(worktrees_dir) = state.worktrees_dir.clone() else {
         return Err(ProtocolError::new(
@@ -467,6 +503,7 @@ pub(crate) async fn start_solo(
             attempt_fits(&guard.tasks, &project, first)?;
         }
         let queued = low.is_some()
+            || waits
             || slots::count(core, &guard, &project).0 >= limit
             || crate::resources::holds_back(core);
         let port = prepare::free_port(&guard).ok_or_else(|| {
@@ -496,6 +533,8 @@ pub(crate) async fn start_solo(
             prep: Vec::new(),
             solo: true,
             attempt_of,
+            after,
+            after_done: false,
         };
         guard.tasks.push(entry.clone());
         (entry, queued, port)
@@ -518,6 +557,7 @@ pub(crate) async fn start_solo(
         schedule,
         repos: &repos,
         base: Some(base),
+        defer: waits,
     };
     let result = create_worker(core, &entry, &worktrees_dir, new).await;
     {
@@ -731,6 +771,12 @@ pub(super) fn view(core: &Core, entry: &Entry) -> Task {
         limits: entry.limits.clone(),
         spent_micro_usd: spent(core, entry),
         attempt_of: entry.attempt_of.clone(),
+        after: entry.after.clone(),
+        after_state: entry.after.as_ref().and_then(|_| {
+            let state = core.orchestration_state();
+            let guard = state.lock();
+            after::standing(core, &guard, entry)
+        }),
     }
 }
 
@@ -943,6 +989,7 @@ pub(super) async fn spawn(
         schedule: None,
         repos: &[],
         base: None,
+        defer: false,
     };
     let result = create_worker(core, &entry, &worktrees_dir, new).await;
     {
@@ -1060,6 +1107,9 @@ struct NewWorker<'a> {
     /// The snapshot of the project it starts from, when the caller just
     /// took one; `None` takes it now.
     base: Option<String>,
+    /// Its worktree is made only when it leaves the queue, from the
+    /// project as it is then (`after_keep`).
+    defer: bool,
 }
 
 /// A worker's session, waiting `preparing` or `queued`, and its worktree
@@ -1092,6 +1142,7 @@ async fn create_worker(
         schedule,
         repos,
         base,
+        defer,
     } = new;
     let root = core.root(&task.project)?;
     let worktrees = core.worktrees();
@@ -1107,6 +1158,7 @@ async fn create_worker(
     let reason = format!("Ovra: {}/{name}", task.id.0);
     let made = match low {
         Some(_) => None,
+        None if defer => None,
         None => Some(
             prepare::make(
                 core,

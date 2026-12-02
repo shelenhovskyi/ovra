@@ -105,7 +105,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | OrchestrationRequest::Stop { .. }
             | OrchestrationRequest::RetrySetup { .. }
             | OrchestrationRequest::Leftovers { .. }
-            | OrchestrationRequest::RemoveLeftover { .. } => false,
+            | OrchestrationRequest::RemoveLeftover { .. }
+            | OrchestrationRequest::Unlink { .. } => false,
         },
         Request::Review(r) => match r {
             ReviewRequest::List { .. } => true,

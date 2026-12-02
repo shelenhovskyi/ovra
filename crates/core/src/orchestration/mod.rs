@@ -8,6 +8,7 @@
 //! lock, never the other way round; sessions call in here only without
 //! holding theirs.
 
+mod after;
 mod answer;
 mod behind;
 mod board;

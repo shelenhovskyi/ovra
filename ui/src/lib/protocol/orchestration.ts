@@ -124,7 +124,25 @@ export type Task = {
   spent_micro_usd: number;
   /** Another attempt at that solo task's prompt (`docs/specs/attempts.md`); absent otherwise. */
   attempt_of?: TaskId;
+  /** The solo task it follows (`docs/specs/task-after-task.md`); absent otherwise. */
+  after?: After;
+  /** Where the task it follows stands; absent once that one was kept, and without `after`. */
+  after_state?: AfterState;
 };
+
+/** A solo task that follows another one (`docs/specs/task-after-task.md`). */
+export type After = {
+  /** The solo task it follows, of the same project. */
+  task: TaskId;
+  /** `on_top`: starts now in a copy of that task's work; `after_keep`: starts from the project once that task is kept. */
+  start: "on_top" | "after_keep";
+};
+
+/**
+ * `waits`: queued without a copy until that task is kept; `keep_first`: its own keep waits for that task's;
+ * `discarded`: that task's changes were discarded, the person starts it from the project or drops it.
+ */
+export type AfterState = "waits" | "keep_first" | "discarded";
 
 export type ShowTarget =
   | { kind: "file"; path: string; line: number | null }
@@ -157,6 +175,8 @@ export type OrchestrationRequest =
         access?: AccessLevel;
         /** The person told the Coordinator: the prompt and how starting went join the project's conversation (`coordinator.*`). */
         from_coordinator?: boolean;
+        /** With `solo`: the task it follows (`docs/specs/task-after-task.md`). */
+        after?: After;
       };
     }
   | { method: "orchestration.list"; params: { project: ProjectId } }
@@ -164,7 +184,9 @@ export type OrchestrationRequest =
   /** Retry, or with `skip_setup` Start anyway, a worker whose setup failed. */
   | { method: "orchestration.retry_setup"; params: { session: SessionId; skip_setup?: boolean } }
   | { method: "orchestration.leftovers"; params: { project: ProjectId } }
-  | { method: "orchestration.remove_leftover"; params: { project: ProjectId; path: string } };
+  | { method: "orchestration.remove_leftover"; params: { project: ProjectId; path: string } }
+  /** Ends the link to the task it follows: `drop` stops it and discards its changes, else it starts from the project. */
+  | { method: "orchestration.unlink"; params: { task: TaskId; drop?: boolean } };
 
 export type OrchestrationResponse =
   | { type: "orchestration.task"; data: Task }

@@ -300,7 +300,7 @@ type PhaseThreeResponseFor<R extends Request> = R extends { method: "projects.fo
                         | "review.undo_discard";
                     }
                   ? Extract<Response, { type: "review.done" }>
-                  : R extends { method: "orchestration.start" }
+                  : R extends { method: "orchestration.start" | "orchestration.unlink" }
                     ? Extract<Response, { type: "orchestration.task" }>
                     : R extends { method: "orchestration.list" }
                       ? Extract<Response, { type: "orchestration.list" }>

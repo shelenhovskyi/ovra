@@ -138,6 +138,45 @@ pub struct Task {
     /// (`docs/specs/attempts.md`): the person keeps the best of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt_of: Option<TaskId>,
+    /// The solo task it follows (`docs/specs/task-after-task.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<After>,
+    /// Where the task it follows stands; `None` once that one was kept,
+    /// and without `after`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_state: Option<AfterState>,
+}
+
+/// A solo task that follows another one (`docs/specs/task-after-task.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct After {
+    /// The solo task it follows, of the same project.
+    pub task: TaskId,
+    pub start: AfterStart,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AfterStart {
+    /// It starts now, in a copy of that task's work as it is.
+    OnTop,
+    /// It waits until that task's changes are kept, then starts from the
+    /// project.
+    AfterKeep,
+}
+
+/// Where the task a task follows stands, while that matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AfterState {
+    /// `after_keep`: it waits, queued without a copy, for that task's keep.
+    Waits,
+    /// `on_top`: its own keep waits for that task's keep.
+    KeepFirst,
+    /// That task's changes were discarded, or it went away undecided:
+    /// the person starts it from the project or drops it
+    /// (`orchestration.unlink`).
+    Discarded,
 }
 
 /// What `open_in_ui` asks the UI to show.
@@ -242,6 +281,9 @@ pub enum OrchestrationRequest {
         /// went are added to the project's conversation (`coordinator.*`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         from_coordinator: bool,
+        /// With `solo`: the task it follows (`docs/specs/task-after-task.md`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<After>,
     },
     /// Tasks of a project, oldest first.
     #[serde(rename = "orchestration.list")]
@@ -264,6 +306,17 @@ pub enum OrchestrationRequest {
     /// person asks. Answers `ok`.
     #[serde(rename = "orchestration.remove_leftover")]
     RemoveLeftover { project: ProjectId, path: String },
+    /// Ends a task's link to the task it follows
+    /// (`docs/specs/task-after-task.md`): `drop` stops it and discards its
+    /// open changes; otherwise it starts from the project now (an `on_top`
+    /// one as a new task with its first prompt, the old one dropped).
+    /// Answers the task that goes on, or the dropped one.
+    #[serde(rename = "orchestration.unlink")]
+    Unlink {
+        task: TaskId,
+        #[serde(default)]
+        drop: bool,
+    },
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {

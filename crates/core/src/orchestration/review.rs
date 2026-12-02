@@ -430,6 +430,7 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
                 "had its work approved by the person; files they had changed too keep their version"
             };
             super::tasks::tell_coordinator(core, &item.session, what);
+            super::after::kept(core, &item.project);
             Ok(done((item, conflicts, Vec::new())))
         }
         ReviewRequest::Reject { id } => {
@@ -724,8 +725,11 @@ pub(super) async fn item(core: &Core, entry: &Entry) -> Result<ReviewItem> {
 async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<String>)> {
     let (mut files, mut fingerprint, tree) = if !live(entry.state) {
         (entry.decided.clone(), None, None)
-    } else if super::tasks::cleaned(core, &entry.session) {
-        // Removed only once nothing in it changed (`clean_up`).
+    } else if super::tasks::cleaned(core, &entry.session)
+        || super::prepare::unmade(core, &entry.session)
+    {
+        // Removed only once nothing in it changed (`clean_up`), or not made
+        // yet: it waits for disk space or for another task's keep.
         (Vec::new(), None, None)
     } else {
         shown(core, entry).await?
@@ -1115,6 +1119,7 @@ async fn approve(
     } = choice;
     let entry = find(core, id)?;
     check_open(&entry)?;
+    super::after::may_keep(core, &entry.session)?;
     // A session still at work would change the worktree while the person
     // reads it: its review would go stale under them. What lands is the
     // snapshot below either way.

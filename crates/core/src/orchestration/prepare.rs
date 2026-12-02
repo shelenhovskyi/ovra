@@ -247,6 +247,17 @@ pub(super) fn pending(state: &State, session: &SessionId) -> Option<bool> {
     Some(!(prep.made && prep.ready))
 }
 
+/// Whether `session` is a worker whose worktree is not made yet.
+pub(super) fn unmade(core: &Core, session: &SessionId) -> bool {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    guard
+        .tasks
+        .iter()
+        .flat_map(|t| &t.prep)
+        .any(|p| &p.session == session && !p.made)
+}
+
 /// Whether the queued worker `session` waits for disk space; asks again
 /// in the background when it is time.
 pub(super) fn waits_for_disk(core: &Core, state: &mut State, session: &SessionId) -> bool {
@@ -350,12 +361,19 @@ async fn launch(core: &Core, session: &SessionId) -> Result<()> {
     let dir = PathBuf::from(&worker.worktree);
     if !prep.made {
         let reason = format!("Ovra: {}", worker.branch.trim_start_matches("ovra/"));
+        // A task that waited for another's keep starts from the project
+        // as it is now; without a snapshot, from when it was asked for.
+        let base = super::after::fresh_base(core, session, &root, &dir)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| prep.base.clone());
         let made = make(
             core,
             &root,
             dir.clone(),
             worker.branch.clone(),
-            prep.base.clone(),
+            base,
             reason,
         )
         .await;

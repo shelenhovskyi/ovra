@@ -327,7 +327,10 @@ fn start(core: &Core, project: &ProjectId, most: usize) -> usize {
                 .into_iter()
                 .filter(|(_, status, ..)| *status == AgentStatus::Queued)
                 .map(|(id, ..)| id)
-                .find(|id| !prepare::waits_for_disk(core, &mut guard, id));
+                .find(|id| {
+                    !super::after::waits(core, &guard, id)
+                        && !prepare::waits_for_disk(core, &mut guard, id)
+                });
             let Some(id) = oldest else {
                 return started;
             };
