@@ -540,6 +540,13 @@ const lastError = $derived.by(() => {
           <span class="divider" title="{agent} remembers nothing from above this line" data-testid="conversation-cleared"
             >New conversation</span
           >
+        {:else if message.kind === "command_stopped"}
+          <span
+            class="divider"
+            title="Commands here have no terminal, so nobody could type into {message.program}. {agent} got the reason."
+            data-testid="command-stopped"
+            >Ovra stopped {message.program} after {message.seconds} s: it waited for input</span
+          >
         {:else if message.kind === "plan_limit"}
           <span class="divider" title={message.message} data-testid="plan-limit"
             >Plan limit reached · resets {aheadText(message.resets_at_ms, Date.now())}</span

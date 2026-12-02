@@ -489,6 +489,13 @@ pub enum AgentMessage {
     /// or leaving plan mode with a fresh context): it remembers nothing
     /// from before this point.
     Cleared,
+    /// Ovra stopped `program`, a process in the agent's tree that waited
+    /// `seconds` for keys at a terminal nobody has
+    /// (`docs/specs/stuck-commands.md`); the agent is told too.
+    CommandStopped {
+        program: String,
+        seconds: u32,
+    },
     /// What the agent's process started with; recorded at each start and
     /// whenever it changes, so sessions can be compared later.
     Started {
