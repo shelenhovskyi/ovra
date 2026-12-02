@@ -57,7 +57,8 @@ export type Word =
   | "discarded"
   | "no-changes"
   | "stopped"
-  | "queued";
+  | "queued"
+  | "waits-for-plan";
 
 export const WORD: Record<Word, string> = {
   working: "Working",
@@ -71,6 +72,7 @@ export const WORD: Record<Word, string> = {
   "no-changes": "No changes",
   stopped: "Stopped",
   queued: "Queued",
+  "waits-for-plan": "Waits for your plan",
 };
 
 /** A shape `StatusGlyph` draws: the five kinds, and two more that only the board's words use. */
@@ -89,6 +91,7 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   "no-changes": { kind: "done" },
   stopped: { kind: "stopped" },
   queued: { kind: "working", still: true },
+  "waits-for-plan": { kind: "working", still: true },
 };
 
 /**
@@ -110,9 +113,16 @@ export type Needs = "approval" | "question" | "failed" | "review";
  * set up (it waits for Retry or Start anyway): Setup failed. Any other failure
  * that is not a check's has no word of its own: the task is Stopped and its
  * card's line says why. A task that finished its turn with nothing to review
- * says No changes.
+ * says No changes. `planWait`: an idle task whose plan hit its usage limit
+ * goes on by itself once the limit resets: Waits for your plan.
  */
-export function word(session: AgentStatus, review: ReviewState | null, needs: Needs | null, setup = false): Word {
+export function word(
+  session: AgentStatus,
+  review: ReviewState | null,
+  needs: Needs | null,
+  setup = false,
+  planWait = false,
+): Word {
   const reviewOpen = review === "open" || review === "published";
   switch (needs) {
     case "approval":
@@ -135,6 +145,7 @@ export function word(session: AgentStatus, review: ReviewState | null, needs: Ne
     case "idle":
     case "stopped":
     case "failed":
+      if (planWait && session.state === "idle") return "waits-for-plan";
       if (reviewOpen) return "ready-for-review";
       if (review === "rejected") return "discarded";
       if (review) return "kept";

@@ -222,6 +222,7 @@ function show(tab: SideTab): void {
           question: waits.box.kind === "question" ? waits.box.entry : null,
           failed: task.signedOut !== null || task.setupFailed,
           setupFailed: task.signedOut === null && task.setupFailed,
+          planWait: info.plan_wait_ms ?? null,
           // The same word as the task's row: what waits, from the Needs you list.
           needs: needsOf(needs.list, session),
         }}

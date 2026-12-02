@@ -370,6 +370,14 @@ export class FakeAgentCore implements Transport {
         this.emit({ type: "agents.queue", data: { session: info.id, queue: [...info.queue] } });
         return { type: "ok" };
       }
+      case "agents.cancel_plan_wait": {
+        const info = this.sessions.find((s) => s.id === request.params.session);
+        if (info?.plan_wait_ms) {
+          info.plan_wait_ms = null;
+          this.emit({ type: "agents.plan_wait", data: { session: info.id } });
+        }
+        return { type: "ok" };
+      }
       case "agents.unqueue": {
         const info = this.sessions.find((s) => s.id === request.params.session);
         const queue = info?.queue ?? [];

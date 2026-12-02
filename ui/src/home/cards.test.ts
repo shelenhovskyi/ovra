@@ -276,6 +276,14 @@ it("a working card says what its agent does now, and a schedule's run is named b
   expect([c?.title, c?.line]).toEqual(["Scheduled · Nightly deps", "Editing src/a.rs"]);
 });
 
+it("a task whose plan hit its usage limit works on: Waits for your plan, until when", () => {
+  const resets = new Date(2026, 11, 2, 18, 40).getTime();
+  const s = session("a", { state: "idle" }, { plan_wait_ms: resets });
+  const [c] = cards(facts({ sessions: [s] }));
+  expect([c?.word, c?.column, c?.since]).toEqual(["waits-for-plan", "working", resets]);
+  expect(sinceText(c as Card, new Date(2026, 11, 2, 15, 0).getTime())).toBe("until 18:40");
+});
+
 it("marks a task with full access", () => {
   const s = session("a", { state: "working" }, { access: "full_access" });
   expect(cards(facts({ sessions: [s] }))[0]?.full).toBe(true);
