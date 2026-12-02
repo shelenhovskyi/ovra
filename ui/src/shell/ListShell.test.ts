@@ -206,13 +206,13 @@ describe("ListShell", () => {
       true,
       "changes",
     ]);
-    // The project's Code: the side over the whole window, on the project's files (Search here)...
+    // The project's Code: the side on the project's files (Search here), as wide as it was...
     workspace.openCoordinator();
     workspace.sidebar = "search";
     workspace.openSheet({ kind: "code" });
     flushSync();
     expect(workspace.place.sheet).toBeNull();
-    expect(workspace.side).toMatchObject({ open: true, tab: "files", scope: "project", width: "full" });
+    expect(workspace.side).toMatchObject({ open: true, tab: "files", scope: "project", width: "side" });
     // ...or on its changes for Git.
     workspace.sidebar = "git";
     workspace.openSheet({ kind: "code" });

@@ -93,7 +93,7 @@ test("Alt+P goes to a file; the palette switches and closes projects", async ({ 
 
   // Going to a file while editing keeps editing, with the text focused.
   await page.keyboard.press("ControlOrMeta+Alt+E");
-  const text = page.getByTestId("side-over").locator(".cm-content");
+  const text = page.getByTestId("side").locator(".cm-content");
   await expect(text).toBeFocused();
   await page.keyboard.press("Alt+P");
   await page.keyboard.insertText("readme");

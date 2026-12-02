@@ -26,8 +26,8 @@ test("see a project's skills and instructions and open one", async ({ page }) =>
   await expect(detail).toContainText("Cuts a release.");
   await expect(detail).toContainText(".claude/skills/release/tag.sh");
   await expect(view.getByTestId("catalog-text")).toContainText("Release steps");
-  // Open shows the file in the side, over the window, in the view's place.
+  // Open shows the file in the side beside it, as wide as the side was.
   await view.getByTestId("catalog-open").click();
-  await expect(page.getByTestId("side-over").getByRole("tab", { name: /SKILL\.md/ })).toBeVisible();
+  await expect(page.getByTestId("side").getByRole("tab", { name: /SKILL\.md/ })).toBeVisible();
   await expect(view).toHaveCount(0);
 });

@@ -107,7 +107,7 @@ $effect(() => {
 // The areas shared with the board still open sheets (a task on a tab, the
 // project's Code); this window has none of those, so it shows the same thing
 // in its own places: the task in the centre with its side on that tab, the
-// Code in the side over the whole window. Earlier tasks and the small views
+// Code in the side, as wide as it was. Earlier tasks and the small views
 // take the centre until a task or the Coordinator is picked.
 const SIDE_TAB: Partial<Record<TaskTab, { tab: SideTab; scope?: "task" }>> = {
   review: { tab: "changes" },
@@ -123,7 +123,8 @@ $effect(() => {
     workspace.back = null;
     if (sheet.kind === "code") {
       const tab = workspace.sidebar === "git" ? "changes" : "files";
-      workspace.setSide({ open: true, tab, scope: "project", width: "full" });
+      // The side keeps its width: Search or Git picked in it, or their keys, never widen it.
+      workspace.setSide({ open: true, tab, scope: "project" });
       return;
     }
     workspace.openTask(sheet.part ?? sheet.session);
