@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::broadcast;
 
 use crate::agents::{self, Sessions};
+use crate::cloning::Clones;
 use crate::orchestration::{self, Orchestration};
 use crate::path::RelPath;
 use crate::protocol::audit::{AuditEvent, DecidedBy};
@@ -225,6 +226,7 @@ impl CoreBuilder {
                 held: Mutex::new(None),
                 open: Mutex::new(BTreeMap::new()),
                 searches: Searches::default(),
+                clones: Clones::default(),
                 secrets: self.secrets,
                 changing_secrets: tokio::sync::Mutex::new(()),
                 syncing: Mutex::new(BTreeMap::new()),
@@ -275,6 +277,7 @@ struct Inner {
     /// Open projects and how many clients hold each; each is watched.
     open: Mutex<BTreeMap<ProjectId, usize>>,
     searches: Searches,
+    clones: Clones,
     secrets: Arc<dyn Secrets>,
     /// Held while secrets or the projects they belong to change, so a
     /// check and the change it guards see the same state.
@@ -595,6 +598,10 @@ impl Core {
         &self.inner.searches
     }
 
+    pub(crate) fn clones(&self) -> &Clones {
+        &self.inner.clones
+    }
+
     pub(crate) fn secrets_store(&self) -> Arc<dyn Secrets> {
         self.inner.secrets.clone()
     }
@@ -879,8 +886,37 @@ impl Core {
                 self.emit_projects_changed();
                 Ok(ProjectsResponse::Project(project))
             }
+            ProjectsRequest::Clone { url, parent, name } => {
+                let name = new_folder_name(&name)?;
+                let id = crate::cloning::start(self, url, PathBuf::from(parent), name)?;
+                Ok(ProjectsResponse::CloneStarted { id })
+            }
+            ProjectsRequest::CloneCancel { id } => {
+                crate::cloning::cancel(self, id);
+                return Ok(Response::Ok(OkResponse::Ok));
+            }
         };
         response.map(Response::Projects)
+    }
+
+    /// Adds the folder a clone made as a project the person does not trust:
+    /// a project once kept at that path (its folder since deleted) loses
+    /// its trust, as what is there now is new code.
+    pub(crate) fn add_cloned(
+        &self,
+        root: &std::path::Path,
+    ) -> Result<crate::protocol::projects::Project, ProtocolError> {
+        let mut project = self.add_project(root)?;
+        if project.trusted {
+            project = self.inner.projects.set_trusted(&project.id, None)?;
+            let event = AuditEvent::TrustChanged {
+                trusted: false,
+                fingerprint: None,
+            };
+            crate::audit::record(self, &project.id, None, event);
+        }
+        self.emit_projects_changed();
+        Ok(project)
     }
 
     /// Adds the project at `root`. One that is new gets the access level

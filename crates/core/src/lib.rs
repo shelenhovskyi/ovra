@@ -11,6 +11,7 @@ mod audit;
 mod browser;
 mod catalog;
 pub mod child_path;
+mod cloning;
 mod companion;
 mod context;
 mod core;
