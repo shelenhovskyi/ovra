@@ -10,7 +10,7 @@ import { scrollingHeaders } from "./pinned";
 // so every page here does too: code that assigns a property Object.prototype
 // already has (`obj.toString = f`) throws there and blanks the window, while a
 // plain browser lets it pass. Uncaught page errors fail the test for the same
-// reason: in the window nothing else would show them.
+// reason: in the window nothing else would show them; so do Svelte's runtime warnings.
 export const test = base.extend<{ ui: "classic" | "new" }, { daemon: string }>({
   // Which window the pages open (ui/src/shell/which.ts): the new list window,
   // or the classic one for the few specs whose screens it alone has yet. The
@@ -43,8 +43,15 @@ export const test = base.extend<{ ui: "classic" | "new" }, { daemon: string }>({
   page: async ({ page }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    // Svelte's runtime warnings (a derived read after its owner was destroyed, state changed
+    // inside a derived, ...) point at bugs that show only as stale or wrong state.
+    const svelte: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("svelte.dev/e/")) svelte.push(message.text());
+    });
     await use(page);
     expect(errors, "uncaught errors in the page").toEqual([]);
+    expect(svelte, "Svelte runtime warnings in the page").toEqual([]);
   },
 });
 
