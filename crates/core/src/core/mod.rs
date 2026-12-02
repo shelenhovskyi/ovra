@@ -237,6 +237,7 @@ impl CoreBuilder {
                 ssh: self.ssh,
                 sandbox: self.sandbox,
                 schedules: crate::schedules::State::default(),
+                shell: crate::shell::State::default(),
             }),
             events,
         };
@@ -295,6 +296,7 @@ struct Inner {
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
     schedules: crate::schedules::State,
+    shell: crate::shell::State,
 }
 
 /// A [`Core`] that does not keep it alive; sessions hold one so their IDE
@@ -533,6 +535,7 @@ impl Core {
             Request::Catalog(r) => crate::catalog::handle(self, r).await,
             Request::Ssh(r) => crate::ssh::handle(self, r).await,
             Request::Schedules(r) => crate::schedules::handle(self, r).await,
+            Request::Shell(r) => crate::shell::handle(self, r).await,
             Request::Coordinator(r) => crate::orchestration::coordinator(self, r),
         }
     }
@@ -544,6 +547,10 @@ impl Core {
 
     pub(crate) fn sessions(&self) -> &Arc<Sessions> {
         &self.inner.sessions
+    }
+
+    pub(crate) fn shell(&self) -> &crate::shell::State {
+        &self.inner.shell
     }
 
     pub(crate) fn schedules(&self) -> &crate::schedules::State {

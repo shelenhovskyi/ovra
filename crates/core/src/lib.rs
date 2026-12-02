@@ -37,6 +37,7 @@ mod secrets;
 mod servers;
 pub mod services;
 mod setup;
+mod shell;
 pub mod ssh;
 pub mod untrusted;
 

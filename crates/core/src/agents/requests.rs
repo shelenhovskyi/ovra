@@ -229,7 +229,10 @@ pub(crate) async fn agents(
             Ok(Response::Agents(AgentsResponse::Session(info)))
         }
         AgentsRequest::Resume { session, prompt } => {
-            let info = resume(ctx, session, vec![(prompt, MessageFrom::Person)]).await?;
+            let mut parts = vec![(prompt, MessageFrom::Person)];
+            let commands = with_commands(ctx, &session, &mut parts);
+            let info = resume(ctx, session.clone(), parts).await?;
+            commands_sent(ctx, &session, &commands);
             Ok(Response::Agents(AgentsResponse::Session(info)))
         }
         AgentsRequest::ResumeInterrupted { project, session } => {
@@ -249,11 +252,13 @@ pub(crate) async fn agents(
                     "this session runs in a terminal: answer it on the computer",
                 ));
             }
-            let (parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
+            let (mut parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
+            let commands = with_commands(ctx, &session, &mut parts);
             send_parts(ctx, session.clone(), parts, images)?;
             if let (Some(core), Some(count)) = (sessions.core(), picks) {
                 crate::browser::sent(&core, &session, count);
             }
+            commands_sent(ctx, &session, &commands);
             Ok(OK)
         }
         AgentsRequest::Queue {
@@ -271,11 +276,13 @@ pub(crate) async fn agents(
             }
             let (parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             // Picked elements go with the next message the person sends.
-            let parts = match picks {
+            let mut parts = match picks {
                 Some(_) => parts[..parts.len() - 1].to_vec(),
                 None => parts,
             };
+            let commands = with_commands(ctx, &session, &mut parts);
             super::queue::queue(ctx, &session, parts, images)?;
+            commands_sent(ctx, &session, &commands);
             Ok(OK)
         }
         AgentsRequest::Aside { session, question } => {
@@ -1452,6 +1459,32 @@ async fn person_parts(
     let count = picks.as_ref().map(|(_, count)| *count);
     parts.extend(picks.map(|(t, _)| (t, MessageFrom::Ovra)));
     Ok((parts, images, count))
+}
+
+/// Adds the output of the person's finished `!` commands that waits for
+/// their next message (`docs/specs/person-commands.md`) as Ovra's note;
+/// the ids to mark sent once the message went.
+fn with_commands(
+    ctx: &Ctx<'_>,
+    session: &SessionId,
+    parts: &mut Parts,
+) -> Vec<crate::protocol::shell::RunId> {
+    let Some(core) = ctx.sessions.core() else {
+        return Vec::new();
+    };
+    match crate::shell::pending(&core, session) {
+        Some((note, ids)) => {
+            parts.push((note, MessageFrom::Ovra));
+            ids
+        }
+        None => Vec::new(),
+    }
+}
+
+fn commands_sent(ctx: &Ctx<'_>, session: &SessionId, ids: &[crate::protocol::shell::RunId]) {
+    if let (Some(core), false) = (ctx.sessions.core(), ids.is_empty()) {
+        crate::shell::sent(&core, session, ids);
+    }
 }
 
 /// Refuses `parts` that would make too long a message.

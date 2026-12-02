@@ -73,10 +73,10 @@ struct State {
 /// The main checkout or a worker's worktree: one pod each.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Place {
-    project: ProjectId,
+    pub(crate) project: ProjectId,
     /// The worker whose worktree it is; `None` for the main checkout.
-    session: Option<SessionId>,
-    dir: PathBuf,
+    pub(crate) session: Option<SessionId>,
+    pub(crate) dir: PathBuf,
 }
 
 /// A server started at least once; its id, log and generations stay
