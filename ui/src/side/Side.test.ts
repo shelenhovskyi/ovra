@@ -215,3 +215,30 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   expect(parts().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
   target.remove();
 });
+
+it("says how to get a task's preview when the project has no dev server, and takes the person there", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  agentSessions(transport).byId.set("t3", {
+    id: "t3",
+    project: "p1",
+    title: "Export invoices",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("t3");
+  workspace.setSide({ open: true, tab: "preview", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+
+  const none = target.querySelector("[data-testid=preview-none]");
+  expect(none?.querySelector("h3")?.textContent).toBe("No dev server yet");
+  none?.querySelector<HTMLButtonElement>("button")?.click();
+  flushSync();
+  expect(workspace.side.scope).toBe("project");
+  target.remove();
+});

@@ -155,12 +155,16 @@ describe("Servers pane and dock tab", () => {
     expect(statuses()).toEqual(["starting"]);
   });
 
-  it("adds a first server from the empty state's form", async () => {
+  it("adds a first server from the form the empty state opens on press", async () => {
     const core = new FakeServersCore();
     core.definitions = [];
     await open(core);
     expect($("[data-testid=servers-work-dir]")).toBeNull();
     expect($("[data-testid=servers-empty] details pre")?.textContent).toContain('"command": ["pnpm", "dev"]');
+    expect($("[data-testid=servers-add]")).toBeNull();
+    $<HTMLButtonElement>("[data-testid=servers-add-first]")?.click();
+    await settle();
+    expect(document.activeElement).toBe($("[data-field=name]"));
     const fill = (field: string, text: string) => {
       const input = $<HTMLInputElement>(`[data-field=${field}]`);
       if (input) input.value = text;

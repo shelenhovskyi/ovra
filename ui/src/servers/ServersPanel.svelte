@@ -219,7 +219,16 @@ async function start(name: string): Promise<void> {
       <div class="empty" data-testid="servers-empty">
         <EmptyState headline="No dev servers" line="Add the command that starts your app, so agents can open it." />
         {#if workDir === null}
-          {@render addForm()}
+          <!-- The form comes on press: before it, the empty state is one line and one button. -->
+          {#if addOpen}
+            {@render addForm()}
+          {:else}
+            <p class="actions-row">
+              <button class="btn primary" type="button" data-testid="servers-add-first" onclick={openAdd}
+                >Set up a dev server</button
+              >
+            </p>
+          {/if}
         {:else}
           <p class="muted">This worker's servers come from <code>{CONFIG}</code> in its separate copy of the project.</p>
         {/if}

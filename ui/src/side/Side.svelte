@@ -390,7 +390,11 @@ $effect(() => {
       {/if}
     {:else if tab === "preview"}
       {#if scope === "task" && info}
-        <div class="pad"><Preview session={info} servers={ownServers(info.id, servers.list?.servers ?? null)} /></div>
+        <div class="pad"><Preview
+            session={info}
+            servers={ownServers(info.id, servers.list?.servers ?? null)}
+            onsetup={() => set({ scope: "project" })}
+          /></div>
       {:else}
         <div class="pad"><ServersPanel /></div>
       {/if}

@@ -10,7 +10,16 @@ import type { PageId, SessionInfo } from "../lib/protocol";
 import type { ServerInfo } from "../lib/protocol/servers";
 import { useOvra } from "../shell/context";
 
-let { session, servers }: { session: SessionInfo; servers: ServerInfo[] } = $props();
+let {
+  session,
+  servers,
+  onsetup,
+}: {
+  session: SessionInfo;
+  servers: ServerInfo[];
+  /** Goes where the project's dev servers are set up; without it, no button. */
+  onsetup?: () => void;
+} = $props();
 
 const browsers = sessionBrowsers(useOvra().transport);
 let chosen = $state<PageId | null>(null);
@@ -62,8 +71,14 @@ async function show(server: ServerInfo): Promise<void> {
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if page}
     {#key page.id}<PageView {page} />{/key}
+  {:else if servers.length > 0}
+    <p class="line">No page open yet. Show opens a server's page here.</p>
   {:else}
-    <p class="line">No page open yet.</p>
+    <div class="none" data-testid="preview-none">
+      <h3>No dev server yet</h3>
+      <p class="line">Add the command that starts your app. Then you and its agent see the app here.</p>
+      {#if onsetup}<button type="button" class="btn primary" onclick={onsetup}>Set up a dev server</button>{/if}
+    </div>
   {/if}
 </div>
 
@@ -95,6 +110,16 @@ async function show(server: ServerInfo): Promise<void> {
   }
   .pages [aria-selected="true"] {
     background: var(--s2);
+  }
+  .none {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-2);
+  }
+  h3 {
+    margin: 0;
+    font: var(--t-headline);
   }
   .line,
   .error {
