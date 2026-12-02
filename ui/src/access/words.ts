@@ -169,7 +169,7 @@ export function savedAnswersSwitch(here: Here, on: boolean, count: number): stri
   const risk = `Turned on, a saved command runs without asking, and nothing on ${here.computer} contains what it then does.`;
   return count === 0
     ? `Off. Always allow is not offered until you turn this on. ${risk}`
-    : `Off. ${rules} again until you turn this on. ${risk}`;
+    : `Off. In tasks without a sandbox, ${rules.charAt(0).toLowerCase()}${rules.slice(1)} again until you turn this on; tasks in a sandbox use them. ${risk}`;
 }
 
 /** The row in Settings > Access while Work alone runs plain commands without a sandbox; it only turns off there. */
