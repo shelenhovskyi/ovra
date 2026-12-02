@@ -295,3 +295,26 @@ fn ids_of_one_run_share_a_suffix_another_run_does_not_know() {
         Some(std::process::id())
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn runs_a_command_without_a_shell_with_its_own_variables() {
+    let pty = Pty::default();
+    let core = Core::new("test");
+    let mut rx = core.subscribe();
+    let command = ovra_core::services::CommandLine {
+        program: PathBuf::from("/bin/sh"),
+        args: vec![
+            "-c".into(),
+            "printf '%s|%s|%s' \"$1\" \"$OVRA_A\" \"${HOME:-none}\"".into(),
+            "sh".into(),
+            "a b;c".into(),
+        ],
+        env: vec![("OVRA_A".into(), Some("set".into())), ("HOME".into(), None)],
+        cwd: here(),
+    };
+    let id = pty.open_command(command, SIZE, core.sink()).expect("open");
+    let text = output_until(&mut rx, &id, "none").await;
+    assert!(text.contains("a b;c|set|none"), "{text:?}");
+    assert_eq!(exit_code(&mut rx, &id).await, Some(0));
+}

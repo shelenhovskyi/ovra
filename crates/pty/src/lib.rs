@@ -20,7 +20,7 @@ use std::thread;
 
 use ovra_core::protocol::terminals::{TermSize, TerminalId};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{EventSink, Result, TerminalService};
+use ovra_core::services::{CommandLine, EventSink, Result, TerminalService};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 use crate::output::Chunk;
@@ -139,8 +139,15 @@ fn pty_size(size: TermSize) -> PtySize {
     }
 }
 
-impl TerminalService for Pty {
-    fn open(&self, cwd: PathBuf, size: TermSize, sink: EventSink) -> Result<TerminalId> {
+impl Pty {
+    /// Starts `cmd` in `cwd` in a new pseudo-terminal.
+    fn spawn(
+        &self,
+        mut cmd: CommandBuilder,
+        cwd: PathBuf,
+        size: TermSize,
+        sink: EventSink,
+    ) -> Result<TerminalId> {
         if !cwd.is_dir() {
             return Err(ProtocolError::new(
                 ErrorCode::NotFound,
@@ -150,14 +157,13 @@ impl TerminalService for Pty {
         let pair = native_pty_system()
             .openpty(pty_size(size))
             .map_err(|e| internal(format!("cannot open a terminal: {e}")))?;
-        let mut cmd = self.command();
         cmd.cwd(&cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         let mut child = pair
             .slave
             .spawn_command(cmd)
-            .map_err(|e| internal(format!("cannot start the shell: {e}")))?;
+            .map_err(|e| internal(format!("cannot start it in a terminal: {e}")))?;
         // The shell holds the only other end; output ends when it exits.
         drop(pair.slave);
         let io = pair
@@ -209,6 +215,37 @@ impl TerminalService for Pty {
             let _ = exited.send(Chunk::Exited(code));
         });
         Ok(id)
+    }
+}
+
+impl TerminalService for Pty {
+    fn open(&self, cwd: PathBuf, size: TermSize, sink: EventSink) -> Result<TerminalId> {
+        self.spawn(self.command(), cwd, size, sink)
+    }
+
+    /// Runs `command` itself, with only the absolute folders of the login
+    /// shell's `PATH`: it runs as the person in a folder an agent may have
+    /// written, so `.` must not find its helpers there. Nothing of it
+    /// passes through a shell.
+    fn open_command(
+        &self,
+        command: CommandLine,
+        size: TermSize,
+        sink: EventSink,
+    ) -> Result<TerminalId> {
+        let mut cmd = CommandBuilder::new(&command.program);
+        cmd.args(&command.args);
+        cmd.env(
+            "PATH",
+            ovra_core::child_path::absolute(std::env::var_os("PATH")),
+        );
+        for (name, value) in &command.env {
+            match value {
+                Some(value) => cmd.env(name, value),
+                None => cmd.env_remove(name),
+            }
+        }
+        self.spawn(cmd, command.cwd, size, sink)
     }
 
     fn input(&self, id: &TerminalId, data: &str) -> Result<()> {
