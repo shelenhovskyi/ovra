@@ -15,7 +15,10 @@ Reviewers never change feature code.
 
 One file each in `agents/personas/`: who they are, their goal, habits and what
 they check. Current set: `newcomer`, `keyboard-power-user`,
-`monorepo-maintainer`, `agent-orchestrator`, `accessibility-user`,
+`monorepo-maintainer`, `agent-orchestrator`, `accessibility-user`, `adhd-user`,
+`designer`, `product-manager`, `junior-dev`, `sre`, `senior-backend`,
+`small-laptop`, `data-scientist`, `teacher`, `lawyer`, `screen-reader`,
+`low-vision`, `non-native`,
 `security-reviewer`. Add one when
 a new kind of user matters (for example a reviewer of agent diffs in phase 3).
 
