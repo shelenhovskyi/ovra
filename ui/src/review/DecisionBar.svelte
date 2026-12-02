@@ -355,7 +355,14 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
               >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
             >{/if}
-          <button type="button" class="btn lg primary" data-testid="review-bring-in" data-need={needKey} aria-disabled={busy} onclick={() => void bringIn()}
+          <button
+            type="button"
+            class="btn lg primary"
+            data-testid="review-bring-in"
+            data-need={needKey}
+            title={compact ? "Bring in adds your project's newest changes to the agent's copy first." : undefined}
+            aria-disabled={busy}
+            onclick={() => void bringIn()}
             >Bring in project changes</button
           >
         {:else if failed}
@@ -383,7 +390,13 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
               {keeps.length === 1 && open.length > 1 ? `Keep ${review.name(keeps[0]?.project ?? "")}` : "Keep changes"}
             </button>
           {:else}
-            <button type="button" class="btn lg primary" data-testid="review-show-changes" data-need={needKey} onclick={showChanges}
+            <button
+              type="button"
+              class="btn lg primary"
+              data-testid="review-show-changes"
+              data-need={needKey}
+              title={compact ? showFirstLine(review.list) : undefined}
+              onclick={showChanges}
               >Show changes</button
             >
           {/if}

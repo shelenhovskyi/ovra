@@ -65,7 +65,7 @@ $effect.pre(() => {
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title={card.title}
+  title={card.full ? `${card.title} · Full access` : card.title}
   onclick={() => onopen(card.id)}
   oncontextmenu={(event) => onmenu?.(event, card.id)}
   onkeydown={(event) => {
