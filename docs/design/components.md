@@ -90,8 +90,7 @@ link is only for leaving Ovra (a web page, a file in another app).
 - A key cap in a button (`Allow Y`) is `--t-caption` in `--text-2` (the label's colour on a primary).
 - Buttons side by side in one row sit `--btn-gap` (8 px) apart, whatever their
   size or style: the row's `gap` is `var(--btn-gap)`. A narrow row wraps
-  rather than squeezing them together. `just ux tests/e2e/ux/button-gaps.ts
-  --seed small` finds rows that drifted.
+  rather than squeezing them together.
 
 ## Status
 

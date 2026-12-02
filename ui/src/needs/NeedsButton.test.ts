@@ -59,8 +59,6 @@ it("counts what waits, answers an approval in its row without moving a row, and 
   await settle();
   const button = target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
   expect(words(button)).toBe("Needs you · 2");
-  const next = () => words(target.querySelector("[data-testid^=needs-next]"));
-  expect(next()).toBe("Next · 2 left");
 
   button?.click();
   await settle(ARM_MS);
@@ -79,7 +77,6 @@ it("counts what waits, answers an approval in its row without moving a row, and 
   expect(words(rows()[0])).toContain("Answered");
   expect(words(rows()[0])).toContain("Allowed once.");
   expect(words(button)).toBe("Needs you · 1");
-  expect(next()).toBe("Next · 1 left");
   // Read out once the count rests: one count, not each step.
   expect(words(target.querySelector(".announcer"))).not.toBe("Needs you: 1.");
   await settle(1000);
@@ -90,10 +87,6 @@ it("counts what waits, answers an approval in its row without moving a row, and 
   expect(workspace.place.sheet).toEqual({ kind: "task", session: "s2", tab: "review" });
   expect(target.querySelector("[data-testid=needs-list]")).toBeNull();
   expect(closed).toHaveBeenCalledOnce();
-  // The walk has nowhere else to go.
-  target.querySelector<HTMLButtonElement>("[data-testid=needs-next]")?.click();
-  await settle();
-  expect(next()).toBe("Nothing else needs you.");
 });
 
 it("names the part beside its task, so a split task's rows tell its parts apart", async () => {

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installKeybindings } from "../keys/keybindings";
 import type { DevServerInfo as ServerInfo } from "../lib/protocol";
 import { settingsWindow } from "../settings/window.svelte";
-import { mainView } from "../shell/main-view.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { serversDock } from "./dock.svelte";
 import { FakeServersCore } from "./fake-servers";
@@ -21,7 +20,6 @@ afterEach(() => {
   serversDock.shown = false;
   serversDock.everywhere = true;
   serversDock.workDir = null;
-  mainView.close(false);
   settingsWindow.close(false);
   if (app) unmount(app);
   app = null;

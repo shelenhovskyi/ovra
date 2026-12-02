@@ -932,7 +932,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
     .writes_files(|path, text| std::fs::write(path, text))
     .runs_hooks();
     // Tasks that start with "Harsh" bring the data that breaks layouts
-    // (tests/e2e/ux/harsh.ts): a long message with a wide code block and a
+    // (tests/e2e/ux/harsh-list.ts): a long message with a wide code block and a
     // table, a 400-character command without spaces, then a file to review.
     let harsh = ScriptedAgent::new(vec![vec![
         Step::Say(HARSH_MESSAGE),

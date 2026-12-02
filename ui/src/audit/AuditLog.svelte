@@ -41,8 +41,8 @@ async function loadOlder(): Promise<void> {
   const added = await trail.loadOlder();
   if (added > 0) olderNote = `${added} older ${added === 1 ? "entry" : "entries"} loaded.`;
   await tick();
-  // At the start of the log the button goes; focus stays in the view.
-  const view = list?.closest("section");
+  // At the start of the log the button goes; focus stays in the sheet, on its title.
+  const view = list?.closest<HTMLElement>("[role=dialog]");
   if (view && !view.contains(document.activeElement)) view.querySelector<HTMLElement>("h2")?.focus();
 }
 
@@ -51,7 +51,7 @@ function who(session: string | null): string {
 }
 </script>
 
-<ViewFrame name="audit" testid="audit">
+<ViewFrame testid="audit">
   {#snippet tools()}
     <span class="muted">{workspace.project?.name ?? "No project"}</span>
     {#if trail.entries.length > 0 || trail.loading}

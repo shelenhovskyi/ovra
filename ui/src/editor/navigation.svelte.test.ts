@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { listCommands } from "../keys/commands";
 import { installKeybindings } from "../keys/keybindings";
 import type { Project } from "../lib/protocol";
-import { mainView } from "../shell/main-view.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { noteCursor, registerNavigation } from "./navigation.svelte";
 
@@ -118,15 +117,6 @@ describe("navigation", () => {
     flushSync();
     void run("editor.go_back");
     expect(workspace.openPath).toBe("a.ts");
-  });
-
-  it("closes a view covering the files", () => {
-    const workspace = setup();
-    open(workspace, "a.ts");
-    open(workspace, "b.ts");
-    mainView.toggle("audit");
-    void run("editor.go_back");
-    expect([mainView.current, workspace.openPath]).toEqual([null, "a.ts"]);
   });
 
   it("goes back and forward on the mouse's side buttons and on Alt+Left and Alt+Right", () => {

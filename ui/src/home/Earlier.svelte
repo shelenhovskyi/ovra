@@ -13,7 +13,6 @@ import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, word, wordStatus } from "../kit/status";
 import type { HistoryEntry, ProjectId, SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
-import { openTask } from "../sheet/memory.svelte";
 import Sheet from "../sheet/Sheet.svelte";
 import { useOvra } from "../shell/context";
 import { cards, factsOf } from "./cards";
@@ -67,7 +66,7 @@ function wordOf(s: SessionInfo) {
 
 function open(entry: HistoryEntry): void {
   sessions.reopen(entry.session.id);
-  openTask(workspace, entry.session.id);
+  workspace.openTask(entry.session.id);
 }
 
 async function archive(s: SessionInfo): Promise<void> {

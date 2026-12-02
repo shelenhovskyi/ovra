@@ -7,7 +7,6 @@ import { untrack } from "svelte";
 import { registerCommand } from "../keys/commands";
 import { isApple } from "../keys/shortcut";
 import type { ProjectId } from "../lib/protocol";
-import { mainView } from "../shell/main-view.svelte";
 import type { Workspace } from "../shell/workspace.svelte";
 import { NavigationHistory, type Place } from "./navigation";
 
@@ -34,8 +33,6 @@ type Target = Pick<Workspace, "project" | "openPath" | "mode" | "reveal" | "open
 
 /** Shows `place` in the focused group, reopening its tab if it was closed, with the cursor where it was. */
 function show(workspace: Target, place: Place): void {
-  // A view covering the files makes way, as for a file picked in the palette.
-  mainView.close(false);
   const { path, mode, line, column = 0 } = place;
   if (mode === "edit" && line !== undefined) workspace.openFile(path, "edit", { line, from: column, to: column });
   else workspace.openFile(path, mode);

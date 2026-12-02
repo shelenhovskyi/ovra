@@ -1,7 +1,7 @@
 <script lang="ts">
 // Test-only host: the open task's conversation, live line and footer for
 // the project's session `session`, with the shell's context and the model
-// the sheet makes; with `sheet`, the whole task sheet the window opened.
+// the centre makes.
 
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -15,14 +15,8 @@ import Footer from "./Footer.svelte";
 import LiveLine from "./LiveLine.svelte";
 import { openTask } from "./open-task.svelte";
 import { SheetFooter } from "./sheet-footer.svelte";
-import TaskSheet from "./TaskSheet.svelte";
 
-let {
-  transport,
-  workspace,
-  session,
-  sheet = false,
-}: { transport: Transport; workspace: Workspace; session: string; sheet?: boolean } = $props();
+let { transport, workspace, session }: { transport: Transport; workspace: Workspace; session: string } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
@@ -45,9 +39,7 @@ const box = new SheetFooter(task, {
 const info = $derived(sessions.byId.get(session));
 </script>
 
-{#if sheet}
-  {#if workspace.place.sheet?.kind === "task"}<TaskSheet target={workspace.place.sheet} />{/if}
-{:else if info}
+{#if info}
   <Conversation {task} session={info} agent="Claude" root="/demo" />
   <LiveLine
     session={info}

@@ -14,7 +14,6 @@ import { CoreError } from "../lib/transport";
 import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
-import { mainView } from "../shell/main-view.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import MarkdownView from "../viewers/MarkdownView.svelte";
 import ServerSwitch from "./ServerSwitch.svelte";
@@ -117,8 +116,6 @@ function open(path: string): void {
   workspace.openFile(path);
   // Files show in the project's Code, which takes the view's place.
   showCode(workspace);
-  // The same file open already: nothing else closes the view.
-  mainView.close(false);
 }
 
 /** Teach the project saved `path`: its entry is shown once the list is read again. */
@@ -149,7 +146,7 @@ function onListKeydown(event: KeyboardEvent): void {
 }
 </script>
 
-<ViewFrame name="catalog" testid="catalog">
+<ViewFrame testid="catalog">
   {#snippet tools()}
     {#if items && items.length > 0 && !teaching}
       <button type="button" class="btn" onclick={() => (teaching = true)} data-testid="catalog-teach-open"

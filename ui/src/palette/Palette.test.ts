@@ -5,7 +5,7 @@ import { OpenFiles, tabs } from "../editor/open-files.svelte";
 import { registerCommand } from "../keys/commands";
 import type { Project, Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
-import { mainView } from "../shell/main-view.svelte";
+import { settingsWindow } from "../settings/window.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { FakeCore } from "../tree/fake-core";
 import { provideSearchExtras } from "./extras";
@@ -244,7 +244,7 @@ describe("Palette", async () => {
     await vi.waitFor(() => expect(files.preview).toBeNull());
   });
 
-  it("closes a view for a file picked over it, the open one too, and puts focus in the file", async () => {
+  it("closes Settings for a file picked over it, the open one too, and puts focus in the file", async () => {
     const paths = ["README.md"];
     const core: Transport = {
       call: ((request: Request) =>
@@ -259,19 +259,19 @@ describe("Palette", async () => {
     const heading = document.body.appendChild(document.createElement("h2"));
     heading.tabIndex = -1;
     cleanups.push(() => {
-      mainView.close(false);
+      settingsWindow.close(false);
       panel.remove();
       heading.remove();
     });
     heading.focus();
-    mainView.show("audit");
+    settingsWindow.show();
     const project = { id: "files-view", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
     const { workspace, input } = await open("files", core, project);
     workspace.openPath = "README.md";
     await type(input, "readme");
     key(input, "Enter");
     await vi.waitFor(() => expect(document.activeElement).toBe(panel));
-    expect(mainView.current).toBeNull();
+    expect(settingsWindow.open).toBe(false);
   });
 
   it("goes back to the start screen's first project when it closes with focus nowhere", async () => {
@@ -377,7 +377,7 @@ describe("Palette", async () => {
 
   it("searches files and commands, suggests on an empty query and keeps commands after >", async () => {
     localStorage.clear();
-    cleanups.push(registerCommand({ id: "inbox.toggle", title: "Review inbox", run: () => {} }));
+    cleanups.push(registerCommand({ id: "needs.next", title: "What waits", category: "Go", run: () => {} }));
     cleanups.push(
       registerCommand({
         id: "network.toggle",
@@ -397,7 +397,7 @@ describe("Palette", async () => {
     const { target, input } = await open("search", core, project);
     expect(input.placeholder).toBe("Search files, or type > for commands");
     const rows = () => [...target.querySelectorAll("li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
-    expect(rows()).toEqual(["Suggested", "Agents Review inbox"]);
+    expect(rows()).toEqual(["Suggested", "Go What waits"]);
 
     await type(input, "net");
     expect(rows()).toEqual(["Files", "net.md", "Commands", "Settings Network"]);

@@ -36,11 +36,6 @@ export class TaskBoards {
     return entries.filter((e) => e.body.kind === "question" && e.body.to.kind === "person" && !answered.has(e.id));
   }
 
-  async post(task: TaskId, text: string): Promise<void> {
-    const { data } = await this.transport.call({ method: "board.post", params: { task, text } });
-    this.add(task, data);
-  }
-
   async answer(task: TaskId, question: EntryId, text: string): Promise<void> {
     const { data } = await this.transport.call({ method: "board.answer", params: { task, question, text } });
     this.add(task, data);

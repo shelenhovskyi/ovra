@@ -4,7 +4,7 @@
 // `edge` is the side of the window the panel sits on, so dragging away from
 // that edge widens it. With `edge="bottom"` the handle lies across the top of
 // a panel at the bottom and sets its height: up and down instead of left and right.
-import { MIN_WIDTH } from "./layout.svelte";
+import { MIN_WIDTH } from "./layout";
 
 const STEP = 16;
 

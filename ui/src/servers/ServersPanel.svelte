@@ -10,7 +10,6 @@ import type { SessionId } from "../lib/protocol";
 import { projectSandbox } from "../settings/sandbox";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
-import { mainView } from "../shell/main-view.svelte";
 import { addServer, CONFIG, checkForm, createConfig, type ServerForm } from "./config";
 import { serversDock } from "./dock.svelte";
 import { message, ProjectServers, running } from "./servers.svelte";
@@ -117,7 +116,6 @@ async function openConfig(): Promise<void> {
     formError = { field: "name", error: `Could not create ${CONFIG}: ${message(err)}` };
     return;
   }
-  mainView.close(false);
   workspace.openFile(CONFIG, "edit");
 }
 

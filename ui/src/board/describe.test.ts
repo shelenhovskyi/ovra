@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardEntry } from "../lib/protocol";
-import { authorName, covers, entryHead, entryText, entryTime, held, summary, whoChanges, whoText } from "./describe";
+import { authorName, covers, held, whoChanges } from "./describe";
 
 const lint = { kind: "worker", name: "lint" } as const;
 const entries: BoardEntry[] = [
@@ -12,14 +12,8 @@ const entries: BoardEntry[] = [
 ];
 
 describe("board entries in words", () => {
-  it("names who wrote it and what it is", () => {
-    expect(entries.map((e) => `${authorName(e.author)}: ${entryHead(e, entries)}: ${entryText(e)}`)).toEqual([
-      "lint: Takes: src/a.ts, src/b.ts · rename",
-      "Coordinator: Gives docs: docs/",
-      "lint: Asks you: Keep the old flag?",
-      "You: Answers lint: No.",
-      "lint: Gives back: src/a.ts",
-    ]);
+  it("names who wrote an entry", () => {
+    expect(entries.map((e) => authorName(e.author))).toEqual(["lint", "Coordinator", "lint", "You", "lint"]);
   });
 
   it("keeps what each worker holds after it gives some back", () => {
@@ -27,21 +21,6 @@ describe("board entries in words", () => {
       ["lint", ["src/b.ts"]],
       ["docs", ["docs/"]],
     ]);
-  });
-
-  it("sums the board up in one line", () => {
-    expect(summary([], 0)).toBe("Nothing on the board yet.");
-    expect(summary(entries, 1)).toBe("lint holds 1 path · docs holds 1 path · 1 question for you");
-    expect(summary(entries.slice(2, 4), 0)).toBe("2 entries");
-  });
-
-  it("says when an entry was written, with the day once it is not today", () => {
-    const now = new Date(2026, 10, 26, 18, 0);
-    const note: BoardEntry = { id: "b9", author: lint, body: { kind: "note", text: "done" } };
-    const at = (d: Date): BoardEntry => ({ ...note, at_ms: d.getTime() });
-    expect(entryTime(at(new Date(2026, 10, 26, 9, 5)), now)).toBe("09:05");
-    expect(entryTime(at(new Date(2026, 10, 25, 23, 59)), now)).toBe("Nov 25, 23:59");
-    expect(entryTime(note, now)).toBe("");
   });
 
   it("matches claims as the core does", () => {
@@ -60,14 +39,13 @@ describe("board entries in words", () => {
       { worker: "docs", paths: ["src/b.ts", "docs/guide.md"] },
       { worker: "lint", paths: ["src/c.ts"] },
     ]);
-    expect(rows.map((r) => `${r.path}: ${whoText(r)}${r.overlap ? " (overlap)" : ""}`)).toEqual([
-      "src/b.ts: lint claims it · docs changed it (overlap)",
-      "docs/guide.md: docs claims it · docs changed it",
-      "src/c.ts: lint changed it",
+    expect(rows).toEqual([
+      { path: "src/b.ts", claims: ["lint"], changes: ["docs"], overlap: true },
+      { path: "docs/guide.md", claims: ["docs"], changes: ["docs"], overlap: false },
+      { path: "src/c.ts", claims: [], changes: ["lint"], overlap: false },
     ]);
     // A claim no change falls under shows as itself.
     expect(whoChanges(entries, []).map((r) => r.path)).toEqual(["docs/", "src/b.ts"]);
-    expect(summary(entries, 0, 1)).toBe("lint holds 1 path · docs holds 1 path · 1 file shared between workers");
   });
 
   it("orders the holders of a file by claim, as the core does", () => {
@@ -94,10 +72,10 @@ describe("board entries in words", () => {
       { worker: "docs", paths: ["src/b.ts"] },
       { worker: "lint", paths: [], active: false },
     ];
-    expect(whoChanges(entries, changes).map((r) => `${r.path}: ${whoText(r)}${r.overlap ? " (overlap)" : ""}`)).toEqual(
-      ["docs/: docs claims it", "src/b.ts: docs changed it"],
-    );
+    expect(whoChanges(entries, changes)).toEqual([
+      { path: "docs/", claims: ["docs"], changes: [], overlap: false },
+      { path: "src/b.ts", claims: [], changes: ["docs"], overlap: false },
+    ]);
     expect([...held(entries, new Set(["lint"]))]).toEqual([["docs", ["docs/"]]]);
-    expect(summary(entries, 0, 0, new Set(["lint"]))).toBe("docs holds 1 path");
   });
 });

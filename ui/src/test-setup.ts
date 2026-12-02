@@ -10,11 +10,3 @@ vi.waitFor = ((callback, options) =>
     callback,
     typeof options === "number" ? { timeout: options, interval: 1 } : { interval: 1, ...options },
   )) as typeof vi.waitFor;
-
-// A first visit opens in Tasks (docs/specs/tasks-window.md); most tests are
-// about Code with the Agents column beside it, as in the Playwright suite.
-// Tests of Tasks switch to it; tests of Code without Agents hide it.
-if (typeof localStorage !== "undefined") {
-  localStorage.setItem("ovra.view", "code");
-  localStorage.setItem("ovra.layout", '{"agentsInCode":true}');
-}

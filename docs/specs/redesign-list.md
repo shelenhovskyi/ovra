@@ -138,10 +138,10 @@ from screenshots; phase 4 also deletes `home/Board.svelte`, `Card.svelte`,
 
 Status, 2026-12-02: X1 done on the owner's word (the list window is the only
 one, a stored old choice is ignored); the classic window, the board and
-their files and tests are deleted. `sheet/Sheet.svelte` stays: the centre
-still frames Earlier tasks and the small views with it. The `focus/` mode
-store and `shell/layout`, `main-view`, `ViewFrame` stay while Code and the
-side still read them.
+their files and tests are deleted, with the focus mode, the main-view and
+layout stores, the task sheet and the board-only Settings pages.
+`sheet/Sheet.svelte` stays as a plain frame for Earlier tasks and the small
+views (`shell/ViewFrame.svelte`).
 
 ## 5. What can run in parallel
 

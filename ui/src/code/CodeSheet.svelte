@@ -20,7 +20,7 @@ import Search from "../search/Search.svelte";
 import { useOvra } from "../shell/context";
 import EditorGroup from "../shell/EditorGroup.svelte";
 import Icon from "../shell/Icon.svelte";
-import { MIN_DOCK, MIN_WIDTH } from "../shell/layout.svelte";
+import { MIN_DOCK, MIN_WIDTH } from "../shell/layout";
 import Splitter from "../shell/Splitter.svelte";
 import type { SidebarView } from "../shell/workspace.svelte";
 import Terminals from "../terminal/Terminals.svelte";

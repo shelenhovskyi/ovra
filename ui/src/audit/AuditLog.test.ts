@@ -1,6 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mainView } from "../shell/main-view.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { bash, entry, FakeAuditCore } from "./fake-audit";
 import TestHost from "./TestHost.svelte";
@@ -14,7 +13,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  mainView.close(false);
   if (app) unmount(app);
   app = null;
   target.remove();
@@ -46,13 +44,13 @@ const titles = () =>
   [...target.querySelectorAll("[data-testid=audit-entry] strong")].map((el) => el.textContent?.trim());
 
 describe("AuditLog", () => {
-  it("opens on the project's entries, newest first, follows new ones and returns focus on Escape", async () => {
+  it("opens on the project's entries, newest first, follows new ones and closes on Escape", async () => {
     const core = await setup();
     const open = target.querySelector<HTMLButtonElement>("[data-testid=open-audit]");
     open?.focus();
     open?.click();
     await settle();
-    expect(document.activeElement?.textContent).toBe("Audit log");
+    expect(document.activeElement?.textContent).toBe("Activity log");
     expect(titles()).toEqual(["Refused Bash", "Allowed Bash", "Agent started"]);
     expect(target.querySelector("[data-testid=audit-entry]")?.className).toContain("refused");
 
@@ -65,7 +63,6 @@ describe("AuditLog", () => {
       ?.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }));
     await settle();
     expect(target.querySelector("[data-testid=audit]")).toBeNull();
-    expect(document.activeElement).toBe(open);
   });
 
   it("keeps the input's JSON behind Details, and an empty log without filters", async () => {
@@ -173,6 +170,6 @@ describe("AuditLog", () => {
     await settle();
     await settle();
     expect(target.querySelector("[data-testid=audit-older]")).toBeNull();
-    expect(document.activeElement?.textContent).toBe("Audit log");
+    expect(document.activeElement?.textContent).toBe("Activity log");
   });
 });

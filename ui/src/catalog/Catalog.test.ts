@@ -2,7 +2,6 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import type { CatalogItem, CoreEvent, Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
-import { mainView } from "../shell/main-view.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -41,7 +40,6 @@ const HOOK: CatalogItem = {
 let cleanup: (() => void)[] = [];
 
 afterEach(() => {
-  mainView.close(false);
   for (const off of cleanup) off();
   cleanup = [];
 });
@@ -88,7 +86,6 @@ function setup(items: CatalogItem[]) {
     void unmount(app);
     target.remove();
   });
-  mainView.show("catalog");
   return {
     target,
     calls,
@@ -130,7 +127,7 @@ it("shows a skill's fields, files and when Claude loads it, and opens its files"
   target.querySelector<HTMLButtonElement>("[data-testid=catalog-open]")?.click();
   flushSync();
   expect(workspace.openPath).toBe(".claude/skills/release/SKILL.md");
-  expect(mainView.current).toBeNull();
+  expect(workspace.place.sheet?.kind).toBe("code");
 });
 
 it("moves with arrow keys, names hook events in words and filters", async () => {

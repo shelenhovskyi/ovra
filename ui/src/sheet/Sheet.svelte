@@ -3,53 +3,31 @@ let sheets = 0;
 </script>
 
 <script lang="ts">
-// The sheet's frame (docs/specs/redesign-board.md, 2.2): a header and a
-// footer that never scroll, a row of tabs, the body that scrolls, and a rail
-// beside it where there is room. Everything the person must act on goes in
-// the footer. The frame owns Close, Escape, focus and the "Hide or show the
-// board" command (its button is the top bar's Board | Code): it takes
-// the focus when it opens, Escape closes it unless something over it is
-// open, and the window gives the focus back on close. Where it lies is the
-// window's (`BoardShell`); what it shows is the caller's snippets.
+// The sheet's frame in the centre (docs/specs/redesign-board.md, 2.2) for
+// Earlier tasks and the small views: a header and a row of tabs that never
+// scroll, and the body that scrolls. The frame owns Close, Escape and focus:
+// it takes the focus when it opens, Escape closes it unless something over
+// it is open, and the window gives the focus back on close. Where it lies is
+// the window's (`ListShell`); what it shows is the caller's snippets.
 import type { Snippet } from "svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { keepScroll, sheetKey, sheetMemory } from "./memory.svelte";
 
 let {
   label,
-  active = true,
-  title,
-  actions,
   tabs,
   body,
-  side,
-  footer,
-  panel,
 }: {
-  /** The sheet's name, for screen readers and for the header when there is no `title`. */
+  /** The sheet's name, for screen readers and the header. */
   label: string;
-  /** False while the sheet stays mounted but hidden (the project's Code): then it has no keys and takes no focus. */
-  active?: boolean;
-  title?: Snippet;
-  actions?: Snippet;
   tabs?: Snippet;
   body: Snippet;
-  side?: Snippet;
-  footer?: Snippet;
-  /** With `tabs`: the body is the tab panel `id`, named by the selected tab's id `tab`. */
-  panel?: { id: string; tab: string };
 } = $props();
 
 const { workspace } = useOvra();
-const target = $derived(workspace.place.sheet);
-const key = $derived(target ? sheetKey(target) : "");
-/** The body keeps a scroll position per tab. */
-const scrollName = $derived(target?.kind === "task" ? `body:${target.tab}` : "body");
 
-/** A sheet stays mounted under another one (the project's Code), so each has its own heading id. */
 const headingId = `sheet-title-${++sheets}`;
 let node: HTMLElement;
 let heading: HTMLElement;
@@ -67,14 +45,13 @@ function escape(event: KeyboardEvent): void {
 }
 
 $effect(() => {
-  if (!active) return;
   // A newly opened sheet takes the focus, unless what opened it already moved it inside.
   if (!node.contains(document.activeElement)) heading.focus();
   document.addEventListener("keydown", escape);
-  const off = [registerBoardCommand("sheet.close", close)];
+  const off = registerBoardCommand("sheet.close", close);
   return () => {
     document.removeEventListener("keydown", escape);
-    for (const unregister of off) unregister();
+    off();
   };
 });
 </script>
@@ -82,38 +59,18 @@ $effect(() => {
 <div class="sheet" role="dialog" aria-labelledby={headingId} data-testid="sheet" bind:this={node}>
   <!-- Not <header>/<footer>: inside the sheet they would read as a second banner and contentinfo of the window. -->
   <div class="head">
-    <h2 id={headingId} class="title" title={label} tabindex="-1" bind:this={heading}>
-      {#if title}{@render title()}{:else}{label}{/if}
-    </h2>
-    <span class="actions">
-      {@render actions?.()}
-      <!-- The project's Code is put away by Board in the top bar (or Escape). -->
-      {#if target?.kind !== "code"}
-        <button
-          type="button"
-          class="btn quiet icon"
-          aria-label={`Close ${label}`}
-          title="Close (Escape)"
-          aria-keyshortcuts="Escape"
-          onclick={close}><Icon name="close" small /></button
-        >
-      {/if}
-    </span>
+    <h2 id={headingId} class="title" title={label} tabindex="-1" bind:this={heading}>{label}</h2>
+    <button
+      type="button"
+      class="btn quiet icon"
+      aria-label={`Close ${label}`}
+      title="Close (Escape)"
+      aria-keyshortcuts="Escape"
+      onclick={close}><Icon name="close" small /></button
+    >
   </div>
   {#if tabs}<div class="tabs">{@render tabs()}</div>{/if}
-  <div class="middle">
-    <div
-      class="body"
-      id={panel?.id}
-      role={panel ? "tabpanel" : undefined}
-      aria-labelledby={panel?.tab}
-      use:keepScroll={scrollName}
-    >
-      {@render body()}
-    </div>
-    {#if side}<div class="side">{@render side()}</div>{/if}
-  </div>
-  {#if footer}<div class="foot">{@render footer()}</div>{/if}
+  <div class="body">{@render body()}</div>
 </div>
 
 <style>
@@ -141,11 +98,9 @@ $effect(() => {
     align-items: center;
     gap: var(--gap-ctl);
     min-width: 0;
-    container: sheet-head / inline-size;
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--pad-panel);
   }
-  /* As wide as its text, so the focus ring hugs it; the actions keep to the right.
-     In a narrow sheet the state drops how long it waits, so a long title keeps some room. */
+  /* As wide as its text, so the focus ring hugs it; Close keeps to the right. */
   .title {
     flex: 0 1 auto;
     min-width: 0;
@@ -159,39 +114,19 @@ $effect(() => {
   .title:focus:not(:focus-visible) {
     outline: 0;
   }
-  .actions {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--gap-ctl);
-  }
   .tabs {
     min-width: 0;
     padding-inline: var(--pad-panel);
-  }
-  .middle {
-    display: flex;
-    flex: 1;
-    min-height: 0;
   }
   .body {
     display: flex;
     flex: 1;
     flex-direction: column;
-    min-width: 0;
-    overflow: auto;
-  }
-  .side {
-    flex: none;
     min-height: 0;
+    min-width: 0;
     overflow: auto;
   }
-  .foot {
-    flex: none;
-    min-width: 0;
-    padding: var(--sp-2) var(--pad-panel);
-  }
-  /* Forced colours drop the shadow that lifts the sheet off the board. */
+  /* Forced colours drop the shadow that lifts the sheet. */
   @media (forced-colors: active) {
     .sheet {
       border: 1px solid CanvasText;

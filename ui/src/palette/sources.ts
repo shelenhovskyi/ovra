@@ -2,12 +2,11 @@
 
 import { showCode } from "../code/show";
 import { modeOf, tabs } from "../editor/open-files.svelte";
-import { peekFrom } from "../focus/mode.svelte";
 import { type Command, listCommands } from "../keys/commands";
 import type { Project } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { settingsWindow } from "../settings/window.svelte";
-import { focusOpenFile, mainView } from "../shell/main-view.svelte";
+import { focusOpenFile } from "../shell/focus-file";
 import { openAnotherFolder } from "../shell/open-folder";
 import type { TextSpot, Workspace } from "../shell/workspace.svelte";
 import { searchExtras } from "./extras";
@@ -57,7 +56,7 @@ type Target = Pick<
 >;
 
 /** What an empty "Search or run" suggests while a project is open, when registered. */
-const SUGGESTED = ["approvals.focus", "inbox.toggle", "agents.new_session"];
+const SUGGESTED = ["needs.next", "agents.new_session"];
 
 /** The category of a command that names none, by its id's area. */
 const AREAS: Record<string, string> = {
@@ -103,11 +102,9 @@ function commands(keep: (command: Command) => boolean = () => true, group?: stri
 
 async function files(transport: Transport, workspace: Target, project: Project, group?: string): Promise<Entry[]> {
   const open = (path: string, at?: TextSpot) => {
-    // A view covering the files, or Settings over them, makes way, also for the file already open, and the file gets the focus the view had.
-    const covered = mainView.current !== null || settingsWindow.open;
-    mainView.close(false);
+    // Settings over the files makes way, also for the file already open, and the file gets the focus Settings had.
+    const covered = settingsWindow.open;
     settingsWindow.close(false);
-    peekFrom("file");
     // The window keeps the project's Code out of sight until asked: the file brings it up.
     showCode(workspace);
     // Picking the file already shown keeps its preview tab, as Enter in the tree does.

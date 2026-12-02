@@ -83,7 +83,8 @@ it("lists, finds and opens earlier tasks, and archives one at once with Undo", a
 
   target.querySelector<HTMLElement>(".row")?.click();
   flushSync();
-  expect(workspace.place.sheet).toEqual({ kind: "task", session: "s2", tab: "conversation" });
+  expect(workspace.selected).toBe("s2");
+  expect(workspace.place.sheet).toBeNull();
 });
 
 it("says what the list says of a Coordinator whose parts still work", async () => {

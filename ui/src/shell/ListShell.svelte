@@ -227,7 +227,7 @@ $effect(() => {
   // Esc (a diff tab, a menu) takes it first and marks it handled.
   window.addEventListener("keydown", onEscape);
   const off = [
-    registerSettingsCommands(true),
+    registerSettingsCommands(),
     registerMachineCommands(),
     registerViewSheets(workspace),
     registerCommand({
@@ -295,10 +295,10 @@ $effect(() => {
   {#if whole}
     <div class="whole"><WindowState kind={whole} wasOpen={connection.wasOpen} /></div>
   {/if}
-  {#if settingsWindow.open}<Settings board />{/if}
+  {#if settingsWindow.open}<Settings />{/if}
   <!-- Mod+N: "Tell the Coordinator" over the current task (track P). -->
   <QuickBox />
-  <Notifications board />
+  <Notifications />
   <ContextMenu />
   {#if workspace.paletteOpen}<Palette />{/if}
   <!-- The window's one live region: the Needs you count, "Started …" lines, Undo lines. -->
