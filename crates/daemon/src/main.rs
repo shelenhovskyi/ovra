@@ -952,10 +952,40 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             input: serde_json::json!({ "summary": "Wrote HARSH.md and the other files." }),
         },
     ]])
+    // Split through the Coordinator, a harsh task has eight parts with long
+    // names; each part plays the workers' script.
+    .for_role(
+        ovra_core::services::ToolRole::Coordinator,
+        vec![
+            std::iter::once(Step::Say("I will split this among eight parts."))
+                .chain(HARSH_PARTS.iter().map(|name| Step::Use {
+                    tool: "mcp__ovra__spawn_agent",
+                    input: serde_json::json!({ "name": name, "task": format!("Write the {name} notes.") }),
+                }))
+                .collect(),
+        ],
+    )
     .writes_files(|path, text| std::fs::write(path, text));
+    // Tasks that start with "Long" have a long conversation: forty messages
+    // and twenty reads, asking nothing.
+    let long = ScriptedAgent::new(vec![
+        (0..20)
+            .flat_map(|i| {
+                [
+                    Step::Say(LONG_LINES[i % LONG_LINES.len()]),
+                    Step::Use {
+                        tool: "Read",
+                        input: serde_json::json!({ "file_path": "README.md" }),
+                    },
+                    Step::Say(LONG_LINES[(i + 1) % LONG_LINES.len()]),
+                ]
+            })
+            .collect(),
+    ]);
     Arc::new(FakeAgent {
         script,
         harsh,
+        long,
         git_actions,
         browsing,
         sandboxed,
@@ -992,6 +1022,29 @@ const HARSH_MESSAGE: &str = concat!(
     "| aarch64-apple-darwin | 4.7 MB | 4.7 MB | 4.7 MB | 0.0% | 39 s | cold | nothing changed |\n\n",
     "Next I run the command below.",
 );
+
+/// The parts of a harsh task split through the Coordinator: names as long
+/// as a part may have (40 characters).
+#[cfg(feature = "fake-agent")]
+const HARSH_PARTS: [&str; 8] = [
+    "customer-portal-notification-settings-mv",
+    "shared-billing-integration-package-clean",
+    "old-links-redirect-table-for-every-route",
+    "documentation-for-the-new-settings-pages",
+    "end-to-end-tests-for-the-billing-flows",
+    "accessibility-pass-over-settings-forms-x",
+    "copy-review-of-every-label-and-help-text",
+    "performance-budget-for-the-portal-bundle",
+];
+
+/// What a long conversation says, in turn.
+#[cfg(feature = "fake-agent")]
+const LONG_LINES: [&str; 4] = [
+    "I read the README again to check how the settings are described.",
+    "The settings page lists every notification on its own row, and each row has a switch, a label, a short help text and a link to the place where that notification is sent from, so a long list of them needs a list that scrolls on its own while the header stays put.",
+    "- one\n- two\n- three\n\nThree places read the same value.",
+    "Next I compare `crates/very-long-crate-name-for-the-integration-layer/src/settings/notifications/mod.rs` with the old page.",
+];
 
 /// A grey page with a dark bar, 64x40 (a 1280x800 viewport scaled down).
 #[cfg(feature = "fake-agent")]
@@ -1032,6 +1085,8 @@ struct FakeAgent {
     checkpoints: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Harsh".
     harsh: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Long".
+    long: ovra_core::fakes::ScriptedAgent,
     claude: ClaudeCli,
 }
 
@@ -1067,6 +1122,9 @@ impl AgentRuntime for FakeAgent {
         }
         if spec.prompt.starts_with("Harsh") {
             return self.harsh.start(spec, host);
+        }
+        if spec.prompt.starts_with("Long") {
+            return self.long.start(spec, host);
         }
         self.script.start(spec, host)
     }

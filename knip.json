@@ -6,7 +6,7 @@
       "entry": ["src/lib/protocol/*.ts", "src/test-runner.ts"]
     },
     "tests/e2e": {
-      "entry": ["specs/**/*.ts", "ux/run.ts", "ux/alignment.ts", "ux/button-gaps.ts", "ux/harsh.ts"]
+      "entry": ["specs/**/*.ts", "ux/run.ts", "ux/alignment.ts", "ux/button-gaps.ts", "ux/harsh.ts", "ux/harsh-list.ts"]
     },
     "tests/perf": {
       "entry": ["specs/**/*.ts"]
