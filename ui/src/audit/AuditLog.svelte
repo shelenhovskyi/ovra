@@ -3,12 +3,17 @@
 // first, updated live. It opens on the newest page; "Load older" at the end
 // of the list reads the page before. It only reads: the core offers no way
 // to edit or remove an entry. The shell opens it ("Audit log" command).
+// "Save as…" writes the whole log, every page, as Markdown in the project.
 import { tick, untrack } from "svelte";
+import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
+import { announce } from "../kit/announce.svelte";
+import { inside } from "../kit/inside";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import { callLine, describe, FILTERS, type Filter, shortWhen, shows, verbOf, when } from "./describe";
+import { logFileName, logMarkdown, wholeLog } from "./export";
 import { AuditTrail } from "./trail.svelte";
 
 const { transport, workspace } = useOvra();
@@ -70,6 +75,27 @@ async function loadOlder(): Promise<void> {
 function who(session: string | null): string {
   return session ? sessions.name(session) : "Project";
 }
+
+/** The whole log as Markdown while its save box is open; null when closed. */
+let saving = $state<{ text: string; at: Date } | null>(null);
+let reading = $state(false);
+let saveError = $state<string | null>(null);
+
+async function saveAs(): Promise<void> {
+  const project = workspace.project;
+  if (!project || reading) return;
+  reading = true;
+  saveError = null;
+  try {
+    const at = new Date();
+    const entries = await wholeLog(transport, project.id);
+    saving = { text: logMarkdown(project.name, entries, (s) => sessions.name(s), at), at };
+  } catch (err) {
+    saveError = `The log could not be read: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    reading = false;
+  }
+}
 </script>
 
 <ViewFrame testid="audit">
@@ -88,7 +114,33 @@ function who(session: string | null): string {
           >
         {/each}
       </div>
+      <span class="save">
+        <button
+          type="button"
+          class="btn quiet sm"
+          aria-busy={reading}
+          aria-expanded={saving !== null}
+          data-testid="audit-save"
+          onclick={() => (saving ? (saving = null) : void saveAs())}>Save as…</button
+        >
+        {#if saving && workspace.project}
+          {@const text = saving.text}
+          <div class="place" {@attach inside}>
+            <SaveMarkdown
+              project={workspace.project.id}
+              name={logFileName(saving.at)}
+              text={() => text}
+              onclose={() => (saving = null)}
+              onsaved={(path) => {
+                saving = null;
+                announce(`Saved as ${path}`);
+              }}
+            />
+          </div>
+        {/if}
+      </span>
     {/if}
+    {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
   {/snippet}
   <div class="log" bind:this={list}>
     {#if trail.error}
@@ -174,6 +226,18 @@ function who(session: string | null): string {
     margin: var(--sp-1) var(--pad-panel) var(--sp-2);
   }
   /* One row of quiet chips, all one height; the chosen one is filled. */
+  /* The save box opens under its button, inside the sheet. */
+  .save {
+    position: relative;
+  }
+  .place {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 3;
+    width: min(360px, 80vw);
+    margin-top: var(--sp-1);
+  }
   .chips {
     display: flex;
     flex-wrap: wrap;

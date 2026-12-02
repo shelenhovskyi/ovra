@@ -58,13 +58,17 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   expect($("access-level-ask_first")?.textContent).toContain("Suggested on this Mac");
   expect($("access-sandbox")?.textContent).toMatch(/^This Mac has no sandbox yet/);
   expect($("access-everything-else")?.textContent).toContain("Everything else on this computer");
+  // What leaves the computer is said once, with what no sandbox means for sites (LAW-1).
+  expect($("access-leaves")?.textContent).toContain(
+    "This Mac has no sandbox, so an agent's command can reach any site.",
+  );
   expect($("access-saved-row")?.textContent).toMatch(/Prefix rule.*anything that starts with cargo test/);
   expect($("access-saved-switch")?.getAttribute("aria-describedby")).toBeTruthy();
 
   // Edit files counts here only with the person's yes, which leaves saved answers off.
   $("access-level-edit_files")?.click();
   await settle();
-  expect($("access-risk")?.textContent).toContain("levels count only once you say so");
+  expect($("access-risk")?.textContent).toContain("levels work only after you say yes");
   $("access-confirm")?.click();
   await settle();
   expect([core.quiet.has("p1"), core.askCommands.has("p1"), core.unsandboxed.has("p1")]).toEqual([true, true, true]);

@@ -84,6 +84,7 @@ const REVIEW: Record<ReviewAction, string> = {
   hunk_discarded: "part of a file discarded",
   undone_discard: "discarded part put back",
   undone_keep: "keep undone",
+  changes_asked: "sent back with changes asked",
 };
 
 const BOARD_ENTRY: Record<BoardEntryKind, string> = {
@@ -171,9 +172,12 @@ export function describe(entry: AuditEntry): Described {
               raw: event.input.sha256 ? `SHA-256 of what it writes: ${event.input.sha256}` : null,
             }
           : toolInput(event.input.text);
+      // The level in force says why a step ran without asking; the person's words say why they refused.
+      const at = event.level ? `, at Access: ${LEVEL_NAMES[event.level]}` : "";
+      const words = event.note ? ` Their reason: “${event.note}”` : "";
       return {
         title: `${verb} ${toolLabel(event.tool)}`,
-        detail: `${verb} ${decidedBy(event.by)}.`,
+        detail: `${verb} ${decidedBy(event.by)}${at}.${words}`,
         ...shown,
         tone: event.allowed ? "plain" : "refused",
       };
@@ -216,14 +220,20 @@ export function describe(entry: AuditEntry): Described {
         tone: "plain",
       };
     }
-    case "review_decided":
+    case "review_decided": {
+      const files = event.files ?? [];
+      const more = event.more_files ?? 0;
+      const count = files.length + more;
+      const covered = count === 0 ? "" : ` ${count === 1 ? "1 file" : `${count} files`}.`;
+      const words = event.note ? ` Their words: “${event.note}”` : "";
       return {
-        title: `Review ${REVIEW[event.action]}`,
-        detail: `Review ${event.review}, decided by a person.`,
-        input: null,
+        title: event.action === "changes_asked" ? "Asked for changes" : `Review ${REVIEW[event.action]}`,
+        detail: `Review ${event.review}, ${REVIEW[event.action]} by a person.${covered}${words}`,
+        input: count === 0 ? null : [...files, ...(more > 0 ? [`and ${more} more`] : [])].join("\n"),
         raw: null,
         tone: "plain",
       };
+    }
     case "branch_pushed":
       return {
         title: `Pushed to ${event.remote}/${event.branch}`,
@@ -330,7 +340,8 @@ export function describe(entry: AuditEntry): Described {
     case "person_command":
       return {
         title: "You ran a command",
-        detail: "With ! in the task's reply box, in the task's sandbox.",
+        // Where it ran is the task's start entry: with or without a sandbox.
+        detail: "With ! in the task's reply box, where the task works.",
         input: event.command,
         raw: null,
         tone: "plain",

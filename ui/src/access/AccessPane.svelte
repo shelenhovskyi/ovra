@@ -3,7 +3,7 @@
 // what new tasks of the project start with; without a sandbox, the two
 // yeses that let levels and saved answers count; the folders, ending in the
 // fixed row "Everything else on this computer"; what always asks, even with
-// full access; the answers the person saved, removable; and the pages for
+// full access; what leaves this computer; the answers the person saved, removable; and the pages for
 // sites, keys, the project's own agent settings, all rules and the log.
 // Folders and what always asks are folded: the page leads with the level.
 import { untrack } from "svelte";
@@ -28,6 +28,7 @@ import {
   commandsRow,
   EVERYTHING_ELSE,
   LEVEL_NAMES,
+  leaves,
   levelsSwitch,
   levelsWait,
   onlyYou,
@@ -227,6 +228,15 @@ function log(): void {
         </div>
       </div>
       {#if checksOnly(here)}<p class="line after">{checksOnly(here)}</p>{/if}
+    </details>
+
+    <details data-testid="access-leaves">
+      <summary><h3>What leaves this computer</h3></summary>
+      <div class="box">
+        {#each leaves(here) as row (row.title)}
+          <div class="row"><span class="text"><strong>{row.title}</strong><span class="line">{row.line}</span></span></div>
+        {/each}
+      </div>
     </details>
 
     <details>

@@ -56,6 +56,19 @@ group("describe", () => {
       "Allowed by the task's access level.",
       "Allowed by the project's policy (auto Bash npm test).",
     ]);
+    // The level in force, and the person's own reason for a refusal (LAW-3).
+    const refusedWith = line({
+      ...bash(false),
+      by: { kind: "person" },
+      level: "edit_files",
+      note: "Not without legal review",
+    } as AuditEvent);
+    expect(refusedWith.detail).toBe(
+      "Refused by a person, at Access: Edit files. Their reason: “Not without legal review”",
+    );
+    expect(
+      line({ ...bash(true), by: { kind: "policy", rule: "quiet mode" }, level: "work_alone" } as AuditEvent).detail,
+    ).toBe("Allowed by the task's access level, at Access: Work alone.");
     // Cut to 4 KiB, the input may not parse: it is kept for the details only.
     const cut = line({ ...bash(true), input: { kind: "json", text: '{"command":"ls' } } as AuditEvent);
     expect([cut.input, cut.raw]).toEqual([null, '{"command":"ls']);
@@ -122,6 +135,23 @@ group("describe", () => {
       "Access set to Edit files",
     );
     expect(line({ kind: "review_decided", review: "r1", action: "partly_approved" }).title).toBe("Review partly kept");
+    // A decision keeps its files and, sent back, the person's words (LAW-3).
+    const asked = line({
+      kind: "review_decided",
+      review: "r2",
+      action: "changes_asked",
+      files: ["src/a.rs", "README.md"],
+      more_files: 3,
+      note: "Say what lint checks.",
+    });
+    expect([asked.title, asked.detail, asked.input]).toEqual([
+      "Asked for changes",
+      "Review r2, sent back with changes asked by a person. 5 files. Their words: “Say what lint checks.”",
+      "src/a.rs\nREADME.md\nand 3 more",
+    ]);
+    expect(line({ kind: "review_decided", review: "r1", action: "approved", files: ["a.rs"] }).detail).toBe(
+      "Review r1, kept by a person. 1 file.",
+    );
     const pushed = {
       kind: "branch_pushed",
       review: "r1",
