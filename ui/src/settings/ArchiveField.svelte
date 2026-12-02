@@ -9,45 +9,40 @@ const KEEP: Record<number, string> = { 0: "All of them", 10: "10", 20: "20", 50:
 </script>
 
 <div class="archive" data-testid="archive-rules">
-  <label class="field">
-    <span>Archive finished tasks</span>
+  <div class="xrow">
+    <span class="text">
+      <label for="archive-after">Archive finished tasks</label>
+      <span class="hint" id="archive-why">They stay in Earlier tasks, where you can open them again.</span>
+    </span>
     <select
+      id="archive-after"
       value={agentPrefs.archiveAfterHours}
       onchange={(e) => (agentPrefs.archiveAfterHours = Number(e.currentTarget.value))}
       aria-describedby="archive-why"
     >
       {#each ARCHIVE_AFTER_HOURS as hours (hours)}<option value={hours}>{AFTER[hours]}</option>{/each}
     </select>
-  </label>
-  <label class="field">
-    <span>Finished tasks to keep in the list</span>
+  </div>
+  <div class="xrow">
+    <span class="text"><label for="archive-keep">Finished tasks to keep in the list</label></span>
     <select
+      id="archive-keep"
       value={agentPrefs.finishedKeep}
       onchange={(e) => (agentPrefs.finishedKeep = Number(e.currentTarget.value))}
-      aria-describedby="archive-why"
     >
       {#each FINISHED_KEEP as count (count)}<option value={count}>{KEEP[count]}</option>{/each}
     </select>
-  </label>
-  <p class="hint" id="archive-why">Archived tasks stay in Earlier tasks, where you can open them again.</p>
+  </div>
 </div>
 
 <style>
-  .archive {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    max-width: 480px;
+  /* Two rows in one island row: the same hairline between them. */
+  .xrow {
+    min-height: calc(44px - 2 * var(--sp-2));
   }
-  .field {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
-  .hint {
-    margin: 0;
-    font: var(--t-small);
-    color: var(--text-2);
+  .xrow + .xrow {
+    margin-top: var(--sp-2);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--separator);
   }
 </style>

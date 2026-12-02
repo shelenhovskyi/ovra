@@ -40,18 +40,23 @@ $effect(() => untrack(() => power.follow()));
 {/if}
 
 <style>
+  /* One row: its name, the choices side by side, then what it does now. */
   .awake {
     display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    max-width: 480px;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
     margin: 0;
     padding: 0;
     border: 0;
   }
   legend {
+    float: left;
+    width: 100%;
     margin-bottom: var(--sp-1);
     padding: 0;
+  }
+  p {
+    flex-basis: 100%;
   }
   label {
     display: flex;
@@ -62,6 +67,7 @@ $effect(() => untrack(() => power.follow()));
     margin: 0;
   }
   .hint {
+    font-weight: 400;
     font: var(--t-small);
     color: var(--text-2);
   }

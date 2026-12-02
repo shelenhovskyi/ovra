@@ -247,6 +247,10 @@ it("sets how many agents work at once and shows what the core kept", async () =>
   const field = () => target.querySelector<HTMLInputElement>("[data-testid=agent-limit] input");
   expect(field()?.value).toBe("3");
   expect(target.querySelector("[data-testid=agent-limit]")?.textContent).toContain("Claude limits");
+  // A row of its own: the label on the left names the number field at its end.
+  const label = target.querySelector<HTMLLabelElement>("[data-testid=agent-limit] label");
+  expect(label?.htmlFor).toBe(field()?.id);
+  expect(target.querySelector("[data-testid=agent-limit]")?.classList.contains("xrow")).toBe(true);
   const change = async (value: string) => {
     const input = field();
     if (!input) throw new Error("no field");
@@ -534,6 +538,11 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
   expect(target.querySelectorAll("#settings-panes ul > li.rule[aria-hidden=true]").length).toBeGreaterThan(0);
   expect(target.querySelector("aside")).toBeNull();
   expect(general?.querySelector("[data-testid=notifications-state]")).not.toBeNull();
+  // Settings B: every setting is a row in an island, its state at the row's end.
+  expect(general?.querySelector("[data-testid=notifications-state]")?.closest(".xrow")).not.toBeNull();
+  expect(
+    general?.querySelector("#done-sound")?.closest(".xrow")?.querySelector("label[for=done-sound]"),
+  ).not.toBeNull();
   expect(rows(general)).toEqual(["Editor", "Keyboard", "Accessibility", "About", "Servers", "Copies"]);
   expect(general?.textContent).toContain("This project · demo");
   // The project's servers are a sheet over the board.

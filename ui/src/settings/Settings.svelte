@@ -785,24 +785,60 @@ function onListKeydown(event: KeyboardEvent): void {
   .window .body > :global(*) {
     max-width: none;
   }
-  /* A group of fields is a run of rows, not a card. */
+  /* A group of fields is an island of rows (Settings B, owner's pick,
+     2026-12-02): `--s2`, `--r-md`, each row at least 44 px, a hairline
+     between rows. A component that holds several rows uses
+     `display: contents`, so its rows are the island's own. */
   .window .body :global(.box) {
-    gap: var(--sp-2);
-    padding: var(--sp-4) 0;
+    gap: 0;
+    padding: 0 var(--sp-4);
     font: var(--t-body);
-    background: transparent;
-    border-radius: 0;
+    background: var(--s2);
+    border-radius: var(--r-md);
     box-shadow: none;
-    border-bottom: 1px solid var(--separator);
+  }
+  .window .body :global(.box > *) {
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0;
+    padding: var(--sp-2) 0;
+  }
+  .window .body :global(.box > * + *) {
+    border-top: 1px solid var(--separator);
   }
   .window .body :global(.box + .box) {
-    margin-top: 0;
+    margin-top: var(--sp-4);
+  }
+  /* A row: its name and one short line on the left, its control at the end. */
+  .window .body :global(.xrow) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--sp-4);
+  }
+  .window .body :global(.xrow > .text) {
+    display: flex;
+    flex-direction: column;
+  }
+  .window .body :global(.xrow > .error) {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--danger);
+  }
+  .window .body :global(.hint) {
+    margin: 0;
+    font: var(--t-caption);
+    font-weight: 400;
+    color: var(--text-2);
   }
   .window .body :global(h3) {
     margin: var(--sp-4) 0 0;
     font: var(--t-small);
     font-weight: 600;
     color: var(--text-2);
+  }
+  .window .body :global(h3 + .box) {
+    margin-top: var(--sp-2);
   }
   /* A row: its name on the left in the text colour, its value or control at the end. */
   .window .body :global(.field) {
@@ -861,6 +897,9 @@ function onListKeydown(event: KeyboardEvent): void {
     nav button[aria-current="page"] {
       outline: 2px solid Highlight;
       outline-offset: -2px;
+    }
+    .window .body :global(.box) {
+      border: 1px solid CanvasText;
     }
   }
 </style>

@@ -81,21 +81,17 @@ async function savePath(value: string | null): Promise<void> {
   {#if setup === null && !error}
     <p class="muted">Checking {names.name()}…</p>
   {:else if setup && ready}
-    <p class="ready">
-      <strong
-        >{chosen
-          ? `${names.name()} is ready with the ${chosen.account.name} account`
-          : advice(setup, names.name()).title}</strong
+    <!-- Rows of the Agents island (Settings B): who is ready and who pays, then the program. -->
+    <div class="xrow">
+      <span class="text"
+        ><strong
+          >{chosen
+            ? `${names.name()} is ready with the ${chosen.account.name} account`
+            : advice(setup, names.name()).title}</strong
+        >{#if billing?.paid}<span class="hint" data-testid="claude-billing">{billing.paid}</span>{/if}</span
       >
-    </p>
-    <dl>
-      {#if billing?.paid}<dt>Billing</dt><dd data-testid="claude-billing">{billing.paid}</dd>{/if}
-      <dt>Program</dt>
-      <dd>
-        <code data-testid="claude-executable">{setup.executable ?? "claude"}</code>
-        <span class="muted">{setup.path ? "chosen by you" : "found automatically"}</span>
-      </dd>
-    </dl>
+      <button type="button" class="btn sm" disabled={busy} onclick={() => void check()}>Check again</button>
+    </div>
     {#if editing}
       <form
         onsubmit={(event) => {
@@ -120,9 +116,14 @@ async function savePath(value: string | null): Promise<void> {
         </div>
       </form>
     {:else}
-      <div class="row">
-        <button type="button" class="btn" disabled={busy} onclick={() => void check()}>Check again</button>
-        <button type="button" class="btn" onclick={() => (editing = true)}>Set path…</button>
+      <div class="xrow">
+        <span class="text"
+          ><span>Program</span><span class="hint"
+            ><code data-testid="claude-executable">{setup.executable ?? "claude"}</code>
+            {setup.path ? "chosen by you" : "found automatically"}</span
+          ></span
+        >
+        <button type="button" class="btn sm" onclick={() => (editing = true)}>Set path…</button>
       </div>
     {/if}
     <Accounts quiet plain />
@@ -137,13 +138,18 @@ async function savePath(value: string | null): Promise<void> {
   .claude {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
     font: var(--t-small);
+  }
+  /* Its rows share the island's hairline. */
+  .claude > :global(* + *) {
+    margin-top: var(--sp-2);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--separator);
   }
   p {
     margin: 0;
   }
-  .ready strong {
+  strong {
     font: var(--t-headline);
   }
   .muted,
@@ -157,21 +163,9 @@ async function savePath(value: string | null): Promise<void> {
   .error {
     color: var(--danger);
   }
-  dl {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: var(--sp-1) var(--sp-3);
-    margin: 0;
-  }
-  dt {
-    color: var(--text-2);
-  }
-  dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
   code {
     font: 13px / 20px var(--mono);
+    overflow-wrap: anywhere;
   }
   form {
     display: flex;

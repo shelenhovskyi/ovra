@@ -306,12 +306,42 @@ function log(): void {
     flex-direction: column;
     gap: var(--sp-2);
   }
-  /* What rarely changes is folded under its heading. */
+  /* What rarely changes is folded: one island row that opens (Settings B). */
   summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: 0 var(--sp-4);
+    list-style: none;
+    background: var(--s2);
+    border-radius: var(--r-md);
     cursor: default;
   }
-  summary h3 {
-    display: inline;
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    margin-right: var(--sp-1);
+    border-right: 1.5px solid var(--text-3);
+    border-bottom: 1.5px solid var(--text-3);
+    transform: rotate(-45deg);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  details[open] summary::after {
+    transform: rotate(45deg);
+  }
+  summary:hover {
+    background: var(--sel-focus);
+  }
+  /* Doubled: the Settings window styles every h3 of its panes. */
+  .access.access summary h3 {
+    margin: 0;
+    color: var(--text);
+    font: var(--t-body);
   }
   h3 {
     margin: 0;
@@ -328,11 +358,15 @@ function log(): void {
   .link {
     padding: 0;
     border: 0;
+    border-radius: 0;
     background: none;
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+  .link strong {
+    font-weight: 400;
   }
   .text {
     display: flex;
@@ -365,5 +399,13 @@ function log(): void {
   .error {
     margin: 0;
     color: var(--danger);
+  }
+  @media (forced-colors: active) {
+    summary {
+      border: 1px solid CanvasText;
+    }
+    summary::after {
+      border-color: CanvasText;
+    }
   }
 </style>
