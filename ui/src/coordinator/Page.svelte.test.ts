@@ -164,3 +164,70 @@ it("knows the open project's Claude account, and Use Work makes it that project'
   await settle();
   expect([note(), core.projectAccounts.get("p2")]).toEqual(["", "work"]);
 });
+
+it("lists the tasks' questions one row each with the answer to send; a row opens its options, and Send answers them all", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Triage TestFlight", { state: "working" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const ask = (id: string, text: string, extra: object = {}) => ({
+    id,
+    author: { kind: "coordinator" as const },
+    body: { kind: "question" as const, to: { kind: "person" as const }, text, ...extra },
+  });
+  core.boards.set("t1", [
+    ask("b1", "Blurry tab bar icons?", {
+      options: ["SF Symbols", "Redraw"],
+      recommended: 0,
+      reason: "No files to wait for.",
+      consequences: ["Sharp everywhere", "Needs the designer's files"],
+      meanwhile: "Fixing spacing",
+    }),
+    ask("b2", "Dark screenshots too?", { options: ["Light only", "Both"], recommended: 0 }),
+    ask("b3", "Anything else?"),
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const block = target.querySelector<HTMLElement>('[data-testid="coordinator-questions"]');
+  const rows = () => [...(block?.querySelectorAll<HTMLButtonElement>("button[data-row]") ?? [])];
+  // One row each: the question and, at the right, the recommendation; words only: Reply.
+  expect(rows().map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "Blurry tab bar icons? SF Symbols",
+    "Dark screenshots too? Light only",
+    "Reply",
+  ]);
+  // Questions are not listed again among what else waits.
+  expect(target.querySelector(".waits")).toBeNull();
+
+  // A row opens its options with their consequences; a digit picks one, the row then shows it.
+  rows()[0]?.click();
+  await settle();
+  expect(block?.querySelector('[role="radiogroup"]')?.textContent).toContain("Needs the designer's files");
+  expect(block?.querySelector(".fine")?.textContent).toBe("No files to wait for. Meanwhile: Fixing spacing");
+  rows()[0]?.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit2", bubbles: true }));
+  await settle();
+  expect(rows()[0]?.textContent).toContain("Redraw");
+  // Arrows move between rows.
+  rows()[0]?.focus();
+  rows()[0]?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
+  expect(document.activeElement).toBe(rows()[1]);
+
+  const send = block?.querySelector<HTMLButtonElement>(".send button");
+  expect(send?.textContent?.trim()).toBe("Send 2 answers");
+  send?.click();
+  await settle();
+  expect(core.sent("board.answer").map((c) => c.params)).toEqual([
+    { task: "t1", question: "b1", text: "Redraw" },
+    { task: "t1", question: "b2", text: "Light only" },
+  ]);
+  // Answered rows leave; the question in words stays.
+  expect(rows().map((r) => r.textContent?.trim())).toEqual(["Reply"]);
+});

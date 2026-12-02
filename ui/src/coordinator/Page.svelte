@@ -20,6 +20,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import Box from "./Box.svelte";
 import { coordinatorBox } from "./dock.svelte";
+import Questions from "./Questions.svelte";
 import SetupNote from "./SetupNote.svelte";
 import { coordinatorThread } from "./thread.svelte";
 import { awayWords, waits } from "./waits";
@@ -33,7 +34,10 @@ const needs = liveNeeds(transport);
 const project = $derived(workspace.project);
 const entries = $derived(project ? threads.entries(project.id) : []);
 const thinking = $derived(project ? threads.answering(project.id).length > 0 : false);
-const waiting = $derived(project ? waits(needs.list, (lead) => sessions.byId.get(lead)?.project === project.id) : []);
+const inProject = (lead: string) => sessions.byId.get(lead)?.project === project?.id;
+const waiting = $derived(project ? waits(needs.list, inProject) : []);
+/** The project's open board questions for the person: their own rows, under what else waits. */
+const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
 
 let talk = $state<HTMLElement>();
 let field = $state<Box>();
@@ -75,7 +79,7 @@ $effect(() => {
 let drawn = 0;
 $effect(() => {
   // What waits is the last line: its rows count as lines too.
-  const count = entries.length + waiting.length;
+  const count = entries.length + waiting.length + asked.length;
   const shown = threads.shown;
   // A chat opens at its latest lines, and moves only when a new one comes.
   const grew = count > drawn;
@@ -187,11 +191,15 @@ export function focus(): void {
               <p class="thinking">Thinking…</p>
             </li>
           {/if}
-          {#if waiting.length > 0 || away}
+          {#if waiting.length > 0 || asked.length > 0 || away}
             <li class="said" data-testid="coordinator-waits" in:rise>
               <p class="who">Coordinator</p>
               <p>
-                {away ? `${away} ` : ""}{waiting.length > 0 ? "These wait for you:" : "Nothing waits for you now."}
+                {away ? `${away} ` : ""}{waiting.length > 0
+                  ? "These wait for you:"
+                  : asked.length > 0
+                    ? "These questions wait for you:"
+                    : "Nothing waits for you now."}
               </p>
               {#if waiting.length > 0}
                 <ul class="waits">
@@ -206,6 +214,9 @@ export function focus(): void {
                     </li>
                   {/each}
                 </ul>
+              {/if}
+              {#if asked.length > 0}
+                <div class="asked"><Questions list={asked} title={titleOf} onreply={(lead) => workspace.openTask(lead)} /></div>
               {/if}
             </li>
           {/if}
@@ -271,6 +282,9 @@ export function focus(): void {
   [tabindex="-1"]:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: var(--sp-1);
+  }
+  .asked {
+    margin-top: var(--sp-4);
   }
   .waits {
     display: flex;

@@ -33,7 +33,8 @@ export function waits(list: readonly Need[], inProject: (lead: Need["lead"]) => 
   const seen = new Set<string>();
   const rows: Wait[] = [];
   for (const need of list) {
-    if (seen.has(need.lead) || !inProject(need.lead)) continue;
+    // Board questions have their own rows under these (Questions.svelte).
+    if (need.what === "question" || seen.has(need.lead) || !inProject(need.lead)) continue;
     seen.add(need.lead);
     rows.push({ need, word: WORD[wordOf(need)], verb: VERB[need.kind] });
   }
