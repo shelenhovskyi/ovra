@@ -76,6 +76,9 @@ struct Inner {
     retrying: BTreeMap<TaskId, u64>,
     /// Parts that asked for review in the turn they are in: its end says so.
     asked: BTreeSet<SessionId>,
+    /// Looks not taken yet, per task: a task that just changed may still
+    /// be about to work (or be retried), so others' results wait for it.
+    pending: BTreeMap<TaskId, u32>,
 }
 
 impl Lead {
@@ -115,6 +118,9 @@ pub(super) fn changed(core: &Core, task: &TaskId) {
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
         return;
     };
+    core.orchestration_state()
+        .lead
+        .with(|i| *i.pending.entry(task.clone()).or_default() += 1);
     let (core, task) = (core.downgrade(), task.clone());
     runtime.spawn(async move {
         tokio::time::sleep(SETTLE).await;
@@ -177,11 +183,46 @@ fn working(core: &Core, task: &Followed) -> bool {
         && asks(core, task).is_none()
 }
 
+/// Whether the task works on for the hold of other tasks' results: also a
+/// task that changed and was not looked at yet, and a lead that failed in a
+/// way Ovra will retry, or is resuming, until the resumed run starts and its
+/// own status says.
+fn works_on(core: &Core, task: &Followed) -> bool {
+    if working(core, task) {
+        return true;
+    }
+    let lead = &core.orchestration_state().lead;
+    if lead.with(|i| i.pending.contains_key(&task.id)) {
+        return asks(core, task).is_none();
+    }
+    let run = core.sessions().find(&task.lead, |s| s.run()).unwrap_or(0);
+    let will_retry = match status(core, &task.lead) {
+        Some(AgentStatus::Failed { message }) => {
+            retryable(message.lines().next().unwrap_or(""))
+                && lead.with(|i| !i.retried.contains(&task.id))
+        }
+        _ => false,
+    };
+    (will_retry || lead.with(|i| i.retrying.get(&task.id) == Some(&run)))
+        && asks(core, task).is_none()
+}
+
 async fn settle(core: &Core, task: &TaskId) {
-    let Some(task) = followed(core, task) else {
+    let followed = followed(core, task);
+    if let Some(task) = &followed {
+        look(core, task).await;
+    }
+    core.orchestration_state().lead.with(|i| {
+        if let Some(n) = i.pending.get_mut(task) {
+            *n -= 1;
+            if *n == 0 {
+                i.pending.remove(task);
+            }
+        }
+    });
+    let Some(task) = followed else {
         return;
     };
-    look(core, &task).await;
     // Whatever came of it, held results go once nothing works any more (a
     // person's Stop of the last working task, too).
     let held = core
@@ -201,7 +242,6 @@ async fn look(core: &Core, task: &Followed) {
         // Its earlier result no longer holds.
         lead.with(|i| {
             i.reported.remove(&task.id);
-            i.retrying.remove(&task.id);
             if let Some(held) = i.held.get_mut(&task.project) {
                 held.retain(|item| item.task != task.id);
             }
@@ -347,7 +387,7 @@ fn still_working(core: &Core, project: &ProjectId) -> Vec<SessionId> {
     tasks
         .iter()
         .filter_map(|t| followed(core, t))
-        .filter(|t| working(core, t))
+        .filter(|t| works_on(core, t))
         .map(|t| t.lead)
         .collect()
 }
