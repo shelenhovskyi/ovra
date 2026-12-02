@@ -91,13 +91,13 @@ group("describe", () => {
       kind: "policy_changed",
       policy: { rules: [{ tool: "Bash", match: "npm test", action: "auto" }] },
     });
-    expect([policy.detail, policy.input]).toEqual(["Safety: Ask me first. 1 rule.", "auto Bash npm test"]);
-    expect(line({ kind: "policy_changed", policy: { rules: [] } }).detail).toBe("Safety: Ask me first. No rules.");
+    expect([policy.detail, policy.input]).toEqual(["Access: Ask first. 1 rule.", "auto Bash npm test"]);
+    expect(line({ kind: "policy_changed", policy: { rules: [] } }).detail).toBe("Access: Ask first. No rules.");
     expect(line({ kind: "policy_changed", policy: { rules: [], quiet: true, ask_commands: true } }).detail).toBe(
-      "Safety: Ask before commands. No rules.",
+      "Access: Edit files. No rules.",
     );
     expect(line({ kind: "policy_changed", policy: { rules: [], unsandboxed: true } }).detail).toBe(
-      "Safety: Ask me first, also without a sandbox. No rules.",
+      "Access: Ask first, also without a sandbox. No rules.",
     );
     const added = line({
       kind: "rule_added",
