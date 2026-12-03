@@ -53,6 +53,21 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     text
 }
 
+/// [`git`] with extra environment variables, such as commit dates.
+pub(crate) fn git_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) {
+    let out = Command::new(crate::git::program())
+        .args(args)
+        .envs(env.iter().copied())
+        .current_dir(dir)
+        .output()
+        .unwrap_or_else(|e| panic!("git: {e}"));
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 fn git_fails(dir: &Path, args: &[&str]) -> bool {
     let status = Command::new(crate::git::program())
         .args(args)

@@ -27,7 +27,10 @@ use ovra_core::protocol::git::{
     GitRev, Hunk, MAX_GIT_FILE, MAX_PULLED, MAX_PULLED_BODY, MAX_PULLED_FILES, Pulled, RepoStatus,
 };
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{Ancestry, BoxFuture, GitService, Recorded, RemoteBranch, Result};
+use ovra_core::services::{
+    Ancestry, BoxFuture, CommitStat, GitActivity, GitService, MAX_ACTIVITY_COMMITS,
+    MAX_ACTIVITY_FILES, Recorded, RemoteBranch, Result,
+};
 
 use crate::blocking;
 use crate::files::{self, OnDisk};
@@ -794,6 +797,64 @@ fn pulled(root: &Path) -> Result<Pulled> {
     })
 }
 
+/// [`GitService::activity`]: one `git log --numstat -z`, each commit a
+/// `\x01`-led record of its author time up to `\x02`, then its files as
+/// `added\tremoved\tpath` (`-` for binary files).
+fn activity(root: &Path, since: i64) -> Result<GitActivity> {
+    git::dirs(root)?;
+    if git::head(root)?.is_none() {
+        return Ok(GitActivity::default());
+    }
+    let out = Git::new(root, "log")
+        .arg(format!("--max-count={}", MAX_ACTIVITY_COMMITS + 1))
+        .arg(format!("--since=@{since}"))
+        .args([
+            "--no-show-signature",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--no-merges",
+            // Paths relative to the project, which may be a folder inside
+            // the repository; commits and files outside it are left out.
+            "--relative",
+            "--numstat",
+            "-z",
+            "--format=%x01%at%x02",
+            "HEAD",
+            "--",
+            ".",
+        ])
+        .run()?;
+    let text = String::from_utf8_lossy(&out);
+    let mut commits: Vec<CommitStat> = text.split('\u{1}').filter_map(commit_stat).collect();
+    let truncated = commits.len() > MAX_ACTIVITY_COMMITS;
+    commits.truncate(MAX_ACTIVITY_COMMITS);
+    Ok(GitActivity { commits, truncated })
+}
+
+fn commit_stat(record: &str) -> Option<CommitStat> {
+    let (time, stats) = record.split_once('\u{2}')?;
+    let mut files = Vec::new();
+    for field in stats.split('\0') {
+        let mut cols = field.trim_start_matches('\n').splitn(3, '\t');
+        let (Some(added), Some(removed), Some(path)) = (cols.next(), cols.next(), cols.next())
+        else {
+            continue;
+        };
+        if files.len() < MAX_ACTIVITY_FILES {
+            files.push(CommitFile {
+                path: path.to_owned(),
+                added: added.parse().ok(),
+                removed: removed.parse().ok(),
+            });
+        }
+    }
+    Some(CommitStat {
+        time: time.trim().parse().ok()?,
+        files,
+    })
+}
+
 /// One record of [`pulled`]'s `git log`: the header up to `\x02`, then the
 /// NUL-separated numstat fields.
 fn commit_detail(record: &str) -> Option<CommitDetail> {
@@ -916,6 +977,9 @@ impl GitService for GitRepo {
     }
     fn pulled(&self, root: PathBuf) -> BoxFuture<'_, Result<Pulled>> {
         blocking(move || pulled(&root))
+    }
+    fn activity(&self, root: PathBuf, since: i64) -> BoxFuture<'_, Result<GitActivity>> {
+        blocking(move || activity(&root, since))
     }
     fn upstream(&self, root: PathBuf) -> BoxFuture<'_, Result<Option<RemoteBranch>>> {
         blocking(move || Ok(tracking(&root)?.map(|(remote, _)| remote)))

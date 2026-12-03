@@ -852,3 +852,45 @@ async fn a_branch_is_published_to_the_remote_it_would_push_to() {
     assert_eq!(code(set("topic").await), ErrorCode::Conflict);
     assert_eq!(to().await, None);
 }
+
+#[tokio::test]
+async fn activity_lists_the_project_commits_since_a_time_with_their_files() {
+    let repo = Repo::new(&[("sub/a.txt", "a\n"), ("other.txt", "o\n")]);
+    let root = &repo.root;
+    let at = |when: &str, message: &str| {
+        let env = [("GIT_AUTHOR_DATE", when), ("GIT_COMMITTER_DATE", when)];
+        crate::tests::git_env(root, &["commit", "--quiet", "-am", message], &env);
+    };
+    put(root, "sub/a.txt", "a2\n");
+    at("@1000000000 +0000", "Old");
+    put(root, "sub/a.txt", "a3\nb\n");
+    put(root, "sub/bin.dat", "\0\x01");
+    git(root, &["add", "--all"]);
+    at("@2000000000 +0000", "New");
+    put(root, "other.txt", "o2\n");
+    at("@2000000100 +0000", "Outside");
+
+    let activity = ok(GitRepo::new()
+        .activity(root.join("sub"), 1_500_000_000)
+        .await);
+    assert!(!activity.truncated);
+    let shown: Vec<_> = activity
+        .commits
+        .iter()
+        .map(|c| {
+            let files: Vec<_> = c
+                .files
+                .iter()
+                .map(|f| (f.path.as_str(), f.added, f.removed))
+                .collect();
+            (c.time, files)
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [(
+            2_000_000_000,
+            vec![("a.txt", Some(2), Some(1)), ("bin.dat", None, None)]
+        )]
+    );
+}

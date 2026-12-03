@@ -11,7 +11,9 @@ use crate::protocol::git::{
     RepoStatus,
 };
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{Ancestry, BoxFuture, GitService, Recorded, RemoteBranch, Result};
+use crate::services::{
+    Ancestry, BoxFuture, GitActivity, GitService, Recorded, RemoteBranch, Result,
+};
 
 /// Answers `status` with [`MemoryGit::status`] (`None`: not a repository)
 /// and the other reads with defaults; every call is recorded in
@@ -23,6 +25,8 @@ pub struct MemoryGit {
     pub diff: Mutex<FileDiff>,
     /// What `pulled` answers.
     pub pulled: Mutex<Pulled>,
+    /// What `activity` answers, whatever its `since`.
+    pub activity: Mutex<GitActivity>,
     pub calls: Mutex<Vec<String>>,
     /// What `record_upstream` answers; `Behind` at first.
     pub ancestry: Mutex<Ancestry>,
@@ -230,6 +234,10 @@ impl GitService for MemoryGit {
     fn pulled(&self, root: PathBuf) -> BoxFuture<'_, Result<Pulled>> {
         let pulled = lock(&self.pulled).clone();
         self.read("pulled", &root, "", pulled)
+    }
+    fn activity(&self, root: PathBuf, since: i64) -> BoxFuture<'_, Result<GitActivity>> {
+        let activity = lock(&self.activity).clone();
+        self.read("activity", &root, &since.to_string(), activity)
     }
     fn upstream(&self, root: PathBuf) -> BoxFuture<'_, Result<Option<RemoteBranch>>> {
         let found = self.remote_branch();

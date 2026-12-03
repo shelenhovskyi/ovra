@@ -32,8 +32,8 @@ use crate::protocol::browser::{
 use crate::protocol::catalog::ServerPins;
 use crate::protocol::fs::{DirListing, FileContent, FileList};
 use crate::protocol::git::{
-    Blame, BranchInfo, CommitInfo, Committed, FileDiff, GitFileText, GitRev, Hunk, Pulled,
-    RepoStatus,
+    Blame, BranchInfo, CommitFile, CommitInfo, Committed, FileDiff, GitFileText, GitRev, Hunk,
+    Pulled, RepoStatus,
 };
 use crate::protocol::levels::Level;
 use crate::protocol::lsp::KnownServer;
@@ -1941,6 +1941,12 @@ pub trait GitService: Send + Sync + Debug {
     fn log(&self, root: PathBuf, limit: u32) -> BoxFuture<'_, Result<Vec<CommitInfo>>>;
     /// `ORIG_HEAD..HEAD`, as `git.pulled` describes it.
     fn pulled(&self, root: PathBuf) -> BoxFuture<'_, Result<Pulled>>;
+    /// The commits of HEAD since `since` (seconds since the Unix epoch)
+    /// that touch the project, newest first, merges left out, at most
+    /// [`MAX_ACTIVITY_COMMITS`]; each with its changed files relative to
+    /// `root`, at most [`MAX_ACTIVITY_FILES`]. Empty outside a repository
+    /// or before the first commit.
+    fn activity(&self, root: PathBuf, since: i64) -> BoxFuture<'_, Result<GitActivity>>;
     /// Where the current branch's upstream lives on a remote, as git's
     /// config says (`%(upstream:remotename)`, `%(upstream:remoteref)`);
     /// `None` without one, or when it is a local branch.
@@ -1975,6 +1981,27 @@ pub trait GitService: Send + Sync + Debug {
         remote: String,
         commit: String,
     ) -> BoxFuture<'_, Result<()>>;
+}
+
+/// The most commits [`GitService::activity`] returns.
+pub const MAX_ACTIVITY_COMMITS: usize = 2_000;
+/// The most files [`GitService::activity`] lists for one commit.
+pub const MAX_ACTIVITY_FILES: usize = 1_000;
+
+/// What [`GitService::activity`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GitActivity {
+    pub commits: Vec<CommitStat>,
+    /// More commits than [`MAX_ACTIVITY_COMMITS`] were made since then.
+    pub truncated: bool,
+}
+
+/// One commit of [`GitActivity`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitStat {
+    /// Author time, seconds since the Unix epoch.
+    pub time: i64,
+    pub files: Vec<CommitFile>,
 }
 
 /// A branch on a remote: `git push <remote> HEAD:<branch>` reaches it.
@@ -2074,6 +2101,9 @@ impl GitService for Unavailable {
         self.later()
     }
     fn pulled(&self, _: PathBuf) -> BoxFuture<'_, Result<Pulled>> {
+        self.later()
+    }
+    fn activity(&self, _: PathBuf, _: i64) -> BoxFuture<'_, Result<GitActivity>> {
         self.later()
     }
     fn upstream(&self, _: PathBuf) -> BoxFuture<'_, Result<Option<RemoteBranch>>> {
