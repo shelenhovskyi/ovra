@@ -129,6 +129,8 @@ struct Accounts {
     signed_in: Vec<Option<PathBuf>>,
     /// Every account finds no `claude`.
     missing: bool,
+    /// Signed out only in the sandbox (`docs/specs/sandbox-sign-in.md`).
+    in_sandbox: bool,
     checked: Mutex<Vec<Option<PathBuf>>>,
 }
 
@@ -153,6 +155,8 @@ impl AgentRuntime for Accounts {
             SetupState::NotFound
         } else if self.signed_in.contains(&config_dir) {
             SetupState::Ready
+        } else if self.in_sandbox {
+            SetupState::SignedOutInSandbox
         } else {
             SetupState::SignedOut
         };
@@ -278,5 +282,35 @@ async fn a_missing_claude_is_checked_once_not_per_account() {
     assert_eq!(
         *agents.checked.lock().unwrap_or_else(|e| e.into_inner()),
         [None]
+    );
+}
+
+#[tokio::test]
+async fn an_account_signed_out_in_the_sandbox_moves_on_like_a_signed_out_one() {
+    let projects = Arc::new(MemoryProjects::default());
+    assert!(projects.set_agent_settings(work_account()).is_ok());
+    let work = Some(PathBuf::from("/home/me/.claude-work"));
+    let signed_in = Arc::new(Accounts {
+        signed_in: vec![work],
+        in_sandbox: true,
+        ..Accounts::default()
+    });
+    let core = Core::builder("test")
+        .projects(projects.clone())
+        .agents(signed_in)
+        .build();
+    assert_eq!(claude_state(&core, json!({})).await, SetupState::Ready);
+    // None ready: the default account's state says why.
+    let none = Arc::new(Accounts {
+        in_sandbox: true,
+        ..Accounts::default()
+    });
+    let core = Core::builder("test")
+        .projects(projects)
+        .agents(none)
+        .build();
+    assert_eq!(
+        claude_state(&core, json!({})).await,
+        SetupState::SignedOutInSandbox
     );
 }

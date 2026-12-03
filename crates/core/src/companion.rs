@@ -52,6 +52,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::SetPath { .. }
             | AgentsRequest::Accounts { .. }
             | AgentsRequest::SaveAccount { .. }
+            | AgentsRequest::SignIn { .. }
             | AgentsRequest::RemoveAccount { .. }
             | AgentsRequest::SetProjectAccount { .. }
             | AgentsRequest::ProjectConfig { .. }

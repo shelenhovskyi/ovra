@@ -2240,6 +2240,7 @@ mod from_terminal;
 mod plan_queue;
 mod plan_wait;
 mod rename;
+mod sign_in;
 mod times;
 mod usage;
 

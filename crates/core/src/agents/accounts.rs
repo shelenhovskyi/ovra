@@ -53,6 +53,11 @@ pub(crate) fn choose(
     })
 }
 
+/// The account `id`, which must exist.
+pub(crate) fn get(settings: &AgentSettings, id: &str) -> Result<Account> {
+    settings.account(Some(id)).ok_or_else(|| missing(id))
+}
+
 fn missing(id: &str) -> ProtocolError {
     ProtocolError::new(
         ErrorCode::NotFound,

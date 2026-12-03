@@ -159,7 +159,10 @@ async fn claude(
     let first = runtime
         .setup(AgentKind::Claude, path.clone(), dirs.next().flatten())
         .await;
-    if first.state != SetupState::SignedOut {
+    if !matches!(
+        first.state,
+        SetupState::SignedOut | SetupState::SignedOutInSandbox
+    ) {
         return first;
     }
     for dir in dirs {

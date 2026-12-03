@@ -12,8 +12,8 @@ use crate::protocol::agents::{
 use crate::protocol::catalog::Plugin;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    AgentHost, AgentRuntime, AgentSpec, BoxFuture, MarketListing, PluginAccount, Result,
-    RunningAgent,
+    AgentHost, AgentRuntime, AgentSpec, BoxFuture, MarketListing, PluginAccount, ProfileNetwork,
+    Result, RunningAgent,
 };
 
 /// Forwards each call to the runtime of its provider. Where two runtimes
@@ -190,6 +190,19 @@ impl AgentRuntime for AgentRuntimes {
         self.of(agent)
             .map(|r| r.tool_call(agent, name, input))
             .unwrap_or_default()
+    }
+
+    fn sign_in(
+        &self,
+        agent: AgentKind,
+        path: Option<PathBuf>,
+        config_dir: Option<PathBuf>,
+        network: ProfileNetwork,
+    ) -> BoxFuture<'_, Result<()>> {
+        match self.of(agent) {
+            Some(runtime) => runtime.sign_in(agent, path, config_dir, network),
+            None => Box::pin(async move { Err(unknown(agent)) }),
+        }
     }
 
     fn account_dir(&self, config_dir: Option<PathBuf>) -> Option<PathBuf> {

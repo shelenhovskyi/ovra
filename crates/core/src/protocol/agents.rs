@@ -736,6 +736,11 @@ pub enum SetupState {
     TooNew { below: String },
     /// Installed but not signed in.
     SignedOut,
+    /// The sandbox keeps agents from the keychain, so sandboxed agents
+    /// keep their login in a file, and this account has none yet
+    /// (`docs/specs/sandbox-sign-in.md`): `agents.sign_in` fixes it.
+    /// Agents do not start in the sandbox until then.
+    SignedOutInSandbox,
     /// Found but could not be checked.
     Broken { message: String },
 }
@@ -1034,6 +1039,13 @@ pub enum AgentsRequest {
     /// one. Answers `agents.accounts`.
     #[serde(rename = "agents.remove_account")]
     RemoveAccount { id: String },
+    /// Signs account `account` in for sandboxed agents
+    /// (`docs/specs/sandbox-sign-in.md`): runs the agent's own sign-in in
+    /// the sandbox's sign-in profile, which opens the browser, and waits
+    /// for it to end. Ovra never sees the exchange. Only the person starts
+    /// it. Answers `agents.accounts`, each account checked again.
+    #[serde(rename = "agents.sign_in")]
+    SignIn { account: String },
     /// Sets (or with `null` clears) the account `project`'s sessions start
     /// with when none is chosen. Answers `ok`.
     #[serde(rename = "agents.set_project_account")]

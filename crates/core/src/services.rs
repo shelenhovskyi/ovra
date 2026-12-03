@@ -646,6 +646,30 @@ pub trait Sandbox: Send + Sync + Debug {
             "this sandbox cannot run language servers yet",
         ))
     }
+    /// Whether agents in this sandbox keep their login in a file of their
+    /// configuration folder, out of the keychain's reach, and so sign in
+    /// through [`Sandbox::wrap_sign_in`] (`docs/specs/sandbox-sign-in.md`).
+    fn login_in_file(&self) -> bool {
+        false
+    }
+    /// The command line that runs an agent's own sign-in `line` (`claude
+    /// auth login`) in the sign-in profile: the agent profile of `state`
+    /// for an empty work dir the sandbox chooses, plus a listener on
+    /// loopback for the browser's answer and opening the browser, with
+    /// `network`. Starts nothing; only the person's own action runs it. A
+    /// sandbox that has none answers `unavailable`.
+    fn wrap_sign_in(
+        &self,
+        state: AgentState,
+        network: ProfileNetwork,
+        line: CommandLine,
+    ) -> Result<CommandLine> {
+        let _ = (state, network, line);
+        Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "this sandbox has no sign-in of its own",
+        ))
+    }
 }
 
 /// What one language server may touch (ADR 0007, `docs/specs/lsp.md`).
@@ -1460,6 +1484,27 @@ pub trait AgentRuntime: Send + Sync + Debug {
             Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 "this agent cannot continue a conversation in a terminal",
+            ))
+        })
+    }
+    /// Signs the account whose folder is `config_dir` (`None`: the default
+    /// account's) in for sandboxed agents (`docs/specs/sandbox-sign-in.md`):
+    /// runs `agent`'s own sign-in through [`Sandbox::wrap_sign_in`] with
+    /// `network` and waits for it to end. `path` is the executable the
+    /// person chose. Fails with the agent's own message. Runtimes whose
+    /// sandbox needs none refuse.
+    fn sign_in(
+        &self,
+        agent: AgentKind,
+        path: Option<PathBuf>,
+        config_dir: Option<PathBuf>,
+        network: ProfileNetwork,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (agent, path, config_dir, network);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this agent signs in by itself here",
             ))
         })
     }

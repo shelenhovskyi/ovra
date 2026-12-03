@@ -225,6 +225,9 @@ pub(crate) struct Sessions {
     /// Held while a conversation from a terminal is taken in
     /// (`from_terminal::take`).
     taking: tokio::sync::Mutex<()>,
+    /// Whether an account's sign-in runs (`agents.sign_in`): one at a
+    /// time, as they share the sandbox's sign-in folder.
+    pub(crate) signing_in: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Where sessions' IDE tool calls go; set once when the core is built.
@@ -325,6 +328,7 @@ impl Sessions {
             direct,
             net,
             allowlists: Mutex::new(()),
+            signing_in: std::sync::Arc::default(),
             asking_keys: Mutex::default(),
             silence_watch: Mutex::new(false),
             taking: tokio::sync::Mutex::new(()),

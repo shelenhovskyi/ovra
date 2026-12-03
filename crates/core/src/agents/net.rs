@@ -121,6 +121,36 @@ impl Sessions {
         Ok((network, NetOnce(Some((net.clone(), id.clone())))))
     }
 
+    /// A proxy for an account's sign-in (`docs/specs/sandbox-sign-in.md`):
+    /// Claude's own hosts, which its login needs, and nothing else. It
+    /// belongs to no project, so refusals are not written to an audit log.
+    /// Stopped when the guard drops.
+    pub(crate) async fn net_sign_in(
+        &self,
+        id: &SessionId,
+        sink: EventSink,
+    ) -> Result<(ProfileNetwork, NetOnce)> {
+        let Some(net) = &self.net else {
+            return Ok((ProfileNetwork::Open, NetOnce(None)));
+        };
+        let reporter = NetReporter::new(ProjectId(String::new()), id.clone(), sink);
+        let started = net
+            .start(
+                id.clone(),
+                Some(crate::protocol::agents::AgentKind::Claude),
+                Allowlist::default(),
+                reporter,
+                Vec::new(),
+            )
+            .await?;
+        let network = ProfileNetwork::Proxy {
+            address: started.address,
+            ca_bundle: started.ca_bundle,
+            variables: Vec::new(),
+        };
+        Ok((network, NetOnce(Some((net.clone(), id.clone())))))
+    }
+
     /// Called under the sessions' lock when a session ends.
     pub(crate) fn net_stop(&self, session: &SessionId) {
         if let Some(net) = &self.net {

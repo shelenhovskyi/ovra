@@ -39,6 +39,32 @@ pub(crate) struct Ctx<'a> {
 
 const OK: Response = Response::Ok(OkResponse::Ok);
 
+/// How many sign-ins were started, for their netproxy's id.
+static SIGN_INS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The running sign-in; another is refused until it drops.
+struct OneSignIn(Arc<std::sync::atomic::AtomicBool>);
+
+impl OneSignIn {
+    fn take(flag: &Arc<std::sync::atomic::AtomicBool>) -> Result<Self> {
+        use std::sync::atomic::Ordering;
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Self(flag.clone()))
+            .map_err(|_| {
+                ProtocolError::new(
+                    ErrorCode::Conflict,
+                    "Another sign-in is still open. Finish it in your browser first.",
+                )
+            })
+    }
+}
+
+impl Drop for OneSignIn {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
 /// `by`: who sends it, for the audit log of what an interrupt refuses.
 pub(crate) async fn agents(
     ctx: &Ctx<'_>,
@@ -116,6 +142,26 @@ pub(crate) async fn agents(
         }
         AgentsRequest::RemoveAccount { id } => {
             super::change_settings(ctx.projects, |s| accounts::remove(s, &id))?;
+            let overview = accounts::overview(ctx, None).await?;
+            Ok(Response::Agents(AgentsResponse::Accounts(overview)))
+        }
+        AgentsRequest::SignIn { account } => {
+            let settings = ctx.projects.agent_settings()?;
+            let account = accounts::get(&settings, &account)?;
+            let _one = OneSignIn::take(&ctx.sessions.signing_in)?;
+            let id = SessionId(format!(
+                "sign-in-{}",
+                SIGN_INS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+            ));
+            let (network, _proxy) = ctx.sessions.net_sign_in(&id, ctx.sink.clone()).await?;
+            ctx.runtime
+                .sign_in(
+                    AgentKind::Claude,
+                    settings.claude_path.map(PathBuf::from),
+                    account.config_dir.map(PathBuf::from),
+                    network,
+                )
+                .await?;
             let overview = accounts::overview(ctx, None).await?;
             Ok(Response::Agents(AgentsResponse::Accounts(overview)))
         }
