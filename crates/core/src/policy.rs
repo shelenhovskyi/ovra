@@ -701,6 +701,53 @@ fn added(
     Ok(())
 }
 
+/// Adds `rule` to `project`'s policy as the person's own "Always allow"
+/// from a look back (`docs/specs/week-overview.md`): only while "Always
+/// allow" would still offer exactly `rule` for `call` of `tool` in
+/// `work_dir` run as `sandbox`, no project rule decides the call, and the
+/// rule counts without turning saved answers on. Refused otherwise, adding
+/// nothing.
+pub(crate) fn allow_offered(
+    core: &Core,
+    project: &ProjectId,
+    tool: &str,
+    call: &ToolCall,
+    work_dir: &Path,
+    sandbox: Option<&SandboxReport>,
+    rule: &PolicyRule,
+) -> Result<(), ProtocolError> {
+    let store = core.project_store();
+    let _setting = SETTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut policy = store.policy(project)?;
+    let offered = offer::offer(&policy, tool, call, work_dir, sandbox);
+    let still = !offered.needs_saved_answers
+        && offered.exact.as_ref() == Some(rule)
+        && decide(&policy, tool, call, work_dir, sandbox).is_none();
+    if !still {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "this command is no longer offered to always allow; nothing was added",
+        ));
+    }
+    let rule = PolicyRule {
+        added_ms: Some(crate::agents::now_ms()),
+        ..rule.clone()
+    };
+    policy.rules.push(rule.clone());
+    store.set_policy(project, &policy)?;
+    let event = AuditEvent::RuleAdded {
+        rule,
+        by: DecidedBy::Person,
+    };
+    crate::audit::record(core, project, None, event);
+    core.emit(PolicyEvent::Changed {
+        project: project.clone(),
+    });
+    Ok(())
+}
+
 /// A rule as people read it: `Bash(npm test)`, or `WebFetch` for every call.
 pub(crate) fn text(rule: &PolicyRule) -> String {
     match &rule.pattern {

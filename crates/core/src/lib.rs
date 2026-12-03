@@ -41,6 +41,7 @@ pub mod services;
 mod setup;
 mod shell;
 pub mod ssh;
+mod stats;
 pub mod untrusted;
 
 pub use crate::core::{Client, Core, CoreBuilder};

@@ -37,6 +37,7 @@ import type { ServersEvent, ServersRequest, ServersResponse, ServersResponseFor 
 import type { SetupRequest, SetupResponse } from "./setup";
 import type { ShellEvent, ShellRequest, ShellResponse, ShellResponseFor } from "./shell";
 import type { SshEvent, SshRequest, SshResponse, SshResponseFor } from "./ssh";
+import type { StatsRequest, StatsResponse, StatsResponseFor } from "./stats";
 import type { TerminalsEvent, TerminalsRequest, TerminalsResponse } from "./terminals";
 
 export type * from "./agents";
@@ -76,6 +77,7 @@ export type { ServerId as DevServerId, ServerInfo as DevServerInfo } from "./ser
 export type * from "./setup";
 export type * from "./shell";
 export type * from "./ssh";
+export type * from "./stats";
 export type * from "./terminals";
 
 export type Request =
@@ -107,6 +109,7 @@ export type Request =
   | SshRequest
   | SchedulesRequest
   | ShellRequest
+  | StatsRequest
   | CoordinatorRequest;
 
 export type Response =
@@ -137,6 +140,7 @@ export type Response =
   | SshResponse
   | SchedulesResponse
   | ShellResponse
+  | StatsResponse
   | CoordinatorResponse
   | { type: "ok" };
 
@@ -375,4 +379,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                   ? CoordinatorResponseFor<R["method"]>
                                   : R extends ShellRequest
                                     ? ShellResponseFor<R["method"]>
-                                    : never;
+                                    : R extends StatsRequest
+                                      ? StatsResponseFor<R["method"]>
+                                      : never;

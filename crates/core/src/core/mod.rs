@@ -540,6 +540,7 @@ impl Core {
             Request::Schedules(r) => crate::schedules::handle(self, r).await,
             Request::Shell(r) => crate::shell::handle(self, r).await,
             Request::Coordinator(r) => crate::orchestration::coordinator(self, r),
+            Request::Stats(r) => crate::stats::handle(self, r).await,
         }
     }
 

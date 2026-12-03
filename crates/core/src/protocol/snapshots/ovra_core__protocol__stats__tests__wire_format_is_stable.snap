@@ -1,0 +1,79 @@
+---
+source: crates/core/src/protocol/stats.rs
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Stats(StatsRequest::Week\n    { project: p(), days: 7, offset_min: 120 }),\n    Request::Stats(StatsRequest::LookBack { project: p() }),\n    Request::Stats(StatsRequest::Allow\n    { project: p(), command: \"pnpm vitest run\".into() }),], \"responses\":\n    [Response::Stats(StatsResponse::Week(week)),\n    Response::Stats(StatsResponse::LookBack(look)),],\n})"
+---
+{
+  "requests": [
+    {
+      "method": "stats.week",
+      "params": {
+        "days": 7,
+        "offset_min": 120,
+        "project": "p1"
+      }
+    },
+    {
+      "method": "stats.look_back",
+      "params": {
+        "project": "p1"
+      }
+    },
+    {
+      "method": "stats.allow",
+      "params": {
+        "command": "pnpm vitest run",
+        "project": "p1"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "data": {
+        "added": 120,
+        "commits": 3,
+        "days": [
+          {
+            "count": 3,
+            "day": 20425
+          }
+        ],
+        "discarded": 1,
+        "files": 4,
+        "kept": 2,
+        "most_changed": [
+          {
+            "commits": 2,
+            "path": "src/a.rs"
+          }
+        ],
+        "removed": 7,
+        "streak": 1
+      },
+      "type": "stats.week"
+    },
+    {
+      "data": {
+        "allow": [
+          {
+            "command": "pnpm vitest run",
+            "rule": {
+              "action": "auto",
+              "exact": true,
+              "from_approval": true,
+              "match": "pnpm vitest run",
+              "tool": "Bash"
+            },
+            "times": 4
+          }
+        ],
+        "notes": [
+          {
+            "kind": "changes",
+            "text": "Run just check first"
+          }
+        ]
+      },
+      "type": "stats.look_back"
+    }
+  ]
+}

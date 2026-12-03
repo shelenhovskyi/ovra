@@ -841,10 +841,22 @@ impl NetProxy for FakeNetProxy {
     }
 }
 
-/// An audit log in memory; `seq` and `at_ms` count up from 1.
+/// An audit log in memory; `seq` counts up from 1, `at_ms` from 1 or
+/// from just after [`MemoryAudit::starting_at`].
 #[derive(Debug, Default)]
 pub struct MemoryAudit {
     entries: Mutex<Vec<AuditEntry>>,
+    start_ms: u64,
+}
+
+impl MemoryAudit {
+    /// A log whose entries are dated just after `start_ms`, one ms apart.
+    pub fn starting_at(start_ms: u64) -> Self {
+        Self {
+            start_ms,
+            ..Self::default()
+        }
+    }
 }
 
 impl AuditLog for MemoryAudit {
@@ -858,7 +870,7 @@ impl AuditLog for MemoryAudit {
         let seq = entries.len() as u64 + 1;
         let entry = AuditEntry {
             seq,
-            at_ms: seq,
+            at_ms: self.start_ms + seq,
             project: project.clone(),
             session: session.cloned(),
             event,

@@ -35,6 +35,7 @@ pub mod servers;
 pub mod setup;
 pub mod shell;
 pub mod ssh;
+pub mod stats;
 pub mod terminals;
 
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,7 @@ pub enum Request {
     Ssh(ssh::SshRequest),
     Schedules(schedules::SchedulesRequest),
     Coordinator(coordinator::CoordinatorRequest),
+    Stats(stats::StatsRequest),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -106,6 +108,7 @@ pub enum Response {
     Ssh(ssh::SshResponse),
     Schedules(schedules::SchedulesResponse),
     Coordinator(coordinator::CoordinatorResponse),
+    Stats(stats::StatsResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }

@@ -168,7 +168,9 @@ pub(crate) fn allows(request: &Request) -> bool {
         // Only the person at the computer makes or runs schedules (ADR 0017).
         | Request::Schedules(_)
         // The phone starts no tasks, so it has no Coordinator conversation.
-        | Request::Coordinator(_) => false,
+        | Request::Coordinator(_)
+        // The week and its look back are read and acted on at the computer.
+        | Request::Stats(_) => false,
     }
 }
 
