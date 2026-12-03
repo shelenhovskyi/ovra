@@ -622,3 +622,42 @@ async fn publish_sends_a_new_branch_and_connects_it_once() {
         2
     );
 }
+
+#[tokio::test]
+async fn hot_files_count_the_commits_of_the_week_most_first() {
+    use crate::protocol::git::{CommitFile, HotFile};
+    use crate::services::{CommitStat, GitActivity};
+    let f = fixture().await;
+    let file = |path: &str| CommitFile {
+        path: path.into(),
+        added: Some(1),
+        removed: None,
+    };
+    let commit = |files: &[&str]| CommitStat {
+        time: 0,
+        files: files.iter().map(|p| file(p)).collect(),
+    };
+    *f.git.activity.lock().unwrap_or_else(|e| e.into_inner()) = GitActivity {
+        commits: vec![
+            commit(&["b.rs", "a.rs"]),
+            commit(&["b.rs"]),
+            commit(&["c.rs"]),
+        ],
+        truncated: false,
+    };
+    let hot = call(&f.core, git("hot_files", json!({}))).await;
+    let hot_file = |path: &str, commits| HotFile {
+        path: path.into(),
+        commits,
+    };
+    assert_eq!(
+        hot,
+        Ok(Response::Git(GitResponse::HotFiles {
+            files: vec![
+                hot_file("b.rs", 2),
+                hot_file("a.rs", 1),
+                hot_file("c.rs", 1)
+            ]
+        }))
+    );
+}

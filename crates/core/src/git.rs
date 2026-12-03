@@ -7,10 +7,10 @@
 use crate::Core;
 use crate::path::RelPath;
 use crate::protocol::fs::FsEvent;
-use crate::protocol::git::{GitRequest, GitResponse, MAX_LOG};
+use crate::protocol::git::{GitRequest, GitResponse, HOT_DAYS, HotFile, MAX_HOT_FILES, MAX_LOG};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
-use crate::services::{Ancestry, RemoteBranch};
+use crate::services::{Ancestry, GitActivity, RemoteBranch};
 
 /// The longest commit message, in bytes.
 const MAX_MESSAGE: usize = 64 * 1024;
@@ -133,6 +133,14 @@ pub(crate) async fn handle(core: &Core, request: GitRequest) -> Result<Response,
                 .log(core.root(&project)?, limit.clamp(1, MAX_LOG))
                 .await?,
         }),
+        GitRequest::HotFiles { project } => {
+            let now = i64::try_from(crate::agents::now_ms() / 1000).unwrap_or(i64::MAX);
+            let since = now.saturating_sub(HOT_DAYS * 24 * 60 * 60);
+            let activity = git.activity(core.root(&project)?, since).await?;
+            answer(GitResponse::HotFiles {
+                files: hot_files(&activity),
+            })
+        }
         GitRequest::Pulled { project } => {
             answer(GitResponse::Pulled(git.pulled(core.root(&project)?).await?))
         }
@@ -367,6 +375,27 @@ fn check_branch_name(name: &str) -> Result<(), ProtocolError> {
 
 fn is_commit_id(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// The files the most commits of `activity` changed, most first, then by
+/// path; at most [`MAX_HOT_FILES`].
+fn hot_files(activity: &GitActivity) -> Vec<HotFile> {
+    let mut counts = std::collections::BTreeMap::<&str, u32>::new();
+    for commit in &activity.commits {
+        for file in &commit.files {
+            *counts.entry(file.path.as_str()).or_default() += 1;
+        }
+    }
+    let mut files: Vec<HotFile> = counts
+        .into_iter()
+        .map(|(path, commits)| HotFile {
+            path: path.to_owned(),
+            commits,
+        })
+        .collect();
+    files.sort_by(|a, b| b.commits.cmp(&a.commits).then_with(|| a.path.cmp(&b.path)));
+    files.truncate(MAX_HOT_FILES);
+    files
 }
 
 #[cfg(test)]

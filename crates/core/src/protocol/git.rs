@@ -22,6 +22,10 @@ pub const MAX_DIFF_LINES: u32 = 20_000;
 pub const MAX_GIT_FILE: u64 = 4 * 1024 * 1024;
 /// The most commits `git.log` returns.
 pub const MAX_LOG: u32 = 200;
+/// The most files `git.hot_files` returns.
+pub const MAX_HOT_FILES: usize = 30;
+/// How far back `git.hot_files` looks, in days.
+pub const HOT_DAYS: i64 = 7;
 /// The most commits `git.pulled` returns.
 pub const MAX_PULLED: u32 = 100;
 /// The longest commit message body `git.pulled` returns, in bytes.
@@ -147,6 +151,11 @@ pub enum GitRequest {
         #[serde(default = "default_log_limit")]
         limit: u32,
     },
+    /// The files HEAD's commits of the last [`HOT_DAYS`] days changed most,
+    /// at most [`MAX_HOT_FILES`], most commits first; for the Files filter
+    /// "Changed this week". Read-only.
+    #[serde(rename = "git.hot_files")]
+    HotFiles { project: ProjectId },
     /// The commits HEAD gained since the last pull, merge, rebase or reset
     /// (`ORIG_HEAD..HEAD`), newest first, at most [`MAX_PULLED`], with
     /// their messages and changed files. None when git has no `ORIG_HEAD`.
@@ -223,6 +232,16 @@ pub enum GitResponse {
     Log { commits: Vec<CommitInfo> },
     #[serde(rename = "git.pulled")]
     Pulled(Pulled),
+    #[serde(rename = "git.hot_files")]
+    HotFiles { files: Vec<HotFile> },
+}
+
+/// A file and how many commits of the last days changed it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotFile {
+    /// Relative to the project root.
+    pub path: String,
+    pub commits: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

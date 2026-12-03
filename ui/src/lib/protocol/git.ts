@@ -78,6 +78,8 @@ export type GitRequest =
    * newest first, at most 100 (MAX_PULLED in Rust), with messages and changed files.
    */
   | { method: "git.pulled"; params: { project: ProjectId } }
+  /** The files HEAD's commits of the last 7 days changed most, at most 30, most commits first. */
+  | { method: "git.hot_files"; params: { project: ProjectId } }
   /**
    * Fetches the current branch's upstream and fast-forwards to it ("Get commits").
    * `conflict` when both have new commits, changes would be overwritten, or an agent writes the checkout.
@@ -210,7 +212,11 @@ export type GitResponse =
   | { type: "git.file"; data: GitFileText }
   | { type: "git.blame"; data: Blame }
   | { type: "git.log"; data: { commits: CommitInfo[] } }
-  | { type: "git.pulled"; data: Pulled };
+  | { type: "git.pulled"; data: Pulled }
+  | { type: "git.hot_files"; data: { files: HotFile[] } };
+
+/** A file and how many commits of the last days changed it; `path` is relative to the project. */
+export type HotFile = { path: string; commits: number };
 
 /** `ResponseFor` for the git domain. */
 export type GitResponseFor<M extends GitRequest["method"]> = M extends "git.status"
@@ -231,4 +237,6 @@ export type GitResponseFor<M extends GitRequest["method"]> = M extends "git.stat
                 ? Extract<GitResponse, { type: "git.log" }>
                 : M extends "git.pulled"
                   ? Extract<GitResponse, { type: "git.pulled" }>
-                  : { type: "ok" };
+                  : M extends "git.hot_files"
+                    ? Extract<GitResponse, { type: "git.hot_files" }>
+                    : { type: "ok" };
