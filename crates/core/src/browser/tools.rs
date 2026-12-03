@@ -66,7 +66,9 @@ impl Core {
         if let Some(last) = logged.last()
             && let Some(pages) = state.lock().sessions.get_mut(&caller.session)
         {
-            pages.heard.insert(page.clone(), last.n);
+            // Two actions at once must not step it back and repeat errors.
+            let heard = pages.heard.entry(page.clone()).or_default();
+            *heard = (*heard).max(last.n);
         }
         let errors: Vec<ConsoleEntry> = logged.into_iter().filter(|e| e.level == "error").collect();
         let count = errors.len();

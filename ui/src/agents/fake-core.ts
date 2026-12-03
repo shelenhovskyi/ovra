@@ -440,6 +440,8 @@ export class FakeAgentCore implements Transport {
         this.emit({ type: "agents.renamed", data: { session: info.id, title } });
         return { type: "ok" };
       }
+      case "browser.shot":
+        return { type: "browser.shot", data: { png: "AA==" } };
       case "agents.send":
       case "browser.attach":
       case "agents.interrupt":

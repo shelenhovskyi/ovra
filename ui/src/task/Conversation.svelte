@@ -65,19 +65,16 @@ $effect(() => {
   void session.id;
   return () => find.close();
 });
-/** Screenshots fetched once each, while the core still keeps them. */
-const shots = new Map<number, Promise<string>>();
-$effect(() => {
-  void session.id;
-  return () => shots.clear();
-});
+/** Screenshots fetched once each, by session and id, while the core still keeps them. */
+const shots = new Map<string, Promise<string>>();
 function shot(id: number): Promise<string> {
-  let found = shots.get(id);
+  const key = `${session.id}:${id}`;
+  let found = shots.get(key);
   if (!found) {
     found = transport
       .call({ method: "browser.shot", params: { session: session.id, id } })
       .then(({ data }) => `data:image/png;base64,${data.png}`);
-    shots.set(id, found);
+    shots.set(key, found);
   }
   return found;
 }

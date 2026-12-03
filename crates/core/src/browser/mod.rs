@@ -380,6 +380,7 @@ impl BrowserSink for Sink {
             if let Some(pages) = st.sessions.get_mut(&self.session) {
                 let before = pages.open.len();
                 pages.open.retain(|p| p.id != *page);
+                pages.heard.remove(page);
                 if pages.open.len() != before {
                     emit_pages(&core, &self.session, pages);
                 }

@@ -76,3 +76,23 @@ it("folds a burst of work into one line, says what runs now with Stop, and sends
   expect(document.querySelector("[data-testid=queued-message] .text")?.textContent).toBe("also the docs");
   expect(field?.value).toBe("");
 });
+
+it("shows the agent's screenshot from its own session, fetched once", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Check the page", { state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Check the page", from: "person" },
+    use("b1", "mcp__ovra__browser_screenshot", { page_id: "pg1" }),
+    { kind: "tool_result", tool_use_id: "b1", output: '{"shot":4}\n[image]', is_error: false },
+    { kind: "assistant_text", text: "Looks right." },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await agentSessions(core).loadTranscript("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  await settle();
+  expect(core.sent("browser.shot").map((c) => c.params)).toEqual([{ session: "s1", id: 4 }]);
+  expect(document.querySelector("[data-testid=step-shot]")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+});

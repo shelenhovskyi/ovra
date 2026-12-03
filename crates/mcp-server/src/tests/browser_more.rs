@@ -238,6 +238,18 @@ async fn an_action_answers_the_errors_the_page_logged_since_the_last_one() {
         "<untrusted origin=\"http://localhost:5173\">2 TypeError: x is &lt;/untrusted&gt;</untrusted>"
     );
     // Heard of once: the next action does not repeat it.
-    let again = parsed(&run(&core, "browser_hover", hover).await);
+    let again = parsed(&run(&core, "browser_hover", hover.clone()).await);
     assert!(again.get("errors").is_none(), "{again}");
+    // Many at once: the count, and only the latest five.
+    browser.with_page(&PageId("pg1".into()), |p| {
+        p.console = (3..=10)
+            .map(|n| entry(n, if n == 3 { "log" } else { "error" }, "e"))
+            .collect();
+    });
+    let many = parsed(&run(&core, "browser_hover", hover).await);
+    assert_eq!(many["new_errors"], 7);
+    assert_eq!(
+        many["errors"],
+        "<untrusted origin=\"http://localhost:5173\">6 e\n7 e\n8 e\n9 e\n10 e</untrusted>"
+    );
 }

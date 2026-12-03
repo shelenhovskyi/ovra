@@ -606,8 +606,10 @@ pub(crate) fn origin(url: &str) -> String {
 /// last heard of them, as data from the page: what the step may have broken.
 fn acted(core: &Core, caller: &ToolCaller, page: &PageInfo) -> Result<Vec<Value>, String> {
     let mut answer = page_json(page);
-    let (errors, count) = core.browser_new_errors(caller, &page.id).map_err(failed)?;
-    if count > 0 {
+    // The action ran: a page closed meanwhile answers it without errors.
+    if let Ok((errors, count)) = core.browser_new_errors(caller, &page.id)
+        && count > 0
+    {
         let lines: Vec<String> = errors
             .iter()
             .map(|e| format!("{} {}", e.n, e.text))
