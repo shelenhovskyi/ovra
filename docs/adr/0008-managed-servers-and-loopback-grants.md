@@ -51,4 +51,5 @@ as the person) may start one; any other agent gets `unavailable`.
 `ServerInfo.host_url` marks such a server; Preview shows it in a frame
 (Tauri CSP `frame-src http://localhost:*`, `sandbox` attribute, another
 origin than Ovra's) beside "Open in browser". With a sandbox nothing
-changes: pods never run without it.
+changes: pods never run without it. Never on a remote machine, where
+`localhost` names another computer.
