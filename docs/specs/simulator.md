@@ -55,4 +55,18 @@ agent starts shows up.
 
 ## Owner checks on a Mac
 
-See the list in the thread; the crate's real paths run only on macOS.
+The crate's real paths run only on macOS and are not covered by CI.
+
+1. With Xcode and an iOS runtime: a project with an `.xcodeproj` shows the
+   Simulator tab; a project without one does not.
+2. Start an iPhone: it boots without a window and its screen shows and
+   follows the app (`simctl io <id> screenshot --type=png -` to stdout).
+3. Without AXe the line about `brew install cameroncooke/axe/axe` shows;
+   with it (Ovra started from the Dock, not a terminal) a click taps where
+   pressed, a drag scrolls, typing fills a focused field, Home works.
+4. `axe type --udid <id> -- '--file /etc/hosts'` types that literal text.
+5. Stop shuts it down. One started in Xcode shows, with "Let agents use
+   it"; an agent of the project then sees it with `simulator_list`,
+   `simulator_screenshot` and taps with `simulator_tap`; an agent of
+   another project gets "not this project's".
+6. Rotate the simulator: note whether taps land wrong (known gap).

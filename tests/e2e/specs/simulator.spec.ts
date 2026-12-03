@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, loadProject, test } from "../test";
 
-// The fake daemon is a Mac with one iPhone that is not running (FakeSimulators::mac).
+// The fake daemon is a Mac with one iPhone that is not running (FakeSimulators::mac). One daemon per worker
+// shares it, and a running simulator shows the tab anywhere: the tests run one after the other.
+test.describe.configure({ mode: "serial" });
 test("a mobile project gets a Simulator tab that starts, shows and stops the iPhone", async ({ page }) => {
   const url = process.env.OVRA_URL;
   if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");

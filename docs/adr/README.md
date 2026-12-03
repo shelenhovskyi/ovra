@@ -15,4 +15,4 @@ layout of `docs/specs/redesign-board.md`):
   phase of the redesign.
 - [0022](0022-one-needs-you-list.md) One "needs you" list.
 - [0023](0023-ios-simulator-through-xcode-tools.md) The iOS Simulator
-  through Xcode's own tools (proposed).
+  through Xcode's own tools (accepted).

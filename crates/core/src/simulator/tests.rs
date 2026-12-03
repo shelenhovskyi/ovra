@@ -300,3 +300,54 @@ async fn agents_reach_only_their_projects_simulator_one_at_a_time() {
 fn code<T>(result: Result<T, crate::protocol::ProtocolError>) -> Result<(), ErrorCode> {
     result.map(drop).map_err(|e| e.code)
 }
+
+#[tokio::test]
+async fn a_simulator_stopped_elsewhere_and_started_again_is_nobodys() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let boot = json!({"method": "simulator.boot", "params": {"device": IPHONE, "project": "p1"}});
+    assert_eq!(call(&core, boot).await, Ok(Response::Ok(OkResponse::Ok)));
+    let me = agent(&core, false).await;
+    assert_eq!(
+        code(core.simulator_screenshot(&me, &iphone()).await),
+        Ok(())
+    );
+    // Shut down in Simulator.app and started again from Xcode.
+    let flip = |booted| {
+        if let Ok(mut found) = sims.found.lock() {
+            found.devices[0].booted = booted;
+        }
+    };
+    flip(false);
+    assert_eq!(
+        code(core.simulator_screenshot(&me, &iphone()).await),
+        Err(ErrorCode::Forbidden)
+    );
+    flip(true);
+    assert_eq!(
+        code(core.simulator_screenshot(&me, &iphone()).await),
+        Err(ErrorCode::Forbidden)
+    );
+}
+
+#[tokio::test]
+async fn a_planning_session_cannot_act() {
+    let (core, _, _) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let started = call(&core, json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "look", "plan_first": true}}))
+    .await;
+    let Ok(Response::Agents(crate::protocol::agents::AgentsResponse::Session(info))) = started
+    else {
+        panic!("{started:?}");
+    };
+    assert!(info.planning, "the session plans");
+    let me = ToolCaller {
+        session: info.id.clone(),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    };
+    assert!(core.simulator_list(&me).await.is_ok());
+    assert_eq!(
+        code(core.simulator_boot(&me, &iphone()).await),
+        Err(ErrorCode::Forbidden)
+    );
+}

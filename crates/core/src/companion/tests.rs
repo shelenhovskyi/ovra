@@ -115,6 +115,11 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "stats.week", "params": {"project": "p1", "days": 7}}),
         json!({"method": "stats.look_back", "params": p}),
         json!({"method": "stats.allow", "params": {"project": "p1", "command": "just check"}}),
+        // The simulator runs on the computer, for the person there.
+        json!({"method": "simulator.status", "params": {}}),
+        json!({"method": "simulator.boot", "params": {"device": "A1B2C3D4-0000-4000-8000-000000000001"}}),
+        json!({"method": "simulator.input", "params": {"device": "A1B2C3D4-0000-4000-8000-000000000001",
+            "input": {"kind": "home"}}}),
     ];
     for value in refused {
         assert!(

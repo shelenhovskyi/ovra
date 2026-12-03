@@ -27,6 +27,9 @@ pub(crate) struct State {
     /// The size in pixels of the screenshot each agent last took of each
     /// device: its taps are in those pixels.
     shots: Mutex<HashMap<(SessionId, DeviceId), (u32, u32)>>,
+    /// Held across an agent's check, boot and share, so two workers of a
+    /// project cannot both start one.
+    booting: tokio::sync::Mutex<()>,
 }
 
 impl State {
@@ -38,13 +41,27 @@ impl State {
         self.shots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Gives `device` to `project`'s agents, or with `None` to nobody's.
+    /// Gives `device` to `project`'s agents, in place of any other it had,
+    /// or with `None` to nobody's.
     fn share(&self, device: &DeviceId, project: Option<&ProjectId>) {
         let mut shared = self.shared();
         match project {
-            Some(project) => shared.insert(device.clone(), project.clone()),
-            None => shared.remove(device),
-        };
+            Some(project) => {
+                shared.retain(|_, p| p != project);
+                shared.insert(device.clone(), project.clone());
+            }
+            None => {
+                shared.remove(device);
+            }
+        }
+    }
+
+    /// Forgets every shared simulator that no longer runs: one shut down
+    /// elsewhere and started again (from Xcode, for another project) is
+    /// nobody's.
+    fn forget_stopped(&self, found: &SimFound) {
+        self.shared()
+            .retain(|device, _| found.devices.iter().any(|d| &d.id == device && d.booted));
     }
 
     fn shared_with(&self, project: &ProjectId) -> Vec<DeviceId> {
@@ -76,6 +93,7 @@ pub(crate) async fn handle(
     match request {
         SimulatorRequest::Status { project } => {
             let found = service.find().await?;
+            core.simulator_state().forget_stopped(&found);
             let (mobile, shared) = match project {
                 // Only worth a look where a simulator could run.
                 Some(project) if found.available => (
@@ -157,6 +175,7 @@ impl Core {
         caller: &ToolCaller,
         device: &DeviceId,
     ) -> Result<(), ProtocolError> {
+        let _one = self.simulator_state().booting.lock().await;
         let found = agent_may(self, caller, true).await?;
         let ours = self.simulator_state().shared_with(&caller.project);
         let other = found
@@ -293,17 +312,25 @@ async fn agent_may(
     acts: bool,
 ) -> Result<SimFound, ProtocolError> {
     if acts {
-        let research = core
-            .sessions()
-            .find(&caller.session, |s| s.info().mode == SessionMode::Research)?;
+        let (research, planning) = core.sessions().find(&caller.session, |s| {
+            let info = s.info();
+            (info.mode == SessionMode::Research, info.planning)
+        })?;
         if research {
             return Err(ProtocolError::new(
                 ErrorCode::Forbidden,
                 "a research session only looks at the simulator",
             ));
         }
+        if planning {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                "Plan first: the person has not approved your plan yet",
+            ));
+        }
     }
     let found = core.simulators().find().await?;
+    core.simulator_state().forget_stopped(&found);
     if !found.available {
         return Err(ProtocolError::new(
             ErrorCode::Unavailable,
