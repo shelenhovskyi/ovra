@@ -679,11 +679,9 @@ async fn restart(
     };
     // A definition the person did not see yet keeps the running one running
     // (`start` checks again, so a file changed after this still waits).
-    let unsandboxed = !matches!(
-        core.dev_servers().dev.status(),
-        SandboxStatus::Available { .. }
-    );
-    if unsandboxed {
+    if let SandboxStatus::Unavailable { reason } = core.dev_servers().dev.status() {
+        // Refused at once where it may not run without one: nothing to show.
+        unsandboxed_start(core, &by, reason)?;
         let defs = defs::read(core.fs_service(), &place.dir)
             .await
             .map_err(|why| ProtocolError::new(ErrorCode::BadRequest, why))?;
