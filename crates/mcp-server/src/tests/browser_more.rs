@@ -447,3 +447,59 @@ async fn browser_audit_answers_problems_as_page_data() {
     .await;
     assert!(error && text.contains("page pg9 not found"), "{text}");
 }
+
+/// A white PNG of `width` x `height` with black pixels at `marks`.
+fn png_of(width: u32, height: u32, marks: &[(u32, u32)]) -> Vec<u8> {
+    let mut rgba = vec![255u8; (width * height * 4) as usize];
+    for &(x, y) in marks {
+        let at = ((y * width + x) * 4) as usize;
+        rgba[at..at + 3].copy_from_slice(&[0, 0, 0]);
+    }
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().unwrap_or_else(|e| panic!("{e}"));
+    writer
+        .write_image_data(&rgba)
+        .unwrap_or_else(|e| panic!("{e}"));
+    writer.finish().unwrap_or_else(|e| panic!("{e}"));
+    out
+}
+
+#[tokio::test]
+async fn browser_diff_outlines_what_changed_since_an_earlier_shot() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let set = |png: Vec<u8>| {
+        if let Ok(mut shot) = browser.shot_png.lock() {
+            *shot = Some(png);
+        }
+    };
+    set(png_of(64, 48, &[]));
+    run(&core, "browser_screenshot", json!({"page_id": "pg1"})).await;
+    set(png_of(64, 48, &[(40, 30)]));
+    let answer = result(&core, "browser_diff", json!({"page_id": "pg1", "shot": 1})).await;
+    let text = answer["content"][0]["text"].as_str().unwrap_or_default();
+    assert_eq!(
+        parsed(text),
+        json!({"shot": 2, "changed_percent": 8.3,
+            "areas": [{"x": 32, "y": 16, "width": 16, "height": 16}]})
+    );
+    assert_eq!(answer["content"][1]["type"], "image");
+    set(png_of(32, 48, &[]));
+    let sizes = parsed(&run(&core, "browser_diff", json!({"page_id": "pg1", "shot": 2})).await);
+    assert_eq!(sizes["before"], json!([64, 48]));
+    for (arguments, refusal) in [
+        (json!({"page_id": "pg1", "shot": 99}), "no longer kept"),
+        (json!({"page_id": "pg9", "shot": 1}), "not found"),
+    ] {
+        let (text, error) = tool(&core, caller(ToolRole::Worker), "browser_diff", arguments).await;
+        assert!(error && text.contains(refusal), "{refusal}: {text}");
+    }
+}

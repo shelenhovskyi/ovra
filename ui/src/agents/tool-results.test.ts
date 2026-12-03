@@ -25,6 +25,7 @@ describe("shotIds", () => {
         '{"device":"phone","shot":4}\n[image]\n{"device":"tablet","shot":null}\n[image]\n{"device":"desktop","shot":6}\n[image]\n{"page_id":"pg1"}',
       ),
     ).toEqual([4, 6]);
+    expect(shotIds("mcp__ovra__browser_diff", '{"shot":7,"changed_percent":2.5,"areas":[]}\n[image]')).toEqual([7]);
     expect(shotIds("mcp__ovra__browser_open", '{"shot":3}')).toEqual([]);
   });
 });

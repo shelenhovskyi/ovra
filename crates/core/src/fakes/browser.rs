@@ -37,6 +37,8 @@ pub struct FakeBrowser {
     /// When set, `route` records its routes, then waits for this before it
     /// answers: routes set while the person types.
     pub route_waits: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// When set, what screenshots answer instead of [`FAKE_PNG`].
+    pub shot_png: Mutex<Option<Vec<u8>>>,
     /// When set, this many more screenshots answer, then they fail.
     pub shots_left: Mutex<Option<usize>>,
     /// A frame (JPEG, base64) sent whenever a page's screencast turns on.
@@ -335,8 +337,9 @@ impl Browser for FakeBrowser {
                 "the fake screenshot fails",
             ))
         } else {
+            let png = lock(&self.shot_png).clone();
             self.page(page)
-                .map(|_| FAKE_PNG.to_vec())
+                .map(|_| png.unwrap_or_else(|| FAKE_PNG.to_vec()))
                 .ok_or_else(|| not_found(format!("page {}", page.0)))
         };
         Box::pin(async move { result })

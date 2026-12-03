@@ -151,6 +151,13 @@ impl Core {
         Ok((png, id))
     }
 
+    /// One of the caller's own kept screenshots (`browser_diff`).
+    pub fn browser_kept_shot(&self, caller: &ToolCaller, id: u64) -> Result<Vec<u8>> {
+        let state = self.browser_state();
+        let st = state.lock();
+        st.shots.bytes_of(&caller.session, id).map(<[u8]>::to_vec)
+    }
+
     /// `browser_inspect`: a ref of `page`, or a pick the caller's messages
     /// carried. A pick whose page closed or changed answers what the person
     /// sent, without an image (`png` empty).

@@ -80,10 +80,16 @@ impl Shots {
 
     /// One of the session's screenshots, base64.
     pub(super) fn png(&self, session: &SessionId, id: u64) -> Result<String> {
+        self.bytes_of(session, id)
+            .map(|png| base64::engine::general_purpose::STANDARD.encode(png))
+    }
+
+    /// One of the session's screenshots.
+    pub(super) fn bytes_of(&self, session: &SessionId, id: u64) -> Result<&[u8]> {
         self.kept
             .iter()
             .find(|s| s.session == *session && s.info.id == id)
-            .map(|s| base64::engine::general_purpose::STANDARD.encode(&s.png))
+            .map(|s| s.png.as_slice())
             .ok_or_else(|| {
                 ProtocolError::new(
                     ErrorCode::NotFound,

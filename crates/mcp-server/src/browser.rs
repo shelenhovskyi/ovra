@@ -226,6 +226,15 @@ fn ok_status() -> u16 {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Diff {
+    page_id: String,
+    shot: u64,
+    #[serde(default)]
+    full_page: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Sizes {
     page_id: String,
     #[serde(default)]
@@ -276,6 +285,7 @@ pub(crate) async fn call(
         "browser_sizes" => sizes(core, caller, arguments).await,
         "browser_metrics" => metrics(core, caller, arguments).await,
         "browser_audit" => audit(core, caller, arguments).await,
+        "browser_diff" => diff(core, caller, arguments).await,
         "browser_route" => route(core, caller, arguments).await,
         "browser_inspect" => inspect(core, caller, arguments).await,
         _ => return None,
@@ -639,6 +649,36 @@ async fn route(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec
         .await
         .map_err(failed)?;
     Ok(content(&json!({ "routes": count })))
+}
+
+/// `browser_diff`: a new screenshot against an earlier one of the caller's.
+async fn diff(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let args: Diff = parse(arguments)?;
+    let before = core.browser_kept_shot(caller, args.shot).map_err(failed)?;
+    let page = PageId(args.page_id);
+    let (png, kept) = core
+        .browser_screenshot(caller, &page, None, args.full_page)
+        .await
+        .map_err(failed)?;
+    let (before, after) = (crate::diff::decode(&before)?, crate::diff::decode(&png)?);
+    if (before.width, before.height) != (after.width, after.height) {
+        let sizes = json!({ "shot": kept,
+            "before": [before.width, before.height], "after": [after.width, after.height],
+            "note": "the sizes differ: take both at the same size to compare" });
+        let mut answer = content(&sizes);
+        answer.push(image_block(&png));
+        return Ok(answer);
+    }
+    let (areas, share) = crate::diff::changed(&before, &after);
+    let changed = (share * 1000.0).round() / 10.0;
+    let mut answer = content(&json!({ "shot": kept, "changed_percent": changed, "areas": areas }));
+    let picture = if areas.is_empty() {
+        png
+    } else {
+        crate::diff::outlined(after, &areas)?
+    };
+    answer.push(image_block(&picture));
+    Ok(answer)
 }
 
 /// `browser_audit`: the problems found, where and what as page data.
