@@ -3609,6 +3609,7 @@ dependencies = [
  "ovra-sandbox",
  "ovra-secrets",
  "ovra-servers",
+ "ovra-simulator",
  "ovra-ssh",
  "ovra-store",
  "ovra-transport",
@@ -3679,6 +3680,7 @@ dependencies = [
  "ovra-sandbox",
  "ovra-secrets",
  "ovra-servers",
+ "ovra-simulator",
  "ovra-ssh",
  "ovra-store",
  "ovra-transport",
@@ -3913,6 +3915,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "ovra-simulator"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ovra-core",
+ "serde_json",
  "tokio",
 ]
 

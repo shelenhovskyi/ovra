@@ -1,0 +1,77 @@
+//! The command lines, built from checked values only.
+
+use ovra_core::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput};
+
+fn strings(args: &[&str]) -> Vec<String> {
+    args.iter().map(|&a| a.to_owned()).collect()
+}
+
+pub(crate) fn list() -> Vec<String> {
+    strings(&["simctl", "list", "devices", "available", "--json"])
+}
+
+pub(crate) fn boot(device: &DeviceId) -> Vec<String> {
+    strings(&["simctl", "bootstatus", device.as_str(), "-b"])
+}
+
+pub(crate) fn shutdown(device: &DeviceId) -> Vec<String> {
+    strings(&["simctl", "shutdown", device.as_str()])
+}
+
+pub(crate) fn screenshot(device: &DeviceId) -> Vec<String> {
+    strings(&[
+        "simctl",
+        "io",
+        device.as_str(),
+        "screenshot",
+        "--type=png",
+        "-",
+    ])
+}
+
+pub(crate) fn describe(device: &DeviceId) -> Vec<String> {
+    strings(&["describe-ui", "--udid", device.as_str()])
+}
+
+/// A position in ten-thousandths of `span` points, to one decimal.
+fn at(value: u16, span: f64) -> String {
+    let points = f64::from(value) / f64::from(SCREEN_SPAN) * span;
+    format!("{:.1}", (points * 10.0).round() / 10.0)
+}
+
+/// The AXe command for `input`; `size` is the screen in points (used by
+/// taps and swipes). Text goes after `--`, so a leading `-` stays text.
+pub(crate) fn input(device: &DeviceId, input: &SimInput, size: (f64, f64)) -> Vec<String> {
+    let (w, h) = size;
+    let udid = ["--udid".to_owned(), device.as_str().to_owned()];
+    let mut args: Vec<String> = match input {
+        SimInput::Tap { x, y } => {
+            vec!["tap".into(), "-x".into(), at(*x, w), "-y".into(), at(*y, h)]
+        }
+        SimInput::Swipe {
+            from_x,
+            from_y,
+            to_x,
+            to_y,
+        } => vec![
+            "swipe".into(),
+            "--start-x".into(),
+            at(*from_x, w),
+            "--start-y".into(),
+            at(*from_y, h),
+            "--end-x".into(),
+            at(*to_x, w),
+            "--end-y".into(),
+            at(*to_y, h),
+        ],
+        SimInput::Home => vec!["button".into(), "home".into()],
+        SimInput::Text { text } => {
+            let mut args = vec!["type".into()];
+            args.extend(udid.clone());
+            args.extend(["--".into(), text.clone()]);
+            return args;
+        }
+    };
+    args.extend(udid);
+    args
+}

@@ -1,0 +1,136 @@
+use ovra_core::protocol::simulator::{DeviceId, SimInput};
+use ovra_core::services::Simulators as _;
+
+use super::{XcodeSimulators, args, parse};
+
+const ID: &str = "A1B2C3D4-0000-4000-8000-000000000001";
+
+fn id() -> DeviceId {
+    DeviceId::parse(ID).unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[test]
+fn lists_iphones_running_first_then_newest() {
+    let json = br#"{"devices": {
+      "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [
+        {"udid": "A1B2C3D4-0000-4000-8000-000000000002", "name": "iPhone 15", "state": "Shutdown", "isAvailable": true}
+      ],
+      "com.apple.CoreSimulator.SimRuntime.iOS-18-2": [
+        {"udid": "A1B2C3D4-0000-4000-8000-000000000003", "name": "iPhone 16", "state": "Shutdown", "isAvailable": true},
+        {"udid": "not-a-uuid", "name": "Odd", "state": "Booted", "isAvailable": true},
+        {"udid": "A1B2C3D4-0000-4000-8000-000000000004", "name": "Gone", "state": "Shutdown", "isAvailable": false}
+      ],
+      "com.apple.CoreSimulator.SimRuntime.iOS-16-4": [
+        {"udid": "A1B2C3D4-0000-4000-8000-000000000001", "name": "iPad Air", "state": "Booted", "isAvailable": true}
+      ],
+      "com.apple.CoreSimulator.SimRuntime.watchOS-11-0": [
+        {"udid": "A1B2C3D4-0000-4000-8000-000000000005", "name": "Watch", "state": "Booted", "isAvailable": true}
+      ]
+    }}"#;
+    let shown: Vec<String> = parse::devices(json)
+        .iter()
+        .map(|d| {
+            format!(
+                "{} ({}){}",
+                d.name,
+                d.runtime,
+                if d.booted { " running" } else { "" }
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "iPad Air (iOS 16.4) running",
+            "iPhone 16 (iOS 18.2)",
+            "iPhone 15 (iOS 17.5)"
+        ]
+    );
+    assert!(parse::devices(b"not json").is_empty());
+}
+
+#[test]
+fn reads_the_png_size_and_the_screen_in_points() {
+    let png = [
+        b"\x89PNG\r\n\x1a\n".as_slice(),
+        &[0, 0, 0, 13],
+        b"IHDR",
+        &1179u32.to_be_bytes(),
+        &2556u32.to_be_bytes(),
+    ]
+    .concat();
+    assert_eq!(parse::png_size(&png), Some((1179, 2556)));
+    assert_eq!(parse::png_size(b"GIF89a"), None);
+    let ui = br#"[{"type": "Application", "frame": {"x": 0, "y": 0, "width": 393, "height": 852}, "children": []}]"#;
+    assert_eq!(parse::points(ui), Some((393.0, 852.0)));
+    assert_eq!(
+        parse::points(br#"[{"frame": {"width": 0, "height": 0}}]"#),
+        None
+    );
+}
+
+#[test]
+fn command_lines() {
+    assert_eq!(
+        args::screenshot(&id()),
+        ["simctl", "io", ID, "screenshot", "--type=png", "-"]
+    );
+    assert_eq!(args::boot(&id()), ["simctl", "bootstatus", ID, "-b"]);
+    let size = (393.0, 852.0);
+    assert_eq!(
+        args::input(&id(), &SimInput::Tap { x: 5000, y: 10_000 }, size),
+        ["tap", "-x", "196.5", "-y", "852.0", "--udid", ID]
+    );
+    assert_eq!(
+        args::input(
+            &id(),
+            &SimInput::Swipe {
+                from_x: 0,
+                from_y: 7500,
+                to_x: 0,
+                to_y: 2500
+            },
+            size
+        ),
+        [
+            "swipe",
+            "--start-x",
+            "0.0",
+            "--start-y",
+            "639.0",
+            "--end-x",
+            "0.0",
+            "--end-y",
+            "213.0",
+            "--udid",
+            ID
+        ]
+    );
+    // Text that looks like a flag stays text.
+    assert_eq!(
+        args::input(
+            &id(),
+            &SimInput::Text {
+                text: "--udid x".into()
+            },
+            size
+        ),
+        ["type", "--udid", ID, "--", "--udid x"]
+    );
+    assert_eq!(
+        args::input(&id(), &SimInput::Home, size),
+        ["button", "home", "--udid", ID]
+    );
+}
+
+#[tokio::test]
+async fn off_a_mac_nothing_is_available() {
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    let found = XcodeSimulators::new()
+        .find()
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(!found.available && found.devices.is_empty());
+}

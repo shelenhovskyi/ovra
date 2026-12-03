@@ -18,7 +18,7 @@ use ovra_agent_runtime::ClaudeCli;
 use ovra_core::Core;
 use ovra_core::services::{
     AgentRuntime, Browser, DevServers, Forge, KeepAwake, LanguageServers, RemoteAccess,
-    ResourceMonitor, Sandbox, SandboxStatus, Secrets,
+    ResourceMonitor, Sandbox, SandboxStatus, Secrets, Simulators,
 };
 use ovra_forge::GhForge;
 use ovra_fs_index::FsIndex;
@@ -226,6 +226,7 @@ async fn serve() -> anyhow::Result<()> {
     let core = services(&args, Core::builder("headless"), dev_servers)?
         .opener(Arc::new(SystemOpener::new()))
         .keep_awake(keep_awake(&args))
+        .simulators(simulators(&args))
         .remote(remote)
         .build();
     if let Some(server) = restore {
@@ -712,6 +713,21 @@ fn keep_awake(args: &Args) -> Arc<dyn KeepAwake> {
         return Arc::new(ovra_core::fakes::FakeKeepAwake::default());
     }
     Arc::new(ovra_power::SystemKeepAwake::default())
+}
+
+#[cfg(not(feature = "fake-agent"))]
+fn simulators(_: &Args) -> Arc<dyn Simulators> {
+    Arc::new(ovra_simulator::XcodeSimulators::new())
+}
+
+/// With the fake agent, a fake Mac with one iPhone: tests never start a
+/// real simulator.
+#[cfg(feature = "fake-agent")]
+fn simulators(args: &Args) -> Arc<dyn Simulators> {
+    if args.fake_agent {
+        return Arc::new(ovra_core::fakes::FakeSimulators::mac());
+    }
+    Arc::new(ovra_simulator::XcodeSimulators::new())
 }
 
 #[cfg(not(feature = "fake-agent"))]
