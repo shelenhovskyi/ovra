@@ -464,3 +464,47 @@ async fn only_tools_a_session_listed_can_be_turned_off() {
     .await;
     assert_eq!(unknown.map_err(|e| e.code), Err(ErrorCode::NotFound));
 }
+
+#[tokio::test]
+async fn lists_instructions_files_in_subfolders() {
+    let items = items(&[
+        ("AGENTS.md", "Root."),
+        ("ui/AGENTS.md", "# UI\n\nSvelte 5 only."),
+        ("crates/core/CLAUDE.md", "Core rules."),
+        ("crates/core/AGENTS.md", "Core rules for Codex."),
+        (".claude/skills/x/AGENTS.md", "inside a skill"),
+        ("node_modules/pkg/AGENTS.md", "a dependency's"),
+        ("docs/NOTES.md", "not instructions"),
+    ])
+    .await;
+    let rules: Vec<_> = items
+        .iter()
+        .filter(|i| i.kind == CatalogKind::Rules)
+        .map(|i| (i.path.as_str(), i.agents.clone(), i.description.clone()))
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            (
+                "AGENTS.md",
+                vec![AgentKind::Claude, AgentKind::Codex],
+                Some("Root.".to_owned())
+            ),
+            (
+                "crates/core/AGENTS.md",
+                vec![AgentKind::Codex],
+                Some("Core rules for Codex.".to_owned())
+            ),
+            (
+                "crates/core/CLAUDE.md",
+                vec![AgentKind::Claude],
+                Some("Core rules.".to_owned())
+            ),
+            (
+                "ui/AGENTS.md",
+                vec![AgentKind::Claude, AgentKind::Codex],
+                Some("Svelte 5 only.".to_owned())
+            ),
+        ]
+    );
+}

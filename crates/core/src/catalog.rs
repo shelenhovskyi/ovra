@@ -275,6 +275,7 @@ async fn rules(reader: &Reader<'_>, items: &mut Vec<CatalogItem>) {
         ("AGENTS.override.md".to_owned(), vec![Codex], Loads::Agent),
         ("GEMINI.md".to_owned(), vec![Gemini], Loads::Agent),
     ]);
+    files.extend(nested_rules(reader).await);
     for (path, agents, loads) in files {
         let Some(text) = reader.text(&path).await else {
             continue;
@@ -286,6 +287,47 @@ async fn rules(reader: &Reader<'_>, items: &mut Vec<CatalogItem>) {
         }
         items.push(rules);
     }
+}
+
+/// `CLAUDE.md` and `AGENTS.md` in the project's subfolders, which an agent
+/// reads when it works there; `.claude` and the other agents' folders are
+/// left out. One page of the project's file list, the same rule as at the
+/// root for which agents read an `AGENTS.md`.
+async fn nested_rules(reader: &Reader<'_>) -> Vec<(String, Vec<AgentKind>, Loads)> {
+    use AgentKind::{Claude, Codex};
+    let Ok(list) = reader
+        .fs
+        .list_files(reader.root.clone(), 0, crate::protocol::fs::MAX_FILES_PAGE)
+        .await
+    else {
+        return Vec::new();
+    };
+    let mut paths: Vec<&String> = list
+        .paths
+        .iter()
+        .filter(|path| {
+            let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+            !folder.is_empty()
+                && matches!(name, "CLAUDE.md" | "AGENTS.md")
+                && !folder
+                    .split('/')
+                    .any(|part| matches!(part, ".claude" | ".gemini" | ".codex" | "node_modules"))
+        })
+        .collect();
+    paths.sort();
+    paths.truncate(MAX_FILES);
+    let has = |path: &str| list.paths.iter().any(|p| p == path);
+    paths
+        .into_iter()
+        .map(|path| {
+            let agents = match path.strip_suffix("AGENTS.md") {
+                Some(folder) if has(&format!("{folder}CLAUDE.md")) => vec![Codex],
+                Some(_) => vec![Claude, Codex],
+                None => vec![Claude],
+            };
+            (path.clone(), agents, Loads::Agent)
+        })
+        .collect()
 }
 
 async fn skills(reader: &Reader<'_>, items: &mut Vec<CatalogItem>) {
