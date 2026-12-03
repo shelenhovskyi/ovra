@@ -81,6 +81,10 @@ pub struct ServerInfo {
     pub generation: u64,
     pub port: u16,
     pub started_by: StartedBy,
+    /// Where the person's own browser and Ovra's Preview reach it: set only
+    /// for a server that runs without a sandbox, on the host's loopback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_url: Option<String>,
 }
 
 /// The definitions and started servers of one work dir.
@@ -221,6 +225,7 @@ mod tests {
             started_by: StartedBy::Agent {
                 session: SessionId("s1".into()),
             },
+            host_url: None,
         };
         let line = LogLine {
             n: 7,
@@ -250,6 +255,7 @@ mod tests {
                     status: ServerStatus::Failed { reason: "port 5173 is taken".into() },
                     started_by: StartedBy::Person,
                     work_dir: None,
+                    host_url: Some("http://localhost:5173/".into()),
                     ..info
                 })),
                 Response::Servers(ServersResponse::Logs(LogPage { lines: vec![line.clone()], next: 7 })),

@@ -40,6 +40,8 @@ export type ServerInfo = {
   generation: number;
   port: number;
   started_by: StartedBy;
+  /** Where the person's own browser and Preview reach it: only for a server that runs without a sandbox, on the host's loopback. */
+  host_url?: string;
 };
 
 export type ServerList = {
