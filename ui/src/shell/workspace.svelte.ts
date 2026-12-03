@@ -60,7 +60,7 @@ export type Place = { sheet: SheetTarget | null; settings: SettingsGroup | null 
 export type Selected = "coordinator" | SessionId;
 
 /** The side's tabs. */
-export type SideTab = "changes" | "files" | "terminal" | "preview" | "activity";
+export type SideTab = "changes" | "files" | "terminal" | "preview" | "simulator" | "activity";
 
 /**
  * The side beside the centre: closed until the person opens it, then one for

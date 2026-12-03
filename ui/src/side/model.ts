@@ -13,12 +13,16 @@ export const TABS: { id: SideTab; label: string; icon: IconName }[] = [
   { id: "files", label: "Files", icon: "files" },
   { id: "terminal", label: "Terminal", icon: "terminal" },
   { id: "preview", label: "Preview", icon: "monitor" },
+  { id: "simulator", label: "Simulator", icon: "phone" },
   { id: "activity", label: "Activity", icon: "activity" },
 ];
 
-/** The Coordinator page has no task of its own: its side shows the project, without Activity. */
-export function sideTabs(selected: Selected): typeof TABS {
-  return selected === "coordinator" ? TABS.filter((t) => t.id !== "activity") : TABS;
+/**
+ * The Coordinator page has no task of its own: its side shows the project, without Activity. Simulator only
+ * where `simulator` says (simulator/model.ts, `showsTab`).
+ */
+export function sideTabs(selected: Selected, simulator = false): typeof TABS {
+  return TABS.filter((t) => (t.id !== "activity" || selected !== "coordinator") && (t.id !== "simulator" || simulator));
 }
 
 /** Whether the side shows the project's terminals (its Terminal tab, on the project): their one place. */
