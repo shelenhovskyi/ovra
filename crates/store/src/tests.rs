@@ -135,6 +135,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
         schedules_enabled: true,
         terminal: true,
         take_recommended: true,
+        review_each: true,
         schedules: Vec::new(),
         schedules_made: 2,
     };

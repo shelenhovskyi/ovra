@@ -91,6 +91,9 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "review.run_check", "params": {"id": "v1"}}),
         json!({"method": "review.warnings", "params": {"id": "v1"}}),
         json!({"method": "review.update", "params": {"id": "v1"}}),
+        // Who keeps changes is chosen on the computer.
+        json!({"method": "review.auto_keep"}),
+        json!({"method": "review.set_auto_keep", "params": {"on": true}}),
         json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": "x"}}),
         json!({"method": "audit.list", "params": p}),
         json!({"method": "schedules.list", "params": p}),

@@ -581,8 +581,9 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
         }
         ReviewRequest::Comment { id, text, lines } => {
             let text = super::hunks::with_lines(&text, &lines)?;
-            comment(core, &id, text).await?;
+            // Before the agent starts on it: Ovra must not keep it meanwhile.
             in_hand(core, &id).await?;
+            comment(core, &id, text).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         ReviewRequest::CheckLog { id } => {
@@ -638,10 +639,7 @@ fn auto_keep_answer(on: bool) -> Response {
 /// The person took item `id` in hand: Ovra no longer keeps it for them
 /// (`docs/specs/auto-keep.md`). Answers the item as it is now.
 async fn in_hand(core: &Core, id: &ReviewId) -> Result<ReviewItem> {
-    let entry = update(core, id, |e| {
-        e.manual = true;
-        e.auto_kept = false;
-    })?;
+    let entry = update(core, id, |e| e.manual = true)?;
     item(core, &entry).await
 }
 
@@ -1224,6 +1222,23 @@ pub(super) async fn keep(
         include_protected,
         auto,
     } = choice;
+    // One keep of an item at a time, the person's or Ovra's: both would
+    // copy the files, and Undo would not take back the first.
+    let _claim = Claim::take(core, id)?;
+    if auto {
+        // Read again under the lock: the person may have taken it in hand
+        // while Ovra looked.
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        let ready = guard
+            .reviews
+            .iter()
+            .find(|r| &r.id == id)
+            .is_some_and(|e| super::auto_keep::waits_for_nobody(&guard, e));
+        if !ready {
+            return Err(conflict("the person took this review in hand"));
+        }
+    }
     // A check still running must not touch files being applied;
     // it runs in the main repository's copy only.
     let entry = find(core, id)?;
@@ -1248,8 +1263,8 @@ pub(super) async fn keep(
     };
     let (mut item, conflicts) = approve(core, id, choice).await?;
     let partly = item.state == ReviewState::PartlyApproved;
-    if auto {
-        let entry = update(core, id, |e| e.auto_kept = true)?;
+    if auto || item.auto_kept {
+        let entry = update(core, id, |e| e.auto_kept = auto)?;
         item = self::item(core, &entry).await?;
     }
     let action = match (auto, partly) {
@@ -1278,6 +1293,34 @@ pub(super) async fn keep(
     super::after::decided(core, &item.session);
     super::after::kept(core, &item.project).await;
     Ok((item, conflicts, Vec::new()))
+}
+
+/// An item being kept: [`keep`] holds it until it returns.
+struct Claim<'a> {
+    core: &'a Core,
+    id: ReviewId,
+}
+
+impl<'a> Claim<'a> {
+    fn take(core: &'a Core, id: &ReviewId) -> Result<Self> {
+        if !core.orchestration_state().lock().keeping.insert(id.clone()) {
+            return Err(conflict("these changes are being kept already"));
+        }
+        Ok(Self {
+            core,
+            id: id.clone(),
+        })
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.core
+            .orchestration_state()
+            .lock()
+            .keeping
+            .remove(&self.id);
+    }
 }
 
 /// What the person chose in `review.approve`.
@@ -1761,6 +1804,8 @@ async fn undo_keep(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<String
             return;
         }
         e.state = ReviewState::Open;
+        // Undone, it waits for the person's own decision (`auto_keep`).
+        e.manual = true;
         e.kept_from = None;
         e.workspace.base = base;
         e.decided = Vec::new();
@@ -1978,6 +2023,8 @@ async fn undo_reject(core: &Core, id: &ReviewId) -> Result<(ReviewItem, Vec<Stri
     let outcome = core.sessions().direct.undo_reject(&entry.session).await?;
     let entry = update(core, id, |e| {
         e.state = ReviewState::Open;
+        // Undone, it waits for the person's own decision (`auto_keep`).
+        e.manual = true;
         e.decided_git = None;
         e.rejected = None;
         e.decided = Vec::new();
@@ -2199,7 +2246,9 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         kept_from: None,
         ready_ms: Some(agents::now_ms()),
         auto_kept: false,
-        manual: false,
+        // What follows a discard, or an item the person took in hand,
+        // is new work they asked for: it waits for them too.
+        manual: decided.manual || decided.state == ReviewState::Rejected,
         ..decided.clone()
     };
     // New work ends the undo of the decided item's last replace, and of

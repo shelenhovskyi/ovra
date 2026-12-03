@@ -379,6 +379,12 @@ pub enum ReviewRequest {
     /// works. When files conflict nothing is written, unless `conflicts`:
     /// then they are written with conflict markers. Answers
     /// `review.updated`.
+    #[serde(rename = "review.update")]
+    Update {
+        id: ReviewId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        conflicts: bool,
+    },
     /// Whether Ovra keeps a task's changes by itself once they are ready
     /// and pass (`docs/specs/auto-keep.md`); on by default. Answers
     /// `review.auto_keep`.
@@ -387,12 +393,6 @@ pub enum ReviewRequest {
     /// Turns it on or off; answers `review.auto_keep`.
     #[serde(rename = "review.set_auto_keep")]
     SetAutoKeep { on: bool },
-    #[serde(rename = "review.update")]
-    Update {
-        id: ReviewId,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        conflicts: bool,
-    },
 }
 
 /// The person's comment on one line of a file's diff (`review.comment`).

@@ -11,7 +11,7 @@
 use super::{State, behind, board, check, review};
 use crate::Core;
 use crate::protocol::agents::{SessionId, SessionMode};
-use crate::protocol::review::{ChangedBy, ReviewCheckState, ReviewId, ReviewState};
+use crate::protocol::review::{ChangedBy, ReviewId, ReviewState};
 
 /// Looks whether `session`'s item can be kept now, in the background.
 pub(super) fn consider(core: &Core, session: &SessionId) {
@@ -51,15 +51,10 @@ pub(super) async fn run(core: &Core, session: &SessionId) {
     let Some(entry) = review::of_session(core, session) else {
         return;
     };
-    // One keep of an item at a time: a turn's end and its check's end may
-    // both ask.
+    // A turn's end and its check's end may both ask: Keep itself lets one
+    // through ([`review::keep`]).
     let id = entry.id.clone();
-    if !core.orchestration_state().lock().keeping.insert(id.clone()) {
-        return;
-    }
-    let outcome = keep_if_ready(core, &entry).await;
-    core.orchestration_state().lock().keeping.remove(&id);
-    if let Err(e) = outcome {
+    if let Err(e) = keep_if_ready(core, &entry).await {
         tracing::debug!(review = %id.0, "not kept automatically: {}", e.message);
     }
 }
@@ -81,19 +76,32 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<()> 
     {
         return Ok(());
     }
+    // The item marks a hooks folder inside the tree as protected too.
     let mut item = review::item(core, entry).await?;
-    if !item.git_changes.is_empty() || item.git_unchecked {
-        return Ok(());
-    }
-    // The project's check, when it has one, judged these files and passed.
-    if let Some(check) = check::view(core, entry, tree.as_ref())
-        && (check.state != ReviewCheckState::Passed || check.stale)
+    if !item.git_changes.is_empty()
+        || item.git_unchecked
+        || item.files.iter().any(|f| f.protected || f.blocked)
     {
         return Ok(());
     }
-    if let Ok(root) = core.root(&entry.project)
-        && let Ok(main) = core.worktrees().look(root.clone()).await
-    {
+    // The project's check, when it has one, passed on these very files. A
+    // run that went (the agent worked again, Ovra restarted) passed nothing.
+    let root = core.root(&entry.project)?;
+    match check::defined(core.fs_service(), &root).await {
+        Ok(false) => {}
+        Ok(true) => {
+            let now = review::find(core, &entry.id)?;
+            if !now
+                .check
+                .as_ref()
+                .is_some_and(|c| c.passed_on(tree.as_ref()))
+            {
+                return Ok(());
+            }
+        }
+        Err(_) => return Ok(()),
+    }
+    if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;
     }
     if !super::warnings::of(core, entry).await?.is_empty() {
@@ -125,7 +133,7 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<()> 
 /// What can be read from the state alone: an open worker item that asked
 /// for review, of a task Ovra may keep for, with no check running and no
 /// question to the person.
-fn waits_for_nobody(state: &State, entry: &review::Entry) -> bool {
+pub(super) fn waits_for_nobody(state: &State, entry: &review::Entry) -> bool {
     if entry.mode != SessionMode::Isolated
         || entry.state != ReviewState::Open
         || !entry.requested

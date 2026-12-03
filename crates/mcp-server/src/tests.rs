@@ -322,6 +322,8 @@ async fn a_scripted_coordinator_splits_a_task_among_workers_that_ask_for_review(
     let mut rx = core.subscribe();
     for request in [
         json!({"method": "projects.add", "params": {"root": ROOT}}),
+        // The person keeps the parts here (docs/specs/auto-keep.md).
+        json!({"method": "review.set_auto_keep", "params": {"on": false}}),
         json!({"method": "orchestration.start", "params": {"project": "p1", "prompt": "split"}}),
     ] {
         let request: Request = serde_json::from_value(request).unwrap_or_else(|e| panic!("{e}"));

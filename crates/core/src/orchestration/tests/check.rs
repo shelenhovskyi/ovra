@@ -595,3 +595,22 @@ async fn ovras_keep_waits_for_the_check_and_only_a_pass_keeps() {
         assert_eq!(kept, passes);
     }
 }
+
+/// A check that went before it finished (the agent worked again) passed
+/// nothing: Ovra's keep waits for the person.
+#[tokio::test]
+async fn ovras_keep_waits_when_the_check_went_unfinished() {
+    let f = checked(Some(r#"{"command": ["just", "check"]}"#)).await;
+    set_auto_keep(&f.core, true).await;
+    let mut rx = f.core.subscribe();
+    let me = worker(&f, &mut rx).await;
+    f.dev.hold_setup.store(true, Ordering::SeqCst);
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    until(&mut rx, "s2", AgentStatus::Working).await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    assert_eq!(check(&f.core).await, None, "the run went");
+    crate::orchestration::auto_keep::run(&f.core, &sid("s2")).await;
+    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+}

@@ -18,8 +18,9 @@ when all of these hold:
 
 - the item is a worker's, in its own copy, open, and its agent asked for
   review; the agent is idle;
-- no check of it is running; a check the project defines passed and judged
-  these files (a failed, stale or not-run check waits);
+- no check of it is running; when the project defines a check, a saved
+  run passed on these very files (a failed, stale, not-run or dropped
+  check waits, and so does a check file that cannot be read);
 - it has changes, none of them protected or waiting for the folder task, and
   no change to git hooks or config (or one that could not be compared);
 - no file clashes with the project, except a part of a split task whose
@@ -28,7 +29,10 @@ when all of these hold:
 - the task has no open question to the person, is not one of several
   attempts at one prompt, does not span repositories, and was not stopped;
 - the person has not taken the item in hand: asked for changes, discarded
-  a part, brought the project in, or undone a keep or discard.
+  a part, brought the project in, or undone a keep or discard. New work
+  after a discard, or after an item the person took in hand, waits too;
+- nobody else is keeping it: the person's Keep and Ovra's take turns, and
+  Ovra reads the item again just before it copies anything.
 
 Anything else waits for the person exactly as before. A task in the
 person's folder always waits: its changes are already there.

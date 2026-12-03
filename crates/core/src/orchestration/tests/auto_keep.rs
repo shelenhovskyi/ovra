@@ -3,8 +3,9 @@
 use super::*;
 use crate::orchestration::auto_keep;
 
-/// A task whose one idle worker, `s2`, wrote `files` in its copy.
-async fn worker(f: &Fx, files: &[(&str, &str)]) {
+/// A task whose one idle worker, `s2`, wrote `files` in its copy; answers
+/// the copy's folder.
+async fn worker(f: &Fx, files: &[(&str, &str)]) -> String {
     let mut rx = f.core.subscribe();
     start_task(&f.core, 3).await;
     let boss = caller("s1", ToolRole::Coordinator);
@@ -14,6 +15,7 @@ async fn worker(f: &Fx, files: &[(&str, &str)]) {
     for (path, text) in files {
         f.wt.put(&worker.worktree, path, text);
     }
+    worker.worktree
 }
 
 async fn ask_for_review(f: &Fx) {
@@ -154,4 +156,56 @@ async fn a_part_whose_files_merge_cleanly_with_the_project_is_kept() {
     let mut rx = f.core.subscribe();
     ask_for_review(&f).await;
     assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+}
+
+#[tokio::test]
+async fn ovra_keeps_by_default() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .build();
+    let on = ok(&core, json!({"method": "review.auto_keep"})).await;
+    assert_eq!(on, Response::Review(ReviewResponse::AutoKeep { on: true }));
+}
+
+#[tokio::test]
+async fn two_keeps_at_once_copy_the_files_once() {
+    let f = fx(say()).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    ask_for_review(&f).await;
+    let approve = approval(&f.core, "r1", json!(null)).await;
+    let (a, b) = tokio::join!(call(&f.core, approve.clone()), call(&f.core, approve));
+    let codes: Vec<Option<ErrorCode>> = [a, b]
+        .into_iter()
+        .map(|r| r.err().map(|e| e.code))
+        .collect();
+    assert!(codes.contains(&None), "{codes:?}");
+    assert!(codes.contains(&Some(ErrorCode::Conflict)), "{codes:?}");
+    assert_eq!(first(&f.core).await.state, ReviewState::Approved);
+}
+
+#[tokio::test]
+async fn work_after_a_discard_waits_for_the_person() {
+    let f = fx(say()).await;
+    let copy = worker(&f, &[("b.rs", "new\n")]).await;
+    ask_for_review(&f).await;
+    ok(
+        &f.core,
+        json!({"method": "review.reject", "params": {"id": "r1"}}),
+    )
+    .await;
+    set_auto_keep(&f.core, true).await;
+    // The person asks again; the worker's new work opens a new item.
+    let mut rx = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "review.comment", "params": {"id": "r1", "text": "try again"}}),
+    )
+    .await;
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    f.wt.put(&copy, "b.rs", "newer\n");
+    ask_for_review(&f).await;
+    assert_eq!(reviews(&f.core).await.len(), 2, "a new item");
+    auto_keep::run(&f.core, &sid("s2")).await;
+    let states: Vec<ReviewState> = reviews(&f.core).await.iter().map(|i| i.state).collect();
+    assert!(!states.contains(&ReviewState::Approved), "{states:?}");
 }

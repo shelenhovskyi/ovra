@@ -63,6 +63,15 @@ pub(super) struct Saved {
     tree: Option<String>,
 }
 
+impl Saved {
+    /// It passed, judging the workspace's look `tree`.
+    pub(super) fn passed_on(&self, tree: Option<&String>) -> bool {
+        self.check.state == ReviewCheckState::Passed
+            && self.tree.is_some()
+            && self.tree.as_ref() == tree
+    }
+}
+
 /// One run, kept per session: only its latest request counts.
 #[derive(Debug)]
 pub(super) struct Run {
@@ -140,6 +149,12 @@ async fn read(fs: &dyn FsService, root: &Path) -> Result<Option<Def>, String> {
         Err(e) if e.code == ErrorCode::NotFound => Ok(None),
         Err(e) => Err(format!("{FILE} could not be read: {}", e.message)),
     }
+}
+
+/// Whether the main checkout at `root` defines a check; `Err` for a file
+/// that cannot be used.
+pub(super) async fn defined(fs: &dyn FsService, root: &Path) -> Result<bool, String> {
+    read(fs, root).await.map(|def| def.is_some())
 }
 
 /// Runs the project's check for `entry`, a worker's item it just asked to
