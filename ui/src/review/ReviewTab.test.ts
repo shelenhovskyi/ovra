@@ -137,6 +137,21 @@ describe("a task's Review tab", () => {
     expect(document.activeElement?.closest("[data-testid=review-decision]")).toBeTruthy();
   });
 
+  it("starts a new round after a Keep without the last round's Kept line", async () => {
+    const { core } = await setup(review("r1", { mode: "isolated", files: [change("README.md")] }));
+    named("Show changes")?.click();
+    await settle();
+    named("Keep changes")?.click();
+    await settle();
+    expect(core.sent("review.approve")).toHaveLength(1);
+    // The agent went on and made more changes: a fresh decision, not "Kept." above it.
+    core.items.unshift(review("r2", { mode: "isolated", files: [change("NOTES.md")] }));
+    core.emit({ type: "review.changed", data: { project: "p1", id: "r2" } });
+    await settle();
+    expect(text("review-decision")).not.toContain("Kept.");
+    expect(named("Show changes") ?? named("Keep changes")).toBeTruthy();
+  });
+
   it("makes fixing a failed check the main button, ticks protected files once seen, and asks once before discarding a copy", async () => {
     const { core } = await setup(
       review("r1", {

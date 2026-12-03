@@ -71,6 +71,19 @@ $effect.pre(() => {
 
 const inbox = $derived(review.inbox);
 const open = $derived(review.open);
+/**
+ * A new round to decide (the agent went on after a Keep, an answer or Ask for
+ * changes) starts without the last round's result: "Kept." above a fresh
+ * Keep read as if the keep had not gone through.
+ */
+let openIds = new Set<string>();
+$effect(() => {
+  const now = new Set(open.map((item) => item.id));
+  untrack(() => {
+    if ([...now].some((id) => !openIds.has(id))) review.said = null;
+    openIds = now;
+  });
+});
 const keeps = $derived(review.keeps);
 const busy = $derived(review.busy);
 const failed = $derived(failedCheck(open));

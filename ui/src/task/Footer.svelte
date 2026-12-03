@@ -360,9 +360,18 @@ function copy(value: string): void {
     border-radius: var(--r-lg);
     background: var(--s1);
   }
+  /* A question looks like an approval (ApprovalBox): a quiet raised box, never a warm frame. */
   .card.waits {
-    border-color: var(--waits);
+    gap: var(--sp-3);
+    padding: var(--pad-panel);
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--s2);
+    box-shadow: inset 0 0 0 1px var(--separator);
     animation: ask-in var(--dur-3) var(--ease-out);
+  }
+  .card.waits .ask {
+    font-weight: 500;
   }
   /* A question rises into place as an approval does (ApprovalBox). */
   @keyframes ask-in {
@@ -402,9 +411,18 @@ function copy(value: string): void {
   .buttons.spread {
     justify-content: space-between;
   }
+  /* A capsule field, as the approval box's Deny note. */
   .field {
+    box-sizing: border-box;
     flex: 1;
     min-width: 0;
+    height: var(--ctl);
+    padding: 0 var(--sp-4);
+    color: var(--text);
+    font: var(--t-body);
+    background: var(--s0);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-control);
   }
   .error {
     margin: 0;
