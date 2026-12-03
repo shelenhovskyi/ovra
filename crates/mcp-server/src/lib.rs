@@ -27,7 +27,7 @@ const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
-const SHARED_TOOLS: [&str; 42] = [
+const SHARED_TOOLS: [&str; 35] = [
     "request_review",
     "open_in_ui",
     "claim",
@@ -63,6 +63,12 @@ const SHARED_TOOLS: [&str; 42] = [
     "browser_sizes",
     "browser_metrics",
     "browser_eval",
+];
+
+/// Tools only a worker may call: a coordinator has no changes of its own
+/// to push, and hands simulator work to a worker (ADR 0023).
+const WORKER_TOOLS: [&str; 8] = [
+    "push",
     "simulator_list",
     "simulator_boot",
     "simulator_screenshot",
@@ -71,10 +77,6 @@ const SHARED_TOOLS: [&str; 42] = [
     "simulator_type",
     "simulator_home",
 ];
-
-/// Tools only a worker may call: a coordinator has no changes of its own
-/// to push.
-const WORKER_TOOLS: [&str; 1] = ["push"];
 
 /// The IDE tools server.
 #[derive(Debug)]

@@ -63,6 +63,18 @@ const SHARED_TOOLS: [&str; 36] = [
     "browser_eval",
 ];
 
+/// The iOS Simulator's tools (ADR 0023): workers only, a coordinator hands
+/// such work out. `Core::simulator_*` checks the project and device.
+const SIMULATOR_TOOLS: [&str; 7] = [
+    "simulator_list",
+    "simulator_boot",
+    "simulator_screenshot",
+    "simulator_tap",
+    "simulator_swipe",
+    "simulator_type",
+    "simulator_home",
+];
+
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
 pub(crate) fn decide(
     core: &Core,
@@ -92,7 +104,8 @@ fn decide_for(
         return Err("this session has no Ovra tools".to_owned());
     };
     let coordinator_only = COORDINATOR_TOOLS.contains(&name);
-    if !coordinator_only && !SHARED_TOOLS.contains(&name) {
+    let worker_only = SIMULATOR_TOOLS.contains(&name);
+    if !coordinator_only && !worker_only && !SHARED_TOOLS.contains(&name) {
         return Err(format!("Ovra has no tool named {name}"));
     }
     if name == "open_in_ui" {
@@ -106,6 +119,9 @@ fn decide_for(
             Err("a worker may ask for a review of its own work only".to_owned())
         }
         ToolRole::Worker => Ok(()),
+        ToolRole::Coordinator if worker_only => Err(format!(
+            "only a worker may use {name}; hand the work to one"
+        )),
         ToolRole::Coordinator if name == "push" => {
             Err("a coordinator has no changes of its own; a worker pushes its work".to_owned())
         }
@@ -133,5 +149,39 @@ pub(super) fn shown_inside(input: &serde_json::Value) -> Result<(), String> {
             )
         }),
         Some(_) => Err("open_in_ui takes the path as a string".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every tool the MCP server offers is known here, so none is refused
+    /// as unknown (the server's lists live in `ovra-mcp-server`).
+    #[test]
+    fn every_offered_tool_is_known() {
+        let tools: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../mcp-server/src/tools.json"))
+                .unwrap_or_else(|e| panic!("{e}"));
+        for tool in tools {
+            let name = tool["name"].as_str().unwrap_or("");
+            assert!(
+                COORDINATOR_TOOLS.contains(&name)
+                    || SHARED_TOOLS.contains(&name)
+                    || SIMULATOR_TOOLS.contains(&name),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn simulator_tools_are_for_workers() {
+        let core = Core::new("test");
+        let session = SessionId("s1".into());
+        let call =
+            |role, name| decide_for(&core, &session, Some(role), name, &serde_json::json!({}));
+        assert_eq!(call(ToolRole::Worker, "simulator_tap"), Ok(()));
+        assert_eq!(call(ToolRole::Worker, "simulator_list"), Ok(()));
+        assert!(call(ToolRole::Coordinator, "simulator_screenshot").is_err());
     }
 }

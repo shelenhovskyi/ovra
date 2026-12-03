@@ -20,6 +20,8 @@ export type SimulatorStatus = {
   devices: SimDevice[];
   /** The project looks like a mobile app. */
   mobile: boolean;
+  /** The simulators the project's agents may use. */
+  shared: DeviceId[];
 };
 
 /** A screenshot: `png` is base64, `width` and `height` are pixels. */
@@ -36,7 +38,8 @@ export type SimInput =
 
 export type SimulatorRequest =
   | { method: "simulator.status"; params: { project?: string } }
-  | { method: "simulator.boot"; params: { device: DeviceId } }
+  /** With `project`, that project's agents may use it from then on. */
+  | { method: "simulator.boot"; params: { device: DeviceId; project?: string } }
   | { method: "simulator.shutdown"; params: { device: DeviceId } }
   | { method: "simulator.screen"; params: { device: DeviceId } }
   | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } };

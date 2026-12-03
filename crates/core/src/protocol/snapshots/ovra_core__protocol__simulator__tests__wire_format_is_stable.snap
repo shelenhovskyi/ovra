@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/simulator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(SimulatorRequest::Status\n    { project: Some(ProjectId(\"p\".into())) }),\n    Request::Simulator(SimulatorRequest::Boot { device: device() }),\n    Request::Simulator(SimulatorRequest::Shutdown { device: device() }),\n    Request::Simulator(SimulatorRequest::Screen { device: device() }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),\n    Request::Simulator(SimulatorRequest::Input\n    {\n        device: device(), input: SimInput::Swipe\n        { from_x: 1, from_y: 2, to_x: 3, to_y: 4 }\n    }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Text { text: \"hi\".into() } }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Home }),], \"responses\":\n    [Response::Simulator(SimulatorResponse::Status(SimulatorStatus\n    {\n        found: SimFound\n        {\n            available: true, touch: false, devices:\n            vec![SimDevice\n            {\n                id: device(), name: \"iPhone 16\".into(), runtime:\n                \"iOS 18.2\".into(), booted: true\n            }],\n        }, mobile: true,\n    })),\n    Response::Simulator(SimulatorResponse::Screen(SimScreen\n    { png: \"iVBO\".into(), width: 1179, height: 2556 })),],\n})"
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(SimulatorRequest::Status\n    { project: Some(ProjectId(\"p\".into())) }),\n    Request::Simulator(SimulatorRequest::Boot\n    { device: device(), project: Some(ProjectId(\"p\".into())) }),\n    Request::Simulator(SimulatorRequest::Shutdown { device: device() }),\n    Request::Simulator(SimulatorRequest::Screen { device: device() }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),\n    Request::Simulator(SimulatorRequest::Input\n    {\n        device: device(), input: SimInput::Swipe\n        { from_x: 1, from_y: 2, to_x: 3, to_y: 4 }\n    }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Text { text: \"hi\".into() } }),\n    Request::Simulator(SimulatorRequest::Input\n    { device: device(), input: SimInput::Home }),], \"responses\":\n    [Response::Simulator(SimulatorResponse::Status(SimulatorStatus\n    {\n        found: SimFound\n        {\n            available: true, touch: false, devices:\n            vec![SimDevice\n            {\n                id: device(), name: \"iPhone 16\".into(), runtime:\n                \"iOS 18.2\".into(), booted: true\n            }],\n        }, mobile: true, shared: vec![device()],\n    })),\n    Response::Simulator(SimulatorResponse::Screen(SimScreen\n    { png: \"iVBO\".into(), width: 1179, height: 2556 })),],\n})"
 ---
 {
   "requests": [
@@ -13,7 +13,8 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(Sim
     {
       "method": "simulator.boot",
       "params": {
-        "device": "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0"
+        "device": "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0",
+        "project": "p"
       }
     },
     {
@@ -85,6 +86,9 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Simulator(Sim
           }
         ],
         "mobile": true,
+        "shared": [
+          "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0"
+        ],
         "touch": false
       },
       "type": "simulator.status"

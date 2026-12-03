@@ -1,6 +1,6 @@
 //! `simulator.*`: the iOS Simulator in the side panel (ADR 0023,
-//! `docs/specs/simulator.md`). Only the person drives it; agents have no
-//! simulator tools.
+//! `docs/specs/simulator.md`). Agents reach simulators through their own
+//! IDE tools (`Core::simulator_*`), not through these requests.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,9 +17,15 @@ pub enum SimulatorRequest {
         #[serde(default)]
         project: Option<ProjectId>,
     },
-    /// Starts a simulator without a window. Answers `ok`.
+    /// Starts a simulator without a window; one running already is fine.
+    /// With `project`, that project's agents may use it from then on.
+    /// Answers `ok`.
     #[serde(rename = "simulator.boot")]
-    Boot { device: DeviceId },
+    Boot {
+        device: DeviceId,
+        #[serde(default)]
+        project: Option<ProjectId>,
+    },
     /// Shuts a simulator down. Answers `ok`.
     #[serde(rename = "simulator.shutdown")]
     Shutdown { device: DeviceId },
@@ -109,6 +115,9 @@ pub struct SimulatorStatus {
     pub found: SimFound,
     /// The project looks like a mobile app.
     pub mobile: bool,
+    /// The simulators the project's agents may use.
+    #[serde(default)]
+    pub shared: Vec<DeviceId>,
 }
 
 /// A screenshot: `png` is base64, `width` and `height` are pixels.
@@ -181,7 +190,7 @@ mod tests {
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
                 Request::Simulator(SimulatorRequest::Status { project: Some(ProjectId("p".into())) }),
-                Request::Simulator(SimulatorRequest::Boot { device: device() }),
+                Request::Simulator(SimulatorRequest::Boot { device: device(), project: Some(ProjectId("p".into())) }),
                 Request::Simulator(SimulatorRequest::Shutdown { device: device() }),
                 Request::Simulator(SimulatorRequest::Screen { device: device() }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),
@@ -196,7 +205,7 @@ mod tests {
                         touch: false,
                         devices: vec![SimDevice { id: device(), name: "iPhone 16".into(), runtime: "iOS 18.2".into(), booted: true }],
                     },
-                    mobile: true,
+                    mobile: true, shared: vec![device()],
                 })),
                 Response::Simulator(SimulatorResponse::Screen(SimScreen { png: "iVBO".into(), width: 1179, height: 2556 })),
             ],

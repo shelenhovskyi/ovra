@@ -1,13 +1,15 @@
 //! The iOS Simulator in the side panel (`simulator.*`, ADR 0023): the
 //! service finds and drives simulators; the core adds whether a project
-//! looks like a mobile app and checks every input.
+//! looks like a mobile app, which simulators a project's agents may use
+//! (those started or shared in its Simulator tab, or booted by its agents),
+//! and checks every input.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::Core;
 use crate::path::RelPath;
-use crate::protocol::agents::SessionMode;
+use crate::protocol::agents::{SessionId, SessionMode};
 use crate::protocol::fs::{DirEntry, EntryKind};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::simulator::{
@@ -17,11 +19,44 @@ use crate::protocol::simulator::{
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::ToolCaller;
 
-/// The size in pixels of the screenshot an agent last took of each
-/// device: its taps are in those pixels.
 #[derive(Debug, Default)]
 pub(crate) struct State {
-    shots: Mutex<HashMap<DeviceId, (u32, u32)>>,
+    /// The project each simulator was started or shared for: only that
+    /// project's agents reach it.
+    shared: Mutex<HashMap<DeviceId, ProjectId>>,
+    /// The size in pixels of the screenshot each agent last took of each
+    /// device: its taps are in those pixels.
+    shots: Mutex<HashMap<(SessionId, DeviceId), (u32, u32)>>,
+}
+
+impl State {
+    fn shared(&self) -> MutexGuard<'_, HashMap<DeviceId, ProjectId>> {
+        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn shots(&self) -> MutexGuard<'_, HashMap<(SessionId, DeviceId), (u32, u32)>> {
+        self.shots.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Gives `device` to `project`'s agents, or with `None` to nobody's.
+    fn share(&self, device: &DeviceId, project: Option<&ProjectId>) {
+        let mut shared = self.shared();
+        match project {
+            Some(project) => shared.insert(device.clone(), project.clone()),
+            None => shared.remove(device),
+        };
+    }
+
+    fn shared_with(&self, project: &ProjectId) -> Vec<DeviceId> {
+        let mut devices: Vec<DeviceId> = self
+            .shared()
+            .iter()
+            .filter(|(_, p)| *p == project)
+            .map(|(d, _)| d.clone())
+            .collect();
+        devices.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        devices
+    }
 }
 
 /// Where an agent taps or swipes, in pixels of its latest screenshot.
@@ -41,21 +76,35 @@ pub(crate) async fn handle(
     match request {
         SimulatorRequest::Status { project } => {
             let found = service.find().await?;
-            let mobile = match project {
+            let (mobile, shared) = match project {
                 // Only worth a look where a simulator could run.
-                Some(project) if found.available => is_mobile(core, &project).await?,
-                _ => false,
+                Some(project) if found.available => (
+                    is_mobile(core, &project).await?,
+                    core.simulator_state().shared_with(&project),
+                ),
+                _ => (false, Vec::new()),
             };
             Ok(Response::Simulator(SimulatorResponse::Status(
-                SimulatorStatus { found, mobile },
+                SimulatorStatus {
+                    found,
+                    mobile,
+                    shared,
+                },
             )))
         }
-        SimulatorRequest::Boot { device } => {
+        SimulatorRequest::Boot { device, project } => {
+            if let Some(project) = &project {
+                core.root(project)?;
+            }
             service.boot(&device).await?;
+            if let Some(project) = &project {
+                core.simulator_state().share(&device, Some(project));
+            }
             Ok(Response::Ok(OkResponse::Ok))
         }
         SimulatorRequest::Shutdown { device } => {
             service.shutdown(&device).await?;
+            core.simulator_state().share(&device, None);
             Ok(Response::Ok(OkResponse::Ok))
         }
         SimulatorRequest::Screen { device } => service
@@ -91,38 +140,61 @@ pub(crate) fn looks_mobile(entries: &[DirEntry]) -> bool {
     })
 }
 
-/// The `simulator_*` IDE tools (ADR 0023, amended): an agent of a project
-/// that looks like a mobile app sees and drives the simulators on this
-/// computer. A research session only looks.
+/// The `simulator_*` IDE tools (ADR 0023): a worker of a project that looks
+/// like a mobile app sees and drives the simulators its project started or
+/// shared, one booted at a time. A research session only looks.
 impl Core {
     /// `simulator_list`.
     pub async fn simulator_list(&self, caller: &ToolCaller) -> Result<SimFound, ProtocolError> {
         agent_may(self, caller, false).await
     }
 
-    /// `simulator_boot`.
+    /// `simulator_boot`: the project's agents may use the simulator after.
+    /// Refused while another of the project's simulators runs, and for one
+    /// running that is not the project's.
     pub async fn simulator_boot(
         &self,
         caller: &ToolCaller,
         device: &DeviceId,
     ) -> Result<(), ProtocolError> {
-        agent_may(self, caller, true).await?;
-        self.simulators().boot(device).await
+        let found = agent_may(self, caller, true).await?;
+        let ours = self.simulator_state().shared_with(&caller.project);
+        let other = found
+            .devices
+            .iter()
+            .find(|d| d.booted && &d.id != device && ours.contains(&d.id));
+        if let Some(other) = other {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!(
+                    "one simulator at a time: {} ({}) runs already",
+                    other.name,
+                    other.id.as_str()
+                ),
+            ));
+        }
+        let running = found.devices.iter().any(|d| &d.id == device && d.booted);
+        if running && !ours.contains(device) {
+            return Err(not_shared());
+        }
+        self.simulators().boot(device).await?;
+        self.simulator_state().share(device, Some(&caller.project));
+        Ok(())
     }
 
-    /// `simulator_screenshot`; later taps are in its pixels.
+    /// `simulator_screenshot`; the caller's later taps are in its pixels.
     pub async fn simulator_screenshot(
         &self,
         caller: &ToolCaller,
         device: &DeviceId,
     ) -> Result<SimScreen, ProtocolError> {
         agent_may(self, caller, false).await?;
+        self.shared_with_caller(caller, device)?;
         let screen = self.simulators().screen(device).await?;
-        self.simulator_state()
-            .shots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(device.clone(), (screen.width, screen.height));
+        self.simulator_state().shots().insert(
+            (caller.session.clone(), device.clone()),
+            (screen.width, screen.height),
+        );
         Ok(screen)
     }
 
@@ -135,16 +207,17 @@ impl Core {
         input: AgentInput,
     ) -> Result<(), ProtocolError> {
         agent_may(self, caller, true).await?;
+        self.shared_with_caller(caller, device)?;
         let input = match input {
             AgentInput::Text(text) => SimInput::Text { text },
             AgentInput::Home => SimInput::Home,
             AgentInput::Tap { x, y } => {
-                let (x, y) = self.on_screen(device, (x, y))?;
+                let (x, y) = self.on_screen(caller, device, (x, y))?;
                 SimInput::Tap { x, y }
             }
             AgentInput::Swipe { from, to } => {
-                let (from_x, from_y) = self.on_screen(device, from)?;
-                let (to_x, to_y) = self.on_screen(device, to)?;
+                let (from_x, from_y) = self.on_screen(caller, device, from)?;
+                let (to_x, to_y) = self.on_screen(caller, device, to)?;
                 SimInput::Swipe {
                     from_x,
                     from_y,
@@ -157,19 +230,34 @@ impl Core {
         self.simulators().input(device, &input).await
     }
 
-    /// A pixel of the agent's latest screenshot of `device` in
+    /// Refuses a simulator not started or shared for the caller's project.
+    fn shared_with_caller(
+        &self,
+        caller: &ToolCaller,
+        device: &DeviceId,
+    ) -> Result<(), ProtocolError> {
+        if self
+            .simulator_state()
+            .shared_with(&caller.project)
+            .contains(device)
+        {
+            Ok(())
+        } else {
+            Err(not_shared())
+        }
+    }
+
+    /// A pixel of the caller's latest screenshot of `device` in
     /// ten-thousandths of the screen.
     fn on_screen(
         &self,
+        caller: &ToolCaller,
         device: &DeviceId,
         (x, y): (u32, u32),
     ) -> Result<(u16, u16), ProtocolError> {
-        let shots = self
-            .simulator_state()
-            .shots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let (width, height) = shots.get(device).copied().ok_or_else(|| {
+        let key = (caller.session.clone(), device.clone());
+        let size = self.simulator_state().shots().get(&key).copied();
+        let (width, height) = size.ok_or_else(|| {
             ProtocolError::new(
                 ErrorCode::Conflict,
                 "take simulator_screenshot of this device first",
@@ -187,6 +275,13 @@ impl Core {
             )
         })
     }
+}
+
+fn not_shared() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Forbidden,
+        "this simulator is not this project's: start one with simulator_boot, or ask the person to share it in the Simulator tab",
+    )
 }
 
 /// What the agent may find: only in a project that looks like a mobile

@@ -86,6 +86,15 @@ $effect(() => {
   if (!side.open) return;
   untrack(() => void findSimulators(of));
 });
+// On its tab, what runs is asked again now and then: an agent may have started one.
+const SIMULATORS_EVERY_MS = 3000;
+$effect(() => {
+  const of = project;
+  if (!side.open || side.tab !== "simulator") return;
+  untrack(() => void findSimulators(of));
+  const timer = setInterval(() => void findSimulators(of), SIMULATORS_EVERY_MS);
+  return () => clearInterval(timer);
+});
 const tabs = $derived(sideTabs(selected, showsTab(simulator)));
 const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
 const scope = $derived(info ? side.scope : "project");
@@ -475,7 +484,7 @@ $effect(() => {
         <div class="pad"><ServersPanel /></div>
       {/if}
     {:else if tab === "simulator" && simulator}
-      <div class="pad held"><SimulatorPanel status={simulator} onchanged={() => void findSimulators(project)} /></div>
+      <div class="pad held"><SimulatorPanel status={simulator} {project} onchanged={() => void findSimulators(project)} /></div>
     {:else if scope === "task" && info}
       <div class="pad"><DidAlone session={info} onlog={() => set({ scope: "project" })} /></div>
     {:else}

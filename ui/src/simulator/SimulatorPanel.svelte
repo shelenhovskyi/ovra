@@ -5,12 +5,15 @@
 // the simulators to start.
 import type { DeviceId, SimInput, SimScreen, SimulatorStatus } from "../lib/protocol/simulator";
 import { useOvra } from "../shell/context";
-import { gesture, typed } from "./model";
+import { gesture, shownDevice, TEXT_FLUSH, typed } from "./model";
 
-let { status, onchanged }: { status: SimulatorStatus; onchanged: () => void } = $props();
+let { status, project, onchanged }: { status: SimulatorStatus; project: string | null; onchanged: () => void } =
+  $props();
 
 const { transport } = useOvra();
-const device = $derived(status.devices.find((d) => d.booted) ?? null);
+const device = $derived(shownDevice(status));
+/** Whether the project's agents may use the shown simulator (ADR 0023). */
+const shared = $derived(!!device && status.shared.includes(device.id));
 let screen = $state<SimScreen | null>(null);
 let error = $state<string | null>(null);
 let starting = $state<DeviceId | null>(null);
@@ -53,7 +56,7 @@ async function start(id: DeviceId): Promise<void> {
   starting = id;
   error = null;
   try {
-    await transport.call({ method: "simulator.boot", params: { device: id } });
+    await transport.call({ method: "simulator.boot", params: project ? { device: id, project } : { device: id } });
     onchanged();
   } catch (err) {
     error = message(err);
@@ -115,11 +118,13 @@ function key(event: KeyboardEvent): void {
   event.preventDefault();
   pending += text;
   clearTimeout(flush);
-  flush = setTimeout(() => {
+  const go = (): void => {
     const all = pending;
     pending = "";
     void send({ kind: "text", text: all });
-  }, 60);
+  };
+  if (new TextEncoder().encode(pending).length >= TEXT_FLUSH) go();
+  else flush = setTimeout(go, 60);
 }
 $effect(() => () => clearTimeout(flush));
 </script>
@@ -158,6 +163,12 @@ $effect(() => () => clearTimeout(flush));
       <span class="name" title={device.runtime}>{device.name}</span>
       <span class="spacer"></span>
       {#if status.touch}<button type="button" class="btn quiet sm" onclick={() => void send({ kind: "home" })}>Home</button>{/if}
+      {#if !shared && project}<button
+          type="button"
+          class="btn quiet sm"
+          title="Agents of this project may then see and tap it"
+          onclick={() => void start(device.id)}>Let agents use it</button
+        >{/if}
       <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>
     </div>
     {#if !status.touch}<p class="line">Taps need AXe: <code>brew install cameroncooke/axe/axe</code></p>{/if}
