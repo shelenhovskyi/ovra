@@ -97,33 +97,33 @@ since 2026-12-02, uses these words where they differ from the table above.
 Nothing in the right column here is in backticks: the words test does not
 check it yet. Merging the two tables is a follow-up.
 
-| Say                                                                   | Not (on the board)                                                 |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| board (the home: Needs you, Working, Finished)                        | Tasks view, task list; the agents' task board (ADR 0012) is not it |
-| card (a task on the board)                                            | row, item                                                          |
-| sheet (what opens over the board)                                     | panel, view, tab, dock                                             |
-| Needs you (the first column, the one list and count, ADR 0022)        | Reviews, Inbox, Approvals as places                                |
-| Working (status)                                                      | In progress, Running                                               |
-| Asks you (status)                                                     | Needs you as a status, Question                                    |
-| Wants approval (status)                                               | Needs approval, Needs you as a status                              |
-| Ready for review (status)                                             | Ready, Done as a status                                            |
-| Check failed (status)                                                 | Failed, for a check that failed before review                      |
-| Setup failed (status: a part's copy could not be set up)              | Stopped, Failed                                                    |
-| Kept (status)                                                         | Done, Approved, Merged                                             |
-| Discarded (status)                                                    | Rejected, Done                                                     |
-| No changes (status: finished its turn with nothing to review)         | Done, Stopped                                                      |
-| Stopped (status: stopped by the person, or failed)                    | Failed, Ended, Interrupted                                         |
-| Queued (status)                                                       | Waiting, Pending                                                   |
-| Waits for your plan (status: the plan's usage limit, until it resets) | Rate limited, Paused, Failed                                       |
-| Ask first (access level)                                              | Ask me first                                                       |
-| Edit files (access level)                                             | Ask before commands                                                |
-| Work alone (access level)                                             | Work on its own, quiet mode                                        |
-| Full access (access level, ADR 0019)                                  | Never asks, Unrestricted                                           |
-| Access (the Settings group, the chip: "Access: Edit files")           | Safety, Rules; a bare level name on the chip                       |
-| One agent, In my folder (how it runs)                                 | "alone", "asks": those words belong to the access levels           |
-| No sandbox; Ovra cannot limit what a command does once it runs        | contain, Not contained, Nothing contains                           |
-| Keys, pushes and Ovra's own settings still ask (Full access box; `ALWAYS_ASKS` in full) | Asks only about 3 things |
-| Upload ("push" in the tooltip)                                        | Push, pushed, without the plain word first                         |
+| Say                                                                                     | Not (on the board)                                                 |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| board (the home: Needs you, Working, Finished)                                          | Tasks view, task list; the agents' task board (ADR 0012) is not it |
+| card (a task on the board)                                                              | row, item                                                          |
+| sheet (what opens over the board)                                                       | panel, view, tab, dock                                             |
+| Needs you (the first column, the one list and count, ADR 0022)                          | Reviews, Inbox, Approvals as places                                |
+| Working (status)                                                                        | In progress, Running                                               |
+| Asks you (status)                                                                       | Needs you as a status, Question                                    |
+| Wants approval (status)                                                                 | Needs approval, Needs you as a status                              |
+| Ready for review (status)                                                               | Ready, Done as a status                                            |
+| Check failed (status)                                                                   | Failed, for a check that failed before review                      |
+| Setup failed (status: a part's copy could not be set up)                                | Stopped, Failed                                                    |
+| Kept (status)                                                                           | Done, Approved, Merged                                             |
+| Discarded (status)                                                                      | Rejected, Done                                                     |
+| No changes (status: finished its turn with nothing to review)                           | Done, Stopped                                                      |
+| Stopped (status: stopped by the person, or failed)                                      | Failed, Ended, Interrupted                                         |
+| Queued (status)                                                                         | Waiting, Pending                                                   |
+| Waits for your plan (status: the plan's usage limit, until it resets)                   | Rate limited, Paused, Failed                                       |
+| Ask first (access level)                                                                | Ask me first                                                       |
+| Edit files (access level)                                                               | Ask before commands                                                |
+| Work alone (access level)                                                               | Work on its own, quiet mode                                        |
+| Full access (access level, ADR 0019)                                                    | Never asks, Unrestricted                                           |
+| Access (the Settings group, the chip: "Access: Edit files")                             | Safety, Rules; a bare level name on the chip                       |
+| One agent, In my folder (how it runs)                                                   | "alone", "asks": those words belong to the access levels           |
+| No sandbox; Ovra cannot limit what a command does once it runs                          | contain, Not contained, Nothing contains                           |
+| Keys, pushes and Ovra's own settings still ask (Full access box; `ALWAYS_ASKS` in full) | Asks only about 3 things                                           |
+| Upload ("push" in the tooltip)                                                          | Push, pushed, without the plain word first                         |
 
 Access and sandbox sentences (`ui/src/access/words.ts`, the approval box)
 are read at the moment of a decision, also by people with B1 English: one
