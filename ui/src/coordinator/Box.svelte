@@ -117,7 +117,7 @@ function pick(set: () => void): void {
 function accountLine(id: string): string | null {
   const state = accounts.list.find((a) => a.account.id === id);
   if (!state || accountStatus(state).ok) return id === accounts.projectAccount ? "Default for this project" : null;
-  return state.setup.state.state === "signed_out" ? "Signed out" : "Not ready";
+  return accounts.signedOut(id) ? "Signed out" : "Not ready";
 }
 
 function openSettings(group: "agents" | "extras"): void {

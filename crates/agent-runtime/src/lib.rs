@@ -16,6 +16,7 @@ mod plugins;
 mod policy;
 mod project;
 mod rules;
+mod sign_in;
 mod terminal;
 mod tools;
 mod wire;
@@ -216,8 +217,35 @@ impl AgentRuntime for ClaudeCli {
         config_dir: Option<PathBuf>,
     ) -> BoxFuture<'_, AgentSetup> {
         let chosen = path.or_else(|| self.executable.clone());
+        let sandbox = self.sandbox.clone();
         Box::pin(async move {
-            detect::setup(chosen, config_dir.as_deref(), &detect::Env::current()).await
+            let env = detect::Env::current();
+            let setup = detect::setup(chosen, config_dir.as_deref(), &env).await;
+            let account = account_dir(config_dir, env.home);
+            sign_in::sandboxed(setup, &*sandbox, account.as_deref())
+        })
+    }
+
+    fn sign_in(
+        &self,
+        agent: AgentKind,
+        path: Option<PathBuf>,
+        config_dir: Option<PathBuf>,
+        network: ProfileNetwork,
+    ) -> BoxFuture<'_, Result<()>> {
+        let chosen = path.or_else(|| self.executable.clone());
+        let sandbox = self.sandbox.clone();
+        Box::pin(async move {
+            if agent != AgentKind::Claude {
+                return Err(ProtocolError::new(
+                    ErrorCode::BadRequest,
+                    "only Claude signs in through Ovra",
+                ));
+            }
+            let executable = found(chosen.as_deref())
+                .await
+                .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))?;
+            sign_in::run(&executable, &*sandbox, config_dir, network).await
         })
     }
 

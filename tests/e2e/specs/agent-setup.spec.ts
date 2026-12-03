@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clickWhenArmed, expect, loadProject, test } from "../test";
+import { callCore, clickWhenArmed, expect, loadProject, test } from "../test";
 
 // The fake agent is always set up; project configuration is read from disk
 // like the real runtime does.
@@ -115,4 +115,32 @@ test("review what a project would load, trust it and stop trusting it; check set
   await expect(pane.getByTestId("setup-sandbox")).toBeVisible();
   await pane.getByRole("button", { name: "Check again" }).click();
   await expect(pane.getByRole("status")).not.toHaveText("Checking…");
+});
+
+// The fake agent stands a `.claude-sandbox...` folder in for an account signed
+// out in a sandbox that keeps logins in a file; its sign-in makes the file.
+test("an account signed out in the sandbox signs in from Settings with one button", async ({ page }) => {
+  const url = process.env.OVRA_URL;
+  if (!url) throw new Error("OVRA_URL is not set; globalSetup did not run");
+  const dir = mkdtempSync(join(tmpdir(), "ovra-sign-in-"));
+  writeFileSync(join(dir, "README.md"), "readme\n");
+  const account = { provider: "claude", id: "", name: "Sandbox", config_dir: join(dir, ".claude-sandbox") };
+  await callCore(url, [{ method: "agents.save_account", params: { account } }]);
+  await loadProject(page, dir, url);
+  await page.getByTestId("open-settings").click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("navigation", { name: "Settings panes" }).getByRole("button", { name: "Agents" }).click();
+  const agents = settings.getByRole("region", { name: "Agents" });
+  const accounts = agents.getByTestId("claude-accounts");
+  await expect(accounts.getByTestId("claude-accounts-summary")).toContainText(
+    "Sandbox (not signed in for the sandbox)",
+  );
+  await accounts.getByRole("button", { name: "Sign in Sandbox" }).click();
+  // Checked again once claude is done: the button goes.
+  await expect(accounts.getByTestId("claude-accounts-summary")).toHaveText("Accounts: Default, Sandbox");
+  await expect(accounts.getByRole("button", { name: "Sign in Sandbox" })).toHaveCount(0);
+  // The worker's daemon is shared: the account goes again.
+  await accounts.getByRole("button", { name: "Manage" }).click();
+  await accounts.getByRole("button", { name: "Remove Sandbox" }).click();
+  await expect(accounts.getByTestId("claude-account")).toHaveCount(1);
 });

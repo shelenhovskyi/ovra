@@ -233,7 +233,11 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                                     : R extends { method: "agents.setup" | "agents.set_path" }
                                       ? Extract<Response, { type: "agents.setup" }>
                                       : R extends {
-                                            method: "agents.accounts" | "agents.save_account" | "agents.remove_account";
+                                            method:
+                                              | "agents.accounts"
+                                              | "agents.save_account"
+                                              | "agents.remove_account"
+                                              | "agents.sign_in";
                                           }
                                         ? Extract<Response, { type: "agents.accounts" }>
                                         : R extends { method: "agents.project_config" }

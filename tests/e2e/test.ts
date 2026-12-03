@@ -84,7 +84,7 @@ function daemonUrl(): string {
 }
 
 /** Calls the daemon over its WebSocket, one call after another; resolves with each call's data. */
-async function callCore(url: string, calls: { method: string; params: unknown }[]): Promise<unknown[]> {
+export async function callCore(url: string, calls: { method: string; params: unknown }[]): Promise<unknown[]> {
   const { host, searchParams } = new URL(url);
   const socket = new WebSocket(`ws://${host}/ws?token=${encodeURIComponent(searchParams.get("token") ?? "")}`);
   try {

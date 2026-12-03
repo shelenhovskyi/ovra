@@ -75,10 +75,35 @@ describe("account texts", () => {
     expect(signInCommand("/Users/me/My Claude")).toBe("CLAUDE_CONFIG_DIR='/Users/me/My Claude' claude auth login");
   });
 
+  it("offer Ovra's own sign-in for the sandbox, with no terminal command", () => {
+    expect(accountStatus(work({ state: "signed_out_in_sandbox" }))).toEqual({
+      text: "Not signed in for the sandbox",
+      ok: false,
+      signIn: true,
+    });
+  });
+
   it("name a found folder after what follows .claude", () => {
     expect(nameFromFolder("/Users/me/.claude-work")).toBe("Work");
     expect(nameFromFolder("/home/me/.claude_personal/")).toBe("Personal");
     expect(nameFromFolder("/home/me/.claude")).toBe("Claude");
+  });
+});
+
+describe("signing in for the sandbox", () => {
+  it("is one button by the account, even while the list is folded, and checks every account again", async () => {
+    const core = new FakeAgentCore();
+    core.accounts = [...core.accounts, work({ state: "signed_out_in_sandbox" })];
+    await show(core);
+    expect(summary()).toContain("Work (not signed in for the sandbox)");
+    const signIn = () => accounts()?.querySelector<HTMLButtonElement>("[aria-label='Sign in Work']");
+    signIn()?.click();
+    flushSync();
+    expect(signIn()?.textContent).toBe("Signing in…");
+    await settle();
+    expect(core.sent("agents.sign_in")).toEqual([{ method: "agents.sign_in", params: { account: "account-1" } }]);
+    expect(signIn()).toBeNull();
+    expect(summary()).toBe("Accounts: Default, Work");
   });
 });
 

@@ -107,6 +107,7 @@ function other({ name, setup }: AgentCheck, row: Pick<CheckRow, "id" | "name" | 
         fix: `This build of Ovra supports versions below ${state.below}. Update Ovra.`,
       };
     case "signed_out":
+    case "signed_out_in_sandbox":
       return {
         ...row,
         level: "problem",

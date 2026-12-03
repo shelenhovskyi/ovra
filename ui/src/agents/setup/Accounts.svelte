@@ -9,7 +9,7 @@ import { useOvra } from "../../shell/context";
 import { accountStatus, accountsSummary, nameFromFolder } from "./account-texts";
 import { setupAsks } from "./asks.svelte";
 import { claudeAccounts, DEFAULT_ACCOUNT } from "./claude-accounts.svelte";
-import { DEFAULT_FOLDER, FOLDER_HINT } from "./claude-texts";
+import { DEFAULT_FOLDER, FOLDER_HINT, SANDBOX_SIGN_IN } from "./claude-texts";
 
 /** `quiet`: the setup card is one line; with one account and none found,
  * nothing shows until the person opens the card. */
@@ -87,11 +87,34 @@ async function rename(state: AccountState): Promise<void> {
   if (await run(() => accounts.save({ ...state.account, name: newName }))) renaming = null;
 }
 
+/** The account whose sign-in for the sandbox runs: claude waits for the browser. */
+let signingIn = $state<string | null>(null);
+
+async function signIn(id: string): Promise<void> {
+  signingIn = id;
+  await run(() => accounts.signIn(id));
+  signingIn = null;
+}
+
+/** Accounts Ovra signs in for the sandbox itself, while the list is folded. */
+const toSignIn = $derived(list.filter((state) => accountStatus(state).signIn));
+
 function startRename(state: AccountState): void {
   renaming = state.account.id;
   newName = state.account.name;
 }
 </script>
+
+{#snippet signInButton(state: AccountState)}
+  <button
+    class="btn primary{sm}"
+    type="button"
+    disabled={busy}
+    title={SANDBOX_SIGN_IN}
+    aria-label={`Sign in ${state.account.name}`}
+    onclick={() => void signIn(state.account.id)}>{signingIn === state.account.id ? "Signing in…" : "Sign in"}</button
+  >
+{/snippet}
 
 {#if !quiet || list.length > 1 || found.length > 0 || open}
 <div class="accounts" data-testid="claude-accounts">
@@ -101,6 +124,12 @@ function startRename(state: AccountState): void {
         <span class="detail" data-testid="claude-accounts-summary">Accounts: {accountsSummary(list)}</span>
         <button type="button" class="btn{sm} link" onclick={() => (managing = true)}>Manage</button>
       </div>
+      {#each toSignIn as state (state.account.id)}
+        <p class="found" data-testid="claude-account-sign-in">
+          <span class="detail">{state.account.name}: {accountStatus(state).text}</span>
+          {@render signInButton(state)}
+        </p>
+      {/each}
     {:else}
       <button type="button" class="btn{sm} link" onclick={() => (adding = true)}
         >Use another Claude account</button
@@ -180,6 +209,9 @@ function startRename(state: AccountState): void {
         <span class:problem={!status.ok} class="detail" data-testid="claude-account-status">{status.text}</span>
         {#if status.command}
           <code>{status.command}</code>
+        {/if}
+        {#if status.signIn}
+          <span>{@render signInButton(state)}</span>
         {/if}
       </li>
     {/each}

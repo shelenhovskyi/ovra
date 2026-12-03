@@ -450,6 +450,32 @@ describe("AgentSetup", () => {
     expect(core.sent("agents.setup")).toHaveLength(3);
     expect(document.querySelector("[data-testid=claude-check-said]")?.textContent).toMatch(/is ready$/);
   });
+
+  it("signs in for the sandbox with one button and checks again", async () => {
+    const core = new FakeAgentCore();
+    core.setup = setup({ state: "signed_out_in_sandbox" }, { billing: null });
+    core.signInFails = "Login cancelled.";
+    await show(core);
+    expect(card()?.querySelector("h3")?.textContent).toBe("Sign in to Claude for the sandbox");
+    // No terminal command and no polling: the button does it.
+    expect(card()?.textContent).not.toContain("claude auth login");
+    expect(button(card(), "Check again")).toBeUndefined();
+    button(card(), "Sign in")?.click();
+    flushSync();
+    expect(button(card(), "Signing in…")).toBeDefined();
+    await settle();
+    // claude's own words, and the state as it was.
+    expect(card()?.textContent).toContain("Login cancelled.");
+    expect(button(card(), "Sign in")).toBeDefined();
+    core.signInFails = null;
+    button(card(), "Sign in")?.click();
+    await settle();
+    expect(core.sent("agents.sign_in")).toEqual([
+      { method: "agents.sign_in", params: { account: "default" } },
+      { method: "agents.sign_in", params: { account: "default" } },
+    ]);
+    expect(card()).toBeNull();
+  });
 });
 
 describe("ProjectTrust", () => {

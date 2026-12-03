@@ -79,6 +79,8 @@ export class FakeAgentCore implements Transport {
     billing: { kind: "subscription" },
     api_key_in_env: false,
   };
+  /** `agents.sign_in` fails with this message; otherwise it makes the account (and `setup` for the default one) ready. */
+  signInFails: string | null = null;
   /** What `setup.check` answers; `null`: it fails. */
   setupReport: SetupReport | null = null;
   /** What `agents.setup` answers for a provider other than Claude, when set. */
@@ -497,6 +499,14 @@ export class FakeAgentCore implements Transport {
         if (!account.id) account.id = `account-${this.accounts.length}`;
         this.accounts = [...this.accounts.filter((a) => a.account.id !== account.id), { account, setup: this.setup }];
         this.found = this.found.filter((dir) => dir !== account.config_dir);
+        return { type: "agents.accounts", data: this.accountsOverview(null) };
+      }
+      case "agents.sign_in": {
+        const { account } = request.params;
+        if (this.signInFails) throw new CoreError({ code: "unavailable", message: this.signInFails });
+        const ready = (setup: AgentSetup): AgentSetup => ({ ...setup, state: { state: "ready" } });
+        if (account === "default") this.setup = ready(this.setup);
+        this.accounts = this.accounts.map((a) => (a.account.id === account ? { ...a, setup: ready(a.setup) } : a));
         return { type: "agents.accounts", data: this.accountsOverview(null) };
       }
       case "agents.remove_account":

@@ -1320,6 +1320,58 @@ impl AgentRuntime for FakeAgent {
         self.script.ask_once(spec)
     }
 
+    /// Ready, except an account whose folder is named `.claude-sandbox...`
+    /// and has no login file: it stands for one signed out in a sandbox that
+    /// keeps logins in a file (`docs/specs/sandbox-sign-in.md`).
+    fn setup(
+        &self,
+        _: ovra_core::protocol::agents::AgentKind,
+        path: Option<PathBuf>,
+        config_dir: Option<PathBuf>,
+    ) -> ovra_core::services::BoxFuture<'_, ovra_core::protocol::agents::AgentSetup> {
+        use ovra_core::protocol::agents::SetupState;
+        let state = match config_dir {
+            Some(dir) if sandbox_signed_out(&dir) => SetupState::SignedOutInSandbox,
+            _ => SetupState::Ready,
+        };
+        Box::pin(async move {
+            ovra_core::protocol::agents::AgentSetup {
+                path: path.map(|p| p.to_string_lossy().into_owned()),
+                executable: None,
+                version: None,
+                state,
+                billing: None,
+                api_key_in_env: false,
+                install: None,
+            }
+        })
+    }
+
+    /// Signs such an account in: makes its (empty) login file.
+    fn sign_in(
+        &self,
+        _: ovra_core::protocol::agents::AgentKind,
+        _: Option<PathBuf>,
+        config_dir: Option<PathBuf>,
+        _: ovra_core::services::ProfileNetwork,
+    ) -> ovra_core::services::BoxFuture<'_, ovra_core::services::Result<()>> {
+        let made = match config_dir {
+            Some(dir) if sandbox_signed_out(&dir) => std::fs::create_dir_all(&dir)
+                .and_then(|()| std::fs::write(dir.join(".credentials.json"), "{}"))
+                .map_err(|e| {
+                    ovra_core::protocol::ProtocolError::new(
+                        ovra_core::protocol::ErrorCode::Internal,
+                        e.to_string(),
+                    )
+                }),
+            _ => Err(ovra_core::protocol::ProtocolError::new(
+                ovra_core::protocol::ErrorCode::Unavailable,
+                "the fake agent signs in only .claude-sandbox folders",
+            )),
+        };
+        Box::pin(async move { made })
+    }
+
     fn project_config(
         &self,
         root: PathBuf,
@@ -1370,6 +1422,15 @@ impl AgentRuntime for FakeAgent {
         };
         Box::pin(async move { Ok(line) })
     }
+}
+
+/// Whether the fake agent's account folder `dir` is signed out in the
+/// sandbox: see `FakeAgent::setup`.
+#[cfg(feature = "fake-agent")]
+fn sandbox_signed_out(dir: &std::path::Path) -> bool {
+    dir.file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with(".claude-sandbox"))
+        && !dir.join(".credentials.json").exists()
 }
 
 /// The pods' folder (`ovra_servers::servers_dir`), removed when the daemon

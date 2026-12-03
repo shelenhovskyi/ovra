@@ -56,7 +56,8 @@ async function check(project: string | null): Promise<Found> {
   const { data } = await transport.call({ method: "setup.check", params: { project } });
   const rows = checkRows(data);
   const claude = rows.find((row) => row.id === "agent:claude");
-  const signedOut = data.agents.find((a) => a.id === "claude")?.setup.state.state === "signed_out";
+  const claudeState = data.agents.find((a) => a.id === "claude")?.setup.state.state;
+  const signedOut = claudeState === "signed_out" || claudeState === "signed_out_in_sandbox";
   const offer = signedOut ? await otherAccount(project) : null;
   return {
     // A missing sandbox goes first: this line is where it is said, never folded into "and 1 more".

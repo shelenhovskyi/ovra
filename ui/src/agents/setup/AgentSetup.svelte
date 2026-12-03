@@ -126,6 +126,19 @@ async function checkAgain(): Promise<void> {
   said = error ? `Could not check ${names.name()}` : (tip?.title ?? "");
 }
 
+/** Pressed Sign in: claude signs in for the sandbox in the browser; the card waits, then checks again. */
+let signingIn = $state(false);
+
+async function signIn(): Promise<void> {
+  if (busy) return;
+  signingIn = true;
+  await run(async () => {
+    await accounts.signIn(DEFAULT_ACCOUNT);
+    return (await transport.call({ method: "agents.setup", params: { agent: "claude" } })).data;
+  });
+  signingIn = false;
+}
+
 function savePath(value: string | null): Promise<void> {
   return run(
     async () => {
@@ -177,13 +190,19 @@ function openDocs(): void {
     <div class="row">
       <h3 id="claude-setup-heading">{tip?.title ?? `Could not check ${names.name()}`}</h3>
       <!-- Stays focusable while it checks (aria-disabled, not disabled), so focus is still here after. -->
-      <button
-        class="btn{sm}"
-        type="button"
-        class:primary={!tip?.findAutomatically}
-        aria-disabled={busy}
-        onclick={() => void checkAgain()}>{busy ? "Checking…" : "Check again"}</button
-      >
+      {#if tip?.signIn}
+        <button class="btn primary{sm}" type="button" aria-disabled={busy} onclick={() => void signIn()}
+          >{signingIn ? "Signing in…" : "Sign in"}</button
+        >
+      {:else}
+        <button
+          class="btn{sm}"
+          type="button"
+          class:primary={!tip?.findAutomatically}
+          aria-disabled={busy}
+          onclick={() => void checkAgain()}>{busy ? "Checking…" : "Check again"}</button
+        >
+      {/if}
     </div>
   {/if}
   {#if tip && !compact}

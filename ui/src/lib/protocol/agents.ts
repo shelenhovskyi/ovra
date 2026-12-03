@@ -350,6 +350,8 @@ export type SetupState =
   | { state: "outdated"; minimum: string }
   | { state: "too_new"; below: string }
   | { state: "signed_out" }
+  /** The sandbox keeps agents from the keychain and this account has no login file yet: `agents.sign_in` fixes it. */
+  | { state: "signed_out_in_sandbox" }
   | { state: "broken"; message: string };
 
 /** An account of one provider; for Claude, a Claude Code configuration folder with its own sign-in, given to claude as CLAUDE_CONFIG_DIR. */
@@ -424,6 +426,8 @@ export type AgentsRequest =
   | { method: "agents.save_account"; params: { account: Account } }
   /** Projects that used it go back to the default account. Answers `agents.accounts`. */
   | { method: "agents.remove_account"; params: { id: string } }
+  /** Runs the account's own sign-in for sandboxed agents, which opens the browser, and waits for it to end. Answers `agents.accounts`. */
+  | { method: "agents.sign_in"; params: { account: string } }
   /** `account: null` goes back to the default account. Answers `ok`. */
   | { method: "agents.set_project_account"; params: { project: ProjectId; account: string | null } }
   | { method: "agents.project_config"; params: { project: ProjectId } }

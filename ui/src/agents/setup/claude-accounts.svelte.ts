@@ -46,7 +46,8 @@ export class Accounts {
 
   /** Whether `id` (null: the default account) is known to be signed out. */
   signedOut(id: string | null): boolean {
-    return this.state(id)?.setup.state.state === "signed_out";
+    const state = this.state(id)?.setup.state.state;
+    return state === "signed_out" || state === "signed_out_in_sandbox";
   }
 
   /** The account by id; null is the default account. */
@@ -81,6 +82,12 @@ export class Accounts {
   /** Adds (`id: ""`) or changes an account, then checks them again. */
   async save(account: Account): Promise<void> {
     await this.transport.call({ method: "agents.save_account", params: { account } });
+    await this.load();
+  }
+
+  /** Signs `id` in for the sandbox: claude opens the browser, and this waits until it ends. Then checks every account again. */
+  async signIn(id: string): Promise<void> {
+    await this.transport.call({ method: "agents.sign_in", params: { account: id } });
     await this.load();
   }
 

@@ -147,7 +147,7 @@ export class Composer {
     const account = this.account ?? this.accounts.projectAccount;
     const state = this.accounts.state(account)?.setup.state.state;
     const settings = { label: "Open Settings", settings: "agents" as const };
-    if (state === "signed_out") {
+    if (state === "signed_out" || state === "signed_out_in_sandbox") {
       // Another account is signed in: one click switches to it and makes it the project's default.
       const other = this.accounts.signedIn;
       if (other)
@@ -155,6 +155,8 @@ export class Composer {
           text: `${this.accounts.name(account)} is signed out. ${other.account.name} is signed in.`,
           action: { label: `Use ${other.account.name}`, account: other.account.id },
         };
+      if (state === "signed_out_in_sandbox")
+        return { text: "Claude is signed out in the sandbox. Sign in from Settings.", action: settings };
       return { text: "Claude is signed out. Sign in from a terminal, then try again.", action: settings };
     }
     if (state === "not_found") return { text: "Install Claude to give it tasks.", action: settings };

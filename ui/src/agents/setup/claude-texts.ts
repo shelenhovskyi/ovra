@@ -80,6 +80,8 @@ export type SetupAdvice = {
   install?: boolean;
   /** The saved path leads nowhere: offer to search for claude instead. */
   findAutomatically?: boolean;
+  /** Ovra signs it in for the sandbox itself (`agents.sign_in`). */
+  signIn?: boolean;
 };
 
 /** The usual mix-up: the command line program keeps its own sign-in. */
@@ -164,10 +166,20 @@ export function advice(setup: AgentSetup, name: string): SetupAdvice {
         detail: `Run claude once in a terminal and sign in there (or run the command below), then check again. ${OWN_SIGN_IN} Ovra never sees your sign-in.`,
         command: "claude auth login",
       };
+    case "signed_out_in_sandbox":
+      return {
+        title: `Sign in to ${name} for the sandbox`,
+        detail: SANDBOX_SIGN_IN,
+        signIn: true,
+      };
     case "broken":
       return { title: `${name} could not be checked`, detail: state.message };
   }
 }
+
+/** Why a sandboxed account signs in once more, and what pressing Sign in does. */
+export const SANDBOX_SIGN_IN =
+  "Agents run in a sandbox that keeps them away from the keychain, so Claude keeps its own sign-in there. Sign in opens your browser. Ovra never sees your sign-in.";
 
 /** The terminal command that signs in to an account; Ovra never sees the sign-in. */
 export function signInCommand(configDir: string | null): string {

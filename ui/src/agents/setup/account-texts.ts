@@ -4,7 +4,13 @@ import type { AccountState } from "../../lib/protocol";
 import { paidShort, signInCommand } from "./claude-texts";
 
 /** One line on whether the account can run sessions, and a command if one fixes it. */
-export function accountStatus({ account, setup }: AccountState): { text: string; ok: boolean; command?: string } {
+export function accountStatus({ account, setup }: AccountState): {
+  text: string;
+  ok: boolean;
+  command?: string;
+  /** Ovra signs it in for the sandbox itself. */
+  signIn?: boolean;
+} {
   switch (setup.state.state) {
     case "ready": {
       const paid = paidShort(setup);
@@ -12,6 +18,8 @@ export function accountStatus({ account, setup }: AccountState): { text: string;
     }
     case "signed_out":
       return { text: "Not signed in. Run this in a terminal:", ok: false, command: signInCommand(account.config_dir) };
+    case "signed_out_in_sandbox":
+      return { text: "Not signed in for the sandbox", ok: false, signIn: true };
     case "not_found":
       return { text: "claude was not found", ok: false };
     case "outdated":
