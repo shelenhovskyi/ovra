@@ -225,6 +225,26 @@ export type TurnUsage = {
   context_window?: number;
 };
 
+/** What fills a running session's context now, by part, as the agent counts it (`agents.context`). */
+export type ContextBreakdown = {
+  used: number;
+  window: number;
+  /** In the agent's order and words: the parts that fill it, then the room kept for compacting and the free room. */
+  parts: ContextPart[];
+};
+
+export type ContextPart = { name: string; tokens: number; kind: "used" | "buffer" | "free" };
+
+/** One usage window of the person's plan (`agents.plan_usage`). */
+export type PlanWindow = {
+  /** "5 hours", "Week", "Week, Opus" or a model's own weekly window. */
+  name: string;
+  /** Share used, 0 to 100. */
+  used_percent: number;
+  /** When it resets, ms since the Unix epoch, if the plan says. */
+  resets_at_ms?: number;
+};
+
 /** Who wrote a message an agent was sent: the person, the task's coordinator, Ovra in its own words, or `unknown` for one saved before Ovra recorded it. */
 export type MessageFrom = "person" | "coordinator" | "ovra" | "unknown";
 
@@ -466,6 +486,8 @@ export type AgentsRequest =
   | { method: "agents.unqueue"; params: { session: SessionId; id: number } }
   /** Ovra no longer continues the session by itself when its plan's limit resets. */
   | { method: "agents.cancel_plan_wait"; params: { session: SessionId } }
+  | { method: "agents.context"; params: { session: SessionId } }
+  | { method: "agents.plan_usage"; params: { session?: SessionId } }
   /** Lets a planning session change files and tells it to go ahead; `conflict` while a turn runs. */
   | { method: "agents.approve_plan"; params: { session: SessionId } }
   | { method: "agents.rename"; params: { session: SessionId; title: string } }
@@ -540,7 +562,9 @@ export type AgentsResponse =
   /** `agents.edit` sent nothing: the file needs the person's Send anyway. */
   | { type: "agents.edit_needs_include"; data: { warning: ContextWarning } }
   /** The answer to `agents.aside`, Markdown. */
-  | { type: "agents.aside"; data: { answer: string } };
+  | { type: "agents.aside"; data: { answer: string } }
+  | { type: "agents.context"; data: ContextBreakdown }
+  | { type: "agents.plan_usage"; data: { windows: PlanWindow[] } };
 
 /** The methods of going back to an earlier turn (`docs/specs/checkpoints.md`). */
 export type CheckpointMethod = "agents.checkpoints" | "agents.go_back" | "agents.undo_go_back";

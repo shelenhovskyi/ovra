@@ -324,6 +324,12 @@ pub(crate) async fn agents(
             };
             Ok(Response::Agents(super::edit::edit(ctx, edit).await?))
         }
+        AgentsRequest::Context { session } => Ok(Response::Agents(AgentsResponse::Context(
+            super::usage::context(ctx, &session).await?,
+        ))),
+        AgentsRequest::PlanUsage { session } => Ok(Response::Agents(AgentsResponse::PlanUsage {
+            windows: super::usage::plan(ctx, session.as_ref()).await?,
+        })),
         AgentsRequest::CancelPlanWait { session } => {
             super::plan_wait::cancel(ctx, &session)?;
             Ok(OK)

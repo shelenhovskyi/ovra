@@ -69,6 +69,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Rename { .. }
             // Side questions have no place in the phone's task view yet.
             | AgentsRequest::Aside { .. }
+            // Usage displays are a Settings choice of the computer's.
+            | AgentsRequest::Context { .. }
+            | AgentsRequest::PlanUsage { .. }
             // Edits go into the computer's editor.
             | AgentsRequest::Edit { .. }
             | AgentsRequest::Resume { .. }

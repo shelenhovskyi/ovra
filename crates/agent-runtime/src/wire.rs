@@ -3,7 +3,8 @@
 //! and fields are ignored, so newer CLI versions can add to the protocol.
 
 use ovra_core::protocol::agents::{
-    AgentMessage, Billing, CompactTrigger, PassportServer, SessionPassport, TurnUsage,
+    AgentMessage, Billing, CompactTrigger, ContextBreakdown, ContextPart, ContextPartKind,
+    PassportServer, PlanWindow, SessionPassport, TurnUsage,
 };
 use ovra_core::protocol::permissions::PermissionReason;
 use ovra_core::services::AgentImage;
@@ -92,6 +93,8 @@ pub(crate) enum Incoming {
     ControlResponse {
         request_id: String,
         error: Option<String>,
+        /// What a successful request answered (`Null` if nothing).
+        response: Value,
     },
     /// The CLI no longer needs an answer to one of its requests.
     Cancel { request_id: String },
@@ -237,7 +240,12 @@ pub(crate) fn parse(line: &str) -> Incoming {
                 Some("success") => None,
                 _ => Some(str_field(response, "error").unwrap_or_else(|| "failed".to_owned())),
             };
-            Incoming::ControlResponse { request_id, error }
+            let answer = response.get("response").cloned().unwrap_or(Value::Null);
+            Incoming::ControlResponse {
+                request_id,
+                error,
+                response: answer,
+            }
         }
         "control_cancel_request" => match str_field(&v, "request_id") {
             Some(request_id) => Incoming::Cancel { request_id },
@@ -520,6 +528,124 @@ pub(crate) fn set_model(request_id: &str, model: Option<&str>) -> Value {
 pub(crate) fn apply_settings(request_id: &str, settings: Value) -> Value {
     json!({"type": "control_request", "request_id": request_id,
         "request": {"subtype": "apply_flag_settings", "settings": settings}})
+}
+
+/// `2026-12-03T23:00:00.5+02:00` (or `Z`) in ms since the Unix epoch, to
+/// the second.
+fn rfc3339_ms(t: &str) -> Option<u64> {
+    let num = |s: &str| s.parse::<i64>().ok();
+    let (date, rest) = t.split_once(['T', 't', ' '])?;
+    let mut ymd = date.splitn(3, '-');
+    let (y, m, d) = (num(ymd.next()?)?, num(ymd.next()?)?, num(ymd.next()?)?);
+    let zone_at = rest.find(['Z', 'z', '+', '-'])?;
+    let (clock, zone) = rest.split_at(zone_at);
+    let mut hms = clock.splitn(3, ':');
+    let (h, mi) = (num(hms.next()?)?, num(hms.next()?)?);
+    let sec = num(hms.next()?.split('.').next()?)?;
+    let offset = match zone.as_bytes().first()? {
+        b'Z' | b'z' => 0,
+        sign => {
+            let (oh, om) = zone[1..].split_once(':')?;
+            let minutes = num(oh)? * 60 + num(om)?;
+            if *sign == b'-' { -minutes } else { minutes }
+        }
+    };
+    // Days since 1970-01-01 (Howard Hinnant's days_from_civil).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let secs = days * 86_400 + h * 3600 + mi * 60 + sec - offset * 60;
+    u64::try_from(secs).ok()?.checked_mul(1000)
+}
+
+/// Asks the running session what fills its context, by part (`/context`).
+/// `summary` counts from the last answer's usage, without calls to the
+/// API. Checked on Claude Code 2.1.335.
+pub(crate) fn get_context_usage(request_id: &str) -> Value {
+    json!({"type": "control_request", "request_id": request_id,
+        "request": {"subtype": "get_context_usage", "detail": "summary"}})
+}
+
+/// Asks the running session for its plan's usage windows (`/usage`),
+/// without the scan of past transcripts. Checked on Claude Code 2.1.335.
+pub(crate) fn get_usage(request_id: &str) -> Value {
+    json!({"type": "control_request", "request_id": request_id,
+        "request": {"subtype": "get_usage", "skip_behaviors": true}})
+}
+
+/// The answer to [`get_context_usage`]: the parts that fill the context,
+/// then the compacting buffer and the free room; tool schemas kept out of
+/// the context (`deferred`) are left out.
+pub(crate) fn context_breakdown(v: &Value) -> Option<ContextBreakdown> {
+    let used = v.get("totalTokens").and_then(Value::as_u64)?;
+    let window = v.get("maxTokens").and_then(Value::as_u64)?;
+    let parts = v
+        .get("categories")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            let kind = match c.get("kind").and_then(Value::as_str)? {
+                "used" => ContextPartKind::Used,
+                "buffer" => ContextPartKind::Buffer,
+                "free" => ContextPartKind::Free,
+                _ => return None,
+            };
+            Some(ContextPart {
+                name: str_field(c, "name")?,
+                tokens: c.get("tokens").and_then(Value::as_u64)?,
+                kind,
+            })
+        })
+        .filter(|p| p.tokens > 0)
+        .collect();
+    Some(ContextBreakdown {
+        used,
+        window,
+        parts,
+    })
+}
+
+/// The plan's windows in the answer to [`get_usage`]; none when the plan
+/// has no limits (an API key) or did not say.
+pub(crate) fn plan_windows(v: &Value) -> Vec<PlanWindow> {
+    let Some(limits) = v.get("rate_limits").filter(|l| l.is_object()) else {
+        return Vec::new();
+    };
+    let window = |name: String, w: &Value| {
+        let used = w.get("utilization").and_then(Value::as_f64)?;
+        let resets_at_ms = w
+            .get("resets_at")
+            .and_then(Value::as_str)
+            .and_then(rfc3339_ms);
+        Some(PlanWindow {
+            name,
+            // The share, 0 to 100 (the CLI's percentage; above 100 past a cap).
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            used_percent: used.round().clamp(0.0, 100.0) as u32,
+            resets_at_ms,
+        })
+    };
+    let fixed = [
+        ("five_hour", "5 hours"),
+        ("seven_day", "Week"),
+        ("seven_day_opus", "Week, Opus"),
+        ("seven_day_sonnet", "Week, Sonnet"),
+    ];
+    let models = limits
+        .get("model_scoped")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|m| window(format!("Week, {}", str_field(m, "display_name")?), m));
+    fixed
+        .iter()
+        .filter_map(|(key, name)| window((*name).to_owned(), limits.get(*key)?))
+        .chain(models)
+        .collect()
 }
 
 pub(crate) fn success(request_id: &str, response: Value) -> Value {
@@ -866,5 +992,63 @@ mod tests {
                 error: None,
             }
         );
+    }
+
+    #[test]
+    fn the_context_breakdown_keeps_what_fills_it_and_the_room_left() {
+        // Claude Code 2.1.335's answer to `get_context_usage` (summary), cut.
+        let answer = json!({"categories": [
+            {"id": "system_prompt", "name": "System prompt", "tokens": 10538, "color": "promptBorder", "kind": "used"},
+            {"id": "system_tools_deferred", "name": "System tools (deferred)", "tokens": 23421, "isDeferred": true, "kind": "deferred"},
+            {"id": "skills", "name": "Skills", "tokens": 8946, "kind": "used"},
+            {"id": "messages", "name": "Messages", "tokens": 0, "kind": "used"},
+            {"id": "autocompact_buffer", "name": "Autocompact buffer", "tokens": 33000, "kind": "buffer"},
+            {"id": "free_space", "name": "Free space", "tokens": 431568, "kind": "free"}],
+            "totalTokens": 19484, "maxTokens": 500000, "percentage": 4});
+        let part = |name: &str, tokens, kind| ContextPart {
+            name: name.into(),
+            tokens,
+            kind,
+        };
+        assert_eq!(
+            context_breakdown(&answer),
+            Some(ContextBreakdown {
+                used: 19484,
+                window: 500_000,
+                parts: vec![
+                    part("System prompt", 10538, ContextPartKind::Used),
+                    part("Skills", 8946, ContextPartKind::Used),
+                    part("Autocompact buffer", 33000, ContextPartKind::Buffer),
+                    part("Free space", 431_568, ContextPartKind::Free),
+                ],
+            })
+        );
+        assert_eq!(context_breakdown(&json!({})), None);
+    }
+
+    #[test]
+    fn plan_windows_say_how_much_is_used_and_when_it_resets() {
+        let answer = json!({"subscription_type": "max", "rate_limits_available": true,
+            "rate_limits": {
+                "five_hour": {"utilization": 86.4, "resets_at": "2026-12-03T18:40:00.123+00:00"},
+                "seven_day": {"utilization": 41, "resets_at": "2026-12-08T09:00:00+02:00"},
+                "seven_day_opus": null,
+                "model_scoped": [{"display_name": "Fable", "utilization": 12, "resets_at": null}]}});
+        let window = |name: &str, used_percent, resets_at_ms| PlanWindow {
+            name: name.into(),
+            used_percent,
+            resets_at_ms,
+        };
+        assert_eq!(
+            plan_windows(&answer),
+            vec![
+                window("5 hours", 86, Some(1_796_323_200_000)),
+                window("Week", 41, Some(1_796_713_200_000)),
+                window("Week, Fable", 12, None),
+            ]
+        );
+        // An API key: no plan windows.
+        let none = json!({"rate_limits_available": false, "rate_limits": null});
+        assert_eq!(plan_windows(&none), Vec::new());
     }
 }

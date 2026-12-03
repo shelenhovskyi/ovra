@@ -14,7 +14,7 @@ use ovra_core::protocol::permissions::{Decision, PermissionReason};
 use ovra_core::services::{AgentHost, AgentImage, BeforeTool, ToolRole};
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::policy;
@@ -30,8 +30,19 @@ pub(crate) enum Command {
     Interrupt,
     /// The model, effort and context from the next message on.
     Level(Level),
+    /// Asks the CLI something and passes on its answer.
+    Ask(Ask, oneshot::Sender<Result<Value, String>>),
     /// Interrupts the turn and closes stdin, which ends the process.
     Stop,
+}
+
+/// What [`Command::Ask`] asks.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Ask {
+    /// What fills the context, by part.
+    Context,
+    /// The plan's usage windows.
+    Plan,
 }
 
 /// How the conversation ended.
@@ -84,6 +95,9 @@ struct Driver {
     interrupts: u32,
     /// Level changes asked for, for their request ids.
     levels: u32,
+    /// Questions to the CLI waiting for its answer, by request id.
+    questions: HashMap<String, oneshot::Sender<Result<Value, String>>>,
+    asked: u32,
     stopping: bool,
     /// The session's cost so far: `result.total_cost_usd` counts the whole
     /// session, `TurnEnd` one turn.
@@ -150,6 +164,15 @@ impl Driver {
             Some(Command::Send(text, images)) => self.send(text, images),
             Some(Command::Interrupt) => self.interrupt(),
             Some(Command::Level(level)) => self.level(level),
+            Some(Command::Ask(ask, answer)) => {
+                self.asked += 1;
+                let id = format!("ask{}", self.asked);
+                self.write(match ask {
+                    Ask::Context => wire::get_context_usage(&id),
+                    Ask::Plan => wire::get_usage(&id),
+                });
+                self.questions.insert(id, answer);
+            }
             // A dropped handle means the core forgot the session.
             Some(Command::Stop) | None => {
                 if !self.stopping {
@@ -292,7 +315,9 @@ impl Driver {
                 &request_id,
                 &format!("Ovra does not support {subtype}"),
             )),
-            Incoming::ControlResponse { request_id, error } if request_id == wire::INIT_ID => {
+            Incoming::ControlResponse {
+                request_id, error, ..
+            } if request_id == wire::INIT_ID => {
                 if let Some(error) = error {
                     return Err(format!("claude did not start the session: {error}"));
                 }
@@ -312,7 +337,17 @@ impl Driver {
             // not have): the session keeps running as it was.
             Incoming::ControlResponse {
                 request_id,
+                error,
+                response,
+            } if self.questions.contains_key(&request_id) => {
+                if let Some(answer) = self.questions.remove(&request_id) {
+                    let _ = answer.send(error.map_or(Ok(response), Err));
+                }
+            }
+            Incoming::ControlResponse {
+                request_id,
                 error: Some(error),
+                ..
             } if request_id.starts_with("level") => {
                 tracing::warn!(%request_id, %error, "claude refused a model or effort change");
             }
@@ -415,6 +450,8 @@ pub(crate) async fn run(
         asking: HashMap::new(),
         interrupts: 0,
         levels: 0,
+        questions: HashMap::new(),
+        asked: 0,
         stopping: false,
         cost_micro_usd: 0,
         rules,

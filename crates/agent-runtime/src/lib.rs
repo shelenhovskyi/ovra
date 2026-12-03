@@ -25,8 +25,9 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use ovra_core::protocol::agents::{
-    AgentKind, AgentSetup, AgentStatus, Capabilities, ProjectAgentConfig, ProviderInfo,
-    SandboxNetwork, SandboxReport, TerminalConversation, ToolCall,
+    AgentKind, AgentSetup, AgentStatus, Capabilities, ContextBreakdown, PlanWindow,
+    ProjectAgentConfig, ProviderInfo, SandboxNetwork, SandboxReport, TerminalConversation,
+    ToolCall,
 };
 use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
@@ -37,7 +38,7 @@ use ovra_core::services::{
 use tokio::io::{AsyncReadExt, BufReader};
 use tokio::sync::mpsc;
 
-use crate::driver::{Command, Ended};
+use crate::driver::{Ask, Command, Ended};
 use crate::launch::Conversation;
 
 /// How much of the process's stderr a failure message keeps.
@@ -496,7 +497,27 @@ impl ClaudeProcess {
             .send(command)
             .map_err(|_| ProtocolError::new(ErrorCode::Conflict, "the session has ended"))
     }
+
+    /// Asks the CLI; the answer, or why there is none. An older CLI that
+    /// does not know the question says so as an error.
+    fn ask(&self, ask: Ask) -> impl Future<Output = Result<serde_json::Value>> + Send + 'static {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let sent = self.command(Command::Ask(ask, tx));
+        async move {
+            sent?;
+            let answer = tokio::time::timeout(ASK_WAIT, rx).await.map_err(|_| {
+                ProtocolError::new(ErrorCode::Unavailable, "claude did not answer in time")
+            })?;
+            answer
+                .map_err(|_| ProtocolError::new(ErrorCode::Conflict, "the session has ended"))?
+                .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))
+        }
+    }
 }
+
+/// How long a question to a running CLI may take: `get_usage` asks the plan
+/// over the network.
+const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
 
 impl RunningAgent for ClaudeProcess {
     fn send(&self, text: String) -> Result<()> {
@@ -510,6 +531,18 @@ impl RunningAgent for ClaudeProcess {
     }
     fn set_level(&self, level: Level) -> Result<()> {
         self.command(Command::Level(level))
+    }
+    fn context(&self) -> BoxFuture<'static, Result<ContextBreakdown>> {
+        let answer = self.ask(Ask::Context);
+        Box::pin(async move {
+            wire::context_breakdown(&answer.await?).ok_or_else(|| {
+                ProtocolError::new(ErrorCode::Unavailable, "claude did not say what fills it")
+            })
+        })
+    }
+    fn plan_usage(&self) -> BoxFuture<'static, Result<Vec<PlanWindow>>> {
+        let answer = self.ask(Ask::Plan);
+        Box::pin(async move { Ok(wire::plan_windows(&answer.await?)) })
     }
     fn stop(&self) {
         let _ = self.command(Command::Stop);

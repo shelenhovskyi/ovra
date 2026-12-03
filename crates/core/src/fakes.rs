@@ -46,8 +46,8 @@ pub use worktrees::MemoryWorktrees;
 
 use crate::path::RelPath;
 use crate::protocol::agents::{
-    AgentMessage, AgentSettings, AgentStatus, ProjectAgentConfig, SandboxReport, SessionId,
-    TurnUsage,
+    AgentMessage, AgentSettings, AgentStatus, ContextBreakdown, PlanWindow, ProjectAgentConfig,
+    SandboxReport, SessionId, TurnUsage,
 };
 use crate::protocol::audit::{AuditEntry, AuditEvent, AuditOrder, AuditRange};
 use crate::protocol::catalog::ServerPins;
@@ -1717,6 +1717,37 @@ impl RunningAgent for ScriptedProcess {
     fn set_level(&self, level: Level) -> Result<()> {
         lock(&self.levels).push(level);
         Ok(())
+    }
+
+    fn context(&self) -> crate::services::BoxFuture<'static, Result<ContextBreakdown>> {
+        use crate::protocol::agents::{ContextPart, ContextPartKind};
+        let part = |name: &str, tokens, kind| ContextPart {
+            name: name.to_owned(),
+            tokens,
+            kind,
+        };
+        Box::pin(async move {
+            Ok(ContextBreakdown {
+                used: 21_000,
+                window: 200_000,
+                parts: vec![
+                    part("System prompt", 8_000, ContextPartKind::Used),
+                    part("System tools", 4_000, ContextPartKind::Used),
+                    part("Messages", 9_000, ContextPartKind::Used),
+                    part("Autocompact buffer", 33_000, ContextPartKind::Buffer),
+                    part("Free space", 146_000, ContextPartKind::Free),
+                ],
+            })
+        })
+    }
+
+    fn plan_usage(&self) -> crate::services::BoxFuture<'static, Result<Vec<PlanWindow>>> {
+        let window = |name: &str, used_percent| PlanWindow {
+            name: name.to_owned(),
+            used_percent,
+            resets_at_ms: Some(1_795_000_000_000),
+        };
+        Box::pin(async move { Ok(vec![window("5 hours", 42), window("Week", 63)]) })
     }
 
     fn screen_input(&self, data: &str) -> Result<()> {

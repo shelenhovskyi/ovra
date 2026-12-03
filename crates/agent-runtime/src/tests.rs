@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use ovra_core::Core;
 use ovra_core::fakes::MemoryProjects;
 use ovra_core::protocol::agents::{AgentMessage, AgentStatus, AgentsEvent, AgentsResponse};
-use ovra_core::protocol::{Event, Request, Response};
+use ovra_core::protocol::{ErrorCode, Event, Request, Response};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::broadcast;
@@ -1378,4 +1378,73 @@ fn an_accounts_own_folder_is_its_config_dir_or_the_default() {
         Some(home.join(".claude-work"))
     );
     assert_eq!(account_dir(None, None), None);
+}
+
+#[tokio::test]
+async fn questions_about_the_context_and_the_plan_reach_the_cli_and_come_back() {
+    let steps = vec![
+        json!({"ovra": wire::initialize()}),
+        json!({"cli": {"type": "control_response",
+            "response": {"subtype": "success", "request_id": "init", "response": {}}}}),
+        json!({"ovra": wire::user("go", &[])}),
+        json!({"cli": {"type": "system", "subtype": "init", "session_id": "x"}}),
+        json!({"ovra": {"type": "control_request", "request_id": "ask1",
+            "request": {"subtype": "get_context_usage", "detail": "summary"}}}),
+        json!({"cli": {"type": "control_response", "response": {"subtype": "success",
+            "request_id": "ask1", "response": {"totalTokens": 30, "maxTokens": 100,
+                "categories": [{"name": "Messages", "tokens": 30, "kind": "used"}]}}}}),
+        json!({"ovra": {"type": "control_request", "request_id": "ask2",
+            "request": {"subtype": "get_usage", "skip_behaviors": true}}}),
+        // An older CLI does not know the question.
+        json!({"cli": {"type": "control_response", "response": {"subtype": "error",
+            "request_id": "ask2", "error": "Unsupported control request subtype: get_usage"}}}),
+        json!({"ovra": wire::interrupt("interrupt1")}),
+    ];
+    let runtime = Arc::new(Replay {
+        steps,
+        ..Replay::default()
+    });
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(runtime.clone())
+        .build();
+    let _ = runtime.core.set(core.clone());
+    let mut rx = core.subscribe();
+    start(&core, ROOT, "go").await;
+    // Asked once the CLI has started the turn.
+    while !matches!(
+        Core::next_event(&mut rx).await,
+        Some(Event::Agents(AgentsEvent::Status {
+            status: AgentStatus::Working,
+            ..
+        }))
+    ) {}
+    let context = call(
+        &core,
+        json!({"method": "agents.context", "params": {"session": "s1"}}),
+    )
+    .await;
+    assert_eq!(
+        serde_json::to_value(&context).unwrap_or_default(),
+        json!({"type": "agents.context", "data": {"used": 30, "window": 100,
+            "parts": [{"name": "Messages", "tokens": 30, "kind": "used"}]}})
+    );
+    let request: Request =
+        serde_json::from_value(json!({"method": "agents.plan_usage", "params": {"session": "s1"}}))
+            .unwrap_or_else(|e| panic!("{e}"));
+    let refused = core.handle(request).await.err().map(|e| e.code);
+    assert_eq!(refused, Some(ErrorCode::Unavailable));
+    call(
+        &core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    let cli = lock(&runtime.cli).take();
+    match cli {
+        Some(cli) => cli
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|e| panic!("{e}")),
+        None => panic!("the session did not start"),
+    }
 }

@@ -405,6 +405,51 @@ pub struct TurnUsage {
     pub context_window: Option<u64>,
 }
 
+/// What fills a running session's context now, by part, as the agent
+/// counts it (`agents.context`; Claude's `/context`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextBreakdown {
+    /// Tokens the conversation fills.
+    pub used: u64,
+    /// Tokens the model holds.
+    pub window: u64,
+    /// Each part, in the agent's order and words: the ones that fill the
+    /// context, then the room kept for compacting and what is left free.
+    pub parts: Vec<ContextPart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextPart {
+    /// The agent's own name for it ("Messages", "MCP tools").
+    pub name: String,
+    pub tokens: u64,
+    pub kind: ContextPartKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextPartKind {
+    /// Fills the context.
+    Used,
+    /// Kept free so the conversation can be compacted.
+    Buffer,
+    /// Still free.
+    Free,
+}
+
+/// One usage window of the person's plan (`agents.plan_usage`): how much of
+/// it is used and when it starts again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanWindow {
+    /// "5 hours", "Week", "Week, Opus" or a model's own weekly window.
+    pub name: String,
+    /// Share used, 0 to 100.
+    pub used_percent: u32,
+    /// When it resets, ms since the Unix epoch, if the plan says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at_ms: Option<u64>,
+}
+
 /// Who wrote a message an agent was sent.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1131,6 +1176,21 @@ pub enum AgentsRequest {
     /// nothing waited.
     #[serde(rename = "agents.cancel_plan_wait")]
     CancelPlanWait { session: SessionId },
+    /// What fills the context of a running session now, by part. Asks the
+    /// agent; `unavailable` where it cannot say, `conflict` once the
+    /// session has ended. Answers `agents.context`.
+    #[serde(rename = "agents.context")]
+    Context { session: SessionId },
+    /// The usage windows of the plan that pays for `session`, or for any
+    /// running Claude session when `None`. Asks the agent, which asks the
+    /// plan; empty when the plan has no windows (an API key).
+    /// `unavailable` when no running session can say. Answers
+    /// `agents.plan_usage`.
+    #[serde(rename = "agents.plan_usage")]
+    PlanUsage {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
+    },
     /// The person approves the plan of a session in plan first: Ovra lets
     /// it change files again and tells it to go ahead. Refused (`conflict`)
     /// while a turn runs. Answers `ok`.
@@ -1313,6 +1373,10 @@ pub enum AgentsResponse {
     /// The answer to `agents.aside`, as the agent wrote it (Markdown).
     #[serde(rename = "agents.aside")]
     Aside { answer: String },
+    #[serde(rename = "agents.context")]
+    Context(ContextBreakdown),
+    #[serde(rename = "agents.plan_usage")]
+    PlanUsage { windows: Vec<PlanWindow> },
     #[serde(rename = "agents.undid_go_back")]
     UndidGoBack {
         /// Files put back as they were before the go-back.

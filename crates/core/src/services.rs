@@ -22,8 +22,8 @@ pub use crate::agents::{AgentHost, BeforeTool, ToolRequest};
 pub use crate::lsp::ServerHost;
 use crate::path::RelPath;
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentSettings, AgentSetup, ProjectAgentConfig, ProviderInfo,
-    SessionId, SessionInfo, SessionMode, SetupState, ToolCall,
+    AgentKind, AgentMessage, AgentSettings, AgentSetup, ContextBreakdown, PlanWindow,
+    ProjectAgentConfig, ProviderInfo, SessionId, SessionInfo, SessionMode, SetupState, ToolCall,
 };
 use crate::protocol::audit::{AuditEntry, AuditEvent, AuditRange};
 use crate::protocol::browser::{
@@ -1433,6 +1433,26 @@ pub trait RunningAgent: Send + Sync + Debug {
             ErrorCode::Unavailable,
             "this agent cannot be interrupted",
         ))
+    }
+    /// What fills the session's context now, by part, as the agent counts
+    /// it (Claude's `/context`).
+    fn context(&self) -> BoxFuture<'static, Result<ContextBreakdown>> {
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this agent does not say what fills its context",
+            ))
+        })
+    }
+    /// The usage windows of the plan that pays for the session; empty when
+    /// it has none (an API key).
+    fn plan_usage(&self) -> BoxFuture<'static, Result<Vec<PlanWindow>>> {
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this agent does not say how much of the plan is used",
+            ))
+        })
     }
     /// Passes keys the person typed to a session's terminal
     /// (`docs/specs/claude-terminal-fallback.md`).

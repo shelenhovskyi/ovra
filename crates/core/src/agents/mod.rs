@@ -24,6 +24,7 @@ mod state;
 mod stuck;
 mod terminal;
 mod transcript;
+mod usage;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -430,6 +431,15 @@ impl Sessions {
             .filter(|s| &s.info.project == project)
             .map(Session::info)
             .collect()
+    }
+
+    /// The process of some running session of `agent`, the newest first.
+    pub(crate) fn any_running(&self, agent: AgentKind) -> Option<Arc<dyn RunningAgent>> {
+        lock(&self.list)
+            .iter()
+            .rev()
+            .filter(|s| s.info.agent == agent && !s.stopping && !s.info.status.is_ended())
+            .find_map(|s| s.process.clone())
     }
 
     pub(crate) fn find<T>(

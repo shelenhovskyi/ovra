@@ -2241,6 +2241,7 @@ mod plan_queue;
 mod plan_wait;
 mod rename;
 mod times;
+mod usage;
 
 #[test]
 fn an_acp_research_read_needs_nobody_only_inside_its_own_folder() {
