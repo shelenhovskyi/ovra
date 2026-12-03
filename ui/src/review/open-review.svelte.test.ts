@@ -225,7 +225,7 @@ describe("the summary", () => {
   it("says when the project's check took far longer than usual", () => {
     const text = (took_secs: number, usual_secs: number) => {
       const check = { state: "passed" as const, command: "just test", slow: { took_secs, usual_secs } };
-      return reviewSummary([review("r1", { check })], []).checks[0]?.text;
+      return reviewSummary([review("r1", { check })], () => []).checks[0]?.text;
     };
     expect(text(125, 40)).toBe("Passed · 2 min, usually 40 s");
     expect(text(3900, 59)).toBe("Passed · 1 h 5 min, usually 59 s");
