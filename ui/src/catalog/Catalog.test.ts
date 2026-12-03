@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import type { CatalogItem, CoreEvent, Request } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
+import { closeContextMenu, contextMenu } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -78,6 +79,7 @@ function setup(items: CatalogItem[], files: Record<string, string | null> = {}, 
           return Promise.reject(new CoreError({ code: "conflict", message: "changed" }));
         return Promise.resolve({ type: "fs.written", data: { mtime_ms: 8 } });
       }
+      if (request.method === "fs.create") return Promise.resolve({ type: "ok" });
       if (request.method === "fs.read_file")
         return Promise.resolve({
           type: "fs.file",
@@ -206,6 +208,12 @@ it("shows Teach the project in place of the detail", async () => {
   expect(target.querySelector("[data-testid=catalog-teach-open]")).toBeNull();
 });
 
+function choose(label: string): void {
+  const item = contextMenu.open?.entries.find((e) => e !== "separator" && e.label === label);
+  if (item && item !== "separator") void item.run();
+  closeContextMenu(false);
+}
+
 const button = (target: HTMLElement, label: string) =>
   [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label);
 
@@ -261,4 +269,50 @@ it("saves a kept draft against the file it was typed over, so a change on disk i
   await settle();
   expect(calls.find((c) => c.method === "fs.write_file")?.params).toMatchObject({ expected_mtime_ms: 3 });
   expect(text(target, "catalog-edit")).toContain("The file changed on disk");
+});
+
+it("makes a new skill from a template without overwriting, then opens it for editing", async () => {
+  const { target, calls, answer } = setup([RULES]);
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-new-open]")?.click();
+  flushSync();
+  choose("Skill");
+  await settle();
+  type(target, "new-name", "Release Notes");
+  target.querySelector<HTMLButtonElement>("[data-testid=new-create]")?.click();
+  await settle();
+  expect(text(target, "catalog-new")).toContain("Use lowercase letters");
+  expect(calls.some((c) => c.method === "fs.create")).toBe(false);
+  type(target, "new-name", "release-notes");
+  type(target, "new-description", "Writes release notes when asked.");
+  answer([RULES, { ...SKILL, name: "release-notes", path: ".claude/skills/release-notes/SKILL.md" }]);
+  target.querySelector<HTMLButtonElement>("[data-testid=new-create]")?.click();
+  await settle();
+  const path = ".claude/skills/release-notes/SKILL.md";
+  expect(calls.find((c) => c.method === "fs.create")?.params).toEqual({ project: "p1", path, dir: false });
+  const write = calls.find((c) => c.method === "fs.write_file");
+  expect(write?.params).toMatchObject({ path, expected_mtime_ms: 1 });
+  expect(JSON.stringify(write?.params)).toContain("description: Writes release notes when asked.");
+  expect(text(target, "catalog-detail")).toContain("release-notes");
+  expect(target.querySelector("[data-testid=catalog-edit]")).not.toBeNull();
+});
+
+it("adds a hook to the project's settings after saying what it will run", async () => {
+  const { target, calls } = setup([RULES], { ".claude/settings.json": '{"permissions": {"allow": ["Bash(ls)"]}}' });
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-new-open]")?.click();
+  flushSync();
+  choose("Hook");
+  await settle();
+  expect(text(target, "new-risk")).toMatch(/on its own, without asking, every time the agent edits a file/);
+  type(target, "new-command", "just fmt");
+  target.querySelector<HTMLButtonElement>("[data-testid=new-create]")?.click();
+  await settle();
+  const write = calls.find((c) => c.method === "fs.write_file");
+  expect(write?.params).toMatchObject({ path: ".claude/settings.json", expected_mtime_ms: 7 });
+  const saved = JSON.parse(write?.method === "fs.write_file" ? write.params.text : "{}");
+  expect(saved).toEqual({
+    permissions: { allow: ["Bash(ls)"] },
+    hooks: { PostToolUse: [{ matcher: "Edit|MultiEdit|Write", hooks: [{ type: "command", command: "just fmt" }] }] },
+  });
 });

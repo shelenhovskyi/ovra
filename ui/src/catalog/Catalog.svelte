@@ -4,20 +4,24 @@
 // commands, hooks, tool servers), listed by kind on the left with what each
 // kind is for, and the chosen one on the right: what it is for, who reads
 // it, its settings, its files and its text. "Edit" edits the file in place
-// (EditText.svelte) and "Open file" opens it in the editor. Only the person
-// writes, on their press: agents cannot change these files. Read again when one of its files
+// (EditText.svelte), "Open file" opens it in the editor, and "New" makes an
+// item from a short form (NewItem.svelte). Only the person writes, on their
+// press: agents cannot change these files. Read again when one of its files
 // changes. "Teach the project" (Teach.svelte) writes AGENTS.md from the
 // person's answers, in place of the detail.
 import { untrack } from "svelte";
 import { showCode } from "../code/show";
-import type { CatalogItem } from "../lib/protocol";
+import type { CatalogItem, CatalogKind } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
+import { openContextMenu } from "../menu/context-menu.svelte";
 import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import MarkdownView from "../viewers/MarkdownView.svelte";
 import EditText from "./EditText.svelte";
+import NewItem from "./NewItem.svelte";
+import { NEW_KINDS } from "./new-items";
 import ServerSwitch from "./ServerSwitch.svelte";
 import Teach from "./Teach.svelte";
 import {
@@ -42,9 +46,14 @@ let chosen = $state<string | null>(null);
 let text = $state<{ path: string; text: string | null; error?: string } | null>(null);
 let notice = $state("");
 let teaching = $state(false);
+/** The kind "New" makes now. */
+let making = $state<CatalogKind | null>(null);
+/** A file just made, with whether it opens for editing: chosen once a list read shows it. */
+let want = $state<{ path: string; edit: boolean } | null>(null);
 /** The path edited in place. */
 let editing = $state<string | null>(null);
 const drafts = new Map<string, { text: string; mtime: number | null }>();
+let newButton = $state<HTMLButtonElement>();
 let latest = 0;
 
 const project = $derived(workspace.project);
@@ -62,7 +71,9 @@ $effect(() => {
     error = null;
     chosen = null;
     teaching = false;
+    making = null;
     editing = null;
+    want = null;
     drafts.clear();
     if (id) void load(id);
   });
@@ -77,6 +88,16 @@ $effect(() =>
     }
   }),
 );
+
+$effect(() => {
+  const wanted = want;
+  const found = wanted ? flat.find((entry) => entry.item.path === wanted.path) : undefined;
+  if (wanted && found) {
+    chosen = found.key;
+    editing = wanted.edit ? wanted.path : null;
+    want = null;
+  }
+});
 
 // The chosen Markdown file's text, read when it is chosen.
 $effect(() => {
@@ -102,17 +123,20 @@ $effect(() => {
   });
 });
 
-async function load(id: string): Promise<void> {
+/** Reads the list; false when a newer read took its place. */
+async function load(id: string): Promise<boolean> {
   const request = ++latest;
   try {
     const reply = await transport.call({ method: "catalog.list", params: { project: id } });
     if (request === latest && workspace.project?.id === id) {
       items = reply.data.items;
       error = null;
+      return true;
     }
   } catch (err) {
     if (request === latest) error = message(err);
   }
+  return false;
 }
 
 function message(err: unknown): string {
@@ -132,6 +156,40 @@ function taught(path: string): void {
   text = null;
   const id = project?.id;
   if (id) void load(id);
+}
+
+function newMenu(): void {
+  const box = newButton?.getBoundingClientRect();
+  openContextMenu(
+    { x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: newButton ?? null },
+    NEW_KINDS.map(({ kind, label }) => ({
+      label,
+      run: () => {
+        teaching = false;
+        making = kind;
+      },
+    })),
+  );
+}
+
+/**
+ * "New" wrote `path`; a file made from a template opens for editing. One
+ * the list does not show (an ignored folder) opens in the editor instead.
+ */
+async function made(path: string, edit: boolean): Promise<void> {
+  making = null;
+  filter = "";
+  text = null;
+  const id = project?.id;
+  if (!id) return;
+  want = { path, edit };
+  const applied = await load(id);
+  // The list read shows it (the effect chose it), or a newer read will; one
+  // the list never shows (an ignored folder) opens in the editor instead.
+  if (applied && want?.path === path && !flat.some((entry) => entry.item.path === path)) {
+    want = null;
+    open(path);
+  }
 }
 
 function edited(saved: boolean): void {
@@ -163,7 +221,17 @@ function onListKeydown(event: KeyboardEvent): void {
 
 <ViewFrame testid="catalog">
   {#snippet tools()}
-    {#if items && items.length > 0 && !teaching}
+    {#if items && !teaching && !making}
+      <button
+        type="button"
+        class="btn"
+        aria-haspopup="menu"
+        bind:this={newButton}
+        onclick={newMenu}
+        data-testid="catalog-new-open">New</button
+      >
+    {/if}
+    {#if items && items.length > 0 && !teaching && !making}
       <button type="button" class="btn" onclick={() => (teaching = true)} data-testid="catalog-teach-open"
         >Teach the project</button
       >
@@ -186,6 +254,8 @@ function onListKeydown(event: KeyboardEvent): void {
     <p class="muted note">Reading the project's agent files…</p>
   {:else if teaching && items.length === 0}
     <Teach {transport} project={project.id} done={taught} cancel={() => (teaching = false)} />
+  {:else if making && items.length === 0}
+    <NewItem {transport} project={project.id} kind={making} done={made} cancel={() => (making = null)} />
   {:else if items.length === 0}
     <EmptyState
       centred
@@ -226,6 +296,10 @@ function onListKeydown(event: KeyboardEvent): void {
       </nav>
       {#if teaching}
         <Teach {transport} project={project.id} done={taught} cancel={() => (teaching = false)} />
+      {:else if making}
+        {#key making}
+          <NewItem {transport} project={project.id} kind={making} done={made} cancel={() => (making = null)} />
+        {/key}
       {:else if item}
         <article class="detail" aria-labelledby="catalog-item-title" data-testid="catalog-detail">
           <p class="kind">{KIND_NAMES[item.kind]} · {item.agents.map((a) => AGENT_NAMES[a]).join(", ")}</p>
