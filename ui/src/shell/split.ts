@@ -2,18 +2,24 @@
 // pixels, and the side's, as its share of the room it splits with the
 // conversation, so it keeps its proportion when the window changes size.
 // Kept across restarts; null leaves the width to the layout's own default.
+// The list dragged narrower than its rows' names need folds to its glyphs
+// ("rail"); dragging it out again unfolds it. It never folds by itself.
 // The side's Full (its expand button) lies over the window whatever the
 // share is.
 
 /** The list is never narrower than its rows' names need, nor wider than this. */
 export const LIST_MIN = 200;
 export const LIST_MAX = 480;
+/** The folded list: its glyphs alone (List's `rail`): a control plus the row's and the island's padding. */
+export const RAIL_W = 58;
+/** Dragged narrower than this, the list folds to its glyphs; halfway between the two. */
+export const RAIL_SNAP = Math.round((RAIL_W + LIST_MIN) / 2);
 /** The conversation keeps this much room whatever is dragged. */
 export const CENTRE_MIN = 360;
 /** The side's tabs need this much (ListShell's `--side-min`). */
 export const SIDE_MIN = 320;
 
-export type Split = { list: number | null; side: number | null };
+export type Split = { list: number | "rail" | null; side: number | null };
 
 const KEY = "ovra.split";
 
@@ -33,7 +39,8 @@ function inRange(value: unknown, low: number, high: number): number | null {
 export function loadSplit(): Split {
   try {
     const raw = JSON.parse(store()?.getItem(KEY) ?? "{}") as Record<string, unknown> | null;
-    return { list: inRange(raw?.list, LIST_MIN, LIST_MAX), side: inRange(raw?.side, 0.05, 0.95) };
+    const list = raw?.list === "rail" ? "rail" : inRange(raw?.list, LIST_MIN, LIST_MAX);
+    return { list, side: inRange(raw?.side, 0.05, 0.95) };
   } catch {
     return { list: null, side: null };
   }
@@ -56,6 +63,11 @@ export function listMax(room: number): number {
 /** A dragged list width, kept inside its limits. */
 export function clampList(width: number, room: number): number {
   return Math.round(Math.min(listMax(room), Math.max(LIST_MIN, width)));
+}
+
+/** A dragged list width: folded to its glyphs below `RAIL_SNAP`, else kept inside its limits. */
+export function dragList(width: number, room: number): number | "rail" {
+  return width < RAIL_SNAP ? "rail" : clampList(width, room);
 }
 
 /** The handles' width: they lie in the gaps between the islands (`--gap-island`). */

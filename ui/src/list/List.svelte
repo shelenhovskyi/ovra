@@ -33,9 +33,16 @@ import Row from "./Row.svelte";
 
 let {
   coordinator = { text: "", fresh: false },
+  rail = false,
 }: {
   /** The Coordinator row's status line (`coordinator/thread.svelte.ts`); `fresh` marks new replies. */
   coordinator?: { text: string; fresh: boolean };
+  /**
+   * Folded to a narrow column while a task's changes are open (ListShell):
+   * each row is its glyph, its name read out and in its tooltip; group
+   * names wait until the list unfolds.
+   */
+  rail?: boolean;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -296,6 +303,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <nav
   class="list"
+  class:rail
   aria-label="Tasks"
   data-toasts-over
   onpointerenter={() => (pointer = true)}
@@ -369,7 +377,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     {/if}
   </div>
   <div class="foot" data-toasts-above>
-    <button type="button" class="row" onclick={() => run("agents.history")}>
+    <button type="button" class="row" title={rail ? "Earlier tasks" : undefined} onclick={() => run("agents.history")}>
       <Icon name="clock" /><span class="grow">Earlier tasks</span>
     </button>
   </div>
@@ -536,6 +544,29 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   }
   .grow {
     flex: 1;
+  }
+  /* Folded (rail): glyphs alone, centred; the words stay for screen readers and in each row's tooltip. */
+  .rail .coordinator,
+  .rail .foot .row,
+  .rail :global(.row.row.row) {
+    justify-content: center;
+    padding-inline: var(--sp-1);
+  }
+  .rail .text,
+  .rail .grow,
+  .rail :global(.row .text),
+  .rail :global(.row .name),
+  .rail :global(.row .word) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rail .group,
+  .rail .empty {
+    display: none;
   }
   /* Forced colours drop the fill and the ring: the open Coordinator row keeps an outline in Highlight. */
   @media (forced-colors: active) {

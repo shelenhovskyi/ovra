@@ -53,11 +53,12 @@ import { rememberedProject, rememberProject, restoreProject } from "./last-proje
 import Splitter from "./Splitter.svelte";
 import {
   CENTRE_MIN,
-  clampList,
+  dragList,
   HANDLE,
   LIST_MIN,
   listMax,
   loadSplit,
+  RAIL_W,
   SIDE_MIN,
   type Split,
   saveSplit,
@@ -345,19 +346,21 @@ $effect(() => {
     bind:this={places}
     style:--list-w={split.list === null
       ? undefined
-      : `max(${LIST_MIN}px, min(${split.list}px, 100% - ${CENTRE_MIN + HANDLE}px))`}
+      : split.list === "rail"
+        ? `${RAIL_W}px`
+        : `max(${LIST_MIN}px, min(${split.list}px, 100% - ${CENTRE_MIN + HANDLE}px))`}
   >
     {#if workspace.project}
       <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->
-      <div class="list island" bind:clientWidth={listWidth}><List {coordinator} /></div>
+      <div class="list island" bind:clientWidth={listWidth}><List {coordinator} rail={split.list === "rail"} /></div>
       <div class="handle" data-testid="list-handle">
         <Splitter
           label="Resize the task list"
           width={listWidth}
-          min={LIST_MIN}
+          min={RAIL_W}
           max={listMax(listRoom)}
           edge="left"
-          onresize={(width) => (split.list = clampList(width, listRoom))}
+          onresize={(width) => (split.list = dragList(width, listRoom))}
           onreset={() => (split.list = null)}
         />
       </div>

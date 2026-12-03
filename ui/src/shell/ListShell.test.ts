@@ -98,9 +98,15 @@ describe("ListShell", () => {
       flushSync();
     };
     expect(handle("list-handle")?.getAttribute("aria-label")).toBe("Resize the task list");
-    // jsdom lays nothing out: the list measures 0 px, so a step right gives it its least.
+    // jsdom lays nothing out: the list measures 0 px, so a step right is still under the snap and folds it to its glyphs.
     key(handle("list-handle"), "ArrowRight");
+    expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: "rail", side: null });
+    expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toBe("58px");
+    expect(target.querySelector("nav.list")?.classList.contains("rail")).toBe(true);
+    // End drags it out to its widest the room allows (its least here): the names come back.
+    key(handle("list-handle"), "End");
     expect(JSON.parse(localStorage.getItem("ovra.split") ?? "{}")).toEqual({ list: 200, side: null });
+    expect(target.querySelector("nav.list")?.classList.contains("rail")).toBe(false);
     expect(target.querySelector<HTMLElement>(".places")?.style.getPropertyValue("--list-w")).toContain("200px");
     handle("list-handle")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     flushSync();

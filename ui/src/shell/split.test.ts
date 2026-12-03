@@ -1,11 +1,13 @@
 import { afterEach, expect, it } from "vitest";
 import {
   clampList,
+  dragList,
   HANDLE,
   LIST_MAX,
   LIST_MIN,
   listMax,
   loadSplit,
+  RAIL_SNAP,
   SIDE_MIN,
   saveSplit,
   sideMax,
@@ -22,6 +24,8 @@ it("keeps the dragged widths across restarts and drops what it cannot read", () 
   expect(localStorage.getItem("ovra.split")).toBeNull();
   localStorage.setItem("ovra.split", JSON.stringify({ list: 5000, side: "half" }));
   expect(loadSplit()).toEqual({ list: null, side: null });
+  saveSplit({ list: "rail", side: null });
+  expect(loadSplit()).toEqual({ list: "rail", side: null });
   localStorage.setItem("ovra.split", "{");
   expect(loadSplit()).toEqual({ list: null, side: null });
 });
@@ -37,4 +41,11 @@ it("keeps the list and the side inside their limits, the conversation never unde
   expect(sideShare(900, 1000)).toBe(0.632);
   expect(sideShare(500, 1000)).toBe(0.5);
   expect(sideShare(500, 0)).toBeNull();
+});
+
+it("folds the list to its glyphs when dragged under the snap, and unfolds it past it", () => {
+  expect(dragList(RAIL_SNAP - 1, 1400)).toBe("rail");
+  expect(dragList(0, 1400)).toBe("rail");
+  expect(dragList(RAIL_SNAP, 1400)).toBe(LIST_MIN);
+  expect(dragList(300, 1400)).toBe(300);
 });
