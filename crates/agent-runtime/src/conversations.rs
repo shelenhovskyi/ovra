@@ -171,6 +171,13 @@ mod tests {
         let path = dir.join(format!("{id}.jsonl"));
         let text: Vec<String> = lines.iter().map(ToString::to_string).collect();
         std::fs::write(&path, text.join("\n")).expect("test setup");
+        // One time for all, so the order never hangs on the clock's
+        // resolution: same-time files come by name.
+        File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|f| f.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(2_000_000)))
+            .expect("test setup");
         path
     }
 

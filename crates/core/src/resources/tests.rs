@@ -303,7 +303,11 @@ async fn an_editor_waiting_under_a_working_agent_is_stopped() {
     };
     assert!(start.elapsed() >= super::prompting::WAITS);
     assert_eq!(resources.stopped(), [(pid, 7, "vim".to_owned())]);
-    assert_eq!(stopped, ("vim".to_owned(), 20));
+    // The paused clock may also jump ahead by itself while a sample waits
+    // on its blocking read: one interval more is the same answer.
+    let limit = (super::prompting::WAITS + super::INTERVAL).as_secs();
+    assert_eq!(stopped.0, "vim");
+    assert!((20..=limit).contains(&u64::from(stopped.1)), "{stopped:?}");
     let host = crate::agents::AgentHost::new(
         session,
         ProjectId("p1".into()),
