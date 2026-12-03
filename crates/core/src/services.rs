@@ -49,7 +49,7 @@ use crate::protocol::review::ChangeKind;
 use crate::protocol::search::{SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::servers::{ServerId, ServerReady, ServerStatus};
-use crate::protocol::terminals::{TermSize, TerminalId};
+use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
 use crate::protocol::{ErrorCode, Event, ProtocolError};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -299,6 +299,11 @@ pub trait TerminalService: Send + Sync + Debug {
     /// (`docs/specs/ssh-remotes.md`, section 6).
     fn running(&self) -> usize {
         0
+    }
+    /// The commands the shells run in the foreground now; services that
+    /// cannot tell answer none.
+    fn commands(&self) -> Vec<TerminalCommand> {
+        Vec::new()
     }
 }
 

@@ -42,6 +42,27 @@ pub enum TerminalsRequest {
     /// terminal answers until it is closed.
     #[serde(rename = "terminals.scrollback")]
     Scrollback { id: TerminalId },
+    /// The commands that run in terminals now, besides their shells.
+    /// `terminals.command` tells of each change after it.
+    #[serde(rename = "terminals.commands")]
+    Commands,
+}
+
+/// A command a terminal's shell runs in the foreground: what was typed
+/// and is still running, like `just e2e`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandNow {
+    /// Its command line, cut to a few hundred characters.
+    pub line: String,
+    /// When the terminal was first seen running it, ms since the Unix epoch.
+    pub since_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalCommand {
+    pub id: TerminalId,
+    #[serde(flatten)]
+    pub now: CommandNow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +74,8 @@ pub enum TerminalsResponse {
     /// including the output event numbered `seq`; 0 before any output.
     #[serde(rename = "terminals.scrollback")]
     Scrollback { data: String, seq: u64 },
+    #[serde(rename = "terminals.commands")]
+    Commands { commands: Vec<TerminalCommand> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,4 +93,11 @@ pub enum TerminalsEvent {
     /// The shell ended. `code` is missing when it was killed by a signal.
     #[serde(rename = "terminals.exited")]
     Exited { id: TerminalId, code: Option<i32> },
+    /// The terminal's shell started running `command` in the foreground,
+    /// or (`None`) is back at its prompt. Some systems never tell (Windows).
+    #[serde(rename = "terminals.command")]
+    Command {
+        id: TerminalId,
+        command: Option<CommandNow>,
+    },
 }

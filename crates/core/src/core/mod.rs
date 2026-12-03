@@ -713,6 +713,11 @@ impl Core {
                     seq,
                 }));
             }
+            TerminalsRequest::Commands => {
+                return Ok(Response::Terminals(TerminalsResponse::Commands {
+                    commands: terminals.commands(),
+                }));
+            }
         }
         Ok(Response::Ok(OkResponse::Ok))
     }

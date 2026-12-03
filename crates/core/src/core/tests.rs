@@ -16,7 +16,9 @@ use crate::protocol::permissions::{
 };
 use crate::protocol::projects::{EditorGroup, Project, ProjectState};
 use crate::protocol::review::{ReviewEvent, ReviewId};
-use crate::protocol::terminals::{TerminalId, TerminalsEvent, TerminalsResponse};
+use crate::protocol::terminals::{
+    CommandNow, TerminalCommand, TerminalId, TerminalsEvent, TerminalsResponse,
+};
 
 struct Fixture {
     core: Core,
@@ -520,6 +522,10 @@ fn wire_format_is_stable() {
             Response::Ok(OkResponse::Ok),
             Response::Fs(FsResponse::Written { mtime_ms: 5 }),
             Response::Terminals(TerminalsResponse::Scrollback { data: "$ ls\r\n".into(), seq: 2 }),
+            Response::Terminals(TerminalsResponse::Commands { commands: vec![TerminalCommand {
+                id: TerminalId("t1".into()),
+                now: CommandNow { line: "just e2e".into(), since_ms: 1_700_000_000_000 },
+            }] }),
             Response::Agents(AgentsResponse::Setup(AgentSetup {
                 path: None,
                 executable: Some("/usr/local/bin/claude".into()),
@@ -652,6 +658,9 @@ fn wire_format_is_stable() {
             }))),
             Event::Terminals(TerminalsEvent::Output { id: TerminalId("t1".into()), data: "$ ".into(), seq: 1 }),
             Event::Terminals(TerminalsEvent::Exited { id: TerminalId("t1".into()), code: None }),
+            Event::Terminals(TerminalsEvent::Command { id: TerminalId("t1".into()), command: Some(CommandNow {
+                line: "cargo test".into(), since_ms: 1_700_000_000_000 }) }),
+            Event::Terminals(TerminalsEvent::Command { id: TerminalId("t1".into()), command: None }),
             Event::Review(ReviewEvent::Changed { project: ProjectId("p1".into()), id: ReviewId("r1".into()) }),
             Event::Review(ReviewEvent::Requested { project: ProjectId("p1".into()), id: ReviewId("r1".into()) }),
             Event::Orchestration(OrchestrationEvent::Show {
@@ -763,6 +772,7 @@ fn every_request_round_trips() {
         serde_json::json!({"method": "terminals.resize", "params": {"id": "t1", "size": {"cols": 100, "rows": 30}}}),
         serde_json::json!({"method": "terminals.close", "params": {"id": "t1"}}),
         serde_json::json!({"method": "terminals.scrollback", "params": {"id": "t1"}}),
+        serde_json::json!({"method": "terminals.commands"}),
         serde_json::json!({"method": "agents.list", "params": {"project": "p1"}}),
         serde_json::json!({"method": "policy.get", "params": {"project": "p1"}}),
         serde_json::json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [

@@ -151,6 +151,23 @@ expression: samples
     },
     {
       "data": {
+        "command": {
+          "line": "cargo test",
+          "since_ms": 1700000000000
+        },
+        "id": "t1"
+      },
+      "type": "terminals.command"
+    },
+    {
+      "data": {
+        "command": null,
+        "id": "t1"
+      },
+      "type": "terminals.command"
+    },
+    {
+      "data": {
         "id": "r1",
         "project": "p1"
       },
@@ -223,6 +240,18 @@ expression: samples
         "seq": 2
       },
       "type": "terminals.scrollback"
+    },
+    {
+      "data": {
+        "commands": [
+          {
+            "id": "t1",
+            "line": "just e2e",
+            "since_ms": 1700000000000
+          }
+        ]
+      },
+      "type": "terminals.commands"
     },
     {
       "data": {

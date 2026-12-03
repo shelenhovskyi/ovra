@@ -210,65 +210,67 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                       ? Extract<Response, { type: "terminals.opened" }>
                       : R extends { method: "terminals.scrollback" }
                         ? Extract<Response, { type: "terminals.scrollback" }>
-                        : R extends { method: "agents.list" }
-                          ? Extract<Response, { type: "agents.list" }>
-                          : R extends { method: "agents.history" }
-                            ? Extract<Response, { type: "agents.history" }>
-                            : R extends { method: "agents.start" | "agents.resume" }
-                              ? Extract<Response, { type: "agents.session" }>
-                              : R extends { method: "agents.transcript" }
-                                ? Extract<Response, { type: "agents.transcript" }>
-                                : R extends { method: "agents.providers" }
-                                  ? Extract<Response, { type: "agents.providers" }>
-                                  : R extends { method: "agents.setup" | "agents.set_path" }
-                                    ? Extract<Response, { type: "agents.setup" }>
-                                    : R extends {
-                                          method: "agents.accounts" | "agents.save_account" | "agents.remove_account";
-                                        }
-                                      ? Extract<Response, { type: "agents.accounts" }>
-                                      : R extends { method: "agents.project_config" }
-                                        ? Extract<Response, { type: "agents.project_config" }>
-                                        : R extends { method: "agents.capacity" }
-                                          ? Extract<Response, { type: "agents.capacity" }>
-                                          : R extends { method: "agents.limit" | "agents.set_limit" }
-                                            ? Extract<Response, { type: "agents.limit" }>
-                                            : R extends {
-                                                  method: "agents.research_limit" | "agents.set_research_limit";
-                                                }
-                                              ? Extract<Response, { type: "agents.research_limit" }>
-                                              : R extends { method: "agents.terminal" | "agents.set_terminal" }
-                                                ? Extract<Response, { type: "agents.terminal" }>
-                                                : R extends { method: "agents.screen" }
-                                                  ? Extract<Response, { type: "agents.screen" }>
-                                                  : R extends { method: "permissions.pending" }
-                                                    ? Extract<Response, { type: "permissions.pending" }>
-                                                    : R extends {
-                                                          method:
-                                                            | "terminals.input"
-                                                            | "terminals.resize"
-                                                            | "terminals.close"
-                                                            | "agents.send"
-                                                            | "agents.screen_input"
-                                                            | "agents.screen_resize"
-                                                            | "agents.queue"
-                                                            | "agents.unqueue"
-                                                            | "agents.cancel_plan_wait"
-                                                            | "agents.approve_plan"
-                                                            | "agents.rename"
-                                                            | "agents.interrupt"
-                                                            | "agents.stop"
-                                                            | "agents.set_access"
-                                                            | "agents.set_project_account"
-                                                            | "permissions.answer"
-                                                            | "review.comment"
-                                                            | "review.run_check"
-                                                            | "orchestration.stop"
-                                                            | "orchestration.retry_setup"
-                                                            | "orchestration.remove_leftover"
-                                                            | "search.cancel";
-                                                        }
-                                                      ? { type: "ok" }
-                                                      : PhaseThreeResponseFor<R>;
+                        : R extends { method: "terminals.commands" }
+                          ? Extract<Response, { type: "terminals.commands" }>
+                          : R extends { method: "agents.list" }
+                            ? Extract<Response, { type: "agents.list" }>
+                            : R extends { method: "agents.history" }
+                              ? Extract<Response, { type: "agents.history" }>
+                              : R extends { method: "agents.start" | "agents.resume" }
+                                ? Extract<Response, { type: "agents.session" }>
+                                : R extends { method: "agents.transcript" }
+                                  ? Extract<Response, { type: "agents.transcript" }>
+                                  : R extends { method: "agents.providers" }
+                                    ? Extract<Response, { type: "agents.providers" }>
+                                    : R extends { method: "agents.setup" | "agents.set_path" }
+                                      ? Extract<Response, { type: "agents.setup" }>
+                                      : R extends {
+                                            method: "agents.accounts" | "agents.save_account" | "agents.remove_account";
+                                          }
+                                        ? Extract<Response, { type: "agents.accounts" }>
+                                        : R extends { method: "agents.project_config" }
+                                          ? Extract<Response, { type: "agents.project_config" }>
+                                          : R extends { method: "agents.capacity" }
+                                            ? Extract<Response, { type: "agents.capacity" }>
+                                            : R extends { method: "agents.limit" | "agents.set_limit" }
+                                              ? Extract<Response, { type: "agents.limit" }>
+                                              : R extends {
+                                                    method: "agents.research_limit" | "agents.set_research_limit";
+                                                  }
+                                                ? Extract<Response, { type: "agents.research_limit" }>
+                                                : R extends { method: "agents.terminal" | "agents.set_terminal" }
+                                                  ? Extract<Response, { type: "agents.terminal" }>
+                                                  : R extends { method: "agents.screen" }
+                                                    ? Extract<Response, { type: "agents.screen" }>
+                                                    : R extends { method: "permissions.pending" }
+                                                      ? Extract<Response, { type: "permissions.pending" }>
+                                                      : R extends {
+                                                            method:
+                                                              | "terminals.input"
+                                                              | "terminals.resize"
+                                                              | "terminals.close"
+                                                              | "agents.send"
+                                                              | "agents.screen_input"
+                                                              | "agents.screen_resize"
+                                                              | "agents.queue"
+                                                              | "agents.unqueue"
+                                                              | "agents.cancel_plan_wait"
+                                                              | "agents.approve_plan"
+                                                              | "agents.rename"
+                                                              | "agents.interrupt"
+                                                              | "agents.stop"
+                                                              | "agents.set_access"
+                                                              | "agents.set_project_account"
+                                                              | "permissions.answer"
+                                                              | "review.comment"
+                                                              | "review.run_check"
+                                                              | "orchestration.stop"
+                                                              | "orchestration.retry_setup"
+                                                              | "orchestration.remove_leftover"
+                                                              | "search.cancel";
+                                                          }
+                                                        ? { type: "ok" }
+                                                        : PhaseThreeResponseFor<R>;
 
 /** `ResponseFor` for the review and orchestration domains. */
 type PhaseThreeResponseFor<R extends Request> = R extends { method: "projects.folders" }

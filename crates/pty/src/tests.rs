@@ -16,13 +16,24 @@ fn here() -> PathBuf {
         .unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// The next `terminals.*` event for `id`.
+/// The next output or exit of `id`; `terminals.command` is left out.
 async fn next(rx: &mut Receiver<Event>, id: &TerminalId) -> TerminalsEvent {
+    loop {
+        match next_any(rx, id).await {
+            TerminalsEvent::Command { .. } => {}
+            e => return e,
+        }
+    }
+}
+
+/// The next `terminals.*` event for `id`.
+async fn next_any(rx: &mut Receiver<Event>, id: &TerminalId) -> TerminalsEvent {
     loop {
         match rx.recv().await {
             Ok(Event::Terminals(e)) => {
-                let (TerminalsEvent::Output { id: of, .. } | TerminalsEvent::Exited { id: of, .. }) =
-                    &e;
+                let (TerminalsEvent::Output { id: of, .. }
+                | TerminalsEvent::Exited { id: of, .. }
+                | TerminalsEvent::Command { id: of, .. }) = &e;
                 if of == id {
                     return e;
                 }
@@ -43,6 +54,18 @@ async fn output_until(rx: &mut Receiver<Event>, id: &TerminalId, needle: &str) -
         }
     }
     text
+}
+
+/// Skips output until the terminal's foreground command changes; returns its line.
+#[cfg(unix)]
+async fn command(rx: &mut Receiver<Event>, id: &TerminalId) -> Option<String> {
+    loop {
+        match next_any(rx, id).await {
+            TerminalsEvent::Command { command, .. } => return command.map(|c| c.line),
+            TerminalsEvent::Output { .. } => {}
+            exited => panic!("{exited:?} before a command"),
+        }
+    }
 }
 
 /// Skips output until the terminal exits; returns the exit code.
@@ -317,4 +340,27 @@ async fn runs_a_command_without_a_shell_with_its_own_variables() {
     let text = output_until(&mut rx, &id, "none").await;
     assert!(text.contains("a b;c|set|none"), "{text:?}");
     assert_eq!(exit_code(&mut rx, &id).await, Some(0));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn tells_which_command_runs_in_the_foreground_and_when_it_ends() {
+    // An interactive shell gives each command its own process group.
+    let pty = Pty::with_program(&["/bin/sh", "-i"]);
+    let core = Core::new("test");
+    let mut rx = core.subscribe();
+    let id = pty.open(here(), SIZE, core.sink()).expect("open");
+    output_until(&mut rx, &id, "$ ").await;
+    assert!(pty.commands().is_empty(), "at the prompt");
+    // `cat` waits for input: it runs until it reads the end of input.
+    pty.input(&id, "cat -u\r").expect("type");
+    let line = command(&mut rx, &id).await;
+    assert_eq!(line.as_deref(), Some("cat -u"));
+    let now = pty.commands();
+    assert_eq!(now.len(), 1);
+    assert_eq!((&now[0].id, now[0].now.line.as_str()), (&id, "cat -u"));
+    pty.input(&id, "\x04").expect("end of input");
+    assert_eq!(command(&mut rx, &id).await, None);
+    assert!(pty.commands().is_empty(), "back at the prompt");
+    pty.close(&id).expect("close");
 }

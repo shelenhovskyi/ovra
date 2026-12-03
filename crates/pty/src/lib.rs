@@ -7,6 +7,8 @@
 //! threads serve it: one waits for the shell to end and drops the
 //! pseudo-terminal, the others read and emit output (`output.rs`).
 
+#[cfg(unix)]
+mod foreground;
 mod output;
 mod scrollback;
 mod utf8;
@@ -18,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use ovra_core::protocol::terminals::{TermSize, TerminalId};
+use ovra_core::protocol::terminals::{CommandNow, TermSize, TerminalCommand, TerminalId};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{CommandLine, EventSink, Result, TerminalService};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -38,6 +40,9 @@ pub struct Pty {
     /// Program and arguments to run instead of the user's shell.
     #[cfg(test)]
     program: Option<Vec<String>>,
+    /// How often tests look at the foreground instead of every second.
+    #[cfg(test)]
+    watch_every: Option<std::time::Duration>,
 }
 
 /// An open terminal; `session` is gone once the shell ended.
@@ -45,6 +50,8 @@ pub struct Pty {
 struct Terminal {
     session: Option<Session>,
     output: Arc<Mutex<Scrollback>>,
+    /// What its shell runs in the foreground now (`foreground.rs`).
+    command: Option<CommandNow>,
 }
 
 struct Session {
@@ -76,6 +83,7 @@ impl Pty {
     fn with_program(program: &[&str]) -> Self {
         Self {
             program: Some(program.iter().map(|s| (*s).to_owned()).collect()),
+            watch_every: Some(std::time::Duration::from_millis(10)),
             ..Self::default()
         }
     }
@@ -94,6 +102,15 @@ impl Pty {
             cmd.env("PATH", path);
         }
         cmd
+    }
+
+    #[cfg(unix)]
+    fn watch_every(&self) -> std::time::Duration {
+        #[cfg(test)]
+        if let Some(every) = self.watch_every {
+            return every;
+        }
+        foreground::EVERY
     }
 
     fn terminals(&self) -> MutexGuard<'_, HashMap<TerminalId, Terminal>> {
@@ -194,8 +211,19 @@ impl Pty {
                     killer,
                 }),
                 output: Arc::clone(&output),
+                command: None,
             },
         );
+        #[cfg(unix)]
+        if let Some(shell) = child.process_id() {
+            foreground::watch(
+                Arc::clone(&self.terminals),
+                id.clone(),
+                shell,
+                sink.clone(),
+                self.watch_every(),
+            );
+        }
 
         let exited = output::serve(reader, id.clone(), sink, output);
         let terminals = Arc::clone(&self.terminals);
@@ -205,7 +233,10 @@ impl Pty {
             let status = child.wait();
             // Dropping the master ends the reader on Windows (ConPTY). The
             // scrollback stays until the terminal is closed.
-            let session = lock(&terminals).get_mut(&id).and_then(|t| t.session.take());
+            let session = lock(&terminals).get_mut(&id).and_then(|t| {
+                t.command = None;
+                t.session.take()
+            });
             drop(session);
             let code = match status {
                 Ok(s) if s.signal().is_none() => i32::try_from(s.exit_code()).ok(),
@@ -285,6 +316,22 @@ impl TerminalService for Pty {
             .values()
             .filter(|t| t.session.is_some())
             .count()
+    }
+
+    fn commands(&self) -> Vec<TerminalCommand> {
+        let mut commands: Vec<_> = self
+            .terminals()
+            .iter()
+            .filter_map(|(id, t)| {
+                let now = t.command.clone()?;
+                Some(TerminalCommand {
+                    id: id.clone(),
+                    now,
+                })
+            })
+            .collect();
+        commands.sort_by(|a, b| a.id.cmp(&b.id));
+        commands
     }
 
     fn scrollback(&self, id: &TerminalId) -> Result<(String, u64)> {
