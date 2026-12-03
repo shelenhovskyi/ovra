@@ -7,7 +7,7 @@ use crate::Core;
 use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, PageMetrics, ToolCaller,
+    ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, PageMetrics, Route, ToolCaller,
 };
 
 /// The most new errors an action's answer shows.
@@ -221,6 +221,36 @@ impl Core {
             }
         }
         answer
+    }
+
+    /// `browser_route`: made-up answers for the page's fetch and XHR
+    /// requests. What the page does with them is a script of the agent's
+    /// in effect, so on an origin the person typed on it asks as
+    /// `browser_eval` does.
+    pub async fn browser_route(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        routes: Vec<Route>,
+    ) -> Result<()> {
+        let info = self.browser_page(caller, page)?;
+        let origin = crate::browser::origin(&info.url);
+        let typed = {
+            let st = self.browser_state().lock();
+            st.sessions
+                .get(&caller.session)
+                .is_some_and(|p| p.typed.contains(&origin))
+        };
+        if typed
+            && !routes.is_empty()
+            && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await
+        {
+            return Err(ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!("the person typed on {origin} and did not allow scripts there"),
+            ));
+        }
+        self.browser_state().browser.route(page, routes).await
     }
 
     /// `browser_close`: closes one of the caller's pages.

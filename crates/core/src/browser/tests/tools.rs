@@ -268,3 +268,40 @@ async fn what_a_script_read_while_the_person_typed_is_dropped() {
     let dropped = running.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(dropped.err().map(|e| e.code), Some(ErrorCode::Forbidden));
 }
+
+#[tokio::test]
+async fn routes_ask_where_the_person_typed_and_end_without_asking() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let empty = crate::services::Route {
+        url: "*/api/*".into(),
+        status: 200,
+        content_type: "application/json".into(),
+        body: "[]".into(),
+    };
+    let set = f.core.browser_route(&me, &page, vec![empty.clone()]).await;
+    assert!(set.is_ok(), "{set:?}");
+    let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
+    ok(
+        &f.core,
+        json!({"method": "browser.input", "params": {"page": page, "event": key}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let (me2, page2) = (me.clone(), page.clone());
+    let running = tokio::spawn(async move { core.browser_route(&me2, &page2, vec![empty]).await });
+    let origin = next(&mut rx, script_asked).await;
+    let deny = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": origin, "allow": false, "script": true}});
+    ok(&f.core, deny).await;
+    let refused = running.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    // Ending the routes only takes reach away: no ask.
+    let ended = f.core.browser_route(&me, &page, Vec::new()).await;
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(f.browser.page(&page).map(|p| p.routes.len()), Some(0));
+}

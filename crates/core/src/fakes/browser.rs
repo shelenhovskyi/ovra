@@ -9,7 +9,7 @@ use crate::protocol::browser::{BrowserRefusal, FrameMetadata, InputEvent, PageId
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
     BoxFuture, Browser, BrowserSink, ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction,
-    PageMetrics, Result, SandboxProfile, SandboxStatus,
+    PageMetrics, Result, Route, SandboxProfile, SandboxStatus,
 };
 
 /// The PNG every screenshot and inspection answers.
@@ -57,6 +57,8 @@ pub struct FakePage {
     pub scripts: Vec<String>,
     /// What `metrics` answers.
     pub metrics: PageMetrics,
+    /// What `route` was last given.
+    pub routes: Vec<Route>,
 }
 
 /// `scheme://host[:port]` of a URL.
@@ -201,6 +203,7 @@ impl Browser for FakeBrowser {
                 inputs: Vec::new(),
                 scripts: Vec::new(),
                 metrics: PageMetrics::default(),
+                routes: Vec::new(),
             };
             lock(&self.pages).insert(id, page);
             sink.page(info.clone());
@@ -343,6 +346,11 @@ impl Browser for FakeBrowser {
             element,
             png: FAKE_PNG.to_vec(),
         });
+        Box::pin(async move { result })
+    }
+
+    fn route(&self, page: &PageId, routes: Vec<Route>) -> BoxFuture<'_, Result<()>> {
+        let result = self.change(page, |p| p.routes = routes);
         Box::pin(async move { result })
     }
 

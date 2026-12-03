@@ -9,7 +9,7 @@ use base64::Engine as _;
 use ovra_core::Core;
 use ovra_core::protocol::browser::{MouseButton, PageId, PageInfo};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{ElementRef, PageAction, ToolCaller, Viewport};
+use ovra_core::services::{ElementRef, PageAction, Route, ToolCaller, Viewport};
 use ovra_core::untrusted::untrusted;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -204,6 +204,28 @@ struct Network {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Routes {
+    page_id: String,
+    routes: Vec<RouteArg>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RouteArg {
+    url: String,
+    #[serde(default = "ok_status")]
+    status: u16,
+    content_type: Option<String>,
+    #[serde(default)]
+    body: String,
+}
+
+fn ok_status() -> u16 {
+    200
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Sizes {
     page_id: String,
     #[serde(default)]
@@ -253,6 +275,7 @@ pub(crate) async fn call(
         "browser_screenshot" => screenshot(core, caller, arguments).await,
         "browser_sizes" => sizes(core, caller, arguments).await,
         "browser_metrics" => metrics(core, caller, arguments).await,
+        "browser_route" => route(core, caller, arguments).await,
         "browser_inspect" => inspect(core, caller, arguments).await,
         _ => return None,
     };
@@ -578,6 +601,43 @@ async fn screenshot(
         .unwrap_or_default();
     answer.push(image_block(&png));
     Ok(answer)
+}
+
+/// `browser_route`: the page's made-up answers, checked here.
+async fn route(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let args: Routes = parse(arguments)?;
+    if args.routes.len() > 20 {
+        return Err("a page has 20 routes at most".to_owned());
+    }
+    let mut routes = Vec::new();
+    for r in args.routes {
+        if r.url.is_empty() || r.url.chars().count() > 2000 {
+            return Err("a route's url is 1 to 2000 characters".to_owned());
+        }
+        if !(100..=599).contains(&r.status) {
+            return Err("status is 100 to 599".to_owned());
+        }
+        if r.body.chars().count() > 100_000 {
+            return Err("a body is 100000 characters at most".to_owned());
+        }
+        let content_type = r
+            .content_type
+            .unwrap_or_else(|| "application/json".to_owned());
+        if !["application/json", "text/plain"].contains(&content_type.as_str()) {
+            return Err("content_type is application/json or text/plain".to_owned());
+        }
+        routes.push(Route {
+            url: r.url,
+            status: r.status,
+            content_type,
+            body: r.body,
+        });
+    }
+    let count = routes.len();
+    core.browser_route(caller, &PageId(args.page_id), routes)
+        .await
+        .map_err(failed)?;
+    Ok(content(&json!({ "routes": count })))
 }
 
 /// `browser_metrics`: numbers the browser measured, so nothing to wrap.

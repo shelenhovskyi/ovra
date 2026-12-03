@@ -726,3 +726,47 @@ fn profile_folders_get_random_private_names() {
 }
 
 mod more;
+
+#[tokio::test]
+async fn routes_answer_fetch_and_xhr_but_documents_still_ask() {
+    let s = setup();
+    let page = s
+        .open("s1", "http://localhost:5173/")
+        .await
+        .expect("open")
+        .id;
+    s.sink.take();
+    let route = ovra_core::services::Route {
+        url: "*/api/*".into(),
+        status: 500,
+        content_type: "text/plain".into(),
+        body: "down".into(),
+    };
+    s.browser.route(&page, vec![route]).await.expect("route");
+    let paused = |id: &str, kind: &str, url: &str| {
+        json!({"method": "Fetch.requestPaused", "sessionId": "S1", "params": {
+            "requestId": id, "resourceType": kind, "request": {"url": url},
+        }})
+    };
+    // A document matching the route is still the sink's to allow.
+    let _ = s
+        .inject
+        .send(paused("d1", "Document", "http://localhost:5173/api/x"));
+    s.until(r#"S1 Fetch.continueRequest {"requestId":"d1"}"#)
+        .await;
+    let _ = s
+        .inject
+        .send(paused("x1", "XHR", "http://localhost:5173/api/items"));
+    let _ = s
+        .inject
+        .send(paused("f1", "Fetch", "http://localhost:5173/other"));
+    let sent = s
+        .until(r#"S1 Fetch.continueRequest {"requestId":"f1"}"#)
+        .await;
+    let fulfilled: Vec<&String> = sent
+        .iter()
+        .filter(|m| m.contains("Fetch.fulfillRequest") || m.contains("Fetch.enable"))
+        .collect();
+    insta::assert_debug_snapshot!(fulfilled);
+    assert_eq!(s.sink.take(), ["ask pg1 http://localhost:5173"]);
+}

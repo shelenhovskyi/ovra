@@ -1235,6 +1235,17 @@ pub struct Inspected {
     pub png: Vec<u8>,
 }
 
+/// A made-up answer for the page's `fetch` and XHR requests whose URL
+/// matches `url` (`*` matches anything): the page sees `status` and `body`
+/// without the request leaving the browser.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Route {
+    pub url: String,
+    pub status: u16,
+    pub content_type: String,
+    pub body: String,
+}
+
 /// How fast a page loaded and how heavy it is, as the browser measured it:
 /// numbers only, read in Ovra's isolated world. Times are milliseconds
 /// from the navigation's start; `None` where the page has none yet.
@@ -1320,6 +1331,17 @@ pub trait Browser: Send + Sync + Debug {
     /// ancestor `up` levels above, with a new `pick_id`.
     fn pick_at(&self, page: &PageId, x: i32, y: i32, up: u32) -> BoxFuture<'_, Result<Pick>>;
     fn inspect(&self, page: &PageId, element: ElementRef) -> BoxFuture<'_, Result<Inspected>>;
+    /// Answers the page's matching `fetch` and XHR requests from
+    /// `routes`, the first that matches; an empty list ends it.
+    fn route(&self, page: &PageId, routes: Vec<Route>) -> BoxFuture<'_, Result<()>> {
+        let _ = (page, routes);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser answers no requests itself",
+            ))
+        })
+    }
     /// How fast the page loaded and how heavy it is.
     fn metrics(&self, page: &PageId) -> BoxFuture<'_, Result<PageMetrics>> {
         let _ = page;

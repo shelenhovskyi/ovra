@@ -21,6 +21,7 @@ use crate::snapshot::{self, Refs};
 mod element;
 mod metrics;
 mod more;
+mod route;
 
 use element::stale;
 
@@ -78,6 +79,8 @@ struct State {
     picks: VecDeque<(String, i64)>,
     /// Ovra's isolated world in the main frame, while it lasts.
     world: Option<i64>,
+    /// Made-up answers for the page's fetch and XHR requests.
+    routes: Vec<ovra_core::services::Route>,
 }
 
 #[derive(Debug)]
@@ -213,6 +216,14 @@ impl Page {
             .as_str()
             .unwrap_or_default()
             .to_owned();
+        // Only documents are held for the sink; fetch and XHR are paused
+        // only while the agent answers some of them itself.
+        let kind = params["resourceType"].as_str().unwrap_or_default();
+        if session == self.cdp_session && matches!(kind, "XHR" | "Fetch") {
+            let (method, params) = self.answer(&request, &url);
+            self.cdp.send(Some(&session), method, params);
+            return;
+        }
         tokio::spawn(async move {
             // What is not http or https is never asked about.
             let allowed = match origin(&url) {

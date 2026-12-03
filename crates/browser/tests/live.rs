@@ -304,6 +304,7 @@ const MORE: &str = r#"<!doctype html><title>More</title>
 <button onmouseover="this.textContent = 'Hovered'">Menu</button>
 <button ontouchstart="this.textContent = 'Touched'">Tap</button>
 <button onclick="out.textContent = 'w' + screen.width + ' t' + navigator.maxTouchPoints">Size</button>
+<button onclick="fetch('/api/items').then(async (r) => { out.textContent = 'got ' + r.status + ' ' + (await r.text()) })">Load</button>
 <p id="out"></p>
 <script>performance.mark("first-contentful-paint", { startTime: 1e300 });</script>"#;
 
@@ -409,6 +410,34 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
     };
     browser.act(&page, size).await.expect("size");
     browser.act(&page, shows("w390 t5")).await.expect("a phone");
+    let route = ovra_core::services::Route {
+        url: "*/api/*".into(),
+        status: 500,
+        content_type: "text/plain".into(),
+        body: "down".into(),
+    };
+    browser.route(&page, vec![route]).await.expect("route");
+    let load = |snapshot: &str| PageAction::Click {
+        target: ref_of(snapshot, "button \"Load\""),
+        button: MouseButton::Left,
+        double: false,
+        modifiers: 0,
+    };
+    let snapshot = browser.snapshot(&page, None, None).await.expect("load");
+    browser.act(&page, load(&snapshot)).await.expect("click");
+    browser
+        .act(&page, shows("got 500 down"))
+        .await
+        .expect("routed");
+    // Documents still go through the sink, and without routes fetch goes on.
+    browser.route(&page, Vec::new()).await.expect("unroute");
+    browser
+        .act(&page, PageAction::Reload)
+        .await
+        .expect("reload");
+    let snapshot = browser.snapshot(&page, None, None).await.expect("again");
+    browser.act(&page, load(&snapshot)).await.expect("click");
+    browser.act(&page, shows("got 200")).await.expect("served");
     let measured = browser.metrics(&page).await.expect("metrics");
     assert!(measured.dom_nodes > 5, "{measured:?}");
     assert!(

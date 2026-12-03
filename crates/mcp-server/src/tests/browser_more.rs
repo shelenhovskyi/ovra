@@ -344,3 +344,67 @@ async fn browser_metrics_answers_the_browsers_numbers() {
     .await;
     assert!(error && text.contains("page pg9 not found"), "{text}");
 }
+
+#[tokio::test]
+async fn browser_route_hands_the_page_its_routes_and_checks_them() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let routes = json!({"page_id": "pg1", "routes": [
+        {"url": "*/api/items*", "body": "[]"},
+        {"url": "*/api/user", "status": 500, "content_type": "text/plain", "body": "down"}
+    ]});
+    assert_eq!(
+        parsed(&run(&core, "browser_route", routes).await)["routes"],
+        2
+    );
+    let set = browser
+        .page(&PageId("pg1".into()))
+        .map(|p| p.routes)
+        .unwrap_or_default();
+    let shown: Vec<_> = set
+        .iter()
+        .map(|r| {
+            (
+                r.url.as_str(),
+                r.status,
+                r.content_type.as_str(),
+                r.body.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("*/api/items*", 200, "application/json", "[]"),
+            ("*/api/user", 500, "text/plain", "down")
+        ]
+    );
+    let many: Vec<_> = (0..21).map(|_| json!({"url": "*"})).collect();
+    for (arguments, refusal) in [
+        (json!({"page_id": "pg1", "routes": many}), "20 routes"),
+        (
+            json!({"page_id": "pg1", "routes": [{"url": ""}]}),
+            "1 to 2000",
+        ),
+        (
+            json!({"page_id": "pg1", "routes": [{"url": "*", "status": 99}]}),
+            "100 to 599",
+        ),
+        (
+            json!({"page_id": "pg1", "routes": [{"url": "*", "content_type": "text/html"}]}),
+            "application/json or text/plain",
+        ),
+        (
+            json!({"page_id": "pg1", "routes": [{"url": "*", "body": "x".repeat(100_001)}]}),
+            "100000",
+        ),
+    ] {
+        let (text, error) = tool(&core, caller(ToolRole::Worker), "browser_route", arguments).await;
+        assert!(error && text.contains(refusal), "{refusal}: {text}");
+    }
+}
