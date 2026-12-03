@@ -1,0 +1,102 @@
+<script lang="ts">
+// One task hung under the Coordinator's line that names it: a hook, the
+// task's title in quiet text and its state as a small glyph at the end. The
+// title opens the task; what came of it is read there, not here. `warm`: the
+// state waits for the person, so its word shows too (the glyph alone is
+// enough for the rest). `before`: words only a screen reader hears ahead of
+// the title ("Started"), as the hook says it to the eye.
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { WORD, WORD_GLYPH, type Word } from "../kit/status";
+
+let {
+  title,
+  word,
+  label = null,
+  before = "",
+  expanded,
+  onclick,
+}: {
+  title: string;
+  /** The task's state; null when it is not known (a task closed since). */
+  word: Word | null;
+  /** The word shown at the end instead of only the glyph, for what waits for the person. */
+  label?: string | null;
+  before?: string;
+  /** The line opens something in place (an approval, a decision): whether it is open. */
+  expanded?: boolean;
+  onclick: () => void;
+} = $props();
+
+const glyph = $derived(word ? WORD_GLYPH[word] : null);
+const said = $derived(label ?? (word ? WORD[word] : null));
+</script>
+
+<div class="task-line" data-testid="coordinator-task">
+  {#if before}<span class="visually-hidden">{before} </span>{/if}<button
+    type="button"
+    class="line"
+    title={said ? `${title} · ${said}` : title}
+    aria-expanded={expanded}
+    {onclick}
+  >
+    <span class="hook" aria-hidden="true"></span>
+    <span class="t">{title}</span>
+    {#if label}<span class="w">{label}</span>
+    {:else if glyph}<StatusGlyph kind={glyph.kind} still={glyph.still} />{/if}
+  </button>{#if said && !label}<span class="visually-hidden">, {said}</span>{/if}
+</div>
+
+<style>
+  .task-line {
+    --hook: 14px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    max-width: 100%;
+    min-height: var(--ctl-sm);
+    padding: 0 var(--sp-2) 0 0;
+    color: var(--text-2);
+    font: var(--t-body);
+    text-align: start;
+    background: none;
+    border: 0;
+    border-radius: var(--r-xs);
+    cursor: pointer;
+  }
+  .line:hover {
+    color: var(--text);
+  }
+  .line:hover .t {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* The hook: a quiet bend from the line above into this one. */
+  .hook {
+    flex: none;
+    align-self: flex-start;
+    width: var(--hook);
+    height: 13px;
+    margin-left: var(--sp-1);
+    border-bottom: 1.5px solid var(--text-3);
+    border-left: 1.5px solid var(--text-3);
+    border-bottom-left-radius: 8px;
+    opacity: 0.7;
+  }
+  .t {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .w {
+    flex: none;
+    color: var(--waits);
+    font: var(--t-small);
+  }
+  .line:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+</style>

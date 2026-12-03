@@ -46,9 +46,9 @@ test("the new window passes axe and keeps the focus along a task, the side and b
 
     await field.fill("Write the notes");
     await field.press("Enter");
-    await expect(centre.getByRole("log", { name: "Conversation with the Coordinator" })).toContainText(
-      "Started Write the notes.",
-    );
+    await expect(
+      centre.getByRole("log", { name: "Conversation with the Coordinator" }).getByTestId("coordinator-task"),
+    ).toContainText("Write the notes");
     await expect(field).toBeFocused();
     await expect(page.getByTestId("needs-button")).toHaveText(/3/);
     // At 200% zoom (640 px) the project's name and the Needs you count never lie under each other.
@@ -57,7 +57,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     const needs = await page.getByTestId("needs-button").boundingBox();
     expect(name && needs && name.x + name.width <= needs.x && name.width >= 24).toBe(true);
     await page.setViewportSize({ width: 1280, height: 720 });
-    // The task's name on the Started line opens it: the focus lands on the task's title.
+    // The task's line under the Coordinator's opens it: the focus lands on the task's title.
     await centre.getByRole("button", { name: "Write the notes", exact: true }).press("Enter");
     await expect(centre.getByRole("heading", { level: 2, name: "Write the notes" })).toBeFocused();
 

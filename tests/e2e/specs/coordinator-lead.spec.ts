@@ -23,7 +23,7 @@ test("a task goes on when its part's report is in, and the Coordinator reports i
   const coordinator = page.getByRole("main", { name: "Coordinator" });
   await page.getByRole("textbox", { name: "Tell the Coordinator what to do" }).fill("Triage the feedback");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(coordinator.getByText("Started Triage the feedback.")).toBeVisible();
+  await expect(coordinator.getByTestId("coordinator-task").first()).toContainText("Triage the feedback");
 
   // Parent, part, report, parent again: the task went on by itself.
   const report = coordinator.getByTestId("coordinator-report");

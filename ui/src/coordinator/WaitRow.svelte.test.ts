@@ -54,10 +54,10 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   await settle();
 
   // Compact rows: the word and the task, nothing opened yet.
-  expect(rows()).toEqual(["Wants approval Upgrade sqlx", "Stopped Broken build", "Ready for review Add slugify"]);
+  expect(rows()).toEqual(["Upgrade sqlx Wants approval", "Broken build Stopped", "Add slugify Ready for review"]);
 
   // An approval opens in its row, saying where it runs; Allow once answers it there.
-  button(row("Upgrade sqlx"), "Wants approval")?.click();
+  button(row("Upgrade sqlx"), "Upgrade sqlx")?.click();
   await settle(ARM_MS);
   expect(row("Upgrade sqlx")?.querySelector('[data-testid="approval-runs"]')?.textContent).toBe("in its copy of demo");
   button(row("Upgrade sqlx"), "Allow")?.click();
@@ -70,15 +70,15 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   expect(workspace.selected).toBe("coordinator");
 
   // A row without an answer here opens its task; what was answered here goes with the page.
-  button(row("Broken build"), "Stopped")?.click();
+  button(row("Broken build"), "Broken build")?.click();
   await settle();
   expect(workspace.selected).toBe(failed.id);
   workspace.openCoordinator();
   await settle();
-  expect(rows()).toEqual(["Stopped Broken build", "Ready for review Add slugify"]);
+  expect(rows()).toEqual(["Broken build Stopped", "Add slugify Ready for review"]);
 
   // Changes: Show changes opens the task with them in the side.
-  button(row("Add slugify"), "Ready for review")?.click();
+  button(row("Add slugify"), "Add slugify")?.click();
   await settle();
   button(row("Add slugify"), "Show changes")?.click();
   await settle();
@@ -88,7 +88,7 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   // Keep works from the row, seen or not, and Undo stays beside it.
   workspace.openCoordinator();
   await settle();
-  button(row("Add slugify"), "Ready for review")?.click();
+  button(row("Add slugify"), "Add slugify")?.click();
   await settle();
   button(row("Add slugify"), "Keep")?.click();
   await settle();

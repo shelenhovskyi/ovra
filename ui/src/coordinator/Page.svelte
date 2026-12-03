@@ -20,11 +20,14 @@ import { chatLink } from "../agents/links";
 import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
+import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import Centre from "../centre/Centre.svelte";
+import { cards, factsOf } from "../home/cards";
 import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
-import type { ReportItem } from "../lib/protocol";
+import { type Word, word, wordStatus } from "../kit/status";
+import type { CoordinatorEntry } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -35,8 +38,9 @@ import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import Questions from "./Questions.svelte";
 import { decided } from "./questions";
-import { codeSpans, reportView, shownReports, sinceWords } from "./report";
+import { reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
+import TaskLine from "./TaskLine.svelte";
 import { coordinatorThread } from "./thread.svelte";
 import WaitRow from "./WaitRow.svelte";
 import { awayWords, type Said, waits } from "./waits";
@@ -76,6 +80,46 @@ const asked = $derived(project ? needs.list.filter((n) => n.what === "question" 
 /** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
 const reports = $derived(shownReports(entries));
 const boards = taskBoards(transport);
+const approvals = approvalQueue(transport);
+/** Each task's word now, as the task list says it: the lines under the Coordinator's own follow it. */
+const live = $derived(
+  new Map(
+    project ? cards(factsOf(sessions, approvals, boards, project.id, needs.list)).map((c) => [c.id, c.word]) : [],
+  ),
+);
+/** A task's word now; one the list no longer shows (closed) goes by its session, else by what a report said. */
+function wordNow(session: string, said: Word | null = null): Word | null {
+  const shown = live.get(session);
+  if (shown) return shown;
+  const info = sessions.byId.get(session);
+  if (!info) return said;
+  return word(wordStatus(info), sessions.reviews.get(session)?.state ?? null, null);
+}
+/**
+ * The Started lines in a row hang under what the Coordinator said just
+ * before them; a run that follows no words of its own opens with a lead.
+ */
+const leads = $derived.by(() => {
+  const out = new Map<number, string>();
+  let run: CoordinatorEntry[] = [];
+  const close = (before: CoordinatorEntry | undefined) => {
+    const first = run[0];
+    if (first && before?.kind !== "reply")
+      out.set(first.id, run.length === 1 ? "Started a task:" : `Started ${run.length} tasks:`);
+  };
+  let before: CoordinatorEntry | undefined;
+  for (const entry of entries) {
+    if (entry.kind === "started") {
+      run.push(entry);
+      continue;
+    }
+    close(before);
+    run = [];
+    before = entry;
+  }
+  close(before);
+  return out;
+});
 /** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
 const seen = new SvelteSet<string>();
 const decidedRows = $derived.by(() => {
@@ -169,12 +213,6 @@ function openLink(href: string): void {
 
 function titleOf(session: string): string {
   return sessions.byId.get(session)?.title || "the task";
-}
-
-/** A report row's words: the agent's outcome, or the failure itself. */
-function outcomeText(item: ReportItem): string | null {
-  if (item.text) return item.text;
-  return item.outcome.state === "failed" ? item.outcome.message : null;
 }
 
 const find = new ConversationFind(() => talk ?? null);
@@ -318,9 +356,16 @@ export function focus(): void {
               </li>
             {:else if entry.kind === "started"}
               {@const session = entry.session}
-              <li class="said" data-entry={entry.id} tabindex="-1" in:rise>
+              {@const lead = leads.get(entry.id)}
+              <li class="said" class:line={!lead} data-entry={entry.id} tabindex="-1" in:rise>
                 <p class="who">Coordinator</p>
-                <p>Started {@render name(session)}.</p>
+                {#if lead}<p class="lead">{lead}</p>{/if}
+                <TaskLine
+                  title={titleOf(session)}
+                  word={wordNow(session)}
+                  before={lead ? "" : "Started"}
+                  onclick={() => workspace.openTask(session)}
+                />
               </li>
             {:else if entry.kind === "forwarded"}
               {@const session = entry.session}
@@ -337,14 +382,15 @@ export function focus(): void {
                   {@const session = went[0]}
                   <p>Continued {@render name(session)}.</p>
                 {:else if went.length > 1}
-                  <p>Continued {went.length} tasks:</p>
-                  <ul class="waits">
+                  <p class="lead">Continued {went.length} tasks:</p>
+                  <ul class="lines">
                     {#each went as session (session)}
                       <li>
-                        <button type="button" class="report-row" onclick={() => workspace.openTask(session)}>
-                          <span class="body"><span class="t" title={titleOf(session)}>{titleOf(session)}</span></span>
-                          <Icon name="chevron-right" small />
-                        </button>
+                        <TaskLine
+                          title={titleOf(session)}
+                          word={wordNow(session)}
+                          onclick={() => workspace.openTask(session)}
+                        />
                       </li>
                     {/each}
                   </ul>
@@ -359,22 +405,15 @@ export function focus(): void {
               {@const view = reportView(items, entry.working ?? [], titleOf)}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
                 <p class="who">Coordinator</p>
-                {#if view.rows.length > 1}<p>{view.lead}</p>{/if}
-                <ul class="waits">
+                {#if view.rows.length > 1}<p class="lead">{view.lead}</p>{/if}
+                <ul class="lines">
                   {#each view.rows as row (row.item.task)}
-                    {@const text = outcomeText(row.item)}
                     <li>
-                      <button type="button" class="report-row" onclick={() => workspace.openTask(row.item.session)}>
-                        <span class="w {row.group}">{row.word}</span>
-                        <span class="body">
-                          <span class="t" title={titleOf(row.item.session)}>{titleOf(row.item.session)}</span>
-                          {#if text}<span class="x"
-                              >{#each codeSpans(text) as part, n (n)}{#if part.code}<code>{part.text}</code
-                                  >{:else}{part.text}{/if}{/each}</span
-                            >{/if}
-                        </span>
-                        <Icon name="chevron-right" small />
-                      </button>
+                      <TaskLine
+                        title={titleOf(row.item.session)}
+                        word={wordNow(row.item.session, row.key)}
+                        onclick={() => workspace.openTask(row.item.session)}
+                      />
                     </li>
                   {/each}
                 </ul>
@@ -534,41 +573,21 @@ export function focus(): void {
   .asked {
     margin-top: var(--sp-4);
   }
-  .waits {
+  /* Tasks hang under the line that names them, close to it and to each other. */
+  .waits,
+  .lines {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-    margin: var(--sp-3) 0 0;
+    gap: 0;
+    margin: var(--sp-1) 0 0;
     padding: 0;
     list-style: none;
   }
-  .waits button {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    width: 100%;
-    min-height: var(--ctl-lg);
-    padding: 0 var(--sp-4);
-    color: var(--text);
-    font: var(--t-body);
-    text-align: start;
-    background: var(--s2);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-md);
+  .talk > .line {
+    margin-top: calc(var(--sp-1) - var(--sp-5));
   }
-  .waits button:hover {
-    background: var(--s3);
-  }
-  .w {
-    flex: none;
-    color: var(--waits);
-  }
-  /* What came of a task, told apart at a glance: stopped in the danger colour, done quiet. */
-  .w.failed {
-    color: var(--danger);
-  }
-  .w.done {
-    color: var(--text-2);
+  .lead + :global(.task-line) {
+    margin-top: var(--sp-1);
   }
   .name {
     padding: 0;
@@ -583,41 +602,8 @@ export function focus(): void {
   .name:hover {
     text-decoration: underline;
   }
-  .report-row code {
-    font-family: var(--mono);
-    font-size: 0.92em;
-  }
   .said-text {
     margin-top: var(--sp-2) !important;
     color: var(--text-2);
-  }
-  /* A report's row: the word, then the title over the agent's outcome, which may wrap. */
-  .waits .report-row {
-    align-items: baseline;
-    padding-block: var(--sp-3);
-  }
-  .report-row .w {
-    width: 9em;
-  }
-  .report-row .body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: var(--sp-1);
-    min-width: 0;
-  }
-  .report-row .x {
-    color: var(--text-2);
-    font: var(--t-small);
-  }
-  .report-row :global(svg) {
-    align-self: center;
-  }
-  .t {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 </style>

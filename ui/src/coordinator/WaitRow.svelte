@@ -16,8 +16,8 @@ import { openReview } from "../review/open-review.svelte";
 import { splitParts } from "../review/parts";
 import UndoDecision from "../review/UndoDecision.svelte";
 import { useOvra } from "../shell/context";
-import Icon from "../shell/Icon.svelte";
 import { changesSide } from "../side/changes-width";
+import TaskLine from "./TaskLine.svelte";
 import { inline, type Said, type Wait } from "./waits";
 
 let {
@@ -95,11 +95,7 @@ function press(): void {
 
 <div class="wait" data-testid="coordinator-wait">
   {#if shown}
-    <button type="button" class="row" aria-expanded={how ? open : undefined} onclick={press}>
-      <span class="w">{shown.word}</span>
-      <span class="t" {title}>{title}</span>
-      <span class="chev" class:down={open}><Icon name="chevron-right" small /></span>
-    </button>
+    <TaskLine {title} word={null} label={shown.word} expanded={how ? open : undefined} onclick={press} />
     {#if open && how}
       {@const need = shown.need}
       <div class="inline">
@@ -129,8 +125,8 @@ function press(): void {
       </div>
     {/if}
   {:else if said}
-    <div class="row done">
-      <span class="t" {title}>{title}</span>
+    <div class="done">
+      <TaskLine {title} word={null} onclick={() => workspace.openTask(lead)} />
       {#if review}<UndoDecision {review} />{/if}
     </div>
     <div class="inline"><ResultLine text={said.text} /></div>
@@ -138,55 +134,16 @@ function press(): void {
 </div>
 
 <style>
+  /* What a line opens sits under its title, in the column the title starts. */
   .wait {
-    overflow: hidden;
-    background: var(--s2);
-    border: 1px solid var(--separator);
-    border-radius: var(--r-md);
+    --line-indent: calc(var(--sp-1) + 14px + var(--sp-2));
   }
-  .row {
+  .inline {
+    margin: var(--sp-1) 0 var(--sp-3) var(--line-indent);
+  }
+  .done {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
-    width: 100%;
-    min-height: var(--ctl-lg);
-    padding: 0 var(--sp-4);
-    color: var(--text);
-    font: var(--t-body);
-    text-align: start;
-    background: none;
-    border: 0;
-  }
-  button.row:hover {
-    background: var(--s3);
-  }
-  .w {
-    flex: none;
-    color: var(--waits);
-  }
-  .t {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .chev {
-    display: inline-flex;
-    flex: none;
-    color: var(--text-2);
-  }
-  .chev.down {
-    transform: rotate(90deg);
-  }
-  .inline {
-    padding: 0 var(--sp-4) var(--sp-3);
-  }
-  .done + .inline {
-    margin-top: calc(-1 * var(--sp-2));
-  }
-  :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
   }
 </style>

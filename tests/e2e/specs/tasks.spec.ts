@@ -128,7 +128,7 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await box(page).fill("Write the notes");
   await page.keyboard.press("ControlOrMeta+Enter");
   // The conversation says it started, and the person stays in the (empty) box for the next one.
-  await expect(conversation).toContainText("Started Write the notes.");
+  await expect(conversation.getByTestId("coordinator-task")).toContainText("Write the notes");
   await expect(box(page)).toBeFocused();
   await expect(box(page)).toHaveValue("");
 

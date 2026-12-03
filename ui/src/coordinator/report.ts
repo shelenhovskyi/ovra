@@ -2,11 +2,12 @@
 // (docs/specs/coordinator-lead.md): one line that says what came of them, then
 // the tasks in groups, what needs the person first. Pure: titles are passed in.
 
+import type { Word } from "../kit/status";
 import type { CoordinatorEntry, Outcome, ReportItem, ReviewState, SessionId } from "../lib/protocol";
 
 type Group = "needs" | "failed" | "done";
 
-type Row = { item: ReportItem; group: Group; word: string };
+type Row = { item: ReportItem; group: Group; key: Word };
 
 export type ReportView = {
   /** The first line: '"Fix the login" is done.' or "3 tasks: 1 needs you, 2 done." */
@@ -29,33 +30,33 @@ function groupOf(outcome: Outcome): Group {
  * that failed is Stopped there, its row says why; one with nothing to decide
  * is Kept, Discarded or No changes by what the person did with its changes.
  */
-function wordOf(outcome: Outcome): string {
+function outcomeWord(outcome: Outcome): Word {
   switch (outcome.state) {
     case "approval":
-      return "Wants approval";
+      return "wants-approval";
     case "question":
-      return "Asks you";
+      return "asks-you";
     case "review":
-      return "Ready for review";
+      return "ready-for-review";
     case "failed":
-      return "Stopped";
+      return "stopped";
     case "done":
       return doneWord(outcome.decided);
   }
 }
 
-function doneWord(decided: ReviewState | undefined): string {
+function doneWord(decided: ReviewState | undefined): Word {
   switch (decided) {
     case "approved":
     case "partly_approved":
-      return "Kept";
+      return "kept";
     case "rejected":
-      return "Discarded";
+      return "discarded";
     case "open":
     case "published":
-      return "Ready for review";
+      return "ready-for-review";
     case undefined:
-      return "No changes";
+      return "no-changes";
   }
 }
 
@@ -111,7 +112,7 @@ export function reportView(
   title: (session: SessionId) => string,
 ): ReportView {
   const rows = items
-    .map((item) => ({ item, group: groupOf(item.outcome), word: wordOf(item.outcome) }))
+    .map((item) => ({ item, group: groupOf(item.outcome), key: outcomeWord(item.outcome) }))
     .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group));
   const tally: Record<Group, number> = { needs: 0, failed: 0, done: 0 };
   for (const row of rows) tally[row.group]++;
@@ -136,12 +137,4 @@ export function sinceWords(entries: readonly CoordinatorEntry[], since: number):
     }
   }
   return any ? counts(tally) : null;
-}
-
-/** `text` cut at its backticks: the parts inside them are code; `**` and stray backticks are dropped. */
-export function codeSpans(text: string): { text: string; code: boolean }[] {
-  const parts = text.replaceAll("**", "").split("`");
-  // An odd backtick has no partner: its part is plain text.
-  const pairs = parts.length % 2 === 1 ? parts.length : parts.length - 1;
-  return parts.map((part, n) => ({ text: part, code: n % 2 === 1 && n < pairs })).filter((part) => part.text !== "");
 }

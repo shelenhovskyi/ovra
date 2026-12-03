@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { codeSpans, reportView, shownReports, sinceWords } from "./report";
+import { reportView, shownReports, sinceWords } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -30,7 +30,7 @@ it("counts several and lists what needs the person first", () => {
     title,
   );
   expect(view.lead).toBe("4 tasks: 2 need you, 1 stopped, 1 done.");
-  expect(view.rows.map((r) => r.word)).toEqual(["Wants approval", "Ready for review", "Stopped", "No changes"]);
+  expect(view.rows.map((r) => r.key)).toEqual(["wants-approval", "ready-for-review", "stopped", "no-changes"]);
 });
 
 it("words each row as the task list does", () => {
@@ -40,8 +40,8 @@ it("words each row as the task list does", () => {
       outcomes.map((o, i) => item(`s${i}`, o)),
       [],
       title,
-    ).rows.map((r) => r.word);
-  expect(words([{ state: "failed", message: "x", retried: true }])).toEqual(["Stopped"]);
+    ).rows.map((r) => r.key);
+  expect(words([{ state: "failed", message: "x", retried: true }])).toEqual(["stopped"]);
   expect(
     words([
       { state: "done", decided: "approved" },
@@ -49,7 +49,7 @@ it("words each row as the task list does", () => {
       { state: "done", decided: "published" },
       { state: "done" },
     ]),
-  ).toEqual(["Kept", "Discarded", "Ready for review", "No changes"]);
+  ).toEqual(["kept", "discarded", "ready-for-review", "no-changes"]);
 });
 
 it("sums the reports written while the person was away", () => {
@@ -82,19 +82,4 @@ it("shows each task once, in its latest report, and leaves what needs the person
     [1, ["s2"]],
   ]);
   expect(shownReports([report(1, [item("s1", { state: "question" })])]).size).toBe(0);
-});
-
-it("shows code in backticks as code and drops bold marks", () => {
-  expect(codeSpans("Added `slugify` to **src/text.js**")).toEqual([
-    { text: "Added ", code: false },
-    { text: "slugify", code: true },
-    { text: " to src/text.js", code: false },
-  ]);
-  // A backtick without its partner stays plain.
-  expect(codeSpans("a `b` c `d")).toEqual([
-    { text: "a ", code: false },
-    { text: "b", code: true },
-    { text: " c ", code: false },
-    { text: "d", code: false },
-  ]);
 });
