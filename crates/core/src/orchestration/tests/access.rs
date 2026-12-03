@@ -183,6 +183,16 @@ async fn a_coordinator_at_full_access_reads_its_parts_copies_in_ovras_data_unask
         lead.ask(read, None, None).await.decision,
         crate::protocol::permissions::Decision::Allow
     );
-    // The part's copy is no one else's: its worker has none to lead.
+    // The part's copy is no one else's: its worker has none to lead, nor
+    // has another task's coordinator.
     assert!(crate::orchestration::led_copies(&core, &sid("s2")).is_empty());
+    let other = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "other work", "access": "full_access"}});
+    ok(&core, other).await;
+    let boss = caller("s3", ToolRole::Coordinator);
+    assert!(core.spawn_agent(&boss, "v", "y", false).await.is_ok());
+    let theirs = crate::orchestration::led_copies(&core, &sid("s3"));
+    assert_eq!(theirs.len(), 1);
+    assert!(!theirs.contains(copy));
+    assert_eq!(crate::orchestration::led_copies(&core, &sid("s1")), copies);
 }

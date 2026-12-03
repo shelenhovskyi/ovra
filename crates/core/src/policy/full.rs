@@ -120,11 +120,16 @@ pub(crate) fn asks(
     );
     let removes = matches!(call.kind, ToolKind::Delete | ToolKind::Move);
     // A coordinator reads its parts' copies as its own task's work; keys
-    // and agents' settings in them still ask. A search's pattern is from
-    // its folder, so every path of the call is placed from that copy.
+    // and agents' settings in them still ask. The copy is the one the
+    // call's first path (its file or search folder) is in; a search's
+    // pattern is placed from it, any other path must be in it too.
     let copy = matches!(call.kind, ToolKind::Read | ToolKind::Search)
-        .then(|| call.paths.iter().find_map(|p| led_copy(guard, p)))
-        .flatten();
+        .then(|| call.paths.first().and_then(|p| led_copy(guard, p)))
+        .flatten()
+        .filter(|copy| {
+            matches!(tool, "Glob" | "Grep" | "LS")
+                || call.paths.iter().all(|p| led_copy(guard, p) == Some(*copy))
+        });
     let path = call.paths.iter().find_map(|p| {
         let path = Named {
             text: p,
@@ -534,90 +539,81 @@ fn moves_away(part: &[String], outside: &dyn Fn(&str) -> bool) -> bool {
     moves || (finds && acts && part[1..].iter().any(|w| folder(w) && outside(w)))
 }
 
-/// `command` without the text of each heredoc that only writes text: a
-/// quoted one (`<<'E'`, no expansion in it) of a `cat` or `tee` whose
-/// output goes to no other program. A file an agent writes that way (a
+/// `command` without the text of its heredoc when that only writes a
+/// file: a quoted one (`<<'E'`, no expansion in it) of a `cat` or `tee`
+/// on the command's first line, which holds nothing else but `mkdir` or
+/// `cd` before it and plain words. A file an agent writes that way (a
 /// test's `import '../cart.js'`) names no path to the shell. Any other
 /// heredoc stays, as its text may be run or expanded.
 fn without_written_text(command: &str) -> String {
-    let mut kept = String::new();
-    // The quote a line ends in, if any: a heredoc inside quotes is text
-    // of another program (`python3 -c "…"`).
-    let mut quote = None;
     let mut lines = command.split_inclusive('\n');
-    while let Some(line) = lines.next() {
-        kept.push_str(line);
-        let open = quote.is_some();
-        quote = ends_quoted(quote, line);
-        if open {
-            continue;
-        }
-        let Some((end, tabs)) = written_text(line.trim_end_matches(['\n', '\r'])) else {
-            continue;
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    let Some((end, tabs)) = written_text(first.trim_end_matches(['\n', '\r'])) else {
+        return command.to_owned();
+    };
+    let mut kept = format!("{first}\n");
+    for body in lines.by_ref() {
+        let body = body.trim_end_matches(['\n', '\r']);
+        let body = if tabs {
+            body.trim_start_matches('\t')
+        } else {
+            body
         };
-        for body in lines.by_ref() {
-            let body = body.trim_end_matches(['\n', '\r']);
-            let body = if tabs {
-                body.trim_start_matches('\t')
-            } else {
-                body
-            };
-            if body == end {
-                kept.push('\n');
-                break;
-            }
+        if body == end {
+            break;
         }
     }
+    kept.extend(lines);
     kept
 }
 
-/// The quote still open after `line`, which starts inside `quote`.
-fn ends_quoted(mut quote: Option<char>, line: &str) -> Option<char> {
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match (quote, c) {
-            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
-            (Some('"') | None, '\\') => {
-                chars.next();
-            }
-            (None, '\'' | '"') => quote = Some(c),
-            _ => {}
+/// The end word of the heredoc `line` opens, and whether its lines may
+/// start with tabs (`<<-`), when the line is only `mkdir … && ` or
+/// `cd … && ` steps, then `cat` or `tee` with plain words and redirects
+/// to plain names, and one quoted heredoc.
+fn written_text(line: &str) -> Option<(String, bool)> {
+    // Plain words: nothing the shell expands, quotes, joins or redirects.
+    let plain = |w: &str| {
+        !w.is_empty()
+            && !w.contains([
+                '\'', '"', '#', '&', '|', '<', '>', '{', '}', '$', '`', '(', ')', '\\', ';', '=',
+                '*', '?', '[', ']', '~', '!',
+            ])
+    };
+    let mut steps: Vec<&str> = line.split("&&").collect();
+    let last = steps.pop()?;
+    for step in steps {
+        let words: Vec<&str> = step.split_whitespace().collect();
+        let ok = matches!(words.first(), Some(&("mkdir" | "cd"))) && words.iter().all(|w| plain(w));
+        if !ok {
+            return None;
         }
     }
-    quote
-}
-
-/// The end word of the one heredoc on `line`, and whether its lines may
-/// start with tabs (`<<-`), when it only writes text: quoted, its command
-/// a `cat` or `tee`, nothing on the line that runs or expands anything
-/// else, and its output piped nowhere.
-fn written_text(line: &str) -> Option<(String, bool)> {
-    let at = line.find("<<")?;
-    if line[at + 2..].contains("<<") || line.contains(['`', '$', '(', ')', '\\']) {
-        return None;
-    }
-    // The simple command the heredoc belongs to, and what follows it.
-    let start = line[..at].rfind([';', '&', '|']).map_or(0, |i| i + 1);
-    if line[..start].ends_with('|') && !line[..start].ends_with("||") {
-        return None;
-    }
-    let rest = &line[at + 2..];
+    let at = last.find("<<")?;
+    let rest = &last[at + 2..];
     let tabs = rest.starts_with('-');
-    let rest = rest.strip_prefix('-').unwrap_or(rest).trim_start();
+    let rest = rest
+        .strip_prefix('-')
+        .unwrap_or(rest)
+        .trim_start_matches([' ', '\t']);
     let quote = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
     let close = rest[1..].find(quote)? + 1;
     let end = &rest[1..close];
-    if end.is_empty() || end.contains(char::is_whitespace) {
+    if !plain(end) {
         return None;
     }
-    let after = &rest[close + 1..];
-    let stop = after.find([';', '&', '|']).unwrap_or(after.len());
-    if after[stop..].starts_with('|') && !after[stop..].starts_with("||") {
-        return None;
-    }
-    let own = format!("{} {}", &line[start..at], &after[..stop]);
-    let program = own.split_whitespace().next()?;
-    matches!(program, "cat" | "tee").then(|| (end.to_owned(), tabs))
+    // `cat` or `tee`, its options and files, `>`/`>>` to a plain name.
+    let around = format!("{} {}", &last[..at], &rest[close + 1..]);
+    let around = around.replace(">>", " > ").replace('>', " > ");
+    let words: Vec<&str> = around.split_whitespace().collect();
+    let program = matches!(words.first(), Some(&("cat" | "tee")));
+    let fine = words
+        .iter()
+        .enumerate()
+        .all(|(i, w)| plain(w) || (*w == ">" && words.get(i + 1).is_some_and(|n| plain(n))));
+    (program && fine).then(|| (end.to_owned(), tabs))
 }
 
 /// `command` as the shell splits it: simple commands (between `;`, `&`,

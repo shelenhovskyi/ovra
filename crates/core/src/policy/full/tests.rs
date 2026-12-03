@@ -478,9 +478,57 @@ fn a_file_written_through_a_quoted_heredoc_is_text_not_paths() {
         "cat <<'E' | sh\nrm ../../../../ovra.db\nE",
         "cat > x <<E\n../../../../ovra.db\nE",
         "python3 -c \"\ncat <<'E'\nopen('../../../../ovra.db')\nE\n\"",
+        // What bash reads otherwise than as a heredoc of cat alone.
+        "cat x # <<'E'\nrm -rf ../../../../ovra.db\nE",
+        "cat '<<\"E\"'\nrm -rf ../../../../ovra.db\nE",
+        "sh -c \"true; cat <<'E'\"\nrm -rf ../../../../ovra.db\nE",
+        "sh -s \\\ncat <<'E'\nrm -rf ../../../../ovra.db\nE",
+        "python3 <<'E'\nif 0: pass; cat <<'F'\nimport os; os.remove('../../../../ovra.db')\nF\nE",
+        "cat <<'E' 2>&1 | sh\nrm -rf ../../../../ovra.db\nE",
+        "{\ncat <<'E'\nrm -rf ../../../../ovra.db\nE\n} | sh",
+        "cat() { sh; }\ncat <<'E'\nrm -rf ../../../../ovra.db\nE",
+        "exec > >(sh)\ncat <<'E'\nrm -rf ../../../../ovra.db\nE",
+        "mkfifo f; sh <f & cat >f <<'E'\nrm -rf ../../../../ovra.db\nE",
+        "sh -s && cat <<'E'\nrm -rf ../../../../ovra.db\nE",
+        "cat <<'E' && sh\nrm -rf ../../../../ovra.db\nE",
         // A key named in the text still asks.
         "cat > x <<'E'\n~/.ssh/id_rsa\nE",
     ] {
         assert!(!runs(command), "{command}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn only_a_calls_first_path_in_a_parts_copy_places_its_paths_from_there() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let part = data.join("worktrees/44c2/t16/text-slugify");
+    let policy = Policy::default();
+    let copies = [part.clone()];
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+        copies: &copies,
+    };
+    // A project opened at the home folder.
+    let home = Path::new("/Users/me");
+    let in_part = |name: &str| part.join(name).to_string_lossy().into_owned();
+    let grep = crate::fakes::tool(
+        "Grep",
+        json!({"pattern": "x", "path": "Library/Application Support/dev.ovra.app",
+               "glob": in_part("**")}),
+    )
+    .call;
+    assert!(!allows(&guard, "Grep", &grep, home));
+    let mut read = crate::protocol::agents::ToolCall {
+        kind: crate::protocol::agents::ToolKind::Read,
+        ..Default::default()
+    };
+    read.paths = vec![
+        in_part("a.js"),
+        "Library/Application Support/dev.ovra.app/ovra.db".to_owned(),
+    ];
+    assert!(!allows(&guard, "acp:read", &read, home));
+    read.paths = vec![in_part("a.js"), in_part("b.js")];
+    assert!(allows(&guard, "acp:read", &read, home));
 }
