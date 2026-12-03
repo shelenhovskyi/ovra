@@ -56,9 +56,10 @@ pub(super) async fn run(core: &Core, session: &SessionId) {
     let id = entry.id.clone();
     let held = match keep_if_ready(core, &entry).await {
         Ok(held) => held,
+        // What an earlier look found still stands.
         Err(e) => {
             tracing::debug!(review = %id.0, "not kept automatically: {}", e.message);
-            None
+            return;
         }
     };
     // The bar names what held it, until a later look finds otherwise.
@@ -117,16 +118,14 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
     match check::defined(core.fs_service(), &root).await {
         Ok(false) => {}
         Ok(true) => {
-            let now = review::find(core, &entry.id)?;
-            if !now
-                .check
-                .as_ref()
-                .is_some_and(|c| c.passed_on(tree.as_ref()))
-            {
-                return Ok(Some(Held::Check));
+            // No run yet says nothing: its end looks again.
+            match review::find(core, &entry.id)?.check {
+                Some(c) if c.passed_on(tree.as_ref()) => {}
+                Some(_) => return Ok(Some(Held::Check)),
+                None => return Ok(None),
             }
         }
-        Err(_) => return Ok(Some(Held::Check)),
+        Err(_) => return Ok(None),
     }
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;

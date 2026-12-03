@@ -19,6 +19,12 @@ async fn worker(f: &Fx, files: &[(&str, &str)]) -> String {
     worker.worktree
 }
 
+fn auto_keep_entries_hold_nothing(core: &Core) -> bool {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    guard.reviews.iter().all(|r| r.held.is_none())
+}
+
 async fn ask_for_review(f: &Fx) {
     let me = caller("s2", ToolRole::Worker);
     let asked = f.core.request_review(&me, None, "done").await;
@@ -137,9 +143,15 @@ async fn what_needs_the_persons_eyes_waits_for_them() {
         let item = first(&f.core).await;
         assert_eq!(item.state, ReviewState::Open, "{files:?}");
         assert_eq!(item.held, Some(held), "{files:?}");
-        // Kept by the person from then on, it no longer says so.
-        set_auto_keep(&f.core, false).await;
+        // Taken in hand, or kept by the person from then on, it no longer says so.
+        ok(
+            &f.core,
+            json!({"method": "review.comment", "params": {"id": "r1", "text": "look"}}),
+        )
+        .await;
         assert_eq!(first(&f.core).await.held, None);
+        set_auto_keep(&f.core, false).await;
+        assert!(auto_keep_entries_hold_nothing(&f.core));
     }
 }
 

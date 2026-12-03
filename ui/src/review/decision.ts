@@ -79,7 +79,7 @@ export function decidedLine(items: readonly ReviewItem[]): string {
   return states.length > 0 ? `${states.join(", ")}.` : "Nothing to review.";
 }
 
-/** Why Keep is not offered yet: the changes were not on screen. */
+/** What the line says beside Show changes, until the changes were on screen. */
 export function showFirstLine(review: TaskReview): string {
   const count = review.files.length === 1 ? "1 file changed" : `${review.files.length} files changed`;
   const names = review.repos.flatMap((r) => (r.name ? [r.name] : []));

@@ -46,8 +46,10 @@ task; the person stays where they are, the answer lands in the Coordinator
 conversation and the row shows "1 new reply". The app opens on the
 Coordinator.
 
-**Review rules carried over from B:** Keep only after the changes were on
-screen ("Show changes" first); for big changes the read count ("4 of 30
+**Review rules carried over from B:** Keep acts at once, "Show changes"
+beside it until the changes were on screen (owner, 2026-12-03, was "Show
+changes" first; Undo takes a Keep back, and a change to git's own settings
+is said in the bar until then); for big changes the read count ("4 of 30
 read"); the Done / Checked / Left for you summary; Discard alone on the far
 left, Ask for changes and Keep on the right; a decided task stays where it is
 until the person leaves it ("settle in place"); "From your message" link

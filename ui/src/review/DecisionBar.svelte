@@ -21,7 +21,7 @@
 import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import { updatedText } from "../inbox/behind";
-import { notCopiedHint } from "../inbox/describe";
+import { gitWarning, notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
@@ -164,6 +164,12 @@ function measure(node: HTMLElement): (() => void) | undefined {
 const compact = $derived((barWidth > 0 && barWidth < COMPACT) || (windowWidth > 0 && windowWidth < NARROW));
 /** Why Ovra left these changes for the person, with Keep changes set to Automatically. */
 const held = $derived(heldLine(open));
+/**
+ * Git's own settings changed: Keep leaves them, but the person must hear it
+ * before their next commit. The changes' summary says it once they are on
+ * screen; until then the bar does, as Keep no longer waits for them.
+ */
+const gitWarnings = $derived(shown ? [] : open.map(gitWarning).filter((w): w is string => w !== null));
 const moved = $derived([
   // Keep acts without them on screen; Show changes stands beside it, or in More where the row has no room.
   ...(!shown && (compact || clash !== null || failed !== null) ? [{ label: "Show changes", run: showChanges }] : []),
@@ -311,6 +317,8 @@ $effect(() =>
   keys
     ? registerBoardCommand("review.keep", () => {
         if (typing()) return;
+        // Never nothing (KEY-13): what Keep waits for is read out.
+        if (waits !== null) return announce(waits);
         return keep();
       })
     : undefined,
@@ -363,6 +371,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
         <span>{tickText(t)}</span>
       </label>
     {/each}
+    {#each gitWarnings as warning (warning)}<p class="case" role="note">{warning}</p>{/each}
     {#if waits}<p class="case">{waits}</p>{/if}
     {#if review.keepAllWaits}<p class="case">{review.keepAllWaits}</p>{/if}
     {#if inbox.error}<p class="case error" role="alert">{inbox.error}</p>{/if}

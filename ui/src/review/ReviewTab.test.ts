@@ -281,6 +281,18 @@ describe("a task's Review tab", () => {
     expect(text("review-decision")).toContain("Not kept automatically: cart.js changed in your project too.");
     expect(named("Keep changes")).toBeTruthy();
   });
+
+  it("says in the bar that git's settings changed, while Keep needs no look at the changes", async () => {
+    await setup(
+      review("r1", {
+        mode: "isolated",
+        files: [change("a.ts")],
+        git_changes: [{ path: ".git/hooks/pre-commit", kind: "added" }],
+      }),
+      { tab: false },
+    );
+    expect(text("review-decision")).toContain("Git hooks run programs when you commit or push");
+  });
 });
 
 describe("a big change", () => {

@@ -593,6 +593,10 @@ async fn ovras_keep_waits_for_the_check_and_only_a_pass_keeps() {
         assert_eq!(state, want, "passes: {passes}");
         let kept = f.wt.files(ROOT).get("a.rs").map(String::as_str) == Some("two\n");
         assert_eq!(kept, passes);
+        if !passes {
+            let held = reviews(&f.core).await[0].held.clone();
+            assert_eq!(held, Some(crate::protocol::review::Held::Check));
+        }
     }
 }
 
@@ -612,5 +616,7 @@ async fn ovras_keep_waits_when_the_check_went_unfinished() {
     until(&mut rx, "s2", AgentStatus::Idle).await;
     assert_eq!(check(&f.core).await, None, "the run went");
     crate::orchestration::auto_keep::run(&f.core, &sid("s2")).await;
-    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+    let item = reviews(&f.core).await.remove(0);
+    // No run says nothing yet: a new one's end looks again.
+    assert_eq!((item.state, item.held), (ReviewState::Open, None));
 }
