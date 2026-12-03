@@ -8,6 +8,11 @@ use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, ToolCaller};
 
+/// The most new errors an action's answer shows.
+const NEW_ERRORS: usize = 5;
+/// Console messages read at once for them: as many as a page keeps.
+const CONSOLE_KEPT: usize = 1000;
+
 impl Core {
     /// `browser_open`: a new page of the caller's browser.
     pub async fn browser_open(
@@ -38,6 +43,35 @@ impl Core {
         self.browser_page(caller, page)?;
         self.browser_state().browser.act(page, action).await?;
         self.browser_page(caller, page)
+    }
+
+    /// The errors `page` logged since the caller last heard of them here,
+    /// the latest [`NEW_ERRORS`] of them, and how many there were: what an
+    /// action's answer adds, so the agent sees what its step broke.
+    pub fn browser_new_errors(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+    ) -> Result<(Vec<ConsoleEntry>, usize)> {
+        self.browser_page(caller, page)?;
+        let state = self.browser_state();
+        let since = {
+            let st = state.lock();
+            st.sessions
+                .get(&caller.session)
+                .and_then(|p| p.heard.get(page).copied())
+                .unwrap_or(0)
+        };
+        let logged = state.browser.console(page, since, CONSOLE_KEPT)?;
+        if let Some(last) = logged.last()
+            && let Some(pages) = state.lock().sessions.get_mut(&caller.session)
+        {
+            pages.heard.insert(page.clone(), last.n);
+        }
+        let errors: Vec<ConsoleEntry> = logged.into_iter().filter(|e| e.level == "error").collect();
+        let count = errors.len();
+        let latest = errors[count.saturating_sub(NEW_ERRORS)..].to_vec();
+        Ok((latest, count))
     }
 
     /// `browser_snapshot`: the accessibility tree as text with refs.
@@ -77,22 +111,23 @@ impl Core {
         self.browser_state().browser.network(page, since, limit)
     }
 
-    /// `browser_screenshot`: a PNG of the viewport, the page or a ref. The
-    /// session keeps its last few for the person to see in Reviews.
+    /// `browser_screenshot`: a PNG of the viewport, the page or a ref, and
+    /// the id it is kept under (`browser.shot`): the session keeps its last
+    /// few for the person to see in its conversation and in Reviews.
     pub async fn browser_screenshot(
         &self,
         caller: &ToolCaller,
         page: &PageId,
         target: Option<String>,
         full_page: bool,
-    ) -> Result<Vec<u8>> {
+    ) -> Result<(Vec<u8>, Option<u64>)> {
         let info = self.browser_page(caller, page)?;
         let state = self.browser_state();
         let png = state.browser.screenshot(page, target, full_page).await?;
         // The page as it is now: an action may have moved it meanwhile.
         let info = self.browser_page(caller, page).unwrap_or(info);
-        state.lock().shots.keep(&caller.session, info, &png);
-        Ok(png)
+        let id = state.lock().shots.keep(&caller.session, info, &png);
+        Ok((png, id))
     }
 
     /// `browser_inspect`: a ref of `page`, or a pick the caller's messages

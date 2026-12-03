@@ -276,7 +276,7 @@ async fn open(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<
             }
         };
     }
-    Ok(content(&page_json(&page)))
+    acted(core, caller, &page)
 }
 
 /// The named device, with `width` and `height` over its own; without a
@@ -370,7 +370,7 @@ async fn more(
         .browser_act(caller, &PageId(page), action)
         .await
         .map_err(failed)?;
-    Ok(content(&page_json(&after)))
+    acted(core, caller, &after)
 }
 
 async fn navigate(
@@ -391,7 +391,7 @@ async fn navigate(
         .browser_act(caller, &page, action)
         .await
         .map_err(failed)?;
-    Ok(content(&page_json(&after)))
+    acted(core, caller, &after)
 }
 
 async fn act(
@@ -449,7 +449,7 @@ async fn act(
         .browser_act(caller, &PageId(page), action)
         .await
         .map_err(failed)?;
-    Ok(content(&page_json(&after)))
+    acted(core, caller, &after)
 }
 
 async fn eval(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
@@ -558,11 +558,16 @@ async fn screenshot(
 ) -> Result<Vec<Value>, String> {
     let args: Screenshot = parse(arguments)?;
     let page = PageId(args.page_id);
-    let png = core
+    let (png, kept) = core
         .browser_screenshot(caller, &page, args.target, args.full_page)
         .await
         .map_err(failed)?;
-    Ok(vec![image_block(&png)])
+    // The id lets the person's conversation show the same picture.
+    let mut answer = kept
+        .map(|id| content(&json!({ "shot": id })))
+        .unwrap_or_default();
+    answer.push(image_block(&png));
+    Ok(answer)
 }
 
 async fn inspect(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
@@ -595,6 +600,22 @@ pub(crate) fn origin(url: &str) -> String {
         .find(['/', '?', '#'])
         .map_or(url.len(), |i| start + i);
     url[..end].to_owned()
+}
+
+/// The page after an action, with the errors it logged since the agent
+/// last heard of them, as data from the page: what the step may have broken.
+fn acted(core: &Core, caller: &ToolCaller, page: &PageInfo) -> Result<Vec<Value>, String> {
+    let mut answer = page_json(page);
+    let (errors, count) = core.browser_new_errors(caller, &page.id).map_err(failed)?;
+    if count > 0 {
+        let lines: Vec<String> = errors
+            .iter()
+            .map(|e| format!("{} {}", e.n, e.text))
+            .collect();
+        answer["new_errors"] = json!(count);
+        answer["errors"] = json!(untrusted(&origin(&page.url), &lines.join("\n")));
+    }
+    Ok(content(&answer))
 }
 
 /// A page's id, and its address and title as data from it.

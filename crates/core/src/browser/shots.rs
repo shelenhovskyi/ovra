@@ -34,9 +34,10 @@ struct Shot {
 }
 
 impl Shots {
-    pub(super) fn keep(&mut self, session: &SessionId, page: PageInfo, png: &[u8]) {
+    /// Keeps the screenshot; its id, or `None` for one too large to keep.
+    pub(super) fn keep(&mut self, session: &SessionId, page: PageInfo, png: &[u8]) -> Option<u64> {
         if png.is_empty() || png.len() > MAX_SHOT {
-            return;
+            return None;
         }
         self.last_id += 1;
         let info = ShotInfo {
@@ -57,6 +58,7 @@ impl Shots {
         while self.bytes > MAX_ALL {
             self.remove(Some(0));
         }
+        Some(self.last_id)
     }
 
     fn remove(&mut self, at: Option<usize>) {

@@ -103,7 +103,7 @@ async fn the_agents_screenshots_stay_for_the_person_after_its_browser_ends() {
     let page = open(&f.core, "http://localhost:5173/").await;
     let page = page.unwrap_or_else(|e| panic!("{e}")).id;
     let shot = f.core.browser_screenshot(&me, &page, None, true).await;
-    assert_eq!(shot.ok().as_deref(), Some(FAKE_PNG));
+    assert_eq!(shot.ok(), Some((FAKE_PNG.to_vec(), Some(1))));
     ok(
         &f.core,
         json!({"method": "browser.close", "params": {"page": page}}),

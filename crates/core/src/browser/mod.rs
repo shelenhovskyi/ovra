@@ -73,6 +73,9 @@ struct Pages {
     /// Keys the person pressed, counted: a script that ran while they
     /// typed sees what they typed.
     keys: u64,
+    /// Per page, the last console message whose errors the agent heard of
+    /// after an action.
+    heard: BTreeMap<PageId, u64>,
     /// Picks for the session's next message, with their pages.
     picks: Vec<(PageId, Pick)>,
     /// Picks its messages carried, the latest last.
