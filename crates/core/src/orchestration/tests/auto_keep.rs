@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::orchestration::auto_keep;
+use crate::protocol::review::Held;
 
 /// A task whose one idle worker, `s2`, wrote `files` in its copy; answers
 /// the copy's folder.
@@ -108,12 +109,24 @@ async fn with_review_each_task_the_changes_wait() {
 #[tokio::test]
 async fn what_needs_the_persons_eyes_waits_for_them() {
     // A protected file; a file the person changed too; a weakened test.
-    let cases: [&[(&str, &str)]; 3] = [
-        &[("b.rs", "new\n"), (".claude/settings.json", "{}\n")],
-        &[("a.rs", "two\n")],
-        &[("tests/a_test.rs", "#[ignore]\n#[test]\nfn a() {}\n")],
+    // The bar names what held it.
+    let cases: [(&[(&str, &str)], Held); 3] = [
+        (
+            &[("b.rs", "new\n"), (".claude/settings.json", "{}\n")],
+            Held::Protected,
+        ),
+        (
+            &[("a.rs", "two\n")],
+            Held::Clash {
+                files: vec!["a.rs".into()],
+            },
+        ),
+        (
+            &[("tests/a_test.rs", "#[ignore]\n#[test]\nfn a() {}\n")],
+            Held::Tests,
+        ),
     ];
-    for files in cases {
+    for (files, held) in cases {
         let f = fx(say()).await;
         set_auto_keep(&f.core, true).await;
         worker(&f, files).await;
@@ -121,7 +134,12 @@ async fn what_needs_the_persons_eyes_waits_for_them() {
         f.wt.put(ROOT, "a.rs", "mine\n");
         ask_for_review(&f).await;
         auto_keep::run(&f.core, &sid("s2")).await;
-        assert_eq!(first(&f.core).await.state, ReviewState::Open, "{files:?}");
+        let item = first(&f.core).await;
+        assert_eq!(item.state, ReviewState::Open, "{files:?}");
+        assert_eq!(item.held, Some(held), "{files:?}");
+        // Kept by the person from then on, it no longer says so.
+        set_auto_keep(&f.core, false).await;
+        assert_eq!(first(&f.core).await.held, None);
     }
 }
 

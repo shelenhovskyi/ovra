@@ -96,7 +96,17 @@ export type ReviewItem = {
   last_step?: boolean;
   /** Ovra kept it by "Keep changes: Automatically" (docs/specs/auto-keep.md), not the person's own Keep. */
   auto_kept?: boolean;
+  /** With "Keep changes: Automatically", why Ovra left this open item for the person. */
+  held?: Held;
 };
+
+/** Why Ovra did not keep an item by itself (docs/specs/auto-keep.md). */
+export type Held =
+  | { kind: "protected" }
+  | { kind: "git" }
+  | { kind: "check" }
+  | { kind: "tests" }
+  | { kind: "clash"; files: string[] };
 
 /** How far the project moved on since a worker's base. */
 export type Behind = {

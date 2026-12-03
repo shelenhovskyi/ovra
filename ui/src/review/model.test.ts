@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { change, review } from "../inbox/fake-review";
-import { decidedLine, failedCheck, keepLine, keepWaits, protectedTick } from "./decision";
+import { decidedLine, failedCheck, heldLine, keepLine, keepWaits, protectedTick } from "./decision";
 import { isGenerated, readLine, sizeLine, stepFrom, taskItems, taskReview } from "./model";
 import { ReviewReads } from "./read.svelte";
 
@@ -148,5 +148,18 @@ describe("the decision bar's words", () => {
       "Kept, Discarded.",
     );
     expect(decidedLine([review("a", { state: "approved", auto_kept: true })])).toBe("Kept automatically.");
+  });
+
+  it("names why Ovra left the changes for the person", () => {
+    expect(heldLine([review("a")])).toBeNull();
+    expect(heldLine([review("a", { held: { kind: "clash", files: ["cart.js"] } })])).toBe(
+      "Not kept automatically: cart.js changed in your project too.",
+    );
+    expect(heldLine([review("a", { held: { kind: "clash", files: ["a", "b", "c"] } })])).toBe(
+      "Not kept automatically: 3 files changed in your project too.",
+    );
+    expect(heldLine([review("a", { held: { kind: "tests" } })])).toBe(
+      "Not kept automatically: it deletes, skips or weakens a test.",
+    );
   });
 });

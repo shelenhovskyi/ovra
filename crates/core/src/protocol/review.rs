@@ -157,6 +157,27 @@ pub struct ReviewItem {
     /// (`docs/specs/auto-keep.md`), not the person's own Keep.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_kept: bool,
+    /// With "Keep changes: Automatically", why Ovra left this open item for
+    /// the person (`docs/specs/auto-keep.md`); `None` when it did not look
+    /// or nothing held it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
+}
+
+/// Why Ovra did not keep an item by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Held {
+    /// It changes protected files.
+    Protected,
+    /// It changes git hooks or config, or they could not be compared.
+    Git,
+    /// The project's check has not passed on these very files.
+    Check,
+    /// It deletes, skips or weakens a test (`review.warnings`).
+    Tests,
+    /// These files changed in the project too and do not merge cleanly.
+    Clash { files: Vec<String> },
 }
 
 /// How far the project moved on since a worker's base.

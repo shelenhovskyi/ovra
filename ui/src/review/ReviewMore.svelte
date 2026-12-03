@@ -40,7 +40,7 @@ let prFor = $state<ReviewItem | null>(null);
 
 const inbox = $derived(review.inbox);
 const task = $derived(sessions?.name(review.session) ?? "this task");
-/** Keep and commit, like Keep, waits until the changes were on screen. */
+/** Keep and commit cannot be undone: unlike Keep, it waits until the changes were on screen. */
 const one = $derived(review.open.length === 1 && review.shown ? (review.open[0] ?? null) : null);
 const prItem = $derived(review.items.find((i) => canOpenPr(i) || canOpenKeptPr(i)) ?? null);
 const first = $derived(review.items[0] ?? null);

@@ -5,7 +5,6 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
-import { openReview } from "../review/open-review.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -78,19 +77,15 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   await settle();
   expect(rows()).toEqual(["Stopped Broken build", "Ready for review Add slugify"]);
 
-  // Changes: Keep waits until they were shown; Show changes opens the task with them in the side.
+  // Changes: Show changes opens the task with them in the side.
   button(row("Add slugify"), "Ready for review")?.click();
   await settle();
-  expect(button(row("Add slugify"), "Keep")).toBeUndefined();
   button(row("Add slugify"), "Show changes")?.click();
   await settle();
   expect(workspace.selected).toBe(done.id);
   expect(workspace.side).toMatchObject({ open: true, tab: "changes", scope: "task" });
 
-  // Once shown (here: the task's own review marks it), Keep works from the row, and Undo stays beside it.
-  const seen = openReview(reviewInbox(core), done.id);
-  seen.sawChanges();
-  seen.close();
+  // Keep works from the row, seen or not, and Undo stays beside it.
   workspace.openCoordinator();
   await settle();
   button(row("Add slugify"), "Ready for review")?.click();

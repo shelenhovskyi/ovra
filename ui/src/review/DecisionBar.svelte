@@ -1,9 +1,11 @@
 <script lang="ts">
 // The decision bar in the footer of a task's sheet (docs/specs/redesign-board.md,
 // R4a, R4b) and in the task's dock (docs/specs/redesign-list.md, R2): Discard
-// alone on the far left, Ask for changes and Keep on the right. Keep waits
-// until the changes were on screen: "Show changes" stands in its place
-// until then, and a big change says how many files were read. Keep, Ask for
+// alone on the far left, Ask for changes and Keep on the right. Keep acts
+// without the changes on screen (Undo takes it back): "Show changes" stands
+// beside it until they were, and a big change says how many files were
+// read. With Keep changes set to Automatically, the line names why Ovra left
+// them for the person (docs/specs/auto-keep.md). Keep, Ask for
 // changes and Discard act at once and leave a
 // result line where the buttons were (ROUND-3 rule 1); Undo is beside the
 // state word in the header (`UndoDecision`). Hard cases sit above the
@@ -29,7 +31,16 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { changesSide, NARROW } from "../side/changes-width";
 import { sidePick } from "../side/pick.svelte";
-import { bigReadLine, decidedLine, failedCheck, keepLine, keepWaits, protectedTick, showFirstLine } from "./decision";
+import {
+  bigReadLine,
+  decidedLine,
+  failedCheck,
+  heldLine,
+  keepLine,
+  keepWaits,
+  protectedTick,
+  showFirstLine,
+} from "./decision";
 import type { OpenReview } from "./open-review.svelte";
 import ReviewMore from "./ReviewMore.svelte";
 
@@ -151,14 +162,18 @@ function measure(node: HTMLElement): (() => void) | undefined {
   return () => observer.disconnect();
 }
 const compact = $derived((barWidth > 0 && barWidth < COMPACT) || (windowWidth > 0 && windowWidth < NARROW));
-const moved = $derived(
-  compact
+/** Why Ovra left these changes for the person, with Keep changes set to Automatically. */
+const held = $derived(heldLine(open));
+const moved = $derived([
+  // Keep acts without them on screen; Show changes stands beside it, or in More where the row has no room.
+  ...(!shown && (compact || clash !== null || failed !== null) ? [{ label: "Show changes", run: showChanges }] : []),
+  ...(compact
     ? [
         { label: "Ask for changes", run: () => void ask() },
         { label: "Discard", danger: true, run: () => void discard() },
       ]
-    : [],
-);
+    : []),
+]);
 let draft = $state("");
 let confirming = $state(false);
 let discardButton = $state<HTMLButtonElement>();
@@ -187,7 +202,7 @@ function tickText(t: { item: ReviewItem; label: string; waits: string | null }):
 }
 
 async function keep(): Promise<void> {
-  if (busy || !shown || waits !== null || keeps.length === 0) return;
+  if (busy || waits !== null || keeps.length === 0) return;
   if (await review.keep()) decided();
 }
 
@@ -296,12 +311,6 @@ $effect(() =>
   keys
     ? registerBoardCommand("review.keep", () => {
         if (typing()) return;
-        // Keep waits for the changes to be on screen: the key opens them and says so, never nothing (KEY-13).
-        if (!shown && keeps.length > 0) {
-          announce("Look at the changes first: they are open now.");
-          showChanges();
-          return;
-        }
         return keep();
       })
     : undefined,
@@ -395,6 +404,8 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             <span class="say" title="Bring in adds your project's newest changes to the agent's copy first."
               >Bring in adds your project's newest changes to the agent's copy first.</span
             >
+          {:else if held}
+            <span class="say" title={held}>{held}</span>
           {:else if !shown}
             {@const first = review.seenLine ?? showFirstLine(review.list)}
             <span class="say" title={first}>{first}</span>
@@ -409,11 +420,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             >Open {review.nameOf(stuck)}</button
           >
         {:else if clash && !failed}
-          {#if shown}
-            <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
-          {:else}
-            <button type="button" class="btn lg" onclick={showChanges}>Show changes</button>
-          {/if}
+          <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
           {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
               >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
             >{/if}
@@ -428,11 +435,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             >Bring in project changes</button
           >
         {:else if failed}
-          {#if shown}
-            <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
-          {:else}
-            <button type="button" class="btn lg" onclick={showChanges}>Show changes</button>
-          {/if}
+          <button type="button" class="btn lg quiet" aria-disabled={busy || waits !== null} onclick={() => void keep()}>Keep anyway</button>
           <button type="button" class="btn lg primary" data-need={needKey} aria-disabled={busy || fixedFor === failedKey} onclick={() => void fix()}
             >Ask the agent to fix it</button
           >
@@ -440,29 +443,20 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
               >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
             >{/if}
-          {#if shown}
-            <button
-              type="button"
-              class="btn lg primary"
-              data-testid="review-keep"
-              aria-disabled={busy || waits !== null || keeps.length === 0}
-              title={compact ? `${readFirst}${keepTitle} (${keepKeys})` : keepKeys}
-              data-need={needKey}
-              onclick={() => void keep()}
-            >
-              {keepWord}
-            </button>
-          {:else}
-            <button
-              type="button"
-              class="btn lg primary"
-              data-testid="review-show-changes"
-              data-need={needKey}
-              title={compact ? showFirstLine(review.list) : undefined}
-              onclick={showChanges}
-              >Show changes</button
-            >
+          {#if !shown && !compact}
+            <button type="button" class="btn lg" data-testid="review-show-changes" onclick={showChanges}>Show changes</button>
           {/if}
+          <button
+            type="button"
+            class="btn lg primary"
+            data-testid="review-keep"
+            aria-disabled={busy || waits !== null || keeps.length === 0}
+            title={compact ? `${held ?? readFirst + keepTitle} (${keepKeys})` : keepKeys}
+            data-need={needKey}
+            onclick={() => void keep()}
+          >
+            {keepWord}
+          </button>
         {/if}
       </div>
     {/if}

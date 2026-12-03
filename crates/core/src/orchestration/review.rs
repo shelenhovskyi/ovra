@@ -17,7 +17,7 @@ use crate::protocol::fs::{FileBody, FileContent};
 use crate::protocol::pr::PullRequest;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{
-    ChangeKind, ChangedBy, FileChange, GitFileChange, ReviewEvent, ReviewId, ReviewItem,
+    ChangeKind, ChangedBy, FileChange, GitFileChange, Held, ReviewEvent, ReviewId, ReviewItem,
     ReviewRequest, ReviewResponse, ReviewState,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
@@ -112,6 +112,9 @@ pub(super) struct Entry {
     /// own Keep (`docs/specs/auto-keep.md`).
     #[serde(default)]
     pub(super) manual: bool,
+    /// `ReviewItem::held`: what Ovra's last look found (`auto_keep`).
+    #[serde(default)]
+    pub(super) held: Option<Held>,
 }
 
 /// Open, or published and so still the worker's live work.
@@ -249,6 +252,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         ready_ms: None,
         auto_kept: false,
         manual: false,
+        held: None,
     });
     orchestration.save(&state);
 }
@@ -615,6 +619,8 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             })?;
             if on {
                 super::auto_keep::all(core);
+            } else {
+                super::auto_keep::forget(core);
             }
             Ok(auto_keep_answer(on))
         }
@@ -887,6 +893,10 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
         behind: None,
         last_step: super::step::base(core, entry).await.is_some(),
         auto_kept: entry.auto_kept && !live(entry.state),
+        held: entry
+            .held
+            .clone()
+            .filter(|_| entry.state == ReviewState::Open && !entry.manual),
     };
     Ok((item, tree))
 }
@@ -2249,6 +2259,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         // What follows a discard, or an item the person took in hand,
         // is new work they asked for: it waits for them too.
         manual: decided.manual || decided.state == ReviewState::Rejected,
+        held: None,
         ..decided.clone()
     };
     // New work ends the undo of the decided item's last replace, and of

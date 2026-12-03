@@ -139,8 +139,6 @@ describe("a task's Review tab", () => {
 
   it("starts a new round after a Keep without the last round's Kept line", async () => {
     const { core } = await setup(review("r1", { mode: "isolated", files: [change("README.md")] }));
-    named("Show changes")?.click();
-    await settle();
     named("Keep changes")?.click();
     await settle();
     expect(core.sent("review.approve")).toHaveLength(1);
@@ -149,7 +147,7 @@ describe("a task's Review tab", () => {
     core.emit({ type: "review.changed", data: { project: "p1", id: "r2" } });
     await settle();
     expect(text("review-decision")).not.toContain("Kept.");
-    expect(named("Show changes") ?? named("Keep changes")).toBeTruthy();
+    expect(named("Keep changes")).toBeTruthy();
   });
 
   it("keeps the result line when a second bar mounts on the same round", async () => {
@@ -250,7 +248,7 @@ describe("a task's Review tab", () => {
     expect(core.sent("review.approve")).toHaveLength(1);
   });
 
-  it("offers Show changes in Keep's place until the changes were on screen, and counts what was read of a big change", async () => {
+  it("offers Keep at once with Show changes beside it, and counts what was read of a big change", async () => {
     let asked = 0;
     const files = Array.from({ length: 12 }, (_, i) => change(`src/f${i}.ts`));
     const { core, task } = await setup(review("r1", { mode: "isolated", files }), {
@@ -262,17 +260,26 @@ describe("a task's Review tab", () => {
     });
     const buttons = () =>
       [...target.querySelectorAll(".decide > button, .decide .more > button")].map((b) => b.textContent?.trim());
-    expect(buttons()).toEqual(["Discard", "", "Ask for changes", "Show changes"]);
+    expect(buttons()).toEqual(["Discard", "", "Ask for changes", "Show changes", "Keep changes"]);
     expect(text("review-decision")).toContain("12 files changed.");
-    // The Keep key before the changes were on screen keeps nothing: it opens them and says so.
+    named("Show changes")?.click();
+    await settle();
+    expect(asked).toBe(1);
+    expect(buttons()).toEqual(["Discard", "", "Ask for changes", "Keep changes"]);
+    expect(text("review-decision")).toContain("0 of 12 read. Keep adds these changes");
+    // The Keep key keeps, seen or not: Undo takes it back.
     press("KeyK", { key: "K", ctrlKey: true, shiftKey: true });
     await settle();
-    expect(core.sent("review.approve")).toHaveLength(0);
-    expect(asked).toBe(1);
-    expect(text("review-decision")).toContain("0 of 12 read. Keep adds these changes");
-    named("Keep changes")?.click();
-    await settle();
     expect(core.sent("review.approve")).toHaveLength(1);
+  });
+
+  it("says why Ovra left the changes for the person", async () => {
+    await setup(
+      review("r1", { mode: "isolated", files: [change("cart.js")], held: { kind: "clash", files: ["cart.js"] } }),
+      { tab: false },
+    );
+    expect(text("review-decision")).toContain("Not kept automatically: cart.js changed in your project too.");
+    expect(named("Keep changes")).toBeTruthy();
   });
 });
 

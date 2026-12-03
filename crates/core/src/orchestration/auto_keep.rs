@@ -11,7 +11,7 @@
 use super::{State, behind, board, check, review};
 use crate::Core;
 use crate::protocol::agents::{SessionId, SessionMode};
-use crate::protocol::review::{ChangedBy, ReviewId, ReviewState};
+use crate::protocol::review::{ChangedBy, Held, ReviewId, ReviewState};
 
 /// Looks whether `session`'s item can be kept now, in the background.
 pub(super) fn consider(core: &Core, session: &SessionId) {
@@ -54,35 +54,62 @@ pub(super) async fn run(core: &Core, session: &SessionId) {
     // A turn's end and its check's end may both ask: Keep itself lets one
     // through ([`review::keep`]).
     let id = entry.id.clone();
-    if let Err(e) = keep_if_ready(core, &entry).await {
-        tracing::debug!(review = %id.0, "not kept automatically: {}", e.message);
+    let held = match keep_if_ready(core, &entry).await {
+        Ok(held) => held,
+        Err(e) => {
+            tracing::debug!(review = %id.0, "not kept automatically: {}", e.message);
+            None
+        }
+    };
+    // The bar names what held it, until a later look finds otherwise.
+    if review::find(core, &id).is_ok_and(|now| now.state == ReviewState::Open && now.held != held) {
+        let _ = review::update(core, &id, |e| e.held = held);
     }
 }
 
-/// Keeps `entry` if nothing in it needs the person; `Ok` when it waits.
-async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<()> {
+/// Forgets every reason, once the person keeps changes themselves.
+pub(super) fn forget(core: &Core) {
+    let held: Vec<ReviewId> = {
+        let state = core.orchestration_state();
+        let guard = state.lock();
+        guard
+            .reviews
+            .iter()
+            .filter(|r| r.held.is_some())
+            .map(|r| r.id.clone())
+            .collect()
+    };
+    for id in held {
+        let _ = review::update(core, &id, |e| e.held = None);
+    }
+}
+
+/// Keeps `entry` if nothing in it needs the person; otherwise answers what
+/// does, or `None` when it is not Ovra's to keep (yet).
+async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Option<Held>> {
     let ready = {
         let state = core.orchestration_state();
         let guard = state.lock();
         waits_for_nobody(&guard, entry)
     };
     if !ready || review::busy(core, &entry.session) {
-        return Ok(());
+        return Ok(None);
     }
     // Read once: the fingerprint Keep checks names these very files.
     let (files, fingerprint, tree) = review::listed(core, entry, None).await?;
-    if !files.iter().any(|f| f.by != ChangedBy::Outside)
-        || files.iter().any(|f| f.protected || f.blocked)
-    {
-        return Ok(());
+    if !files.iter().any(|f| f.by != ChangedBy::Outside) {
+        return Ok(None);
+    }
+    if files.iter().any(|f| f.protected || f.blocked) {
+        return Ok(Some(Held::Protected));
     }
     // The item marks a hooks folder inside the tree as protected too.
     let mut item = review::item(core, entry).await?;
-    if !item.git_changes.is_empty()
-        || item.git_unchecked
-        || item.files.iter().any(|f| f.protected || f.blocked)
-    {
-        return Ok(());
+    if !item.git_changes.is_empty() || item.git_unchecked {
+        return Ok(Some(Held::Git));
+    }
+    if item.files.iter().any(|f| f.protected || f.blocked) {
+        return Ok(Some(Held::Protected));
     }
     // The project's check, when it has one, passed on these very files. A
     // run that went (the agent worked again, Ovra restarted) passed nothing.
@@ -96,27 +123,30 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<()> 
                 .as_ref()
                 .is_some_and(|c| c.passed_on(tree.as_ref()))
             {
-                return Ok(());
+                return Ok(Some(Held::Check));
             }
         }
-        Err(_) => return Ok(()),
+        Err(_) => return Ok(Some(Held::Check)),
     }
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;
     }
     if !super::warnings::of(core, entry).await?.is_empty() {
-        return Ok(());
+        return Ok(Some(Held::Tests));
     }
     let mut fingerprint = fingerprint;
     if let Some(behind) = item.behind.as_ref().filter(|b| !b.clashes.is_empty()) {
         // A file the project changed too: only a part whose Keep merges
         // goes on, once the project's changes merged in cleanly.
+        let clash = Some(Held::Clash {
+            files: behind.clashes.clone(),
+        });
         if !behind.merges {
-            return Ok(());
+            return Ok(clash);
         }
         let merged = behind::merge_for_keep(core, &entry.id, fingerprint.clone(), false).await?;
         if merged == fingerprint {
-            return Ok(());
+            return Ok(clash);
         }
         fingerprint = merged;
     }
@@ -127,7 +157,7 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<()> 
         auto: true,
     };
     review::keep(core, &entry.id, choice).await?;
-    Ok(())
+    Ok(None)
 }
 
 /// What can be read from the state alone: an open worker item that asked

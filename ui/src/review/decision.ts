@@ -2,7 +2,7 @@
 // R4a, R4b): what Keep does, why it waits, and what a decided review says.
 
 import { STATE_LABEL } from "../inbox/describe";
-import type { FileChange, ReviewItem } from "../lib/protocol";
+import type { FileChange, Held, ReviewItem } from "../lib/protocol";
 import { readLine, type TaskReview } from "./model";
 
 /** From this many files a change is big: the bar says how many were read. */
@@ -44,6 +44,30 @@ export function protectedTick(
 /** The item whose check failed, which turns Keep into "Keep anyway". */
 export function failedCheck(items: readonly ReviewItem[]): ReviewItem | null {
   return items.find((i) => i.check?.state === "failed" && !i.check.stale) ?? null;
+}
+
+const HELD: Record<Exclude<Held["kind"], "clash">, string> = {
+  protected: "it changes files that can run code or change agent rules",
+  git: "it changes git settings",
+  check: "the check has not passed on these changes",
+  tests: "it deletes, skips or weakens a test",
+};
+
+/**
+ * Why Ovra did not keep these changes by itself (docs/specs/auto-keep.md),
+ * else null: the first open item's reason.
+ */
+export function heldLine(items: readonly ReviewItem[]): string | null {
+  const held = items.find((i) => i.state === "open" && i.held)?.held;
+  if (!held) return null;
+  let why: string;
+  if (held.kind !== "clash") why = HELD[held.kind];
+  else {
+    const [one, two, ...rest] = held.files;
+    const which = rest.length > 0 || !one ? `${held.files.length} files` : two ? `${one} and ${two}` : one;
+    why = `${which} changed in your project too`;
+  }
+  return `Not kept automatically: ${why}.`;
 }
 
 /** What a review that waits for nothing says where the bar's buttons were. */

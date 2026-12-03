@@ -103,7 +103,7 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   const dock = page.getByTestId("centre-dock");
   const side = page.getByTestId("side");
 
-  // Keep waits until the changes were on screen: Show changes opens the side on them.
+  // Show changes, beside Keep until they were on screen, opens the side on them.
   await row(page, "docs").click();
   await expect(task.getByRole("heading", { name: "Write the docs notes." })).toBeVisible();
   await dock.getByTestId("review-show-changes").click();

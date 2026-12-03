@@ -141,8 +141,9 @@ export class OpenReview {
   }
 
   /**
-   * Whether the changes, as they are now, were on screen: Keep waits until
-   * they were ("Show changes" first). Whatever draws the list says so with
+   * Whether the changes, as they are now, were on screen: "Show changes"
+   * stands beside Keep until they were, and Keep and commit waits for it.
+   * Whatever draws the list says so with
    * `sawChanges`.
    */
   get shown(): boolean {
@@ -298,7 +299,7 @@ export class OpenReview {
 
   async keep(): Promise<boolean> {
     const keeps = this.keeps;
-    if (keeps.length === 0 || this.busy || !this.shown) return false;
+    if (keeps.length === 0 || this.busy) return false;
     if (this.split) return this.keepParts(keeps);
     const conflicts: string[] = [];
     for (const item of keeps) {

@@ -68,20 +68,18 @@ describe("the open task's review", () => {
     expect(task.said).toBeNull();
   });
 
-  it("keeps only once the changes, as they are now, were on screen", async () => {
+  it("keeps without the changes on screen, and knows when the newest version was", async () => {
     const { core, inbox } = await open([]);
     core.items = [review("r1", { files: [change("a.ts")] })];
     await inbox.show("p1");
     const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
     expect(task.shown).toBe(false);
-    expect(await task.keep()).toBe(false);
     task.sawChanges();
     expect(task.shown).toBe(true);
     // The agent changed the file again: the new version was not on screen yet.
     core.items = [review("r1", { files: [change("a.ts", { additions: 9 })] })];
     await inbox.show("p1");
     expect(task.shown).toBe(false);
-    task.sawChanges();
     expect(await task.keep()).toBe(true);
     expect(core.sent("review.approve")).toHaveLength(1);
   });
@@ -258,7 +256,7 @@ describe("a split task's one review of its parts", () => {
   const part = (id: string, session: string, extra: Partial<ReviewItem> = {}) =>
     review(id, { session, mode: "isolated", files: [change(`${id}.md`)], ...extra });
 
-  it("waits until each part was on screen, then keeps all of them in order", async () => {
+  it("counts the parts seen, and keeps all of them in order without them on screen", async () => {
     const { core, task, see } = await split([part("r2", "s2"), part("r3", "s3")]);
     expect(task.split).toBe(true);
     expect(task.list.repos.map((r) => r.name)).toEqual(["docs", "tests"]);
@@ -266,9 +264,7 @@ describe("a split task's one review of its parts", () => {
     see("s2");
     expect(task.seenLine).toBe("1 of 2 parts seen.");
     expect(task.unseenPart).toBe("s3");
-    expect(await task.keep()).toBe(false);
-    see("s3");
-    expect(task.shown).toBe(true);
+    expect(task.shown).toBe(false);
     expect(await task.keep()).toBe(true);
     expect(core.sent("review.approve").map((c) => c.params.id)).toEqual(["r2", "r3"]);
     expect(task.said).toBe("Kept all 2 parts.");
