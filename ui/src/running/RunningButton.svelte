@@ -1,0 +1,335 @@
+<script lang="ts">
+// "N running" in the top bar: shown only while something runs. It opens
+// what runs now in groups (tasks, servers, terminal commands, agent
+// browsers) with Stop on each row, and the next scheduled run. A row opens
+// where that thing lives when it is in the open project.
+import { agentSessions } from "../agents/sessions.svelte";
+import { sinceText } from "../home/cards";
+import { announce } from "../kit/announce.svelte";
+import Cut from "../kit/Cut.svelte";
+import { inside } from "../kit/inside";
+import Popover from "../kit/Popover.svelte";
+import { aheadText, span } from "../kit/time";
+import type { ProjectId, SessionId } from "../lib/protocol";
+import { useOvra } from "../shell/context";
+import { runningNow } from "./running.svelte";
+
+const { transport, workspace } = useOvra();
+const running = runningNow(transport);
+const sessions = agentSessions(transport);
+
+let opened = $state(false);
+let now = $state(Date.now());
+const here = $derived(workspace.project?.id ?? null);
+
+$effect(() => {
+  if (!opened) return;
+  now = Date.now();
+  const tick = setInterval(() => (now = Date.now()), 30_000);
+  return () => clearInterval(tick);
+});
+
+function close(): void {
+  opened = false;
+}
+
+/** Runs `act`, closing the list when it moves the person elsewhere. */
+function go(act: () => void): void {
+  act();
+  close();
+}
+
+async function stop(what: string, act: () => Promise<void>): Promise<void> {
+  try {
+    await act();
+  } catch {
+    announce(`Could not stop ${what}.`);
+  }
+}
+
+/** The project's name when it is not the open one. */
+function elsewhere(project: ProjectId | undefined): string | null {
+  if (!project || project === here) return null;
+  return running.names[project] ?? "Another project";
+}
+
+/** The task a session belongs to: its Coordinator's, or its own. */
+function taskOf(session: SessionId): SessionId {
+  const role = sessions.roles.get(session);
+  return role?.kind === "worker" && role.coordinator ? role.coordinator : session;
+}
+
+function host(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+</script>
+
+<div class="anchor">
+  {#if running.count > 0 || opened}
+    <button
+      type="button"
+      class="btn quiet sm running"
+      data-testid="running-button"
+      aria-expanded={opened}
+      aria-haspopup="dialog"
+      onclick={() => (opened = !opened)}><span class="dot" aria-hidden="true"></span>{running.count} running</button
+    >
+  {/if}
+  {#if opened}
+    <div class="place" {@attach inside}>
+      <Popover label="Running now" onclose={close}>
+        <div class="list" data-testid="running-list">
+          {#if running.count === 0}
+            <p class="empty">Nothing runs now.</p>
+          {/if}
+          {#if running.tasks.length > 0}
+            <section aria-label="Tasks">
+              <h2>Tasks</h2>
+              <ul>
+                {#each running.tasks as card (card.id)}
+                  {@const other = elsewhere(sessions.byId.get(card.id)?.project)}
+                  <li data-testid="running-row">
+                    <button
+                      type="button"
+                      class="go"
+                      disabled={other !== null}
+                      onclick={() => go(() => workspace.openTask(card.id))}
+                    >
+                      <span class="what"><Cut text={card.title} /></span>
+                      <span class="detail"
+                        ><Cut text={other ? `${other} · ${card.line}` : card.line} />{#if sinceText(card, now)}<span class="since"
+                            >· {sinceText(card, now)}</span
+                          >{/if}</span
+                      >
+                    </button>
+                    <button
+                      type="button"
+                      class="btn sm"
+                      aria-label={`Stop ${card.title}`}
+                      onclick={() => stop(card.title, () => running.stopTask(card.id))}>Stop</button
+                    >
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+          {#if running.servers.length > 0}
+            <section aria-label="Servers">
+              <h2>Servers</h2>
+              <ul>
+                {#each running.servers as server (server.id)}
+                  {@const other = elsewhere(server.project)}
+                  <li data-testid="running-row">
+                    <button
+                      type="button"
+                      class="go"
+                      disabled={other !== null}
+                      onclick={() => go(() => workspace.openSheet({ kind: "view", name: "servers" }))}
+                    >
+                      <span class="what"><Cut text={server.name} /></span>
+                      <span class="detail"
+                        ><Cut
+                          text={[other, server.work_dir ? sessions.byId.get(server.work_dir)?.title || "A task's copy" : null, `localhost:${server.port}`]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        /></span
+                      >
+                    </button>
+                    <button
+                      type="button"
+                      class="btn sm"
+                      aria-label={`Stop ${server.name}`}
+                      onclick={() => stop(server.name, () => running.stopServer(server.id))}>Stop</button
+                    >
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+          {#if running.commands.length > 0}
+            <section aria-label="Terminals">
+              <h2>Terminals</h2>
+              <ul>
+                {#each running.commands as command (command.id)}
+                  <li data-testid="running-row">
+                    <button
+                      type="button"
+                      class="go"
+                      disabled={here === null}
+                      onclick={() => go(() => workspace.setSide({ open: true, tab: "terminal", scope: "project" }))}
+                    >
+                      <span class="what mono"><Cut text={command.line || "A command"} /></span>
+                      <span class="detail">{span(Math.max(0, now - command.since_ms))}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn sm"
+                      aria-label={`Stop ${command.line || "the command"}`}
+                      title="Stops it as Ctrl+C does; the terminal stays"
+                      onclick={() => stop(command.line, () => running.interrupt(command.id))}>Stop</button
+                    >
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+          {#if running.browsers.length > 0}
+            <section aria-label="Browsers">
+              <h2>Browsers</h2>
+              <ul>
+                {#each running.browsers as browser (browser.session)}
+                  {@const other = elsewhere(sessions.byId.get(browser.session)?.project)}
+                  <li data-testid="running-row">
+                    <button
+                      type="button"
+                      class="go"
+                      disabled={other !== null}
+                      onclick={() =>
+                        go(() => {
+                          workspace.openTask(taskOf(browser.session));
+                          workspace.setSide({ open: true, tab: "preview", scope: "task" });
+                        })}
+                    >
+                      <span class="what"><Cut text={browser.title} /></span>
+                      <span class="detail"
+                        ><Cut
+                          text={[other, browser.pages.length === 1 ? host(browser.pages[0]?.url ?? "") : `${browser.pages.length} pages`]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        /></span
+                      >
+                    </button>
+                    <button
+                      type="button"
+                      class="btn sm"
+                      aria-label={`Close the browser of ${browser.title}`}
+                      onclick={() => stop(`the browser of ${browser.title}`, () => running.closeBrowser(browser.session))}
+                      >Stop</button
+                    >
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+          {#if running.next?.next_ms}
+            <section aria-label="Next scheduled">
+              <h2>Next scheduled</h2>
+              <p class="next" data-testid="running-next">
+                <Cut text={running.next.name} />{" "}<span class="since">· {aheadText(running.next.next_ms, now)}</span>
+              </p>
+            </section>
+          {/if}
+        </div>
+      </Popover>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .anchor {
+    position: relative;
+    display: flex;
+    min-width: 0;
+  }
+  .running {
+    gap: var(--sp-2);
+  }
+  .dot {
+    width: var(--sp-2);
+    height: var(--sp-2);
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .place {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + var(--sp-1));
+    left: 0;
+    width: calc(var(--sp-12) * 8);
+    max-width: calc(100vw - 2 * var(--sp-4));
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    max-height: 70vh;
+    overflow: auto;
+  }
+  h2 {
+    margin: 0;
+    padding: var(--sp-1) var(--sp-3) 0;
+    color: var(--text-2);
+    font: var(--t-caption);
+  }
+  ul {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    padding-right: var(--sp-2);
+  }
+  .go {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: var(--sp-2) var(--sp-3);
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .go:hover:not(:disabled) {
+    background: var(--s3);
+  }
+  .go:disabled {
+    cursor: default;
+  }
+  .what {
+    display: flex;
+    min-width: 0;
+  }
+  .mono {
+    font-family: var(--mono);
+  }
+  .detail,
+  .since {
+    color: var(--text-2);
+    font: var(--t-caption);
+    white-space: nowrap;
+  }
+  .detail {
+    display: flex;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .since {
+    flex: none;
+  }
+  .empty,
+  .next {
+    display: flex;
+    gap: var(--sp-1);
+    min-width: 0;
+    margin: 0;
+    padding: var(--sp-1) var(--sp-3) var(--sp-2);
+    font: var(--t-small);
+  }
+  .empty {
+    color: var(--text-2);
+  }
+</style>

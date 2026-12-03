@@ -1,6 +1,7 @@
 <script lang="ts">
 // The window's top bar (docs/specs/redesign-board.md, 2.2): the project and
-// its menu, its git branch, the "Needs you" count (only when something waits), "Search or run",
+// its menu, its git branch, the "Needs you" count (only when something waits), "N running"
+// (only while something runs), "Search or run",
 // and Settings. It is always there, over the list and the centre. When
 // the window narrows, the branch gives way first, then the project name, then the search
 // field; the buttons on the right never shrink. In the desktop app on macOS
@@ -11,6 +12,7 @@ import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcu
 import RemoteChip from "../machines/RemoteChip.svelte";
 import NeedsButton from "../needs/NeedsButton.svelte";
 import PairingPrompt from "../remote/PairingPrompt.svelte";
+import RunningButton from "../running/RunningButton.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import BranchButton from "./BranchButton.svelte";
 import { useOvra } from "./context";
@@ -50,6 +52,7 @@ function search(): void {
     {/if}
     <!-- Early in Tab order: what waits is at most a few stops from the top. -->
     <NeedsButton />
+    <RunningButton />
   </div>
   {#if workspace.project}
     <button type="button" class="search" data-testid="search-field" aria-keyshortcuts={searchKeys} onclick={search}>
