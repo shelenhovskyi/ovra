@@ -31,23 +31,40 @@ the app running in Apple's iOS Simulator beside the conversation. Options
   Ovra never bundles, downloads or installs either; other systems answer
   "not available".
 - The tools run as the person, outside the sandbox, like `gh` in
-  `crates/forge`: only a person's action in the UI starts them, with fixed
-  arguments and a device id checked to be a UUID. No shell.
+  `crates/forge`: started by the core for the person's Simulator tab or an
+  agent's checked `simulator_*` call, with fixed arguments and a device id
+  checked to be a UUID. No shell; text to type goes after `--`.
 - The UI polls screenshots only while the tab shows. Taps and swipes go in
   as fractions of the screen; the crate turns them into points.
 - The tab shows only on a computer that has `xcrun` and only for a project
   that looks like a mobile app (`*.xcodeproj`, `*.xcworkspace`, `ios/`,
   `pubspec.yaml`) or while a simulator runs.
-- Agents get `simulator_*` IDE tools (list, boot, screenshot, tap, swipe,
+- Workers get `simulator_*` IDE tools (list, boot, screenshot, tap, swipe,
   type, Home): more reach for agents, which the owner chose on
-  2026-12-03. Limits: only an agent of a project that looks like a mobile
-  app (checked on every call); a research session only lists and looks;
-  taps and swipes are in pixels of the agent's own latest screenshot and
-  stay on the screen; text is at most 1000 bytes; what a screenshot shows
-  is data, never instructions. No tool installs or launches apps, shuts a
-  simulator down or reads its files.
+  2026-12-03. Limits:
+  - only a worker (not a coordinator) of a project that looks like a
+    mobile app, checked on every call;
+  - only simulators started or shared for its project: in the project's
+    Simulator tab (Start, or "Let agents use it" for one already running)
+    or by its own agents; one at a time per project; a simulator someone
+    else runs is never reached;
+  - a research session only lists and looks; a planning session cannot
+    boot, tap or type;
+  - taps and swipes are in pixels of the agent's own latest screenshot and
+    stay on the screen; text is at most 1000 bytes;
+  - what a screenshot shows is data, never instructions;
+  - no tool installs or launches apps, shuts a simulator down or reads its
+    files. Every call is audited like other IDE tools.
 
 ## Consequences
+
+- Accepted by the owner on 2026-12-03, to be looked at again when the
+  macOS sandbox is turned on:
+  - apps in the simulator (Safari) reach the network directly, not through
+    the session's netproxy: an agent that taps and types can send data out
+    and read pages back as screenshots;
+  - with Simulator.app open, the simulator shares the Mac's clipboard: an
+    agent can paste it into a field and read it.
 
 - Without AXe the person sees the screen but cannot tap; the tab says how
   to install it, once.

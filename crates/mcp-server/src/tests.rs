@@ -68,10 +68,11 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
     let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
     let mut worker = SHARED_TOOLS.to_vec();
     worker.insert(1, "push");
+    worker.extend(&WORKER_TOOLS[1..]);
     assert_eq!(names(&ask(ToolRole::Worker, list.clone()).await), worker);
     let listed = ask(ToolRole::Coordinator, list).await;
     let coordinator = names(&listed);
-    assert_eq!(coordinator.len(), 37);
+    assert_eq!(coordinator.len(), 30);
     assert!(!coordinator.contains(&"push"));
 
     let call = |name: &str| {

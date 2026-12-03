@@ -270,8 +270,8 @@ pub trait KeepAwake: Send + Sync + Debug {
 }
 
 /// The iOS Simulator for the side panel (implemented by `ovra-simulator`
-/// with the person's `xcrun` and AXe; ADR 0023). Only a person's action
-/// reaches it: agents have no simulator tools.
+/// with the person's `xcrun` and AXe; ADR 0023): the person's Simulator tab
+/// and, through `Core::simulator_*`, workers' `simulator_*` tools.
 pub trait Simulators: Send + Sync + Debug {
     /// What this computer has. A computer without Xcode answers
     /// `available: false`, not an error.

@@ -14,12 +14,15 @@ use crate::services::{ToolCaller, ToolRole};
 use crate::{Core, test_path};
 
 const ROOT: &str = test_path!("/work/app");
+/// A second project, `p2`, with the same files.
+const OTHER: &str = test_path!("/work/other");
 const IPHONE: &str = "A1B2C3D4-0000-4000-8000-000000000001";
 
 async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<FakeSimulators>) {
     let fs = Arc::new(MemoryFs::default());
     for path in files {
         fs.put(Path::new(ROOT), path, "");
+        fs.put(Path::new(OTHER), path, "");
     }
     let sims = Arc::new(sims);
     let core = Core::builder("test")
@@ -27,7 +30,7 @@ async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<
         .fs(fs)
         .agents(Arc::new(ScriptedAgent::new(vec![
             vec![Step::Say("on it")];
-            2
+            4
         ])))
         .simulators(sims.clone())
         .build();
@@ -36,6 +39,11 @@ async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<
             root: ROOT.into(),
         }))
         .await;
+    core.handle(Request::Projects(ProjectsRequest::Add {
+        root: OTHER.into(),
+    }))
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
     let Ok(Response::Projects(ProjectsResponse::Project(project))) = added else {
         panic!("{added:?}");
     };
@@ -129,11 +137,15 @@ fn a_device_id_that_is_not_a_uuid_is_refused_on_the_wire() {
 
 /// An agent session of the project, `research` or one that may act.
 async fn agent(core: &Core, research: bool) -> ToolCaller {
+    agent_in(core, research, "p1").await
+}
+
+async fn agent_in(core: &Core, research: bool, project: &str) -> ToolCaller {
     let mode = if research { "research" } else { "direct" };
     let started = call(
         core,
         json!({"method": "agents.start", "params": {
-        "project": "p1", "agent": "claude", "mode": mode, "prompt": "look"}}),
+        "project": project, "agent": "claude", "mode": mode, "prompt": "look"}}),
     )
     .await;
     let Ok(Response::Agents(crate::protocol::agents::AgentsResponse::Session(info))) = started
@@ -142,7 +154,7 @@ async fn agent(core: &Core, research: bool) -> ToolCaller {
     };
     ToolCaller {
         session: SessionId(info.id.0),
-        project: ProjectId("p1".into()),
+        project: ProjectId(project.into()),
         role: ToolRole::Worker,
     }
 }
@@ -226,4 +238,65 @@ async fn a_research_session_only_looks() {
     let home = core.simulator_input(&me, &iphone(), AgentInput::Home).await;
     assert_eq!(home.map_err(|e| e.code), Err(ErrorCode::Forbidden));
     assert!(sims.inputs.lock().is_ok_and(|i| i.is_empty()));
+}
+
+#[tokio::test]
+async fn agents_reach_only_their_projects_simulator_one_at_a_time() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let ipad =
+        DeviceId::parse("A1B2C3D4-0000-4000-8000-000000000002").unwrap_or_else(|e| panic!("{e}"));
+    if let Ok(mut found) = sims.found.lock() {
+        let mut second = found.devices[0].clone();
+        second.id = ipad.clone();
+        second.name = "iPad".into();
+        found.devices.push(second);
+    }
+    // The person starts the iPhone in p1's tab: p1's agents get it, p2's do not.
+    let boot = json!({"method": "simulator.boot", "params": {"device": IPHONE, "project": "p1"}});
+    assert_eq!(call(&core, boot).await, Ok(Response::Ok(OkResponse::Ok)));
+    let (mine, theirs) = (
+        agent(&core, false).await,
+        agent_in(&core, false, "p2").await,
+    );
+    assert!(core.simulator_screenshot(&mine, &iphone()).await.is_ok());
+
+    assert_eq!(
+        code(core.simulator_screenshot(&theirs, &iphone()).await),
+        Err(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(core.simulator_boot(&theirs, &iphone()).await),
+        Err(ErrorCode::Forbidden)
+    );
+    // p1 runs one simulator at a time; p2 may start its own.
+    assert_eq!(
+        code(core.simulator_boot(&mine, &ipad).await),
+        Err(ErrorCode::Conflict)
+    );
+    assert_eq!(code(core.simulator_boot(&theirs, &ipad).await), Ok(()));
+    assert_eq!(
+        code(core.simulator_screenshot(&mine, &ipad).await),
+        Err(ErrorCode::Forbidden)
+    );
+    // Each agent taps in its own screenshot's pixels.
+    let other = ToolCaller {
+        session: SessionId("someone-else".into()),
+        ..mine.clone()
+    };
+    assert_eq!(
+        code(core.on_screen(&other, &iphone(), (1, 1))),
+        Err(ErrorCode::Conflict)
+    );
+    assert_eq!(code(core.on_screen(&mine, &iphone(), (1, 1))), Ok(()));
+    // Shut down, it is nobody's.
+    let down = json!({"method": "simulator.shutdown", "params": {"device": IPHONE}});
+    assert_eq!(call(&core, down).await, Ok(Response::Ok(OkResponse::Ok)));
+    assert_eq!(
+        code(core.simulator_screenshot(&mine, &iphone()).await),
+        Err(ErrorCode::Forbidden)
+    );
+}
+
+fn code<T>(result: Result<T, crate::protocol::ProtocolError>) -> Result<(), ErrorCode> {
+    result.map(drop).map_err(|e| e.code)
 }

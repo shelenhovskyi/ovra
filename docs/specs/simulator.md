@@ -21,8 +21,9 @@ version.
 ## Protocol (`simulator.*`)
 
 - `simulator.status {project?}` -> `simulator.status {available, touch,
-  mobile, devices[{id, name, runtime, booted}]}`.
-- `simulator.boot {device}` -> ok; `simulator.shutdown {device}` -> ok.
+  mobile, shared[id], devices[{id, name, runtime, booted}]}`.
+- `simulator.boot {device, project?}` -> ok (with `project`, its agents may
+  use it); `simulator.shutdown {device}` -> ok (nobody's after).
 - `simulator.screen {device}` -> `simulator.screen {png, width, height}`
   (`png` base64; pixels).
 - `simulator.input {device, input}` -> ok; `input` is `tap {x, y}`,
@@ -34,13 +35,19 @@ Not for the phone companion.
 ## Agent tools
 
 `simulator_list`, `simulator_boot`, `simulator_screenshot`, `simulator_tap`,
-`simulator_swipe`, `simulator_type`, `simulator_home` (ADR 0023 for the
-limits). Taps are in pixels of the agent's latest screenshot of the device.
+`simulator_swipe`, `simulator_type`, `simulator_home`, for workers (ADR 0023
+for the limits). Taps are in pixels of the agent's latest screenshot of the
+device. Agents reach only the simulators started or shared for their
+project: the tab's Start shares one, and "Let agents use it" shares one
+that runs already. The tab asks every 3 s what runs, so a simulator an
+agent starts shows up.
 
 ## Later
 
 - Agent tools to install and launch the built app (`simctl install`,
-  `launch`); today the agent does that with `xcrun` in its own shell.
+  `launch`). Today the agent runs `xcrun` in its own shell, which works
+  only while the macOS sandbox is off (it has no CoreSimulator access).
+- Re-read the screen size in points when the simulator rotates.
 - Android emulators behind the same trait.
 - Faster frames (`simctl io recordVideo` to a stream) if polling is slow.
 - Shut down simulators Ovra booted when the project closes.

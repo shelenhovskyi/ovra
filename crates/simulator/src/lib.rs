@@ -21,8 +21,10 @@ use tokio::process::Command;
 
 /// Xcode's own launcher, at its fixed place.
 const XCRUN: &str = "/usr/bin/xcrun";
-/// Booting can take a while on a cold Mac; everything else is quick.
-const TIMEOUT: Duration = Duration::from_secs(120);
+/// Booting can take a while on a cold Mac.
+const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
+/// Everything else is quick: a hung screenshot must not stall the tab.
+const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The real [`Simulators`].
 #[derive(Debug, Default)]
@@ -37,7 +39,7 @@ impl XcodeSimulators {
     }
 
     async fn simctl(&self, args: Vec<String>) -> Result<Vec<u8>> {
-        run(Path::new(XCRUN), args).await
+        run(Path::new(XCRUN), args, TIMEOUT).await
     }
 
     async fn axe(&self, args: Vec<String>) -> Result<Vec<u8>> {
@@ -47,7 +49,7 @@ impl XcodeSimulators {
                 "taps need AXe: brew install cameroncooke/axe/axe",
             )
         })?;
-        run(&axe, args).await
+        run(&axe, args, TIMEOUT).await
     }
 
     /// The device's screen in points, asked of AXe once per device.
@@ -93,7 +95,9 @@ impl Simulators for XcodeSimulators {
             self.lock().remove(device);
             // `bootstatus -b` boots when needed and waits until it is up; a
             // running simulator answers at once.
-            self.simctl(args::boot(device)).await.map(drop)
+            run(Path::new(XCRUN), args::boot(device), BOOT_TIMEOUT)
+                .await
+                .map(drop)
         })
     }
 
@@ -155,7 +159,7 @@ fn find_axe() -> Option<PathBuf> {
 
 /// Runs `program` without a shell and with only absolute `PATH` entries;
 /// its standard output, or an error with what it wrote to standard error.
-async fn run(program: &Path, args: Vec<String>) -> Result<Vec<u8>> {
+async fn run(program: &Path, args: Vec<String>, timeout: Duration) -> Result<Vec<u8>> {
     let path: OsString = ovra_core::child_path::absolute(std::env::var_os("PATH"));
     let mut command = Command::new(program);
     command
@@ -163,7 +167,7 @@ async fn run(program: &Path, args: Vec<String>) -> Result<Vec<u8>> {
         .env("PATH", path)
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
-    let out = tokio::time::timeout(TIMEOUT, command.output())
+    let out = tokio::time::timeout(timeout, command.output())
         .await
         .map_err(|_| {
             ProtocolError::new(ErrorCode::Internal, "the simulator did not answer in time")

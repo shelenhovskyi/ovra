@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { gesture, onScreen, showsTab, typed } from "./model";
+import { gesture, onScreen, shownDevice, showsTab, typed } from "./model";
 
-const status = (over: object) => ({ available: true, touch: true, mobile: false, devices: [], ...over });
+const status = (over: object) => ({ available: true, touch: true, mobile: false, devices: [], shared: [], ...over });
 const iphone = { id: "A", name: "iPhone 16", runtime: "iOS 18.2", booted: false };
 
 describe("simulator tab", () => {
@@ -11,6 +11,14 @@ describe("simulator tab", () => {
     expect(showsTab(status({ mobile: true }))).toBe(true);
     expect(showsTab(status({ devices: [{ ...iphone, booted: true }] }))).toBe(true);
     expect(showsTab(status({ available: false, mobile: true }))).toBe(false);
+  });
+
+  it("shows the project's own running simulator first", () => {
+    const a = { ...iphone, id: "A", booted: true };
+    const b = { ...iphone, id: "B", booted: true };
+    expect(shownDevice(status({ devices: [a, b] }))?.id).toBe("A");
+    expect(shownDevice(status({ devices: [a, b], shared: ["B"] }))?.id).toBe("B");
+    expect(shownDevice(status({ devices: [iphone] }))).toBe(null);
   });
 
   it("turns presses into taps and swipes on the screen", () => {

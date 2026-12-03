@@ -1,7 +1,7 @@
 // The Simulator tab (docs/specs/simulator.md): when it shows, and how a
 // press on the screen becomes a tap or a swipe.
 
-import { SCREEN_SPAN, type SimInput, type SimulatorStatus } from "../lib/protocol/simulator";
+import { SCREEN_SPAN, type SimDevice, type SimInput, type SimulatorStatus } from "../lib/protocol/simulator";
 
 /** On a Mac with Xcode, for a project that looks like a mobile app or while a simulator runs. */
 export function showsTab(status: SimulatorStatus | null): boolean {
@@ -17,6 +17,15 @@ export function onScreen(rect: Rect, point: Point): Point {
     size > 0 ? Math.min(SCREEN_SPAN, Math.max(0, Math.round((v / size) * SCREEN_SPAN))) : 0;
   return { x: part(point.x - rect.left, rect.width), y: part(point.y - rect.top, rect.height) };
 }
+
+/** The running simulator to show: the project's own first, else any that runs. */
+export function shownDevice(status: SimulatorStatus): SimDevice | null {
+  const running = status.devices.filter((d) => d.booted);
+  return running.find((d) => status.shared.includes(d.id)) ?? running[0] ?? null;
+}
+
+/** Typed text goes in once it reaches this many bytes, under the core's 1000. */
+export const TEXT_FLUSH = 900;
 
 /** A press that moved less than this many CSS pixels is a tap. */
 const STILL = 8;
