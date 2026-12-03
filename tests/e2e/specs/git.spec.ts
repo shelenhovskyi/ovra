@@ -216,3 +216,17 @@ test("an agent suggests commits that the person makes, and sums up a pull", asyn
   await news.getByRole("button", { name: "Dismiss" }).click();
   await expect(news).toBeHidden();
 });
+
+test("This week counts the project's commits and opens from the project menu", async ({ page }) => {
+  const dir = repo();
+  await page.goto(daemonUrl());
+  await expect(page.getByTestId("project-list").getByRole("button", { name: /^Choose folder…/ })).toBeVisible();
+  await openByPath(page, dir);
+  await page.getByTestId("project-name").click();
+  await page.getByTestId("project-week").click();
+  const sheet = page.getByRole("dialog", { name: "This week" });
+  await expect(sheet.getByTestId("week-git")).toHaveText(/^1 commit, 2 files/);
+  await expect(sheet.getByTestId("week-streak")).toHaveText("1 day");
+  await expect(sheet.getByTestId("look-start")).toBeVisible();
+  await expectAccessible(page);
+});

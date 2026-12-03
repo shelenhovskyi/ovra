@@ -47,6 +47,7 @@ import SheetHost from "../sheet/SheetHost.svelte";
 import { registerViewSheets } from "../sheet/views";
 import { showsTerminal } from "../side/model";
 import Side from "../side/Side.svelte";
+import { registerStatsCommands } from "../stats/commands";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
@@ -312,6 +313,7 @@ $effect(() => {
     registerSettingsCommands(),
     registerMachineCommands(),
     registerViewSheets(workspace),
+    registerStatsCommands(workspace),
     registerZoomCommands(!!transport.setZoom),
     registerCommand({
       id: "agents.history",

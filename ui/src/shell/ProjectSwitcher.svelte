@@ -1,6 +1,6 @@
 <script lang="ts">
 // The header's project name, a menu button: the other recent projects,
-// "Open a folder…" and "Close project". Keys as in the other menus: arrows,
+// "Open a folder…", "This week" and "Close project". Keys as in the other menus: arrows,
 // Home, End and a first letter move; Escape closes and gives focus back.
 // "Open a folder…" runs Mod+O's command: the system's folder dialog, or Ovra's
 // folder browser; the current project stays open until the new folder opens.
@@ -77,6 +77,11 @@ function openMachines(): void {
   void listCommands()
     .find((c) => c.id === "machines.connect")
     ?.run();
+}
+
+function openWeek(): void {
+  close(false);
+  workspace.openSheet({ kind: "view", name: "week" });
 }
 
 function closeProject(): void {
@@ -173,6 +178,9 @@ $effect(() => {
           <span class="name">Open on a remote machine…</span>
         </button>
       {/if}
+      <button type="button" role="menuitem" tabindex="-1" data-testid="project-week" onclick={openWeek}>
+        <span class="name">This week</span>
+      </button>
       <button type="button" role="menuitem" tabindex="-1" onclick={closeProject}>
         <span class="name">Close project</span>
       </button>

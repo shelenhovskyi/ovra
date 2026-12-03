@@ -1,5 +1,5 @@
 // The small views as sheets (docs/specs/redesign-board.md, S5): the
-// Activity log, Skills and tools, and Servers. The palette opens and closes
+// Activity log, Skills and tools, Servers and This week. The palette opens and closes
 // them with the ids and keys they had as main-area views; inside a sheet the
 // views drop their own header and Escape (`inSheet`), as the sheet has both.
 
@@ -17,6 +17,11 @@ export const VIEW_SHEETS: Record<ViewName, { title: string; command: string; key
     keywords: ["skills", "subagents", "slash commands", "hooks", "mcp", "tools", "rules", "claude.md", "agents.md"],
   },
   servers: { title: "Servers", command: "servers.toggle", keys: "Alt+Mod+S", keywords: ["dev servers"] },
+  week: {
+    title: "This week",
+    command: "stats.week",
+    keywords: ["stats", "month", "commits", "streak", "heatmap", "kept", "discarded"],
+  },
 };
 
 /** Opens view `name` in the sheet, or closes it when it is what the sheet shows. */

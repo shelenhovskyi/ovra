@@ -70,7 +70,7 @@ async function mountSwitcher(
 }
 
 describe("ProjectSwitcher", () => {
-  it("is a menu button listing the other recent projects, a folder opener and Close project", async () => {
+  it("is a menu button listing the other recent projects, a folder opener, This week and Close project", async () => {
     const { button, items, target } = await mountSwitcher();
     expect(button()?.textContent).toMatch(/^\s*demo-app\s*$/);
     expect(button()?.getAttribute("aria-haspopup")).toBe("menu");
@@ -79,7 +79,7 @@ describe("ProjectSwitcher", () => {
     expect(button()?.getAttribute("aria-expanded")).toBe("true");
     expect(
       items().map((item) => item.getAttribute("aria-label") ?? item.textContent?.trim().replace(/\s+/g, " ")),
-    ).toEqual(["empty", "Open a folder… Ctrl+O", "Close project"]);
+    ).toEqual(["empty", "Open a folder… Ctrl+O", "This week", "Close project"]);
     expect(target.querySelector("[role=group]")?.textContent).toContain("/work/empty");
     expect(document.activeElement).toBe(items()[0]);
   });
@@ -120,7 +120,7 @@ describe("ProjectSwitcher", () => {
     button()?.focus();
     key("ArrowUp");
     await settle();
-    expect(document.activeElement).toBe(items()[2]);
+    expect(document.activeElement).toBe(items()[3]);
     key("KeyO");
     expect(document.activeElement).toBe(items()[1]);
     key("Escape");
@@ -168,6 +168,7 @@ describe("ProjectSwitcher", () => {
     // No other project: just the two actions.
     expect(items().map((item) => item.textContent?.trim().replace(/\s+/g, " "))).toEqual([
       "Open a folder… Ctrl+O",
+      "This week",
       "Close project",
     ]);
     items()[0]?.click();
@@ -179,9 +180,19 @@ describe("ProjectSwitcher", () => {
     const { workspace, button, items } = await mountSwitcher();
     button()?.click();
     await settle();
-    items()[2]?.click();
+    items()[3]?.click();
     await settle();
     expect(workspace.project).toBeNull();
+  });
+
+  it("opens This week in the sheet", async () => {
+    const { workspace, button, items } = await mountSwitcher();
+    button()?.click();
+    await settle();
+    items()[2]?.click();
+    await settle();
+    expect(workspace.place.sheet).toEqual({ kind: "view", name: "week" });
+    expect(items()).toEqual([]);
   });
 });
 

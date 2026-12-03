@@ -36,7 +36,7 @@ type SheetKinds = {
   /** Earlier tasks. */
   earlier: object;
   /** One of the small views. */
-  view: { name: "audit" | "catalog" | "servers" };
+  view: { name: "audit" | "catalog" | "servers" | "week" };
 };
 
 /** What a sheet shows. */

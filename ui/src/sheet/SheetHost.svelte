@@ -10,6 +10,7 @@ import ServersDock from "../servers/ServersDock.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
 import { useOvra } from "../shell/context";
 import type { SheetTarget } from "../shell/workspace.svelte";
+import Week from "../stats/Week.svelte";
 import Sheet from "./Sheet.svelte";
 import { provideInSheet, VIEW_SHEETS } from "./views";
 
@@ -27,7 +28,7 @@ const label = $derived(target.kind === "earlier" ? "Earlier tasks" : VIEW_SHEETS
 <Sheet {label}>
   {#snippet body()}
     {#if target.kind === "view"}
-      {#if target.name === "audit"}<AuditLog />{:else if target.name === "catalog"}<Catalog />{:else}
+      {#if target.name === "audit"}<AuditLog />{:else if target.name === "catalog"}<Catalog />{:else if target.name === "week"}<Week />{:else}
         <!-- What runs, with its output, Restart and Stop, under the definitions that start it. -->
         <ServersPanel /><ServersDock />{/if}
     {/if}
