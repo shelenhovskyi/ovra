@@ -405,7 +405,7 @@ fn text_block(text: String) -> Value {
 }
 
 /// A PNG as MCP image content.
-fn image_block(png: &[u8]) -> Value {
+pub(crate) fn image_block(png: &[u8]) -> Value {
     let data = base64::engine::general_purpose::STANDARD.encode(png);
     json!({"type": "image", "data": data, "mimeType": "image/png"})
 }
