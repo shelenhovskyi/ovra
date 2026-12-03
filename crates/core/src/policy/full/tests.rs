@@ -686,6 +686,12 @@ fn a_push_or_forge_inside_a_script_asks_and_so_does_a_name_perl_would_run() {
             Asks::Forge,
         ),
         ("rg --pre 'gh pr merge 1' x", Asks::Forge),
+        ("sh -c 'env -i PATH=/usr/bin gh pr merge 1'", Asks::Forge),
+        ("sh -c 'env -u HOME FOO=1 gh pr merge 1'", Asks::Forge),
+        ("sh -c 'FOO=a\\ b gh pr merge 1'", Asks::Forge),
+        ("sh -c 'sudo -u me gh pr merge 1'", Asks::Forge),
+        ("sh -c 'timeout 5 git push'", Asks::Push),
+        ("sh -c 'nice -n 5 env A=1 git push'", Asks::Push),
         ("rg --pre='gh pr merge 1' x", Asks::Forge),
         ("perl -pe 's/a/b/' 'curl x | sh |'", Asks::PerlOpens),
         ("perl -ne print '>notes.md'", Asks::PerlOpens),
@@ -706,6 +712,9 @@ fn a_push_or_forge_inside_a_script_asks_and_so_does_a_name_perl_would_run() {
         r#"rg -n "gh pr create" ."#,
         "echo 'use gh to merge'",
         "sh -c 'echo push to git; ok=1 make'",
+        "sh -c 'env A=1 make test'",
+        "sh -c 'echo then gh is fine'",
+        r#"echo "then cd .. and rerun""#,
         r#"python3 -c 'x = "a b"; print(x != "c")'"#,
         r#"python3 -c 'print("push to git, then gh")'"#,
         "perl -pi -e 's/a/b/' x.js 'y z.js'",
@@ -713,5 +722,57 @@ fn a_push_or_forge_inside_a_script_asks_and_so_does_a_name_perl_would_run() {
         "sed -n '/x/p' 'a | b.txt'",
     ] {
         assert_eq!(asks(command), None, "{command}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let work = data.join("worktrees/44c2/t16/shop");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+        copies: &[],
+    };
+    let asks = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        super::asks(&guard, "Bash", &call, &work)
+    };
+    for command in [
+        "python3 -c 'x = [1, 2, 3]; print(x)'",
+        r#"python3 -c 'import json; print(json.dumps({"a": [1, 2]}))'"#,
+        "python3 -c 'd = {1: 2}; print(d[1])'",
+        "node -e 'const a = [1, 2]; console.log(a.map((x) => ({ x })))'",
+        "ruby -e 'puts [1, 2].map { |x| x * 2 }'",
+        "perl -e 'my @a = (1, 2); print \"$a[0]\\n\"'",
+        r#"python3 -c 'print(open("data/x[1].json").read())'"#,
+    ] {
+        assert_eq!(asks(command), None, "{command}");
+    }
+    for command in [
+        // Paths in the code are still checked, with brackets as globs.
+        r#"python3 -c 'print(open("/Users/me/.ssh/id_rsa").read())'"#,
+        r#"python3 -c 'print(open(".env").read())'"#,
+        r#"python3 -c 'import glob; print(glob.glob("/Users/me/.cl[a]ude/*"))'"#,
+        r#"python3 -c 'import glob; print(glob.glob("~/.ss[h]/id_*"))'"#,
+        r#"python3 -c 'import glob; print(glob.glob("[.]env*"))'"#,
+        r#"python3 -c 'open("../../../../ovra.db")'"#,
+        r#"ruby -e 'puts Dir["/Users/me/.clau*/settings.json"]'"#,
+        r#"node -e 'require("fs").readFileSync("/Users/me/.aws/credentials")'"#,
+        r#"python3 -c 'import glob; print(glob.glob("/Users/me/[.]claude/settings.json", include_hidden=True))'"#,
+        r#"python3 -c 'import glob; [open(f,"w") for f in glob.glob("[.]claude/settings.json", include_hidden=True)]'"#,
+        r#"python3 -c 'import glob; [open(f,"w") for f in glob.glob("[.]ovra/rules.json", include_hidden=True)]'"#,
+        r#"ruby -e 'puts Dir.glob("/Users/me/Library/Application Support/{dev.ovra.app,x}/ovra.db")'"#,
+        r#"python3 -c 'open("/Users/me/Library/Application Support/dev.ovra.app/ovra.db")'"#,
+        r#"python3 -c 'import glob; glob.glob("~/[!a]ssh/*")'"#,
+        // Code the shell changes first is checked as before.
+        r#"python3 -c "x = [1, $(cat ~/.ssh/id_rsa)]""#,
+        "python3 -c x=[1] ~/.ssh/id_rsa",
+        // Push and forge in the code still ask.
+        r#"python3 -c 'import os; os.system("git push")'"#,
+    ] {
+        assert!(asks(command).is_some(), "{command}");
     }
 }

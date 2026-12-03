@@ -26,7 +26,31 @@ const REMOVERS: [&str; 8] = [
 /// Programs whose arguments are search patterns: text, not commands.
 const SEARCHERS: [&str; 6] = ["grep", "egrep", "fgrep", "rg", "ag", "ack"];
 
-/// Words in a script's text before the program a command runs.
+/// Programs that run code given on their command line, with the option
+/// before it.
+const CODE_RUNNERS: [(&str, &[&str]); 5] = [
+    ("python", &["-c"]),
+    ("node", &["-e", "--eval", "-p", "--print"]),
+    ("nodejs", &["-e", "--eval", "-p", "--print"]),
+    ("ruby", &["-e"]),
+    ("php", &["-r"]),
+];
+
+/// Programs that run text they are given as commands or code.
+const TEXT_RUNNERS: [&str; 15] = [
+    "sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "python", "node", "nodejs", "ruby", "perl",
+    "php", "xargs", "find",
+];
+
+/// Programs that run the command their arguments name, after their own
+/// options and the option's values (`sudo -u me gh …`).
+const RUNNERS: [&str; 11] = [
+    "env", "exec", "command", "builtin", "sudo", "doas", "nohup", "nice", "time", "xargs",
+    "timeout",
+];
+
+/// Words in a script's text before the program a command runs: the
+/// [`RUNNERS`] and the shell's keywords (keep the two lists in step).
 const LAUNCHERS: [&str; 23] = [
     "env", "exec", "command", "builtin", "sudo", "doas", "nohup", "nice", "time", "xargs",
     "timeout", "if", "then", "do", "else", "elif", "while", "until", "!", "system", "open", "qx",
@@ -489,15 +513,35 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
         })
         .flat_map(|w| inner_parts(w, 3))
         .collect();
+    // `cd ..` inside text a shell or a program runs (not an `echo`'s).
+    let run_inner: Vec<Vec<String>> = parts
+        .iter()
+        .filter(|part| {
+            part.first().is_some_and(|w| {
+                programs(w)
+                    .iter()
+                    .any(|n| TEXT_RUNNERS.contains(&n.as_str()))
+            })
+        })
+        .flatten()
+        .flat_map(|w| inner_parts(w, 3))
+        .collect();
     for part in &inner {
-        let Some(at) = command_at(part) else {
-            continue;
+        // After a runner, an option's value may come before the program:
+        // any later word may be it.
+        let runs = part.first().is_some_and(|w| RUNNERS.contains(&w.as_str()));
+        let at: Vec<usize> = if runs {
+            (1..part.len()).collect()
+        } else {
+            command_at(part).into_iter().collect()
         };
-        if programs(&part[at]).iter().any(|n| n == "git") && pushes(&part[at..]) {
-            return Some(Asks::Push);
-        }
-        if forge(&part[at]) {
-            return Some(Asks::Forge);
+        for at in at {
+            if programs(&part[at]).iter().any(|n| n == "git") && pushes(&part[at..]) {
+                return Some(Asks::Push);
+            }
+            if forge(&part[at]) {
+                return Some(Asks::Forge);
+            }
         }
     }
     if parts.iter().any(|part| perl_opens(part)) {
@@ -508,7 +552,11 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
             || w.contains(['*', '?', '[', '{'])
             || in_folder(work_dir, Path::new(w)).is_none()
     };
-    if parts.iter().any(|part| moves_away(part, &outside)) {
+    if parts
+        .iter()
+        .chain(&run_inner)
+        .any(|part| moves_away(part, &outside))
+    {
         return Some(Asks::LeavesFolder);
     }
     parts
@@ -528,24 +576,136 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                     substitution(w, command, programs(&part[0]).iter().any(|n| n == "perl"))
                 })
             });
+            // A program's code (`python3 -c 'x = [1, 2]'`) is checked
+            // without its brackets as wildcards; a path in it still is.
+            let code = code_word(part, command).filter(|&i| Some(i) != script);
             part.iter()
                 .enumerate()
-                .filter(move |(i, _)| Some(*i) != script)
-                .map(|(_, w)| w)
-                .map(move |w| (w, removes))
+                .filter(|(i, _)| Some(*i) != script)
+                .flat_map(|(i, w)| {
+                    if Some(i) == code {
+                        code_names(w)
+                    } else {
+                        vec![w.clone()]
+                    }
+                })
+                .map(|w| (w, removes))
+                .collect::<Vec<_>>()
         })
         .find_map(|(w, removes)| {
             let word = Named {
-                text: w,
+                text: &w,
                 shell: true,
             };
             always_asks(guard, work_dir, &word, true, removes).or_else(|| {
                 guard
                     .data_dir
-                    .is_some_and(|data| names_last(&word, data) && outside(w))
+                    .is_some_and(|data| names_last(&word, data) && outside(&w))
                     .then_some(Asks::Settings)
             })
         })
+}
+
+/// Where the code of `part` is (`python3 -c '…'`, `node -e`, `ruby -e`,
+/// `php -r`, Perl's script): only code the shell leaves as it is, in
+/// quotes, with no `$(` or backquote.
+fn code_word(part: &[String], command: &str) -> Option<usize> {
+    let names = super::program(part.first()?);
+    let at = if names.iter().any(|n| n == "perl") {
+        script_word(part)?
+    } else {
+        let flags = CODE_RUNNERS
+            .iter()
+            .find(|(name, _)| names.iter().any(|n| n == name))?
+            .1;
+        part.iter().position(|w| flags.contains(&w.as_str()))? + 1
+    };
+    let word = part.get(at)?;
+    (!word.contains("$(") && !word.contains('`') && quoted_in(word, command)).then_some(at)
+}
+
+/// What a program's `code` may name, to check as paths: the code with its
+/// brackets and braces as spaces (a list or a dict names nothing), and each
+/// path in it on its own (a word with a `/`, or one that starts with `.`,
+/// `~`, `[` or `{`), a bracketed part as `*`, the most it may match as a
+/// glob (`~/.cl[a]ude/*`).
+fn code_names(code: &str) -> Vec<String> {
+    let mut names = vec![code.replace(['[', ']', '{', '}'], " ")];
+    let separators = |c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '\'' | '"'
+                    | '('
+                    | ')'
+                    | ','
+                    | ';'
+                    | '='
+                    | '+'
+                    | ':'
+                    | '<'
+                    | '>'
+                    | '|'
+                    | '&'
+                    | '!'
+                    | '^'
+                    | '%'
+                    | '@'
+                    | '#'
+            )
+    };
+    // Each string in the code whole (a folder's name may hold a space),
+    // and each word of it.
+    let mut strings = Vec::new();
+    let mut rest = code;
+    while let Some(open) = rest.find(['\'', '"']) {
+        let quote = &rest[open..=open];
+        let after = &rest[open + 1..];
+        let Some(close) = after.find(quote) else {
+            break;
+        };
+        strings.push(&after[..close]);
+        rest = &after[close + 1..];
+    }
+    for token in strings.into_iter().chain(code.split(separators)) {
+        let path = token.contains('/') || token.starts_with(['.', '~', '[', '{']);
+        if path {
+            names.push(bracketed_as_star(token));
+        }
+    }
+    names
+}
+
+/// `token` with each `[…]` or `{…}` as `*`, and a bracket without its
+/// pair dropped.
+fn bracketed_as_star(token: &str) -> String {
+    let mut out = String::with_capacity(token.len());
+    let mut chars = token.chars();
+    while let Some(c) = chars.next() {
+        let close = match c {
+            '[' => ']',
+            '{' => '}',
+            ']' | '}' => continue,
+            c => {
+                out.push(c);
+                continue;
+            }
+        };
+        let rest = chars.as_str();
+        if let Some(end) = rest.find(close) {
+            // At a name's start, a group that may match a dot may start a
+            // hidden name (`[.]claude`, `{.ssh,x}`, `[!a]`), which `*` alone
+            // does not.
+            let group = &rest[..end];
+            let starts = out.is_empty() || out.ends_with(['/', '\\']);
+            let dot = group.contains('.')
+                || (c == '[' && group.starts_with(['!', '^']))
+                || (c == '{' && group.split(',').any(|alt| alt.starts_with('.')));
+            out.push_str(if starts && dot { ".*" } else { "*" });
+            chars = rest[end + 1..].chars();
+        }
+    }
+    out
 }
 
 /// Whether a word of `part`, one simple command, may name `folder`'s own
@@ -707,6 +867,14 @@ fn without_assignments(text: &str) -> String {
                     .next_if(|c| quote.is_some() || depth > 0 || !(c.is_whitespace() || *c == ';'))
                 {
                     match (quote, c) {
+                        // `a\ b`: the space is the value's.
+                        (None, '\\') => {
+                            out.push(c);
+                            if let Some(n) = chars.next() {
+                                out.push(n);
+                            }
+                            continue;
+                        }
                         (None, '\'' | '"' | '`') => quote = Some(c),
                         (Some(q), c) if c == q => quote = None,
                         (Some('\''), _) => {}
@@ -720,7 +888,16 @@ fn without_assignments(text: &str) -> String {
                 continue;
             }
             out.push_str(&name);
-            start = false;
+            // After `env` or `sudo`, assignments still come first.
+            start =
+                RUNNERS.contains(&name.as_str()) && chars.peek().is_some_and(|c| c.is_whitespace());
+            continue;
+        }
+        if start && c == '-' {
+            // A runner's option (`env -i`): what follows may still be one.
+            while let Some(c) = chars.next_if(|c| !c.is_whitespace()) {
+                out.push(c);
+            }
             continue;
         }
         chars.next();
