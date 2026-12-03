@@ -4,6 +4,7 @@
 
 use super::{Result, navigation, page_not_found, pages, picks};
 use crate::Core;
+use crate::protocol::browser::RecordingInfo;
 use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
@@ -149,6 +150,42 @@ impl Core {
         let info = self.browser_page(caller, page).unwrap_or(info);
         let id = state.lock().shots.keep(&caller.session, info, &png);
         Ok((png, id))
+    }
+
+    /// `browser_record`: starts recording `page`, or stops and keeps the
+    /// recording for the person (`browser.recordings`); its info.
+    pub fn browser_record(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        on: bool,
+    ) -> Result<Option<RecordingInfo>> {
+        let info = self.browser_page(caller, page)?;
+        let state = self.browser_state();
+        let (done, watched) = {
+            let mut st = state.lock();
+            let watched = st
+                .sessions
+                .get(&caller.session)
+                .is_some_and(|p| p.watched.contains(page));
+            let done = if on {
+                if !st.recordings.start(&caller.session, &info) {
+                    return Err(ProtocolError::new(
+                        ErrorCode::Conflict,
+                        "it records already",
+                    ));
+                }
+                None
+            } else {
+                let stopped = st.recordings.stop(page).ok_or_else(|| {
+                    ProtocolError::new(ErrorCode::NotFound, "no recording runs on that page")
+                })?;
+                Some(stopped)
+            };
+            (done, watched)
+        };
+        state.browser.screencast(page, on || watched)?;
+        Ok(done)
     }
 
     /// One of the caller's own kept screenshots (`browser_diff`).

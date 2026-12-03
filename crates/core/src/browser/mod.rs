@@ -9,6 +9,7 @@
 
 mod navigation;
 mod picks;
+mod recordings;
 mod shots;
 mod tools;
 
@@ -53,6 +54,8 @@ struct State {
     sessions: BTreeMap<SessionId, Pages>,
     /// Agents' screenshots, kept past their sessions' browsers.
     shots: shots::Shots,
+    /// Agents' recordings, running and kept.
+    recordings: recordings::Recordings,
 }
 
 /// One session's browser, for this run of the session.
@@ -76,6 +79,9 @@ struct Pages {
     /// Per page, the last console message whose errors the agent heard of
     /// after an action.
     heard: BTreeMap<PageId, u64>,
+    /// Pages the person watches: their screencast stays on when a
+    /// recording ends.
+    watched: BTreeSet<PageId>,
     /// Picks for the session's next message, with their pages.
     picks: Vec<(PageId, Pick)>,
     /// Picks its messages carried, the latest last.
@@ -110,7 +116,11 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
     // taken before stay readable.
     if !matches!(
         request,
-        BrowserRequest::Status { .. } | BrowserRequest::Shots { .. } | BrowserRequest::Shot { .. }
+        BrowserRequest::Status { .. }
+            | BrowserRequest::Shots { .. }
+            | BrowserRequest::Shot { .. }
+            | BrowserRequest::Recordings { .. }
+            | BrowserRequest::Recording { .. }
     ) {
         available(browser.as_ref())?;
     }
@@ -136,8 +146,20 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
             return Ok(Response::Ok(OkResponse::Ok));
         }
         BrowserRequest::Screencast { page, on } => {
-            owner(core, &page)?;
-            browser.screencast(&page, on)?;
+            let session = owner(core, &page)?;
+            let recording = {
+                let mut st = core.browser_state().lock();
+                if let Some(pages) = st.sessions.get_mut(&session) {
+                    if on {
+                        pages.watched.insert(page.clone());
+                    } else {
+                        pages.watched.remove(&page);
+                    }
+                }
+                st.recordings.recording(&page)
+            };
+            // A recording needs its frames whoever stops watching.
+            browser.screencast(&page, on || recording)?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
         BrowserRequest::Input { page, event } => {
@@ -199,6 +221,17 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
         BrowserRequest::Shot { session, id } => {
             let png = core.browser_state().lock().shots.png(&session, id)?;
             BrowserResponse::Shot { png }
+        }
+        BrowserRequest::Recordings { session } => {
+            BrowserResponse::Recordings(core.browser_state().lock().recordings.of(&session))
+        }
+        BrowserRequest::Recording { session, id } => {
+            let frames = core
+                .browser_state()
+                .lock()
+                .recordings
+                .frames(&session, id)?;
+            BrowserResponse::Recording { frames }
         }
     };
     Ok(Response::Browser(answer))
@@ -374,6 +407,7 @@ impl BrowserSink for Sink {
         };
         let open = pages(&core, &self.session).iter().any(|p| p.id == *page);
         if open {
+            core.browser_state().lock().recordings.frame(page, &jpeg);
             core.emit(BrowserEvent::Frame {
                 page: page.clone(),
                 jpeg,
@@ -395,10 +429,13 @@ impl BrowserSink for Sink {
     fn closed(&self, page: &PageId) {
         if let Some(core) = self.core.upgrade() {
             let mut st = core.browser_state().lock();
+            // What it recorded until it closed is kept.
+            st.recordings.stop(page);
             if let Some(pages) = st.sessions.get_mut(&self.session) {
                 let before = pages.open.len();
                 pages.open.retain(|p| p.id != *page);
                 pages.heard.remove(page);
+                pages.watched.remove(page);
                 if pages.open.len() != before {
                     emit_pages(&core, &self.session, pages);
                 }

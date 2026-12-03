@@ -77,7 +77,10 @@ export type BrowserRequest =
   | { method: "browser.answer_navigation"; params: { page: PageId; origin: string; allow: boolean; script?: boolean } }
   /** The last few screenshots the session's agent took, oldest first, without images. */
   | { method: "browser.shots"; params: { session: SessionId } }
-  | { method: "browser.shot"; params: { session: SessionId; id: number } };
+  | { method: "browser.shot"; params: { session: SessionId; id: number } }
+  /** The recordings the session's agent made with `browser_record`, the last few, oldest first, without frames. */
+  | { method: "browser.recordings"; params: { session: SessionId } }
+  | { method: "browser.recording"; params: { session: SessionId; id: number } };
 
 /** A screenshot an agent took of a page of its browser; `url` and `title` come from the page. */
 export interface ShotInfo {
@@ -86,13 +89,30 @@ export interface ShotInfo {
   title: string;
 }
 
+/** A recording an agent made of a page; `url` and `title` come from the page, `ms` is how long it ran. */
+export interface RecordingInfo {
+  id: number;
+  url: string;
+  title: string;
+  frames: number;
+  ms: number;
+}
+
+/** One frame of a recording: `ms` from its start, `jpeg` base64. */
+export interface RecordedFrame {
+  ms: number;
+  jpeg: string;
+}
+
 export type BrowserResponse =
   | { type: "browser.page"; data: PageInfo }
   | { type: "browser.picked"; data: Pick }
   | { type: "browser.status"; data: BrowserAvailability }
   | { type: "browser.shots"; data: ShotInfo[] }
   /** `png` is base64. */
-  | { type: "browser.shot"; data: { png: string } };
+  | { type: "browser.shot"; data: { png: string } }
+  | { type: "browser.recordings"; data: RecordingInfo[] }
+  | { type: "browser.recording"; data: { frames: RecordedFrame[] } };
 
 export type BrowserEvent =
   /** `jpeg` is base64. */
@@ -115,4 +135,8 @@ export type BrowserResponseFor<M extends BrowserRequest["method"]> = M extends "
         ? Extract<BrowserResponse, { type: "browser.shots" }>
         : M extends "browser.shot"
           ? Extract<BrowserResponse, { type: "browser.shot" }>
-          : { type: "ok" };
+          : M extends "browser.recordings"
+            ? Extract<BrowserResponse, { type: "browser.recordings" }>
+            : M extends "browser.recording"
+              ? Extract<BrowserResponse, { type: "browser.recording" }>
+              : { type: "ok" };

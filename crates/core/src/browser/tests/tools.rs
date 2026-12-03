@@ -143,6 +143,56 @@ async fn the_agents_screenshots_stay_for_the_person_after_its_browser_ends() {
     assert_eq!(theirs.err().map(|e| e.code), Some(ErrorCode::NotFound));
 }
 
+#[tokio::test]
+async fn a_recording_keeps_frames_for_the_person_and_its_screencast_ends_with_it() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    assert_eq!(f.core.browser_record(&me, &page, true).ok(), Some(None));
+    let again = f.core.browser_record(&me, &page, true);
+    assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::Conflict));
+    let theirs = f.core.browser_record(&caller("s2"), &page, false);
+    assert_eq!(theirs.err().map(|e| e.code), Some(ErrorCode::NotFound));
+    assert!(f.browser.frame(&page, "/9j/"));
+    // The person stops watching: the recording still gets its frames.
+    ok(
+        &f.core,
+        json!({"method": "browser.screencast", "params": {"page": page, "on": false}}),
+    )
+    .await;
+    assert_eq!(f.browser.page(&page).map(|p| p.screencast), Some(true));
+    let done = f.core.browser_record(&me, &page, false);
+    let done = done
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| panic!("no recording"));
+    assert_eq!(done.frames, 1);
+    assert_eq!(f.browser.page(&page).map(|p| p.screencast), Some(false));
+
+    let listed = ok(
+        &f.core,
+        json!({"method": "browser.recordings", "params": {"session": "s1"}}),
+    )
+    .await;
+    let listed = serde_json::to_value(listed).unwrap_or_default();
+    assert_eq!(listed["data"][0]["frames"], 1);
+    let frames = ok(
+        &f.core,
+        json!({"method": "browser.recording", "params": {"session": "s1", "id": done.id}}),
+    )
+    .await;
+    let frames = serde_json::to_value(frames).unwrap_or_default();
+    assert_eq!(frames["data"]["frames"][0]["jpeg"], "/9j/");
+    let other = super::call(
+        &f.core,
+        json!({"method": "browser.recording", "params": {"session": "s9", "id": done.id}}),
+    )
+    .await;
+    assert_eq!(other.err().map(|e| e.code), Some(ErrorCode::NotFound));
+}
+
 fn script_asked(event: crate::protocol::Event) -> Option<String> {
     match event {
         crate::protocol::Event::Browser(

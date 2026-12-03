@@ -135,7 +135,13 @@ pub(super) fn answer(
 /// Ends the session's browser and refuses what its pages wait for.
 pub(crate) fn session_ended(core: &Core, session: &SessionId) {
     let state = core.browser_state();
-    let ended = state.lock().sessions.remove(session);
+    let ended = {
+        let mut st = state.lock();
+        for page in st.recordings.live_of(session) {
+            st.recordings.stop(&page);
+        }
+        st.sessions.remove(session)
+    };
     state.browser.end(session);
     let Some(pages) = ended else {
         return;

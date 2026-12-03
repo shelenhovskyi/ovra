@@ -235,6 +235,33 @@ pub enum BrowserRequest {
     /// One of them, as a PNG. Answers `browser.shot`.
     #[serde(rename = "browser.shot")]
     Shot { session: SessionId, id: u64 },
+    /// The recordings the session's agent made of its pages with
+    /// `browser_record`, the last few, oldest first, without their frames.
+    /// Answers `browser.recordings`.
+    #[serde(rename = "browser.recordings")]
+    Recordings { session: SessionId },
+    /// One of them, frame by frame. Answers `browser.recording`.
+    #[serde(rename = "browser.recording")]
+    Recording { session: SessionId, id: u64 },
+}
+
+/// A recording an agent made of a page of its browser.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordingInfo {
+    pub id: u64,
+    /// The page when the recording started; both come from the page.
+    pub url: String,
+    pub title: String,
+    pub frames: u32,
+    /// How long it ran, in milliseconds.
+    pub ms: u64,
+}
+
+/// One frame of a recording: `ms` from its start, `jpeg` base64.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordedFrame {
+    pub ms: u64,
+    pub jpeg: String,
 }
 
 /// A screenshot an agent took of a page of its browser.
@@ -260,6 +287,10 @@ pub enum BrowserResponse {
     /// `png` is base64.
     #[serde(rename = "browser.shot")]
     Shot { png: String },
+    #[serde(rename = "browser.recordings")]
+    Recordings(Vec<RecordingInfo>),
+    #[serde(rename = "browser.recording")]
+    Recording { frames: Vec<RecordedFrame> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -359,6 +390,16 @@ mod tests {
                     title: "Demo".into(),
                 }])),
                 Response::Browser(BrowserResponse::Shot { png: "iVBORw==".into() }),
+                Response::Browser(BrowserResponse::Recordings(vec![RecordingInfo {
+                    id: 1,
+                    url: "http://localhost:5173/".into(),
+                    title: "Demo".into(),
+                    frames: 12,
+                    ms: 2400,
+                }])),
+                Response::Browser(BrowserResponse::Recording {
+                    frames: vec![RecordedFrame { ms: 0, jpeg: "/9j/4A==".into() }],
+                }),
             ],
             "events": [
                 Event::from(BrowserEvent::Frame {
