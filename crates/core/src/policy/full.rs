@@ -430,7 +430,7 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     if super::offer::refused(command) == Some(crate::protocol::permissions::AlwaysRefused::Secret) {
         return Some(Asks::Key);
     }
-    let parts = shell_words(command);
+    let parts = shell_words(&without_written_text(command));
     let words: Vec<&String> = parts.iter().flatten().collect();
     let programs = |w: &str| super::program(w);
     // Any git push: Ovra's own push asks beyond the task's branch. A
@@ -532,6 +532,92 @@ fn moves_away(part: &[String], outside: &dyn Fn(&str) -> bool) -> bool {
     // A folder `find` starts from names one; a pattern does not.
     let folder = |w: &str| w.starts_with(['/', '~', '$', '%']) || w.contains("..");
     moves || (finds && acts && part[1..].iter().any(|w| folder(w) && outside(w)))
+}
+
+/// `command` without the text of each heredoc that only writes text: a
+/// quoted one (`<<'E'`, no expansion in it) of a `cat` or `tee` whose
+/// output goes to no other program. A file an agent writes that way (a
+/// test's `import '../cart.js'`) names no path to the shell. Any other
+/// heredoc stays, as its text may be run or expanded.
+fn without_written_text(command: &str) -> String {
+    let mut kept = String::new();
+    // The quote a line ends in, if any: a heredoc inside quotes is text
+    // of another program (`python3 -c "…"`).
+    let mut quote = None;
+    let mut lines = command.split_inclusive('\n');
+    while let Some(line) = lines.next() {
+        kept.push_str(line);
+        let open = quote.is_some();
+        quote = ends_quoted(quote, line);
+        if open {
+            continue;
+        }
+        let Some((end, tabs)) = written_text(line.trim_end_matches(['\n', '\r'])) else {
+            continue;
+        };
+        for body in lines.by_ref() {
+            let body = body.trim_end_matches(['\n', '\r']);
+            let body = if tabs {
+                body.trim_start_matches('\t')
+            } else {
+                body
+            };
+            if body == end {
+                kept.push('\n');
+                break;
+            }
+        }
+    }
+    kept
+}
+
+/// The quote still open after `line`, which starts inside `quote`.
+fn ends_quoted(mut quote: Option<char>, line: &str) -> Option<char> {
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
+            (Some('"') | None, '\\') => {
+                chars.next();
+            }
+            (None, '\'' | '"') => quote = Some(c),
+            _ => {}
+        }
+    }
+    quote
+}
+
+/// The end word of the one heredoc on `line`, and whether its lines may
+/// start with tabs (`<<-`), when it only writes text: quoted, its command
+/// a `cat` or `tee`, nothing on the line that runs or expands anything
+/// else, and its output piped nowhere.
+fn written_text(line: &str) -> Option<(String, bool)> {
+    let at = line.find("<<")?;
+    if line[at + 2..].contains("<<") || line.contains(['`', '$', '(', ')', '\\']) {
+        return None;
+    }
+    // The simple command the heredoc belongs to, and what follows it.
+    let start = line[..at].rfind([';', '&', '|']).map_or(0, |i| i + 1);
+    if line[..start].ends_with('|') && !line[..start].ends_with("||") {
+        return None;
+    }
+    let rest = &line[at + 2..];
+    let tabs = rest.starts_with('-');
+    let rest = rest.strip_prefix('-').unwrap_or(rest).trim_start();
+    let quote = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let close = rest[1..].find(quote)? + 1;
+    let end = &rest[1..close];
+    if end.is_empty() || end.contains(char::is_whitespace) {
+        return None;
+    }
+    let after = &rest[close + 1..];
+    let stop = after.find([';', '&', '|']).unwrap_or(after.len());
+    if after[stop..].starts_with('|') && !after[stop..].starts_with("||") {
+        return None;
+    }
+    let own = format!("{} {}", &line[start..at], &after[..stop]);
+    let program = own.split_whitespace().next()?;
+    matches!(program, "cat" | "tee").then(|| (end.to_owned(), tabs))
 }
 
 /// `command` as the shell splits it: simple commands (between `;`, `&`,

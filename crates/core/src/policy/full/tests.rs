@@ -444,3 +444,43 @@ fn a_coordinator_reads_its_parts_copies_but_not_the_rest_of_ovras_data() {
         assert!(!runs(tool, input.clone()), "{tool} {input}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_file_written_through_a_quoted_heredoc_is_text_not_paths() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let work = data.join("worktrees/44c2/t16/cart-discount");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+        copies: &[],
+    };
+    let runs = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        allows(&guard, "Bash", &call, &work)
+    };
+    let write = "cat > test/cart.test.js <<'E'\nimport { total } from '../cart.js';\n\
+                 test('100% off is 0', () => {\n  assert.equal(total(items, 100), 0);\n});\nE\n\
+                 npm test 2>&1 | tail -12; git status --short";
+    assert!(runs(write));
+    assert!(runs(
+        "mkdir -p t && cat > t/a.js << \"EOF\"\nsee ../../x\nEOF\nnode t/a.js"
+    ));
+    assert!(runs("cat >a.txt <<-'E'\n\t../..\n\tE\necho done"));
+    for command in [
+        // The text goes to a program that runs it, or the shell expands it.
+        "bash <<'E'\nrm -rf ../../../../ovra.db\nE",
+        "cat <<E > x\n$(cat ../../../../ovra.db)\nE",
+        "cat > ../../x <<'E'\nhi\nE",
+        // After the heredoc ends, words are the shell's again.
+        "cat > x <<'E'\nhi\nE\ncat ../../../../ovra.db",
+        "cat <<'E' | sh\nrm ../../../../ovra.db\nE",
+        "cat > x <<E\n../../../../ovra.db\nE",
+        "python3 -c \"\ncat <<'E'\nopen('../../../../ovra.db')\nE\n\"",
+        // A key named in the text still asks.
+        "cat > x <<'E'\n~/.ssh/id_rsa\nE",
+    ] {
+        assert!(!runs(command), "{command}");
+    }
+}
