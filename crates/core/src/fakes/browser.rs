@@ -34,6 +34,8 @@ pub struct FakeBrowser {
     /// When set, `eval` records its script, then waits for this before it
     /// answers: a script that runs a while.
     pub eval_waits: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// When set, this many more screenshots answer, then they fail.
+    pub shots_left: Mutex<Option<usize>>,
     /// A frame (JPEG, base64) sent whenever a page's screencast turns on.
     pub on_screencast: Mutex<Option<String>>,
     sinks: Mutex<BTreeMap<SessionId, Arc<dyn BrowserSink>>>,
@@ -310,10 +312,21 @@ impl Browser for FakeBrowser {
         _: Option<String>,
         _: bool,
     ) -> BoxFuture<'_, Result<Vec<u8>>> {
-        let result = self
-            .page(page)
-            .map(|_| FAKE_PNG.to_vec())
-            .ok_or_else(|| not_found(format!("page {}", page.0)));
+        let left = lock(&self.shots_left).as_mut().map(|left| {
+            let ran_out = *left == 0;
+            *left = left.saturating_sub(1);
+            ran_out
+        });
+        let result = if left == Some(true) {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "the fake screenshot fails",
+            ))
+        } else {
+            self.page(page)
+                .map(|_| FAKE_PNG.to_vec())
+                .ok_or_else(|| not_found(format!("page {}", page.0)))
+        };
         Box::pin(async move { result })
     }
 

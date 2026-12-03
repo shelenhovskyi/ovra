@@ -283,3 +283,35 @@ async fn browser_sizes_shows_the_page_as_each_device_and_leaves_it_a_desktop() {
     let named = |d| PageAction::Emulate(Viewport::named(d).unwrap_or_else(|| panic!("{d}")));
     assert_eq!(actions, [named("phone"), named("tablet"), named("desktop")]);
 }
+
+#[tokio::test]
+async fn browser_sizes_that_fails_partway_leaves_the_page_a_desktop_and_says_so() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    if let Ok(mut left) = browser.shots_left.lock() {
+        *left = Some(1);
+    }
+    let (text, error) = tool(
+        &core,
+        caller(ToolRole::Worker),
+        "browser_sizes",
+        json!({"page_id": "pg1"}),
+    )
+    .await;
+    assert!(error, "{text}");
+    assert!(
+        text.contains("the fake screenshot fails; the page is left at the desktop size"),
+        "{text}"
+    );
+    let actions = browser
+        .page(&PageId("pg1".into()))
+        .map(|p| p.actions)
+        .unwrap_or_default();
+    let named = |d| PageAction::Emulate(Viewport::named(d).unwrap_or_else(|| panic!("{d}")));
+    assert_eq!(actions, [named("phone"), named("tablet"), named("desktop")]);
+}

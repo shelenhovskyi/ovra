@@ -225,7 +225,8 @@ pub enum BrowserRequest {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         script: bool,
     },
-    /// The screenshots the session's agent took with `browser_screenshot`,
+    /// The screenshots the session's agent took with `browser_screenshot`
+    /// and `browser_sizes`,
     /// the last few, oldest first, without their images: what the person
     /// looks at in Reviews. They outlive the session's browser. Answers
     /// `browser.shots`.

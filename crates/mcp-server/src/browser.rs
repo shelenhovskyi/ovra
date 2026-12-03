@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use ovra_core::Core;
-use ovra_core::protocol::ErrorCode;
 use ovra_core::protocol::browser::{MouseButton, PageId, PageInfo};
+use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{ElementRef, PageAction, ToolCaller, Viewport};
 use ovra_core::untrusted::untrusted;
 use serde::Deserialize;
@@ -586,16 +586,35 @@ async fn sizes(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec
     let mut answer = Vec::new();
     let mut after = None;
     for device in ["phone", "tablet", "desktop"] {
-        let viewport = viewport(Some(device), None, None)?;
-        after = Some(
-            core.browser_act(caller, &page, PageAction::Emulate(viewport))
-                .await
-                .map_err(failed)?,
-        );
-        let (png, kept) = core
-            .browser_screenshot(caller, &page, None, args.full_page)
-            .await
-            .map_err(failed)?;
+        let size = viewport(Some(device), None, None)?;
+        let shown = async {
+            let page = core
+                .browser_act(caller, &page, PageAction::Emulate(size))
+                .await?;
+            let shot = core
+                .browser_screenshot(caller, &page.id, None, args.full_page)
+                .await?;
+            Ok::<_, ProtocolError>((page, shot))
+        };
+        let (now, (png, kept)) = match shown.await {
+            Ok(shown) => shown,
+            Err(e) if device == "desktop" => return Err(failed(e)),
+            Err(e) => {
+                // Back to the size the description promises, if it can.
+                let desktop = viewport(Some("desktop"), None, None)?;
+                let back = core.browser_act(caller, &page, PageAction::Emulate(desktop));
+                let left = if back.await.is_ok() {
+                    "desktop"
+                } else {
+                    device
+                };
+                return Err(format!(
+                    "{}; the page is left at the {left} size",
+                    failed(e)
+                ));
+            }
+        };
+        after = Some(now);
         answer.extend(content(&json!({ "device": device, "shot": kept })));
         answer.push(image_block(&png));
     }

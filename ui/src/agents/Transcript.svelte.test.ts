@@ -509,3 +509,28 @@ it("shows a screenshot the agent took under its step, and nothing for one the co
   expect(img?.getAttribute("src")).toBe("data:image/png;base64,AA==");
   expect(img?.alt).toBe("Screenshot Claude took");
 });
+
+it("shows every screenshot of browser_sizes under its one step", async () => {
+  const shot = vi.fn((id: number) => Promise.resolve(`data:image/png;base64,${id}`));
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "tool_use", id: "t1", name: "mcp__ovra__browser_sizes", input: { page_id: "p1" } },
+        {
+          kind: "tool_result",
+          tool_use_id: "t1",
+          output: '{"device":"phone","shot":1}\n[image]\n{"device":"tablet","shot":2}\n[image]',
+          is_error: false,
+        },
+      ],
+      shot,
+    },
+  });
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=step-shot]")).toHaveLength(2));
+  expect([...document.querySelectorAll("[data-testid=step-shot]")].map((i) => i.getAttribute("src"))).toEqual([
+    "data:image/png;base64,1",
+    "data:image/png;base64,2",
+  ]);
+});

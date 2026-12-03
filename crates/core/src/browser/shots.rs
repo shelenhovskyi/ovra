@@ -1,4 +1,5 @@
-//! The screenshots agents take with `browser_screenshot`, kept so the
+//! The screenshots agents take with `browser_screenshot` and
+//! `browser_sizes`, kept so the
 //! person sees in Reviews what the agent saw. In memory only, the last few
 //! of each session, and a bound on them all: the oldest go first.
 
@@ -11,7 +12,8 @@ use crate::protocol::agents::SessionId;
 use crate::protocol::browser::{PageInfo, ShotInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 
-/// The last this many of a session's screenshots.
+/// The last this many of a session's screenshots: one `browser_sizes`
+/// takes three of them.
 const PER_SESSION: usize = 4;
 /// A larger screenshot (a long full page) is not kept.
 const MAX_SHOT: usize = 8 << 20;
