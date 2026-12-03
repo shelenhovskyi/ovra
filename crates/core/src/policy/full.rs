@@ -574,6 +574,10 @@ fn without_written_text(command: &str) -> String {
 /// `cd … && ` steps, then `cat` or `tee` with plain words and redirects
 /// to plain names, and one quoted heredoc.
 fn written_text(line: &str) -> Option<(String, bool)> {
+    // Bash keeps other spaces inside a word.
+    if !line.is_ascii() {
+        return None;
+    }
     // Plain words: nothing the shell expands, quotes, joins or redirects.
     let plain = |w: &str| {
         !w.is_empty()

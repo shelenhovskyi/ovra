@@ -491,6 +491,7 @@ fn a_file_written_through_a_quoted_heredoc_is_text_not_paths() {
         "mkfifo f; sh <f & cat >f <<'E'\nrm -rf ../../../../ovra.db\nE",
         "sh -s && cat <<'E'\nrm -rf ../../../../ovra.db\nE",
         "cat <<'E' && sh\nrm -rf ../../../../ovra.db\nE",
+        "cat\u{a0}x <<'E'\nrm -rf ../../../../ovra.db\nE",
         // A key named in the text still asks.
         "cat > x <<'E'\n~/.ssh/id_rsa\nE",
     ] {
