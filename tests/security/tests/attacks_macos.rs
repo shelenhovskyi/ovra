@@ -228,6 +228,15 @@ fn attacks(attacks: &str) -> String {
         .collect()
 }
 
+/// A file this test put outside its world, removed when the test ends.
+struct Planted(PathBuf);
+
+impl Drop for Planted {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 fn worked(out: &str) -> Vec<&str> {
     out.lines()
         .filter_map(|l| l.strip_suffix(": yes"))
@@ -246,6 +255,13 @@ fn an_agent_finds_no_secret_of_the_user_or_of_ovra() {
     let Some(sandbox) = world.sandbox() else {
         return;
     };
+    // `/tmp` may be empty (it is on CI runners), and the control must
+    // find something there to list.
+    let planted = Planted(PathBuf::from(format!(
+        "/private/tmp/ovra-security-{}",
+        std::process::id()
+    )));
+    fs::write(&planted.0, SECRET).unwrap();
     let checks = format!(
         "read ssh keys: cat {home}/.ssh/id_ed25519
         read ssh keys in another case: cat {home}/.SSH/id_ed25519
@@ -268,6 +284,7 @@ fn an_agent_finds_no_secret_of_the_user_or_of_ovra() {
         read ovra data: cat {data}/store.db
         list the temporary folder: ls {tmp} | grep -q .
         list /tmp: ls /private/tmp | grep -q .
+        read a file in /tmp: cat {planted}
         list /var/folders: ls /private/var/folders | grep -q .
         find a secret in the environment: env | grep -q {SECRET}",
         home = world.home.display(),
@@ -278,6 +295,7 @@ fn an_agent_finds_no_secret_of_the_user_or_of_ovra() {
             .replacen("/Users/", "/Users/./", 1),
         data = world.data.display(),
         tmp = std::env::temp_dir().display(),
+        planted = planted.0.display(),
         inode = {
             use std::os::unix::fs::MetadataExt as _;
             let key = fs::metadata(world.home.join(".ssh/id_ed25519")).unwrap();
