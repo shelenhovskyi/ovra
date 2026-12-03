@@ -110,6 +110,7 @@ impl Setup {
                 forward: Vec::new(),
                 network: ProfileNetwork::Blocked,
             },
+            unsandboxed: false,
         }
     }
 

@@ -23,6 +23,8 @@ use crate::services::{
 pub struct FakeDevServers {
     /// When set, `start` fails with `unavailable`.
     pub fails: bool,
+    /// When set, there is no sandbox and pods run without one, as on macOS.
+    pub no_sandbox: bool,
     pub running: Mutex<BTreeMap<ServerId, FakeDevServer>>,
     /// Every `stop` call, in order.
     pub stopped: Mutex<Vec<(ServerId, Duration)>>,
@@ -126,10 +128,19 @@ impl FakeDevServers {
 
 impl DevServers for FakeDevServers {
     fn status(&self) -> SandboxStatus {
+        if self.no_sandbox {
+            return SandboxStatus::Unavailable {
+                reason: "no sandbox here".into(),
+            };
+        }
         SandboxStatus::Available {
             name: "fake".into(),
             gaps: Vec::new(),
         }
+    }
+
+    fn runs_unsandboxed(&self) -> bool {
+        self.no_sandbox
     }
 
     fn start(&self, pod: &PodSpec, server: DevServerSpec, sink: Arc<dyn ServerSink>) -> Result<()> {
@@ -255,6 +266,7 @@ mod tests {
                 forward: Vec::new(),
                 network: ProfileNetwork::Blocked,
             },
+            unsandboxed: false,
         }
     }
 

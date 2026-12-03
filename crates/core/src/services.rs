@@ -899,6 +899,11 @@ pub struct PodSpec {
     /// The agent's profile for `work_dir`, with the pod's own netproxy and
     /// every defined port in `expose`.
     pub profile: SandboxProfile,
+    /// Run without the sandbox, on a system that has none, where
+    /// [`DevServers::runs_unsandboxed`]: its servers listen on the host's
+    /// loopback as the person's own would. The core sets it only for the
+    /// person's starts and agents at Full access.
+    pub unsandboxed: bool,
 }
 
 /// One start of a defined server.
@@ -1000,6 +1005,12 @@ pub trait DevServers: Send + Sync + Debug {
     fn pod_pid(&self, work_dir: &Path) -> Option<u32> {
         let _ = work_dir;
         None
+    }
+    /// Whether, while [`DevServers::status`] says no sandbox is there, it
+    /// runs pods with [`PodSpec::unsandboxed`] (macOS until its sandbox is
+    /// verified).
+    fn runs_unsandboxed(&self) -> bool {
+        false
     }
 }
 
