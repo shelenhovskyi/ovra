@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { callDaemon } from "../daemon";
 import { clickWhenArmed, expect, loadProject, openSide, stopAgents, test } from "../test";
 
 // Reviews in the new window (docs/specs/redesign-list.md, R2 and SD): a task
@@ -227,6 +228,28 @@ test("one agent's copy is explained, gets a second opinion and is kept from the 
   await page.keyboard.press("ControlOrMeta+Shift+K");
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
   await expect(page.getByRole("main", { name: "Task" }).getByText(/^Kept\./)).toBeVisible();
+});
+
+test("with Keep changes set to Automatically, a finished copy lands by itself and Undo takes it back", async ({
+  page,
+  daemon,
+}) => {
+  // The daemon's other tests keep changes themselves (tests/e2e/daemon.ts).
+  await callDaemon(daemon, "review.set_auto_keep", { on: true });
+  try {
+    const dir = await openGitProject(page, "ovra-review-auto-");
+    await start(page, "Write the notes", "One agent");
+    await allowWrites(page, 1, /Wants approval/);
+    await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
+    const task = page.getByRole("main", { name: "Task" });
+    await expect(task.getByText("Kept automatically", { exact: true })).toBeVisible();
+    await task.getByTestId("review-undo").click();
+    await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
+    // Undone, it waits for the person's own Keep.
+    await expect(page.getByTestId("centre-dock").getByTestId("review-show-changes")).toBeVisible();
+  } finally {
+    await callDaemon(daemon, "review.set_auto_keep", { on: false });
+  }
 });
 
 // The daemon's fake forge has the project's own branches on `origin`, and

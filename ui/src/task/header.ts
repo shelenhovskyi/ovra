@@ -59,7 +59,9 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
           : input.statusSince;
   const timed = needs !== null || shown === "working";
   const time = timed && since ? span(Math.max(0, input.now - since)) : null;
-  const line = time ? `${WORD[shown]} · ${needs ? `waiting ${time}` : time}` : WORD[shown];
+  // Ovra kept it for the person (docs/specs/auto-keep.md): the word says who did.
+  const plain = shown === "kept" && input.review?.auto_kept ? "Kept automatically" : WORD[shown];
+  const line = time ? `${plain} · ${needs ? `waiting ${time}` : time}` : plain;
   return { word: shown, line };
 }
 

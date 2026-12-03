@@ -48,7 +48,10 @@ export function failedCheck(items: readonly ReviewItem[]): ReviewItem | null {
 
 /** What a review that waits for nothing says where the bar's buttons were. */
 export function decidedLine(items: readonly ReviewItem[]): string {
-  const states = [...new Set(items.map((i) => STATE_LABEL[i.state]))];
+  // Ovra's own keep says so (docs/specs/auto-keep.md): the person did not press Keep.
+  const label = (i: ReviewItem) =>
+    i.auto_kept && i.state === "approved" ? "Kept automatically" : STATE_LABEL[i.state];
+  const states = [...new Set(items.map(label))];
   return states.length > 0 ? `${states.join(", ")}.` : "Nothing to review.";
 }
 

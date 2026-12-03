@@ -147,5 +147,6 @@ describe("the decision bar's words", () => {
     expect(decidedLine([review("a", { state: "approved" }), review("b", { state: "rejected" })])).toBe(
       "Kept, Discarded.",
     );
+    expect(decidedLine([review("a", { state: "approved", auto_kept: true })])).toBe("Kept automatically.");
   });
 });

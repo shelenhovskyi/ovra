@@ -40,7 +40,29 @@ export async function startDaemon(
   return { url, stop: () => daemon.kill() };
 }
 
-/** Starts a daemon with the scripted fake agent and the other fakes the tests use. */
-export function startSharedDaemon(): Promise<{ url: string; stop: () => void }> {
-  return startDaemon(["--fake-agent", "--fake-servers", "--fake-browser", "--fake-forge", "--fake-ssh"]);
+/** Sends one request to the daemon at `url` (an `OVRA_URL`) and resolves with its result. */
+export function callDaemon(url: string, method: string, params?: unknown): Promise<unknown> {
+  const page = new URL(url);
+  const socket = new WebSocket(`ws://${page.host}/ws?token=${page.searchParams.get("token") ?? ""}`);
+  return new Promise((ok, fail) => {
+    socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }));
+    socket.onmessage = (message) => {
+      const frame = JSON.parse(String(message.data)) as { id?: number; result?: unknown; error?: { message: string } };
+      if (frame.id !== 1) return;
+      socket.close();
+      if (frame.error) fail(new Error(frame.error.message));
+      else ok(frame.result);
+    };
+    socket.onerror = () => fail(new Error(`${method}: the daemon's socket failed`));
+  });
+}
+
+/**
+ * Starts a daemon with the scripted fake agent and the other fakes the tests use. The person keeps
+ * changes themselves there, so a review waits for the test; a test of Ovra's own keep turns it on.
+ */
+export async function startSharedDaemon(): Promise<{ url: string; stop: () => void }> {
+  const daemon = await startDaemon(["--fake-agent", "--fake-servers", "--fake-browser", "--fake-forge", "--fake-ssh"]);
+  await callDaemon(daemon.url, "review.set_auto_keep", { on: false });
+  return daemon;
 }

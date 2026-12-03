@@ -622,3 +622,28 @@ it("takes the recommended answer after 30 minutes only once the person turns it 
   expect(core.sent("board.set_take_recommended").map((c) => c.params)).toEqual([{ on: true }]);
   expect(core.takeRecommended).toBe(true);
 });
+
+it("keeps a task's changes automatically until the person picks their own review", async () => {
+  const core = new FakeAgentCore();
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  cleanup.push(registerSettingsCommands(), () => {
+    unmount(app);
+    target.remove();
+  });
+  await listCommands()
+    .find((c) => c.id === "settings.agents")
+    ?.run();
+  await settle();
+  await settle();
+  const select = target.querySelector<HTMLSelectElement>("[data-testid=keep-changes]");
+  expect(select?.value).toBe("auto");
+  if (select) {
+    select.value = "review";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  await settle();
+  expect(core.sent("review.set_auto_keep").map((c) => c.params)).toEqual([{ on: false }]);
+  expect(core.autoKeep).toBe(false);
+});
