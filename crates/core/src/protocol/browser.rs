@@ -378,6 +378,7 @@ mod tests {
                     origin: "https://example.com".into(),
                     allowed: false,
                     by: NavigationBy::NoAnswer,
+                    script: false,
                 },
             ],
         }));

@@ -341,6 +341,14 @@ export function describe(entry: AuditEntry): Described {
       };
     case "browser_navigation": {
       const verb = event.allowed ? "allowed" : "refused";
+      if (event.script)
+        return {
+          title: `Agent ${event.allowed ? "may run" : "may not run"} scripts on ${event.origin}`,
+          detail: `You typed there; scripts were ${verb} ${NAVIGATION_BY[event.by]}.`,
+          input: null,
+          raw: null,
+          tone: event.allowed ? "plain" : "refused",
+        };
       return {
         title: `Browser ${event.allowed ? "may open" : "may not open"} ${event.origin}`,
         detail: `The agent's browser was ${verb} ${NAVIGATION_BY[event.by]}.`,

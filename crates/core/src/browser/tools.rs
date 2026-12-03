@@ -140,23 +140,42 @@ impl Core {
         script: String,
     ) -> Result<String> {
         let info = self.browser_page(caller, page)?;
-        let typed = {
-            let st = self.browser_state().lock();
+        let origin = crate::browser::origin(&info.url);
+        // Where the person typed, a script could read what they typed.
+        let typed = |core: &Core| {
+            let st = core.browser_state().lock();
             st.sessions
                 .get(&caller.session)
-                .is_some_and(|p| p.typed.contains(page))
+                .map_or((false, 0), |p| (p.typed.contains(&origin), p.keys))
         };
-        // Where the person typed, a script could read what they typed.
-        if typed {
-            let origin = crate::browser::origin(&info.url);
-            if !navigation::script_allowed(self, &caller.session, page, origin.clone()).await {
-                return Err(ProtocolError::new(
-                    ErrorCode::Forbidden,
-                    format!("the person typed on this page and did not allow scripts on {origin}"),
-                ));
+        let (typed_before, keys) = typed(self);
+        let refused = || {
+            ProtocolError::new(
+                ErrorCode::Forbidden,
+                format!("the person typed on {origin} and did not allow scripts there"),
+            )
+        };
+        if typed_before
+            && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await
+        {
+            return Err(refused());
+        }
+        let answer = self.browser_state().browser.eval(page, script).await;
+        // The person typed there while it ran: its answer may hold what they
+        // typed, so it is dropped unless they allowed scripts there.
+        let (typed_after, keys_after) = typed(self);
+        if typed_after && keys_after != keys && !typed_before {
+            let allowed = {
+                let st = self.browser_state().lock();
+                st.sessions
+                    .get(&caller.session)
+                    .and_then(|p| p.answers.get(&(true, origin.clone())).copied())
+            };
+            if allowed != Some(true) {
+                return Err(refused());
             }
         }
-        self.browser_state().browser.eval(page, script).await
+        answer
     }
 
     /// `browser_close`: closes one of the caller's pages.

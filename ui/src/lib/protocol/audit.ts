@@ -75,7 +75,8 @@ export type AuditEvent =
       phone?: string;
     }
   /** Whether the session's browser may load an origin that is not a granted server. */
-  | { kind: "browser_navigation"; origin: string; allowed: boolean; by: NavigationBy }
+  /** `script`: about running a script on a page the person typed into, not about opening it. */
+  | { kind: "browser_navigation"; origin: string; allowed: boolean; by: NavigationBy; script?: boolean }
   /** The person's message to the Coordinator became this task instead of an answer; `reason` says why (redacted, cut). */
   | { kind: "coordinator_started_task"; reason: string }
   /** The person ran `command` with `!` in a task's reply box, in its sandbox; without secret-looking words, cut to 4 KiB. */

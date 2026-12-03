@@ -53,4 +53,8 @@ the person typed into (a key in their takeover), the script could read what
 they typed, so Ovra asks the person first, once per origin and session, on
 the same card as a navigation; a refusal holds for the session. A script
 runs 30 seconds at most and is then ended; what it answers or throws reaches
-the agent as data from the page.
+the agent as data from the page. Typing is counted per origin, so another
+page of that origin asks too, and the answer of a script that ran while the
+person typed there is dropped. A risk remains: a script run before the
+person types can leave a listener that keeps what they type later for a
+following script. Take over a page for a login only in a fresh page.

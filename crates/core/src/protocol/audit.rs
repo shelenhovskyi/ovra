@@ -164,6 +164,10 @@ pub enum AuditEvent {
         origin: String,
         allowed: bool,
         by: NavigationBy,
+        /// About a script the agent wanted to run on a page the person typed
+        /// into (`browser_eval`), not about opening the origin.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        script: bool,
     },
     /// The person's message to the Coordinator became this task instead of
     /// an answer (`docs/specs/coordinator-answers.md`): `reason` says why,

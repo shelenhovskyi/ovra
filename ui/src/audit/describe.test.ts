@@ -214,6 +214,17 @@ group("describe", () => {
     expect(shows("refused", refused)).toBe(true);
     const allowed = line({ kind: "browser_navigation", origin: "https://x.test", allowed: true, by: "person" });
     expect(allowed.detail).toBe("The agent's browser was allowed by a person.");
+    const script = line({
+      kind: "browser_navigation",
+      origin: "https://x.test",
+      allowed: false,
+      by: "person",
+      script: true,
+    });
+    expect([script.title, script.detail]).toEqual([
+      "Agent may not run scripts on https://x.test",
+      "You typed there; scripts were refused by a person.",
+    ]);
   });
 
   it("describes board entries by who wrote them", () => {

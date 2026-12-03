@@ -175,22 +175,96 @@ async fn a_script_asks_the_person_first_only_where_they_typed() {
         let input = json!({"method": "browser.input", "params": {"page": page, "event": event}});
         ok(&f.core, input).await;
     }
+    // The origin is typed on, so another page of it asks too.
+    let other = open(&f.core, "http://localhost:5173/b").await;
+    let other = other.unwrap_or_else(|e| panic!("{e}")).id;
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
-    let (me2, page2) = (me.clone(), page.clone());
+    let (me2, other2) = (me.clone(), other.clone());
     let running =
-        tokio::spawn(async move { core.browser_eval(&me2, &page2, "return 22".into()).await });
+        tokio::spawn(async move { core.browser_eval(&me2, &other2, "return 22".into()).await });
     let origin = next(&mut rx, script_asked).await;
     assert_eq!(origin, "http://localhost:5173");
+    // A navigation answer does not answer a script.
+    let wrong = json!({"method": "browser.answer_navigation", "params": {
+        "page": other, "origin": origin, "allow": true}});
+    assert!(
+        f.core
+            .handle(serde_json::from_value(wrong).unwrap_or_else(|e| panic!("{e}")))
+            .await
+            .is_err()
+    );
     let deny = json!({"method": "browser.answer_navigation", "params": {
-        "page": page, "origin": origin, "allow": false, "script": true}});
+        "page": other, "origin": origin, "allow": false, "script": true}});
     ok(&f.core, deny).await;
     let refused = running.await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
     // The answer holds for the session: no second ask.
     let again = f.core.browser_eval(&me, &page, "return 1".into()).await;
     assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::Forbidden));
-    // A navigation to the same origin is not answered by it.
     let scripts = f.browser.page(&page).map(|p| p.scripts);
     assert_eq!(scripts, Some(vec!["return 1".to_owned()]));
+    let audit = super::navigations(&f);
+    let script = |e: &serde_json::Value| {
+        e["script"] == true && e["allowed"] == false && e["origin"] == "http://localhost:5173"
+    };
+    assert!(audit.iter().any(script), "{audit:?}");
+}
+
+#[tokio::test]
+async fn once_allowed_scripts_run_where_the_person_typed_without_asking_again() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
+    ok(
+        &f.core,
+        json!({"method": "browser.input", "params": {"page": page, "event": key}}),
+    )
+    .await;
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let (me2, page2) = (me.clone(), page.clone());
+    let running =
+        tokio::spawn(async move { core.browser_eval(&me2, &page2, "return 22".into()).await });
+    let origin = next(&mut rx, script_asked).await;
+    let allow = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": origin, "allow": true, "script": true}});
+    ok(&f.core, allow).await;
+    let ran = running.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(ran.ok().as_deref(), Some("9"));
+    let again = f.core.browser_eval(&me, &page, "return 1".into()).await;
+    assert_eq!(again.ok().as_deref(), Some("8"));
+}
+
+#[tokio::test]
+async fn what_a_script_read_while_the_person_typed_is_dropped() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let hold = std::sync::Arc::new(tokio::sync::Notify::new());
+    *super::super::lock(&f.browser.eval_waits) = Some(hold.clone());
+    let core = f.core.clone();
+    let (me2, page2) = (me.clone(), page.clone());
+    let running = tokio::spawn(async move {
+        core.browser_eval(&me2, &page2, "return input.value".into())
+            .await
+    });
+    // The script runs; the person types meanwhile.
+    while f.browser.page(&page).is_none_or(|p| p.scripts.is_empty()) {
+        tokio::task::yield_now().await;
+    }
+    let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
+    ok(
+        &f.core,
+        json!({"method": "browser.input", "params": {"page": page, "event": key}}),
+    )
+    .await;
+    hold.notify_one();
+    let dropped = running.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(dropped.err().map(|e| e.code), Some(ErrorCode::Forbidden));
 }

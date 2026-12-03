@@ -64,12 +64,15 @@ struct Pages {
     had: BTreeSet<PageId>,
     /// Pages being opened, counted against [`MAX_PAGES`].
     opening: usize,
-    /// The person's answers by origin.
-    answers: BTreeMap<String, bool>,
-    /// Navigations waiting for the person, by origin.
-    asks: BTreeMap<String, watch::Sender<Option<bool>>>,
-    /// Pages the person typed into: a script there asks them first.
-    typed: BTreeSet<PageId>,
+    /// The person's answers, for navigations and for scripts, by origin.
+    answers: BTreeMap<navigation::Asked, bool>,
+    /// Navigations and scripts waiting for the person.
+    asks: BTreeMap<navigation::Asked, watch::Sender<Option<bool>>>,
+    /// Origins the person typed on: a script there asks them first.
+    typed: BTreeSet<String>,
+    /// Keys the person pressed, counted: a script that ran while they
+    /// typed sees what they typed.
+    keys: u64,
     /// Picks for the session's next message, with their pages.
     picks: Vec<(PageId, Pick)>,
     /// Picks its messages carried, the latest last.
@@ -140,7 +143,13 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
             if matches!(event, InputEvent::KeyDown { .. }) {
                 let mut st = core.browser_state().lock();
                 if let Some(pages) = st.sessions.get_mut(&session) {
-                    pages.typed.insert(page.clone());
+                    let at = pages
+                        .open
+                        .iter()
+                        .find(|p| p.id == page)
+                        .map(|p| origin(&p.url));
+                    pages.typed.extend(at);
+                    pages.keys += 1;
                 }
             }
             browser.input(&page, event).await?;

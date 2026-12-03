@@ -44,14 +44,9 @@ pub(super) async fn script_allowed(
     ask(core, session, page, origin, true).await
 }
 
-/// The key of an answer: scripts are answered apart from navigations.
-fn key(origin: &str, script: bool) -> String {
-    if script {
-        format!("script {origin}")
-    } else {
-        origin.to_owned()
-    }
-}
+/// What an answer is for: a script (`true`) or a navigation, and the
+/// origin. Scripts are answered apart from navigations.
+pub(super) type Asked = (bool, String);
 
 /// Asks the person once per session about `origin`, for a navigation or a
 /// script, and waits for the answer.
@@ -62,7 +57,7 @@ async fn ask(
     origin: String,
     script: bool,
 ) -> bool {
-    let asked = key(&origin, script);
+    let asked: Asked = (script, origin.clone());
     let (mut rx, first) = {
         let mut st = core.browser_state().lock();
         let Some(pages) = st.sessions.get_mut(session) else {
@@ -117,7 +112,7 @@ pub(super) fn answer(
     allow: bool,
     script: bool,
 ) -> Result<()> {
-    let asked = key(&origin, script);
+    let asked: Asked = (script, origin.clone());
     let session = {
         let mut st = core.browser_state().lock();
         let (session, pages) = st
@@ -145,11 +140,11 @@ pub(crate) fn session_ended(core: &Core, session: &SessionId) {
     let Some(pages) = ended else {
         return;
     };
-    for origin in pages.asks.keys() {
+    for asked in pages.asks.keys() {
         audit(
             core,
             session,
-            origin.clone(),
+            asked.clone(),
             false,
             NavigationBy::SessionEnded,
         );
@@ -179,7 +174,8 @@ fn granted(core: &Core, session: &SessionId, origin: &str) -> bool {
     }
 }
 
-fn audit(core: &Core, session: &SessionId, origin: String, allowed: bool, by: NavigationBy) {
+fn audit(core: &Core, session: &SessionId, asked: Asked, allowed: bool, by: NavigationBy) {
+    let (script, origin) = asked;
     let Ok(project) = core.sessions().find(session, |s| s.info().project) else {
         return;
     };
@@ -187,6 +183,7 @@ fn audit(core: &Core, session: &SessionId, origin: String, allowed: bool, by: Na
         origin,
         allowed,
         by,
+        script,
     };
     crate::audit::record(core, &project, Some(session), event);
 }

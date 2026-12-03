@@ -31,6 +31,9 @@ pub struct FakeBrowser {
     pub started: Mutex<Vec<(SessionId, SandboxProfile)>>,
     /// The element under every point; `None` answers `not_found`.
     pub element: Mutex<Option<Pick>>,
+    /// When set, `eval` records its script, then waits for this before it
+    /// answers: a script that runs a while.
+    pub eval_waits: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// A frame (JPEG, base64) sent whenever a page's screencast turns on.
     pub on_screencast: Mutex<Option<String>>,
     sinks: Mutex<BTreeMap<SessionId, Arc<dyn BrowserSink>>>,
@@ -47,7 +50,8 @@ pub struct FakePage {
     pub network: Vec<NetworkEntry>,
     pub actions: Vec<PageAction>,
     pub inputs: Vec<InputEvent>,
-    /// Every script `eval` ran, in order; each answers its own length.
+    /// Every script `eval` ran, in order; each answers its own length, or
+    /// throws (`bad_request`) when it starts with `throw`.
     pub scripts: Vec<String>,
 }
 
@@ -327,11 +331,19 @@ impl Browser for FakeBrowser {
     }
 
     fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {
-        let answer = script.len().to_string();
-        let result = self
-            .change(page, |p| p.scripts.push(script))
-            .map(|()| answer);
-        Box::pin(async move { result })
+        let answer = if script.starts_with("throw") {
+            Err(ProtocolError::new(ErrorCode::BadRequest, script.clone()))
+        } else {
+            Ok(script.len().to_string())
+        };
+        let result = self.change(page, |p| p.scripts.push(script)).and(answer);
+        let waits = lock(&self.eval_waits).clone();
+        Box::pin(async move {
+            if let Some(waits) = waits {
+                waits.notified().await;
+            }
+            result
+        })
     }
 }
 
