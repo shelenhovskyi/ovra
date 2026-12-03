@@ -25,5 +25,11 @@ ovra-sandbox-linux.workspace = true
 insta.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+ovra-core = { workspace = true, features = ["fakes"] }
+ovra-netproxy.workspace = true
+ovra-sandbox-macos.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+
 [lints]
 workspace = true

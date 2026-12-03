@@ -3896,6 +3896,7 @@ dependencies = [
  "ovra-netproxy",
  "ovra-sandbox",
  "ovra-sandbox-linux",
+ "ovra-sandbox-macos",
  "tokio",
 ]
 

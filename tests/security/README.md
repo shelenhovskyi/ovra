@@ -25,6 +25,15 @@ gets 502 there, because the fake proxy hangs up before TLS.
 as in the daemon and the app, then two probes a shell cannot do (connect
 to a Unix socket path, or to an abstract one).
 
+`tests/attacks_macos.rs` does the same against the macOS sandbox
+(Seatbelt, `ovra-sandbox-macos`) for the checks of its checklist that a
+script can make (`docs/specs/sandbox-macos.md`): secrets under any spelling
+of their path, links, clones and inodes, the keychain and git's keychain
+helper, protected paths, other apps, Launch Services and `launchd`, and the
+netproxy bridge with its token. Until the macOS sandbox is verified, it
+runs only with `OVRA_MACOS_SANDBOX=try` (CI's macOS job sets it) and skips
+otherwise.
+
 ## Who attacks
 
 - **The agent.** A `claude` process that follows a prompt injection in a
