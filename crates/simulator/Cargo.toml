@@ -1,0 +1,20 @@
+[package]
+name = "ovra-simulator"
+description = "The iOS Simulator through the person's Xcode (`xcrun simctl`) and AXe (implements ovra_core::services::Simulators; ADR 0023)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+base64 = "0.22"
+ovra-core.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["process", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

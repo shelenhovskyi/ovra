@@ -449,6 +449,7 @@ fn main() {
                 .forge(Arc::new(GhForge::new()))
                 .resources(Arc::new(SysResources::new()))
                 .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
+                .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
                 .worktrees_dir(data_dir.join("worktrees"))
                 .data_dir(data_dir.clone())
                 .ide_tools(Arc::new(IdeServer::new()))

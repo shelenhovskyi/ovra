@@ -24,6 +24,7 @@ ovra-core.workspace = true
 ovra-fs-index.workspace = true
 ovra-opener.workspace = true
 ovra-power.workspace = true
+ovra-simulator.workspace = true
 ovra-pty.workspace = true
 ovra-remote.workspace = true
 ovra-ssh.workspace = true
