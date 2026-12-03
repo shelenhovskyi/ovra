@@ -66,6 +66,8 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   expect(core.sent("permissions.answer").map((c) => c.params.decision)).toEqual(["allow"]);
   // The row stays where it was and says what the answer did.
   expect(rows()[0]).toBe("Upgrade sqlx Allowed once. A command that ran cannot be undone.");
+  // The focus stays in the row, on the line that says it, never on the page.
+  expect(row("Upgrade sqlx")?.contains(document.activeElement)).toBe(true);
   expect(workspace.selected).toBe("coordinator");
 
   // A row without an answer here opens its task; what was answered here goes with the page.
@@ -97,5 +99,6 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   await settle();
   expect(core.sent("review.approve").map((c) => c.params.id)).toEqual(["r1"]);
   expect(row("Add slugify")?.querySelector('[role="status"]')?.textContent).toMatch(/^Kept/);
+  expect(row("Add slugify")?.contains(document.activeElement)).toBe(true);
   expect(button(row("Add slugify"), "Undo")).toBeDefined();
 });

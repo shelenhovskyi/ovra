@@ -48,11 +48,11 @@ export function groups(
 }
 
 /** The answers Send posts: every row with words or an option to send, as its text. */
-export function toSend(all: readonly Group[]): { task: TaskId; question: string; text: string }[] {
+export function toSend(all: readonly Group[]): { key: string; task: TaskId; question: string; text: string }[] {
   return all.flatMap((g) =>
     g.rows.flatMap((row) => {
       const text = row.words.trim() || (row.answer === null ? undefined : row.choices.options?.[row.answer]);
-      return text === undefined ? [] : [{ task: row.task, question: row.entry.id, text }];
+      return text === undefined ? [] : [{ key: row.key, task: row.task, question: row.entry.id, text }];
     }),
   );
 }

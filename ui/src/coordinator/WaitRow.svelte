@@ -26,6 +26,7 @@ let {
   said,
   title,
   onsaid,
+  onopen,
 }: {
   /** The task, by the session its page opens on. */
   lead: SessionId;
@@ -35,6 +36,8 @@ let {
   said: Said | null;
   title: string;
   onsaid: (said: Said) => void;
+  /** The row opened or closed: the page keeps an open row while its answer goes through. */
+  onopen: (open: boolean) => void;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -42,8 +45,17 @@ const sessions = agentSessions(transport);
 const inbox = reviewInbox(transport);
 
 let open = $state(false);
-const how = $derived(wait ? inline(wait.need) : null);
-const decides = $derived(how === "review" || (wait === null && said?.review === true));
+/**
+ * What the row draws: what waits, or, in an open row, what waited until its
+ * answer is told, so the box that took the press keeps its place and focus.
+ */
+let last: Wait | null = null;
+const shown = $derived.by(() => {
+  if (wait) last = wait;
+  return wait ?? (open && !said ? last : null);
+});
+const how = $derived(shown ? inline(shown.need) : null);
+const decides = $derived(how === "review" || (shown === null && said?.review === true));
 
 /** The task's review, as its own page draws it: a split task's parts are decided together. */
 const review = $derived(
@@ -72,20 +84,24 @@ function show(): void {
 }
 
 function press(): void {
-  if (how) open = !open;
-  else workspace.openTask(lead);
+  if (!how) {
+    workspace.openTask(lead);
+    return;
+  }
+  open = !open;
+  onopen(open);
 }
 </script>
 
 <div class="wait" data-testid="coordinator-wait">
-  {#if wait}
+  {#if shown}
     <button type="button" class="row" aria-expanded={how ? open : undefined} onclick={press}>
-      <span class="w">{wait.word}</span>
+      <span class="w">{shown.word}</span>
       <span class="t" {title}>{title}</span>
       <span class="chev" class:down={open}><Icon name="chevron-right" small /></span>
     </button>
     {#if open && how}
-      {@const need = wait.need}
+      {@const need = shown.need}
       <div class="inline">
         {#if need.what === "tool"}
           <ApprovalBox

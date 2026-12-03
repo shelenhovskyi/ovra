@@ -45,7 +45,7 @@ it("groups questions by task, keeps the list's order and starts each answer at t
     ["s2", [["b4", 0]]],
   ]);
   // Send posts the shown option's words; a question without one waits for the person's own.
-  expect(toSend(drawn)).toEqual([
+  expect(toSend(drawn).map(({ key: _, ...a }) => a)).toEqual([
     { task: "t1", question: "b1", text: "Drop" },
     { task: "t2", question: "b4", text: "Light" },
   ]);
@@ -58,7 +58,7 @@ it("groups questions by task, keeps the list's order and starts each answer at t
       ["question:t1:b1", "  "],
     ]),
   );
-  expect(toSend(typed)).toEqual([
+  expect(toSend(typed).map(({ key: _, ...a }) => a)).toEqual([
     { task: "t1", question: "b1", text: "Drop" },
     { task: "t1", question: "b2", text: "Only on iOS" },
   ]);

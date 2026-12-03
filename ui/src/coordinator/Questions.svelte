@@ -50,7 +50,7 @@ async function send(): Promise<void> {
   try {
     for (const answer of sending) {
       await boards.answer(answer.task, answer.question, answer.text);
-      words.delete(`question:${answer.task}:${answer.question}`);
+      words.delete(answer.key);
     }
     open = null;
   } catch {
@@ -63,7 +63,7 @@ async function send(): Promise<void> {
 /** Arrows move between rows, digits pick an option of the open row, Enter in a field and Mod+Enter send. */
 function keydown(event: KeyboardEvent): void {
   const typing = event.target instanceof HTMLInputElement;
-  if (event.code === "Enter" && (event.metaKey || event.ctrlKey || typing)) {
+  if (event.code === "Enter" && !event.isComposing && (event.metaKey || event.ctrlKey || typing)) {
     event.preventDefault();
     void send();
     return;

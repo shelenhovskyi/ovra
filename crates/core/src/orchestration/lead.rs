@@ -535,31 +535,46 @@ fn outcome_text(text: &str) -> String {
 }
 
 /// The first run of prose lines of `text`, on one line: what comes before a
-/// blank line or a Markdown block (heading, table, list, quote, code).
+/// blank line or a Markdown block (heading, table, list, quote, code). A
+/// text without prose gives its first list item.
 fn first_paragraph(text: &str) -> String {
+    fn item(l: &str) -> Option<&str> {
+        l.strip_prefix("- ").or_else(|| l.strip_prefix("* "))
+    }
     let block = |l: &str| {
-        l.starts_with('#')
-            || l.starts_with('|')
-            || l.starts_with("```")
-            || l.starts_with('>')
-            || l.starts_with("- ")
-            || l.starts_with("* ")
+        l.starts_with('#') || l.starts_with('|') || l.starts_with('>') || item(l).is_some()
     };
-    let mut lines = text
-        .lines()
-        .map(str::trim)
-        .skip_while(|l| l.is_empty() || block(l));
-    let mut out = Vec::new();
-    for l in lines.by_ref() {
+    let mut fenced = false;
+    let mut out: Vec<&str> = Vec::new();
+    let mut first_item = None;
+    for l in text.lines().map(str::trim) {
+        if l.starts_with("```") {
+            fenced = !fenced;
+            if !out.is_empty() {
+                break;
+            }
+            continue;
+        }
+        if fenced {
+            continue;
+        }
         if l.is_empty() || block(l) {
-            break;
+            if first_item.is_none() {
+                first_item = item(l);
+            }
+            if !out.is_empty() {
+                break;
+            }
+            continue;
         }
         out.push(l);
     }
-    out.join(" ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    let text = if out.is_empty() {
+        first_item.unwrap_or_default().to_owned()
+    } else {
+        out.join(" ")
+    };
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// `text` without Ovra's ids in brackets: "(r9)", "(r9, r10)", "(b4 on the board)".
@@ -931,6 +946,12 @@ mod tests {
             outcome_text("Done: asked about the discount (b4 on the board) (see notes)."),
             "asked about the discount (see notes)."
         );
+        assert_eq!(outcome_text("- Did X\n- Did Y"), "Did X");
+        assert_eq!(
+            outcome_text("```\nlet a = 1;\n```\nIt builds."),
+            "It builds."
+        );
+        assert_eq!(outcome_text("Left (r2 open"), "Left (r2 open");
     }
 
     #[test]

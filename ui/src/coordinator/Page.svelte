@@ -54,6 +54,8 @@ const inProject = (lead: string) => sessions.byId.get(lead)?.project === project
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
 /** What answers given in the rows did, by task, until the page goes; a task that waits again drops it. */
 const answered = new SvelteMap<string, Said & { key: string }>();
+/** Rows the person opened: kept while an answer given in them goes through. */
+const opened = new SvelteSet<string>();
 $effect(() => {
   for (const wait of waiting) {
     const was = answered.get(wait.need.lead);
@@ -64,7 +66,7 @@ $effect(() => {
 const firstAt = new Map<string, number>();
 const rows = $derived.by(() => {
   const by = new Map(waiting.map((w) => [w.need.lead, w]));
-  const leads = [...new Set([...by.keys(), ...answered.keys()])];
+  const leads = [...new Set([...by.keys(), ...answered.keys(), ...opened])];
   for (const lead of leads) if (!firstAt.has(lead)) firstAt.set(lead, firstAt.size);
   leads.sort((a, b) => (firstAt.get(a) ?? 0) - (firstAt.get(b) ?? 0));
   return leads.map((lead) => ({ lead, wait: by.get(lead) ?? null }));
@@ -98,6 +100,8 @@ $effect(() => {
     box.project = id;
     threads.onScreen = id;
     answered.clear();
+    opened.clear();
+    firstAt.clear();
   });
   return () => {
     if (threads.onScreen === id) threads.onScreen = null;
@@ -412,7 +416,8 @@ export function focus(): void {
                         wait={row.wait}
                         said={answered.get(row.lead) ?? null}
                         title={titleOf(row.lead)}
-                        onsaid={(done) => row.wait && answered.set(row.lead, { ...done, key: row.wait.need.key })}
+                        onsaid={(done) => answered.set(row.lead, { ...done, key: row.wait?.need.key ?? "" })}
+                        onopen={(open) => (open ? opened.add(row.lead) : opened.delete(row.lead))}
                       />
                     </li>
                   {/each}
