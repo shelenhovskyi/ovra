@@ -660,23 +660,29 @@ async fn diff(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<
         .browser_screenshot(caller, &page, None, args.full_page)
         .await
         .map_err(failed)?;
-    let (before, after) = (crate::diff::decode(&before)?, crate::diff::decode(&png)?);
-    if (before.width, before.height) != (after.width, after.height) {
-        let sizes = json!({ "shot": kept,
-            "before": [before.width, before.height], "after": [after.width, after.height],
+    let (was, now) = (crate::diff::size(&before)?, crate::diff::size(&png)?);
+    if was != now {
+        let sizes = json!({ "shot": kept, "before": [was.0, was.1], "after": [now.0, now.1],
             "note": "the sizes differ: take both at the same size to compare" });
         let mut answer = content(&sizes);
         answer.push(image_block(&png));
         return Ok(answer);
     }
-    let (areas, share) = crate::diff::changed(&before, &after);
+    // Decoding and comparing take long for a large page: off the runtime.
+    let (picture, areas, share) = tokio::task::spawn_blocking(move || {
+        let (before, after) = (crate::diff::decode(&before)?, crate::diff::decode(&png)?);
+        let (areas, share) = crate::diff::changed(&before, &after);
+        let picture = if areas.is_empty() {
+            png
+        } else {
+            crate::diff::outlined(after, &areas)?
+        };
+        Ok::<_, String>((picture, areas, share))
+    })
+    .await
+    .map_err(|e| format!("the comparison stopped: {e}"))??;
     let changed = (share * 1000.0).round() / 10.0;
     let mut answer = content(&json!({ "shot": kept, "changed_percent": changed, "areas": areas }));
-    let picture = if areas.is_empty() {
-        png
-    } else {
-        crate::diff::outlined(after, &areas)?
-    };
     answer.push(image_block(&picture));
     Ok(answer)
 }

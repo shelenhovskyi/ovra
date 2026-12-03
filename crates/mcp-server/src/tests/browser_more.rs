@@ -495,6 +495,8 @@ async fn browser_diff_outlines_what_changed_since_an_earlier_shot() {
     set(png_of(32, 48, &[]));
     let sizes = parsed(&run(&core, "browser_diff", json!({"page_id": "pg1", "shot": 2})).await);
     assert_eq!(sizes["before"], json!([64, 48]));
+    assert_eq!(sizes["after"], json!([32, 48]));
+    assert_eq!(sizes["shot"], json!(3));
     for (arguments, refusal) in [
         (json!({"page_id": "pg1", "shot": 99}), "no longer kept"),
         (json!({"page_id": "pg9", "shot": 1}), "not found"),

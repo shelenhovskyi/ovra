@@ -11,6 +11,8 @@ const CELL: usize = 16;
 const NOISE: u8 = 24;
 /// At most this many boxes, the largest.
 const MAX_AREAS: usize = 20;
+/// Larger pictures are refused before decoding: 16 Mpx is 64 MiB as RGBA.
+const MAX_PIXELS: u64 = 16 * 1024 * 1024;
 /// The outline drawn around each box.
 const OUTLINE: [u8; 4] = [229, 72, 77, 255];
 
@@ -30,7 +32,21 @@ pub(crate) struct Area {
     pub(crate) height: usize,
 }
 
+/// The width and height a PNG says it has, refused above [`MAX_PIXELS`],
+/// read from its header only.
+pub(crate) fn size(png: &[u8]) -> Result<(usize, usize), String> {
+    let mut decoder = png::Decoder::new(Cursor::new(png));
+    let info = decoder
+        .read_header_info()
+        .map_err(|e| format!("a screenshot: {e}"))?;
+    if u64::from(info.width) * u64::from(info.height) > MAX_PIXELS {
+        return Err("the screenshot is too large to compare; take it without full_page".to_owned());
+    }
+    Ok((info.width as usize, info.height as usize))
+}
+
 pub(crate) fn decode(png: &[u8]) -> Result<Picture, String> {
+    size(png)?;
     let mut decoder = png::Decoder::new(Cursor::new(png));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder
@@ -71,6 +87,11 @@ pub(crate) fn decode(png: &[u8]) -> Result<Picture, String> {
 /// The boxes where `after` differs from `before` (same size), the largest
 /// first, and the share of cells that changed.
 pub(crate) fn changed(before: &Picture, after: &Picture) -> (Vec<Area>, f64) {
+    assert_eq!(
+        (before.width, before.height),
+        (after.width, after.height),
+        "compare pictures of one size"
+    );
     let (cols, rows) = (after.width.div_ceil(CELL), after.height.div_ceil(CELL));
     let mut cells = vec![false; cols * rows];
     for y in 0..after.height {
@@ -200,5 +221,38 @@ mod tests {
         let back = decode(&png).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((back.width, back.height), (40, 30));
         assert_eq!(&back.rgba[..4], &OUTLINE);
+    }
+
+    #[test]
+    fn a_picture_above_the_pixel_cap_is_refused_from_its_header() {
+        let mut header = Vec::new();
+        let mut encoder = png::Encoder::new(&mut header, 20_000, 20_000);
+        encoder.set_color(png::ColorType::Rgba);
+        drop(encoder.write_header().unwrap_or_else(|e| panic!("{e}")));
+        let refused = decode(&header).err().unwrap_or_default();
+        assert!(refused.contains("too large"), "{refused}");
+    }
+
+    #[test]
+    fn gray_and_rgb_pictures_decode_to_rgba() {
+        for (color, data) in [
+            (png::ColorType::Grayscale, vec![7, 9]),
+            (png::ColorType::Rgb, vec![1, 2, 3, 4, 5, 6]),
+        ] {
+            let mut out = Vec::new();
+            let mut encoder = png::Encoder::new(&mut out, 2, 1);
+            encoder.set_color(color);
+            let mut writer = encoder.write_header().unwrap_or_else(|e| panic!("{e}"));
+            writer
+                .write_image_data(&data)
+                .unwrap_or_else(|e| panic!("{e}"));
+            drop(writer);
+            let back = decode(&out).unwrap_or_else(|e| panic!("{e}"));
+            let want: &[u8] = match color {
+                png::ColorType::Grayscale => &[7, 7, 7, 255, 9, 9, 9, 255],
+                _ => &[1, 2, 3, 255, 4, 5, 6, 255],
+            };
+            assert_eq!(back.rgba, want);
+        }
     }
 }
