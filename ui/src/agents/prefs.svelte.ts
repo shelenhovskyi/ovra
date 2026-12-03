@@ -41,6 +41,8 @@ function choice(stored: unknown, from: readonly number[], fallback: number): num
 
 export class AgentPrefs {
   #showResources = $state(false);
+  #contextMeter = $state(false);
+  #planLimits = $state(false);
   #attempts = $state(false);
   #pickModel = $state(false);
   #levelRule = $state<LevelRule>(AUTO);
@@ -58,6 +60,9 @@ export class AgentPrefs {
       const stored: unknown = JSON.parse(storage?.getItem(KEY) ?? "null");
       if (typeof stored === "object" && stored !== null) {
         if ("showResources" in stored) this.#showResources = stored.showResources === true;
+        // It began as part of resource usage: whoever had that on keeps seeing it.
+        this.#contextMeter = "contextMeter" in stored ? stored.contextMeter === true : this.#showResources;
+        if ("planLimits" in stored) this.#planLimits = stored.planLimits === true;
         if ("attempts" in stored) this.#attempts = stored.attempts === true;
         if ("pickModel" in stored) this.#pickModel = stored.pickModel === true;
         if ("levelRule" in stored) this.#levelRule = ruleFrom(stored.levelRule);
@@ -83,6 +88,26 @@ export class AgentPrefs {
 
   set showResources(on: boolean) {
     this.#showResources = on;
+    this.save();
+  }
+
+  /** Whether a Claude task's reply box shows how full its context is, as a ring. Off by default. */
+  get contextMeter(): boolean {
+    return this.#contextMeter;
+  }
+
+  set contextMeter(on: boolean) {
+    this.#contextMeter = on;
+    this.save();
+  }
+
+  /** Whether Ovra says how much of the plan's usage windows is used. Off by default. */
+  get planLimits(): boolean {
+    return this.#planLimits;
+  }
+
+  set planLimits(on: boolean) {
+    this.#planLimits = on;
     this.save();
   }
 
@@ -245,6 +270,8 @@ export class AgentPrefs {
         KEY,
         JSON.stringify({
           showResources: this.#showResources,
+          contextMeter: this.#contextMeter,
+          planLimits: this.#planLimits,
           attempts: this.#attempts,
           pickModel: this.#pickModel,
           levelRule: this.#levelRule,

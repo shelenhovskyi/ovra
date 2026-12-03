@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { Request, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
@@ -68,16 +68,29 @@ it("another provider's task shows no word", () => {
   unmount(app);
 });
 
-it("says how full the context is only with usage displays on, and compacts an idle task", async () => {
+it("the ring says how full the context is only with the meter on, what fills it, and compacts an idle task", async () => {
   const sent: Request[] = [];
   const transport: Transport = {
     call: ((request: Request): Promise<unknown> => {
       sent.push(request);
+      if (request.method === "agents.context")
+        return Promise.resolve({
+          type: "agents.context",
+          data: {
+            used: 750_000,
+            window: 1_000_000,
+            parts: [
+              { name: "Messages", tokens: 700_000, kind: "used" },
+              { name: "System prompt", tokens: 50_000, kind: "used" },
+              { name: "Free space", tokens: 250_000, kind: "free" },
+            ],
+          },
+        });
       return Promise.resolve({ type: "ok" });
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
   };
-  const session = {
+  const session = $state({
     id: "s1",
     project: "p1",
     agent: "claude",
@@ -91,28 +104,84 @@ it("says how full the context is only with usage displays on, and compacts an id
       context_tokens: 21_407,
       context_window: 1_000_000,
     },
-  } as unknown as SessionInfo;
+  }) as unknown as SessionInfo;
   const target = document.createElement("div");
   document.body.append(target);
-  const before = agentPrefs.showResources;
-  agentPrefs.showResources = false;
+  const before = agentPrefs.contextMeter;
+  agentPrefs.contextMeter = false;
   const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), session } });
   flushSync();
-  target.querySelector<HTMLButtonElement>("[data-testid=task-level]")?.click();
+  expect(target.querySelector("[data-testid=context-ring]")).toBeNull();
+  agentPrefs.contextMeter = true;
   flushSync();
-  expect(target.querySelector("[data-testid=level-context]")).toBeNull();
-  agentPrefs.showResources = true;
+  const ring = target.querySelector<HTMLButtonElement>("[data-testid=context-ring]");
+  // Quiet below 70%: no number, no amber.
+  expect([ring?.textContent, ring?.getAttribute("aria-label"), ring?.classList.contains("warn")]).toEqual([
+    "",
+    "Context 2% full",
+    false,
+  ]);
+  session.usage = { ...session.usage, context_tokens: 750_000 };
   flushSync();
-  const line = target.querySelector("[data-testid=level-context]");
-  expect(line?.querySelector("span")?.textContent).toBe("Context: 21k of 1M tokens (2%)");
-  line?.querySelector("button")?.click();
+  expect([ring?.textContent, ring?.classList.contains("warn")]).toEqual(["75%", true]);
+  ring?.click();
+  flushSync();
+  await Promise.resolve();
+  flushSync();
+  const menu = target.querySelector("[data-testid=context-menu]");
+  expect(menu?.querySelector(".total")?.textContent).toBe("Context: 750k of 1M tokens (75%)");
+  expect([...(menu?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+    "Messages700k",
+    "System prompt50k",
+    "Free space250k",
+  ]);
+  [...(menu?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Compact now")?.click();
   await Promise.resolve();
   expect(sent.filter((r) => r.method === "agents.send").map((r) => r.params)).toEqual([
     { session: "s1", text: "/compact" },
   ]);
-  agentPrefs.showResources = before;
+  agentPrefs.contextMeter = before;
   unmount(app);
   target.remove();
+});
+
+it("near a plan limit a quiet word says how much and when it resets, only with plan limits on", async () => {
+  const sent: Request[] = [];
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      sent.push(request);
+      return Promise.resolve({
+        type: "agents.plan_usage",
+        data: {
+          windows: [
+            { name: "5 hours", used_percent: 86, resets_at_ms: new Date(2026, 11, 3, 18, 40).getTime() },
+            { name: "Week", used_percent: 40 },
+          ],
+        },
+      });
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const session = { id: "s1", project: "p1", agent: "claude", status: { state: "idle" } } as unknown as SessionInfo;
+  const target = document.createElement("div");
+  const before = agentPrefs.planLimits;
+  agentPrefs.planLimits = false;
+  vi.useFakeTimers({ now: new Date(2026, 11, 3, 17, 0) });
+  const app = mount(TestHost, { target, props: { transport, workspace: new Workspace(), session } });
+  flushSync();
+  expect(sent).toEqual([]);
+  agentPrefs.planLimits = true;
+  flushSync();
+  await Promise.resolve();
+  await Promise.resolve();
+  flushSync();
+  expect(sent.map((r) => r.method)).toEqual(["agents.plan_usage"]);
+  const word = target.querySelector("[data-testid=plan-word]");
+  expect(word?.textContent).toBe("Limit 86% · resets 18:40");
+  expect(word?.getAttribute("title")).toBe("5 hours: 86%, resets 18:40\nWeek: 40%");
+  vi.useRealTimers();
+  agentPrefs.planLimits = before;
+  unmount(app);
 });
 
 it("the default model goes unsaid: the chip is only its icon", () => {
@@ -124,4 +193,34 @@ it("the default model goes unsaid: the chip is only its icon", () => {
   const chip = target.querySelector<HTMLButtonElement>("[data-testid=task-level]");
   expect([chip?.textContent, chip?.getAttribute("aria-label")]).toEqual(["", "Model and effort: Default model"]);
   unmount(app);
+});
+
+it("Settings says each window of the plan, or that only a running task can say", async () => {
+  const answers = [
+    Promise.resolve({
+      type: "agents.plan_usage",
+      data: {
+        windows: [
+          { name: "5 hours", used_percent: 42 },
+          { name: "Week", used_percent: 63 },
+        ],
+      },
+    }),
+    Promise.resolve({ type: "agents.plan_usage", data: { windows: [] } }),
+    Promise.reject(new Error("no task is running to ask")),
+  ];
+  const lines: (string | undefined)[] = [];
+  for (const answer of answers) {
+    answer.catch(() => {});
+    const transport = { call: () => answer, onEvent: () => () => {} } as unknown as Transport;
+    const target = document.createElement("div");
+    const app = mount(TestHost, { target, props: { transport, workspace: new Workspace() } });
+    flushSync();
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+    lines.push(target.querySelector("[data-testid=plan-usage] .hint")?.textContent);
+    unmount(app);
+  }
+  expect(lines).toEqual(["5 hours: 42% · Week: 63%", "This account has no plan limits.", "Shows while a task runs."]);
 });

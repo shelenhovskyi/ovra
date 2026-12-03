@@ -10,17 +10,28 @@ import { agentPrefs } from "../agents/prefs.svelte";
 import SchedulesSwitch from "../schedules/SchedulesSwitch.svelte";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AttemptsField from "./AttemptsField.svelte";
+import ContextMeterField from "./ContextMeterField.svelte";
 import ModelField from "./ModelField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
 import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
+import PlanLimitsField from "./PlanLimitsField.svelte";
 import ResourcesField from "./ResourcesField.svelte";
 import SecondOpinionField from "./SecondOpinionField.svelte";
 import TakeRecommendedField from "./TakeRecommendedField.svelte";
 import TemplatesField from "./TemplatesField.svelte";
 import TerminalStartField from "./TerminalStartField.svelte";
 
-type Pref = "planFirst" | "attempts" | "pickModel" | "multiRepo" | "secondOpinion" | "showResources" | "showPassport";
+type Pref =
+  | "planFirst"
+  | "attempts"
+  | "pickModel"
+  | "multiRepo"
+  | "secondOpinion"
+  | "showResources"
+  | "contextMeter"
+  | "planLimits"
+  | "showPassport";
 type Row = { pref: Pref; field: Component; group: "tasks" | "review" };
 
 const ROWS: Row[] = [
@@ -30,6 +41,8 @@ const ROWS: Row[] = [
   { pref: "multiRepo", field: MultiRepoField, group: "tasks" },
   { pref: "secondOpinion", field: SecondOpinionField, group: "review" },
   { pref: "showResources", field: ResourcesField, group: "review" },
+  { pref: "contextMeter", field: ContextMeterField, group: "review" },
+  { pref: "planLimits", field: PlanLimitsField, group: "review" },
   { pref: "showPassport", field: PassportField, group: "review" },
 ];
 

@@ -15,6 +15,18 @@ describe("AgentPrefs", () => {
     expect(new AgentPrefs(store).showResources).toBe(true);
   });
 
+  it("keeps the context meter and plan limits off until turned on; resource usage brings the meter along", () => {
+    const store = memory();
+    const prefs = new AgentPrefs(store);
+    expect([prefs.contextMeter, prefs.planLimits]).toEqual([false, false]);
+    prefs.planLimits = true;
+    expect([new AgentPrefs(store).contextMeter, new AgentPrefs(store).planLimits]).toEqual([false, true]);
+    // Saved before the meter had its own switch, with resource usage on.
+    const old = memory();
+    old.setItem("ovra.agents.prefs", JSON.stringify({ showResources: true }));
+    expect(new AgentPrefs(old).contextMeter).toBe(true);
+  });
+
   it("keeps the passport and the done sound off until turned on, each on its own", () => {
     const store = memory();
     const prefs = new AgentPrefs(store);

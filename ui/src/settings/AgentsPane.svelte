@@ -6,11 +6,13 @@
 // (an API key in the environment) always stays on top; the setup card says
 // it itself when something is wrong.
 import { untrack } from "svelte";
+import { agentPrefs } from "../agents/prefs.svelte";
 import { providers } from "../agents/providers.svelte";
 import Accounts from "../agents/setup/Accounts.svelte";
 import SetupCard from "../agents/setup/AgentSetup.svelte";
 import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { advice, billingText } from "../agents/setup/claude-texts";
+import PlanUsage from "../levels/PlanUsage.svelte";
 import type { AgentSetup } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
@@ -126,6 +128,7 @@ async function savePath(value: string | null): Promise<void> {
         <button type="button" class="btn sm" onclick={() => (editing = true)}>Set path…</button>
       </div>
     {/if}
+    {#if agentPrefs.planLimits}<PlanUsage />{/if}
     <Accounts quiet plain />
   {:else}
     <!-- Something is wrong: the setup card says what, and how to fix it. -->

@@ -3,7 +3,8 @@
 // such a choice is looked for (docs/specs/model-effort.md, variant A, owner's
 // pick 2026-12-02; moved from the header 2026-12-03): "Sonnet · medium", or
 // "Auto" while the Coordinator picks for each part. Pressing it opens why, and
-// the choices for the whole task, above the box.
+// the choices for the whole task, above the box. Beside it, when turned on
+// in Settings: how full the context is, and a word near the plan's limit.
 import { agentSessions } from "../agents/sessions.svelte";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
@@ -12,7 +13,9 @@ import type { Level, SessionInfo } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
+import ContextRing from "./ContextRing.svelte";
 import LevelMenu from "./LevelMenu.svelte";
+import PlanWord from "./PlanWord.svelte";
 import { levelWord, taskWord } from "./words";
 
 let {
@@ -49,20 +52,11 @@ async function choose(level: Level): Promise<void> {
     error = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
   }
 }
-
-/** Claude summarizes the conversation now, as `/compact` typed in the reply box does. */
-async function compact(): Promise<void> {
-  try {
-    await sessions.send(session.id, "/compact");
-    error = null;
-    open = false;
-  } catch (err) {
-    error = err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err);
-  }
-}
 </script>
 
 {#if session.agent === "claude"}
+  <PlanWord {session} />
+  <ContextRing {session} {up} />
   <span class="level">
     <button
       type="button"
@@ -82,7 +76,6 @@ async function compact(): Promise<void> {
             {parts}
             auto={shown.auto}
             onchoose={(level) => void choose(level)}
-            oncompact={() => void compact()}
           />
           {#if error}<p class="error" role="alert">{error}</p>{/if}
         </Popover>

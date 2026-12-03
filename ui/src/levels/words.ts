@@ -63,7 +63,7 @@ export function taskWord(info: SessionInfo, parts: readonly SessionInfo[]): { wo
   return { word: levelWord(levelOf(info)), auto: false };
 }
 
-function tokens(n: number): string {
+export function tokens(n: number): string {
   if (n >= 1_000_000) return `${Number((n / 1_000_000).toFixed(1))}M`;
   if (n >= 1000) return `${Math.round(n / 1000)}k`;
   return String(n);
