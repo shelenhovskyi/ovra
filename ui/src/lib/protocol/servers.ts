@@ -60,10 +60,18 @@ export type ServersRequest =
   | { method: "servers.list"; params: { project: ProjectId; work_dir?: SessionId | null } }
   /** Every server started in the project, in the main checkout and in each worker's worktree. */
   | { method: "servers.overview"; params: { project: ProjectId } }
-  | { method: "servers.start"; params: { project: ProjectId; name: string; work_dir?: SessionId | null } }
+  /**
+   * Answers `servers.confirm` where it would run without a sandbox and the person has not seen this definition
+   * yet; started again with `confirm` set to it, it runs.
+   */
+  | {
+      method: "servers.start";
+      params: { project: ProjectId; name: string; work_dir?: SessionId | null; confirm?: ServerDef };
+    }
   /** SIGTERM, then SIGKILL after `grace_ms` (default 5000). */
   | { method: "servers.stop"; params: { id: ServerId; grace_ms?: number | null } }
-  | { method: "servers.restart"; params: { id: ServerId } }
+  /** Answers like `servers.start`; a definition not seen yet leaves the server running. */
+  | { method: "servers.restart"; params: { id: ServerId; confirm?: ServerDef } }
   | {
       method: "servers.logs";
       params: { id: ServerId; since?: number | null; limit?: number | null; grep?: string | null };
@@ -76,7 +84,9 @@ export type ServersResponse =
   | { type: "servers.overview"; data: { servers: ServerInfo[] } }
   | { type: "servers.server"; data: ServerInfo }
   | { type: "servers.logs"; data: LogPage }
-  | { type: "servers.opened"; data: { url: string } };
+  | { type: "servers.opened"; data: { url: string } }
+  /** What would run without a sandbox, for the person to see first. */
+  | { type: "servers.confirm"; data: { definition: ServerDef } };
 
 export type ServersEvent =
   | {
@@ -91,7 +101,7 @@ export type ServersResponseFor<M extends ServersRequest["method"]> = M extends "
   : M extends "servers.overview"
     ? Extract<ServersResponse, { type: "servers.overview" }>
     : M extends "servers.start" | "servers.restart"
-      ? Extract<ServersResponse, { type: "servers.server" }>
+      ? Extract<ServersResponse, { type: "servers.server" | "servers.confirm" }>
       : M extends "servers.logs"
         ? Extract<ServersResponse, { type: "servers.logs" }>
         : M extends "servers.open"

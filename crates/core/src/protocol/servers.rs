@@ -125,13 +125,18 @@ pub enum ServersRequest {
     /// checkout and each worker's worktree. Answers `servers.overview`.
     #[serde(rename = "servers.overview")]
     Overview { project: ProjectId },
-    /// Starts a defined server. Answers `servers.server`.
+    /// Starts a defined server. Answers `servers.server`, or
+    /// `servers.confirm` where it would run without a sandbox and the
+    /// person has not seen this definition yet: started again with
+    /// `confirm` set to that definition, it runs.
     #[serde(rename = "servers.start")]
     Start {
         project: ProjectId,
         name: String,
         #[serde(default)]
         work_dir: Option<SessionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm: Option<ServerDef>,
     },
     /// SIGTERM, then SIGKILL after `grace_ms` (default 5000). Answers `ok`.
     #[serde(rename = "servers.stop")]
@@ -140,9 +145,14 @@ pub enum ServersRequest {
         #[serde(default)]
         grace_ms: Option<u64>,
     },
-    /// Stop, then start with a new generation. Answers `servers.server`.
+    /// Stop, then start with a new generation. Answers like
+    /// `servers.start`; a definition not seen yet leaves the server running.
     #[serde(rename = "servers.restart")]
-    Restart { id: ServerId },
+    Restart {
+        id: ServerId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm: Option<ServerDef>,
+    },
     /// Output lines numbered above `since`, `grep` a substring. Answers
     /// `servers.logs`.
     #[serde(rename = "servers.logs")]
@@ -174,6 +184,9 @@ pub enum ServersResponse {
     Logs(LogPage),
     #[serde(rename = "servers.opened")]
     Opened { url: String },
+    /// What would run without a sandbox, for the person to see first.
+    #[serde(rename = "servers.confirm")]
+    Confirm { definition: ServerDef },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
