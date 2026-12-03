@@ -219,6 +219,16 @@ fn bridge(args: Vec<OsString>) -> String {
     let [socket] = args.as_slice() else {
         return "needs the netproxy's socket".into();
     };
+    // A socket address holds at most 104 bytes on macOS, and the per-user
+    // temporary folder under `/private/var/folders` alone takes about 60:
+    // connect by name from the socket's own folder.
+    let socket = Path::new(socket);
+    let (Some(folder), Some(socket)) = (socket.parent(), socket.file_name()) else {
+        return "needs the netproxy's socket".into();
+    };
+    if let Err(e) = std::env::set_current_dir(folder) {
+        return format!("cannot enter {}: {e}", folder.display());
+    }
     let mut token = String::new();
     if std::io::stdin().read_line(&mut token).is_err() || token.trim().is_empty() {
         return "no token".into();

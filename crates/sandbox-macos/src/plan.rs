@@ -415,7 +415,7 @@ impl Plan {
         let temp = cache.join("tmp");
         fs::create_dir_all(&temp)
             .map_err(|e| invalid(format!("cannot make {}: {e}", temp.display())))?;
-        plan.set.push(("TMPDIR".into(), Some(real(&temp)?.into())));
+        plan.temp_vars(&real(&temp)?);
         plan.kept = env_kept(None);
         plan.line_env_last = true;
         if !matches!(profile.network, ProfileNetwork::Blocked) {
@@ -649,9 +649,19 @@ impl Plan {
             self.write.push(dir);
         }
         let temp = made(setup.temp.join(temp))?;
-        self.set.push(("TMPDIR".into(), Some(temp.clone().into())));
+        self.temp_vars(&temp);
         self.write.push(temp.clone());
         Ok(temp)
+    }
+
+    /// `TMPDIR`, and xcrun's cache in it: `/usr/bin/git` and the other
+    /// developer-tool shims keep that cache in the per-user temporary
+    /// folder, which the sandbox hides, and without it every call runs
+    /// `xcodebuild` to find its tool (about a second each).
+    fn temp_vars(&mut self, temp: &Path) {
+        self.set.push(("TMPDIR".into(), Some(temp.into())));
+        self.set
+            .push(("xcrun_db".into(), Some(temp.join("xcrun_db").into())));
     }
 
     /// Every TLS client trusts `bundle`, the netproxy's CA among the
