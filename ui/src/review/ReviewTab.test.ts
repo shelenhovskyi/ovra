@@ -83,6 +83,14 @@ describe("a task's Review tab", () => {
       vi.advanceTimersByTime(400);
       flushSync();
       expect(shown()).toBe("data:image/jpeg;base64,BBBB");
+      // Reviews refresh while it plays: it goes on where it was.
+      void inbox.recheck();
+      for (let i = 0; i < 4; i++) {
+        flushSync();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(shown()).toBe("data:image/jpeg;base64,BBBB");
+      expect(core.sent("browser.recording")).toHaveLength(1);
       vi.advanceTimersByTime(1100);
       flushSync();
       expect(shown()).toBe("data:image/jpeg;base64,CCCC");

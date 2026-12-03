@@ -530,7 +530,7 @@ async fn browser_record_starts_and_stops_a_recording_for_the_person() {
     .await;
     assert_eq!(
         parsed(&off),
-        json!({"recording": false, "frames": 0, "seconds": 0})
+        json!({"recording": false, "frames": 0, "ms": 0})
     );
     let (text, error) = tool(
         &core,

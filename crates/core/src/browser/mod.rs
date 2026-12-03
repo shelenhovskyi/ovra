@@ -47,6 +47,9 @@ const MAX_SIDE: u32 = 4096;
 pub(crate) struct BrowserState {
     browser: Arc<dyn Browser>,
     state: Mutex<State>,
+    /// Held while a page's screencast is decided and set (`recast`), so
+    /// two decisions cannot land in the wrong order.
+    casting: Mutex<()>,
 }
 
 #[derive(Debug, Default)]
@@ -102,11 +105,27 @@ impl BrowserState {
         Self {
             browser,
             state: Mutex::new(State::default()),
+            casting: Mutex::new(()),
         }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
         lock(&self.state)
+    }
+
+    /// Sets `page`'s screencast to what it needs now: on while the person
+    /// watches it or it records.
+    fn recast(&self, session: &SessionId, page: &PageId) -> Result<()> {
+        let _order = lock(&self.casting);
+        let on = {
+            let st = self.lock();
+            let watched = st
+                .sessions
+                .get(session)
+                .is_some_and(|p| p.watched.contains(page));
+            watched || st.recordings.recording(page)
+        };
+        self.browser.screencast(page, on)
     }
 }
 
@@ -147,7 +166,7 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
         }
         BrowserRequest::Screencast { page, on } => {
             let session = owner(core, &page)?;
-            let recording = {
+            {
                 let mut st = core.browser_state().lock();
                 if let Some(pages) = st.sessions.get_mut(&session) {
                     if on {
@@ -156,10 +175,9 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
                         pages.watched.remove(&page);
                     }
                 }
-                st.recordings.recording(&page)
-            };
-            // A recording needs its frames whoever stops watching.
-            browser.screencast(&page, on || recording)?;
+            }
+            // A recording keeps its frames whoever stops watching.
+            core.browser_state().recast(&session, &page)?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
         BrowserRequest::Input { page, event } => {
@@ -407,7 +425,20 @@ impl BrowserSink for Sink {
         };
         let open = pages(&core, &self.session).iter().any(|p| p.id == *page);
         if open {
-            core.browser_state().lock().recordings.frame(page, &jpeg);
+            let wanted = {
+                let mut st = core.browser_state().lock();
+                st.recordings.frame(page, &jpeg);
+                st.recordings.recording(page)
+                    || st
+                        .sessions
+                        .get(&self.session)
+                        .is_some_and(|p| p.watched.contains(page))
+            };
+            // A recording that ended and nobody watches: no more frames.
+            // Turning off never sends a frame back here.
+            if !wanted {
+                let _ = core.browser_state().recast(&self.session, page);
+            }
             core.emit(BrowserEvent::Frame {
                 page: page.clone(),
                 jpeg,

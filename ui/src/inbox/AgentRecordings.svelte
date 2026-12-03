@@ -7,6 +7,8 @@ import type { ReviewInbox } from "./reviews.svelte";
 import { recordingCaption, recordingsLabel, seconds } from "./shots";
 
 let { inbox, item }: { inbox: ReviewInbox; item: ReviewItem } = $props();
+/** A refresh hands a new item of the same session: only another session resets the player. */
+const session = $derived(item.session);
 
 let listed = $state<{ session: string; recordings: RecordingInfo[] } | null>(null);
 let open = $state(false);
@@ -17,13 +19,13 @@ let at = $state(0);
 let playing = $state(false);
 
 $effect(() => {
-  const session = item.session;
+  const asked = session;
   void inbox.changes;
   let live = true;
   inbox
-    .recordings(session)
+    .recordings(asked)
     .then((recordings) => {
-      if (live) listed = { session, recordings };
+      if (live) listed = { session: asked, recordings };
     })
     .catch(() => {
       // No browser here, or an older core: nothing to show.
@@ -36,24 +38,26 @@ $effect(() => {
 
 $effect(() => {
   // Another item starts closed.
-  void item.session;
+  void session;
   open = false;
   chosen = null;
 });
 
-const recordings = $derived(listed !== null && listed.session === item.session ? listed.recordings : []);
+const recordings = $derived(listed !== null && listed.session === session ? listed.recordings : []);
 const shown = $derived(recordings.find((r) => r.id === chosen) ?? recordings.at(-1) ?? null);
+/** A refresh of the list must not restart what plays: frames follow the id only. */
+const shownId = $derived(shown?.id ?? null);
 
 $effect(() => {
-  if (!open || !shown) return;
-  const session = item.session;
-  const id = shown.id;
+  const id = shownId;
+  if (!open || id === null) return;
+  const asked = session;
   let live = true;
   frames = null;
   at = 0;
   playing = false;
   inbox
-    .recording(session, id)
+    .recording(asked, id)
     .then((got) => {
       if (!live) return;
       frames = got;

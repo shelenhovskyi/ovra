@@ -193,6 +193,40 @@ async fn a_recording_keeps_frames_for_the_person_and_its_screencast_ends_with_it
     assert_eq!(other.err().map(|e| e.code), Some(ErrorCode::NotFound));
 }
 
+#[tokio::test]
+async fn a_recording_ends_as_its_page_or_session_does_and_keeps_the_persons_view() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let watch = json!({"method": "browser.screencast", "params": {"page": page, "on": true}});
+    ok(&f.core, watch).await;
+    assert!(f.core.browser_record(&me, &page, true).is_ok());
+    assert!(f.core.browser_record(&me, &page, false).is_ok());
+    // The person still watches it.
+    assert_eq!(f.browser.page(&page).map(|p| p.screencast), Some(true));
+
+    assert!(f.core.browser_record(&me, &page, true).is_ok());
+    assert!(f.browser.frame(&page, "/9j/"));
+    assert!(f.core.browser_close(&me, &page).await.is_ok());
+    let second = open(&f.core, "http://localhost:5173/").await;
+    let second = second.unwrap_or_else(|e| panic!("{e}")).id;
+    assert!(f.core.browser_record(&me, &second, true).is_ok());
+    crate::browser::session_ended(&f.core, &SessionId("s1".into()));
+    let listed = ok(
+        &f.core,
+        json!({"method": "browser.recordings", "params": {"session": "s1"}}),
+    )
+    .await;
+    let frames: Vec<u64> = serde_json::to_value(listed).unwrap_or_default()["data"]
+        .as_array()
+        .map(|all| all.iter().filter_map(|r| r["frames"].as_u64()).collect())
+        .unwrap_or_default();
+    // The closed page's recording with its frame, then the ended session's.
+    assert_eq!(frames, [1, 0]);
+}
+
 fn script_asked(event: crate::protocol::Event) -> Option<String> {
     match event {
         crate::protocol::Event::Browser(

@@ -704,7 +704,7 @@ fn record(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Valu
     Ok(content(&match done {
         None => json!({ "recording": true }),
         Some(info) => {
-            json!({ "recording": false, "frames": info.frames, "seconds": info.ms / 1000 })
+            json!({ "recording": false, "frames": info.frames, "ms": info.ms })
         }
     }))
 }

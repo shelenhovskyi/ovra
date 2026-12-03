@@ -17,11 +17,14 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 const GAP_MS: u64 = 200;
 /// At most this many frames: a minute at the full rate.
 const MAX_FRAMES: usize = 300;
+/// A recording ends by itself after a minute.
+const MAX_MS: u64 = 60_000;
 /// At most this many bytes of frames in one recording.
 const MAX_BYTES: usize = 16 << 20;
 /// The last this many of a session's recordings.
 const PER_SESSION: usize = 2;
-/// All sessions' recordings together.
+/// All sessions' recordings together, running and kept: older kept ones
+/// go first, then a running one that would pass it ends.
 const MAX_ALL: usize = 64 << 20;
 
 #[derive(Debug, Default)]
@@ -30,6 +33,7 @@ pub(super) struct Recordings {
     live: BTreeMap<PageId, Live>,
     /// Finished ones, oldest first.
     kept: VecDeque<Kept>,
+    /// Bytes of kept and running recordings.
     bytes: usize,
     last_id: u64,
 }
@@ -53,10 +57,13 @@ struct Kept {
 }
 
 impl Recordings {
-    /// Starts recording `page`; false when it already is.
-    pub(super) fn start(&mut self, session: &SessionId, page: &PageInfo) -> bool {
-        if self.live.contains_key(&page.id) {
-            return false;
+    /// Starts recording `page`; one page of a session at a time.
+    pub(super) fn start(&mut self, session: &SessionId, page: &PageInfo) -> Result<()> {
+        if self.live.values().any(|l| l.session == *session) {
+            return Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                "a page records already: stop it first",
+            ));
         }
         let live = Live {
             session: session.clone(),
@@ -67,7 +74,14 @@ impl Recordings {
             bytes: 0,
         };
         self.live.insert(page.id.clone(), live);
-        true
+        Ok(())
+    }
+
+    /// Drops a recording that could not start, without keeping it.
+    pub(super) fn cancel(&mut self, page: &PageId) {
+        if let Some(live) = self.live.remove(page) {
+            self.bytes -= live.bytes;
+        }
     }
 
     pub(super) fn recording(&self, page: &PageId) -> bool {
@@ -75,19 +89,37 @@ impl Recordings {
     }
 
     /// A screencast frame of `page`, kept if it records and the last
-    /// frame is old enough.
+    /// frame is old enough. A recording that is full or a minute long
+    /// ends here and is kept.
     pub(super) fn frame(&mut self, page: &PageId, jpeg: &str) {
-        let Some(live) = self.live.get_mut(page) else {
+        let Some(live) = self.live.get(page) else {
             return;
         };
         let ms = live.started.elapsed().as_millis() as u64;
-        let due = live.frames.last().is_none_or(|f| ms >= f.ms + GAP_MS);
-        if due && live.frames.len() < MAX_FRAMES && live.bytes + jpeg.len() <= MAX_BYTES {
+        let full =
+            ms >= MAX_MS || live.frames.len() >= MAX_FRAMES || live.bytes + jpeg.len() > MAX_BYTES;
+        let early = live.frames.last().is_some_and(|f| ms < f.ms + GAP_MS);
+        if full {
+            self.stop(page);
+            return;
+        }
+        if early {
+            return;
+        }
+        while self.bytes + jpeg.len() > MAX_ALL && !self.kept.is_empty() {
+            self.remove(Some(0));
+        }
+        if self.bytes + jpeg.len() > MAX_ALL {
+            self.stop(page);
+            return;
+        }
+        if let Some(live) = self.live.get_mut(page) {
             live.bytes += jpeg.len();
             live.frames.push(RecordedFrame {
                 ms,
                 jpeg: jpeg.to_owned(),
             });
+            self.bytes += jpeg.len();
         }
     }
 
@@ -102,7 +134,6 @@ impl Recordings {
             frames: live.frames.len() as u32,
             ms: live.started.elapsed().as_millis() as u64,
         };
-        self.bytes += live.bytes;
         let session = live.session;
         self.kept.push_back(Kept {
             session: session.clone(),
@@ -113,9 +144,6 @@ impl Recordings {
         if self.kept.iter().filter(|r| r.session == session).count() > PER_SESSION {
             let oldest = self.kept.iter().position(|r| r.session == session);
             self.remove(oldest);
-        }
-        while self.bytes > MAX_ALL {
-            self.remove(Some(0));
         }
         Some(info)
     }
@@ -175,8 +203,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn frames_come_a_few_a_second_and_a_session_keeps_its_last_two() {
         let (mut r, s1) = (Recordings::default(), SessionId("s1".into()));
-        assert!(r.start(&s1, &page(1)));
-        assert!(!r.start(&s1, &page(1)));
+        assert!(r.start(&s1, &page(1)).is_ok());
+        assert!(r.start(&s1, &page(2)).is_err());
         for _ in 0..10 {
             r.frame(&page(1).id, "jpeg");
             tokio::time::advance(std::time::Duration::from_millis(50)).await;
@@ -194,7 +222,7 @@ mod tests {
             .collect();
         assert_eq!(ms, [0, 200, 400]);
         for _ in 0..2 {
-            r.start(&s1, &page(1));
+            assert!(r.start(&s1, &page(1)).is_ok());
             r.stop(&page(1).id);
         }
         let kept: Vec<u64> = r.of(&s1).iter().map(|i| i.id).collect();
@@ -202,5 +230,33 @@ mod tests {
         assert!(r.frames(&s1, first.id).is_err());
         assert!(r.frames(&SessionId("s2".into()), 3).is_err());
         assert!(r.stop(&page(9).id).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recording_ends_by_itself_after_a_minute_and_all_stay_under_the_cap() {
+        let mut r = Recordings::default();
+        let s1 = SessionId("s1".into());
+        assert!(r.start(&s1, &page(1)).is_ok());
+        r.frame(&page(1).id, "jpeg");
+        tokio::time::advance(std::time::Duration::from_millis(MAX_MS)).await;
+        r.frame(&page(1).id, "jpeg");
+        assert!(!r.recording(&page(1).id));
+        assert_eq!(r.of(&s1).iter().map(|i| i.frames).collect::<Vec<_>>(), [1]);
+
+        // Many sessions' recordings: older kept ones go first.
+        let big = "x".repeat(MAX_BYTES / MAX_FRAMES);
+        let per = MAX_FRAMES * big.len();
+        for n in 0..(MAX_ALL / per + 2) {
+            let session = SessionId(format!("t{n}"));
+            assert!(r.start(&session, &page(n as u32 + 10)).is_ok());
+            for _ in 0..MAX_FRAMES {
+                r.frame(&page(n as u32 + 10).id, &big);
+                tokio::time::advance(std::time::Duration::from_millis(GAP_MS)).await;
+            }
+            r.stop(&page(n as u32 + 10).id);
+            assert!(r.bytes <= MAX_ALL, "{}", r.bytes);
+        }
+        assert!(r.of(&s1).is_empty());
+        assert!(r.of(&SessionId("t0".into())).is_empty());
     }
 }

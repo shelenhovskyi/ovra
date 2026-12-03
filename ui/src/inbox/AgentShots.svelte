@@ -7,6 +7,8 @@ import type { ReviewInbox } from "./reviews.svelte";
 import { shotCaption, shotsLabel } from "./shots";
 
 let { inbox, item }: { inbox: ReviewInbox; item: ReviewItem } = $props();
+/** A refresh hands a new item of the same session: only another session closes them. */
+const session = $derived(item.session);
 
 let listed = $state<{ session: string; shots: ShotInfo[] } | null>(null);
 let open = $state(false);
@@ -35,7 +37,7 @@ $effect(() => {
 
 $effect(() => {
   // Another item starts closed.
-  void item.session;
+  void session;
   open = false;
   large = null;
   images = {};

@@ -162,29 +162,32 @@ impl Core {
     ) -> Result<Option<RecordingInfo>> {
         let info = self.browser_page(caller, page)?;
         let state = self.browser_state();
-        let (done, watched) = {
+        let done = {
             let mut st = state.lock();
-            let watched = st
+            // It may have closed since: a recording of it would never end.
+            let open = st
                 .sessions
                 .get(&caller.session)
-                .is_some_and(|p| p.watched.contains(page));
-            let done = if on {
-                if !st.recordings.start(&caller.session, &info) {
-                    return Err(ProtocolError::new(
-                        ErrorCode::Conflict,
-                        "it records already",
-                    ));
-                }
+                .is_some_and(|p| p.open.iter().any(|o| o.id == *page));
+            if !open {
+                return Err(page_not_found(page));
+            }
+            if on {
+                st.recordings.start(&caller.session, &info)?;
                 None
             } else {
                 let stopped = st.recordings.stop(page).ok_or_else(|| {
                     ProtocolError::new(ErrorCode::NotFound, "no recording runs on that page")
                 })?;
                 Some(stopped)
-            };
-            (done, watched)
+            }
         };
-        state.browser.screencast(page, on || watched)?;
+        if let Err(e) = state.recast(&caller.session, page) {
+            if on {
+                state.lock().recordings.cancel(page);
+            }
+            return Err(e);
+        }
         Ok(done)
     }
 
