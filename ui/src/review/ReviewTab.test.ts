@@ -152,6 +152,16 @@ describe("a task's Review tab", () => {
     expect(named("Show changes") ?? named("Keep changes")).toBeTruthy();
   });
 
+  it("keeps the result line when a second bar mounts on the same round", async () => {
+    const { core, task } = await setup(review("r1", { mode: "isolated", files: [change("README.md")] }));
+    task.said = "Kept spark-web. 1 repository waits.";
+    const other = target.appendChild(document.createElement("div"));
+    const second = mount(TestHost, { target: other, props: { transport: core, review: task, tab: false } });
+    await settle();
+    expect(task.said).toBe("Kept spark-web. 1 repository waits.");
+    unmount(second);
+  });
+
   it("makes fixing a failed check the main button, ticks protected files once seen, and asks once before discarding a copy", async () => {
     const { core } = await setup(
       review("r1", {

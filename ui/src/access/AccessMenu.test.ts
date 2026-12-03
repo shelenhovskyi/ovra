@@ -43,6 +43,7 @@ it("takes a second press for a level no sandbox limits, runs waiting work only w
   expect(document.activeElement).toBe(box);
   const described = box?.getAttribute("aria-describedby")?.split(" ") ?? [];
   expect(document.getElementById(described[0] ?? "")?.textContent).toMatch(/cannot limit what a command does/);
+  expect(document.getElementById(described.at(-1) ?? "")?.textContent).toBe("The 1 waiting command then runs.");
   box?.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true, cancelable: true }));
   flushSync();
   expect(onchoose).toHaveBeenCalledTimes(1);

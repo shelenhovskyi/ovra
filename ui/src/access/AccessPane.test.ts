@@ -54,6 +54,8 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   await settle();
   const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
 
+  // The Full access box no longer names the project: the heading does.
+  expect($("access-menu")?.textContent).toContain("New tasks in spark start with");
   // The core chose Ask first here (the stored switches): it says so beside it.
   expect($("access-level-ask_first")?.textContent).toContain("Suggested on this Mac");
   expect($("access-sandbox")?.textContent).toBe(

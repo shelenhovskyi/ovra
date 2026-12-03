@@ -69,7 +69,7 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
     case "work_alone":
       return here.sandbox ? null : sandboxSentence(here);
     case "full_access":
-      return `It can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}${here.sandbox ? " It leaves the sandbox from its next start." : ""}`;
+      return `The agent can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}${here.sandbox ? " A task leaves the sandbox from its next start." : ""}`;
   }
 }
 
@@ -141,7 +141,7 @@ export const ALWAYS_ASKS: { title: string; line: string }[] = [
   },
 ];
 
-/** What still asks at Full access, said in the risk box: the titles of `ALWAYS_ASKS`, so both screens say the same. */
+/** What still asks at Full access, said short in its risk box; `ALWAYS_ASKS` lists it in full in Settings. */
 export const STILL_ASKS = "Keys, pushes and Ovra's own settings still ask.";
 
 /**

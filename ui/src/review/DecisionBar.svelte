@@ -76,7 +76,8 @@ const open = $derived(review.open);
  * changes) starts without the last round's result: "Kept." above a fresh
  * Keep read as if the keep had not gone through.
  */
-let openIds = new Set<string>();
+// Seeded at mount: a second bar or a remount is no new round.
+let openIds = untrack(() => new Set<string>(open.map((item) => item.id)));
 $effect(() => {
   const now = new Set(open.map((item) => item.id));
   untrack(() => {

@@ -59,7 +59,7 @@ let {
   commands?: boolean;
   /** The task's requests that wait; none for the project's new tasks. */
   waiting?: Waiting;
-  /** For the project's new tasks: its name, said on the button. */
+  /** For the project's new tasks: its name (the heading says it); the box says running tasks keep theirs. */
   project?: string | null;
   /** The level marked as suggested. */
   suggest?: AccessLevel | null;
@@ -246,14 +246,14 @@ function focusBox(node: HTMLElement): void {
       class="risk"
       role="group"
       aria-label={LEVEL_NAMES[pending]}
-      aria-describedby={box.map((_, i) => `${headingId}-risk-${i}`).join(" ")}
+      aria-describedby={[...box.map((_, i) => `${headingId}-risk-${i}`), ...(alsoRuns(waiting) ? [`${headingId}-runs`] : [])].join(" ")}
       tabindex="-1"
       data-testid="access-risk"
       onkeydown={boxKey}
       {@attach focusBox}
     >
       {#each box as line, i (i)}<p id="{headingId}-risk-{i}" class={i > 0 ? "quiet" : ""}>{line}</p>{/each}
-      {#if alsoRuns(waiting)}<p class="quiet" data-testid="access-runs">{alsoRuns(waiting)}</p>{/if}
+      {#if alsoRuns(waiting)}<p id="{headingId}-runs" class="quiet" data-testid="access-runs">{alsoRuns(waiting)}</p>{/if}
       <!-- Running tasks keep their level, but not their commands: the box says so above instead. -->
       {#if project && !turnsOnCommands(pending)}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       {#if pending === "full_access"}
