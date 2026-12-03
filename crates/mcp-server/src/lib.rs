@@ -12,6 +12,7 @@ mod board;
 mod browser;
 mod calls;
 mod servers;
+mod simulator;
 
 use ovra_core::Core;
 use ovra_core::services::{BoxFuture, IdeTools, ToolCaller, ToolRole};
@@ -26,7 +27,7 @@ const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
-const SHARED_TOOLS: [&str; 35] = [
+const SHARED_TOOLS: [&str; 42] = [
     "request_review",
     "open_in_ui",
     "claim",
@@ -62,6 +63,13 @@ const SHARED_TOOLS: [&str; 35] = [
     "browser_sizes",
     "browser_metrics",
     "browser_eval",
+    "simulator_list",
+    "simulator_boot",
+    "simulator_screenshot",
+    "simulator_tap",
+    "simulator_swipe",
+    "simulator_type",
+    "simulator_home",
 ];
 
 /// Tools only a worker may call: a coordinator has no changes of its own
@@ -130,6 +138,10 @@ impl IdeServer {
                     Err(format!("unknown tool: {name}"))
                 } else if let Some(answer) =
                     browser::call(&core, caller, name, arguments.clone()).await
+                {
+                    answer
+                } else if let Some(answer) =
+                    simulator::call(&core, caller, name, arguments.clone()).await
                 {
                     answer
                 } else {
