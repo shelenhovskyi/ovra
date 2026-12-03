@@ -1,9 +1,10 @@
 //! A dev server's page in a window of its own (docs/specs/servers-and-browser.md,
 //! "Without a sandbox"): only servers on this computer's loopback, which run
 //! without a sandbox (macOS). The window loads the page as an outside site:
-//! no capability names `preview-*`, so it reaches none of Ovra's commands, it
-//! stays on this computer's loopback, opens no other windows and keeps its
-//! cookies and storage apart from Ovra's own window.
+//! no capability names `preview-*`, so it reaches none of Ovra's commands;
+//! the window itself stays on this computer's loopback (frames in the page
+//! load what they like, as in any browser), opens no other windows, saves no
+//! downloads and keeps its cookies and storage apart from Ovra's own window.
 
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
@@ -51,7 +52,8 @@ pub(crate) fn open(app: &AppHandle, url: &str) -> Result<(), String> {
         .min_inner_size(320.0, 240.0)
         .disable_drag_drop_handler()
         .on_navigation(loopback)
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .on_download(|_, _| false);
     #[cfg(not(target_os = "macos"))]
     let builder = {
         let dir = app
@@ -84,6 +86,10 @@ mod tests {
             target("http://127.0.0.1:8080/app?x=1").map(|(label, _)| label),
             Some("preview-8080".to_owned())
         );
+        assert_eq!(
+            target("http://[::1]:3000/").map(|(label, _)| label),
+            Some("preview-3000".to_owned())
+        );
         for refused in [
             "http://localhost/",
             "https://localhost:5173/",
@@ -98,6 +104,39 @@ mod tests {
         ] {
             assert!(target(refused).is_none(), "{refused}");
         }
+    }
+
+    /// The window's whole guard: no capability, now or later, names it.
+    #[test]
+    fn no_capability_names_a_preview_window() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+        let files = std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let mut checked = 0;
+        for file in files.flatten() {
+            let text = std::fs::read_to_string(file.path()).unwrap_or_else(|e| panic!("{e}"));
+            let json: serde_json::Value =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+            for pattern in json["windows"].as_array().into_iter().flatten() {
+                let pattern = pattern.as_str().unwrap_or_default();
+                let names = match pattern.split_once('*') {
+                    None => pattern == "preview-5173",
+                    Some((head, tail)) => {
+                        assert!(
+                            tail.is_empty(),
+                            "{pattern}: only a trailing * is checked here"
+                        );
+                        "preview-5173".starts_with(head)
+                    }
+                };
+                assert!(
+                    !names,
+                    "{} names preview windows: {pattern}",
+                    file.path().display()
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= 2, "no capabilities read from {}", dir.display());
     }
 
     #[test]
