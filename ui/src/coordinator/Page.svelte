@@ -167,17 +167,50 @@ $effect(() => {
   if (project && threads.unread(project.id) > 0) void threads.read(project.id);
 });
 
+/** Scrolled further than this from the end, new lines and growing cards no longer pull the view down. */
+const FOLLOW_PX = 60;
+/** At the end of the conversation: what comes or grows there stays in view. Scrolled up to read, it is left alone. */
+let follows = true;
+$effect(() => {
+  const body = scroller;
+  if (!body) return;
+  const onscroll = () => {
+    follows = body.scrollHeight - body.scrollTop - body.clientHeight <= FOLLOW_PX;
+  };
+  body.addEventListener("scroll", onscroll, { passive: true });
+  return () => body.removeEventListener("scroll", onscroll);
+});
+
+// A card that opens or grows at the end (an approval with its Allow and Deny) keeps the end in view.
+$effect(() => {
+  const body = scroller;
+  const log = talk;
+  if (!body || !log || typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => {
+    if (follows) body.scrollTop = body.scrollHeight;
+  });
+  observer.observe(log);
+  return () => observer.disconnect();
+});
+
 // The page opens at the bottom and new lines show there; a line asked for ("From your message") is
 // brought into view and focused instead.
 let drawn = 0;
+/** The person's latest line already brought into view. */
+let lastMine = 0;
 $effect(() => {
   // What waits is the last line: its rows count as lines too.
   const count = entries.length + rows.length + asked.length + decidedRows.length;
   const shown = threads.shown;
-  // A chat opens at its latest lines, and moves only when a new one comes.
+  // A chat opens at its latest lines, and moves only when a new one comes, unless the person
+  // scrolled up to read; their own line always brings the view down.
+  const first = drawn === 0;
   const grew = count > drawn;
   drawn = count;
-  if (!grew && shown === null) return;
+  const last = entries[entries.length - 1];
+  const mine = last?.kind === "you" && last.id !== lastMine;
+  if (mine) lastMine = last.id;
+  if ((!grew || !(first || follows || mine)) && shown === null) return;
   void tick().then(() => {
     if (shown !== null) {
       const line = scroller?.querySelector<HTMLElement>(`[data-entry="${shown}"]`);
@@ -185,7 +218,10 @@ $effect(() => {
       threads.shown = null;
       line.scrollIntoView?.({ block: "center" });
       line.focus();
-    } else if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    } else if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+      follows = true;
+    }
   });
 });
 

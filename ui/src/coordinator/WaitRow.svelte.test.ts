@@ -97,3 +97,33 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   expect(row("Add slugify")?.contains(document.activeElement)).toBe(true);
   expect(button(row("Add slugify"), "Undo")).toBeDefined();
 });
+
+it("brings an opened row into view whole, so its Allow and Deny are not cut off under the box", async () => {
+  const core = new FakeAgentCore();
+  const ask = core.addSession("p1", "Add tax", { state: "waiting_for_approval" });
+  core.ask({ id: "q1", session: ask.id, project: "p1", tool: "Bash", input: { command: "npm test" }, title: null });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await approvalQueue(core).load();
+  const scrolled: { row: Element; how: unknown }[] = [];
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element, how?: unknown) {
+    scrolled.push({ row: this, how });
+  };
+  try {
+    vi.useFakeTimers();
+    app = mount(TestHost, { target: document.body, props: { transport: core, workspace } });
+    await settle();
+    scrolled.length = 0;
+    button(row("Add tax"), "Add tax")?.click();
+    await settle();
+    expect(scrolled).toEqual([{ row: row("Add tax"), how: { block: "nearest" } }]);
+    // Folding it moves nothing.
+    button(row("Add tax"), "Add tax")?.click();
+    await settle();
+    expect(scrolled).toHaveLength(1);
+  } finally {
+    Element.prototype.scrollIntoView = original;
+  }
+});

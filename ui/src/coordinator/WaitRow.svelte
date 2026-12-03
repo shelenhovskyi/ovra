@@ -6,6 +6,7 @@
 // changes were shown; Show changes opens the task with them). Anything else
 // opens the task. After an answer given here the row says what it did, with
 // Undo where a decision can be taken back, until the page goes.
+import { tick } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
@@ -81,6 +82,8 @@ function show(): void {
   workspace.setSide(changesSide());
 }
 
+let row = $state<HTMLElement>();
+
 function press(): void {
   if (!how) {
     workspace.openTask(lead);
@@ -88,10 +91,12 @@ function press(): void {
   }
   open = !open;
   onopen(open);
+  // The opened row shows whole, with its answers, not cut off at the edge of the conversation.
+  if (open) void tick().then(() => row?.scrollIntoView?.({ block: "nearest" }));
 }
 </script>
 
-<div class="wait" data-testid="coordinator-wait">
+<div class="wait" data-testid="coordinator-wait" bind:this={row}>
   {#if shown}
     <TaskLine {title} word={null} label={shown.word} expanded={how ? open : undefined} onclick={press} />
     {#if open && how}
