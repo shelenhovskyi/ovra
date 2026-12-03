@@ -304,10 +304,9 @@ function show(tab: SideTab): void {
           <TryIt project={info.project} session={waits.box.review.session} />
         {/key}
       {/if}
-      {#if waits.box.kind !== "decision"}<PreviewLine
-          session={info}
-          servers={servers.unavailable ? null : (servers.list?.servers ?? null)}
-        />{/if}
+      {#if waits.box.kind !== "decision"}
+        <PreviewLine session={info} servers={servers.unavailable ? null : (servers.list?.servers ?? null)} />
+      {/if}
       {#key info.id}<AfterLine session={info} />{/key}
       <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}

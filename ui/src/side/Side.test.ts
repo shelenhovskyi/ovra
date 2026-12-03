@@ -379,3 +379,60 @@ it("opens Preview on the server an agent shows in the open task, without taking 
   outside.remove();
   target.remove();
 });
+
+it("shows the task's first ready server once when the person opens Preview, and leaves an open side to the person", async () => {
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const opened: string[] = [];
+  const server = (id: string, port: number) => ({
+    id,
+    project: "p1",
+    name: id,
+    work_dir: null,
+    status: { state: "ready" },
+    generation: 1,
+    port,
+    started_by: { kind: "agent", session: "t6" },
+  });
+  const transport: Transport = {
+    call: ((request: { method: string; params: { url?: string } }) => {
+      if (request.method === "servers.list")
+        return Promise.resolve({
+          data: { definitions: [], servers: [server("srv7", 3000), server("srv8", 4000)], error: null },
+        });
+      if (request.method === "browser.open") opened.push(request.params.url ?? "");
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => {
+      listeners.push(listener);
+      return () => listeners.splice(listeners.indexOf(listener), 1);
+    },
+  };
+  agentSessions(transport).byId.set("t6", {
+    id: "t6",
+    project: "p1",
+    title: "Pricing page",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "site", root: "/p1" } as unknown as Workspace["project"];
+  workspace.openTask("t6");
+  workspace.setSide({ open: true, tab: "preview", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  for (let i = 0; i < 5; i++) await tick();
+  flushSync();
+  expect(opened).toEqual(["http://localhost:3000/"]);
+
+  // On another tab the side stays where the person left it.
+  workspace.setSide({ tab: "terminal" });
+  flushSync();
+  for (const listener of [...listeners])
+    listener({
+      type: "orchestration.show",
+      data: { project: "p1", target: { kind: "server", id: "srv8", session: "t6" } },
+    });
+  flushSync();
+  expect(workspace.side.tab).toBe("terminal");
+  target.remove();
+});

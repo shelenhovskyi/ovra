@@ -96,14 +96,15 @@ $effect(() => {
 });
 $effect(() => () => servers.dispose());
 
-/** The side an agent opened (an agent's server shown): the focus stays with the person. */
+/** Set while an agent opens the closed side (its server shown): the focus stays with the person. */
 let quiet = false;
-// An agent's server opens beside its task while the person looks at that task; the focus stays where it is.
+// An agent's server opens a closed side beside its task while the person looks at that task; an open side keeps
+// what it shows, and the focus stays where it is.
 $effect(() =>
   transport.onEvent((event) => {
-    const patch = shownServer(event, workspace.project?.id ?? null, workspace.selected);
-    if (!patch) return;
-    quiet = !side.open;
+    const patch = shownServer(event, workspace.project?.id ?? null, workspace.selected, workspace.side);
+    if (!patch?.open) return;
+    quiet = true;
     set(patch);
   }),
 );

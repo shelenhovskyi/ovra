@@ -231,9 +231,11 @@ agent starts runs quietly: while one of the task's own servers is ready and
 the side does not show the task's Preview, one line above the task's dock
 says "web is running" with "Open preview". An agent that wants the person
 to look now (a visual change) calls `open_in_ui { server_id }` with a ready
-server of its own work dir (`ShowTarget::Server`); the side opens on that
-task's Preview only while the person looks at that task, and the focus
-stays where it was. Elsewhere nothing moves: the line waits in the task.
+server of its own work dir (`ShowTarget::Server`). A closed side opens
+beside the conversation on that task's Preview, once per server, only
+while the person looks at that task, and the focus stays where it was. An
+open side keeps its tab (on the task's Preview it switches to that
+server). Elsewhere nothing moves: the line waits in the task.
 Preview opens the asked-for server, else the first ready one, so opening
 it shows the page without another press.
 
