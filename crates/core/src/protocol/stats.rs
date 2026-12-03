@@ -26,7 +26,8 @@ pub const MAX_NOTES: usize = 40;
 pub enum StatsRequest {
     /// The last `days` (7 or 30) of the project, and its heatmap.
     /// `offset_min`: the person's time zone, minutes east of UTC, for
-    /// where a day starts.
+    /// where a day starts; today's offset counts for every day, so days
+    /// across a daylight saving change may be an hour off.
     #[serde(rename = "stats.week")]
     Week {
         project: ProjectId,

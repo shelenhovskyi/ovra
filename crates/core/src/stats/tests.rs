@@ -416,3 +416,102 @@ async fn allow_adds_the_offered_rule_as_always_allow_does_and_only_then() {
     assert!(after.allow.is_empty());
     assert!(call(&core, allow("just check")).await.is_err());
 }
+
+/// A core whose log holds `just check` allowed three times in a session
+/// run as `sandbox`, with the project's policy `policy` (as `policy.set`
+/// takes it).
+async fn allowed_thrice(sandbox: Option<SandboxNetwork>, policy: serde_json::Value) -> Core {
+    let audit = Arc::new(MemoryAudit::starting_at(now_ms() - 60_000));
+    let s1 = SessionId("s1".into());
+    let started = AuditEvent::SessionStarted {
+        mode: SessionMode::Isolated,
+        trusted: true,
+        sandbox: sandbox.map(|network| SandboxReport {
+            name: "test".into(),
+            network,
+            gaps: Vec::new(),
+        }),
+    };
+    let mut events = vec![started];
+    events.extend((0..3).map(|_| shell("just check", true, None)));
+    for event in events {
+        audit
+            .append(&p1(), Some(&s1), event)
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    let core = core(audit, Arc::new(MemoryGit::repo())).await;
+    let set = json!({"method": "policy.set", "params": {"project": "p1", "policy": policy}});
+    assert!(call(&core, set).await.is_ok());
+    core
+}
+
+async fn offered(core: &Core) -> usize {
+    let look = json!({"method": "stats.look_back", "params": {"project": "p1"}});
+    match call(core, look).await {
+        Ok(Response::Stats(StatsResponse::LookBack(found))) => found.allow.len(),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_offered_or_added_without_a_limiting_sandbox_or_against_a_rule() {
+    let allow =
+        json!({"method": "stats.allow", "params": {"project": "p1", "command": "just check"}});
+    let off = json!({"rules": [], "saved_answers": false});
+    let ask = json!({"rules": [{"tool": "Bash", "match": "just check", "action": "ask"}]});
+    let deny = json!({"rules": [{"tool": "Bash", "match": "just", "action": "deny"}]});
+    let cases = [
+        // Without a sandbox, or with an open network, it would count only
+        // with saved answers, which a look back never turns on.
+        (None, off.clone()),
+        (Some(SandboxNetwork::Open), off),
+        // A rule asks about or refuses it.
+        (Some(SandboxNetwork::Blocked), ask),
+        (Some(SandboxNetwork::Blocked), deny),
+    ];
+    for (sandbox, policy) in cases {
+        let core = allowed_thrice(sandbox, policy.clone()).await;
+        let before = core
+            .project_store()
+            .policy(&p1())
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(offered(&core).await, 0, "{sandbox:?} {policy}");
+        let answer = call(&core, allow.clone()).await;
+        assert_eq!(
+            answer.err().map(|e| e.code),
+            Some(ErrorCode::BadRequest),
+            "{policy}"
+        );
+        let after = core
+            .project_store()
+            .policy(&p1())
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(before.rules, after.rules);
+    }
+}
+
+#[tokio::test]
+async fn allow_offered_refuses_a_rule_other_than_the_offer() {
+    let core = allowed_thrice(Some(SandboxNetwork::Blocked), json!({"rules": []})).await;
+    assert_eq!(offered(&core).await, 1);
+    let sandbox = SandboxReport {
+        name: "test".into(),
+        network: SandboxNetwork::Blocked,
+        gaps: Vec::new(),
+    };
+    let call = super::shell_call("just check");
+    let root = core.root(&p1()).unwrap_or_else(|e| panic!("{e}"));
+    let wider = PolicyRule {
+        exact: false,
+        pattern: Some("just".into()),
+        ..exact("just check")
+    };
+    let refused =
+        crate::policy::allow_offered(&core, &p1(), "Bash", &call, &root, Some(&sandbox), &wider);
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::BadRequest));
+    let policy = core
+        .project_store()
+        .policy(&p1())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(policy.rules.is_empty());
+}

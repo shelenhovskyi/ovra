@@ -111,6 +111,10 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         // Notes and the 30-minute rule stay on the computer.
         json!({"method": "board.post", "params": {"task": "t1", "text": "x"}}),
         json!({"method": "board.set_take_recommended", "params": {"on": true}}),
+        // The week and its look back are read and acted on at the computer.
+        json!({"method": "stats.week", "params": {"project": "p1", "days": 7}}),
+        json!({"method": "stats.look_back", "params": p}),
+        json!({"method": "stats.allow", "params": {"project": "p1", "command": "just check"}}),
     ];
     for value in refused {
         assert!(

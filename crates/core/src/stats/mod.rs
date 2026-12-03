@@ -48,7 +48,9 @@ pub(crate) async fn handle(core: &Core, request: StatsRequest) -> Result<Respons
             // A day more, for where the person's first day starts.
             let since = now - (i64::from(HEAT_DAYS) + 1) * DAY_MS;
             let git = core.git_service().activity(root, since / 1000).await;
-            let entries = entries(core, &project, since)?;
+            let (entries, capped) = entries(core, &project, since, |e| {
+                matches!(e, AuditEvent::ReviewDecided { .. })
+            })?;
             let mut week = week(
                 git.as_ref().unwrap_or(&GitActivity::default()),
                 &entries,
@@ -57,6 +59,7 @@ pub(crate) async fn handle(core: &Core, request: StatsRequest) -> Result<Respons
                 offset_min,
             );
             week.no_git = git.is_err();
+            week.truncated |= capped;
             Ok(Response::Stats(StatsResponse::Week(week)))
         }
         StatsRequest::LookBack { project } => {
@@ -90,16 +93,22 @@ fn bad(why: &str) -> ProtocolError {
     ProtocolError::new(ErrorCode::BadRequest, why)
 }
 
-/// The project's activity log entries since `since_ms`, oldest first; at
-/// most [`MAX_ENTRIES`], the newest ones.
+/// The project's activity log entries since `since_ms` whose event `keep`
+/// takes, oldest first, and whether the log held more than Ovra reads: it
+/// goes through at most [`MAX_ENTRIES`], the newest ones.
 fn entries(
     core: &Core,
     project: &ProjectId,
     since_ms: i64,
-) -> Result<Vec<AuditEntry>, ProtocolError> {
+    keep: impl Fn(&AuditEvent) -> bool,
+) -> Result<(Vec<AuditEntry>, bool), ProtocolError> {
     let mut found: Vec<AuditEntry> = Vec::new();
     let mut before = None;
-    while found.len() < MAX_ENTRIES {
+    let mut read = 0;
+    let capped = loop {
+        if read >= MAX_ENTRIES {
+            break true;
+        }
         let range = AuditRange {
             after: None,
             before,
@@ -107,17 +116,20 @@ fn entries(
             session: None,
         };
         let page = core.audit_log().list(project, range, MAX_AUDIT_PAGE)?;
+        read += page.len();
         let full = page.len() == MAX_AUDIT_PAGE;
         before = page.last().map(|e| e.seq);
         let old = page.iter().any(|e| ms(e.at_ms) < since_ms);
-        found.extend(page.into_iter().filter(|e| ms(e.at_ms) >= since_ms));
+        found.extend(
+            page.into_iter()
+                .filter(|e| ms(e.at_ms) >= since_ms && keep(&e.event)),
+        );
         if old || !full {
-            break;
+            break false;
         }
-    }
-    found.truncate(MAX_ENTRIES);
+    };
     found.reverse();
-    Ok(found)
+    Ok((found, capped))
 }
 
 fn ms(at_ms: u64) -> i64 {
@@ -248,6 +260,7 @@ fn shell_call(command: &str) -> ToolCall {
 /// What the last [`LOOK_BACK_DAYS`] of one project hold, with what "Always
 /// allow" needs to offer rules for them now.
 struct Seen {
+    project: ProjectId,
     entries: Vec<AuditEntry>,
     root: std::path::PathBuf,
     policy: crate::protocol::policy::Policy,
@@ -258,7 +271,8 @@ struct Seen {
 impl Seen {
     fn read(core: &Core, project: &ProjectId, now_ms: i64) -> Result<Self, ProtocolError> {
         let since = now_ms - i64::from(LOOK_BACK_DAYS) * DAY_MS;
-        let entries = entries(core, project, since)?;
+        // A cut log only makes the look back offer less.
+        let (entries, _) = entries(core, project, since, |_| true)?;
         let sandbox = entries
             .iter()
             .rev()
@@ -272,6 +286,7 @@ impl Seen {
             })
             .flatten();
         Ok(Self {
+            project: project.clone(),
             entries,
             root: core.root(project)?,
             policy: core.project_store().policy(project)?,
@@ -301,10 +316,9 @@ impl Seen {
     }
 
     fn look_back(&self, core: &Core) -> LookBack {
-        let project = self.entries.first().map(|e| e.project.clone());
-        let titles: HashMap<SessionId, String> = project
-            .map(|p| core.sessions().list(&p))
-            .unwrap_or_default()
+        let titles: HashMap<SessionId, String> = core
+            .sessions()
+            .list(&self.project)
             .into_iter()
             .map(|s| (s.id, s.title))
             .collect();
