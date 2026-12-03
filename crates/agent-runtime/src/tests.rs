@@ -1187,7 +1187,7 @@ async fn a_cmd_script_gets_the_whole_command_line() {
         None,
         false,
         true,
-        None,
+        ovra_core::protocol::levels::Level::default(),
     );
     let status = tokio::process::Command::new(&script)
         .args(&args)

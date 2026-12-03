@@ -5,7 +5,7 @@
 use super::*;
 use crate::protocol::agents::{SandboxNetwork, SandboxReport};
 use crate::protocol::audit::AuditEvent;
-use crate::protocol::permissions::{Decision, PermissionReason};
+use crate::protocol::permissions::Decision;
 use crate::protocol::policy::{AccessLevel, PolicyResponse};
 use crate::protocol::projects::ProjectId;
 
@@ -524,7 +524,7 @@ async fn at_full_access_the_box_says_ovras_reason_not_the_agents() {
     host(&core).status(AgentStatus::Working);
     let mut rx = core.subscribe();
     let theirs = || {
-        Some(PermissionReason {
+        Some(crate::protocol::permissions::PermissionReason {
             text: "A variable in this command can't be checked before it runs".into(),
             kind: Some("other".into()),
         })
