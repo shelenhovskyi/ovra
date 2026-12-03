@@ -235,22 +235,36 @@ impl Core {
     ) -> Result<()> {
         let info = self.browser_page(caller, page)?;
         let origin = crate::browser::origin(&info.url);
-        let typed = {
-            let st = self.browser_state().lock();
-            st.sessions
-                .get(&caller.session)
-                .is_some_and(|p| p.typed.contains(&origin))
+        let typed = |core: &Core| {
+            let st = core.browser_state().lock();
+            st.sessions.get(&caller.session).map_or((false, None), |p| {
+                let typed = p.typed.contains(&origin);
+                (typed, p.answers.get(&(true, origin.clone())).copied())
+            })
         };
-        if typed
-            && !routes.is_empty()
-            && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await
-        {
-            return Err(ProtocolError::new(
+        let refused = || {
+            ProtocolError::new(
                 ErrorCode::Forbidden,
                 format!("the person typed on {origin} and did not allow scripts there"),
-            ));
+            )
+        };
+        if routes.is_empty() {
+            return self.browser_state().browser.route(page, routes).await;
         }
-        self.browser_state().browser.route(page, routes).await
+        let (typed_before, _) = typed(self);
+        if typed_before
+            && !navigation::script_allowed(self, &caller.session, page, origin.clone()).await
+        {
+            return Err(refused());
+        }
+        self.browser_state().browser.route(page, routes).await?;
+        // The person typed there meanwhile, unasked: the routes go again.
+        let (typed_after, allowed) = typed(self);
+        if typed_after && !typed_before && allowed != Some(true) {
+            self.browser_state().browser.route(page, Vec::new()).await?;
+            return Err(refused());
+        }
+        Ok(())
     }
 
     /// `browser_close`: closes one of the caller's pages.

@@ -34,6 +34,9 @@ pub struct FakeBrowser {
     /// When set, `eval` records its script, then waits for this before it
     /// answers: a script that runs a while.
     pub eval_waits: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    /// When set, `route` records its routes, then waits for this before it
+    /// answers: routes set while the person types.
+    pub route_waits: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// When set, this many more screenshots answer, then they fail.
     pub shots_left: Mutex<Option<usize>>,
     /// A frame (JPEG, base64) sent whenever a page's screencast turns on.
@@ -351,7 +354,13 @@ impl Browser for FakeBrowser {
 
     fn route(&self, page: &PageId, routes: Vec<Route>) -> BoxFuture<'_, Result<()>> {
         let result = self.change(page, |p| p.routes = routes);
-        Box::pin(async move { result })
+        let waits = lock(&self.route_waits).clone();
+        Box::pin(async move {
+            if let Some(waits) = waits {
+                waits.notified().await;
+            }
+            result
+        })
     }
 
     fn metrics(&self, page: &PageId) -> BoxFuture<'_, Result<PageMetrics>> {

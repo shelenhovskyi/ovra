@@ -143,7 +143,7 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
         BrowserRequest::Input { page, event } => {
             let session = owner(core, &page)?;
             // What the person types may be a password: scripts ask from now on.
-            let mut unroute = false;
+            let mut unroute = Vec::new();
             if matches!(event, InputEvent::KeyDown { .. }) {
                 let mut st = core.browser_state().lock();
                 if let Some(pages) = st.sessions.get_mut(&session) {
@@ -153,15 +153,25 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
                         .find(|p| p.id == page)
                         .map(|p| origin(&p.url));
                     if let Some(at) = at {
-                        // Routes set before were never asked about here.
+                        // Routes set before were never asked about here,
+                        // on any of the session's pages of this origin.
                         let allowed = pages.answers.get(&(true, at.clone())) == Some(&true);
-                        unroute = pages.typed.insert(at) && !allowed;
+                        if pages.typed.insert(at.clone()) && !allowed {
+                            unroute = pages
+                                .open
+                                .iter()
+                                .filter(|p| origin(&p.url) == at)
+                                .map(|p| p.id.clone())
+                                .collect();
+                        }
                     }
                     pages.keys += 1;
                 }
             }
-            if unroute {
-                browser.route(&page, Vec::new()).await?;
+            for page in &unroute {
+                // The browser forgets its routes before it tells Chromium,
+                // so a failure here still answers nothing: the key goes on.
+                let _ = browser.route(page, Vec::new()).await;
             }
             browser.input(&page, event).await?;
             return Ok(Response::Ok(OkResponse::Ok));

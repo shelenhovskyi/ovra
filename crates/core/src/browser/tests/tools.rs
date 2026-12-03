@@ -308,3 +308,51 @@ async fn routes_ask_where_the_person_typed_and_end_without_asking() {
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(f.browser.page(&page).map(|p| p.routes.len()), Some(0));
 }
+
+#[tokio::test]
+async fn routes_set_while_the_person_types_go_again() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    let other = open(&f.core, "http://localhost:5173/b").await;
+    let other = other.unwrap_or_else(|e| panic!("{e}")).id;
+    let route = crate::services::Route {
+        url: "*".into(),
+        status: 200,
+        content_type: "text/plain".into(),
+        body: String::new(),
+    };
+    let set = f.core.browser_route(&me, &other, vec![route.clone()]).await;
+    assert!(set.is_ok(), "{set:?}");
+    let waits = std::sync::Arc::new(tokio::sync::Notify::new());
+    if let Ok(mut w) = f.browser.route_waits.lock() {
+        *w = Some(waits.clone());
+    }
+    let core = f.core.clone();
+    let (me2, page2) = (me.clone(), page.clone());
+    let running = tokio::spawn(async move { core.browser_route(&me2, &page2, vec![route]).await });
+    while f.browser.page(&page).map(|p| p.routes.len()) != Some(1) {
+        tokio::task::yield_now().await;
+    }
+    // The person types while the routes are being set; the unroute of
+    // every page of the origin waits for the fake too.
+    let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
+    let core = f.core.clone();
+    let input = json!({"method": "browser.input", "params": {"page": page, "event": key}});
+    let typing = tokio::spawn(async move { ok(&core, input).await });
+    waits.notify_waiters();
+    while !typing.is_finished() || !running.is_finished() {
+        waits.notify_waiters();
+        tokio::task::yield_now().await;
+    }
+    typing.await.unwrap_or_else(|e| panic!("{e}"));
+    let refused = running.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    for p in [&page, &other] {
+        assert_eq!(f.browser.page(p).map(|p| p.routes.len()), Some(0));
+    }
+    // The key reached the page.
+    assert_eq!(f.browser.page(&page).map(|p| p.inputs.len()), Some(1));
+}
