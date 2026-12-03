@@ -318,8 +318,10 @@ it("says when a long request is cut, and shows the rest in place", async () => {
   });
   await settle();
   const more = target.querySelector<HTMLButtonElement>("[data-testid=approval-whole]");
-  expect(more?.textContent).toBe("Show all of it: more follows");
+  expect(more?.textContent).toBe("Show all");
   expect(target.querySelector("pre.code")?.classList.contains("cut")).toBe(true);
+  // It reads from the start of the command, never left scrolled to its end.
+  expect(target.querySelector("pre.code")?.scrollTop).toBe(0);
   more?.click();
   await settle();
   expect(more?.getAttribute("aria-expanded")).toBe("true");

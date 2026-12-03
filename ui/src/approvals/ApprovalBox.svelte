@@ -194,6 +194,8 @@ $effect(() => {
   const node = code;
   void text.code;
   if (!node || whole) return;
+  // A new request reads from its start: never left scrolled to the end of the one before.
+  node.scrollTop = 0;
   measure();
   const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
   observer?.observe(node);
@@ -394,7 +396,7 @@ function pageKeydown(event: KeyboardEvent): void {
   <!-- Its end is where a second command or host would be: a cut request says so, and shows the rest in place. -->
   {#if cut}
     <button type="button" class="btn quiet sm more" data-testid="approval-whole" aria-expanded={whole} onclick={() => (wholeFor = whole ? null : text.code)}
-      >{whole ? "Show less" : "Show all of it: more follows"}</button
+      >{whole ? "Show less" : "Show all"}</button
     >
   {/if}
   {#if text.says}

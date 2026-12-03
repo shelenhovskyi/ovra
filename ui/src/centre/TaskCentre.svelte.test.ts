@@ -252,7 +252,7 @@ it("starts the next request cut again in the same box, after the last was shown 
     core.emit({ type: "permissions.resolved", data: { id: "q1", decision: "allow" } });
     ask("q2", "wget x\ny\nz\nw\nv");
     await settle();
-    expect(more()?.textContent).toBe("Show all of it: more follows");
+    expect(more()?.textContent).toBe("Show all");
   } finally {
     tall.mockRestore();
     high.mockRestore();
