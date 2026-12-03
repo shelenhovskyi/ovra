@@ -226,6 +226,13 @@ fn ok_status() -> u16 {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Record {
+    page_id: String,
+    on: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Diff {
     page_id: String,
     shot: u64,
@@ -286,6 +293,7 @@ pub(crate) async fn call(
         "browser_metrics" => metrics(core, caller, arguments).await,
         "browser_audit" => audit(core, caller, arguments).await,
         "browser_diff" => diff(core, caller, arguments).await,
+        "browser_record" => record(core, caller, arguments),
         "browser_route" => route(core, caller, arguments).await,
         "browser_inspect" => inspect(core, caller, arguments).await,
         _ => return None,
@@ -685,6 +693,20 @@ async fn diff(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<
     let mut answer = content(&json!({ "shot": kept, "changed_percent": changed, "areas": areas }));
     answer.push(image_block(&picture));
     Ok(answer)
+}
+
+/// `browser_record`: starts or stops a recording for the person.
+fn record(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let args: Record = parse(arguments)?;
+    let done = core
+        .browser_record(caller, &PageId(args.page_id), args.on)
+        .map_err(failed)?;
+    Ok(content(&match done {
+        None => json!({ "recording": true }),
+        Some(info) => {
+            json!({ "recording": false, "frames": info.frames, "seconds": info.ms / 1000 })
+        }
+    }))
 }
 
 /// `browser_audit`: the problems found, where and what as page data.

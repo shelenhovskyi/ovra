@@ -505,3 +505,39 @@ async fn browser_diff_outlines_what_changed_since_an_earlier_shot() {
         assert!(error && text.contains(refusal), "{refusal}: {text}");
     }
 }
+
+#[tokio::test]
+async fn browser_record_starts_and_stops_a_recording_for_the_person() {
+    let (core, _browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let on = run(
+        &core,
+        "browser_record",
+        json!({"page_id": "pg1", "on": true}),
+    )
+    .await;
+    assert_eq!(parsed(&on), json!({"recording": true}));
+    let off = run(
+        &core,
+        "browser_record",
+        json!({"page_id": "pg1", "on": false}),
+    )
+    .await;
+    assert_eq!(
+        parsed(&off),
+        json!({"recording": false, "frames": 0, "seconds": 0})
+    );
+    let (text, error) = tool(
+        &core,
+        caller(ToolRole::Worker),
+        "browser_record",
+        json!({"page_id": "pg1", "on": false}),
+    )
+    .await;
+    assert!(error && text.contains("no recording runs"), "{text}");
+}
