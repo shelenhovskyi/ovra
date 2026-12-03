@@ -5,7 +5,13 @@
 // ANTHROPIC_API_KEY warning (ADR 0006) once, until the person says Got it.
 // It also says when the project's own Claude settings are off or changed
 // while the trust card above is folded away (`trust-state`), and opens it.
+// When Claude is signed out for this project but another account on this
+// computer could run it (an added one that is signed in, or a found
+// `~/.claude-*` folder), the note offers that account in one press: people
+// who sign in through `CLAUDE_CONFIG_DIR` otherwise only see "Sign in".
 import { untrack } from "svelte";
+import { nameFromFolder } from "../agents/setup/account-texts";
+import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { trustWaiting } from "../agents/setup/trust-state.svelte";
 import { openSettings } from "../settings/commands";
 import { checkRows, problemLine } from "../settings/setup-check";
@@ -13,11 +19,17 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 
 const { transport, workspace } = useOvra();
+const accounts = claudeAccounts(transport);
 const SEEN = "ovra.api-key-seen";
 
 let problems = $state<string[]>([]);
 let keyWarning = $state<string | null>(null);
 let keySeen = $state(seen());
+/** Another account that could run Claude here, offered instead of "Sign in to Claude". */
+let other = $state<{ text: string; label: string; use: () => Promise<void> } | null>(null);
+let busy = $state(false);
+/** Bumped to check again after an account was put to use. */
+let again = $state(0);
 /** The latest check: a reply for an earlier project is stale. */
 let run = 0;
 
@@ -38,22 +50,66 @@ function gotIt(): void {
   }
 }
 
-async function check(project: string | null): Promise<{ problems: string[]; key: string | null }> {
+type Found = { problems: string[]; key: string | null; other: typeof other };
+
+async function check(project: string | null): Promise<Found> {
   const { data } = await transport.call({ method: "setup.check", params: { project } });
   const rows = checkRows(data);
   const claude = rows.find((row) => row.id === "agent:claude");
+  const signedOut = data.agents.find((a) => a.id === "claude")?.setup.state.state === "signed_out";
+  const offer = signedOut ? await otherAccount(project) : null;
   return {
     // A missing sandbox goes first: this line is where it is said, never folded into "and 1 more".
     problems: rows
-      .filter((row) => row.level === "problem")
+      .filter((row) => row.level === "problem" && !(offer && row.id === "agent:claude"))
       .sort((a, b) => Number(b.id === "sandbox") - Number(a.id === "sandbox"))
       .map(problemLine),
     key: claude?.level === "warning" && claude.fix?.includes("ANTHROPIC_API_KEY") ? claude.fix : null,
+    other: offer,
   };
+}
+
+async function otherAccount(project: string | null): Promise<typeof other> {
+  await accounts.load(project);
+  const ready = accounts.signedIn;
+  if (ready && project) {
+    return {
+      text: `Claude is signed out for this project, but signed in as ${ready.account.name}`,
+      label: `Use ${ready.account.name}`,
+      use: () => accounts.setProject(project, ready.account.id),
+    };
+  }
+  const dir = accounts.overview?.found[0];
+  if (!dir) return null;
+  const name = nameFromFolder(dir);
+  return {
+    text: `Claude is signed out here. Another Claude account is in ${dir}`,
+    label: `Use ${name}`,
+    use: async () => {
+      await accounts.save({ provider: "claude", id: "", name, config_dir: dir });
+      const added = accounts.list.find((s) => s.account.config_dir === dir);
+      if (project && added) await accounts.setProject(project, added.account.id);
+    },
+  };
+}
+
+async function useOther(): Promise<void> {
+  if (!other || busy) return;
+  busy = true;
+  try {
+    await other.use();
+    again++;
+  } catch {
+    // Settings > Agents lists the accounts and says what went wrong.
+    openSettings("agents");
+  } finally {
+    busy = false;
+  }
 }
 
 $effect(() => {
   const project = workspace.project?.id ?? null;
+  void again;
   untrack(() => {
     const mine = ++run;
     check(project)
@@ -63,10 +119,13 @@ $effect(() => {
         if (mine !== run) return;
         problems = found.problems;
         keyWarning = found.key;
+        other = found.other;
       })
       // A check that could not run says nothing here; Settings > Setup check says why.
       .catch(() => {
-        if (mine === run) problems = [];
+        if (mine !== run) return;
+        problems = [];
+        other = null;
       });
   });
 });
@@ -81,6 +140,13 @@ $effect(() => {
         : ""}.</span
     >
     <button type="button" class="btn sm" onclick={() => openSettings("setup")}>Check setup</button>
+  </p>
+{/if}
+{#if other}
+  <p class="note" data-testid="coordinator-account">
+    <Icon name="warning" small />
+    <span class="text">{other.text}.</span>
+    <button type="button" class="btn sm" disabled={busy} onclick={() => void useOther()}>{other.label}</button>
   </p>
 {/if}
 {#if trustWaiting.waiting && !trustWaiting.shown}

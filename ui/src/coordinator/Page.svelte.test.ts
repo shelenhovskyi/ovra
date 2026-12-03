@@ -364,3 +364,36 @@ it("finds words in the Coordinator conversation with Mod+F and copies it as Mark
     vi.unstubAllGlobals();
   }
 });
+
+it("offers another Claude account on this computer when this project's is signed out", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const signedOut = { ...core.setup, state: { state: "signed_out" as const } };
+  core.setupReport = {
+    agents: [{ id: "claude", name: "Claude", setup: signedOut }],
+    git: { state: "checked", found: { installed: true, version: "2.47.0" } },
+    gh: { state: "skipped" },
+    sandbox: { state: "available", name: "bubblewrap", gaps: [], quiet: true },
+  };
+  core.accounts = [
+    { account: { provider: "claude", id: "default", name: "Default", config_dir: null }, setup: signedOut },
+  ];
+  core.found = ["/Users/me/.claude-work"];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector("[data-testid=coordinator-setup]")).toBeNull();
+  const note = target.querySelector("[data-testid=coordinator-account]");
+  expect(note?.textContent).toContain("Another Claude account is in /Users/me/.claude-work.");
+  const use = note?.querySelector<HTMLButtonElement>("button");
+  expect(use?.textContent).toBe("Use Work");
+
+  use?.click();
+  await settle();
+  expect(core.sent("agents.save_account")[0]?.params.account).toMatchObject({
+    name: "Work",
+    config_dir: "/Users/me/.claude-work",
+  });
+  expect(core.sent("agents.set_project_account")[0]?.params).toEqual({ project: "p1", account: "account-1" });
+});
