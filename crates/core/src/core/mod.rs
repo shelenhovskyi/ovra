@@ -23,7 +23,8 @@ use crate::servers::DevServerState;
 use crate::services::{
     AgentRuntime, AuditLog, Browser, DevServers, EventSink, Forge, FsService, GitService, IdeTools,
     KeepAwake, LanguageServers, NetProxy, Opener, ProjectStore, RemoteAccess, RemoteHosts,
-    ResourceMonitor, Sandbox, Secrets, SessionStore, TerminalService, Unavailable, Worktrees,
+    ResourceMonitor, Sandbox, Secrets, SessionStore, Simulators, TerminalService, Unavailable,
+    Worktrees,
 };
 
 const EVENT_CAPACITY: usize = 1024;
@@ -52,6 +53,7 @@ pub struct CoreBuilder {
     forge: Arc<dyn Forge>,
     resources: Option<Arc<dyn ResourceMonitor>>,
     keep_awake: Arc<dyn KeepAwake>,
+    simulators: Arc<dyn Simulators>,
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
@@ -178,6 +180,12 @@ impl CoreBuilder {
         self
     }
 
+    /// The iOS Simulator in the side panel (ADR 0023).
+    pub fn simulators(mut self, simulators: Arc<dyn Simulators>) -> Self {
+        self.simulators = simulators;
+        self
+    }
+
     /// Phone access over the LAN (ADR 0014).
     pub fn remote(mut self, remote: Arc<dyn RemoteAccess>) -> Self {
         self.remote = remote;
@@ -235,6 +243,8 @@ impl CoreBuilder {
                 lsp_servers: crate::lsp::Servers::default(),
                 audit_state: crate::audit::State::default(),
                 power: crate::power::State::new(self.keep_awake),
+                simulators: self.simulators,
+                simulator: crate::simulator::State::default(),
                 remote: self.remote,
                 ssh: self.ssh,
                 sandbox: self.sandbox,
@@ -295,6 +305,8 @@ struct Inner {
     forge: Arc<dyn Forge>,
     resources: crate::resources::Resources,
     power: crate::power::State,
+    simulators: Arc<dyn Simulators>,
+    simulator: crate::simulator::State,
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
@@ -406,6 +418,7 @@ impl Core {
             forge: Arc::new(Unavailable("pull requests")),
             resources: None,
             keep_awake: Arc::new(Unavailable("keeping the computer awake")),
+            simulators: Arc::new(Unavailable("the iOS Simulator")),
             remote: Arc::new(Unavailable("phone access")),
             ssh: Arc::new(Unavailable("remote machines")),
             sandbox: None,
@@ -541,6 +554,7 @@ impl Core {
             Request::Shell(r) => crate::shell::handle(self, r).await,
             Request::Coordinator(r) => crate::orchestration::coordinator(self, r),
             Request::Stats(r) => crate::stats::handle(self, r).await,
+            Request::Simulator(r) => crate::simulator::handle(self, r).await,
         }
     }
 
@@ -643,6 +657,14 @@ impl Core {
 
     pub(crate) fn power(&self) -> &crate::power::State {
         &self.inner.power
+    }
+
+    pub(crate) fn simulators(&self) -> &dyn Simulators {
+        self.inner.simulators.as_ref()
+    }
+
+    pub(crate) fn simulator_state(&self) -> &crate::simulator::State {
+        &self.inner.simulator
     }
 
     pub(crate) fn audit_state(&self) -> &crate::audit::State {

@@ -49,6 +49,7 @@ use crate::protocol::review::ChangeKind;
 use crate::protocol::search::{SearchId, SearchQuery};
 use crate::protocol::secrets::{SecretInfo, SecretStoreStatus, SecretValue};
 use crate::protocol::servers::{ServerId, ServerReady, ServerStatus};
+use crate::protocol::simulator::{DeviceId, SimFound, SimInput, SimScreen};
 use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
 use crate::protocol::{ErrorCode, Event, ProtocolError};
 
@@ -266,6 +267,23 @@ pub trait KeepAwake: Send + Sync + Debug {
     /// Holds (`true`) or releases (`false`) the hold. Asking for the state
     /// it is already in does nothing.
     fn set_awake(&self, awake: bool) -> Result<()>;
+}
+
+/// The iOS Simulator for the side panel (implemented by `ovra-simulator`
+/// with the person's `xcrun` and AXe; ADR 0023). Only a person's action
+/// reaches it: agents have no simulator tools.
+pub trait Simulators: Send + Sync + Debug {
+    /// What this computer has. A computer without Xcode answers
+    /// `available: false`, not an error.
+    fn find(&self) -> BoxFuture<'_, Result<SimFound>>;
+    /// Starts the simulator without a window; one already running is fine.
+    fn boot<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
+    /// Shuts the simulator down; one not running is fine.
+    fn shutdown<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
+    /// The running simulator's screen as a PNG.
+    fn screen<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>>;
+    /// A checked [`SimInput`] (`SimInput::check`); fails when AXe is missing.
+    fn input<'a>(&'a self, device: &'a DeviceId, input: &'a SimInput) -> BoxFuture<'a, Result<()>>;
 }
 
 /// Shells in pseudo-terminals (implemented by `ovra-pty`).
@@ -2312,6 +2330,24 @@ impl RemoteHosts for Unavailable {
 impl KeepAwake for Unavailable {
     fn set_awake(&self, awake: bool) -> Result<()> {
         if awake { self.err() } else { Ok(()) }
+    }
+}
+
+impl Simulators for Unavailable {
+    fn find(&self) -> BoxFuture<'_, Result<SimFound>> {
+        Box::pin(async { Ok(SimFound::default()) })
+    }
+    fn boot<'a>(&'a self, _: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
+        self.later()
+    }
+    fn shutdown<'a>(&'a self, _: &'a DeviceId) -> BoxFuture<'a, Result<()>> {
+        self.later()
+    }
+    fn screen<'a>(&'a self, _: &'a DeviceId) -> BoxFuture<'a, Result<SimScreen>> {
+        self.later()
+    }
+    fn input<'a>(&'a self, _: &'a DeviceId, _: &'a SimInput) -> BoxFuture<'a, Result<()>> {
+        self.later()
     }
 }
 

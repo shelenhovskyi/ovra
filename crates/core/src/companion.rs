@@ -171,6 +171,8 @@ pub(crate) fn allows(request: &Request) -> bool {
         | Request::Coordinator(_)
         // The week and its look back are read and acted on at the computer.
         | Request::Stats(_) => false,
+        // The simulator runs on the computer, for the person there.
+        | Request::Simulator(_) => false,
     }
 }
 

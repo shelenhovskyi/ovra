@@ -34,6 +34,7 @@ pub mod secrets;
 pub mod servers;
 pub mod setup;
 pub mod shell;
+pub mod simulator;
 pub mod ssh;
 pub mod stats;
 pub mod terminals;
@@ -74,6 +75,7 @@ pub enum Request {
     Schedules(schedules::SchedulesRequest),
     Coordinator(coordinator::CoordinatorRequest),
     Stats(stats::StatsRequest),
+    Simulator(simulator::SimulatorRequest),
 }
 
 /// The core's answer to a [`Request`]. Wire form: `{"type": "<domain>.<name>", "data": ...}`.
@@ -109,6 +111,7 @@ pub enum Response {
     Schedules(schedules::SchedulesResponse),
     Coordinator(coordinator::CoordinatorResponse),
     Stats(stats::StatsResponse),
+    Simulator(simulator::SimulatorResponse),
     /// The request succeeded and has nothing to return.
     Ok(OkResponse),
 }

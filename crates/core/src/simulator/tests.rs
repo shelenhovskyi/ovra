@@ -1,0 +1,229 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use serde_json::json;
+
+use crate::AgentInput;
+use crate::fakes::{FakeSimulators, MemoryFs, MemoryProjects, ScriptedAgent, Step};
+use crate::protocol::agents::SessionId;
+use crate::protocol::projects::{ProjectId, ProjectsRequest, ProjectsResponse};
+use crate::protocol::simulator::DeviceId;
+use crate::protocol::simulator::{SimInput, SimulatorResponse, SimulatorStatus};
+use crate::protocol::{ErrorCode, OkResponse, Request, Response};
+use crate::services::{ToolCaller, ToolRole};
+use crate::{Core, test_path};
+
+const ROOT: &str = test_path!("/work/app");
+const IPHONE: &str = "A1B2C3D4-0000-4000-8000-000000000001";
+
+async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<FakeSimulators>) {
+    let fs = Arc::new(MemoryFs::default());
+    for path in files {
+        fs.put(Path::new(ROOT), path, "");
+    }
+    let sims = Arc::new(sims);
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs)
+        .agents(Arc::new(ScriptedAgent::new(vec![
+            vec![Step::Say("on it")];
+            2
+        ])))
+        .simulators(sims.clone())
+        .build();
+    let added = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await;
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = added else {
+        panic!("{added:?}");
+    };
+    (core, project.id, sims)
+}
+
+async fn call(core: &Core, value: serde_json::Value) -> Result<Response, ErrorCode> {
+    let request: Request = serde_json::from_value(value).unwrap_or_else(|e| panic!("{e}"));
+    core.handle(request).await.map_err(|e| e.code)
+}
+
+async fn status(core: &Core, project: &ProjectId) -> SimulatorStatus {
+    match call(
+        core,
+        json!({"method": "simulator.status", "params": {"project": project}}),
+    )
+    .await
+    {
+        Ok(Response::Simulator(SimulatorResponse::Status(s))) => s,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_mobile_project_on_a_mac_shows_the_tab() {
+    for (files, mobile) in [
+        (&["App.xcodeproj/project.pbxproj"][..], true),
+        (&["App.xcworkspace/contents.xcworkspacedata"][..], true),
+        (&["ios/Podfile", "package.json"][..], true),
+        (&["pubspec.yaml"][..], true),
+        (&["package.json", "src/main.ts"][..], false),
+        // A file named like a folder is not a project.
+        (&["ios"][..], false),
+    ] {
+        let (core, project, _) = fixture(files, FakeSimulators::mac()).await;
+        assert_eq!(status(&core, &project).await.mobile, mobile, "{files:?}");
+    }
+}
+
+#[tokio::test]
+async fn without_xcode_nothing_shows_and_nothing_is_read() {
+    let (core, project, _) = fixture(&["App.xcodeproj/x"], FakeSimulators::default()).await;
+    let s = status(&core, &project).await;
+    assert!(!s.found.available && !s.mobile);
+    // A core with no simulator service answers the same, without an error.
+    let bare = Core::new("test");
+    let answer = call(&bare, json!({"method": "simulator.status", "params": {}})).await;
+    assert!(
+        matches!(answer, Ok(Response::Simulator(SimulatorResponse::Status(s))) if !s.found.available)
+    );
+}
+
+#[tokio::test]
+async fn boot_then_screen_and_input() {
+    let (core, _, sims) = fixture(&[], FakeSimulators::mac()).await;
+    let screen = json!({"method": "simulator.screen", "params": {"device": IPHONE}});
+    assert_eq!(
+        call(&core, screen.clone()).await.err(),
+        Some(ErrorCode::Conflict)
+    );
+    let boot = call(
+        &core,
+        json!({"method": "simulator.boot", "params": {"device": IPHONE}}),
+    )
+    .await;
+    assert_eq!(boot, Ok(Response::Ok(OkResponse::Ok)));
+    assert!(matches!(
+        call(&core, screen).await,
+        Ok(Response::Simulator(SimulatorResponse::Screen(s))) if s.width == 9
+    ));
+    let tap = json!({"method": "simulator.input", "params": {"device": IPHONE, "input": {"kind": "tap", "x": 5000, "y": 2500}}});
+    assert_eq!(call(&core, tap).await, Ok(Response::Ok(OkResponse::Ok)));
+    let off = json!({"method": "simulator.input", "params": {"device": IPHONE, "input": {"kind": "tap", "x": 10001, "y": 0}}});
+    assert_eq!(call(&core, off).await.err(), Some(ErrorCode::BadRequest));
+    let inputs = sims
+        .inputs
+        .lock()
+        .map(|i| i.iter().map(|(_, i)| i.clone()).collect::<Vec<_>>());
+    assert_eq!(inputs.ok(), Some(vec![SimInput::Tap { x: 5000, y: 2500 }]));
+    let down = json!({"method": "simulator.shutdown", "params": {"device": IPHONE}});
+    assert_eq!(call(&core, down).await, Ok(Response::Ok(OkResponse::Ok)));
+    let screen = json!({"method": "simulator.screen", "params": {"device": IPHONE}});
+    assert_eq!(call(&core, screen).await.err(), Some(ErrorCode::Conflict));
+}
+
+#[test]
+fn a_device_id_that_is_not_a_uuid_is_refused_on_the_wire() {
+    let bad = json!({"method": "simulator.boot", "params": {"device": "booted"}});
+    assert!(serde_json::from_value::<Request>(bad).is_err());
+}
+
+/// An agent session of the project, `research` or one that may act.
+async fn agent(core: &Core, research: bool) -> ToolCaller {
+    let mode = if research { "research" } else { "direct" };
+    let started = call(
+        core,
+        json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": mode, "prompt": "look"}}),
+    )
+    .await;
+    let Ok(Response::Agents(crate::protocol::agents::AgentsResponse::Session(info))) = started
+    else {
+        panic!("{started:?}");
+    };
+    ToolCaller {
+        session: SessionId(info.id.0),
+        project: ProjectId("p1".into()),
+        role: ToolRole::Worker,
+    }
+}
+
+fn iphone() -> DeviceId {
+    DeviceId::parse(IPHONE).unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[tokio::test]
+async fn an_agent_taps_in_pixels_of_its_latest_screenshot() {
+    let (core, _, sims) = fixture(&["App.xcodeproj/x"], FakeSimulators::mac()).await;
+    let me = agent(&core, false).await;
+    assert_eq!(
+        core.simulator_list(&me).await.map(|f| f.devices.len()),
+        Ok(1)
+    );
+    core.simulator_boot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let tap = |x, y| AgentInput::Tap { x, y };
+    let before = core.simulator_input(&me, &iphone(), tap(1, 1)).await;
+    assert_eq!(before.map_err(|e| e.code), Err(ErrorCode::Conflict));
+    let shot = core
+        .simulator_screenshot(&me, &iphone())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!((shot.width, shot.height), (9, 19));
+    core.simulator_input(&me, &iphone(), tap(9, 19))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let swipe = AgentInput::Swipe {
+        from: (0, 19),
+        to: (0, 0),
+    };
+    core.simulator_input(&me, &iphone(), swipe)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let off = core.simulator_input(&me, &iphone(), tap(10, 0)).await;
+    assert_eq!(off.map_err(|e| e.code), Err(ErrorCode::BadRequest));
+    let inputs: Vec<SimInput> = sims
+        .inputs
+        .lock()
+        .map(|i| i.iter().map(|(_, i)| i.clone()).collect())
+        .unwrap_or_default();
+    assert_eq!(
+        inputs,
+        [
+            SimInput::Tap {
+                x: 10_000,
+                y: 10_000
+            },
+            SimInput::Swipe {
+                from_x: 0,
+                from_y: 10_000,
+                to_x: 0,
+                to_y: 0
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn agents_reach_the_simulator_only_from_a_mobile_project() {
+    let (core, _, _) = fixture(&["package.json"], FakeSimulators::mac()).await;
+    let me = agent(&core, false).await;
+    assert_eq!(
+        core.simulator_list(&me).await.map_err(|e| e.code),
+        Err(ErrorCode::Forbidden)
+    );
+    let shot = core.simulator_screenshot(&me, &iphone()).await;
+    assert_eq!(shot.map_err(|e| e.code), Err(ErrorCode::Forbidden));
+}
+
+#[tokio::test]
+async fn a_research_session_only_looks() {
+    let (core, _, sims) = fixture(&["pubspec.yaml"], FakeSimulators::mac()).await;
+    let me = agent(&core, true).await;
+    assert!(core.simulator_list(&me).await.is_ok());
+    let boot = core.simulator_boot(&me, &iphone()).await;
+    assert_eq!(boot.map_err(|e| e.code), Err(ErrorCode::Forbidden));
+    let home = core.simulator_input(&me, &iphone(), AgentInput::Home).await;
+    assert_eq!(home.map_err(|e| e.code), Err(ErrorCode::Forbidden));
+    assert!(sims.inputs.lock().is_ok_and(|i| i.is_empty()));
+}
