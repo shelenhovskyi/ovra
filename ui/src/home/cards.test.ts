@@ -312,11 +312,6 @@ it("a task that follows another names it and says what it waits for", () => {
   ]);
 });
 
-it("marks a task with full access", () => {
-  const s = session("a", { state: "working" }, { access: "full_access" });
-  expect(cards(facts({ sessions: [s] }))[0]?.full).toBe(true);
-});
-
 it("a task across repositories names them", () => {
   const s = session("a", { state: "idle" });
   const reviews = new Map([["a", review("a", "open", { task_repos: ["p1", "p2"] })]]);
@@ -340,7 +335,6 @@ it("words since when a card waits or works, and where a settled card goes", () =
     parts: [],
     repos: [],
     column: "needs",
-    full: false,
     follows: null,
     after: null,
   };

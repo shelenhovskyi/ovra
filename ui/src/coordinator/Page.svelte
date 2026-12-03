@@ -11,7 +11,7 @@
 // or saves it as Markdown.
 import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import NewTasksChip from "../access/NewTasksChip.svelte";
+import NewTasksAccess from "../access/NewTasksAccess.svelte";
 import AgentText from "../agents/AgentText.svelte";
 import { markdownFileName, markdownOf } from "../agents/export";
 import FindBar from "../agents/FindBar.svelte";
@@ -232,6 +232,8 @@ $effect(() => {
 
 let moreButton = $state<HTMLButtonElement>();
 let saving = $state(false);
+/** The access menu for new tasks, opened from More. */
+let access = $state(false);
 let done = $state<string | null>(null);
 let error = $state<string | null>(null);
 let doneTimer: ReturnType<typeof setTimeout> | undefined;
@@ -267,6 +269,12 @@ async function copy(): Promise<void> {
 function more(): void {
   const box = moreButton?.getBoundingClientRect();
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton ?? null }, [
+    {
+      label: "Access for new tasks…",
+      run: () => {
+        access = true;
+      },
+    },
     { label: "Find in conversation", keys: "Mod+F", run: () => void find.show() },
     { label: "Copy as Markdown", run: () => void copy() },
     {
@@ -289,7 +297,6 @@ export function focus(): void {
 {#if project}
   <Centre label="Coordinator" place="coordinator">
     {#snippet actions()}
-      <NewTasksChip {project} />
       <span class="more">
         <button
           type="button"
@@ -301,6 +308,7 @@ export function focus(): void {
           bind:this={moreButton}
           onclick={more}><Icon name="more" /></button
         >
+        <NewTasksAccess {project} bind:open={access} />
         {#if saving}
           <div class="save-place">
             <SaveMarkdown

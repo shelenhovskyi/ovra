@@ -341,11 +341,9 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     ></span>
     {#if needs.length > 0}
       <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
-      <!-- Rows settle in place once decided; the heading says at once when none of them waits any more. -->
+      <!-- Rows settle in place once decided; the heading goes at once when none of them waits any more. -->
       {#if needs.some((c) => c.needs !== null)}
         <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
-      {:else}
-        <h2 class="group">Nothing needs you</h2>
       {/if}
       {#each needs as card (card.id)}<Row
           {card}
@@ -356,12 +354,10 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
           onopen={open}
           onmenu={menu}
         />{/each}
-    {:else if all.length > 0 && !all.some((c) => c.needs !== null)}
-      <h2 class="group">Nothing needs you</h2>
     {/if}
     {#if other.length > 0}
-      <!-- No heading: the gap after Needs you sets the other tasks apart. -->
-      <div class="gap" aria-hidden="true"></div>
+      <!-- No heading: the gap after Needs you sets the other tasks apart; nothing says when nothing waits. -->
+      {#if needs.length > 0}<div class="gap" aria-hidden="true"></div>{/if}
       {#each other as card (card.id)}<Row
           {card}
           {selected}

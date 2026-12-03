@@ -1,6 +1,6 @@
 // The list's groups (docs/specs/redesign-list.md, track L): a warm "Needs
 // you" group at the top, the other tasks below in a stable order, each
-// task's parts folded unless one needs the person, and kept or discarded
+// task with all its parts, and kept or discarded
 // tasks older than a day handed to Earlier tasks. Pure: `List.svelte` draws
 // what this returns.
 
@@ -22,11 +22,8 @@ const NEED_WORDS: ReadonlySet<Word> = new Set([
 /** Which group each task is drawn in, and the order within it. */
 export type Arrangement = { needs: SessionId[]; other: SessionId[] };
 
-/** One row under a task: a part, or "N more parts" standing for the folded ones. */
-export type PartRow =
-  | { kind: "part"; id: SessionId; name: string; word: Word; needs: boolean }
-  | { kind: "more"; id: SessionId; count: number; word: Word }
-  | { kind: "ready"; id: SessionId; count: number };
+/** One row under a task: a part; `needs` when it waits for the person. */
+export type PartRow = { id: SessionId; name: string; word: Word; needs: boolean };
 
 /**
  * Where each task goes. Fresh (`held` null): tasks that wait for the person
@@ -107,7 +104,6 @@ function same(a: Card, b: Card): boolean {
     a.line === b.line &&
     a.since === b.since &&
     a.column === b.column &&
-    a.full === b.full &&
     a.repos.length === b.repos.length &&
     a.repos.every((repo, i) => repo === b.repos[i]) &&
     a.parts.length === b.parts.length &&
@@ -118,28 +114,9 @@ function same(a: Card, b: Card): boolean {
   );
 }
 
-/**
- * The part rows under `card`. All of them while the task or one of its parts
- * is open; otherwise only the parts that wait for the person (one "N parts
- * ready" row when they are all just ready), and one "N more parts" row for
- * the rest.
- */
-export function partRows(card: Card, selected: SessionId | "coordinator"): PartRow[] {
-  const rows: PartRow[] = card.parts.map((p) => ({ kind: "part", ...p, needs: NEED_WORDS.has(p.word) }));
-  if (selected === card.id || card.parts.some((p) => p.id === selected)) return rows;
-  const waiting = rows.filter((r) => r.kind === "part" && r.needs);
-  const more = rows.length - waiting.length;
-  // Several parts that are all just ready say so once: one line, not a row each that reads the same.
-  const ready = waiting.length > 1 && waiting.every((r) => r.kind === "part" && r.word === "ready-for-review");
-  const shown: PartRow[] = ready ? [{ kind: "ready", id: card.id, count: waiting.length }] : waiting;
-  const folded = card.parts.filter((p) => !NEED_WORDS.has(p.word)).map((p) => p.word);
-  return more > 0 ? [...shown, { kind: "more", id: card.id, count: more, word: foldedWord(folded) }] : shown;
-}
-
-/** What the "N more parts" row shows for the parts it folds: the liveliest of them (working spins). */
-function foldedWord(words: Word[]): Word {
-  for (const word of ["working", "queued"] as const) if (words.includes(word)) return word;
-  return words[0] ?? "working";
+/** The part rows under `card`: every part, always (the owner asked not to fold them). */
+export function partRows(card: Card): PartRow[] {
+  return card.parts.map((p) => ({ ...p, needs: NEED_WORDS.has(p.word) }));
 }
 
 /** Whether a task's own word waits for the person: its row is warm. */

@@ -1,7 +1,8 @@
 <script lang="ts">
-// One task in the list: a glyph, the title and a state line (the word, since
-// when, full access), then its part rows (groups.ts folds them). Only a
-// word that waits for the person is warm.
+// One task in the list, on one line: a glyph, the title and, when the task
+// waits for the person, its word; every other state is the glyph's (its word
+// is read to screen readers, the time is in the tooltip). Then all its parts.
+// Only a word that waits for the person is shown, and it is warm.
 import { untrack } from "svelte";
 import { type Card, sinceText } from "../home/cards";
 import Cut from "../kit/Cut.svelte";
@@ -9,7 +10,6 @@ import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey } from "../menu/context-menu.svelte";
-import Icon from "../shell/Icon.svelte";
 import { partRows, waits } from "./groups";
 
 let {
@@ -36,7 +36,7 @@ let {
 const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
 const line = $derived(card.after ?? `${WORD[card.word]}${time ? ` · ${time}` : ""}`);
-const parts = $derived(partRows(card, selected));
+const parts = $derived(partRows(card));
 const warm = $derived(waits(card));
 /**
  * The glyph pops in when the task became ready or done a moment ago: while
@@ -65,7 +65,7 @@ $effect.pre(() => {
   data-need-lead={card.needs ? card.id : undefined}
   aria-current={selected === card.id ? "page" : undefined}
   tabindex={stop === card.id ? 0 : -1}
-  title={card.full ? `${card.title} · Full access` : card.title}
+  title="{card.title} · {line}"
   onclick={() => onopen(card.id)}
   oncontextmenu={(event) => onmenu?.(event, card.id)}
   onkeydown={(event) => {
@@ -75,38 +75,12 @@ $effect.pre(() => {
   <StatusGlyph kind={glyph.kind} still={glyph.still} {enter} />
   <span class="text">
     <span class="title">{card.title}</span>
-    <span class="state">
-      <Cut text={line} />
-      {#if card.full}<span class="full">· <Icon name="shield-alert" small />Full access</span>{/if}
-    </span>
+    <span class="state" class:visually-hidden={!warm && card.after === null}
+      >{card.after ?? WORD[card.word]}</span
+    >
   </span>
 </button>
-{#each parts as part (part.kind + part.id)}
-  {#if part.kind === "more"}
-    <button
-      type="button"
-      class="row part more"
-      data-row="more:{part.id}"
-      tabindex="-1"
-      title="{part.count} more {part.count === 1 ? 'part' : 'parts'}"
-      onclick={() => onopen(part.id)}
-    >
-      <StatusGlyph kind={WORD_GLYPH[part.word].kind} still={WORD_GLYPH[part.word].still} />
-      <span class="name">{part.count} more {part.count === 1 ? "part" : "parts"}</span>
-    </button>
-  {:else if part.kind === "ready"}
-    <button
-      type="button"
-      class="row part warm"
-      data-row="ready:{part.id}"
-      tabindex="-1"
-      title="{part.count} parts ready"
-      onclick={() => onopen(part.id)}
-    >
-      <StatusGlyph kind={WORD_GLYPH["ready-for-review"].kind} still={WORD_GLYPH["ready-for-review"].still} />
-      <span class="name">{part.count} parts ready</span>
-    </button>
-  {:else}
+{#each parts as part (part.id)}
     {@const g = WORD_GLYPH[part.word]}
     <button
       type="button"
@@ -123,7 +97,6 @@ $effect.pre(() => {
       <!-- A part says its state only when it differs from its task's (docs/glossary.md). -->
       {#if part.needs || part.word !== card.word}<span class="word">{part.word === "ready-for-review" ? "Ready" : WORD[part.word]}</span>{/if}
     </button>
-  {/if}
 {/each}
 
 <style>
@@ -164,10 +137,13 @@ $effect.pre(() => {
   .text {
     display: flex;
     flex: 1;
-    flex-direction: column;
+    gap: var(--sp-2);
+    align-items: baseline;
     min-width: 0;
   }
   .title {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     font: var(--t-body);
     white-space: nowrap;
@@ -177,23 +153,17 @@ $effect.pre(() => {
     font-weight: 600;
   }
   .state {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-    min-width: 0;
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     color: var(--text-2);
     font: var(--t-caption);
   }
   .warm .state,
-  .part.warm .word,
-  .full {
+  .part.warm .word {
     color: var(--warn);
-  }
-  .full {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--sp-1);
   }
   /* Parts, and a task that follows the one above it, sit a step in. */
   .part,
@@ -204,9 +174,6 @@ $effect.pre(() => {
     display: flex;
     flex: 1;
     min-width: 0;
-  }
-  .more {
-    color: var(--text-2);
   }
   .word {
     flex: none;

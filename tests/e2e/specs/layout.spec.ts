@@ -132,7 +132,8 @@ test("in the smallest window the side takes the centre's place and a menu stays 
   await expect(coordinator).toBeVisible();
 
   // The access menu opened beside the list moves into the centre's island instead of being cut by it.
-  await coordinator.getByTestId("new-tasks-access").click();
+  await coordinator.getByTestId("coordinator-more").click();
+  await page.getByRole("menuitem", { name: "Access for new tasks…" }).click();
   const menu = page.getByRole("dialog", { name: "Access" });
   await expect(menu).toBeVisible();
   const [island, box] = [await at(page.getByTestId("centre-place")), await at(menu)];

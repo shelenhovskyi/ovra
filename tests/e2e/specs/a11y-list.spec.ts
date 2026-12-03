@@ -24,7 +24,11 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   const list = page.getByRole("navigation", { name: "Tasks" });
   const centre = page.getByTestId("centre-place");
   const field = centre.getByRole("textbox", { name: "Tell the Coordinator what to do" });
-  const level = page.getByRole("main", { name: "Coordinator" }).getByTestId("new-tasks-access");
+  // Access for new tasks lives in the Coordinator's More menu.
+  const access = async () => {
+    await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").click();
+    await page.getByRole("menuitem", { name: "Access for new tasks…" }).click();
+  };
   // In a browser tab Mod+N and Mod+J belong to the browser: Alt stands in.
   const next = async () => {
     await page.clock.fastForward(600);
@@ -34,15 +38,16 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await expect(field).toBeVisible();
     await expectAccessible(page, "on the Coordinator page");
     // Every part asks before its change, so the approval box shows in the centre.
-    await level.click();
+    await access();
     // Full access asks again in a box of its own; its long yes stays inside the box and the menu.
     await page.getByRole("radio", { name: /^Full access/ }).click();
     await expect(page.getByTestId("access-confirm")).toBeVisible();
     await expectAccessible(page, "in the access menu's Full access box", "[data-testid=access-menu]");
     await page.getByTestId("access-risk").getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("radio", { name: /^Ask first/ }).click();
-    await expect(level).toHaveText(/Ask first/);
+    await expect(page.getByRole("radio", { name: /^Ask first/ })).toBeChecked();
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Access" })).toBeHidden();
 
     await field.fill("Write the notes");
     await field.press("Enter");
@@ -127,8 +132,8 @@ test("the new window passes axe and keeps the focus along a task, the side and b
   } finally {
     await stopAgents(page);
     // The daemon is shared: later tests start tasks at the default level.
-    if (await level.isVisible()) {
-      await level.click();
+    if (await page.getByRole("main", { name: "Coordinator" }).getByTestId("coordinator-more").isVisible()) {
+      await access();
       await page.getByRole("radio", { name: /^Edit files/ }).click();
       await page.keyboard.press("Escape");
     }

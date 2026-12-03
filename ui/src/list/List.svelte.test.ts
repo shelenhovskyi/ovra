@@ -79,11 +79,11 @@ it("pins the Coordinator, groups what waits, opens rows and walks them by keys",
   core.status("s2", { state: "working" });
   await settle();
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Bump the lockfile", "Fix the login form"]);
-  // The heading over the row that stays says at once that it no longer waits.
-  expect(text(".group")).toEqual(["Nothing needs you"]);
+  // The heading over the row that stays goes at once: nothing waits, and nothing says so.
+  expect(text(".group")).toEqual([]);
   (document.activeElement as HTMLElement).blur();
   await settle();
-  expect(text(".group")).toEqual(["Nothing needs you"]);
+  expect(text(".group")).toEqual([]);
   expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Bump the lockfile"]);
 });
 

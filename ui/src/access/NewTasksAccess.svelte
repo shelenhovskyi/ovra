@@ -1,10 +1,9 @@
 <script lang="ts">
-// The access chip in the top bar (docs/specs/redesign-board.md, 2.2 and A1):
-// visible with no task open, it says what new tasks of the project start
-// with ("New tasks: Edit files"). Its menu sets that level for the project
-// (running tasks keep theirs), leads to Settings > Access and stops every
-// agent of the project at once. Beside it, while any task has full access,
-// the loosened line (A5).
+// What new tasks of the project start with, opened from the Coordinator's
+// More menu (the owner took the standing chip and the "N tasks with full
+// access" line out of the top bar, 2026-12-03). It sets that level for the
+// project (running tasks keep theirs), leads to Settings > Access and stops
+// every agent of the project at once.
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy } from "../agents/status";
@@ -18,12 +17,11 @@ import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import AccessMenu from "./AccessMenu.svelte";
-import FullAccessTasks from "./FullAccessTasks.svelte";
 import { thisComputer } from "./here.svelte";
 import { type Choice, inForce, levelsCount } from "./levels";
 import { commandsReach, LEVEL_NAMES } from "./words";
 
-let { project }: { project: Project } = $props();
+let { project, open = $bindable(false) }: { project: Project; open?: boolean } = $props();
 
 const { transport } = useOvra();
 const computer = thisComputer(transport);
@@ -36,7 +34,6 @@ $effect(() => {
   untrack(() => void policy.show(id));
 });
 
-let open = $state(false);
 let stopping = $state(false);
 let error = $state<string | null>(null);
 
@@ -77,69 +74,44 @@ function folders(): void {
 }
 </script>
 
-<FullAccessTasks {project} level={policy.newTasks} />
-<span class="access">
-  <button
-    type="button"
-    class="btn quiet sm"
-    class:full={level === "full_access"}
-    aria-haspopup="dialog"
-    aria-expanded={open}
-    disabled={policy.rules === null}
-    data-testid="new-tasks-access"
-    onclick={() => (open = !open)}
-    ><Icon name={level === "full_access" ? "shield-alert" : "shield"} small /><span class="label">New tasks: {LEVEL_NAMES[level]}</span></button
-  >
-  {#if open}
-    <div class="place" {@attach inside}>
-      <Popover label="Access" onclose={() => (open = false)}>
-        <AccessMenu
-          heading="New tasks in {project.name} start with"
-          levels={policy.levels}
-          current={level}
-          here={computer.here}
-          {counts}
-          commands={policy.unsandboxedCommands}
-          commandsReach={commandsReach(computer.here, project.name)}
-          project={project.name}
-          stored={policy.newTasks}
-          suggest={policy.suggested ? policy.newTasks : null}
-          {stay}
-          onchoose={choose}
-        >
-          <hr />
-          <span class="row">
-            <button
-              type="button"
-              class="btn quiet sm"
-              disabled={stopping || running.length === 0}
-              data-testid="stop-all-agents"
-              onclick={() => void stopAll()}><Icon name="stop" small />Stop all agents</button
-            >
-            <button type="button" class="btn quiet sm" onclick={folders}
-              >Folders and rules<Icon name="chevron-right" small /></button
-            >
-          </span>
-          {#if error}<p class="error" role="alert">{error}</p>{/if}
-        </AccessMenu>
-      </Popover>
-    </div>
-  {/if}
-</span>
+{#if open && policy.rules !== null}
+  <div class="place" {@attach inside}>
+    <Popover label="Access" onclose={() => (open = false)}>
+      <AccessMenu
+        heading="New tasks in {project.name} start with"
+        levels={policy.levels}
+        current={level}
+        here={computer.here}
+        {counts}
+        commands={policy.unsandboxedCommands}
+        commandsReach={commandsReach(computer.here, project.name)}
+        project={project.name}
+        stored={policy.newTasks}
+        suggest={policy.suggested ? policy.newTasks : null}
+        {stay}
+        onchoose={choose}
+      >
+        <hr />
+        <span class="row">
+          <button
+            type="button"
+            class="btn quiet sm"
+            disabled={stopping || running.length === 0}
+            data-testid="stop-all-agents"
+            onclick={() => void stopAll()}><Icon name="stop" small />Stop all agents</button
+          >
+          <button type="button" class="btn quiet sm" onclick={folders}
+            >Folders and rules<Icon name="chevron-right" small /></button
+          >
+        </span>
+        {#if error}<p class="error" role="alert">{error}</p>{/if}
+      </AccessMenu>
+    </Popover>
+  </div>
+{/if}
 
 <style>
-  /* Full access for every new task is a loosened state: warm, as on the task's own chip. */
-  .full {
-    color: var(--warn);
-  }
-  .access {
-    position: relative;
-    display: inline-flex;
-    min-width: 0;
-  }
-  .label {
-    white-space: nowrap;
-  }
+  /* Under the More button, whose box is the nearest placed one. */
   .place {
     position: absolute;
     top: 100%;

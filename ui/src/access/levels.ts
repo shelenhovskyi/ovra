@@ -70,30 +70,6 @@ export function taskLevel(session: Pick<SessionInfo, "access">, project: AccessL
   return session.access ?? project;
 }
 
-/**
- * The tasks with full access among `sessions` (running ones): each once, by
- * its coordinator when that has it too, since a task's level is the whole
- * task's (`agents.set_access`). A session with no level of its own has the
- * project's (`project`), as the core decides it.
- */
-export function fullAccessTasks<S extends Pick<SessionInfo, "id" | "access">>(
-  sessions: S[],
-  workers: (id: SessionInfo["id"]) => SessionInfo["id"][],
-  project: AccessLevel,
-): S[] {
-  const full = sessions.filter((s) => taskLevel(s, project) === "full_access");
-  const parts = new Set(full.flatMap((s) => workers(s.id)));
-  return full.filter((s) => !parts.has(s.id));
-}
-
-/**
- * The level Turn off gives a task with full access: the project's for new
- * tasks when that is below Full access and the task offers it, else Ask first.
- */
-export function turnOffLevel(project: AccessLevel, mode: SessionInfo["mode"] | null): AccessLevel {
-  return project !== "full_access" && offered(mode, LADDER).includes(project) ? project : "ask_first";
-}
-
 /** Where this computer stands, from the setup check: `computer` names it in sentences. */
 export function hereOf(check: SandboxCheck): Here {
   const mac = check.state === "unavailable" && /macOS sandbox/i.test(check.reason);

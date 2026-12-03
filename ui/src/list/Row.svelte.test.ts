@@ -22,7 +22,6 @@ function card(word: Card["word"], since: number | null): Card {
     parts: [],
     repos: [],
     column: "finished",
-    full: false,
     follows: null,
     after: null,
   };
@@ -83,4 +82,15 @@ it("names a part's state when it needs the person or differs from its task's", (
   const words = [...target.querySelectorAll(".row.part")].map((r) => r.querySelector(".word")?.textContent ?? null);
   // What waits for the person is said even when the task says it too.
   expect(words).toEqual(["Wants approval", "Ready"]);
+});
+
+it("shows a task's word on its one line only while it waits for the person", () => {
+  const shown = show({ card: card("kept", null) });
+  const state = () => target.querySelector(".row.task .state");
+  expect(state()?.textContent).toBe("Kept");
+  expect(state()?.classList.contains("visually-hidden")).toBe(true);
+  shown.card = card("asks-you", null);
+  flushSync();
+  expect(state()?.textContent).toBe("Asks you");
+  expect(state()?.classList.contains("visually-hidden")).toBe(false);
 });

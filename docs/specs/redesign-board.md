@@ -797,8 +797,9 @@ authors how to re-measure are left out.
    passwords always do. Changing the level never silently answers a waiting
    question. Defaults: Work alone where a sandbox is on, Edit files on a Mac
    ("Suggested on this Mac"). One chip in the same place always; visible also
-   where no task is open (project default) and a full-access task is marked
-   on the board. "Stop all" exists. A per-task "What it did without
+   where no task is open (project default); full-access tasks are counted
+   in the Coordinator's top bar, not marked on each list row (owner,
+   2026-12-03). "Stop all" exists. A per-task "What it did without
    asking" view exists.
 2. **No bare-letter keys.** Allow once = Cmd/Ctrl+Enter, Deny = Cmd/Ctrl+
    Backspace, and only while the approval is the focused thing. Next waiting
@@ -1077,12 +1078,11 @@ and parts joined by `;`, `&&` and `||`); ADR 0019 says how the two meet.
 
 ### C.7 The indicator and watching
 
-- One chip, same place always: in the task header the task's level; in the
-  top bar the default for new tasks ("New tasks: Edit files"), or, when
-  something is loosened, calm text with a glyph, not a badge: "1 task with
-  full access" or "New tasks: full access". It is a button whose list names
-  those tasks, has "Turn off" for each and **"Stop all agents"**. Cards of
-  full-access tasks carry the open-lock glyph.
+- One chip, same place always: in the task header the task's level. The
+  default for new tasks, with **"Stop all agents"**, is in the Coordinator's
+  More menu ("Access for new tasks…"); the owner took the standing top-bar
+  chip, the "1 task with full access" line and the list rows' full-access
+  mark out on 2026-12-03 as noise.
 - While watching: the steps with the current one, the live line with a
   timer, Stop always in the header, Stop on the phone, "Go back to here"
   drawn in the transcript.

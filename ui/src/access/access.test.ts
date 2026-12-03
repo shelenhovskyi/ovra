@@ -3,7 +3,6 @@ import { callLine, verbOf } from "../audit/describe";
 import type { AuditEntry, DecidedBy, SessionInfo } from "../lib/protocol";
 import { byReason, didAlone } from "./did-alone";
 import {
-  fullAccessTasks,
   hereOf,
   inForce,
   levelOfSwitches,
@@ -16,7 +15,6 @@ import {
   taskHere,
   taskLevel,
   taskMark,
-  turnOffLevel,
 } from "./levels";
 import {
   alsoRuns,
@@ -124,26 +122,6 @@ describe("words", () => {
     // A full-access task leaves the sandbox at its next start (AC5c).
     expect(riskSentence("full_access", LINUX, true)).toMatch(/leaves the sandbox from its next start/);
     expect(levelLine("full_access", LINUX, true)).toBe("Works as you, outside the sandbox.");
-  });
-
-  it("list each task with full access once, by its coordinator", () => {
-    const sessions = [
-      { id: "c1", access: "full_access" as const },
-      { id: "w1", access: "full_access" as const },
-      { id: "c2", access: "work_alone" as const },
-      { id: "w2", access: "full_access" as const },
-    ];
-    const workers = (id: string) => ({ c1: ["w1"], c2: ["w2"] })[id] ?? [];
-    expect(fullAccessTasks(sessions, workers, "work_alone").map((s) => s.id)).toEqual(["c1", "w2"]);
-    // A session from before levels has the project's.
-    const old = [...sessions, { id: "o1", access: undefined }];
-    expect(fullAccessTasks(old, workers, "full_access").map((s) => s.id)).toEqual(["c1", "w2", "o1"]);
-  });
-
-  it("turn full access off to the project's level a task offers, else Ask first", () => {
-    expect(turnOffLevel("edit_files", "isolated")).toBe("edit_files");
-    expect(turnOffLevel("full_access", "isolated")).toBe("ask_first");
-    expect(turnOffLevel("work_alone", "direct")).toBe("ask_first");
   });
 
   it("name the confirm button short and say the waiting work it runs beside it", () => {

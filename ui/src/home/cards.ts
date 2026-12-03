@@ -54,8 +54,6 @@ export type Card = {
   repos: ProjectId[];
   /** The column its state belongs in. */
   column: Column;
-  /** It runs with full access: the card says so (ROUND-2 rule 1). */
-  full: boolean;
   /** The task it follows (`docs/specs/task-after-task.md`): its row sits under that task's. */
   follows: SessionId | null;
   /** While the task it follows is not kept: what that means for this one, said instead of its word. */
@@ -216,7 +214,6 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     parts: parts.map((p) => part(facts, p)),
     repos: reviews.find((r) => r.task_repos)?.task_repos ?? [],
     column,
-    full: head.access === "full_access",
     follows: role?.kind === "worker" ? (role.after?.first ?? null) : null,
     after: afterWords(facts, head),
   };
