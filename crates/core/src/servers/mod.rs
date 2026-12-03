@@ -672,12 +672,17 @@ async fn restart(
     by: StartedBy,
     confirm: Option<&ServerDef>,
 ) -> Result<Started> {
-    let (place, name, unsandboxed) = {
+    let (place, name) = {
         let state = core.dev_servers().lock();
         let entry = find(&state, id)?;
-        (entry.place.clone(), entry.name.clone(), entry.unsandboxed)
+        (entry.place.clone(), entry.name.clone())
     };
-    // A definition the person did not see yet keeps the running one running.
+    // A definition the person did not see yet keeps the running one running
+    // (`start` checks again, so a file changed after this still waits).
+    let unsandboxed = !matches!(
+        core.dev_servers().dev.status(),
+        SandboxStatus::Available { .. }
+    );
     if unsandboxed {
         let defs = defs::read(core.fs_service(), &place.dir)
             .await

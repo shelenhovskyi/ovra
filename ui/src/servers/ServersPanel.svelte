@@ -136,7 +136,10 @@ function showRunning(): void {
 }
 
 async function start(name: string): Promise<void> {
-  if (!(await servers.start(name))) return;
+  if (await servers.start(name)) started();
+}
+
+function started(): void {
   serversDock.started++;
   showRunning();
 }
@@ -206,7 +209,7 @@ async function start(name: string): Promise<void> {
     {#if servers.error}
       <p class="error" role="alert">{servers.error}</p>
     {/if}
-    <ConfirmCommand {servers} />
+    <ConfirmCommand {servers} onstarted={started} />
     {#if list?.error}
       <p class="error" role="alert" data-testid="servers-file-error">
         Could not read <code>.ovra/servers.json</code>: {list.error}

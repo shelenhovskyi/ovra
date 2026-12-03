@@ -3,8 +3,13 @@
 // definition from `.ovra/servers.json`, a file agents can write, runs on this
 // computer as the person, so a new or changed one is shown once first.
 import type { ProjectServers } from "./servers.svelte";
+import { shownArg, shownCommand, shownText } from "./shown";
 
-let { servers }: { servers: ProjectServers } = $props();
+let { servers, onstarted }: { servers: ProjectServers; onstarted?: () => void } = $props();
+
+async function run(): Promise<void> {
+  if (await servers.confirm()) onstarted?.();
+}
 
 const waiting = $derived(servers.confirming);
 const env = $derived(Object.entries(waiting?.definition.env ?? {}));
@@ -14,15 +19,15 @@ const env = $derived(Object.entries(waiting?.definition.env ?? {}));
   {@const def = waiting.definition}
   <div class="confirm" role="group" aria-label="Run {def.name}?" data-testid="servers-confirm">
     <p>{def.name} runs on this computer as you, without a sandbox:</p>
-    <pre>{def.command.join(" ")}</pre>
+    <pre>{shownCommand(def.command)}</pre>
     {#if def.cwd || env.length > 0}
       <p class="muted">
-        {#if def.cwd}In {def.cwd}.{/if}
-        {#each env as [name, value] (name)}<code>{name}={value}</code>{" "}{/each}
+        {#if def.cwd}In {shownText(def.cwd)}.{/if}
+        {#each env as [name, value] (name)}<code>{shownText(name)}={shownArg(value)}</code>{" "}{/each}
       </p>
     {/if}
     <div class="row">
-      <button type="button" class="btn primary sm" onclick={() => void servers.confirm()}>Run</button>
+      <button type="button" class="btn primary sm" onclick={() => void run()}>Run</button>
       <button type="button" class="btn sm" onclick={() => (servers.confirming = null)}>Cancel</button>
     </div>
   </div>

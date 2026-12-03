@@ -85,7 +85,10 @@ export class TryIt {
       await this.show(first.port);
       this.state = { kind: "idle" };
     } catch (err) {
-      this.state = { kind: "failed", message: err instanceof CoreError ? err.error.message : String(err) };
+      this.state = {
+        kind: "failed",
+        message: err instanceof CoreError ? err.error.message : err instanceof Error ? err.message : String(err),
+      };
     }
   }
 

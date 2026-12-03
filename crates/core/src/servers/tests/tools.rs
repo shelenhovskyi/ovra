@@ -249,7 +249,7 @@ async fn without_a_sandbox_the_person_sees_each_new_command_once_before_it_runs(
             .unwrap_or_default()
     );
     let confirmed = serde_json::to_value(&definition).unwrap_or_default();
-    let started = start(confirmed).await;
+    let started = start(confirmed.clone()).await;
     let Ok(Response::Servers(ServersResponse::Server(api))) = started else {
         panic!("not started: {started:?}");
     };
@@ -269,11 +269,32 @@ async fn without_a_sandbox_the_person_sees_each_new_command_once_before_it_runs(
         panic!("not asked again: {asked:?}");
     };
     assert_eq!(definition.command[0], "sh");
-    assert!(
-        f.dev
-            .stopped
-            .lock()
-            .map(|s| s.len() == 1)
-            .unwrap_or_default()
-    );
+    let stopped = || f.dev.stopped.lock().map(|s| s.len()).unwrap_or_default();
+    assert_eq!(stopped(), 1);
+
+    // What the person saw before is no answer for what the file says now.
+    let stale = start(confirmed).await;
+    let Ok(Response::Servers(ServersResponse::Confirm { definition: asked })) = stale else {
+        panic!("a stale confirm ran: {stale:?}");
+    };
+    assert_eq!(asked, definition);
+    let running = || f.dev.running.lock().map(|r| r.len()).unwrap_or_default();
+    assert_eq!((running(), stopped()), (1, 1));
+
+    // Confirmed as shown: the restart runs the new command.
+    let shown = serde_json::to_value(&definition).unwrap_or_default();
+    let restart = serde_json::json!({"method": "servers.restart", "params": {
+        "id": api.id, "confirm": shown}});
+    let ran = super::call(&f.core, restart).await;
+    let Ok(Response::Servers(ServersResponse::Server(again))) = ran else {
+        panic!("not restarted: {ran:?}");
+    };
+    let program = f
+        .dev
+        .running
+        .lock()
+        .ok()
+        .and_then(|r| r.get(&again.id).map(|s| s.spec.line.program.clone()));
+    assert_eq!(program, Some(std::path::PathBuf::from("sh")));
+    assert_eq!(stopped(), 2);
 }

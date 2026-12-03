@@ -249,11 +249,17 @@ machine, where `localhost` names another computer. Agents can write
 seen yet, or one that changed since, answers `servers.confirm`: Servers
 shows the command, its folder and variables with Run and Cancel, and only
 the definition as shown runs (`confirm`). A restart keeps the running
-server until then. Seen definitions are kept for this run of Ovra.
+server until then, unless the file changes in the moment between its check
+and the start, when the server stops and the new command still waits. Seen
+definitions are kept for this run of Ovra. The check covers
+`.ovra/servers.json` only: a confirmed `pnpm dev` or `cargo run` still runs
+code agents can edit (package scripts, build scripts) as the person, and
+`confirm` is no secret, so it holds only as long as the core's socket is
+the person's alone.
 In the app, "New window" shows the page in a window of its own
-(`app/src/preview.rs`): one per port, loopback pages only, no capability
-(so none of Ovra's commands), no new windows, and storage apart from
-Ovra's window. Servers in a sandbox reach the person only through the
+(`app/src/preview.rs`): one per port, the window stays on loopback pages,
+no capability (so none of Ovra's commands), no new windows or downloads,
+and storage apart from Ovra's window. Servers in a sandbox reach the person only through the
 agent's browser, which has no window of its own yet.
 
 ### IDE tools

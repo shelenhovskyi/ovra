@@ -76,6 +76,19 @@ describe("TryIt", () => {
     expect(core.browser.sent("browser.open")).toEqual([]);
   });
 
+  it("never runs a command unseen, and sends the person to Servers to see it", async () => {
+    const core = new Core();
+    core.servers.confirms = true;
+    const tryIt = new TryIt(core, "p1", "w1");
+    await tryIt.load();
+    await tryIt.run();
+    expect(tryIt.state).toEqual({ kind: "failed", message: "Start web in Servers to see its command first." });
+    expect(core.servers.servers).toEqual([]);
+    expect(core.servers.calls.some((c) => c.method === "servers.start" && "confirm" in c.params)).toBe(false);
+    expect(core.browser.sent("browser.open")).toEqual([]);
+    tryIt.dispose();
+  });
+
   it("is not offered without servers, or where the agent's browser cannot run", async () => {
     const core = new Core();
     core.browser.status.set("w1", { state: "refused", code: "no_chromium", reason: "no browser" });

@@ -242,6 +242,7 @@ mod tests {
                 "allow-ovra-attention",
                 "allow-ovra-global-shortcut",
                 "allow-ovra-zoom",
+                "allow-ovra-preview-open",
                 "core:window:allow-start-dragging",
                 "notification:allow-is-permission-granted",
                 "notification:allow-request-permission",

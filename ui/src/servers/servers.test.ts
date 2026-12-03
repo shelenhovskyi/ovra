@@ -69,4 +69,23 @@ describe("statusText", () => {
     expect(sent?.params).toMatchObject({ confirm: { name: "web", command: ["pnpm", "dev"] } });
     servers.dispose();
   });
+
+  it("runs a shown command only where it was asked for, and forgets it when the panel moves", async () => {
+    const core = new FakeServersCore();
+    core.confirms = true;
+    const servers = new ProjectServers(core);
+    await servers.show("p1", "t1");
+    await servers.start("web");
+    expect(servers.confirming).toMatchObject({ project: "p1", workDir: "t1" });
+    // Run sends the place it was asked for, not whatever the panel shows by then.
+    servers.workDir = "t2";
+    await servers.confirm();
+    expect(core.calls.filter((c) => c.method === "servers.start").at(-1)?.params).toMatchObject({ work_dir: "t1" });
+    await servers.show("p1", "t1");
+    await servers.start("web");
+    expect(servers.confirming).not.toBeNull();
+    await servers.show("p1", "t2");
+    expect(servers.confirming).toBeNull();
+    servers.dispose();
+  });
 });

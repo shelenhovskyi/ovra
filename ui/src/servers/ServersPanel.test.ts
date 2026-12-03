@@ -388,9 +388,14 @@ describe("Servers pane and dock tab", () => {
     await settle();
     expect($("[data-testid=servers-confirm] pre")?.textContent).toBe("pnpm dev");
     expect(core.servers).toEqual([]);
+    serversDock.shown = false;
+    const before = serversDock.started;
     button("Run")?.click();
     await settle();
     expect($("[data-testid=servers-confirm]")).toBeNull();
     expect(core.servers.map((s) => s.name)).toEqual(["web"]);
+    // As after a plain Start: the dock shows it running.
+    expect(serversDock.started).toBe(before + 1);
+    expect(serversDock.shown).toBe(true);
   });
 });

@@ -28,7 +28,12 @@ export class ProjectServers {
    * A start without a sandbox that waits for the person: the definition, from `.ovra/servers.json` (which agents
    * can write), runs on this computer as them, so a new or changed one is shown once before it runs.
    */
-  confirming = $state<{ definition: ServerDef; restart: ServerId | null } | null>(null);
+  confirming = $state<{
+    definition: ServerDef;
+    project: ProjectId;
+    workDir: SessionId | null;
+    restart: ServerId | null;
+  } | null>(null);
   /** Servers seen stopping, on a person's or an agent's request. */
   private stopped = $state<ServerId[]>([]);
   private latest = 0;
@@ -43,7 +48,10 @@ export class ProjectServers {
   }
 
   async show(project: ProjectId | null, workDir: SessionId | null, everywhere = false): Promise<void> {
-    if (project !== this.project || workDir !== this.workDir || everywhere !== this.everywhere) this.list = null;
+    if (project !== this.project || workDir !== this.workDir || everywhere !== this.everywhere) {
+      this.list = null;
+      this.confirming = null;
+    }
     this.project = project;
     this.workDir = workDir;
     this.everywhere = everywhere;
@@ -82,19 +90,18 @@ export class ProjectServers {
     );
   }
 
-  /** Runs the definition the person saw (`confirming`). */
+  /** Runs the definition the person saw (`confirming`), in the place it was asked for. */
   async confirm(): Promise<ServerInfo | null> {
     const waiting = this.confirming;
-    const project = this.project;
     this.confirming = null;
-    if (!waiting || !project) return null;
-    const confirm = waiting.definition;
+    if (!waiting) return null;
+    const { definition: confirm, project, workDir } = waiting;
     return waiting.restart
       ? this.restart(waiting.restart, confirm)
       : this.act(null, () =>
           this.transport.call({
             method: "servers.start",
-            params: { project, name: confirm.name, work_dir: this.workDir, confirm },
+            params: { project, name: confirm.name, work_dir: workDir, confirm },
           }),
         );
   }
@@ -132,11 +139,14 @@ export class ProjectServers {
       { type: "servers.server"; data: ServerInfo } | { type: "servers.confirm"; data: { definition: ServerDef } } | null
     >,
   ): Promise<ServerInfo | null> {
+    const { project, workDir } = this;
     try {
       const reply = await call();
       this.error = null;
       if (reply?.type === "servers.confirm") {
-        this.confirming = { definition: reply.data.definition, restart };
+        // Asked for one place: shown only while the panel still shows it.
+        if (project && project === this.project && workDir === this.workDir)
+          this.confirming = { definition: reply.data.definition, project, workDir, restart };
         return null;
       }
       if (reply) this.upsert(reply.data);
