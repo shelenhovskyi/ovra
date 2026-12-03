@@ -7,6 +7,7 @@ use ovra_core::protocol::agents::{AgentModel, SessionId};
 use ovra_core::protocol::levels::{AgentContext, AgentEffort, Level};
 use ovra_core::protocol::orchestration::{ShowTarget, Worker};
 use ovra_core::protocol::review::ReviewId;
+use ovra_core::protocol::servers::ServerId;
 use ovra_core::provenance::escaped;
 use ovra_core::services::ToolCaller;
 use serde::Deserialize;
@@ -91,6 +92,7 @@ struct Open {
     line: Option<u32>,
     agent_id: Option<String>,
     review_id: Option<String>,
+    server_id: Option<String>,
 }
 
 /// Runs tool `name` for `caller`; `Err` is a tool error the agent reads.
@@ -240,12 +242,14 @@ fn target(open: Open) -> Result<ShowTarget, String> {
             line,
             agent_id: None,
             review_id: None,
+            server_id: None,
         } => Ok(ShowTarget::File { path, line }),
         Open {
             path: None,
             line: None,
             agent_id: Some(agent),
             review_id: None,
+            server_id: None,
         } => Ok(ShowTarget::Agent {
             session: SessionId(agent),
         }),
@@ -254,9 +258,22 @@ fn target(open: Open) -> Result<ShowTarget, String> {
             line: None,
             agent_id: None,
             review_id: Some(id),
+            server_id: None,
         } => Ok(ShowTarget::Review { id: ReviewId(id) }),
+        Open {
+            path: None,
+            line: None,
+            agent_id: None,
+            review_id: None,
+            server_id: Some(id),
+        } => Ok(ShowTarget::Server {
+            id: ServerId(id),
+            // The core puts the caller's own session here.
+            session: SessionId(String::new()),
+        }),
         _ => Err(
-            "name exactly one of path (with an optional line), agent_id or review_id".to_owned(),
+            "name exactly one of path (with an optional line), agent_id, review_id or server_id"
+                .to_owned(),
         ),
     }
 }

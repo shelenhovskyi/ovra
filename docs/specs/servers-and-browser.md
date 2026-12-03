@@ -226,6 +226,17 @@ processes and pods and asks the `Sandbox` for the pod's command line
 (`SandboxProfile` gains `expose: Vec<u16>` and `forward: Vec<u16>`, the
 ports a helper exposes or forwards).
 
+**Quiet by default, shown when it matters (2026-12-03).** A server an
+agent starts runs quietly: while one of the task's own servers is ready and
+the side does not show the task's Preview, one line above the task's dock
+says "web is running" with "Open preview". An agent that wants the person
+to look now (a visual change) calls `open_in_ui { server_id }` with a ready
+server of its own work dir (`ShowTarget::Server`); the side opens on that
+task's Preview only while the person looks at that task, and the focus
+stays where it was. Elsewhere nothing moves: the line waits in the task.
+Preview opens the asked-for server, else the first ready one, so opening
+it shows the page without another press.
+
 ### IDE tools
 
 | Tool             | Arguments                                  | Answer                                                                        |

@@ -227,6 +227,14 @@ impl Core {
                 }
                 ShowTarget::Review { id }
             }
+            // Only a ready server of the caller's own work dir, shown in the caller's task.
+            ShowTarget::Server { id, .. } => {
+                self.shown_server(caller, &id)?;
+                ShowTarget::Server {
+                    id,
+                    session: caller.session.clone(),
+                }
+            }
         };
         self.emit(OrchestrationEvent::Show {
             project: caller.project.clone(),

@@ -264,6 +264,17 @@ async fn bad_arguments_and_refusals_are_tool_errors() {
     assert!(error && text.starts_with("name exactly one"), "{text}");
     let (text, error) = tool(&core, boss.clone(), "open_in_ui", json!({"path": "../x"})).await;
     assert!(error, "{text}");
+    let both = json!({"server_id": "srv1", "review_id": "r1"});
+    let (text, error) = tool(&core, boss.clone(), "open_in_ui", both).await;
+    assert!(error && text.starts_with("name exactly one"), "{text}");
+    let (text, error) = tool(
+        &core,
+        boss.clone(),
+        "open_in_ui",
+        json!({"server_id": "srv9"}),
+    )
+    .await;
+    assert!(error && text.contains("not found"), "{text}");
     let (text, error) = tool(&core, boss, "read_output", json!({"agent_id": "s9"})).await;
     assert!(error && text.contains("not found"), "{text}");
 

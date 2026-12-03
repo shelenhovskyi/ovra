@@ -40,6 +40,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { Side, SideTab } from "../shell/workspace.svelte";
 import Preview from "../task/Preview.svelte";
+import { shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
@@ -94,6 +95,18 @@ $effect(() => {
     .catch(() => {});
 });
 $effect(() => () => servers.dispose());
+
+/** The side an agent opened (an agent's server shown): the focus stays with the person. */
+let quiet = false;
+// An agent's server opens beside its task while the person looks at that task; the focus stays where it is.
+$effect(() =>
+  transport.onEvent((event) => {
+    const patch = shownServer(event, workspace.project?.id ?? null, workspace.selected);
+    if (!patch) return;
+    quiet = !side.open;
+    set(patch);
+  }),
+);
 
 // The project's Changes, Files and Terminal are the one Code of the window (code/host.svelte.ts): its Git pane,
 // its files, or its terminal drawer.
@@ -235,6 +248,10 @@ $effect.pre(() => {
   if (now.selected !== before.selected || (now.open === before.open && now.width === before.width)) return;
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const inside = !!focus && (!!slot?.contains(focus) || !!over?.contains(focus));
+  if (now.open && !before.open && quiet) {
+    quiet = false;
+    return;
+  }
   if (now.open && !before.open) opener = focus;
   void tick().then(() => {
     const active = document.activeElement;

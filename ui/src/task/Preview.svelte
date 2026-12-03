@@ -4,11 +4,13 @@
 // pages of the task's browser as tabs over the page itself. The sheet shows
 // the tab only while there is something to show (tabs.ts).
 
+import { untrack } from "svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import PageView from "../browser/PageView.svelte";
 import type { PageId, SessionInfo } from "../lib/protocol";
 import type { ServerInfo } from "../lib/protocol/servers";
 import { useOvra } from "../shell/context";
+import { previewWish, takeWish } from "./preview-wish.svelte";
 
 let {
   session,
@@ -27,6 +29,23 @@ let error = $state<string | null>(null);
 
 const pages = $derived(browsers.of(session.id));
 const page = $derived(pages.find((p) => p.id === chosen) ?? pages[0] ?? null);
+
+// The server asked for ("Open preview", or the agent's own ask), else the first ready one once, so opening
+// Preview shows the page without another press.
+let shownFirst = false;
+$effect(() => {
+  void previewWish.session;
+  const ready = servers.filter((s) => s.status.state === "ready");
+  const first = ready[0];
+  if (!first) return;
+  untrack(() => {
+    const wish = takeWish(session.id);
+    const wanted = wish === undefined ? undefined : (ready.find((s) => s.id === wish) ?? first);
+    if (wanted) void show(wanted);
+    else if (!shownFirst && pages.length === 0) void show(first);
+    shownFirst = true;
+  });
+});
 
 async function show(server: ServerInfo): Promise<void> {
   error = null;

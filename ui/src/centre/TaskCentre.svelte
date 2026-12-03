@@ -40,6 +40,7 @@ import Conversation from "../task/Conversation.svelte";
 import Footer from "../task/Footer.svelte";
 import LiveLine from "../task/LiveLine.svelte";
 import { openTask } from "../task/open-task.svelte";
+import PreviewLine from "../task/PreviewLine.svelte";
 import { SheetFooter } from "../task/sheet-footer.svelte";
 import TaskMore from "../task/TaskMore.svelte";
 import TaskState from "../task/TaskState.svelte";
@@ -303,6 +304,10 @@ function show(tab: SideTab): void {
           <TryIt project={info.project} session={waits.box.review.session} />
         {/key}
       {/if}
+      {#if waits.box.kind !== "decision"}<PreviewLine
+          session={info}
+          servers={servers.unavailable ? null : (servers.list?.servers ?? null)}
+        />{/if}
       {#key info.id}<AfterLine session={info} />{/key}
       <Footer bind:this={footerBox} {task} footer={waits} session={info} {agent} {review} {onlink} />
     {/snippet}

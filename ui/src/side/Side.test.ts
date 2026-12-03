@@ -4,7 +4,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
-import type { SessionInfo } from "../lib/protocol";
+import type { CoreEvent, SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { openReview } from "../review/open-review.svelte";
 import { Workspace } from "../shell/workspace.svelte";
@@ -292,5 +292,90 @@ it("widens and narrows on its key, opens a task's changes Full on their first fi
   expand();
   flushSync();
   expect(workspace.side).toMatchObject({ open: true, width: "full" });
+  target.remove();
+});
+
+it("opens Preview on the server an agent shows in the open task, without taking the focus", async () => {
+  const listeners: ((event: CoreEvent) => void)[] = [];
+  const opened: string[] = [];
+  const server = {
+    id: "srv1",
+    project: "p1",
+    name: "web",
+    work_dir: null,
+    status: { state: "ready" },
+    generation: 1,
+    port: 5173,
+    started_by: { kind: "agent", session: "t5" },
+  };
+  const transport: Transport = {
+    call: ((request: { method: string; params: { url?: string } }) => {
+      if (request.method === "servers.list")
+        return Promise.resolve({
+          data: { definitions: [], servers: [server], error: null },
+        });
+      if (request.method === "browser.open") {
+        opened.push(request.params.url ?? "");
+        return new Promise(() => {});
+      }
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => {
+      listeners.push(listener);
+      return () => listeners.splice(listeners.indexOf(listener), 1);
+    },
+  };
+  agentSessions(transport).byId.set("t5", {
+    id: "t5",
+    project: "p1",
+    title: "Landing page",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.project = {
+    id: "p1",
+    name: "site",
+    root: "/p1",
+  } as unknown as Workspace["project"];
+  workspace.openTask("t5");
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  outside.focus();
+
+  const emit = (event: CoreEvent) => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  emit({
+    type: "orchestration.show",
+    data: {
+      project: "p1",
+      target: { kind: "server", id: "srv1", session: "t9" },
+    },
+  });
+  flushSync();
+  expect(workspace.side.open).toBe(false);
+
+  emit({
+    type: "orchestration.show",
+    data: {
+      project: "p1",
+      target: { kind: "server", id: "srv1", session: "t5" },
+    },
+  });
+  flushSync();
+  expect(workspace.side).toMatchObject({
+    open: true,
+    tab: "preview",
+    scope: "task",
+  });
+  for (let i = 0; i < 5 && opened.length === 0; i++) await tick();
+  flushSync();
+  expect(opened).toEqual(["http://localhost:5173/"]);
+  expect(document.activeElement).toBe(outside);
+  outside.remove();
   target.remove();
 });

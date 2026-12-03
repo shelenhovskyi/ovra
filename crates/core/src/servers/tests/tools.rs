@@ -3,8 +3,11 @@
 use std::time::Duration;
 
 use super::{Fx, caller, code, coordinator_and_worker, fx, list, person_starts};
-use crate::protocol::ErrorCode;
+use crate::Core;
+use crate::protocol::agents::SessionId;
+use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget};
 use crate::protocol::servers::{ServerId, ServerStatus};
+use crate::protocol::{ErrorCode, Event};
 use crate::services::ToolRole;
 
 fn srv(id: &str) -> ServerId {
@@ -96,4 +99,39 @@ async fn an_agents_start_waits_until_ready_or_the_wait_is_over() {
         restarted.map(|a| (a.generation, a.status)).ok(),
         Some((2, ServerStatus::Starting))
     );
+}
+
+#[tokio::test]
+async fn an_agent_shows_only_its_own_ready_server_in_its_own_task() {
+    let f: Fx = fx().await;
+    coordinator_and_worker(&f).await;
+    let mut rx = f.core.subscribe();
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = caller("s2", ToolRole::Worker);
+    let web = f.core.server_start(&worker, "web", Duration::ZERO).await;
+    let web = web.unwrap_or_else(|e| panic!("{e}"));
+    let show = |id: &ServerId, session: &str| ShowTarget::Server {
+        id: id.clone(),
+        session: SessionId(session.into()),
+    };
+    // Not ready yet; and never another work dir's.
+    assert_eq!(
+        code(f.core.open_in_ui(&worker, show(&web.id, "s2"))),
+        ErrorCode::Conflict
+    );
+    f.dev.report(&web.id, ServerStatus::Ready);
+    assert_eq!(
+        code(f.core.open_in_ui(&boss, show(&web.id, "s2"))),
+        ErrorCode::NotFound
+    );
+    // The session the agent names does not matter: it shows in the caller's task.
+    assert!(f.core.open_in_ui(&worker, show(&web.id, "s1")).is_ok());
+    loop {
+        if let Some(Event::Orchestration(OrchestrationEvent::Show { target, .. })) =
+            Core::next_event(&mut rx).await
+        {
+            assert_eq!(target, show(&web.id, "s2"));
+            break;
+        }
+    }
 }

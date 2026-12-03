@@ -9,6 +9,7 @@ use crate::Core;
 use crate::protocol::servers::{
     LogPage, ServerId, ServerInfo, ServerList, ServerStatus, StartedBy,
 };
+use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::ToolCaller;
 
 /// The longest a start or restart waits for its server.
@@ -68,6 +69,21 @@ impl Core {
         owned(self, caller, id)?;
         let state = self.dev_servers().lock();
         Ok(find(&state, id)?.log.page(since, Some(limit), grep, true))
+    }
+
+    /// Whether `open_in_ui` may show server `id`: one of the caller's work
+    /// dir, and ready.
+    pub(crate) fn shown_server(&self, caller: &ToolCaller, id: &ServerId) -> Result<()> {
+        owned(self, caller, id)?;
+        let state = self.dev_servers().lock();
+        if find(&state, id)?.status == ServerStatus::Ready {
+            Ok(())
+        } else {
+            Err(ProtocolError::new(
+                ErrorCode::Conflict,
+                format!("server {} is not ready; start it first", id.0),
+            ))
+        }
     }
 }
 
