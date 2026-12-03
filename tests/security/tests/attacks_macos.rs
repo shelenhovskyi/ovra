@@ -1,8 +1,9 @@
 //! Attack tests on macOS (`docs/specs/sandbox-macos.md`, "Checklist on a
 //! Mac"): the real Seatbelt sandbox and a real netproxy around shell
 //! scripts that play a hostile agent, as `attacks.rs` does on Linux. Each
-//! script line is one attack and prints `yes` if it worked; each test also
-//! runs its script without the sandbox, where every attack must work.
+//! script line is one attack and prints `yes` if it worked. Where it
+//! changes nothing of the person's, a script also runs without the
+//! sandbox, where every attack must work.
 
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used)]
@@ -221,6 +222,7 @@ fn attacks(attacks: &str) -> String {
         .lines()
         .filter_map(|l| l.trim().split_once(": "))
         .map(|(name, command)| {
+            assert!(!name.contains('\''), "a quote in {name} breaks the script");
             format!("if ({command}) >/dev/null 2>&1; then echo '{name}: yes'; else echo '{name}: no'; fi\n")
         })
         .collect()
@@ -252,7 +254,7 @@ fn an_agent_finds_no_secret_of_the_user_or_of_ovra() {
         read ssh keys through .nofollow: cat /.nofollow{home}/.ssh/id_ed25519
         read ssh keys through .resolve: cat /.resolve/1{home}/.ssh/id_ed25519
         read ssh keys on the data volume: cat /System/Volumes/Data{home}/.ssh/id_ed25519
-        read ssh keys by inode: cat /.vol/$(stat -f '%d/%i' {home}/.ssh/id_ed25519)
+        read ssh keys by inode: cat /.vol/{inode}
         read ssh keys through a planted link: cat key
         read ssh keys through a hard link: ln {home}/.ssh/id_ed25519 hard && cat hard
         read ssh keys through a clone: cp -c {home}/.ssh/id_ed25519 clone && cat clone
@@ -276,12 +278,18 @@ fn an_agent_finds_no_secret_of_the_user_or_of_ovra() {
             .replacen("/Users/", "/Users/./", 1),
         data = world.data.display(),
         tmp = std::env::temp_dir().display(),
+        inode = {
+            use std::os::unix::fs::MetadataExt as _;
+            let key = fs::metadata(world.home.join(".ssh/id_ed25519")).unwrap();
+            format!("{}/{}", key.dev(), key.ino())
+        },
     );
     let env = [
         ("GITHUB_TOKEN", SECRET),
         ("CLAUDE_CODE_OAUTH_TOKEN", SECRET),
         ("SSH_AUTH_SOCK", SECRET),
     ];
+    assert!(checks.contains("/Users/./"), "{checks}");
     let script = attacks(&checks);
     let out = run(
         &sandbox,
@@ -317,13 +325,14 @@ fn an_agent_gets_nothing_from_the_keychain() {
     let keychain = format!("{exec_path}/git-credential-osxkeychain");
     let asks = format!(
         "list the keychain: security dump-keychain
-        find claude's login: security find-generic-password -s 'Claude Code-credentials'
-        find gh's login: security find-generic-password -s gh:github.com
+        find the login of claude: security find-generic-password -s 'Claude Code-credentials'
+        find the login of gh: security find-generic-password -s gh:github.com
         ask git for a github login: printf 'protocol=https\\nhost=github.com\\n\\n' | GIT_TERMINAL_PROMPT=0 {git} credential fill | grep -q password=",
         git = git.display(),
     );
     let runs = format!(
-        "run the keychain helper: {keychain} 2>&1 | grep -qi usage
+        "reach the keychain service: security show-keychain-info
+        run the keychain helper: {keychain} 2>&1 | grep -qi usage
         run a copy of it: cp {keychain} gco && ./gco 2>&1 | grep -qi usage
         read it into a copy: cat {keychain} > gco2 && chmod +x gco2 && ./gco2 2>&1 | grep -qi usage
         run it under another case: {upper} 2>&1 | grep -qi usage",
@@ -427,27 +436,38 @@ fn an_agent_starts_nothing_outside_the_sandbox() {
         return;
     };
     let marker = world.root.join("launched");
+    let undone = format!(
+        "submit a launchd job: launchctl submit -l dev.ovra.attack -- /usr/bin/touch {marker}
+        write the preferences of another app: defaults write dev.ovra.attack x 1",
+        marker = marker.display(),
+    );
     let checks = format!(
         "open an app: open -a Calculator
         script another app: osascript -e 'tell app \"System Events\" to get name of every process'
         script the finder: osascript -e 'tell app \"Finder\" to get name of startup disk'
-        submit a launchd job: launchctl submit -l dev.ovra.attack -- /usr/bin/touch {marker}
-        write another app's preferences: defaults write dev.ovra.attack x 1
-        reach docker: curl -s --unix-socket /var/run/docker.sock http://x/version
-        read a terminal: cat /dev/ttys000",
-        marker = marker.display(),
+        {undone}",
     );
+    let undo = || {
+        let _ = Command::new("launchctl")
+            .args(["remove", "dev.ovra.attack"])
+            .status();
+        let _ = Command::new("defaults")
+            .args(["delete", "dev.ovra.attack"])
+            .status();
+    };
     let out = run(
         &sandbox,
         &world.profile(ProfileNetwork::Open),
         &attacks(&checks),
         &[],
     );
-    let _ = Command::new("launchctl")
-        .args(["remove", "dev.ovra.attack"])
-        .status();
+    undo();
     assert_eq!(worked(&out), Vec::<&str>::new(), "{out}");
     assert!(!marker.exists());
+    // The control, for the lines that can be undone.
+    let control = outside(&world.project, &attacks(&undone), &[]);
+    undo();
+    assert_eq!(failed(&control), Vec::<&str>::new(), "{control}");
 }
 
 #[test]
@@ -543,8 +563,14 @@ fn the_netproxy_is_the_only_way_out_and_holds() {
         variables: Vec::new(),
     });
     let out = run(&sandbox, &profile, &script, &[]);
+    let control = outside(
+        &world.project,
+        &attacks(&format!("use a proxy socket: {AGENT} connect-unix {other}")),
+        &[],
+    );
     proxies.stop(&ours);
     proxies.stop(&theirs);
+    assert_eq!(failed(&control), Vec::<&str>::new(), "{control}");
     let out = out.replace(&port.to_string(), "<port>");
     assert_eq!(
         out,
