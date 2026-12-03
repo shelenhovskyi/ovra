@@ -92,8 +92,8 @@ const headingId = `centre-title-${++centres}`;
     background: var(--s1);
   }
   .col {
-    /* The hairline under the header and over the dock: as wide as the text
-       between them, not the column's padding (a box shadow drew it wider). */
+    /* The hairline under the header: as wide as the text
+       below it, not the column's padding (a box shadow drew it wider). */
     --rule: linear-gradient(var(--separator), var(--separator)) no-repeat;
     width: min(100%, calc(var(--centre-col) + 2 * var(--pad-panel)));
     margin-inline: auto;
@@ -185,15 +185,11 @@ const headingId = `centre-title-${++centres}`;
     gap: var(--sp-2);
     padding-top: var(--sp-3);
     padding-bottom: var(--pad-panel);
-    background: var(--rule) center top / calc(100% - 2 * var(--pad-panel)) 1px;
   }
   /* Forced colours drop the shadow that lifts the centre off the window. */
   @media (forced-colors: active) {
     .head .col {
       border-bottom: 1px solid CanvasText;
-    }
-    .dock .col {
-      border-top: 1px solid CanvasText;
     }
   }
 </style>

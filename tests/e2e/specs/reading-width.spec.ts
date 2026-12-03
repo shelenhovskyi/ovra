@@ -6,7 +6,8 @@ import { expect, loadProject, stopAgents, test } from "../test";
 
 // The new window's centre keeps a task's conversation to one reading column
 // (docs/design/tokens.md, "Reading width"): the title, the text and the dock
-// start and end on one line, and a wide code block grows to the right only.
+// start and end on one line, a wide code block grows to the right only, and a
+// wide table wraps inside the column.
 test("a task's conversation keeps to the reading column; wide code grows to the right", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-reading-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
@@ -35,6 +36,7 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
         text: rect(".md > p"),
         dock: rect(".dock .col > *"),
         code: rect(".md > pre"),
+        table: rect(".md > table"),
         frame: rect(":scope > .scroll"),
       };
     });
@@ -54,6 +56,8 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     expect(at.code.right).toBeGreaterThan(at.text.right);
     expect(at.code.right - at.code.left).toBeLessThanOrEqual(root.wide);
     expect(at.code.right).toBeLessThan(at.frame.right);
+    // A table never leaves the text's column: its cells wrap instead.
+    expect(at.table).toEqual(at.text);
 
     // A wide window keeps the whole reading width with the side open too.
     await page.setViewportSize({ width: 1920, height: 1080 });

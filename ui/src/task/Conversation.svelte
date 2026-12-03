@@ -140,11 +140,12 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
   .conversation :global(.transcript) {
     padding-inline: var(--column);
   }
-  /* Code, tables and tool output start on the text's line and, when their
-     lines are longer, grow to the right by up to --centre-reach (Centre; 0
-     elsewhere) before they scroll. Short ones stay the text's width. */
+  /* Code and tool output start on the text's line and, when their lines are
+     longer, grow to the right by up to --centre-reach (Centre; 0 elsewhere)
+     before they scroll. Short ones stay the text's width. Tables keep to the
+     text's width: their cells wrap, and only a table that still does not fit
+     scrolls inside its box (AgentText). */
   .conversation :global(.md > pre),
-  .conversation :global(.md > table),
   .conversation :global(.step pre) {
     width: max-content;
     min-width: 100%;
