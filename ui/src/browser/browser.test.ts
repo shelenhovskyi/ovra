@@ -75,6 +75,24 @@ describe("BrowserPicks", () => {
     expect(picks.of("s2")).toHaveLength(1);
   });
 
+  it("keeps sent picks to check: looks right drops one, not yet sends it again", async () => {
+    const core = new FakeBrowserCore();
+    const picks = new BrowserPicks(core);
+    picks.add("s1", "pg1", fakePick("button", box));
+    picks.add("s1", "pg1", fakePick("a", box));
+    picks.note("s1", "pk-a", "too small");
+    await picks.attach("s1");
+    expect(picks.sent("s1").map((p) => p.pick.pick_id)).toEqual(["pk-button", "pk-a"]);
+    picks.fixed("s1", "pk-button");
+    picks.again("s1", "pk-a");
+    expect(picks.sent("s1")).toEqual([]);
+    expect(picks.of("s1").map((p) => p.pick.note)).toEqual(["too small"]);
+    // Sent again, it is one pin, not two.
+    await picks.attach("s1");
+    await picks.attach("s1");
+    expect(picks.sent("s1")).toHaveLength(1);
+  });
+
   it("keeps the picks of pages it could not attach", async () => {
     const core = new FakeBrowserCore();
     const picks = new BrowserPicks(core);

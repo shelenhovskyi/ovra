@@ -1,7 +1,9 @@
 // Elements the person picked and has not sent yet, per session. The browser
 // pane adds them; the session's message box shows them as chips and attaches
 // them when the message is sent (`attach`, before `agents.send`, since the
-// session's next message carries them). One instance per transport.
+// session's next message carries them). Sent ones stay as pins for the person
+// to check once the agent changed the page: fixed drops one, again picks it
+// for the next message. One instance per transport.
 
 import { SvelteMap } from "svelte/reactivity";
 import type { PageId, Pick, SessionId } from "../lib/protocol";
@@ -12,6 +14,8 @@ export type PendingPick = { page: PageId; pick: Pick; scroll: { x: number; y: nu
 
 export class BrowserPicks {
   readonly bySession = new SvelteMap<SessionId, PendingPick[]>();
+  /** Picks sent to the agent and not checked yet. */
+  readonly sentBy = new SvelteMap<SessionId, PendingPick[]>();
 
   constructor(private readonly transport: Transport) {}
 
@@ -24,6 +28,23 @@ export class BrowserPicks {
     const known = this.of(session);
     if (known.some((p) => p.page === page && p.pick.selector === pick.selector)) return;
     this.bySession.set(session, [...known, { page, pick: { ...pick, note: pick.note ?? "" }, scroll }]);
+  }
+
+  sent(session: SessionId): PendingPick[] {
+    return this.sentBy.get(session) ?? [];
+  }
+
+  /** A sent pick looks right now: it goes. */
+  fixed(session: SessionId, pickId: string): void {
+    this.keepSent(session, (p) => p.pick.pick_id !== pickId);
+  }
+
+  /** A sent pick is not right yet: it goes with the next message again, with its note. */
+  again(session: SessionId, pickId: string): void {
+    const found = this.sent(session).find((p) => p.pick.pick_id === pickId);
+    if (!found) return;
+    this.fixed(session, pickId);
+    this.add(session, found.page, found.pick, found.scroll);
   }
 
   remove(session: SessionId, pickId: string): void {
@@ -44,8 +65,17 @@ export class BrowserPicks {
     for (const [page, picks] of byPage) {
       await this.transport.call({ method: "browser.attach", params: { page, picks } });
       // A failure on a later page must not attach this one twice.
+      const gone = this.of(session).filter((p) => p.page === page);
       this.keep(session, (p) => p.page !== page);
+      const same = (a: PendingPick, b: PendingPick) => a.page === b.page && a.pick.selector === b.pick.selector;
+      this.sentBy.set(session, [...this.sent(session).filter((p) => !gone.some((g) => same(g, p))), ...gone]);
     }
+  }
+
+  private keepSent(session: SessionId, which: (pick: PendingPick) => boolean): void {
+    const rest = this.sent(session).filter(which);
+    if (rest.length > 0) this.sentBy.set(session, rest);
+    else this.sentBy.delete(session);
   }
 
   private keep(session: SessionId, which: (pick: PendingPick) => boolean): void {

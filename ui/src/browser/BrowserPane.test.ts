@@ -388,6 +388,26 @@ describe("the agent browser", () => {
     expect(document.activeElement).toBe(button("Pick"));
   });
 
+  it("shows sent picks as pins to check, numbered after the new ones", async () => {
+    const core = await setup();
+    button("Pick")?.click();
+    await settle();
+    mouse("click", 320, 300);
+    await settle();
+    await browserPicks(core).attach("s1");
+    await settle();
+    expect(target.querySelectorAll("[data-testid=browser-sent-box]")).toHaveLength(1);
+    button('Not yet: button "button"')?.click();
+    await settle();
+    expect(target.querySelectorAll("[data-testid=browser-sent-box]")).toHaveLength(0);
+    expect(target.querySelectorAll("[data-testid=browser-picked-box]")).toHaveLength(1);
+    await browserPicks(core).attach("s1");
+    await settle();
+    button('Looks right: button "button"')?.click();
+    await settle();
+    expect(target.querySelector("[data-testid=browser-sent-item]")).toBeNull();
+  });
+
   it("stops hit tests when the pane hides in pick mode", async () => {
     const core = await setup();
     button("Pick")?.click();

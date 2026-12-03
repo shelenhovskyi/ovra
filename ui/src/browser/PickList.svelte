@@ -1,6 +1,7 @@
 <script lang="ts">
 // The elements picked on a page and not sent yet, each with an optional note
-// for the agent. The session's message box shows them as chips too.
+// for the agent. The session's message box shows them as chips too. Below
+// them, the ones sent, to check once the agent changed the page.
 import { tick } from "svelte";
 import type { PageInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
@@ -11,6 +12,7 @@ let { page, onEmptied }: { page: PageInfo; onEmptied: () => void } = $props();
 
 const picks = browserPicks(useOvra().transport);
 const mine = $derived(picks.of(page.session).filter((p) => p.page === page.id));
+const sent = $derived(picks.sent(page.session).filter((p) => p.page === page.id));
 const removeButtons: Record<string, HTMLButtonElement> = $state({});
 
 /** Removes a pick; focus goes to the next one's Remove, else the previous one's. */
@@ -48,6 +50,30 @@ async function remove(pickId: string): Promise<void> {
   </ol>
   <p class="hint">Picks go with your next message to this session.</p>
 {/if}
+{#if sent.length > 0}
+  <ol class="picks" start={mine.length + 1} aria-label="Sent, to check">
+    {#each sent as p (p.pick.pick_id)}
+      <li data-testid="browser-sent-item">
+        <span class="name">{pickLabel(p.pick)}</span>
+        <span class="note">{p.pick.note}</span>
+        <button
+          class="btn quiet sm"
+          type="button"
+          aria-label={`Looks right: ${pickLabel(p.pick)}`}
+          title="Looks right now"
+          onclick={() => picks.fixed(page.session, p.pick.pick_id)}>✓</button
+        >
+        <button
+          class="btn quiet sm"
+          type="button"
+          aria-label={`Not yet: ${pickLabel(p.pick)}`}
+          title="Not yet: send it again with your next message"
+          onclick={() => picks.again(page.session, p.pick.pick_id)}>↺</button
+        >
+      </li>
+    {/each}
+  </ol>
+{/if}
 
 <style>
   .picks {
@@ -66,6 +92,14 @@ async function remove(pickId: string): Promise<void> {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .note {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-2);
   }
   .hint {
     margin: 0;
