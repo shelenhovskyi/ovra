@@ -73,6 +73,9 @@ struct Pod {
     pid: Option<u32>,
     /// The setup running here, which keeps the pod between its steps.
     setup: Option<Setup>,
+    /// Runs without the sandbox (`PodSpec::unsandboxed`); a start of the
+    /// other kind never lands in it.
+    unsandboxed: bool,
 }
 
 struct Setup {
@@ -275,7 +278,15 @@ impl Pods {
         spec: &PodSpec,
     ) -> Result<&'a mut Pod> {
         Ok(match state.pods.entry(spec.work_dir.clone()) {
-            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Occupied(e) => {
+                if e.get().unsandboxed != spec.unsandboxed {
+                    return Err(ProtocolError::new(
+                        ErrorCode::Conflict,
+                        "this work dir's pod runs with another sandbox; stop its servers first",
+                    ));
+                }
+                e.into_mut()
+            }
             std::collections::btree_map::Entry::Vacant(e) => {
                 let (opened, alive) = self.open(runtime, spec)?;
                 let entry = (spec.work_dir.clone(), alive);
@@ -373,6 +384,7 @@ impl Pods {
             servers: BTreeMap::new(),
             pid,
             setup: None,
+            unsandboxed: spec.unsandboxed,
         };
         Ok((pod, alive))
     }
@@ -848,6 +860,7 @@ mod tests {
             servers: BTreeMap::from([("2".to_owned(), running)]),
             pid: None,
             setup: None,
+            unsandboxed: false,
         };
         let state = Mutex::new(State {
             pods: BTreeMap::from([(PathBuf::from("/w"), pod)]),

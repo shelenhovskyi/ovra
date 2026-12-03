@@ -43,6 +43,11 @@ async fn fx() -> Fx {
 
 /// [`fx`] with these servers.
 async fn fx_with(dev: FakeDevServers) -> Fx {
+    fx_in("test", dev).await
+}
+
+/// [`fx_with`] for a core in `mode` (`remote` on a remote machine).
+async fn fx_in(mode: &str, dev: FakeDevServers) -> Fx {
     let fs = Arc::new(MemoryFs::default());
     fs.put(Path::new(ROOT), ".ovra/servers.json", SERVERS);
     let wt = Arc::new(MemoryWorktrees::default());
@@ -50,7 +55,7 @@ async fn fx_with(dev: FakeDevServers) -> Fx {
     let (dev, net) = (Arc::new(dev), Arc::new(FakeNetProxy::default()));
     let audit = Arc::new(MemoryAudit::default());
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]]));
-    let core = Core::builder("test")
+    let core = Core::builder(mode)
         .projects(Arc::new(MemoryProjects::default()))
         .fs(fs.clone())
         .agents(agent.clone())

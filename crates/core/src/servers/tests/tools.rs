@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::{
-    Fx, caller, code, coordinator_and_worker, fx, fx_with, list, ok, person_starts, proxies,
+    Fx, caller, code, coordinator_and_worker, fx, fx_in, fx_with, list, ok, person_starts, proxies,
 };
 use crate::Core;
 use crate::fakes::FakeDevServers;
@@ -171,6 +171,26 @@ async fn without_a_sandbox_the_person_and_full_access_agents_start_servers_and_n
         "{:?}",
         proxies(&f)
     );
+
+    // Lowered by the person, the agent cannot start it again; the person can.
+    let lower = serde_json::json!({"method": "agents.set_access", "params": {
+        "session": "s3", "level": "work_alone"}});
+    ok(&f.core, lower).await;
+    let again = f.core.server_restart(&full, &web.id, Duration::ZERO).await;
+    assert_eq!(code(again), ErrorCode::Unavailable);
+    let restart = serde_json::json!({"method": "servers.restart", "params": {"id": web.id}});
+    ok(&f.core, restart).await;
+}
+
+#[tokio::test]
+async fn on_a_remote_machine_nobody_starts_servers_without_a_sandbox() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f: Fx = fx_in("remote", dev).await;
+    let start =
+        serde_json::json!({"method": "servers.start", "params": {"project": "p1", "name": "web"}});
+    let refused = super::call(&f.core, start).await;
+    assert_eq!(code(refused), ErrorCode::Unavailable);
 }
 
 #[tokio::test]

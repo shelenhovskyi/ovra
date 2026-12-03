@@ -386,14 +386,15 @@ async fn start(core: &Core, place: Place, name: &str, by: StartedBy) -> Result<S
 /// own terminal, and an agent only at Full access, which runs its commands
 /// as the person already.
 fn unsandboxed_start(core: &Core, by: &StartedBy, reason: String) -> Result<()> {
-    if !core.dev_servers().dev.runs_unsandboxed() {
+    // On a remote machine `localhost` would name the wrong computer.
+    if !core.dev_servers().dev.runs_unsandboxed() || core.on_remote_machine() {
         return Err(ProtocolError::new(ErrorCode::Unavailable, reason));
     }
     let StartedBy::Agent { session } = by else {
         return Ok(());
     };
     let access = core.sessions().find(session, |s| s.info().access)?;
-    if access == Some(AccessLevel::FullAccess) && !core.on_remote_machine() {
+    if access == Some(AccessLevel::FullAccess) {
         return Ok(());
     }
     Err(ProtocolError::new(

@@ -2,7 +2,8 @@
 // dev servers in the copy the agent worked in and shows the first one in that
 // agent's browser, so the person sees the result before they keep it. It does
 // only what the person can already do by hand in Servers and the browser
-// pane: the servers run in their sandbox pod, the page in the session's
+// pane: the servers run in their sandbox pod (or, without a sandbox on
+// macOS, as the person's own start would), the page in the session's
 // sandboxed browser behind its netproxy. Nothing new is reachable.
 
 import type {

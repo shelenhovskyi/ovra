@@ -37,7 +37,7 @@ async function openOutside(): Promise<void> {
     bind:this={frame}
     src={url}
     title="{server.name} preview"
-    sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
+    sandbox="allow-scripts allow-forms allow-same-origin"
     referrerpolicy="no-referrer"
   ></iframe>
 </div>

@@ -248,20 +248,10 @@ async function start(name: string): Promise<void> {
               <span class="warn" data-testid="server-failed">{servers.statusOf(latest)}</span>
               <button class="btn sm" type="button" aria-label={`Output of ${def.name}`} onclick={showRunning}>Output</button>
             {/if}
-            <!-- Without a sandbox (macOS for now) it runs on this computer's loopback: the person's browser opens it. -->
-            {#if latest?.host_url && latest.status.state === "ready"}
-              {@const url = latest.host_url}
-              <button
-                type="button"
-                class="btn sm end"
-                aria-label={`Open ${def.name} in your browser`}
-                onclick={() => void transport.call({ method: "open.url", params: { url } }).catch(() => {})}>Open</button
-              >
-            {/if}
             <!-- One button: while the server runs, it shows it in the dock instead of starting another. -->
             <button
               type="button"
-              class="btn sm{latest?.host_url && latest.status.state === 'ready' ? '' : ' end'}"
+              class="btn sm end"
               aria-label={`${runs ? "Show" : "Start"} ${def.name}`}
               onclick={() => (runs ? showRunning() : void start(def.name))}>{runs ? "Show" : "Start"}</button
             >
