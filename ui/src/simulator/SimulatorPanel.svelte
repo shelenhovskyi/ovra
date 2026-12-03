@@ -1,0 +1,239 @@
+<script lang="ts">
+// The side's Simulator tab (docs/specs/simulator.md, ADR 0023): the running
+// iOS simulator's screen, refreshed while the tab shows. A click taps, a drag
+// swipes, typing goes in while the screen has the focus. With none running,
+// the simulators to start.
+import type { DeviceId, SimInput, SimScreen, SimulatorStatus } from "../lib/protocol/simulator";
+import { useOvra } from "../shell/context";
+import { gesture, typed } from "./model";
+
+let { status, onchanged }: { status: SimulatorStatus; onchanged: () => void } = $props();
+
+const { transport } = useOvra();
+const device = $derived(status.devices.find((d) => d.booted) ?? null);
+let screen = $state<SimScreen | null>(null);
+let error = $state<string | null>(null);
+let starting = $state<DeviceId | null>(null);
+
+/** Time between screenshots: a new one is asked for only after the last came. */
+const EVERY_MS = 250;
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+$effect(() => {
+  const id = device?.id;
+  screen = null;
+  if (!id) return;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const next = async (): Promise<void> => {
+    if (document.visibilityState === "visible") {
+      try {
+        const shot = await transport.call({ method: "simulator.screen", params: { device: id } });
+        if (stopped) return;
+        screen = shot.data;
+        error = null;
+      } catch (err) {
+        if (stopped) return;
+        error = message(err);
+      }
+    }
+    if (!stopped) timer = setTimeout(() => void next(), EVERY_MS);
+  };
+  void next();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+});
+
+async function start(id: DeviceId): Promise<void> {
+  starting = id;
+  error = null;
+  try {
+    await transport.call({ method: "simulator.boot", params: { device: id } });
+    onchanged();
+  } catch (err) {
+    error = message(err);
+  } finally {
+    starting = null;
+  }
+}
+
+async function stop(id: DeviceId): Promise<void> {
+  error = null;
+  try {
+    await transport.call({ method: "simulator.shutdown", params: { device: id } });
+    onchanged();
+  } catch (err) {
+    error = message(err);
+  }
+}
+
+async function send(input: SimInput): Promise<void> {
+  if (!device || !status.touch) return;
+  try {
+    await transport.call({ method: "simulator.input", params: { device: device.id, input } });
+  } catch (err) {
+    error = message(err);
+  }
+}
+
+/** The screen fitted to the stage, larger or smaller, keeping its shape. */
+let stageWidth = $state(0);
+let stageHeight = $state(0);
+const fit = $derived(
+  screen && stageWidth > 0 && stageHeight > 0 ? Math.min(stageWidth / screen.width, stageHeight / screen.height) : null,
+);
+
+let down: { x: number; y: number } | null = null;
+let shown = $state<HTMLImageElement>();
+
+function press(event: PointerEvent): void {
+  if (event.button !== 0 || !shown || event.target !== shown) return;
+  down = { x: event.clientX, y: event.clientY };
+  (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+}
+
+function release(event: PointerEvent): void {
+  const from = down;
+  down = null;
+  if (!from) return;
+  const rect = shown?.getBoundingClientRect();
+  if (!rect) return;
+  void send(gesture(rect, from, { x: event.clientX, y: event.clientY }));
+}
+
+// Keys typed close together go in as one text.
+let pending = "";
+let flush: ReturnType<typeof setTimeout> | undefined;
+function key(event: KeyboardEvent): void {
+  const text = typed(event);
+  if (text === null || !status.touch) return;
+  event.preventDefault();
+  pending += text;
+  clearTimeout(flush);
+  flush = setTimeout(() => {
+    const all = pending;
+    pending = "";
+    void send({ kind: "text", text: all });
+  }, 60);
+}
+$effect(() => () => clearTimeout(flush));
+</script>
+
+<div class="sim" data-testid="simulator">
+  {#if device}
+    <!-- An application: it takes clicks, drags and keys like the phone it shows. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="stage"
+      role="application"
+      aria-label="{device.name} screen"
+      aria-roledescription="simulator"
+      title={status.touch ? "Click to tap, drag to swipe, type to enter text" : undefined}
+      tabindex={screen && status.touch ? 0 : -1}
+      data-testid="simulator-stage"
+      bind:clientWidth={stageWidth}
+      bind:clientHeight={stageHeight}
+      onpointerdown={press}
+      onpointerup={release}
+      onkeydown={key}
+    >
+      {#if screen}
+        <img
+          bind:this={shown}
+          src="data:image/png;base64,{screen.png}"
+          alt=""
+          style:width={fit ? `${Math.floor(screen.width * fit)}px` : undefined}
+          style:height={fit ? `${Math.floor(screen.height * fit)}px` : undefined}
+          draggable="false"
+          data-testid="simulator-screen"
+        />
+      {/if}
+    </div>
+    <div class="row">
+      <span class="name" title={device.runtime}>{device.name}</span>
+      <span class="spacer"></span>
+      {#if status.touch}<button type="button" class="btn quiet sm" onclick={() => void send({ kind: "home" })}>Home</button>{/if}
+      <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>
+    </div>
+    {#if !status.touch}<p class="line">Taps need AXe: <code>brew install cameroncooke/axe/axe</code></p>{/if}
+  {:else if status.devices.length === 0}
+    <p class="line">No iOS simulators. Add one in Xcode, Window, Devices and Simulators.</p>
+  {:else}
+    <ul class="devices" aria-label="Simulators">
+      {#each status.devices as each (each.id)}
+        <li>
+          <span class="name">{each.name}</span>
+          <span class="line">{each.runtime}</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn quiet sm" disabled={starting !== null} onclick={() => void start(each.id)}
+            >{starting === each.id ? "Starting" : "Start"}</button
+          >
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+</div>
+
+<style>
+  .sim {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-height: 0;
+  }
+  .stage {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+  .stage:focus-visible {
+    outline: none;
+  }
+  .stage:focus-visible img {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  img {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: var(--r-md);
+    touch-action: none;
+    user-select: none;
+  }
+  .row,
+  .devices li {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .devices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .line,
+  .error {
+    margin: 0;
+    font: var(--t-small);
+    color: var(--text-2);
+  }
+  .error {
+    color: var(--danger);
+  }
+</style>

@@ -32,6 +32,7 @@ import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { appear, type Box, reveal } from "../kit/motion";
 import type { SessionId } from "../lib/protocol";
+import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { openReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
@@ -39,6 +40,8 @@ import { ProjectServers } from "../servers/servers.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { Side, SideTab } from "../shell/workspace.svelte";
+import { showsTab } from "../simulator/model";
+import SimulatorPanel from "../simulator/SimulatorPanel.svelte";
 import Preview from "../task/Preview.svelte";
 import { shownServer } from "../task/preview-wish.svelte";
 import { ownServers } from "../task/tabs";
@@ -67,7 +70,23 @@ const expandKeys = formatShortcut("Mod+Shift+Enter", isApple());
 const side = $derived(workspace.side);
 const selected = $derived(workspace.selected);
 const info = $derived(selected === "coordinator" ? null : (sessions.byId.get(selected) ?? null));
-const tabs = $derived(sideTabs(selected));
+const project = $derived(info?.project ?? workspace.project?.id ?? null);
+/** The simulators on this computer, asked when the side opens and for each project (docs/specs/simulator.md). */
+let simulator = $state<SimulatorStatus | null>(null);
+async function findSimulators(of: string | null): Promise<void> {
+  try {
+    const found = await transport.call({ method: "simulator.status", params: of ? { project: of } : {} });
+    if (of === project) simulator = found.data;
+  } catch {
+    if (of === project) simulator = null;
+  }
+}
+$effect(() => {
+  const of = project;
+  if (!side.open) return;
+  untrack(() => void findSimulators(of));
+});
+const tabs = $derived(sideTabs(selected, showsTab(simulator)));
 const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
 const scope = $derived(info ? side.scope : "project");
 /** The task and its parts; a split task's changes are its parts'. */
@@ -455,6 +474,8 @@ $effect(() => {
       {:else}
         <div class="pad"><ServersPanel /></div>
       {/if}
+    {:else if tab === "simulator" && simulator}
+      <div class="pad held"><SimulatorPanel status={simulator} onchanged={() => void findSimulators(project)} /></div>
     {:else if scope === "task" && info}
       <div class="pad"><DidAlone session={info} onlog={() => set({ scope: "project" })} /></div>
     {:else}
@@ -667,6 +688,11 @@ $effect(() => {
     flex: 1 0 auto;
     flex-direction: column;
     padding: var(--sp-3) var(--pad-panel);
+  }
+  /* A screen fitted to the side rather than scrolled (the simulator). */
+  .pad.held {
+    flex: 1 1 0;
+    min-height: 0;
   }
   .dock {
     flex: none;

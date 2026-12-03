@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { gesture, onScreen, showsTab, typed } from "./model";
+
+const status = (over: object) => ({ available: true, touch: true, mobile: false, devices: [], ...over });
+const iphone = { id: "A", name: "iPhone 16", runtime: "iOS 18.2", booted: false };
+
+describe("simulator tab", () => {
+  it("shows on a Mac for a mobile project or a running simulator", () => {
+    expect(showsTab(null)).toBe(false);
+    expect(showsTab(status({}))).toBe(false);
+    expect(showsTab(status({ mobile: true }))).toBe(true);
+    expect(showsTab(status({ devices: [{ ...iphone, booted: true }] }))).toBe(true);
+    expect(showsTab(status({ available: false, mobile: true }))).toBe(false);
+  });
+
+  it("turns presses into taps and swipes on the screen", () => {
+    const rect = { left: 10, top: 20, width: 200, height: 400 };
+    expect(onScreen(rect, { x: 110, y: 420 })).toEqual({ x: 5000, y: 10000 });
+    expect(onScreen(rect, { x: 0, y: 900 })).toEqual({ x: 0, y: 10000 });
+    expect(gesture(rect, { x: 110, y: 220 }, { x: 113, y: 222 })).toEqual({ kind: "tap", x: 5000, y: 5000 });
+    expect(gesture(rect, { x: 110, y: 320 }, { x: 110, y: 120 })).toEqual({
+      kind: "swipe",
+      from_x: 5000,
+      from_y: 7500,
+      to_x: 5000,
+      to_y: 2500,
+    });
+  });
+
+  it("types printable keys and Enter, not shortcuts", () => {
+    const key = (key: string, metaKey = false) => typed({ key, metaKey, ctrlKey: false, altKey: false });
+    expect(key("a")).toBe("a");
+    expect(key("Enter")).toBe("\n");
+    expect(key("Shift")).toBe(null);
+    expect(key("c", true)).toBe(null);
+  });
+});
