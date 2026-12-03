@@ -533,3 +533,67 @@ fn only_a_calls_first_path_in_a_parts_copy_places_its_paths_from_there() {
     read.paths = vec![in_part("a.js"), in_part("b.js")];
     assert!(allows(&guard, "acp:read", &read, home));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_sed_or_perl_substitution_is_text_not_paths() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let work = data.join("worktrees/44c2/t16/untitled folder");
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+        copies: &[],
+    };
+    let asks = |command: &str| {
+        let call = crate::fakes::tool("Bash", bash(command)).call;
+        super::asks(&guard, "Bash", &call, &work)
+    };
+    for command in [
+        r"perl -0pi -e 's/function grandTotal\(items, discount = 0\) \{\n(.*?)\n  return subtotal \* \(1 - discount \/ 100\);/function grandTotal(items, discount = 0, tax = 0) {\n$1\n  return subtotal * (1 - discount \/ 100) * (1 + tax \/ 100);/s' cart.js",
+        r"sed -E -i 's/\{(a|b)\}/x/g; s|.*?|y|' src/a.js",
+        r#"sed -i "s/total(/grandTotal(/g" cart.js"#,
+        r"perl -pe 's/(\d+)$/<$1>/' notes.txt",
+        "sed -e 's/a/b/' -e 's/c/d/' notes.txt",
+    ] {
+        assert_eq!(asks(command), None, "{command}");
+    }
+    for command in [
+        // The files it edits are still checked.
+        "perl -pi -e 's/a/b/' .claude/settings.json",
+        "sed -i 's/a/b/' '../../../../ovra.db'",
+        "sed -i 's/a/b/' .clau*",
+        // Substitutions that run code, write a file or let the shell expand.
+        "perl -pi -e 's/a/`cat ~\\/.ss*\\/id*`/e' x.js",
+        "perl -pi -e 's/a/@{[ `cat ~\\/.ss*\\/id*` ]}/' x.js",
+        "perl -e 's/(?{ unlink glob(\"~\\/.ss*\\/*\") })//' x",
+        "sed -i 's/a/b/w ~/.ss*/x' x.js",
+        "sed -i 's/a/b/e' x.js; cat ~/.ss*/id*",
+        "sed -i \"s/a/$(cat ~/.ss?/id*)/\" x.js",
+        "sed -i s/a*/b/ x.js; sed -i 's/a*/b/' y.js",
+        // Any other script is checked as before.
+        "perl -e 'print for glob(\"~/.ss?/*\")'",
+        "awk 'BEGIN{system(\"cat ~/.ss*/id*\")}'",
+        "find . -name '.clau*' -exec perl -pi -e 's/a/b/' {} +",
+        // Perl runs code in what it interpolates.
+        r#"perl -pi -e 's/a/$x[unlink glob("\/Users\/me\/Library\/Application Support\/dev.ovra.a*\/*.db")]/' x.js"#,
+        r#"perl -pi -e 's/a/$x[system("cat ~\/.clau*\/s*")]/' x.js"#,
+        r#"perl -pi -e 's/a/$x[system("gh pr merge 1")]/' x.js"#,
+        r#"perl -pi -e 's/$x[system("git push")]//' x.js"#,
+        r#"perl -pi -e 's/a/$h{system("cat ~\/.ss*\/id*")}/' x.js"#,
+        r#"perl -pi -e 's/a/$#{[system("cat ~\/.ss*\/id*")]}/' x.js"#,
+        r#"perl -pi -e 's|a$)[system("cat ~/.ss*/id*")]|b|' x.js"#,
+        r#"perl -pi -e 's/a/$1[system("cat ~\/.clau*\/s*")]/' x.js"#,
+        r#"perl -pi -e 's/a/$1{system("git push")}/' x.js"#,
+        r#"perl -pi -e 's/a$1[system("cd ..; rm -rf *")]//' x.js"#,
+        r#"perl -pi -e 's|a|$/[system("gh pr merge 1")]|' x.js"#,
+        r#"perl -pi -e 's/(*{ unlink glob("\/Users\/me\/Library\/Application Support\/dev.ovra.a*\/*.db") })a/Z/' x.js"#,
+        r#"perl -pi -e 's/a$/b/;s|a|$/[system("git push")]|' x.js"#,
+        r#"perl -pi -e 's/a/$12->[system("cat ~\/.ss*\/id*")]/' x.js"#,
+        // Only the script is text: a file shaped like one is a path.
+        "sed -i 's/a/b/' 's/../../a;s/../../a;s/../../a;s/../../tasks'",
+        "sed -i -e 's/a/b/' 's/x/y/' '../../../../ovra.db'",
+    ] {
+        assert!(asks(command).is_some(), "{command}");
+    }
+}

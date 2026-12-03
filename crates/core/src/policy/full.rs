@@ -473,7 +473,19 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                 || part
                     .iter()
                     .any(|w| w == "-delete" || w.starts_with("--delete"));
-            part.iter().map(move |w| (w, removes))
+            // A `sed` or `perl` substitution only edits the files the
+            // command names, which are checked: its regex and text are
+            // no paths (`\{` in it is no wildcard).
+            let script = script_word(part).filter(|&i| {
+                part.get(i).is_some_and(|w| {
+                    substitution(w, command, programs(&part[0]).iter().any(|n| n == "perl"))
+                })
+            });
+            part.iter()
+                .enumerate()
+                .filter(move |(i, _)| Some(*i) != script)
+                .map(|(_, w)| w)
+                .map(move |w| (w, removes))
         })
         .find_map(|(w, removes)| {
             let word = Named {
@@ -500,6 +512,150 @@ fn names_last(word: &Named<'_>, folder: &Path) -> bool {
         .replace('\\', "/")
         .split('/')
         .any(|seg| word.fits(seg, &last))
+}
+
+/// Whether `word`, a word of `command`, is only substitutions
+/// (`s/regex/text/flags`, joined by `;`) that read and run nothing: no
+/// `e` (run as code or a command) or `w` (write a file) flag, in Perl
+/// nothing interpolated but capture groups and no code block, and no
+/// shell expansion around it (`$(`, a backquote, a wildcard the shell would
+/// expand, checked on the word as `command` writes it).
+fn substitution(word: &str, command: &str, perl: bool) -> bool {
+    let code = ["(?{", "(??{", "@{", "${", "$(", "`"];
+    if code.iter().any(|c| word.contains(c)) || !quoted_in(word, command) {
+        return false;
+    }
+    // A name that climbs out of the folder is a path, whatever it looks like.
+    if word.split(['/', '\\']).any(|seg| seg == "..") {
+        return false;
+    }
+    // Perl runs code in what a text or regex interpolates (`$x[…]`,
+    // `$1{…}`, `@x`) and in a regex's code blocks (`(?{`, `(*{`): only
+    // the capture groups `$1`, `$2`, … with nothing after them that
+    // subscripts may stand there, and `$` as an anchor before the
+    // delimiter or at the end.
+    if perl {
+        let chars: Vec<char> = word.trim().chars().collect();
+        let delim = chars.get(1).copied();
+        let mut at = 0;
+        while let Some(&c) = chars.get(at) {
+            at += 1;
+            match c {
+                '\\' => at += 1,
+                '@' => return false,
+                '(' => {
+                    let mut next = at;
+                    while matches!(chars.get(next), Some('?' | '*')) {
+                        next += 1;
+                    }
+                    if chars.get(next) == Some(&'{') {
+                        return false;
+                    }
+                }
+                '$' => match chars.get(at) {
+                    None => {}
+                    Some(n) if Some(*n) == delim => {}
+                    Some(n) if n.is_ascii_digit() => {
+                        while chars.get(at).is_some_and(char::is_ascii_digit) {
+                            at += 1;
+                        }
+                        if matches!(chars.get(at), Some('[' | '{' | '-')) {
+                            return false;
+                        }
+                    }
+                    Some(_) => return false,
+                },
+                _ => {}
+            }
+        }
+    }
+    let mut chars = word.trim().chars().peekable();
+    loop {
+        if chars.next() != Some('s') {
+            return false;
+        }
+        let Some(delim) = chars.next().filter(|c| matches!(c, '/' | '|' | '#' | ',')) else {
+            return false;
+        };
+        // The anchor check above knows the first one's delimiter only.
+        if perl && Some(delim) != word.trim().chars().nth(1) {
+            return false;
+        }
+        // The regex and the text, each up to the next delimiter that is
+        // not escaped; then the flags, up to a `;` and the next one.
+        let mut fields = 0;
+        let mut escaped = false;
+        while fields < 2 {
+            match chars.next() {
+                None => return false,
+                Some(_) if escaped => escaped = false,
+                Some('\\') => escaped = true,
+                Some(c) if c == delim => fields += 1,
+                Some(_) => {}
+            }
+        }
+        while let Some(f) = chars.next_if(|f| *f != ';' && !f.is_whitespace()) {
+            if !f.is_ascii_alphanumeric() || matches!(f, 'e' | 'w' | 'W') {
+                return false;
+            }
+        }
+        while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        match chars.next() {
+            None => return true,
+            Some(';') => while chars.next_if(|c| c.is_whitespace()).is_some() {},
+            Some(_) => return false,
+        }
+        if chars.peek().is_none() {
+            return true;
+        }
+    }
+}
+
+/// Where the script of `part`, a `sed` or `perl` command, is: the word
+/// after `-e` (`--expression`, Perl's `-E` or an option cluster such as
+/// `-pe`), or `sed`'s first word that is no option when it has no `-e`
+/// or `-f`. Any other word is a file it reads or edits.
+fn script_word(part: &[String]) -> Option<usize> {
+    let names = super::program(part.first()?);
+    let perl = names.iter().any(|n| n == "perl");
+    let sed = names.iter().any(|n| n == "sed" || n == "gsed");
+    if !perl && !sed {
+        return None;
+    }
+    let after_e = part.iter().position(|w| {
+        w == "-e"
+            || (sed && w == "--expression")
+            || (perl
+                && w.len() > 2
+                && w.starts_with('-')
+                && (w.ends_with('e') || w.ends_with('E'))
+                && w[1..w.len() - 1]
+                    .chars()
+                    .all(|c| matches!(c, '0'..='9' | 'a' | 'n' | 'l' | 'p' | 's' | 'w')))
+            || (perl && w == "-E")
+    });
+    if let Some(at) = after_e {
+        return Some(at + 1);
+    }
+    if !sed
+        || part
+            .iter()
+            .any(|w| matches!(w.as_str(), "-f" | "--file" | "-l" | "--line-length"))
+    {
+        return None;
+    }
+    part.iter()
+        .skip(1)
+        .position(|w| !w.starts_with('-'))
+        .map(|i| i + 1)
+}
+
+/// Whether `word` stands in `command` only inside quotes, where the
+/// shell expands no wildcard.
+fn quoted_in(word: &str, command: &str) -> bool {
+    let quoted = command.matches(&format!("'{word}'")).count()
+        + command.matches(&format!("\"{word}\"")).count();
+    quoted > 0 && quoted == command.matches(word).count()
 }
 
 /// Whether `part`, one simple command, reads relative paths from another
