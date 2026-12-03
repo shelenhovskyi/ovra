@@ -1206,6 +1206,16 @@ pub enum ElementRef {
     Pick(String),
 }
 
+/// An accessibility problem `audit` found: the rule it breaks, where
+/// (a short CSS path) and the element's text, both from the page.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct AuditFinding {
+    pub rule: String,
+    pub element: String,
+    #[serde(default)]
+    pub text: String,
+}
+
 /// One console message, numbered from 1 per page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsoleEntry {
@@ -1339,6 +1349,17 @@ pub trait Browser: Send + Sync + Debug {
             Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 "this browser answers no requests itself",
+            ))
+        })
+    }
+    /// The page's accessibility problems: missing names, labels and
+    /// alt text, low contrast, skipped headings, no language or title.
+    fn audit(&self, page: &PageId) -> BoxFuture<'_, Result<Vec<AuditFinding>>> {
+        let _ = page;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser audits no pages",
             ))
         })
     }

@@ -7,7 +7,8 @@ use crate::Core;
 use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, PageMetrics, Route, ToolCaller,
+    AuditFinding, ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, PageMetrics,
+    Route, ToolCaller,
 };
 
 /// The most new errors an action's answer shows.
@@ -113,6 +114,16 @@ impl Core {
     ) -> Result<Vec<NetworkEntry>> {
         self.browser_page(caller, page)?;
         self.browser_state().browser.network(page, since, limit)
+    }
+
+    /// `browser_audit`: the page's accessibility problems.
+    pub async fn browser_audit(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+    ) -> Result<Vec<AuditFinding>> {
+        self.browser_page(caller, page)?;
+        self.browser_state().browser.audit(page).await
     }
 
     /// `browser_metrics`: how fast the page loaded and how heavy it is.

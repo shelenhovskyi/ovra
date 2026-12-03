@@ -15,8 +15,8 @@ use ovra_core::protocol::agents::SessionId;
 use ovra_core::protocol::browser::{BrowserRefusal, InputEvent, PageId, PageInfo, Pick};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    BoxFuture, Browser, BrowserSink, ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction,
-    PageMetrics, Result, Route, Sandbox, SandboxProfile, SandboxStatus,
+    AuditFinding, BoxFuture, Browser, BrowserSink, ConsoleEntry, ElementRef, Inspected,
+    NetworkEntry, PageAction, PageMetrics, Result, Route, Sandbox, SandboxProfile, SandboxStatus,
 };
 
 mod cdp;
@@ -298,6 +298,11 @@ impl Browser for ChromiumBrowser {
     fn route(&self, page: &PageId, routes: Vec<Route>) -> BoxFuture<'_, Result<()>> {
         let page = self.page(page);
         Box::pin(async move { page?.route(routes).await })
+    }
+
+    fn audit(&self, page: &PageId) -> BoxFuture<'_, Result<Vec<AuditFinding>>> {
+        let page = self.page(page);
+        Box::pin(async move { page?.audit().await })
     }
 
     fn metrics(&self, page: &PageId) -> BoxFuture<'_, Result<PageMetrics>> {

@@ -18,6 +18,7 @@ use crate::logs::Logs;
 use crate::origin::origin;
 use crate::snapshot::{self, Refs};
 
+mod audit;
 mod element;
 mod metrics;
 mod more;

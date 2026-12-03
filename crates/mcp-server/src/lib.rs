@@ -27,7 +27,7 @@ const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
-const SHARED_TOOLS: [&str; 36] = [
+const SHARED_TOOLS: [&str; 37] = [
     "request_review",
     "open_in_ui",
     "claim",
@@ -62,6 +62,7 @@ const SHARED_TOOLS: [&str; 36] = [
     "browser_resize",
     "browser_sizes",
     "browser_metrics",
+    "browser_audit",
     "browser_route",
     "browser_eval",
 ];

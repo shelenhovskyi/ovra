@@ -306,6 +306,11 @@ const MORE: &str = r#"<!doctype html><title>More</title>
 <button onclick="out.textContent = 'w' + screen.width + ' t' + navigator.maxTouchPoints">Size</button>
 <button onclick="fetch('/api/items').then(async (r) => { out.textContent = 'got ' + r.status + ' ' + (await r.text()) })">Load</button>
 <p id="out"></p>
+<h1>Shop</h1><h3>Deals</h3>
+<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10">
+<button><svg width="10" height="10"></svg></button>
+<input name="q">
+<p style="color:#bbb;background:#fff">Faint</p>
 <script>performance.mark("first-contentful-paint", { startTime: 1e300 });</script>"#;
 
 /// The ref of the first snapshot line that holds `what`.
@@ -438,6 +443,21 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
     let snapshot = browser.snapshot(&page, None, None).await.expect("again");
     browser.act(&page, load(&snapshot)).await.expect("click");
     browser.act(&page, shows("got 200")).await.expect("served");
+    let found = browser.audit(&page).await.expect("audit");
+    let mut rules: Vec<&str> = found.iter().map(|f| f.rule.as_str()).collect();
+    rules.dedup();
+    assert_eq!(
+        rules,
+        [
+            "html-lang",
+            "image-alt",
+            "control-name",
+            "form-label",
+            "heading-order",
+            "color-contrast"
+        ],
+        "{found:?}"
+    );
     let measured = browser.metrics(&page).await.expect("metrics");
     assert!(measured.dom_nodes > 5, "{measured:?}");
     assert!(

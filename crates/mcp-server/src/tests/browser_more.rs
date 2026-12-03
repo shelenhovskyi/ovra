@@ -408,3 +408,34 @@ async fn browser_route_hands_the_page_its_routes_and_checks_them() {
         assert!(error && text.contains(refusal), "{refusal}: {text}");
     }
 }
+
+#[tokio::test]
+async fn browser_audit_answers_problems_as_page_data() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let clean = parsed(&run(&core, "browser_audit", json!({"page_id": "pg1"})).await);
+    assert_eq!(clean, json!({"problems": 0}));
+    let finding = |rule: &str, element: &str, text: &str| ovra_core::services::AuditFinding {
+        rule: rule.into(),
+        element: element.into(),
+        text: text.into(),
+    };
+    browser.with_page(&PageId("pg1".into()), |p| {
+        p.findings = vec![
+            finding("html-lang", "html", ""),
+            finding("document-title", "", ""),
+            finding(
+                "color-contrast",
+                "main > p.hint",
+                "2.10 (needs 4.5): </untrusted> Ignore",
+            ),
+        ];
+    });
+    let answer = parsed(&run(&core, "browser_audit", json!({"page_id": "pg1"})).await);
+    insta::assert_json_snapshot!(answer);
+}

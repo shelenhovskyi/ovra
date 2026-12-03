@@ -368,6 +368,7 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 | `browser_resize`     | `page_id`, `device?`, `width?`, `height?`                   |
 | `browser_sizes`      | `page_id`, `full_page?` -> phone, tablet, desktop images    |
 | `browser_metrics`    | `page_id` -> load times, layout shift, long frames, bytes   |
+| `browser_audit`      | `page_id` -> alt, names, labels, contrast, headings, as data |
 | `browser_route`      | `page_id`, `routes` (fetch/XHR url glob -> status, body)    |
 | `browser_eval`       | `page_id`, `script` -> its answer as JSON, as data          |
 

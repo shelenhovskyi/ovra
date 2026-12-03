@@ -275,6 +275,7 @@ pub(crate) async fn call(
         "browser_screenshot" => screenshot(core, caller, arguments).await,
         "browser_sizes" => sizes(core, caller, arguments).await,
         "browser_metrics" => metrics(core, caller, arguments).await,
+        "browser_audit" => audit(core, caller, arguments).await,
         "browser_route" => route(core, caller, arguments).await,
         "browser_inspect" => inspect(core, caller, arguments).await,
         _ => return None,
@@ -638,6 +639,27 @@ async fn route(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec
         .await
         .map_err(failed)?;
     Ok(content(&json!({ "routes": count })))
+}
+
+/// `browser_audit`: the problems found, where and what as page data.
+async fn audit(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let args: Page = parse(arguments)?;
+    let page = PageId(args.page_id);
+    let found = core.browser_audit(caller, &page).await.map_err(failed)?;
+    let info = core.browser_page(caller, &page).map_err(failed)?;
+    let lines: Vec<String> = found
+        .iter()
+        .map(|f| match (f.element.is_empty(), f.text.is_empty()) {
+            (true, _) => f.rule.clone(),
+            (false, true) => format!("{} {}", f.rule, f.element),
+            (false, false) => format!("{} {}: {}", f.rule, f.element, f.text),
+        })
+        .collect();
+    let mut answer = json!({ "problems": found.len() });
+    if !lines.is_empty() {
+        answer["found"] = json!(untrusted(&origin(&info.url), &lines.join("\n")));
+    }
+    Ok(content(&answer))
 }
 
 /// `browser_metrics`: numbers the browser measured, so nothing to wrap.

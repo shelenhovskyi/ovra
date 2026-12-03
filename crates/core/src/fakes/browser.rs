@@ -8,8 +8,8 @@ use crate::protocol::agents::SessionId;
 use crate::protocol::browser::{BrowserRefusal, FrameMetadata, InputEvent, PageId, PageInfo, Pick};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
-    BoxFuture, Browser, BrowserSink, ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction,
-    PageMetrics, Result, Route, SandboxProfile, SandboxStatus,
+    AuditFinding, BoxFuture, Browser, BrowserSink, ConsoleEntry, ElementRef, Inspected,
+    NetworkEntry, PageAction, PageMetrics, Result, Route, SandboxProfile, SandboxStatus,
 };
 
 /// The PNG every screenshot and inspection answers.
@@ -62,6 +62,8 @@ pub struct FakePage {
     pub metrics: PageMetrics,
     /// What `route` was last given.
     pub routes: Vec<Route>,
+    /// What `audit` answers.
+    pub findings: Vec<AuditFinding>,
 }
 
 /// `scheme://host[:port]` of a URL.
@@ -207,6 +209,7 @@ impl Browser for FakeBrowser {
                 scripts: Vec::new(),
                 metrics: PageMetrics::default(),
                 routes: Vec::new(),
+                findings: Vec::new(),
             };
             lock(&self.pages).insert(id, page);
             sink.page(info.clone());
@@ -361,6 +364,14 @@ impl Browser for FakeBrowser {
             }
             result
         })
+    }
+
+    fn audit(&self, page: &PageId) -> BoxFuture<'_, Result<Vec<AuditFinding>>> {
+        let result = self
+            .page(page)
+            .map(|p| p.findings)
+            .ok_or_else(|| not_found(format!("page {}", page.0)));
+        Box::pin(async move { result })
     }
 
     fn metrics(&self, page: &PageId) -> BoxFuture<'_, Result<PageMetrics>> {
