@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import type { CatalogItem, CoreEvent, Request } from "../lib/protocol";
-import type { Transport } from "../lib/transport";
+import { CoreError, type Transport } from "../lib/transport";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -52,7 +52,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-function setup(items: CatalogItem[]) {
+function setup(items: CatalogItem[], files: Record<string, string | null> = {}, mtimes: number[] = []) {
   const calls: Request[] = [];
   const listeners = new Set<(event: CoreEvent) => void>();
   let answer = items;
@@ -60,6 +60,24 @@ function setup(items: CatalogItem[]) {
     call: ((request: Request) => {
       calls.push(request);
       if (request.method === "catalog.list") return Promise.resolve({ type: "catalog.items", data: { items: answer } });
+      if (request.method === "fs.read_file" && request.params.path in files) {
+        const found = files[request.params.path];
+        if (found == null) return Promise.reject(new CoreError({ code: "not_found", message: "no such file" }));
+        return Promise.resolve({
+          type: "fs.file",
+          data: {
+            path: request.params.path,
+            size: 1,
+            mtime_ms: mtimes.shift() ?? 7,
+            body: { kind: "text", text: found },
+          },
+        });
+      }
+      if (request.method === "fs.write_file") {
+        if (request.params.expected_mtime_ms === 3)
+          return Promise.reject(new CoreError({ code: "conflict", message: "changed" }));
+        return Promise.resolve({ type: "fs.written", data: { mtime_ms: 8 } });
+      }
       if (request.method === "fs.read_file")
         return Promise.resolve({
           type: "fs.file",
@@ -186,4 +204,61 @@ it("shows Teach the project in place of the detail", async () => {
   expect(target.querySelector("[data-testid=catalog-detail]")).toBeNull();
   expect(target.querySelector("[data-testid=catalog-teach]")).not.toBeNull();
   expect(target.querySelector("[data-testid=catalog-teach-open]")).toBeNull();
+});
+
+const button = (target: HTMLElement, label: string) =>
+  [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label);
+
+function type(target: HTMLElement, id: string, value: string): void {
+  const field = target.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid=${id}]`);
+  if (!field) throw new Error(`no ${id}`);
+  field.value = value;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+it("edits a file in place and saves it only if it did not change on disk", async () => {
+  const { target, calls } = setup([RULES], { "AGENTS.md": "# Rules\n" });
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-edit-open]")?.click();
+  await settle();
+  type(target, "catalog-edit-text", "# Rules\n\n- Use fakes.\n");
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-edit-save]")?.click();
+  await settle();
+  expect(calls.find((c) => c.method === "fs.write_file")?.params).toEqual({
+    project: "p1",
+    path: "AGENTS.md",
+    text: "# Rules\n\n- Use fakes.\n",
+    expected_mtime_ms: 7,
+  });
+  expect(target.querySelector("[data-testid=catalog-edit]")).toBeNull();
+});
+
+it("keeps typed text while another item is looked at", async () => {
+  const { target } = setup([RULES, SKILL], { "AGENTS.md": "old" });
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-edit-open]")?.click();
+  await settle();
+  type(target, "catalog-edit-text", "typed");
+  button(target, "release")?.click();
+  await settle();
+  button(target, "AGENTS.md")?.click();
+  await settle();
+  expect(target.querySelector<HTMLTextAreaElement>("[data-testid=catalog-edit-text]")?.value).toBe("typed");
+});
+
+it("saves a kept draft against the file it was typed over, so a change on disk is not written over", async () => {
+  // Shown at time 1, edited from 3, read again at 9 after it changed on disk.
+  const { target, calls } = setup([RULES, SKILL], { "AGENTS.md": "old" }, [1, 3, 9]);
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-edit-open]")?.click();
+  await settle();
+  type(target, "catalog-edit-text", "typed");
+  button(target, "release")?.click();
+  await settle();
+  button(target, "AGENTS.md")?.click();
+  await settle();
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-edit-save]")?.click();
+  await settle();
+  expect(calls.find((c) => c.method === "fs.write_file")?.params).toMatchObject({ expected_mtime_ms: 3 });
+  expect(text(target, "catalog-edit")).toContain("The file changed on disk");
 });

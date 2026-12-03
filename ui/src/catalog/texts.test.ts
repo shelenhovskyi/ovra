@@ -59,6 +59,8 @@ it("knows which changes read the list again and strips a Markdown header", () =>
   expect(touchesCatalog(["src/a.ts", ".claude/skills/x/SKILL.md"])).toBe(true);
   expect(touchesCatalog(["AGENTS.md"])).toBe(true);
   expect(touchesCatalog([".claudex"])).toBe(false);
+  expect(touchesCatalog(["ui/AGENTS.md"])).toBe(true);
+  expect(touchesCatalog(["ui/NOTES.md"])).toBe(false);
   expect(withoutHeader("---\nname: x\n---\n# Body")).toBe("# Body");
   expect(withoutHeader("# No header\n---\n")).toBe("# No header\n---\n");
 });

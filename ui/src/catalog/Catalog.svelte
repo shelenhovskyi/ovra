@@ -3,10 +3,11 @@
 // project's files give its agents (instructions files, skills, subagents,
 // commands, hooks, tool servers), listed by kind on the left with what each
 // kind is for, and the chosen one on the right: what it is for, who reads
-// it, its settings, its files and its text. It only reads; "Open file"
-// opens the file in the editor. Read again when one of its files changes.
-// "Teach the project" (Teach.svelte) writes AGENTS.md from the person's
-// answers, in place of the detail.
+// it, its settings, its files and its text. "Edit" edits the file in place
+// (EditText.svelte) and "Open file" opens it in the editor. Only the person
+// writes, on their press: agents cannot change these files. Read again when one of its files
+// changes. "Teach the project" (Teach.svelte) writes AGENTS.md from the
+// person's answers, in place of the detail.
 import { untrack } from "svelte";
 import { showCode } from "../code/show";
 import type { CatalogItem } from "../lib/protocol";
@@ -16,6 +17,7 @@ import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import MarkdownView from "../viewers/MarkdownView.svelte";
+import EditText from "./EditText.svelte";
 import ServerSwitch from "./ServerSwitch.svelte";
 import Teach from "./Teach.svelte";
 import {
@@ -40,6 +42,9 @@ let chosen = $state<string | null>(null);
 let text = $state<{ path: string; text: string | null; error?: string } | null>(null);
 let notice = $state("");
 let teaching = $state(false);
+/** The path edited in place. */
+let editing = $state<string | null>(null);
+const drafts = new Map<string, { text: string; mtime: number | null }>();
 let latest = 0;
 
 const project = $derived(workspace.project);
@@ -57,6 +62,8 @@ $effect(() => {
     error = null;
     chosen = null;
     teaching = false;
+    editing = null;
+    drafts.clear();
     if (id) void load(id);
   });
 });
@@ -122,6 +129,14 @@ function open(path: string): void {
 function taught(path: string): void {
   teaching = false;
   chosen = `rules|${path}|${path}|0`;
+  text = null;
+  const id = project?.id;
+  if (id) void load(id);
+}
+
+function edited(saved: boolean): void {
+  editing = null;
+  if (!saved) return;
   text = null;
   const id = project?.id;
   if (id) void load(id);
@@ -247,9 +262,25 @@ function onListKeydown(event: KeyboardEvent): void {
           {/if}
           <p class="where">
             <code>{item.path}</code>
+            {#if editing !== item.path}
+              <button class="btn sm" type="button" onclick={() => (editing = item.path)} data-testid="catalog-edit-open"
+                >Edit</button
+              >
+            {/if}
             <button class="btn sm" type="button" onclick={() => open(item.path)} data-testid="catalog-open">Open file</button>
           </p>
-          {#if showsText(item) && text?.path === item.path}
+          {#if editing === item.path}
+            {#key item.path}
+              <EditText
+                {transport}
+                project={project.id}
+                path={item.path}
+                {drafts}
+                warning={item.kind === "hook" ? "Commands in this file run on their own, without asking." : null}
+                done={edited}
+              />
+            {/key}
+          {:else if showsText(item) && text?.path === item.path}
             {#if text.error}
               <p class="error note">Could not read the file: {text.error}</p>
             {:else if text.text !== null}

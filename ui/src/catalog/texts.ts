@@ -127,7 +127,14 @@ export function groups(items: CatalogItem[], filter: string): Group[] {
 export function touchesCatalog(paths: string[]): boolean {
   const FILES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", ".mcp.json"];
   const FOLDERS = [".claude", ".gemini", ".codex"];
-  return paths.some((path) => FILES.includes(path) || FOLDERS.some((f) => path === f || path.startsWith(`${f}/`)));
+  // Instructions files count in any folder: the list shows nested ones too.
+  const NESTED = ["CLAUDE.md", "AGENTS.md"];
+  return paths.some(
+    (path) =>
+      FILES.includes(path) ||
+      NESTED.includes(path.slice(path.lastIndexOf("/") + 1)) ||
+      FOLDERS.some((f) => path === f || path.startsWith(`${f}/`)),
+  );
 }
 
 /** Whether the item's file is Markdown the detail can show. */
