@@ -10,6 +10,7 @@
 
 import AgentText from "../agents/AgentText.svelte";
 import { nothingLeft } from "../agents/summary";
+import AgentRecordings from "../inbox/AgentRecordings.svelte";
 import AgentShots from "../inbox/AgentShots.svelte";
 import BehindNotice from "../inbox/BehindNotice.svelte";
 import { gitWarning } from "../inbox/describe";
@@ -106,7 +107,10 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     {/if}
     <LookCloser inbox={review.inbox} {item} onopen={(path) => review.show(fileKey(item.project, path))} />
   {/each}
-  {#if review.items[0]}<AgentShots inbox={review.inbox} item={review.items[0]} />{/if}
+  {#if review.items[0]}
+    <AgentShots inbox={review.inbox} item={review.items[0]} />
+    <AgentRecordings inbox={review.inbox} item={review.items[0]} />
+  {/if}
 </div>
 
 <style>

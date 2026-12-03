@@ -11,6 +11,8 @@ import type {
   ProjectId,
   PrPrepared,
   PullRequest,
+  RecordedFrame,
+  RecordingInfo,
   ReviewId,
   ReviewItem,
   ReviewWarning,
@@ -215,6 +217,18 @@ export class ReviewInbox {
   async shot(session: SessionId, id: number): Promise<string> {
     const { data } = await this.transport.call({ method: "browser.shot", params: { session, id } });
     return `data:image/png;base64,${data.png}`;
+  }
+
+  /** The last few recordings the item's agent made of its pages, without frames. */
+  async recordings(session: SessionId): Promise<RecordingInfo[]> {
+    const { data } = await this.transport.call({ method: "browser.recordings", params: { session } });
+    return data;
+  }
+
+  /** One of them, frame by frame. */
+  async recording(session: SessionId, id: number): Promise<RecordedFrame[]> {
+    const { data } = await this.transport.call({ method: "browser.recording", params: { session, id } });
+    return data.frames;
   }
 
   /** Runs the project's check again for the item; its line follows the core's change. */

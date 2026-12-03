@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { change, FakeReviewCore, review } from "../inbox/fake-review";
 import { ReviewInbox } from "../inbox/reviews.svelte";
 import { announced } from "../kit/announce.svelte";
@@ -52,6 +52,49 @@ const press = (code: string, extra: KeyboardEventInit) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true, ...extra }));
 
 describe("a task's Review tab", () => {
+  it("plays the agent's recording frame by frame, at the pace it was recorded", async () => {
+    const core = new FakeReviewCore();
+    core.items = [review("r1")];
+    const frames = [
+      { ms: 0, jpeg: "AAAA" },
+      { ms: 400, jpeg: "BBBB" },
+      { ms: 1500, jpeg: "CCCC" },
+    ];
+    core.recordings.set("s1", [
+      { id: 3, url: "http://localhost:5173/", title: "Shop", frames: 3, ms: 1600, shown: frames },
+    ]);
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "s1", () => [], new ReviewReads());
+    app = mount(TestHost, { target, props: { transport: core, review: task } });
+    await settle();
+    const line = named("Recording from the agent's browser, 2 s");
+    expect(line?.getAttribute("aria-expanded")).toBe("false");
+    const shown = () => target.querySelector("[data-testid=inbox-recording-frame]")?.getAttribute("src");
+    vi.useFakeTimers();
+    try {
+      line?.click();
+      for (let i = 0; i < 4; i++) {
+        flushSync();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      flushSync();
+      expect(shown()).toBe("data:image/jpeg;base64,AAAA");
+      vi.advanceTimersByTime(400);
+      flushSync();
+      expect(shown()).toBe("data:image/jpeg;base64,BBBB");
+      vi.advanceTimersByTime(1100);
+      flushSync();
+      expect(shown()).toBe("data:image/jpeg;base64,CCCC");
+      // At the end it stops; Play starts it again from the first frame.
+      named("Play")?.click();
+      flushSync();
+      expect(shown()).toBe("data:image/jpeg;base64,AAAA");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("draws a new plot and a new table from the task's copy instead of their diffs", async () => {
     const core = new FakeReviewCore();
     core.items = [

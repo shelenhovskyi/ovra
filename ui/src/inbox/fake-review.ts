@@ -12,6 +12,8 @@ import type {
   GhStatus,
   Project,
   PrStatus,
+  RecordedFrame,
+  RecordingInfo,
   Request,
   ResponseFor,
   ReviewItem,
@@ -100,6 +102,8 @@ export class FakeReviewCore implements Transport {
   checkLogs = new Map<string, string[]>();
   /** Screenshots the agent took, with their base64 PNGs, by session; none by default. */
   shots = new Map<string, (ShotInfo & { png: string })[]>();
+  /** Recordings the agent made, with their frames, by session; none by default. */
+  recordings = new Map<string, (RecordingInfo & { shown: RecordedFrame[] })[]>();
   /** What `review.warnings` answers, by item; none by default. */
   warnings = new Map<string, ReviewWarning[]>();
   /** What `pr.prepare` says of the person's `gh`. */
@@ -319,6 +323,17 @@ export class FakeReviewCore implements Transport {
         const shot = this.shots.get(session)?.find((s) => s.id === id);
         if (!shot) throw new CoreError({ code: "not_found", message: "that screenshot is no longer kept" });
         return { type: "browser.shot", data: { png: shot.png } };
+      }
+      case "browser.recordings":
+        return {
+          type: "browser.recordings",
+          data: (this.recordings.get(request.params.session) ?? []).map(({ shown: _, ...info }) => info),
+        };
+      case "browser.recording": {
+        const { session, id } = request.params;
+        const found = this.recordings.get(session)?.find((r) => r.id === id);
+        if (!found) throw new CoreError({ code: "not_found", message: "that recording is no longer kept" });
+        return { type: "browser.recording", data: { frames: found.shown } };
       }
       case "review.run_check":
         this.find(request.params.id);
