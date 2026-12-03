@@ -19,6 +19,7 @@ use crate::origin::origin;
 use crate::snapshot::{self, Refs};
 
 mod element;
+mod more;
 
 use element::stale;
 
@@ -453,6 +454,13 @@ impl Page {
                 text_gone,
                 timeout,
             } => self.wait_for(text, text_gone, timeout).await,
+            PageAction::Hover { target } => self.hover(&target).await,
+            PageAction::Tap { target } => self.tap(&target).await,
+            PageAction::Scroll { target, dx, dy } => self.scroll(target.as_deref(), dx, dy).await,
+            PageAction::Drag { from, to } => self.drag(&from, &to).await,
+            PageAction::Select { target, values } => self.select(&target, values).await,
+            PageAction::Point { target, note } => self.point(target.as_deref(), note).await,
+            PageAction::Emulate(viewport) => self.emulate(viewport).await,
         }
     }
 

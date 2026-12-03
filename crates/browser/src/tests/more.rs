@@ -1,0 +1,69 @@
+//! The agent's actions past a click, as CDP commands.
+
+use ovra_core::services::{Browser, PageAction, Viewport};
+
+use super::setup;
+
+#[tokio::test]
+async fn hover_tap_scroll_drag_select_point_and_emulate_become_cdp_commands() {
+    let s = setup();
+    let page = s
+        .open("s1", "http://localhost:5173/")
+        .await
+        .expect("open")
+        .id;
+    s.browser
+        .snapshot(&page, None, None)
+        .await
+        .expect("snapshot");
+    s.sent(&[]);
+    let phone = Viewport::named("phone").expect("phone");
+    for action in [
+        PageAction::Hover {
+            target: "e5".into(),
+        },
+        PageAction::Tap {
+            target: "e5".into(),
+        },
+        PageAction::Scroll {
+            target: None,
+            dx: 0,
+            dy: 300,
+        },
+        PageAction::Drag {
+            from: "e5".into(),
+            to: "e4".into(),
+        },
+        PageAction::Select {
+            target: "e4".into(),
+            values: vec!["Kyiv".into()],
+        },
+        PageAction::Point {
+            target: Some("e5".into()),
+            note: "Here".into(),
+        },
+        PageAction::Point {
+            target: None,
+            note: String::new(),
+        },
+        PageAction::Emulate(phone),
+    ] {
+        let shown = format!("{action:?}");
+        s.browser.act(&page, action).await.expect(&shown);
+    }
+    let sent: Vec<String> = s
+        .sent(&[
+            "Input.",
+            "Emulation.",
+            "Runtime.callFunctionOn",
+            "Runtime.evaluate",
+        ])
+        .into_iter()
+        // The functions are long; their start says which one ran.
+        .map(|line| match line.find("\"functionDeclaration\":\"") {
+            Some(at) => format!("{}…", &line[..(at + 40).min(line.len())]),
+            None => line,
+        })
+        .collect();
+    insta::assert_debug_snapshot!(sent);
+}

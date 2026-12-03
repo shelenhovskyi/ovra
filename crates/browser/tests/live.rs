@@ -297,3 +297,116 @@ async fn the_real_chromium_over_the_pipe() {
         started.elapsed()
     );
 }
+
+const MORE: &str = r#"<!doctype html><title>More</title>
+<select aria-label="City" onchange="out.textContent = 'City ' + this.value">
+<option value="k">Kyiv</option><option value="l">Lviv</option></select>
+<button onmouseover="this.textContent = 'Hovered'">Menu</button>
+<button ontouchstart="this.textContent = 'Touched'">Tap</button>
+<button onclick="out.textContent = 'w' + screen.width + ' t' + navigator.maxTouchPoints">Size</button>
+<p id="out"></p>"#;
+
+/// The ref of the first snapshot line that holds `what`.
+fn ref_of(snapshot: &str, what: &str) -> String {
+    snapshot
+        .lines()
+        .find(|l| l.contains(what))
+        .and_then(|l| l.split("[ref=").nth(1))
+        .map(|r| r.trim_end_matches(']').to_owned())
+        .unwrap_or_else(|| panic!("no {what} in {snapshot}"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs the real Chromium: just browser-live"]
+async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
+    let chromium = std::env::var_os("OVRA_BROWSER_LIVE").filter(|p| !p.is_empty());
+    let browser = ChromiumBrowser::new(Arc::new(PassThrough), chromium.map(Into::into));
+    let profile = SandboxProfile {
+        more_work_dirs: Vec::new(),
+        kind: ovra_core::services::ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_env: None,
+        work_dir: std::env::temp_dir(),
+        work_dir_read_only: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network: ProfileNetwork::Blocked,
+    };
+    let (port, _) = serve(|_| MORE.to_owned());
+    let sink: Arc<dyn BrowserSink> = Arc::new(Sink::default());
+    let url = format!("http://127.0.0.1:{port}/");
+    let session = SessionId("more".into());
+    let page = browser
+        .open(session.clone(), profile, url, None, sink)
+        .await
+        .expect("open")
+        .id;
+    let shows = |text: &str| PageAction::WaitFor {
+        text: Some(text.into()),
+        text_gone: None,
+        timeout: Duration::from_secs(5),
+    };
+    let phone = ovra_core::services::Viewport::named("phone").expect("phone");
+    browser
+        .act(&page, PageAction::Emulate(phone))
+        .await
+        .expect("emulate");
+    let snapshot = browser.snapshot(&page, None, None).await.expect("snapshot");
+    let (city, menu, tap) = (
+        ref_of(&snapshot, "combobox \"City\""),
+        ref_of(&snapshot, "button \"Menu\""),
+        ref_of(&snapshot, "button \"Tap\""),
+    );
+    let select = PageAction::Select {
+        target: city.clone(),
+        values: vec!["Lviv".into()],
+    };
+    browser.act(&page, select).await.expect("select");
+    browser.act(&page, shows("City l")).await.expect("chosen");
+    let missing = PageAction::Select {
+        target: city,
+        values: vec!["Odesa".into()],
+    };
+    let refused = browser.act(&page, missing).await.err().map(|e| e.message);
+    assert!(refused.is_some_and(|m| m.contains("Odesa")));
+
+    for (action, text) in [
+        (
+            PageAction::Hover {
+                target: menu.clone(),
+            },
+            "Hovered",
+        ),
+        (PageAction::Tap { target: tap }, "Touched"),
+    ] {
+        browser.act(&page, action).await.expect(text);
+        browser.act(&page, shows(text)).await.expect(text);
+    }
+
+    let point = PageAction::Point {
+        target: Some(menu),
+        note: "Here".into(),
+    };
+    browser.act(&page, point).await.expect("point");
+    let shot = browser.screenshot(&page, None, false).await.expect("shot");
+    assert!(shot.starts_with(b"\x89PNG"));
+    let unpoint = PageAction::Point {
+        target: None,
+        note: String::new(),
+    };
+    browser.act(&page, unpoint).await.expect("unpoint");
+
+    let snapshot = browser.snapshot(&page, None, None).await.expect("again");
+    let size = PageAction::Click {
+        target: ref_of(&snapshot, "button \"Size\""),
+        button: MouseButton::Left,
+        double: false,
+        modifiers: 0,
+    };
+    browser.act(&page, size).await.expect("size");
+    browser.act(&page, shows("w390 t5")).await.expect("a phone");
+    browser.end(&session);
+}

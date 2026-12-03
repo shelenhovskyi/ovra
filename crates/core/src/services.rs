@@ -1047,6 +1047,66 @@ pub enum PageAction {
         text_gone: Option<String>,
         timeout: Duration,
     },
+    /// The pointer over the element, without a press.
+    Hover {
+        target: String,
+    },
+    /// A finger's tap, as a phone sends it: touchstart, then touchend.
+    Tap {
+        target: String,
+    },
+    /// The wheel over the element, or over the middle of the page.
+    Scroll {
+        target: Option<String>,
+        dx: i32,
+        dy: i32,
+    },
+    /// Press on `from`, move to `to`, release.
+    Drag {
+        from: String,
+        to: String,
+    },
+    /// The options of a `<select>` whose value or text is one of `values`.
+    Select {
+        target: String,
+        values: Vec<String>,
+    },
+    /// Outlines the element with `note` beside it, for the person watching
+    /// the page, until the page is touched; `None` takes it away.
+    Point {
+        target: Option<String>,
+        note: String,
+    },
+    /// Sizes the viewport as a device does.
+    Emulate(Viewport),
+}
+
+/// A viewport: its size in CSS pixels, its pixel ratio, and whether it is
+/// a phone's or a tablet's (mobile layout and touch).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Viewport {
+    pub width: u32,
+    pub height: u32,
+    pub scale: u8,
+    pub mobile: bool,
+}
+
+impl Viewport {
+    /// The named preset: `phone`, `tablet` or `desktop`.
+    pub fn named(name: &str) -> Option<Self> {
+        let (width, height, scale, mobile) = match name {
+            "phone" => (390, 844, 2, true),
+            "tablet" => (820, 1180, 2, true),
+            "desktop" => (1280, 800, 1, false),
+            _ => return None,
+        };
+        Some(Self {
+            width,
+            height,
+            scale,
+            mobile,
+        })
+    }
 }
 
 /// An element: a snapshot ref or a pick.

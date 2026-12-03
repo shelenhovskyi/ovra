@@ -17,7 +17,7 @@ pub fn untrusted(origin: &str, text: &str) -> String {
 /// character other than a line break or tab, a line or paragraph
 /// separator, or a format character (text direction, zero width, soft
 /// hyphen, byte order mark).
-pub(crate) fn hides_text(c: char) -> bool {
+pub fn hides_text(c: char) -> bool {
     (c.is_control() && c != '\n' && c != '\t')
         || matches!(
             c,

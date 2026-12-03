@@ -24,7 +24,7 @@ const COORDINATOR_TOOLS: [&str; 5] = [
 /// Tools every session with IDE tools may call; the board's act on the
 /// caller's own task, the `server_*` ones on the caller's own work dir
 /// only, the `browser_*` ones on its own session's browser.
-const SHARED_TOOLS: [&str; 26] = [
+const SHARED_TOOLS: [&str; 33] = [
     "request_review",
     "push",
     "claim",
@@ -51,6 +51,13 @@ const SHARED_TOOLS: [&str; 26] = [
     "browser_network",
     "browser_screenshot",
     "browser_inspect",
+    "browser_hover",
+    "browser_tap",
+    "browser_scroll",
+    "browser_drag",
+    "browser_select",
+    "browser_point",
+    "browser_resize",
 ];
 
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.

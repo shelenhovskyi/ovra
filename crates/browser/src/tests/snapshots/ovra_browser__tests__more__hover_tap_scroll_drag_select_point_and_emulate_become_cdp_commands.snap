@@ -1,0 +1,26 @@
+---
+source: crates/browser/src/tests/more.rs
+expression: sent
+---
+[
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchTouchEvent {\"touchPoints\":[{\"x\":50,\"y\":32}],\"type\":\"touchStart\"}",
+    "Input.dispatchTouchEvent {\"touchPoints\":[],\"type\":\"touchEnd\"}",
+    "Input.dispatchMouseEvent {\"deltaX\":0,\"deltaY\":300,\"modifiers\":0,\"type\":\"mouseWheel\",\"x\":0,\"y\":0}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"button\":\"left\",\"clickCount\":1,\"modifiers\":0,\"type\":\"mousePressed\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"modifiers\":0,\"type\":\"mouseMoved\",\"x\":50,\"y\":32}",
+    "Input.dispatchMouseEvent {\"button\":\"left\",\"clickCount\":1,\"modifiers\":0,\"type\":\"mouseReleased\",\"x\":50,\"y\":32}",
+    "Runtime.callFunctionOn {\"arguments\":[{\"value\":[\"Kyiv\"]}],\"functionDeclaration\":\"function (values)…",
+    "Runtime.callFunctionOn {\"arguments\":[{\"value\":\"Here\"}],\"functionDeclaration\":\"function (note) {…",
+    "Runtime.evaluate {\"contextId\":7,\"expression\":\"globalThis.__ovraPoint && globalThis.__ovraPoint()\"}",
+    "Emulation.setDeviceMetricsOverride {\"deviceScaleFactor\":2,\"height\":844,\"mobile\":true,\"width\":390}",
+    "Emulation.setTouchEmulationEnabled {\"enabled\":true,\"maxTouchPoints\":5}",
+]

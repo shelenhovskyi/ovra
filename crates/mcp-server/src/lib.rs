@@ -26,7 +26,7 @@ const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
-const SHARED_TOOLS: [&str; 25] = [
+const SHARED_TOOLS: [&str; 32] = [
     "request_review",
     "open_in_ui",
     "claim",
@@ -52,6 +52,13 @@ const SHARED_TOOLS: [&str; 25] = [
     "browser_network",
     "browser_screenshot",
     "browser_inspect",
+    "browser_hover",
+    "browser_tap",
+    "browser_scroll",
+    "browser_drag",
+    "browser_select",
+    "browser_point",
+    "browser_resize",
 ];
 
 /// Tools only a worker may call: a coordinator has no changes of its own

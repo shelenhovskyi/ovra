@@ -69,7 +69,13 @@ impl Page {
     }
 
     /// Calls `function` on the object `id` in Ovra's world.
-    async fn on(&self, id: &Value, function: &str, args: Value, by_value: bool) -> Result<Value> {
+    pub(super) async fn on(
+        &self,
+        id: &Value,
+        function: &str,
+        args: Value,
+        by_value: bool,
+    ) -> Result<Value> {
         let params = json!({"objectId": id, "functionDeclaration": function, "arguments": args, "returnByValue": by_value});
         let answer = self.call("Runtime.callFunctionOn", params).await?;
         if answer.get("exceptionDetails").is_some() {

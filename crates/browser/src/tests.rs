@@ -174,6 +174,13 @@ async fn chrome(mut peer: Peer, script: Script) {
             "DOM.describeNode" => json!({ "node": { "backendNodeId": 17 } }),
             "DOM.getContentQuads" => json!({ "quads": [[10, 20, 90, 20, 90, 44, 10, 44]] }),
             "Page.createIsolatedWorld" => json!({ "executionContextId": 7 }),
+            "Runtime.callFunctionOn"
+                if m.params["functionDeclaration"]
+                    .as_str()
+                    .is_some_and(|f| f.starts_with("function (values)")) =>
+            {
+                json!({ "result": { "type": "string", "value": "" } })
+            }
             "Runtime.callFunctionOn" if m.params["returnByValue"] == json!(true) => {
                 json!({ "result": { "type": "object", "value": crate::pick::tests::read() } })
             }
@@ -709,3 +716,5 @@ fn profile_folders_get_random_private_names() {
         assert!(hex, "{name}");
     }
 }
+
+mod more;

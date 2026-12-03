@@ -324,7 +324,7 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 
 | Tool                 | Arguments                                                   |
 | -------------------- | ----------------------------------------------------------- |
-| `browser_open`       | `url`, `width?`, `height?` -> `page_id`                     |
+| `browser_open`       | `url`, `device?`, `width?`, `height?` -> `page_id`          |
 | `browser_navigate`   | `page_id`, `url` or `action` (`back`, `forward`, `reload`)  |
 | `browser_snapshot`   | `page_id`, `ref?` (a subtree), `depth?`                     |
 | `browser_click`      | `page_id`, `ref`, `button?`, `double?`, `modifiers?`        |
@@ -336,8 +336,22 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 | `browser_screenshot` | `page_id`, `ref?`, `full_page?` -> an image                 |
 | `browser_inspect`    | `page_id`, `ref` or `pick_id` -> styles, box, source, image |
 | `browser_close`      | `page_id`                                                   |
+| `browser_hover`      | `page_id`, `ref`                                            |
+| `browser_tap`        | `page_id`, `ref` (touchstart, touchend)                     |
+| `browser_scroll`     | `page_id`, `ref?`, `dx?`, `dy?` (the wheel)                 |
+| `browser_drag`       | `page_id`, `from`, `to` (refs)                              |
+| `browser_select`     | `page_id`, `ref` (a `<select>`), `values`                   |
+| `browser_point`      | `page_id`, `ref?` (none takes it away), `note?`             |
+| `browser_resize`     | `page_id`, `device?`, `width?`, `height?`                   |
 
 At most 4 pages per session. Every role gets them.
+
+`device` is `phone` (390x844), `tablet` (820x1180), both with a mobile
+layout and touch, or `desktop` (1280x800). `browser_point` shows the person
+something instead of describing it: the element is outlined in violet with
+the agent's note, in a closed shadow root over the page, until the page is
+pressed, a key is pressed or the agent points again. The note may not hold characters that hide
+text (direction marks, zero width, control characters).
 
 ### Page content is data
 

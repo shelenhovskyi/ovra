@@ -8,7 +8,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use ovra_core::Core;
 use ovra_core::protocol::browser::{MouseButton, PageId, PageInfo};
-use ovra_core::services::{ElementRef, PageAction, ToolCaller};
+use ovra_core::services::{ElementRef, PageAction, ToolCaller, Viewport};
 use ovra_core::untrusted::untrusted;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -21,6 +21,13 @@ const MAX_WAIT_MS: u64 = 30_000;
 /// how many without a `limit`.
 const MAX_ENTRIES: usize = 500;
 const DEFAULT_ENTRIES: usize = 100;
+/// The longest note `browser_point` shows.
+const MAX_NOTE: usize = 280;
+/// The most options `browser_select` names, and the longest of them.
+const MAX_VALUES: usize = 100;
+const MAX_VALUE: usize = 1000;
+/// The farthest one `browser_scroll` turns the wheel, either way.
+const MAX_SCROLL: i32 = 20_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +35,7 @@ struct Open {
     url: String,
     width: Option<u32>,
     height: Option<u32>,
+    device: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -102,6 +110,62 @@ struct WaitFor {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Target {
+    page_id: String,
+    #[serde(rename = "ref")]
+    target: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Scroll {
+    page_id: String,
+    #[serde(rename = "ref")]
+    target: Option<String>,
+    #[serde(default)]
+    dx: i32,
+    #[serde(default)]
+    dy: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Drag {
+    page_id: String,
+    from: String,
+    to: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Select {
+    page_id: String,
+    #[serde(rename = "ref")]
+    target: String,
+    values: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Point {
+    page_id: String,
+    #[serde(rename = "ref")]
+    target: Option<String>,
+    #[serde(default)]
+    note: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Resize {
+    page_id: String,
+    device: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Snapshot {
     page_id: String,
     #[serde(rename = "ref")]
@@ -161,6 +225,8 @@ pub(crate) async fn call(
         "browser_click" | "browser_type" | "browser_press_key" | "browser_wait_for" => {
             act(core, caller, name, arguments).await
         }
+        "browser_hover" | "browser_tap" | "browser_scroll" | "browser_drag" | "browser_select"
+        | "browser_point" | "browser_resize" => more(core, caller, name, arguments).await,
         "browser_close" => close(core, caller, arguments).await,
         "browser_snapshot" => snapshot(core, caller, arguments).await,
         "browser_console" => console(core, caller, arguments),
@@ -173,13 +239,127 @@ pub(crate) async fn call(
 }
 
 async fn open(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
-    let Open { url, width, height } = parse(arguments)?;
-    let size = match (width, height) {
-        (None, None) => None,
-        (w, h) => Some((w.unwrap_or(1280), h.unwrap_or(800))),
+    let Open {
+        url,
+        width,
+        height,
+        device,
+    } = parse(arguments)?;
+    let device = device
+        .map(|d| viewport(Some(&d), width, height))
+        .transpose()?;
+    let size = match (device, width, height) {
+        (Some(d), _, _) => Some((d.width, d.height)),
+        (None, None, None) => None,
+        (None, w, h) => Some((w.unwrap_or(1280), h.unwrap_or(800))),
     };
-    let page = core.browser_open(caller, url, size).await.map_err(failed)?;
+    let mut page = core.browser_open(caller, url, size).await.map_err(failed)?;
+    if let Some(device) = device {
+        let emulate = PageAction::Emulate(device);
+        page = match core.browser_act(caller, &page.id, emulate).await {
+            Ok(page) => page,
+            Err(e) => {
+                // A page without its device is not the one asked for.
+                let _ = core.browser_close(caller, &page.id).await;
+                return Err(failed(e));
+            }
+        };
+    }
     Ok(content(&page_json(&page)))
+}
+
+/// The named device, with `width` and `height` over its own; without a
+/// name, a desktop of that size.
+fn viewport(
+    device: Option<&str>,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<Viewport, String> {
+    let named = device.unwrap_or("desktop");
+    let mut viewport = Viewport::named(named)
+        .ok_or_else(|| format!("{named} is not a device: phone, tablet or desktop"))?;
+    viewport.width = width.unwrap_or(viewport.width);
+    viewport.height = height.unwrap_or(viewport.height);
+    if !(1..=4096).contains(&viewport.width) || !(1..=4096).contains(&viewport.height) {
+        return Err("width and height are 1 to 4096".to_owned());
+    }
+    Ok(viewport)
+}
+
+/// `browser_hover`, `browser_tap`, `browser_scroll`, `browser_drag`,
+/// `browser_select`, `browser_point` and `browser_resize`.
+async fn more(
+    core: &Core,
+    caller: &ToolCaller,
+    name: &str,
+    arguments: Value,
+) -> Result<Vec<Value>, String> {
+    let (page, action) = match name {
+        "browser_hover" | "browser_tap" => {
+            let Target { page_id, target } = parse(arguments)?;
+            let action = if name == "browser_hover" {
+                PageAction::Hover { target }
+            } else {
+                PageAction::Tap { target }
+            };
+            (page_id, action)
+        }
+        "browser_scroll" => {
+            let Scroll {
+                page_id,
+                target,
+                dx,
+                dy,
+            } = parse(arguments)?;
+            let within = -MAX_SCROLL..=MAX_SCROLL;
+            if !within.contains(&dx) || !within.contains(&dy) {
+                return Err(format!("dx and dy are within {MAX_SCROLL} pixels"));
+            }
+            (page_id, PageAction::Scroll { target, dx, dy })
+        }
+        "browser_drag" => {
+            let Drag { page_id, from, to } = parse(arguments)?;
+            (page_id, PageAction::Drag { from, to })
+        }
+        "browser_select" => {
+            let Select {
+                page_id,
+                target,
+                values,
+            } = parse(arguments)?;
+            if values.is_empty() || values.len() > MAX_VALUES {
+                return Err(format!("name 1 to {MAX_VALUES} values"));
+            }
+            if values.iter().any(|v| v.chars().count() > MAX_VALUE) {
+                return Err(format!("a value is {MAX_VALUE} characters at most"));
+            }
+            (page_id, PageAction::Select { target, values })
+        }
+        "browser_point" => {
+            let Point {
+                page_id,
+                target,
+                note,
+            } = parse(arguments)?;
+            if note.chars().count() > MAX_NOTE {
+                return Err(format!("a note is {MAX_NOTE} characters at most"));
+            }
+            if note.chars().any(ovra_core::untrusted::hides_text) {
+                return Err("a note may not hold characters that hide text".to_owned());
+            }
+            (page_id, PageAction::Point { target, note })
+        }
+        _ => {
+            let args: Resize = parse(arguments)?;
+            let viewport = viewport(args.device.as_deref(), args.width, args.height)?;
+            (args.page_id, PageAction::Emulate(viewport))
+        }
+    };
+    let after = core
+        .browser_act(caller, &PageId(page), action)
+        .await
+        .map_err(failed)?;
+    Ok(content(&page_json(&after)))
 }
 
 async fn navigate(
