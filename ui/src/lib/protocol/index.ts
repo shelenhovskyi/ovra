@@ -36,6 +36,7 @@ import type { SecretsEvent, SecretsRequest, SecretsResponse } from "./secrets";
 import type { ServersEvent, ServersRequest, ServersResponse, ServersResponseFor } from "./servers";
 import type { SetupRequest, SetupResponse } from "./setup";
 import type { ShellEvent, ShellRequest, ShellResponse, ShellResponseFor } from "./shell";
+import type { SimulatorRequest, SimulatorResponse, SimulatorResponseFor } from "./simulator";
 import type { SshEvent, SshRequest, SshResponse, SshResponseFor } from "./ssh";
 import type { StatsRequest, StatsResponse, StatsResponseFor } from "./stats";
 import type { TerminalsEvent, TerminalsRequest, TerminalsResponse } from "./terminals";
@@ -76,6 +77,7 @@ export type * from "./servers";
 export type { ServerId as DevServerId, ServerInfo as DevServerInfo } from "./servers";
 export type * from "./setup";
 export type * from "./shell";
+export type * from "./simulator";
 export type * from "./ssh";
 export type * from "./stats";
 export type * from "./terminals";
@@ -101,6 +103,7 @@ export type Request =
   | BrowserRequest
   | PrRequest
   | PowerRequest
+  | SimulatorRequest
   | ContextRequest
   | BoardRequest
   | RemoteRequest
@@ -132,6 +135,7 @@ export type Response =
   | BrowserResponse
   | PrResponse
   | PowerResponse
+  | SimulatorResponse
   | ContextResponse
   | BoardResponse
   | RemoteResponse
@@ -391,4 +395,6 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                                         ? ShellResponseFor<R["method"]>
                                         : R extends StatsRequest
                                           ? StatsResponseFor<R["method"]>
-                                          : never;
+                                          : R extends SimulatorRequest
+                                            ? SimulatorResponseFor<R["method"]>
+                                            : never;

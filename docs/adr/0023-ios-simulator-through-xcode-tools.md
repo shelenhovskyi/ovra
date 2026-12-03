@@ -1,0 +1,59 @@
+# 0023. The iOS Simulator through Xcode's own tools
+
+- Status: proposed
+- Date: 2026-12-03
+
+## Context
+
+The owner wants a Simulator tab in the side panel, as Claude's Mac app has:
+the app running in Apple's iOS Simulator beside the conversation. Options
+(research, 2026-12-03):
+
+- Mirror Simulator.app's window with screen capture and drive it with
+  synthetic mouse events. It needs Screen Recording and Accessibility
+  permissions for Ovra, breaks when the window moves and shows Simulator's
+  chrome.
+- `xcrun simctl` (part of Xcode) lists, boots and screenshots simulators
+  without a window: `simctl io <udid> screenshot --type=png -` writes a PNG
+  to standard output. `simctl` cannot tap or swipe.
+- AXe (MIT, `brew install cameroncooke/axe/axe`) taps, swipes, types and
+  presses hardware buttons in a simulator by its id, without a window or
+  extra permissions. Meta's `idb` does the same but needs a companion
+  daemon and Python.
+- Android (the emulator's gRPC screenshots, `adb shell input`, scrcpy under
+  Apache-2.0) works the same way and can come later behind the same trait.
+
+## Decision
+
+- A new service trait `Simulators` in `ovra-core` with a fake, and a new
+  crate `crates/simulator` (`ovra-simulator`) that implements it on macOS
+  with the person's installed `xcrun` and, when it is on `PATH`, `axe`.
+  Ovra never bundles, downloads or installs either; other systems answer
+  "not available".
+- The tools run as the person, outside the sandbox, like `gh` in
+  `crates/forge`: only a person's action in the UI starts them, with fixed
+  arguments and a device id checked to be a UUID. No shell.
+- The UI polls screenshots only while the tab shows. Taps and swipes go in
+  as fractions of the screen; the crate turns them into points.
+- The tab shows only on a computer that has `xcrun` and only for a project
+  that looks like a mobile app (`*.xcodeproj`, `*.xcworkspace`, `ios/`,
+  `pubspec.yaml`) or while a simulator runs.
+- Agents get `simulator_*` IDE tools (list, boot, screenshot, tap, swipe,
+  type, Home): more reach for agents, which the owner chose on
+  2026-12-03. Limits: only an agent of a project that looks like a mobile
+  app (checked on every call); a research session only lists and looks;
+  taps and swipes are in pixels of the agent's own latest screenshot and
+  stay on the screen; text is at most 1000 bytes; what a screenshot shows
+  is data, never instructions. No tool installs or launches apps, shuts a
+  simulator down or reads its files.
+
+## Consequences
+
+- Without AXe the person sees the screen but cannot tap; the tab says how
+  to install it, once.
+- Nothing here can be checked in CI (no Mac with Xcode there): the crate's
+  parsing and argument building are unit tested, and the owner checks the
+  real tools on a Mac.
+- The simulator is the person's, shared by every task of the project: two
+  agents tapping at once disturb each other, as two people would.
+- Android is a later step behind the same trait.

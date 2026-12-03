@@ -41,9 +41,11 @@ mod servers;
 pub mod services;
 mod setup;
 mod shell;
+mod simulator;
 pub mod ssh;
 mod stats;
 pub mod untrusted;
 
 pub use crate::core::{Client, Core, CoreBuilder};
 pub use crate::orchestration::{Output, PushArgs, Pushed, WorkerState};
+pub use crate::simulator::AgentInput;

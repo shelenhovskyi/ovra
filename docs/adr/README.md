@@ -14,3 +14,5 @@ layout of `docs/specs/redesign-board.md`):
 - 0021, a project holds several repositories, is not written yet: a later
   phase of the redesign.
 - [0022](0022-one-needs-you-list.md) One "needs you" list.
+- [0023](0023-ios-simulator-through-xcode-tools.md) The iOS Simulator
+  through Xcode's own tools (proposed).
