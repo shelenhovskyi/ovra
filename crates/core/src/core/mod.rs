@@ -591,6 +591,10 @@ impl Core {
         self.inner.git.as_ref()
     }
 
+    pub(crate) fn agent_runtime(&self) -> &dyn AgentRuntime {
+        self.inner.agents.as_ref()
+    }
+
     pub(crate) fn fs_service(&self) -> &dyn FsService {
         self.inner.fs.as_ref()
     }

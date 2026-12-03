@@ -363,8 +363,12 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                     ? SetupResponse
                     : R extends CatalogRequest
                       ? R["method"] extends "catalog.list"
-                        ? CatalogResponse
-                        : { type: "ok" }
+                        ? Extract<CatalogResponse, { type: "catalog.items" }>
+                        : R["method"] extends "catalog.read_personal"
+                          ? Extract<CatalogResponse, { type: "catalog.file" }>
+                          : R["method"] extends "catalog.write_personal"
+                            ? Extract<CatalogResponse, { type: "catalog.written" }>
+                            : { type: "ok" }
                       : R extends SshRequest
                         ? SshResponseFor<R["method"]>
                         : R extends { method: "agents.resume_interrupted" }

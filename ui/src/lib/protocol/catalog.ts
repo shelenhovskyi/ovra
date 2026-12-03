@@ -1,16 +1,31 @@
 // Mirrors crates/core/src/protocol/catalog.rs.
 
 import type { AgentKind } from "./agents";
+import type { FileContent } from "./fs";
 
 export type CatalogRequest =
-  /** Everything the project's files give its agents. */
-  | { method: "catalog.list"; params: { project: string } }
+  /**
+   * Everything the project's files give its agents, or with `personal` what
+   * the folder of the project's Claude account (`~/.claude`) gives every
+   * session; paths relative to that folder.
+   */
+  | { method: "catalog.list"; params: { project: string; personal?: boolean } }
+  /** One file of the account's folder: `CLAUDE.md`, `settings.json`, `skills/**`, `agents/**.md`, `commands/**.md`. */
+  | { method: "catalog.read_personal"; params: { project: string; path: string } }
+  /** Writes one such file; `create` refuses one that is there, else `expected_mtime_ms` one that changed. */
+  | {
+      method: "catalog.write_personal";
+      params: { project: string; path: string; text: string; expected_mtime_ms: number | null; create?: boolean };
+    }
   /** Turns a server of `.mcp.json` on or off for Ovra's agents; on pins it as written now. */
   | { method: "catalog.set_server"; params: { project: string; name: string; on: boolean } }
   /** Turns one tool of a server that is on off or on again. */
   | { method: "catalog.set_tool"; params: { project: string; server: string; tool: string; on: boolean } };
 
-export type CatalogResponse = { type: "catalog.items"; data: Catalog };
+export type CatalogResponse =
+  | { type: "catalog.items"; data: Catalog }
+  | { type: "catalog.file"; data: FileContent }
+  | { type: "catalog.written"; data: { mtime_ms: number } };
 
 export type Catalog = {
   /** By kind, then by path and name. */

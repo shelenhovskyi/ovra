@@ -6,6 +6,7 @@ use crate::protocol::agents::AgentKind;
 use crate::protocol::catalog::{
     CatalogItem, CatalogKind, CatalogRequest, CatalogResponse, ServerTool, ServerUse,
 };
+use crate::protocol::fs::FileBody;
 use crate::protocol::netproxy::{AllowedHost, Allowlist};
 use crate::protocol::projects::{ProjectId, ProjectsRequest, ProjectsResponse};
 use crate::protocol::{ErrorCode, ProtocolError, Request, Response};
@@ -507,4 +508,143 @@ async fn lists_instructions_files_in_subfolders() {
             ),
         ]
     );
+}
+
+/// A runtime whose default account keeps its own files in `ACCOUNT`.
+#[derive(Debug)]
+struct Account;
+
+const ACCOUNT: &str = test_path!("/home/me/.claude");
+
+impl crate::services::AgentRuntime for Account {
+    fn start(
+        &self,
+        _: crate::services::AgentSpec,
+        _: crate::services::AgentHost,
+    ) -> Result<Box<dyn crate::services::RunningAgent>, ProtocolError> {
+        Err(ProtocolError::new(ErrorCode::Unavailable, "no agents here"))
+    }
+    fn account_dir(&self, config_dir: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+        Some(config_dir.unwrap_or_else(|| ACCOUNT.into()))
+    }
+}
+
+async fn personal_fixture(files: &[(&str, &str)]) -> (Core, ProjectId, Arc<MemoryFs>) {
+    let fs = Arc::new(MemoryFs::default());
+    for (path, text) in files {
+        fs.put(Path::new(ACCOUNT), path, text);
+    }
+    fs.put(Path::new(ROOT), "AGENTS.md", "The project's own.");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs.clone())
+        .agents(Arc::new(Account))
+        .build();
+    let added = core
+        .handle(Request::Projects(ProjectsRequest::Add {
+            root: ROOT.into(),
+        }))
+        .await;
+    let Ok(Response::Projects(ProjectsResponse::Project(project))) = added else {
+        panic!("{added:?}");
+    };
+    (core, project.id, fs)
+}
+
+#[tokio::test]
+async fn lists_the_accounts_own_files_which_every_session_loads() {
+    let (core, project, _) = personal_fixture(&[
+        ("CLAUDE.md", "# Me\n\nAnswer briefly.\n"),
+        (
+            "skills/notes/SKILL.md",
+            "---\nname: notes\ndescription: Takes notes.\n---\n",
+        ),
+        (
+            "agents/critic.md",
+            "---\nname: critic\ndescription: Criticises.\n---\n",
+        ),
+        ("commands/standup.md", "Write my standup."),
+        (
+            "settings.json",
+            r#"{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say done"}]}]}}"#,
+        ),
+        (".credentials.json", "{\"token\": \"secret\"}"),
+    ])
+    .await;
+    let request = Request::Catalog(CatalogRequest::List {
+        project,
+        personal: true,
+    });
+    let Ok(Response::Catalog(CatalogResponse::Items(catalog))) = core.handle(request).await else {
+        panic!("not listed");
+    };
+    let found: Vec<_> = catalog
+        .items
+        .iter()
+        .map(|i| (i.kind, i.path.as_str(), i.loads))
+        .collect();
+    use crate::protocol::catalog::Loads::Always;
+    assert_eq!(
+        found,
+        [
+            (CatalogKind::Rules, "CLAUDE.md", Always),
+            (CatalogKind::Skill, "skills/notes/SKILL.md", Always),
+            (CatalogKind::Subagent, "agents/critic.md", Always),
+            (CatalogKind::Command, "commands/standup.md", Always),
+            (CatalogKind::Hook, "settings.json", Always),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn reads_and_writes_only_the_accounts_own_files_and_never_overwrites_by_creating() {
+    let (core, project, _) =
+        personal_fixture(&[("CLAUDE.md", "old"), (".credentials.json", "secret")]).await;
+    let read = |path: &str| {
+        Request::Catalog(CatalogRequest::ReadPersonal {
+            project: project.clone(),
+            path: path.into(),
+        })
+    };
+    let write = |path: &str, create: bool| {
+        Request::Catalog(CatalogRequest::WritePersonal {
+            project: project.clone(),
+            path: path.into(),
+            text: "new".into(),
+            expected_mtime_ms: None,
+            create,
+        })
+    };
+    let code = |r: Result<Response, ProtocolError>| r.err().map(|e| e.code);
+    assert_eq!(
+        code(core.handle(read(".credentials.json")).await),
+        Some(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(core.handle(write(".credentials.json", false)).await),
+        Some(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(core.handle(write("../.bashrc", false)).await),
+        Some(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(core.handle(write("CLAUDE.md", true)).await),
+        Some(ErrorCode::Conflict)
+    );
+    assert!(matches!(
+        core.handle(read("CLAUDE.md")).await,
+        Ok(Response::Catalog(CatalogResponse::File(_)))
+    ));
+    assert!(matches!(
+        core.handle(write("commands/ship.md", true)).await,
+        Ok(Response::Catalog(CatalogResponse::Written { .. }))
+    ));
+    for (path, want) in [("commands/ship.md", "new"), ("CLAUDE.md", "old")] {
+        let Ok(Response::Catalog(CatalogResponse::File(file))) = core.handle(read(path)).await
+        else {
+            panic!("{path} not read");
+        };
+        assert_eq!(file.body, FileBody::Text { text: want.into() }, "{path}");
+    }
 }

@@ -9,16 +9,44 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::agents::AgentKind;
+use super::fs::FileContent;
 use super::netproxy::AllowedHost;
 use super::projects::ProjectId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params")]
 pub enum CatalogRequest {
-    /// Everything the project's files give its agents. Answers
-    /// `catalog.items`.
+    /// Everything the project's files give its agents, or with `personal`
+    /// what the folder of the Claude account the project's sessions run
+    /// with gives every session (`~/.claude`): its `CLAUDE.md`, skills,
+    /// subagents, commands and hooks, paths relative to that folder.
+    /// Answers `catalog.items`.
     #[serde(rename = "catalog.list")]
-    List { project: ProjectId },
+    List {
+        project: ProjectId,
+        #[serde(default)]
+        personal: bool,
+    },
+    /// Reads one file of the account's folder of the kind `catalog.list`
+    /// with `personal` lists: `CLAUDE.md`, `settings.json` (its hooks), a
+    /// skill's files under `skills/`, Markdown under `agents/` and
+    /// `commands/`. Nothing else in it, such as its login or transcripts,
+    /// is ever reached. Answers `catalog.file`.
+    #[serde(rename = "catalog.read_personal")]
+    ReadPersonal { project: ProjectId, path: String },
+    /// Writes one such file, only on the person's press. With `create`,
+    /// refused with `conflict` when it is there already; otherwise, with
+    /// `expected_mtime_ms`, refused with `conflict` when it changed since.
+    /// Answers `catalog.written`.
+    #[serde(rename = "catalog.write_personal")]
+    WritePersonal {
+        project: ProjectId,
+        path: String,
+        text: String,
+        expected_mtime_ms: Option<u64>,
+        #[serde(default)]
+        create: bool,
+    },
     /// Turns a server of the project's `.mcp.json` on or off for Ovra's
     /// agents. On pins its definition as written now; a server that needs
     /// what Ovra does not pass ([`ServerUse::blocked`]) is refused. Answers
@@ -44,6 +72,10 @@ pub enum CatalogRequest {
 pub enum CatalogResponse {
     #[serde(rename = "catalog.items")]
     Items(Catalog),
+    #[serde(rename = "catalog.file")]
+    File(FileContent),
+    #[serde(rename = "catalog.written")]
+    Written { mtime_ms: u64 },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,7 +238,7 @@ mod tests {
             }),
         };
         insta::assert_json_snapshot!(serde_json::json!({
-            "request": Request::Catalog(CatalogRequest::List { project: ProjectId("p1".into()) }),
+            "request": Request::Catalog(CatalogRequest::List { project: ProjectId("p1".into()), personal: false }),
             "response": Response::Catalog(CatalogResponse::Items(Catalog { items: vec![item] })),
         }));
         insta::assert_json_snapshot!(

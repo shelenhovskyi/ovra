@@ -5,6 +5,7 @@
 //! their names.
 
 mod frontmatter;
+mod personal;
 pub(crate) mod servers;
 #[cfg(test)]
 mod tests;
@@ -35,7 +36,29 @@ pub(crate) async fn handle(
     request: CatalogRequest,
 ) -> Result<Response, ProtocolError> {
     let project = match request {
-        CatalogRequest::List { project } => project,
+        CatalogRequest::List {
+            project,
+            personal: false,
+        } => project,
+        CatalogRequest::List {
+            project,
+            personal: true,
+        } => {
+            let items = personal::list(core, &project).await?;
+            return Ok(Response::Catalog(CatalogResponse::Items(Catalog { items })));
+        }
+        CatalogRequest::ReadPersonal { project, path } => {
+            return personal::read(core, &project, &path).await;
+        }
+        CatalogRequest::WritePersonal {
+            project,
+            path,
+            text,
+            expected_mtime_ms,
+            create,
+        } => {
+            return personal::write(core, &project, &path, text, expected_mtime_ms, create).await;
+        }
         CatalogRequest::SetServer { project, name, on } => {
             servers::set_server(core, &project, &name, on).await?;
             return Ok(Response::Ok(OkResponse::Ok));
@@ -135,7 +158,7 @@ impl Reader<'_> {
 async fn list(reader: &Reader<'_>) -> Vec<CatalogItem> {
     let mut items = Vec::new();
     rules(reader, &mut items).await;
-    skills(reader, &mut items).await;
+    skills(reader, ".claude/skills", &mut items).await;
     markdown(reader, ".claude/agents", CatalogKind::Subagent, &mut items).await;
     markdown(reader, ".claude/commands", CatalogKind::Command, &mut items).await;
     gemini_commands(reader, &mut items).await;
@@ -330,9 +353,10 @@ async fn nested_rules(reader: &Reader<'_>) -> Vec<(String, Vec<AgentKind>, Loads
         .collect()
 }
 
-async fn skills(reader: &Reader<'_>, items: &mut Vec<CatalogItem>) {
+/// Skills: one folder each under `root` with a `SKILL.md`.
+async fn skills(reader: &Reader<'_>, root: &str, items: &mut Vec<CatalogItem>) {
     let mut folders: Vec<String> = reader
-        .dir(".claude/skills")
+        .dir(root)
         .await
         .into_iter()
         .filter(|(_, kind)| *kind != EntryKind::File)
@@ -340,7 +364,7 @@ async fn skills(reader: &Reader<'_>, items: &mut Vec<CatalogItem>) {
         .collect();
     folders.sort();
     for folder in folders {
-        let dir = format!(".claude/skills/{folder}");
+        let dir = format!("{root}/{folder}");
         let path = format!("{dir}/SKILL.md");
         let Some(text) = reader.text(&path).await else {
             continue;
