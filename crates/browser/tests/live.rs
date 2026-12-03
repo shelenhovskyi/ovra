@@ -304,7 +304,8 @@ const MORE: &str = r#"<!doctype html><title>More</title>
 <button onmouseover="this.textContent = 'Hovered'">Menu</button>
 <button ontouchstart="this.textContent = 'Touched'">Tap</button>
 <button onclick="out.textContent = 'w' + screen.width + ' t' + navigator.maxTouchPoints">Size</button>
-<p id="out"></p>"#;
+<p id="out"></p>
+<script>performance.mark("first-contentful-paint", { startTime: 1e300 });</script>"#;
 
 /// The ref of the first snapshot line that holds `what`.
 fn ref_of(snapshot: &str, what: &str) -> String {
