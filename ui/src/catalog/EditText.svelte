@@ -9,6 +9,7 @@ import type { Files } from "./files";
 
 let {
   files,
+  draftKey,
   path,
   drafts,
   warning = null,
@@ -16,6 +17,8 @@ let {
 }: {
   /** The project's files or the account's. */
   files: Files;
+  /** Keys this file's draft: the project and whose files. */
+  draftKey: string;
   path: string;
   /** Typed, unsaved text by path and the file time it was typed over, shared with the view. */
   drafts: Map<string, { text: string; mtime: number | null }>;
@@ -45,7 +48,7 @@ async function load(at: string): Promise<void> {
     }
     // A kept draft saves against the file as it was typed over: a change on
     // disk since then is refused, not written over.
-    const draft = drafts.get(`${files.scope}:${at}`);
+    const draft = drafts.get(`${draftKey}:${at}`);
     file = draft ? { text: read.text, mtime: draft.mtime } : read;
     text = draft?.text ?? read.text;
   } catch (err) {
@@ -58,8 +61,8 @@ function message(err: unknown): string {
 }
 
 function typed(value: string): void {
-  if (file && value !== file.text) drafts.set(`${files.scope}:${path}`, { text: value, mtime: file.mtime });
-  else drafts.delete(`${files.scope}:${path}`);
+  if (file && value !== file.text) drafts.set(`${draftKey}:${path}`, { text: value, mtime: file.mtime });
+  else drafts.delete(`${draftKey}:${path}`);
 }
 
 async function save(): Promise<void> {
@@ -68,7 +71,7 @@ async function save(): Promise<void> {
   error = "";
   try {
     await files.write(path, text, file.mtime);
-    drafts.delete(`${files.scope}:${path}`);
+    drafts.delete(`${draftKey}:${path}`);
     done(true);
   } catch (err) {
     error =
@@ -81,7 +84,7 @@ async function save(): Promise<void> {
 }
 
 function cancel(): void {
-  drafts.delete(`${files.scope}:${path}`);
+  drafts.delete(`${draftKey}:${path}`);
   done(false);
 }
 

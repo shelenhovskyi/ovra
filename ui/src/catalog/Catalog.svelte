@@ -278,7 +278,7 @@ function onListKeydown(event: KeyboardEvent): void {
       Could not read {scope === "project" ? "the project's" : "your"} agent files: {error}
     </p>
   {:else if !items}
-    <p class="muted note">Reading the project's agent files…</p>
+    <p class="muted note">Reading {scope === "project" ? "the project's" : "your"} agent files…</p>
   {:else if teaching && items.length === 0}
     <Teach {transport} project={project.id} done={taught} cancel={() => (teaching = false)} />
   {:else if making && items.length === 0}
@@ -391,6 +391,7 @@ function onListKeydown(event: KeyboardEvent): void {
             {#key item.path}
               <EditText
                 files={files ?? projectFiles(transport, project.id)}
+                draftKey={`${project.id}:${scope}`}
                 path={item.path}
                 {drafts}
                 warning={item.kind === "hook" ? "Commands in this file run on their own, without asking." : null}

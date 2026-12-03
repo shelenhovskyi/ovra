@@ -44,6 +44,7 @@ async fn fixture_fs(files: &[(&str, &str)]) -> (Core, ProjectId, Arc<MemoryFs>) 
 async fn list(core: &Core, project: &ProjectId) -> Result<Vec<CatalogItem>, ErrorCode> {
     let request = Request::Catalog(CatalogRequest::List {
         project: project.clone(),
+        personal: false,
     });
     match core.handle(request).await {
         Ok(Response::Catalog(CatalogResponse::Items(catalog))) => Ok(catalog.items),
@@ -647,4 +648,73 @@ async fn reads_and_writes_only_the_accounts_own_files_and_never_overwrites_by_cr
         };
         assert_eq!(file.body, FileBody::Text { text: want.into() }, "{path}");
     }
+}
+
+#[tokio::test]
+async fn never_follows_a_link_out_of_its_place_in_the_accounts_folder() {
+    let (core, project, fs) = personal_fixture(&[
+        (
+            "agents/critic.md",
+            "---\nname: critic\ndescription: Criticises.\n---\n",
+        ),
+        ("agents/login.md", "the login's text"),
+    ])
+    .await;
+    // `agents/login.md` is a link to `../.credentials.json`.
+    fs.links_out
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert((Path::new(ACCOUNT).join("agents"), "login.md".into()));
+    let list = Request::Catalog(CatalogRequest::List {
+        project: project.clone(),
+        personal: true,
+    });
+    let Ok(Response::Catalog(CatalogResponse::Items(catalog))) = core.handle(list).await else {
+        panic!("not listed");
+    };
+    let paths: Vec<_> = catalog.items.iter().map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["agents/critic.md"]);
+    for request in [
+        CatalogRequest::ReadPersonal {
+            project: project.clone(),
+            path: "agents/login.md".into(),
+        },
+        CatalogRequest::WritePersonal {
+            project: project.clone(),
+            path: "agents/login.md".into(),
+            text: "x".into(),
+            expected_mtime_ms: Some(1),
+            create: false,
+        },
+    ] {
+        let code = core
+            .handle(Request::Catalog(request))
+            .await
+            .err()
+            .map(|e| e.code);
+        assert_eq!(code, Some(ErrorCode::Forbidden));
+    }
+}
+
+#[tokio::test]
+async fn a_personal_write_without_a_time_never_writes_over_a_file() {
+    let (core, project, _) = personal_fixture(&[("CLAUDE.md", "old")]).await;
+    let write = |mtime: Option<u64>| {
+        Request::Catalog(CatalogRequest::WritePersonal {
+            project: project.clone(),
+            path: "CLAUDE.md".into(),
+            text: "new".into(),
+            expected_mtime_ms: mtime,
+            create: false,
+        })
+    };
+    let code = |r: Result<Response, ProtocolError>| r.err().map(|e| e.code);
+    assert_eq!(
+        code(core.handle(write(None)).await),
+        Some(ErrorCode::Conflict)
+    );
+    assert_eq!(
+        code(core.handle(write(Some(999))).await),
+        Some(ErrorCode::Conflict)
+    );
 }

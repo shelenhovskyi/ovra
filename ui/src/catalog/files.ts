@@ -9,7 +9,7 @@ import { readText, writeText } from "./teach";
 
 export type Scope = "project" | "personal";
 
-export type Read = { text: string; mtime: number };
+type Read = { text: string; mtime: number };
 
 export type Files = {
   scope: Scope;

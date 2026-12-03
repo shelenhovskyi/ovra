@@ -24,7 +24,7 @@ pub enum CatalogRequest {
     #[serde(rename = "catalog.list")]
     List {
         project: ProjectId,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         personal: bool,
     },
     /// Reads one file of the account's folder of the kind `catalog.list`
@@ -241,6 +241,24 @@ mod tests {
             "request": Request::Catalog(CatalogRequest::List { project: ProjectId("p1".into()), personal: false }),
             "response": Response::Catalog(CatalogResponse::Items(Catalog { items: vec![item] })),
         }));
+        insta::assert_json_snapshot!(
+            "personal",
+            serde_json::json!({
+                "list": Request::Catalog(CatalogRequest::List { project: ProjectId("p1".into()), personal: true }),
+                "read": Request::Catalog(CatalogRequest::ReadPersonal {
+                    project: ProjectId("p1".into()),
+                    path: "CLAUDE.md".into(),
+                }),
+                "write": Request::Catalog(CatalogRequest::WritePersonal {
+                    project: ProjectId("p1".into()),
+                    path: "skills/notes/SKILL.md".into(),
+                    text: "Takes notes.".into(),
+                    expected_mtime_ms: None,
+                    create: true,
+                }),
+                "written": Response::Catalog(CatalogResponse::Written { mtime_ms: 7 }),
+            })
+        );
         insta::assert_json_snapshot!(
             "server_use",
             serde_json::json!({
