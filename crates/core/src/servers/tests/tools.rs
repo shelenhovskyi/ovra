@@ -2,8 +2,11 @@
 
 use std::time::Duration;
 
-use super::{Fx, caller, code, coordinator_and_worker, fx, list, person_starts};
+use super::{
+    Fx, caller, code, coordinator_and_worker, fx, fx_with, list, ok, person_starts, proxies,
+};
 use crate::Core;
+use crate::fakes::FakeDevServers;
 use crate::protocol::agents::SessionId;
 use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget};
 use crate::protocol::servers::{ServerId, ServerStatus};
@@ -134,4 +137,47 @@ async fn an_agent_shows_only_its_own_ready_server_in_its_own_task() {
             break;
         }
     }
+}
+
+#[tokio::test]
+async fn without_a_sandbox_the_person_and_full_access_agents_start_servers_and_nobody_else() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f: Fx = fx_with(dev).await;
+    let begin = serde_json::json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "b", "access": "full_access"}});
+    coordinator_and_worker(&f).await;
+    ok(&f.core, begin).await;
+    let full = caller("s3", ToolRole::Coordinator);
+    // A task's part at its default level.
+    let asks = caller("s2", ToolRole::Worker);
+
+    let refused = f.core.server_start(&asks, "web", Duration::ZERO).await;
+    assert_eq!(code(refused), ErrorCode::Unavailable);
+    let web = f.core.server_start(&full, "web", Duration::ZERO).await;
+    let web = web.unwrap_or_else(|e| panic!("{e}"));
+    let api = person_starts(&f, "api").await;
+    let running = f.dev.running.lock().map(|r| r.clone()).unwrap_or_default();
+    let pods: Vec<bool> = [&web.id, &api.id]
+        .iter()
+        .map(|id| running.get(*id).is_some_and(|s| s.pod.unsandboxed))
+        .collect();
+    assert_eq!(pods, [true, true]);
+    // The person's browser and Preview reach it on the host.
+    assert_eq!(web.host_url.as_deref(), Some("http://localhost:5173/"));
+    // Nothing would make an unsandboxed pod's servers use a proxy.
+    assert!(
+        !proxies(&f).iter().any(|p| p.starts_with("pod-")),
+        "{:?}",
+        proxies(&f)
+    );
+}
+
+#[tokio::test]
+async fn with_a_sandbox_pods_never_run_without_it() {
+    let f: Fx = fx().await;
+    let api = person_starts(&f, "api").await;
+    let running = f.dev.running.lock().map(|r| r.clone()).unwrap_or_default();
+    assert_eq!(running.get(&api.id).map(|s| s.pod.unsandboxed), Some(false));
+    assert_eq!(api.host_url, None);
 }

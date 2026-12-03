@@ -436,3 +436,52 @@ it("shows the task's first ready server once when the person opens Preview, and 
   expect(workspace.side.tab).toBe("terminal");
   target.remove();
 });
+
+it("shows a server that runs on this computer in a frame, with Open in browser, and no agent browser", async () => {
+  const calls: { method: string; params: { url?: string } }[] = [];
+  const server = {
+    id: "srv9",
+    project: "p1",
+    name: "web",
+    work_dir: null,
+    status: { state: "ready" },
+    generation: 1,
+    port: 5173,
+    started_by: { kind: "agent", session: "t7" },
+    host_url: "http://localhost:5173/",
+  };
+  const transport: Transport = {
+    call: ((request: { method: string; params: { url?: string } }) => {
+      calls.push(request);
+      if (request.method === "servers.list")
+        return Promise.resolve({ data: { definitions: [], servers: [server], error: null } });
+      if (request.method === "open.url") return Promise.resolve({ data: {} });
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  agentSessions(transport).byId.set("t7", {
+    id: "t7",
+    project: "p1",
+    title: "Hero section",
+    status: { state: "working" },
+  } as unknown as SessionInfo);
+  const workspace = new Workspace();
+  workspace.openTask("t7");
+  workspace.setSide({ open: true, tab: "preview", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  for (let i = 0; i < 5; i++) await tick();
+  flushSync();
+  const frame = target.querySelector<HTMLIFrameElement>("[data-testid=host-frame] iframe");
+  expect(frame?.getAttribute("src")).toBe("http://localhost:5173/");
+  expect(frame?.getAttribute("sandbox")).not.toContain("allow-top-navigation");
+  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=host-frame] button")]
+    .find((b) => b.textContent === "Open in browser")
+    ?.click();
+  await tick();
+  const asked = calls.filter((c) => c.method === "open.url" || c.method.startsWith("browser."));
+  expect(asked.map((c) => [c.method, c.params?.url])).toEqual([["open.url", "http://localhost:5173/"]]);
+  target.remove();
+});

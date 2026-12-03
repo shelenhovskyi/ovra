@@ -19,7 +19,12 @@ pub(super) struct Pod {
 
 /// The pod of `place`, started with its netproxy if it does not run. Its
 /// profile is an agent's for that work dir, exposing every defined port.
-pub(super) async fn pod(core: &Core, place: &Place, defs: &[ServerDef]) -> Result<PodSpec> {
+pub(super) async fn pod(
+    core: &Core,
+    place: &Place,
+    defs: &[ServerDef],
+    unsandboxed: bool,
+) -> Result<PodSpec> {
     let servers = core.dev_servers();
     let project = core.project_store().get(&place.project)?;
     let running = servers
@@ -30,7 +35,7 @@ pub(super) async fn pod(core: &Core, place: &Place, defs: &[ServerDef]) -> Resul
     let network = match running {
         Some(network) => network,
         None => {
-            let (session, network) = start_proxy(core, &place.project).await?;
+            let (session, network) = start_proxy(core, &place.project, unsandboxed).await?;
             let pod = Pod {
                 project: place.project.clone(),
                 session,
@@ -54,20 +59,26 @@ pub(super) async fn pod(core: &Core, place: &Place, defs: &[ServerDef]) -> Resul
         project: place.project.clone(),
         work_dir: place.dir.clone(),
         profile,
+        unsandboxed,
     })
 }
 
 /// Starts a pod's netproxy as `pod-<n>` with the project's allowlist and
 /// no secrets; refusals are reported for that id. It belongs to no agent:
 /// every provider's base list, as before providers (ADR 0011).
-async fn start_proxy(core: &Core, project: &ProjectId) -> Result<(SessionId, ProfileNetwork)> {
+/// A pod without a sandbox gets none: nothing would make its servers use it.
+async fn start_proxy(
+    core: &Core,
+    project: &ProjectId,
+    unsandboxed: bool,
+) -> Result<(SessionId, ProfileNetwork)> {
     let servers = core.dev_servers();
     let session = {
         let mut state = servers.lock();
         state.pods_made += 1;
         SessionId(format!("pod-{}", state.pods_made))
     };
-    let Some(net) = &servers.net else {
+    let Some(net) = servers.net.as_ref().filter(|_| !unsandboxed) else {
         return Ok((session, ProfileNetwork::Open));
     };
     let store = core.project_store();

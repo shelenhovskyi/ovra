@@ -10,6 +10,7 @@ import PageView from "../browser/PageView.svelte";
 import type { PageId, SessionInfo } from "../lib/protocol";
 import type { ServerInfo } from "../lib/protocol/servers";
 import { useOvra } from "../shell/context";
+import HostFrame from "./HostFrame.svelte";
 import { previewWish, takeWish } from "./preview-wish.svelte";
 
 let {
@@ -25,10 +26,13 @@ let {
 
 const browsers = sessionBrowsers(useOvra().transport);
 let chosen = $state<PageId | null>(null);
+/** The server shown in a frame: one that runs on the host, without a sandbox (`host_url`). */
+let framed = $state<string | null>(null);
 let error = $state<string | null>(null);
 
 const pages = $derived(browsers.of(session.id));
 const page = $derived(pages.find((p) => p.id === chosen) ?? pages[0] ?? null);
+const frame = $derived(servers.find((s) => s.id === framed && s.host_url && s.status.state === "ready") ?? null);
 
 // The server asked for ("Open preview", or the agent's own ask), else the first ready one once, so opening
 // Preview shows the page without another press.
@@ -42,13 +46,15 @@ $effect(() => {
     const wish = takeWish(session.id);
     const wanted = wish === undefined ? undefined : (ready.find((s) => s.id === wish) ?? first);
     if (wanted) void show(wanted);
-    else if (!shownFirst && pages.length === 0) void show(first);
+    else if (!shownFirst && pages.length === 0 && !frame) void show(first);
     shownFirst = true;
   });
 });
 
 async function show(server: ServerInfo): Promise<void> {
   error = null;
+  framed = server.host_url ? server.id : null;
+  if (framed) return;
   const url = `http://localhost:${server.port}/`;
   try {
     const open = pages.find((p) => p.url.startsWith(url)) ?? (await browsers.open(session.id, url));
@@ -80,15 +86,20 @@ async function show(server: ServerInfo): Promise<void> {
           type="button"
           role="tab"
           class="btn quiet sm"
-          aria-selected={p.id === page?.id}
+          aria-selected={!frame && p.id === page?.id}
           title={p.url}
-          onclick={() => (chosen = p.id)}>{p.title || p.url}</button
+          onclick={() => {
+            chosen = p.id;
+            framed = null;
+          }}>{p.title || p.url}</button
         >
       {/each}
     </div>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if page}
+  {#if frame?.host_url}
+    {#key frame.id}<HostFrame server={frame} url={frame.host_url} />{/key}
+  {:else if page}
     {#key page.id}<PageView {page} />{/key}
   {:else if servers.length > 0}
     <p class="line">No page open yet. Show opens a server's page here.</p>

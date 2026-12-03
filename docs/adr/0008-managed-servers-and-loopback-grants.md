@@ -39,3 +39,16 @@ audited.
 - A new crate, `crates/servers`, and new `SandboxProfile` fields.
 - A grant lets an agent send anything to its own server, which runs project
   code it can edit anyway.
+
+## Amendment (2026-12-03): no sandbox on macOS yet
+
+The owner chose (decision card, 2026-12-03) that on a system without a
+sandbox where `DevServers::runs_unsandboxed` (macOS, until its sandbox is
+verified) servers run anyway, without one: the pod's process runs as the
+person, with no netproxy, and its servers listen on the host's loopback.
+Only the person's own start and agents at Full access (which already run
+as the person) may start one; any other agent gets `unavailable`.
+`ServerInfo.host_url` marks such a server; Preview shows it in a frame
+(Tauri CSP `frame-src http://localhost:*`, `sandbox` attribute, another
+origin than Ovra's) beside "Open in browser". With a sandbox nothing
+changes: pods never run without it.

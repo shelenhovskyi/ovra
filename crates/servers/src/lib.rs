@@ -165,6 +165,10 @@ impl DevServers for PodServers {
     fn pod_pid(&self, work_dir: &Path) -> Option<u32> {
         self.pods.pid(work_dir)
     }
+
+    fn runs_unsandboxed(&self) -> bool {
+        pods::UNSANDBOXED
+    }
 }
 
 #[cfg(not(unix))]

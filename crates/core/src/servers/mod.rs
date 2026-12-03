@@ -25,6 +25,7 @@ use crate::Core;
 use crate::core::WeakCore;
 use crate::protocol::agents::{SessionId, SessionMode};
 use crate::protocol::audit::AuditEvent;
+use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::servers::{
     LogLine, ServerId, ServerInfo, ServerList, ServerStatus, ServersEvent, ServersRequest,
@@ -90,6 +91,8 @@ struct Entry {
     generation: u64,
     port: u16,
     started_by: StartedBy,
+    /// Runs without a sandbox, on the host's loopback (`PodSpec::unsandboxed`).
+    unsandboxed: bool,
     log: logs::Log,
     /// Output not yet sent as `servers.output`.
     pending: Vec<LogLine>,
@@ -108,6 +111,9 @@ impl Entry {
             generation: self.generation,
             port: self.port,
             started_by: self.started_by.clone(),
+            host_url: self
+                .unsandboxed
+                .then(|| format!("http://localhost:{}/", self.port)),
         }
     }
 
@@ -286,7 +292,7 @@ pub(crate) async fn run_steps(
     };
     let pod = {
         let _one = servers.starting.lock().await;
-        pods::pod(core, &place, &[]).await?
+        pods::pod(core, &place, &[], false).await?
     };
     // Also when the caller drops this future, which kills the step.
     let _end = EndPod {
@@ -312,9 +318,13 @@ impl Drop for EndPod {
 /// Starts the defined server `name` in `place`, which must not run.
 async fn start(core: &Core, place: Place, name: &str, by: StartedBy) -> Result<ServerInfo> {
     let servers = core.dev_servers();
-    if let SandboxStatus::Unavailable { reason } = servers.dev.status() {
-        return Err(ProtocolError::new(ErrorCode::Unavailable, reason));
-    }
+    let unsandboxed = match servers.dev.status() {
+        SandboxStatus::Available { .. } => false,
+        SandboxStatus::Unavailable { reason } => {
+            unsandboxed_start(core, &by, reason)?;
+            true
+        }
+    };
     if let Some(worker) = &place.session {
         let ended = core.sessions().find(worker, |s| s.status().is_ended());
         if ended == Ok(true) {
@@ -334,8 +344,8 @@ async fn start(core: &Core, place: Place, name: &str, by: StartedBy) -> Result<S
     // The pod's last server may end while its netproxy starts.
     let mut tries = 0;
     let (pod, spec) = loop {
-        let pod = pods::pod(core, &place, &defs).await?;
-        match register(core, &place, def, &by) {
+        let pod = pods::pod(core, &place, &defs, unsandboxed).await?;
+        match register(core, &place, def, &by, unsandboxed) {
             Ok(Some(spec)) => break (pod, spec),
             Ok(None) => {}
             Err(err) => {
@@ -371,6 +381,27 @@ async fn start(core: &Core, place: Place, name: &str, by: StartedBy) -> Result<S
     find(&state, &id).map(Entry::info)
 }
 
+/// Whether `by` may start a server without a sandbox, on a system that has
+/// none (macOS for now; owner 2026-12-03): the person may, as from their
+/// own terminal, and an agent only at Full access, which runs its commands
+/// as the person already.
+fn unsandboxed_start(core: &Core, by: &StartedBy, reason: String) -> Result<()> {
+    if !core.dev_servers().dev.runs_unsandboxed() {
+        return Err(ProtocolError::new(ErrorCode::Unavailable, reason));
+    }
+    let StartedBy::Agent { session } = by else {
+        return Ok(());
+    };
+    let access = core.sessions().find(session, |s| s.info().access)?;
+    if access == Some(AccessLevel::FullAccess) && !core.on_remote_machine() {
+        return Ok(());
+    }
+    Err(ProtocolError::new(
+        ErrorCode::Unavailable,
+        "there is no sandbox here: the person starts this server, or gives the task Full access",
+    ))
+}
+
 /// Makes the next generation of `def` in `place` `starting`; `None` when
 /// the pod went away meanwhile.
 fn register(
@@ -378,6 +409,7 @@ fn register(
     place: &Place,
     def: &crate::protocol::servers::ServerDef,
     by: &StartedBy,
+    unsandboxed: bool,
 ) -> Result<Option<DevServerSpec>> {
     let mut state = core.dev_servers().lock();
     if !state.pods.contains_key(&place.dir) {
@@ -403,6 +435,7 @@ fn register(
                 generation: 0,
                 port: def.port,
                 started_by: by.clone(),
+                unsandboxed,
                 log: logs::Log::default(),
                 pending: Vec::new(),
                 last_output: None,
@@ -416,6 +449,7 @@ fn register(
     entry.status = ServerStatus::Starting;
     entry.port = def.port;
     entry.started_by = by.clone();
+    entry.unsandboxed = unsandboxed;
     let spec = DevServerSpec {
         id: entry.id.clone(),
         generation: entry.generation,

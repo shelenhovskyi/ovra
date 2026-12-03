@@ -31,6 +31,11 @@ const ASK_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long a pod whose control closed may take to end on its own.
 const LET_END: Duration = Duration::from_millis(500);
 
+/// Whether pods may run without a sandbox where there is none: on macOS
+/// until its sandbox is verified (owner 2026-12-03); servers then listen
+/// on the host's loopback.
+pub(crate) const UNSANDBOXED: bool = cfg!(target_os = "macos");
+
 /// The sandbox's own netproxy bridge inside every sandbox; no server may
 /// take it (`Sandbox::wrap` refuses it for the pod's first ports).
 const BRIDGE_PORT: u16 = 3128;
@@ -199,7 +204,7 @@ impl Pods {
         server: DevServerSpec,
         sink: Arc<dyn ServerSink>,
     ) -> Result<()> {
-        self.sandboxed()?;
+        self.may_run(pod)?;
         if server.port == BRIDGE_PORT {
             let message = format!("port {BRIDGE_PORT} is the sandbox's own; pick another");
             return Err(ProtocolError::new(ErrorCode::BadRequest, message));
@@ -234,6 +239,22 @@ impl Pods {
         };
         target.servers.insert(name, running);
         Ok(())
+    }
+
+    /// A pod runs in the sandbox, or without one where there is none and
+    /// pods may ([`UNSANDBOXED`]); the core asks for that only for the
+    /// person's starts and agents at Full access.
+    fn may_run(&self, pod: &PodSpec) -> Result<()> {
+        if !pod.unsandboxed {
+            return self.sandboxed();
+        }
+        match self.sandbox.status() {
+            SandboxStatus::Unavailable { .. } if UNSANDBOXED => Ok(()),
+            _ => Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "servers run without a sandbox only on a system that has none and allows it",
+            )),
+        }
     }
 
     fn sandboxed(&self) -> Result<()> {
@@ -365,7 +386,12 @@ impl Pods {
             env: Vec::new(),
             cwd: spec.work_dir.clone(),
         };
-        let line = self.sandbox.wrap(&profile, line)?;
+        // Without a sandbox it runs as the person's own terminal would (`may_run`).
+        let line = if spec.unsandboxed {
+            line
+        } else {
+            self.sandbox.wrap(&profile, line)?
+        };
         let mut command = tokio::process::Command::new(&line.program);
         command
             .args(&line.args)
@@ -794,6 +820,7 @@ fn answered(status: &[u8; 12]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ovra_core::services::SandboxProfile;
 
     #[derive(Debug)]
     struct Ignore;
@@ -842,6 +869,47 @@ mod tests {
                 sig: Sig::Term
             })
         );
+    }
+
+    #[derive(Debug)]
+    struct NoSandbox;
+
+    impl Sandbox for NoSandbox {
+        fn status(&self) -> SandboxStatus {
+            SandboxStatus::Unavailable {
+                reason: "none here".into(),
+            }
+        }
+        fn wrap(&self, _: &SandboxProfile, _: CommandLine) -> Result<CommandLine> {
+            Err(internal("no sandbox"))
+        }
+    }
+
+    #[test]
+    fn a_pod_runs_without_the_sandbox_only_where_none_is_and_that_is_allowed() {
+        let pods = Pods::new(Arc::new(NoSandbox), PathBuf::from("/pods"));
+        let spec = |unsandboxed| PodSpec {
+            project: ovra_core::protocol::projects::ProjectId("p1".into()),
+            work_dir: "/w".into(),
+            profile: SandboxProfile {
+                more_work_dirs: Vec::new(),
+                kind: ovra_core::services::ProfileKind::Pod,
+                agent_state: None,
+                project: None,
+                work_env: None,
+                work_dir: "/w".into(),
+                work_dir_read_only: false,
+                read: Vec::new(),
+                write: Vec::new(),
+                expose: Vec::new(),
+                forward: Vec::new(),
+                network: ovra_core::services::ProfileNetwork::Blocked,
+            },
+            unsandboxed,
+        };
+        assert!(pods.may_run(&spec(false)).is_err());
+        assert_eq!(pods.may_run(&spec(true)).is_ok(), UNSANDBOXED);
+        assert_eq!(UNSANDBOXED, cfg!(target_os = "macos"));
     }
 
     #[test]

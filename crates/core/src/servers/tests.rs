@@ -38,14 +38,16 @@ struct Fx {
 
 /// Project `p1` at [`ROOT`] defining `web` and `api`, every service fake.
 async fn fx() -> Fx {
+    fx_with(FakeDevServers::default()).await
+}
+
+/// [`fx`] with these servers.
+async fn fx_with(dev: FakeDevServers) -> Fx {
     let fs = Arc::new(MemoryFs::default());
     fs.put(Path::new(ROOT), ".ovra/servers.json", SERVERS);
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");
-    let (dev, net) = (
-        Arc::new(FakeDevServers::default()),
-        Arc::new(FakeNetProxy::default()),
-    );
+    let (dev, net) = (Arc::new(dev), Arc::new(FakeNetProxy::default()));
     let audit = Arc::new(MemoryAudit::default());
     let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("on it")]]));
     let core = Core::builder("test")
