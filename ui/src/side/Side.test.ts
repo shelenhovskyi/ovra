@@ -437,7 +437,7 @@ it("shows the task's first ready server once when the person opens Preview, and 
   target.remove();
 });
 
-it("shows a server that runs on this computer in a frame, with Open in browser, and no agent browser", async () => {
+async function hostFrame(extra: Partial<Transport> = {}) {
   const calls: { method: string; params: { url?: string } }[] = [];
   const server = {
     id: "srv9",
@@ -459,6 +459,7 @@ it("shows a server that runs on this computer in a frame, with Open in browser, 
       return new Promise(() => {});
     }) as unknown as Transport["call"],
     onEvent: () => () => {},
+    ...extra,
   };
   agentSessions(transport).byId.set("t7", {
     id: "t7",
@@ -474,14 +475,42 @@ it("shows a server that runs on this computer in a frame, with Open in browser, 
   app = mount(TestHost, { target, props: { transport, workspace } });
   for (let i = 0; i < 5; i++) await tick();
   flushSync();
+  const button = (text: string) =>
+    [...target.querySelectorAll<HTMLButtonElement>("[data-testid=host-frame] button")].find(
+      (b) => b.textContent === text,
+    );
+  return { calls, target, button };
+}
+
+it("shows a server that runs on this computer in a frame, with Open in browser, and no agent browser", async () => {
+  const { calls, target, button } = await hostFrame();
   const frame = target.querySelector<HTMLIFrameElement>("[data-testid=host-frame] iframe");
   expect(frame?.getAttribute("src")).toBe("http://localhost:5173/");
   expect(frame?.getAttribute("sandbox")).not.toContain("allow-top-navigation");
-  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=host-frame] button")]
-    .find((b) => b.textContent === "Open in browser")
-    ?.click();
+  expect(button("New window")).toBeUndefined();
+  button("Open in browser")?.click();
   await tick();
   const asked = calls.filter((c) => c.method === "open.url" || c.method.startsWith("browser."));
   expect(asked.map((c) => [c.method, c.params?.url])).toEqual([["open.url", "http://localhost:5173/"]]);
+  target.remove();
+});
+
+it("opens a server on this computer in a window of its own in the app, saying why when it cannot", async () => {
+  const opened: string[] = [];
+  let refuse = false;
+  const { target, button } = await hostFrame({
+    openPreview: async (url: string) => {
+      if (refuse) throw new Error("Ovra opens only dev servers on this computer in a window.");
+      opened.push(url);
+    },
+  });
+  button("New window")?.click();
+  await tick();
+  expect(opened).toEqual(["http://localhost:5173/"]);
+  refuse = true;
+  button("New window")?.click();
+  await tick();
+  await tick();
+  expect(target.querySelector("[data-testid=host-frame] [role=alert]")?.textContent).toContain("dev servers");
   target.remove();
 });

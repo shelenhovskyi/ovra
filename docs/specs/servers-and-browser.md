@@ -250,6 +250,11 @@ seen yet, or one that changed since, answers `servers.confirm`: Servers
 shows the command, its folder and variables with Run and Cancel, and only
 the definition as shown runs (`confirm`). A restart keeps the running
 server until then. Seen definitions are kept for this run of Ovra.
+In the app, "New window" shows the page in a window of its own
+(`app/src/preview.rs`): one per port, loopback pages only, no capability
+(so none of Ovra's commands), no new windows, and storage apart from
+Ovra's window. Servers in a sandbox reach the person only through the
+agent's browser, which has no window of its own yet.
 
 ### IDE tools
 

@@ -2,7 +2,8 @@
 // A dev server that runs without a sandbox, on the host's loopback (macOS for
 // now, `host_url`): its page in a frame, cut off from Ovra (another origin,
 // `sandbox`, CSP `frame-src http://localhost:*`), with Reload and Open in
-// browser for the person's own browser.
+// browser for the person's own browser; in the app, New window shows it in a
+// window of its own (`app/src/preview.rs`), as cut off from Ovra.
 import type { ServerInfo } from "../lib/protocol/servers";
 import { useOvra } from "../shell/context";
 
@@ -16,13 +17,21 @@ function reload(): void {
   if (frame) frame.src = url;
 }
 
-async function openOutside(): Promise<void> {
+async function attempt(action: () => Promise<unknown>): Promise<void> {
   error = null;
   try {
-    await transport.call({ method: "open.url", params: { url } });
+    await action();
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }
+}
+
+function openOutside(): Promise<void> {
+  return attempt(() => transport.call({ method: "open.url", params: { url } }));
+}
+
+function openWindow(): Promise<void> {
+  return attempt(async () => transport.openPreview?.(url));
 }
 </script>
 
@@ -30,6 +39,9 @@ async function openOutside(): Promise<void> {
   <div class="bar">
     <span class="url" title={url}>{url}</span>
     <button type="button" class="btn quiet sm" onclick={reload}>Reload</button>
+    {#if transport.openPreview}
+      <button type="button" class="btn quiet sm" onclick={() => void openWindow()}>New window</button>
+    {/if}
     <button type="button" class="btn quiet sm" onclick={() => void openOutside()}>Open in browser</button>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}

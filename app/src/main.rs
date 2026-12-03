@@ -8,6 +8,7 @@ mod frame_rate;
 mod mailbox;
 mod menu;
 mod outside;
+mod preview;
 mod remote;
 
 use std::sync::Arc;
@@ -151,6 +152,18 @@ async fn ovra_remote_install(
     main_only(&window)?;
     let id = ovra_core::ssh::HostId::parse(&id).map_err(|e| e.message)?;
     remotes.install(&app, &id).await
+}
+
+/// Opens a dev server's page on this computer's loopback in a window of its
+/// own (`preview`), or focuses it. For the main window only.
+#[tauri::command]
+fn ovra_preview_open(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    url: String,
+) -> Result<(), String> {
+    main_only(&window)?;
+    preview::open(&app, &url)
 }
 
 /// Opens a web link from a remote window in the laptop's browser, unless
@@ -541,6 +554,7 @@ fn main() {
             ovra_remote_restart,
             ovra_remote_install,
             ovra_open_url,
+            ovra_preview_open,
             ovra_attention,
             ovra_global_shortcut,
             ovra_zoom

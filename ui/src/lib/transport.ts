@@ -59,6 +59,8 @@ export interface Transport {
   setAttention?(attention: Attention): Promise<void>;
   /** The keys that bring Ovra up from any app; null turns them off. Rejects with the app's words. Laptop's app window only. */
   setGlobalShortcut?(keys: string | null): Promise<void>;
+  /** Opens a dev server's page on this computer (`ServerInfo.host_url`) in a window of its own. Laptop's app window only. */
+  openPreview?(url: string): Promise<void>;
   /** Draws the whole window at `scale` (1 is the default size; Settings > General). Absent in a browser tab. */
   setZoom?(scale: number): Promise<void>;
   /** Keys of the waiting things the person picks in the menu-bar icon's menu. Laptop's app window only. */
@@ -355,6 +357,12 @@ export function connectTauri(): Transport {
           throw err instanceof Error ? err : new Error(String(err));
         }),
     setZoom: (scale: number) => ready.then((invoke) => invoke<void>("ovra_zoom", { scale })),
+    openPreview: (url: string) =>
+      ready
+        .then((invoke) => invoke<void>("ovra_preview_open", { url }))
+        .catch((err: unknown) => {
+          throw err instanceof Error ? err : new Error(String(err));
+        }),
     onOpenNeed: (listener: (key: string) => void) => {
       needListeners.add(listener);
       return () => needListeners.delete(listener);

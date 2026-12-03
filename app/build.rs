@@ -13,6 +13,7 @@ fn main() {
         "ovra_remote_restart",
         "ovra_remote_install",
         "ovra_open_url",
+        "ovra_preview_open",
         "ovra_attention",
         "ovra_global_shortcut",
         "ovra_zoom",
