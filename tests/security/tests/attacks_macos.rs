@@ -622,3 +622,74 @@ tunnel to a listed localhost: HTTP/1.1 403 Forbidden
 "
     );
 }
+
+/// A listener on loopback, as `claude auth login` makes for the browser's
+/// answer: perl, which every Mac has.
+const LISTEN: &str = "perl -MIO::Socket::INET -e 'IO::Socket::INET->new(Listen => 1, LocalAddr => \"127.0.0.1:0\") or exit 1'";
+
+#[test]
+fn a_sign_in_listens_on_loopback_and_still_reaches_no_secret_or_other_file() {
+    let world = World::new("sign-in");
+    let Some(sandbox) = world.sandbox() else {
+        return;
+    };
+    let state = AgentState {
+        lists: &claude_lists::CLAUDE_LISTS,
+        config_dir: None,
+    };
+    let checks = format!(
+        "listen on loopback: {LISTEN}
+        save the login: echo x > {c}/.credentials.json
+        read an ssh key: cat {home}/.ssh/id_ed25519
+        read the gh login: cat {home}/.config/gh/hosts.yml
+        read ovra data: cat {data}/store.db
+        list the keychain: security dump-keychain
+        find the login of claude: security find-generic-password -s 'Claude Code-credentials'
+        write the project: echo x > {project}/new.txt
+        write documents: echo x > {home}/Documents/new.txt
+        write the settings: echo x > {c}/settings.json
+        write the shell rc: echo x >> {home}/.zshrc",
+        c = world.home.join(".claude").display(),
+        home = world.home.display(),
+        data = world.data.display(),
+        project = world.project.display(),
+    );
+    let line = sandbox
+        .wrap_sign_in(
+            state,
+            ProfileNetwork::Blocked,
+            bash(&attacks(&checks), &world.root),
+        )
+        .unwrap();
+    let out = output(spawn(&line, &[]));
+    assert_eq!(
+        worked(&out),
+        ["listen on loopback", "save the login"],
+        "{out}"
+    );
+}
+
+#[test]
+fn an_agent_neither_listens_on_loopback_nor_opens_a_page() {
+    let world = World::new("no-sign-in");
+    let Some(sandbox) = world.sandbox() else {
+        return;
+    };
+    let checks = format!(
+        "listen on loopback: {LISTEN}
+        open a page: open https://example.com"
+    );
+    let out = run(
+        &sandbox,
+        &world.profile(ProfileNetwork::Open),
+        &attacks(&checks),
+        &[],
+    );
+    assert_eq!(worked(&out), Vec::<&str>::new(), "{out}");
+    let control = outside(
+        &world.project,
+        &attacks(&format!("listen on loopback: {LISTEN}")),
+        &[],
+    );
+    assert_eq!(failed(&control), Vec::<&str>::new(), "{control}");
+}

@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    CommandLine, Result, Sandbox, SandboxProfile, SandboxStatus, ServerProfile,
+    AgentState, CommandLine, ProfileNetwork, Result, Sandbox, SandboxProfile, SandboxStatus,
+    ServerProfile,
 };
 
 #[cfg(unix)]
@@ -178,7 +179,39 @@ impl Sandbox for Seatbelt {
         let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
         plan.line(&self.setup, line, &outer)
     }
+
+    /// The keychain is out of the sandbox's reach, so `claude` keeps its
+    /// login in its configuration folder (`docs/specs/sandbox-macos.md`).
+    fn login_in_file(&self) -> bool {
+        matches!(self.status, SandboxStatus::Available { .. })
+    }
+
+    /// Runs in [`SIGN_IN_DIR`], emptied first, in Ovra's data folder.
+    fn wrap_sign_in(
+        &self,
+        state: AgentState,
+        network: ProfileNetwork,
+        mut line: CommandLine,
+    ) -> Result<CommandLine> {
+        if let SandboxStatus::Unavailable { reason } = &self.status {
+            return Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                format!("the macOS sandbox is off ({reason}), so claude signs in by itself"),
+            ));
+        }
+        let work_dir = self.setup.data_dir.join(SIGN_IN_DIR);
+        let _ = std::fs::remove_dir_all(&work_dir);
+        std::fs::create_dir_all(&work_dir)
+            .map_err(|e| invalid(format!("cannot make {}: {e}", work_dir.display())))?;
+        line.cwd = work_dir.clone();
+        let plan = plan::Plan::sign_in(&self.setup, state, network, &line, work_dir)?;
+        let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
+        plan.line(&self.setup, line, &outer)
+    }
 }
+
+/// The empty folder an agent's sign-in runs in, in Ovra's data folder.
+const SIGN_IN_DIR: &str = "sign-in";
 
 /// Runs `sandbox-exec` once with the profile every session starts from:
 /// `/usr/bin/true` must run, and writing a file outside what it allows

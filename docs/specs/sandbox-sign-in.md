@@ -38,8 +38,9 @@ On macOS it is the agent profile for an empty temporary work dir, plus:
 - the netproxy with only the login hosts (`claude.ai`,
   `platform.claude.com`, `api.anthropic.com`).
 
-Nothing else of the agent profile is widened: no keychain, no writes
-outside the account's login file, its sibling and lock, and the work dir.
+Nothing else of the agent profile is widened: no keychain, and no writes
+the agent profile does not already allow, less the package caches. One
+sign-in runs at a time.
 Only the person starts it, never an agent or a schedule.
 
 ## Tests
@@ -54,3 +55,29 @@ Only the person starts it, never an agent or a schedule.
   with a fake `claude`.
 - e2e: the button appears for `signed_out_in_sandbox` and setup refreshes
   after it.
+
+## Checks on a Mac
+
+Built and tested on Linux with fakes; these need a Mac, with
+`OVRA_MACOS_SANDBOX=try` until the sandbox is verified:
+
+1. Default account: with no `~/.claude/.credentials.json`, Settings >
+   Agents and the setup card say "Sign in to Claude for the sandbox".
+   Sign in opens the default browser; after signing in there the file
+   exists, the card goes, and a task runs in the sandbox.
+2. The Work account (`~/.claude-work`): the same from its row in the
+   accounts list; the default account's file is untouched.
+3. Cancelling in the browser, or closing it and waiting: the button comes
+   back with `claude`'s own message (Ovra stops the sign-in after 10
+   minutes).
+4. If the browser does not open: the sign-in profile needs another Launch
+   Services name; `log stream --predicate 'sender == "Sandbox"'` shows the
+   refusal.
+5. Token refresh: after the login's access token expires (or with its
+   `expiresAt` set in the past by hand), a sandboxed task still runs and
+   the file has a new `expiresAt`.
+6. The agent profile is unchanged: a task cannot listen on loopback
+   (`nc -l 127.0.0.1 9999`) or run `open https://example.com`.
+7. Once both accounts work, the sandbox goes on by default (`VERIFIED` in
+   `crates/sandbox-macos/src/lib.rs`, after the rest of the checklist in
+   `sandbox-macos.md`): a tightening, no question for the owner.

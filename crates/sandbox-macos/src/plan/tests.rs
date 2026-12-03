@@ -376,3 +376,90 @@ fn only_claudes_missing_login_file_becomes_writable() {
     assert!(plan.write_files.iter().any(|f| f.ends_with("auth.json")));
     assert!(plan.write_siblings.is_empty() && plan.write_dirs.is_empty());
 }
+
+#[test]
+fn a_sign_in_adds_only_a_loopback_listener_and_opening_the_browser() {
+    let root = Root::new("sign-in");
+    let setup = root.setup();
+    let config = root.dir("home/.claude-work");
+    let socket = root.file("tmp/net/s.sock");
+    let network = ProfileNetwork::Proxy {
+        address: socket.display().to_string(),
+        ca_bundle: None,
+        variables: Vec::new(),
+    };
+    let work_dir = root.dir("data/sign-in");
+    let mut line = root.line();
+    line.args = vec!["auth".into(), "login".into()];
+    line.cwd = work_dir.clone();
+    let state = claude_state(Some(config.clone())).unwrap();
+    let plan = Plan::sign_in(
+        &setup,
+        state.clone(),
+        network.clone(),
+        &line,
+        work_dir.clone(),
+    )
+    .unwrap();
+    let key = cache_key(None, &work_dir);
+    insta::assert_snapshot!(
+        "sign_in_profile",
+        root.profile_text(&plan).replace(&key, "SIGN-IN-KEY")
+    );
+    // What it writes: its empty folder, the login file with its sibling and
+    // lock, and nothing of the person's projects.
+    assert!(plan.write.contains(&work_dir));
+    assert!(plan.write_files.contains(&config.join(".credentials.json")));
+    assert_eq!(plan.write_dirs, [config.join(".storage-write.lock")]);
+    assert!(
+        !plan
+            .write
+            .iter()
+            .any(|w| w.starts_with(root.0.join("projects")))
+    );
+    let caches = real(&setup.caches).unwrap();
+    assert!(!plan.write.iter().any(|w| w.starts_with(&caches)));
+    assert!(!plan.set.iter().any(|(name, _)| name == "npm_config_cache"));
+    // The same plan as an agent session's, but for the sign-in's own rules
+    // and the package caches.
+    let mut session = plan.clone();
+    session.sign_in = false;
+    let profile = SandboxProfile {
+        work_dir: work_dir.clone(),
+        work_dir_read_only: false,
+        read: Vec::new(),
+        write: Vec::new(),
+        more_work_dirs: Vec::new(),
+        expose: Vec::new(),
+        forward: Vec::new(),
+        network,
+        kind: ProfileKind::Agent,
+        agent_state: Some(state),
+        project: None,
+        work_env: None,
+    };
+    let mut agent = Plan::agent(&setup, &profile, &line).unwrap();
+    agent.write.retain(|dir| !dir.starts_with(&caches));
+    agent
+        .set
+        .retain(|(name, _)| !CACHES.iter().any(|(var, _)| name == var));
+    assert_eq!(session, agent);
+    let with = root.profile_text(&plan);
+    let without = root.profile_text(&session);
+    assert!(with.contains(crate::sbpl::SIGN_IN));
+    assert_eq!(with.replacen(crate::sbpl::SIGN_IN, "", 1), without);
+}
+
+#[test]
+fn no_agent_session_listens_on_loopback_or_opens_anything() {
+    let root = Root::new("no-sign-in");
+    let setup = root.setup();
+    for network in [ProfileNetwork::Blocked, ProfileNetwork::Open] {
+        let mut profile = root.profile();
+        profile.network = network;
+        let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
+        let text = root.profile_text(&plan);
+        assert!(!text.contains("(local ip"), "{text}");
+        assert!(!text.contains("lsopen") && !text.contains("launchservices"));
+    }
+}

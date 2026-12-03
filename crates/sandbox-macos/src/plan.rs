@@ -18,7 +18,8 @@ use std::process::{Command, Stdio};
 use ovra_core::protected::AGENT_STATE_IN_HOME;
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::services::{
-    CommandLine, ProfileKind, ProfileNetwork, ProviderLists, Result, SandboxProfile, ServerProfile,
+    AgentState, CommandLine, ProfileKind, ProfileNetwork, ProviderLists, Result, SandboxProfile,
+    ServerProfile,
 };
 use sha2::{Digest as _, Sha256};
 
@@ -202,6 +203,9 @@ pub(crate) struct Plan {
     /// temporary folder.
     pub(crate) sockets: Option<PathBuf>,
     pub(crate) net: Net,
+    /// An agent's sign-in (`docs/specs/sandbox-sign-in.md`): it may also
+    /// listen on loopback for the browser's answer and open the browser.
+    pub(crate) sign_in: bool,
     /// Variables the plan sets or removes.
     pub(crate) set: Vec<(OsString, Option<OsString>)>,
     /// Variables kept from Ovra's environment.
@@ -237,6 +241,7 @@ impl Plan {
             protected: Vec::new(),
             sockets: None,
             net: Net::Blocked,
+            sign_in: false,
             set: Vec::new(),
             kept: Vec::new(),
             line_env_last: false,
@@ -373,6 +378,41 @@ impl Plan {
                 .push(("OVRA_MAIN_ROOT".into(), Some(work.main_root.clone().into())));
         }
         plan.finish();
+        Ok(plan)
+    }
+
+    /// The sandbox of an agent's own sign-in (`claude auth login`,
+    /// `docs/specs/sandbox-sign-in.md`): the agent session's of `state` for
+    /// the empty folder `work_dir`, without the package caches, plus a
+    /// listener on loopback and opening the browser ([`Plan::sign_in`]).
+    pub(crate) fn sign_in(
+        setup: &Setup,
+        state: AgentState,
+        network: ProfileNetwork,
+        line: &CommandLine,
+        work_dir: PathBuf,
+    ) -> Result<Self> {
+        let profile = SandboxProfile {
+            work_dir,
+            work_dir_read_only: false,
+            read: Vec::new(),
+            write: Vec::new(),
+            more_work_dirs: Vec::new(),
+            expose: Vec::new(),
+            forward: Vec::new(),
+            network,
+            kind: ProfileKind::Agent,
+            agent_state: Some(state),
+            project: None,
+            work_env: None,
+        };
+        let mut plan = Self::agent(setup, &profile, line)?;
+        plan.sign_in = true;
+        // No package caches: signing in builds nothing.
+        let caches = real(&setup.caches).unwrap_or_else(|_| setup.caches.clone());
+        plan.write.retain(|dir| !dir.starts_with(&caches));
+        plan.set
+            .retain(|(name, _)| !CACHES.iter().any(|(var, _)| name == var));
         Ok(plan)
     }
 

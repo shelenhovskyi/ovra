@@ -9,7 +9,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ovra_core::services::{
-    CommandLine, Result, Sandbox, SandboxProfile, SandboxStatus, ServerProfile,
+    AgentState, CommandLine, ProfileNetwork, Result, Sandbox, SandboxProfile, SandboxStatus,
+    ServerProfile,
 };
 
 #[cfg(unix)]
@@ -142,6 +143,24 @@ impl Sandbox for Required {
             SandboxStatus::Available { .. } => self.0.wrap_server(profile, line),
         }
     }
+
+    fn login_in_file(&self) -> bool {
+        self.0.login_in_file()
+    }
+
+    /// Never: the sign-in opens a browser on this machine's own screen,
+    /// which nobody watches.
+    fn wrap_sign_in(
+        &self,
+        _state: AgentState,
+        _network: ProfileNetwork,
+        _line: CommandLine,
+    ) -> Result<CommandLine> {
+        Err(ovra_core::protocol::ProtocolError::new(
+            ovra_core::protocol::ErrorCode::Unavailable,
+            "signing in for the sandbox opens a browser, so it works only on the computer in front of you",
+        ))
+    }
 }
 
 /// No sandbox: [`SandboxStatus::Unavailable`], and the line runs as it is.
@@ -272,5 +291,73 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    /// Keeps logins in a file and would wrap a sign-in, if asked.
+    #[derive(Debug)]
+    struct LoginInFile;
+
+    impl Sandbox for LoginInFile {
+        fn status(&self) -> SandboxStatus {
+            SandboxStatus::Available {
+                name: "login".into(),
+                gaps: Vec::new(),
+            }
+        }
+
+        fn wrap(&self, _profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
+            Ok(line)
+        }
+
+        fn login_in_file(&self) -> bool {
+            true
+        }
+
+        fn wrap_sign_in(
+            &self,
+            _state: AgentState,
+            _network: ProfileNetwork,
+            line: CommandLine,
+        ) -> Result<CommandLine> {
+            Ok(line)
+        }
+    }
+
+    #[test]
+    fn required_says_where_logins_are_kept_but_never_signs_in() {
+        static LISTS: ovra_core::services::ProviderLists = ovra_core::services::ProviderLists {
+            name: "Claude",
+            home_dir: ".claude",
+            state_file: ".claude.json",
+            config_var: "CLAUDE_CONFIG_DIR",
+            private: &[],
+            in_place: &[],
+            files: &[],
+            files_made: &[],
+            projects: "projects",
+            project_memory: "memory",
+            env: &[],
+            windows_env: &[],
+            fixture_var: "X",
+            layered: false,
+        };
+        let required = Required::new(Arc::new(LoginInFile));
+        assert!(required.login_in_file());
+        assert!(!Unsandboxed.login_in_file());
+        let line = CommandLine {
+            program: "claude".into(),
+            args: vec!["auth".into(), "login".into()],
+            env: Vec::new(),
+            cwd: "/w".into(),
+        };
+        let state = AgentState {
+            lists: &LISTS,
+            config_dir: None,
+        };
+        let refused = required.wrap_sign_in(state, ProfileNetwork::Open, line);
+        assert!(matches!(
+            refused,
+            Err(e) if e.code == ovra_core::protocol::ErrorCode::Unavailable
+        ));
     }
 }

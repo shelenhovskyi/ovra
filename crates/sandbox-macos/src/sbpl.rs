@@ -80,6 +80,18 @@ const BASE: &str = r#"(version 1)
   (global-name "com.apple.ocspd"))
 "#;
 
+/// What an agent's sign-in adds (`docs/specs/sandbox-sign-in.md`): a
+/// listener on loopback only, for the browser's answer, and Launch
+/// Services, so that `open` shows the sign-in page in the default browser.
+/// Launch Services starts programs outside the sandbox, so no agent
+/// session ever gets these; only the person's own sign-in does.
+pub(crate) const SIGN_IN: &str = r#"(allow network-bind network-inbound (local ip "localhost:*"))
+(allow lsopen)
+(allow mach-lookup
+  (global-name "com.apple.coreservices.launchservicesd")
+  (global-name "com.apple.lsd.mapdb"))
+"#;
+
 /// The base rules with everything readable and nothing writable: what
 /// [`crate::Seatbelt::detect`] tries once.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -155,6 +167,9 @@ pub(crate) fn profile(plan: &Plan) -> Result<String> {
             text,
             "(allow network-outbound (remote unix-socket (subpath {at})))"
         );
+    }
+    if plan.sign_in {
+        text.push_str(SIGN_IN);
     }
     match &plan.net {
         Net::Blocked => {}
@@ -308,9 +323,17 @@ mod tests {
             "com.apple.trustd.agent",
             "com.apple.ocspd",
             "com.apple.dnssd.service",
+            // Only an agent's sign-in, to open the browser.
+            "com.apple.coreservices.launchservicesd",
+            "com.apple.lsd.mapdb",
         ];
-        for net in [Net::Blocked, Net::Bridge("/s".into()), Net::Open] {
-            let plan = Plan::for_tests(net);
+        let nets = [Net::Blocked, Net::Bridge("/s".into()), Net::Open];
+        for (net, sign_in) in nets
+            .into_iter()
+            .flat_map(|n| [(n.clone(), false), (n, true)])
+        {
+            let mut plan = Plan::for_tests(net);
+            plan.sign_in = sign_in;
             let text = profile(&plan).ok().unwrap_or_default();
             assert!(text.contains("(deny default)"));
             for part in text.split("(global-name \"").skip(1) {
