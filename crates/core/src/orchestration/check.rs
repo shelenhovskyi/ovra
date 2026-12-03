@@ -20,8 +20,9 @@ use crate::core::WeakCore;
 use crate::path::RelPath;
 use crate::protocol::agents::{AgentStatus, SessionId, SessionMode};
 use crate::protocol::fs::FileBody;
+use crate::protocol::projects::ProjectId;
 use crate::protocol::review::{
-    ChangedBy, ReviewCheck, ReviewCheckState, ReviewEvent, ReviewId, ReviewState,
+    ChangedBy, ReviewCheck, ReviewCheckState, ReviewEvent, ReviewId, ReviewState, SlowCheck,
 };
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{CommandLine, FsService, SetupEnd, SetupSink, SetupStep};
@@ -69,6 +70,58 @@ impl Saved {
         self.check.state == ReviewCheckState::Passed
             && self.tree.is_some()
             && self.tree.as_ref() == tree
+    }
+}
+
+/// How many passed runs per project make its usual time.
+const TIMES_KEPT: usize = 10;
+
+/// A usual time needs this many passed runs.
+const TIMES_NEEDED: usize = 3;
+
+/// A run is slow when it takes this many times its usual time...
+const SLOW_FACTOR: u64 = 2;
+
+/// ...and at least this much longer, so a check of seconds stays quiet.
+const SLOW_MARGIN: Duration = Duration::from_secs(30);
+
+/// The latest passed runs' times of one project's check, in milliseconds,
+/// oldest first; saved.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub(super) struct Times(VecDeque<u64>);
+
+impl Times {
+    /// The median of the kept runs, once there are enough of them.
+    fn usual(&self) -> Option<Duration> {
+        if self.0.len() < TIMES_NEEDED {
+            return None;
+        }
+        let mut sorted: Vec<u64> = self.0.iter().copied().collect();
+        sorted.sort_unstable();
+        Some(Duration::from_millis(sorted[sorted.len() / 2]))
+    }
+
+    /// `took` next to the usual time, when it is far longer.
+    fn slow(&self, took: Duration) -> Option<SlowCheck> {
+        let usual = self.usual()?;
+        (took >= usual * SLOW_FACTOR as u32 && took >= usual + SLOW_MARGIN).then(|| SlowCheck {
+            took_secs: took.as_secs(),
+            usual_secs: usual.as_secs().max(1),
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub(super) fn add(&mut self, took: Duration) {
+        self.0
+            .push_back(u64::try_from(took.as_millis()).unwrap_or(u64::MAX));
+        while self.0.len() > TIMES_KEPT {
+            self.0.pop_front();
+        }
     }
 }
 
@@ -183,6 +236,7 @@ pub(super) async fn start(core: &Core, entry: &Entry) {
                     command: FILE.to_owned(),
                     detail: Some("the check file is broken".to_owned()),
                     stale: false,
+                    slow: None,
                 },
                 tree: None,
             }),
@@ -278,6 +332,7 @@ fn launch(core: &Core, entry: &Entry, def: Def, generation: u64) {
             .and_then(|(_, _, tree)| tree);
         // A direct session works in the main checkout, which has its own pod.
         let session = (entry2.mode != SessionMode::Direct).then_some(&entry2.session);
+        let started = tokio::time::Instant::now();
         let end = crate::servers::run_steps(
             &core2,
             &entry2.project,
@@ -287,7 +342,12 @@ fn launch(core: &Core, entry: &Entry, def: Def, generation: u64) {
             sink,
         )
         .await;
-        finish(&core2, &entry2, generation, end, def.timeout, tree);
+        let ran = Ran {
+            end,
+            took: started.elapsed(),
+            timeout: def.timeout,
+        };
+        finish(&core2, &entry2, generation, ran, tree);
     });
     let state = core.orchestration_state();
     let mut guard = state.lock();
@@ -300,15 +360,21 @@ fn launch(core: &Core, entry: &Entry, def: Def, generation: u64) {
     }
 }
 
-/// Records how the run `generation` ended, unless a newer one replaced it.
-fn finish(
-    core: &Core,
-    entry: &Entry,
-    generation: u64,
+/// How a run ended and how long it took.
+struct Ran {
     end: Result<SetupEnd, ProtocolError>,
+    took: Duration,
     timeout: Duration,
-    tree: Option<String>,
-) {
+}
+
+/// Records how the run `generation` ended, unless a newer one replaced it.
+fn finish(core: &Core, entry: &Entry, generation: u64, ran: Ran, tree: Option<String>) {
+    let Ran { end, took, timeout } = ran;
+    // Only a run that went to its end says something about the time.
+    let timed = matches!(
+        end,
+        Ok(SetupEnd::Done | SetupEnd::Failed { code: Some(_), .. })
+    );
     let (state, detail) = match end {
         Ok(SetupEnd::Done) => (ReviewCheckState::Passed, None),
         Ok(SetupEnd::Failed {
@@ -347,12 +413,15 @@ fn finish(
         run.detail = detail.clone();
         // Finished: nothing left to abort.
         run.task = None;
+        let command = run.command.clone();
+        let slow = timed.then(|| timing(&mut guard.check_times, &entry.project, state, took));
         let saved = Saved {
             check: ReviewCheck {
                 state,
-                command: run.command.clone(),
+                command,
                 detail,
                 stale: false,
+                slow: slow.flatten(),
             },
             tree,
         };
@@ -365,6 +434,22 @@ fn finish(
     if state == ReviewCheckState::Passed {
         super::auto_keep::consider(core, &entry.session);
     }
+}
+
+/// Whether a run of `project`'s check that took `took` was slow; a passed
+/// run then counts towards the usual time.
+fn timing(
+    times: &mut std::collections::BTreeMap<ProjectId, Times>,
+    project: &ProjectId,
+    state: ReviewCheckState,
+    took: Duration,
+) -> Option<SlowCheck> {
+    let times = times.entry(project.clone()).or_default();
+    let slow = times.slow(took);
+    if state == ReviewCheckState::Passed {
+        times.add(took);
+    }
+    slow
 }
 
 /// Saves the item's finished check, or forgets it; whether that changed
@@ -407,6 +492,7 @@ pub(super) fn view(core: &Core, entry: &Entry, now: Option<&String>) -> Option<B
                 command: run.command.clone(),
                 detail: run.detail.clone(),
                 stale: false,
+                slow: None,
             }));
         }
     }
@@ -623,6 +709,38 @@ mod tests {
             let err = parse(text).err().unwrap_or_default();
             assert!(err.starts_with(FILE) && err.contains(why), "{text}: {err}");
         }
+    }
+
+    #[test]
+    fn a_run_is_slow_only_far_past_the_usual_time() {
+        let secs = Duration::from_secs;
+        let mut times = Times::default();
+        times.add(secs(40));
+        times.add(secs(38));
+        // Two runs are not yet a usual time.
+        assert_eq!(times.slow(secs(400)), None);
+        times.add(secs(300));
+        // The median, so one odd run does not move it.
+        assert_eq!(times.usual(), Some(secs(40)));
+        assert_eq!(times.slow(secs(79)), None);
+        let slow = times.slow(secs(120));
+        assert_eq!(
+            slow,
+            Some(SlowCheck {
+                took_secs: 120,
+                usual_secs: 40
+            })
+        );
+        // Twice a few seconds is still quick.
+        let mut quick = Times::default();
+        for _ in 0..3 {
+            quick.add(secs(5));
+        }
+        assert_eq!(quick.slow(secs(30)), None);
+        for _ in 0..TIMES_KEPT {
+            quick.add(secs(60));
+        }
+        assert_eq!(quick.usual(), Some(secs(60)));
     }
 
     #[test]

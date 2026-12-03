@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::{State, board, coordinator, ready, review, tasks};
+use super::{State, board, check, coordinator, ready, review, tasks};
 use crate::Core;
 use crate::agents::Launch;
 use crate::protocol::agents::SessionId;
@@ -25,6 +25,7 @@ struct Saved {
     boards: BTreeMap<TaskId, board::Board>,
     coordinator: BTreeMap<ProjectId, coordinator::Log>,
     ready: BTreeMap<ProjectId, ready::Ready>,
+    check_times: BTreeMap<ProjectId, check::Times>,
 }
 
 /// What was saved; nothing if it is missing or cannot be read.
@@ -47,6 +48,7 @@ pub(super) fn load(store: &dyn SessionStore) -> State {
         boards: saved.boards,
         coordinator,
         ready: saved.ready,
+        check_times: saved.check_times,
         ..State::default()
     }
 }
@@ -61,6 +63,7 @@ pub(super) fn save(store: &dyn SessionStore, state: &State) {
         boards: &'a BTreeMap<TaskId, board::Board>,
         coordinator: &'a BTreeMap<ProjectId, coordinator::Log>,
         ready: &'a BTreeMap<ProjectId, ready::Ready>,
+        check_times: &'a BTreeMap<ProjectId, check::Times>,
     }
     let saved = Ref {
         tasks: &state.tasks,
@@ -70,6 +73,7 @@ pub(super) fn save(store: &dyn SessionStore, state: &State) {
         boards: &state.boards,
         coordinator: &state.coordinator,
         ready: &state.ready,
+        check_times: &state.check_times,
     };
     if let Ok(json) = serde_json::to_string(&saved) {
         let _ = store.save_orchestration(&json);

@@ -222,6 +222,16 @@ describe("the summary", () => {
     });
   });
 
+  it("says when the project's check took far longer than usual", () => {
+    const text = (took_secs: number, usual_secs: number) => {
+      const check = { state: "passed" as const, command: "just test", slow: { took_secs, usual_secs } };
+      return reviewSummary([review("r1", { check })], []).checks[0]?.text;
+    };
+    expect(text(125, 40)).toBe("Passed · 2 min, usually 40 s");
+    expect(text(3900, 59)).toBe("Passed · 1 h 5 min, usually 59 s");
+    expect(text(3600, 1800)).toBe("Passed · 1 h, usually 30 min");
+  });
+
   it("counts a step as a check by its program, not by a word in a search", () => {
     expect(isCheck("cd app && CI=1 cargo test -p core")).toBe(true);
     expect(isCheck("xcodebuild -scheme Spark build")).toBe(true);

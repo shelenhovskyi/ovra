@@ -130,7 +130,12 @@ export type ReviewCheck = {
   detail?: string;
   /** It judged files that changed since; `review.run_check` runs it again. */
   stale?: boolean;
+  /** It took far longer than the project's check usually does; absent otherwise. */
+  slow?: SlowCheck;
 };
+
+/** How long a slow check took, next to how long it usually takes. */
+export type SlowCheck = { took_secs: number; usual_secs: number };
 
 /** What a line or file of the agent's diff does to the project's tests and checks. */
 export type ReviewWarningKind =

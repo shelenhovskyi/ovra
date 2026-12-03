@@ -135,6 +135,8 @@ struct State {
     /// Each worker's latest check before review ([`check`]); not saved.
     checks: BTreeMap<SessionId, check::Run>,
     checks_made: u64,
+    /// Each project's latest passed check times ([`check`]).
+    check_times: BTreeMap<ProjectId, check::Times>,
     /// Each project's copy made ahead ([`ready`]).
     ready: BTreeMap<ProjectId, ready::Ready>,
     /// Items Ovra is keeping for the person now ([`auto_keep`]); not saved.

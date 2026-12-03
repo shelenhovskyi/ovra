@@ -166,6 +166,40 @@ async fn a_failed_or_slow_check_says_why() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_check_far_slower_than_usual_says_so_and_a_passed_one_counts() {
+    let f = checked(Some(r#"{"command": ["just", "check"]}"#)).await;
+    let mut rx = f.core.subscribe();
+    let me = worker(&f, &mut rx).await;
+    // Three earlier runs took 10 s each.
+    {
+        let state = f.core.orchestration_state();
+        let mut guard = state.lock();
+        let project = guard.reviews.first().map(|r| r.project.clone());
+        let project = project.unwrap_or_else(|| ProjectId("p1".into()));
+        let times = guard.check_times.entry(project).or_default();
+        for _ in 0..3 {
+            times.add(std::time::Duration::from_secs(10));
+        }
+    }
+    f.dev.hold_setup.store(true, Ordering::SeqCst);
+    assert!(f.core.request_review(&me, None, "done").await.is_ok());
+    while f.dev.setups.lock().map(|s| s.is_empty()).unwrap_or(true) {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::advance(std::time::Duration::from_secs(60)).await;
+    f.dev.finish_setup();
+    let done = settled(&f.core, &mut rx).await;
+    let slow = done
+        .and_then(|c| c.slow)
+        .map(|s| (s.took_secs >= 60, s.usual_secs));
+    assert_eq!(slow, Some((true, 10)));
+    // The passed run is one of the times now, and they are saved.
+    let state = f.core.orchestration_state();
+    let kept: usize = state.lock().check_times.values().map(|t| t.len()).sum();
+    assert_eq!(kept, 4);
+}
+
 #[tokio::test]
 async fn without_a_check_nothing_runs_and_a_broken_one_says_what_is_wrong() {
     let f = checked(None).await;

@@ -68,6 +68,15 @@ finds out only after Keep.
   text. Nothing when the project has no check.
 - The list row gets no marker: the state line is enough.
 
+### Slower than usual
+
+Ovra keeps the times of each project's last 10 passed checks (saved with
+the tasks). Once there are three, their median is the usual time. A run
+that went to its end (passed, or failed with an exit code) and took at
+least twice the usual time and at least 30 s more says so on its line:
+"Passed · 2 min, usually 40 s". Nothing shows otherwise, and a check of a
+few seconds never does. Only passed runs count towards the usual time.
+
 ### Weakened checks
 
 Agents that cannot make a test pass sometimes edit the test, skip it or
@@ -88,7 +97,8 @@ plain text, cut at 160 characters, without hidden characters.
 
 - `ReviewItem::check: Option<ReviewCheck>`: `state` (`running`, `passed`,
   `failed`, `not_run`), `command` (as shown), `detail` (why it failed, in
-  words), `stale` (it judged files that changed since).
+  words), `stale` (it judged files that changed since), `slow`
+  (`took_secs`, `usual_secs`, only when it was slower than usual).
 - `review.check_log { id }` answers `review.check_log { lines }`.
 - `review.run_check { id }` runs it again for an open item; answers `ok`.
 - `review.warnings { id }` answers `review.warnings { warnings }`.

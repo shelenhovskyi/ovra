@@ -96,7 +96,15 @@ function projectCheck(item: ReviewItem): CheckRow | null {
   let text = WORDS[check.state];
   if (check.detail && (check.state === "failed" || check.state === "not_run")) text += `: ${check.detail}`;
   if (check.stale && check.state !== "running") text += ", on earlier files";
+  if (check.slow) text += ` · ${took(check.slow.took_secs)}, usually ${took(check.slow.usual_secs)}`;
   return { command: check.command, result: check.state, text, project: true };
+}
+
+/** `40 s`, `2 min`, `1 h 5 min`: how long a check took. */
+function took(secs: number): string {
+  if (secs < 60) return `${secs} s`;
+  const min = Math.round(secs / 60);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 
 /** The check commands the agent ran, each with the result of its last run, oldest first. */

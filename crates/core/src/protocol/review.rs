@@ -219,6 +219,18 @@ pub struct ReviewCheck {
     /// It judged files that changed since: `review.run_check` runs it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+    /// This run took far longer than the project's check usually does
+    /// (`docs/specs/review-check.md`, "Slower than usual"); `None` when it
+    /// did not, while it runs, and before there is a usual time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow: Option<SlowCheck>,
+}
+
+/// How long a slow check took, next to how long it usually takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlowCheck {
+    pub took_secs: u64,
+    pub usual_secs: u64,
 }
 
 /// What a line or file of an item's diff does to the project's tests and
