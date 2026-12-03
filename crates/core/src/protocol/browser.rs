@@ -220,6 +220,10 @@ pub enum BrowserRequest {
         page: PageId,
         origin: String,
         allow: bool,
+        /// A script the agent wants to run on a page the person typed into
+        /// (`browser_eval`), not a navigation.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        script: bool,
     },
     /// The screenshots the session's agent took with `browser_screenshot`,
     /// the last few, oldest first, without their images: what the person
@@ -280,6 +284,10 @@ pub enum BrowserEvent {
         page: PageId,
         session: SessionId,
         origin: String,
+        /// A script the agent wants to run on a page the person typed into
+        /// (`browser_eval`), not a navigation.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        script: bool,
     },
 }
 
@@ -362,6 +370,7 @@ mod tests {
                     page: page(),
                     session: SessionId("s1".into()),
                     origin: "https://example.com".into(),
+                    script: false,
                 }),
             ],
             "audit": [

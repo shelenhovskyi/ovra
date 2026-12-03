@@ -67,3 +67,32 @@ async fn hover_tap_scroll_drag_select_point_and_emulate_become_cdp_commands() {
         .collect();
     insta::assert_debug_snapshot!(sent);
 }
+
+#[tokio::test]
+async fn a_script_answers_json_and_one_that_never_ends_is_stopped() {
+    let s = setup();
+    let page = s
+        .open("s1", "http://localhost:5173/")
+        .await
+        .expect("open")
+        .id;
+    let answer = s
+        .browser
+        .eval(&page, "return 1".into())
+        .await
+        .expect("eval");
+    assert_eq!(answer, "\"Loading\"");
+    let ran = s.sent(&["Runtime.evaluate"]);
+    assert!(
+        ran.iter()
+            .any(|l| l.contains("(async () => {\\nreturn 1\\n})()")),
+        "{ran:?}"
+    );
+    s.sent(&[]);
+    let stuck = s.browser.eval(&page, "hang()".into());
+    tokio::time::pause();
+    let stuck = stuck.await.err().map(|e| e.message);
+    assert!(stuck.is_some_and(|m| m.contains("did not answer")));
+    // The busy script is ended, not left running in the page.
+    s.until("Runtime.terminateExecution").await;
+}

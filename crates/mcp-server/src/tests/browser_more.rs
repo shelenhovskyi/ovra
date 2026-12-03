@@ -1,5 +1,5 @@
 //! `browser_hover` and the other tools that act past a click, point
-//! something out to the person or size the page.
+//! something out to the person, size the page, or run a script.
 
 use ovra_core::protocol::browser::PageId;
 use ovra_core::services::{PageAction, ToolRole, Viewport};
@@ -90,6 +90,41 @@ async fn an_agent_hovers_taps_scrolls_drags_chooses_points_and_resizes() {
 }
 
 #[tokio::test]
+async fn a_script_runs_in_the_agents_own_page_and_answers_as_data() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let script = "return document.title";
+    let answer = run(
+        &core,
+        "browser_eval",
+        json!({"page_id": "pg1", "script": script}),
+    )
+    .await;
+    assert_eq!(
+        parsed(&answer)["result"],
+        "<untrusted origin=\"http://localhost:5173\">21</untrusted>"
+    );
+    let ran = browser.page(&PageId("pg1".into())).map(|p| p.scripts);
+    assert_eq!(ran, Some(vec![script.to_owned()]));
+    // Another session's page is not the caller's to run scripts in.
+    let mut other = caller(ToolRole::Worker);
+    other.session = ovra_core::protocol::agents::SessionId("s9".into());
+    let (text, error) = tool(
+        &core,
+        other,
+        "browser_eval",
+        json!({"page_id": "pg1", "script": "1"}),
+    )
+    .await;
+    assert!(error && text.contains("not found"), "{text}");
+}
+
+#[tokio::test]
 async fn the_new_browser_tools_refuse_bad_arguments() {
     let (core, _browser) = browsing().await;
     run(
@@ -139,6 +174,11 @@ async fn the_new_browser_tools_refuse_bad_arguments() {
             "browser_point",
             json!({"page_id": "pg1", "ref": "e1", "note": "ok\u{202e}"}),
             "hide text",
+        ),
+        (
+            "browser_eval",
+            json!({"page_id": "pg1", "script": ""}),
+            "1 to 20000 characters",
         ),
         (
             "browser_drag",

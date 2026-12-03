@@ -84,7 +84,7 @@ export function toolKey(id: PermissionId): string {
 
 /** The key of a site request's entry. */
 export function siteKey(ask: NavigationAsk): string {
-  return `site:${ask.page}:${ask.origin}`;
+  return `${ask.script ? "script" : "site"}:${ask.page}:${ask.origin}`;
 }
 
 /** Everything that waits for the person, in walk order. */

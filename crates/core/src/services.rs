@@ -1215,6 +1215,17 @@ pub trait Browser: Send + Sync + Debug {
     /// ancestor `up` levels above, with a new `pick_id`.
     fn pick_at(&self, page: &PageId, x: i32, y: i32, up: u32) -> BoxFuture<'_, Result<Pick>>;
     fn inspect(&self, page: &PageId, element: ElementRef) -> BoxFuture<'_, Result<Inspected>>;
+    /// Runs `script` in the page's own world as the body of an async
+    /// function; what it returns, as JSON text.
+    fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {
+        let _ = (page, script);
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser runs no scripts",
+            ))
+        })
+    }
 }
 
 /// One sample of the computer and of process trees.

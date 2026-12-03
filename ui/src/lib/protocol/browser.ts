@@ -73,7 +73,8 @@ export type BrowserRequest =
   | { method: "browser.pick"; params: { page: PageId; x: number; y: number; up?: number } }
   /** The picks of a message the person sends, with their notes. */
   | { method: "browser.attach"; params: { page: PageId; picks: Pick[] } }
-  | { method: "browser.answer_navigation"; params: { page: PageId; origin: string; allow: boolean } }
+  /** `script`: the answer is about running a script on a page the person typed into. */
+  | { method: "browser.answer_navigation"; params: { page: PageId; origin: string; allow: boolean; script?: boolean } }
   /** The last few screenshots the session's agent took, oldest first, without images. */
   | { method: "browser.shots"; params: { session: SessionId } }
   | { method: "browser.shot"; params: { session: SessionId; id: number } };
@@ -97,7 +98,11 @@ export type BrowserEvent =
   /** `jpeg` is base64. */
   | { type: "browser.frame"; data: { page: PageId; jpeg: string; metadata: FrameMetadata } }
   | { type: "browser.pages"; data: { session: SessionId; pages: PageInfo[] } }
-  | { type: "browser.navigation_asked"; data: { page: PageId; session: SessionId; origin: string } };
+  /** `script`: the agent wants to run a script on a page the person typed into, not to open it. */
+  | {
+      type: "browser.navigation_asked";
+      data: { page: PageId; session: SessionId; origin: string; script?: boolean };
+    };
 
 /** The response type of each `browser.*` method. */
 export type BrowserResponseFor<M extends BrowserRequest["method"]> = M extends "browser.open"

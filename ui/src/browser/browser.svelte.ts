@@ -9,7 +9,7 @@ import { CoreError, type Transport } from "../lib/transport";
 import type { Refusal } from "./refusal";
 
 /** A page wants an origin that is not one of the session's servers. */
-export type NavigationAsk = { page: PageId; session: SessionId; origin: string };
+export type NavigationAsk = { page: PageId; session: SessionId; origin: string; script?: boolean };
 
 export class SessionBrowsers {
   /** Open pages by session, in the order the core lists them. */
@@ -61,9 +61,9 @@ export class SessionBrowsers {
   }
 
   async answer(ask: NavigationAsk, allow: boolean): Promise<void> {
-    const { page, origin } = ask;
+    const { page, origin, script } = ask;
     await this.guard(ask.session, () =>
-      this.transport.call({ method: "browser.answer_navigation", params: { page, origin, allow } }),
+      this.transport.call({ method: "browser.answer_navigation", params: { page, origin, allow, script } }),
     );
     this.asks = this.asks.filter((a) => a !== ask);
   }
@@ -105,7 +105,8 @@ export class SessionBrowsers {
       this.asks = this.asks.filter((a) => a.session !== session || pages.some((p) => p.id === a.page));
     } else if (event.type === "browser.navigation_asked") {
       const ask = event.data;
-      if (!this.asks.some((a) => a.page === ask.page && a.origin === ask.origin)) this.asks = [...this.asks, ask];
+      const same = (a: NavigationAsk) => a.page === ask.page && a.origin === ask.origin && !a.script === !ask.script;
+      if (!this.asks.some(same)) this.asks = [...this.asks, ask];
     }
   }
 }

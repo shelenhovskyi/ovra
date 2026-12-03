@@ -62,6 +62,14 @@ function lines(part: Part): string[] {
 }
 
 export function boxText(asked: Asked): BoxText {
+  if (asked.kind === "site" && asked.ask.script)
+    return {
+      head: "Wants to run a script where you typed",
+      past: "Wanted to run a script where you typed",
+      code: asked.ask.origin,
+      says: "",
+      why: "It could read what you typed on this page.",
+    };
   if (asked.kind === "site")
     return { head: "Wants to open a site", past: "Wanted to open a site", code: asked.ask.origin, says: "", why: "" };
   return requestText(asked.request);
@@ -91,6 +99,8 @@ export function resultText(decision: Decision, asked: Asked, explained = false):
     return explained
       ? "Denied with your reason. The agent looks for another way."
       : "Denied. The agent looks for another way.";
+  if (asked.kind === "site" && asked.ask.script)
+    return `Allowed: the agent may run scripts on ${asked.ask.origin} for this task.`;
   if (asked.kind === "site") return `Allowed: the agent may open ${asked.ask.origin}.`;
   if (asked.request.tool === KEY_TOOL) return "Allowed for this task.";
   return asked.request.call?.kind === "execute"

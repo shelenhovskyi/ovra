@@ -23,7 +23,7 @@ use crate::core::WeakCore;
 use crate::protocol::agents::{SandboxNetwork, SandboxReport, SessionId};
 use crate::protocol::browser::{
     BrowserAvailability, BrowserEvent, BrowserRefusal, BrowserRequest, BrowserResponse,
-    FrameMetadata, PageId, PageInfo, Pick,
+    FrameMetadata, InputEvent, PageId, PageInfo, Pick,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{
@@ -68,6 +68,8 @@ struct Pages {
     answers: BTreeMap<String, bool>,
     /// Navigations waiting for the person, by origin.
     asks: BTreeMap<String, watch::Sender<Option<bool>>>,
+    /// Pages the person typed into: a script there asks them first.
+    typed: BTreeSet<PageId>,
     /// Picks for the session's next message, with their pages.
     picks: Vec<(PageId, Pick)>,
     /// Picks its messages carried, the latest last.
@@ -133,7 +135,14 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
             return Ok(Response::Ok(OkResponse::Ok));
         }
         BrowserRequest::Input { page, event } => {
-            owner(core, &page)?;
+            let session = owner(core, &page)?;
+            // What the person types may be a password: scripts ask from now on.
+            if matches!(event, InputEvent::KeyDown { .. }) {
+                let mut st = core.browser_state().lock();
+                if let Some(pages) = st.sessions.get_mut(&session) {
+                    pages.typed.insert(page.clone());
+                }
+            }
             browser.input(&page, event).await?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
@@ -149,8 +158,9 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
             page,
             origin,
             allow,
+            script,
         } => {
-            navigation::answer(core, &page, origin, allow)?;
+            navigation::answer(core, &page, origin, allow, script)?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
         BrowserRequest::Shots { session } => {

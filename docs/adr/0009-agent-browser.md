@@ -43,3 +43,14 @@ over and picks elements in. Options (research, 2026-11-25):
 - Chromium's own sandbox cannot run inside Ovra's (no user namespaces, no
   setuid helper under `no_new_privs`), so it runs with `--no-sandbox` and
   Ovra's sandbox holds all of its processes.
+
+## Amendment (2026-12-03): scripts for agents
+
+The owner approved `browser_eval`: an agent may run a script in the main
+world of a page of its own session's browser, which holds none of the
+person's state and goes out only through the session's netproxy. On a page
+the person typed into (a key in their takeover), the script could read what
+they typed, so Ovra asks the person first, once per origin and session, on
+the same card as a navigation; a refusal holds for the session. A script
+runs 30 seconds at most and is then ended; what it answers or throws reaches
+the agent as data from the page.

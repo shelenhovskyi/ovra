@@ -294,6 +294,11 @@ impl Browser for ChromiumBrowser {
             Ok(Inspected { element, png })
         })
     }
+
+    fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {
+        let page = self.page(page);
+        Box::pin(async move { page?.eval(&script).await })
+    }
 }
 
 #[cfg(test)]

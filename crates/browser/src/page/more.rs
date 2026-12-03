@@ -1,6 +1,8 @@
 //! The agent's other ways to act on a page: hover, tap, scroll, drag,
 //! choose options, point something out to the person, size the viewport
-//! as a device.
+//! as a device, and run a script.
+
+use std::time::Duration;
 
 use ovra_core::protocol::ErrorCode;
 use ovra_core::protocol::browser::{InputEvent, MouseButton};
@@ -13,6 +15,10 @@ use super::{Page, error};
 /// Steps of a drag between its two ends: enough for a page that follows
 /// the pointer to see it move.
 const DRAG_STEPS: i32 = 8;
+/// The longest a script may run.
+const EVAL_TIMEOUT: Duration = Duration::from_secs(30);
+/// The most of a script's answer that comes back.
+const EVAL_MAX: usize = 50_000;
 
 /// Sets the options of a `<select>` (`this`) whose value or text is one
 /// of `values`, as a person choosing them would: then `input` and `change`.
@@ -213,5 +219,71 @@ impl Page {
         self.call("Emulation.setTouchEmulationEnabled", touch)
             .await?;
         Ok(())
+    }
+
+    /// Runs `script` in the page's own world; its answer as JSON text, or
+    /// what it threw. Both come from the page.
+    pub(crate) async fn eval(&self, script: &str) -> Result<String> {
+        let expression = format!("(async () => {{\n{script}\n}})()");
+        let limit = EVAL_TIMEOUT.as_millis() as u64;
+        let params = json!({"expression": expression, "awaitPromise": true, "returnByValue": true, "userGesture": false, "timeout": limit});
+        // A second more than the page's own limit, which ends a busy loop.
+        let waited = self
+            .cdp
+            .call_for(
+                Some(&self.cdp_session),
+                "Runtime.evaluate",
+                params,
+                EVAL_TIMEOUT + Duration::from_secs(1),
+            )
+            .await;
+        let answer = match waited {
+            Ok(answer) => answer,
+            Err(e) => {
+                // Never leave a script running in the page the person sees.
+                self.send("Runtime.terminateExecution", json!({}));
+                return Err(e);
+            }
+        };
+        if let Some(thrown) = answer.get("exceptionDetails") {
+            let text = thrown["exception"]["description"]
+                .as_str()
+                .or_else(|| thrown["text"].as_str())
+                .unwrap_or("the script threw");
+            return Err(error(ErrorCode::BadRequest, cut(text)));
+        }
+        let result = &answer["result"];
+        let shown = match result.get("value") {
+            Some(value) => value.to_string(),
+            None => result["type"].as_str().unwrap_or("undefined").to_owned(),
+        };
+        Ok(cut(&shown))
+    }
+}
+
+/// At most [`EVAL_MAX`] bytes of `text`, cut on a character's edge.
+fn cut(text: &str) -> String {
+    if text.len() <= EVAL_MAX {
+        return text.to_owned();
+    }
+    let mut end = EVAL_MAX;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}… ({} bytes cut)", &text[..end], text.len() - end)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_long_answer_is_cut_on_a_characters_edge() {
+        let long = "é".repeat(30_000);
+        let cut = super::cut(&long);
+        assert!(
+            cut.ends_with("… (10000 bytes cut)"),
+            "{}",
+            &cut[cut.len() - 30..]
+        );
+        assert_eq!(super::cut("short"), "short");
     }
 }

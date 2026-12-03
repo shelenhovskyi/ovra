@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use ovra_core::Core;
+use ovra_core::protocol::ErrorCode;
 use ovra_core::protocol::browser::{MouseButton, PageId, PageInfo};
 use ovra_core::services::{ElementRef, PageAction, ToolCaller, Viewport};
 use ovra_core::untrusted::untrusted;
@@ -28,6 +29,8 @@ const MAX_VALUES: usize = 100;
 const MAX_VALUE: usize = 1000;
 /// The farthest one `browser_scroll` turns the wheel, either way.
 const MAX_SCROLL: i32 = 20_000;
+/// The longest script `browser_eval` runs.
+const MAX_SCRIPT: usize = 20_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -166,6 +169,13 @@ struct Resize {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Eval {
+    page_id: String,
+    script: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Snapshot {
     page_id: String,
     #[serde(rename = "ref")]
@@ -227,6 +237,7 @@ pub(crate) async fn call(
         }
         "browser_hover" | "browser_tap" | "browser_scroll" | "browser_drag" | "browser_select"
         | "browser_point" | "browser_resize" => more(core, caller, name, arguments).await,
+        "browser_eval" => eval(core, caller, arguments).await,
         "browser_close" => close(core, caller, arguments).await,
         "browser_snapshot" => snapshot(core, caller, arguments).await,
         "browser_console" => console(core, caller, arguments),
@@ -439,6 +450,22 @@ async fn act(
         .await
         .map_err(failed)?;
     Ok(content(&page_json(&after)))
+}
+
+async fn eval(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let Eval { page_id, script } = parse(arguments)?;
+    if !(1..=MAX_SCRIPT).contains(&script.chars().count()) {
+        return Err(format!("a script is 1 to {MAX_SCRIPT} characters"));
+    }
+    let page = PageId(page_id);
+    let info = core.browser_page(caller, &page).map_err(failed)?;
+    let from = origin(&info.url);
+    match core.browser_eval(caller, &page, script).await {
+        Ok(answer) => Ok(content(&json!({ "result": untrusted(&from, &answer) }))),
+        // What a script threw comes from the page; Ovra's own refusals do not.
+        Err(e) if e.code == ErrorCode::BadRequest => Err(untrusted(&from, &failed(e))),
+        Err(e) => Err(failed(e)),
+    }
 }
 
 async fn close(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {

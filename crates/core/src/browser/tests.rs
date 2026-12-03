@@ -98,7 +98,7 @@ fn code<T: std::fmt::Debug>(result: Result<T, ProtocolError>) -> ErrorCode {
 }
 
 /// Waits for the first event `pick` takes.
-async fn next<T>(
+pub(super) async fn next<T>(
     rx: &mut tokio::sync::broadcast::Receiver<Event>,
     pick: impl Fn(Event) -> Option<T>,
 ) -> T {

@@ -30,6 +30,39 @@ pub(super) async fn decide(
     if origin == "about:blank" || granted(core, session, &origin) {
         return true;
     }
+    ask(core, session, page, origin, false).await
+}
+
+/// Whether the session's agent may run a script on `page` of `origin`,
+/// which the person typed into: asked once per origin and session.
+pub(super) async fn script_allowed(
+    core: &Core,
+    session: &SessionId,
+    page: &PageId,
+    origin: String,
+) -> bool {
+    ask(core, session, page, origin, true).await
+}
+
+/// The key of an answer: scripts are answered apart from navigations.
+fn key(origin: &str, script: bool) -> String {
+    if script {
+        format!("script {origin}")
+    } else {
+        origin.to_owned()
+    }
+}
+
+/// Asks the person once per session about `origin`, for a navigation or a
+/// script, and waits for the answer.
+async fn ask(
+    core: &Core,
+    session: &SessionId,
+    page: &PageId,
+    origin: String,
+    script: bool,
+) -> bool {
+    let asked = key(&origin, script);
     let (mut rx, first) = {
         let mut st = core.browser_state().lock();
         let Some(pages) = st.sessions.get_mut(session) else {
@@ -37,14 +70,14 @@ pub(super) async fn decide(
         };
         // A page may ask before its `open` answered.
         pages.had.insert(page.clone());
-        if let Some(answer) = pages.answers.get(&origin) {
+        if let Some(answer) = pages.answers.get(&asked) {
             return *answer;
         }
-        match pages.asks.get(&origin) {
+        match pages.asks.get(&asked) {
             Some(tx) => (tx.subscribe(), false),
             None => {
                 let (tx, rx) = watch::channel(None);
-                pages.asks.insert(origin.clone(), tx);
+                pages.asks.insert(asked.clone(), tx);
                 (rx, true)
             }
         }
@@ -54,6 +87,7 @@ pub(super) async fn decide(
             page: page.clone(),
             session: session.clone(),
             origin: origin.clone(),
+            script,
         });
     }
     let waited = tokio::time::timeout(ASK_TIMEOUT, rx.wait_for(Option::is_some)).await;
@@ -65,10 +99,10 @@ pub(super) async fn decide(
             let gave_up = first && {
                 let mut st = core.browser_state().lock();
                 let pages = st.sessions.get_mut(session);
-                pages.is_some_and(|p| p.asks.remove(&origin).is_some())
+                pages.is_some_and(|p| p.asks.remove(&asked).is_some())
             };
             if gave_up {
-                audit(core, session, origin, false, NavigationBy::NoAnswer);
+                audit(core, session, asked, false, NavigationBy::NoAnswer);
             }
             false
         }
@@ -76,7 +110,14 @@ pub(super) async fn decide(
 }
 
 /// The person's answer for the session of `page`, kept for the session.
-pub(super) fn answer(core: &Core, page: &PageId, origin: String, allow: bool) -> Result<()> {
+pub(super) fn answer(
+    core: &Core,
+    page: &PageId,
+    origin: String,
+    allow: bool,
+    script: bool,
+) -> Result<()> {
+    let asked = key(&origin, script);
     let session = {
         let mut st = core.browser_state().lock();
         let (session, pages) = st
@@ -84,17 +125,15 @@ pub(super) fn answer(core: &Core, page: &PageId, origin: String, allow: bool) ->
             .iter_mut()
             .find(|(_, p)| p.had.contains(page))
             .ok_or_else(|| page_not_found(page))?;
-        let ask = pages.asks.remove(&origin).ok_or_else(|| {
-            ProtocolError::new(
-                ErrorCode::NotFound,
-                format!("no navigation to {origin} waits"),
-            )
+        let ask = pages.asks.remove(&asked).ok_or_else(|| {
+            let what = if script { "script on" } else { "navigation to" };
+            ProtocolError::new(ErrorCode::NotFound, format!("no {what} {origin} waits"))
         })?;
-        pages.answers.insert(origin.clone(), allow);
+        pages.answers.insert(asked.clone(), allow);
         ask.send_replace(Some(allow));
         session.clone()
     };
-    audit(core, &session, origin, allow, NavigationBy::Person);
+    audit(core, &session, asked, allow, NavigationBy::Person);
     Ok(())
 }
 

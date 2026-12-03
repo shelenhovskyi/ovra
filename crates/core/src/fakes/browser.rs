@@ -47,6 +47,8 @@ pub struct FakePage {
     pub network: Vec<NetworkEntry>,
     pub actions: Vec<PageAction>,
     pub inputs: Vec<InputEvent>,
+    /// Every script `eval` ran, in order; each answers its own length.
+    pub scripts: Vec<String>,
 }
 
 /// `scheme://host[:port]` of a URL.
@@ -189,6 +191,7 @@ impl Browser for FakeBrowser {
                 network: Vec::new(),
                 actions: Vec::new(),
                 inputs: Vec::new(),
+                scripts: Vec::new(),
             };
             lock(&self.pages).insert(id, page);
             sink.page(info.clone());
@@ -320,6 +323,14 @@ impl Browser for FakeBrowser {
             element,
             png: FAKE_PNG.to_vec(),
         });
+        Box::pin(async move { result })
+    }
+
+    fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {
+        let answer = script.len().to_string();
+        let result = self
+            .change(page, |p| p.scripts.push(script))
+            .map(|()| answer);
         Box::pin(async move { result })
     }
 }

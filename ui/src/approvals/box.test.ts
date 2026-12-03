@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import type { PermissionRequest } from "../lib/protocol";
+import { siteKey } from "../needs/queue";
 import {
+  type Asked,
   allowLabel,
   alwaysOffer,
   boxText,
@@ -141,4 +143,16 @@ it("warns beside Always allow when no sandbox, or one with an open network, cont
     "Its sandbox does not limit the network. With Always allow, this may reach any site without asking.",
   );
   expect(uncontainedLine(ran("proxy"))).toBeNull();
+});
+
+it("says a script on a page the person typed into could read it, apart from opening a site", () => {
+  const ask = { page: "pg1", session: "s1", origin: "http://localhost:5173" };
+  const script: Asked = { kind: "site", ask: { ...ask, script: true } };
+  expect(boxText(script).head).toBe("Wants to run a script where you typed");
+  expect(boxText(script).why).toBe("It could read what you typed on this page.");
+  expect(resultText("allow", script)).toBe(
+    "Allowed: the agent may run scripts on http://localhost:5173 for this task.",
+  );
+  expect(boxText({ kind: "site", ask }).head).toBe("Wants to open a site");
+  expect(siteKey({ ...ask, script: true })).not.toBe(siteKey(ask));
 });

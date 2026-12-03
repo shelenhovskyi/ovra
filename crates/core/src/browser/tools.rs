@@ -2,7 +2,7 @@
 //! Every role gets them, each for the caller's own session's pages only.
 //! What they return comes from the page: the tools wrap it as data.
 
-use super::{Result, page_not_found, pages, picks};
+use super::{Result, navigation, page_not_found, pages, picks};
 use crate::Core;
 use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
@@ -127,6 +127,36 @@ impl Core {
             }),
             (Err(e), None) => Err(e),
         }
+    }
+
+    /// `browser_eval`: a script in one of the caller's pages, which runs
+    /// in the caller's own sandboxed browser behind its own netproxy; its
+    /// answer as JSON text, from the page. On a page the person typed into
+    /// the person is asked first, once per origin and session.
+    pub async fn browser_eval(
+        &self,
+        caller: &ToolCaller,
+        page: &PageId,
+        script: String,
+    ) -> Result<String> {
+        let info = self.browser_page(caller, page)?;
+        let typed = {
+            let st = self.browser_state().lock();
+            st.sessions
+                .get(&caller.session)
+                .is_some_and(|p| p.typed.contains(page))
+        };
+        // Where the person typed, a script could read what they typed.
+        if typed {
+            let origin = crate::browser::origin(&info.url);
+            if !navigation::script_allowed(self, &caller.session, page, origin.clone()).await {
+                return Err(ProtocolError::new(
+                    ErrorCode::Forbidden,
+                    format!("the person typed on this page and did not allow scripts on {origin}"),
+                ));
+            }
+        }
+        self.browser_state().browser.eval(page, script).await
     }
 
     /// `browser_close`: closes one of the caller's pages.

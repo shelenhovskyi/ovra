@@ -185,6 +185,14 @@ async fn chrome(mut peer: Peer, script: Script) {
                 json!({ "result": { "type": "object", "value": crate::pick::tests::read() } })
             }
             "Runtime.callFunctionOn" => json!({ "result": { "type": "object", "objectId": "o2" } }),
+            // A script that never ends: no answer.
+            "Runtime.evaluate"
+                if m.params["expression"]
+                    .as_str()
+                    .is_some_and(|e| e.contains("hang")) =>
+            {
+                continue;
+            }
             "Runtime.evaluate" => {
                 looks += 1;
                 json!({ "result": { "type": "string", "value": if looks >= 3 { "Ready" } else { "Loading" } } })

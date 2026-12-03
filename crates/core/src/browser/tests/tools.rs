@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::{fx, ok, open, pick, ready_web};
+use super::{fx, next, ok, open, pick, ready_web};
 use crate::fakes::FAKE_PNG;
 use crate::protocol::ErrorCode;
 use crate::protocol::agents::SessionId;
@@ -141,4 +141,56 @@ async fn the_agents_screenshots_stay_for_the_person_after_its_browser_ends() {
     )
     .await;
     assert_eq!(theirs.err().map(|e| e.code), Some(ErrorCode::NotFound));
+}
+
+fn script_asked(event: crate::protocol::Event) -> Option<String> {
+    match event {
+        crate::protocol::Event::Browser(
+            crate::protocol::browser::BrowserEvent::NavigationAsked {
+                origin,
+                script: true,
+                ..
+            },
+        ) => Some(origin),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn a_script_asks_the_person_first_only_where_they_typed() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let me = caller("s1");
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    // Nobody typed: the script runs at once.
+    let ran = f.core.browser_eval(&me, &page, "return 1".into()).await;
+    assert_eq!(ran.ok().as_deref(), Some("8"));
+
+    // A click is not typing; a key is.
+    for event in [
+        json!({"kind": "mouse_down", "x": 1, "y": 1, "button": "left", "clicks": 1, "modifiers": 0}),
+        json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0}),
+    ] {
+        let input = json!({"method": "browser.input", "params": {"page": page, "event": event}});
+        ok(&f.core, input).await;
+    }
+    let mut rx = f.core.subscribe();
+    let core = f.core.clone();
+    let (me2, page2) = (me.clone(), page.clone());
+    let running =
+        tokio::spawn(async move { core.browser_eval(&me2, &page2, "return 22".into()).await });
+    let origin = next(&mut rx, script_asked).await;
+    assert_eq!(origin, "http://localhost:5173");
+    let deny = json!({"method": "browser.answer_navigation", "params": {
+        "page": page, "origin": origin, "allow": false, "script": true}});
+    ok(&f.core, deny).await;
+    let refused = running.await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(refused.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    // The answer holds for the session: no second ask.
+    let again = f.core.browser_eval(&me, &page, "return 1".into()).await;
+    assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::Forbidden));
+    // A navigation to the same origin is not answered by it.
+    let scripts = f.browser.page(&page).map(|p| p.scripts);
+    assert_eq!(scripts, Some(vec!["return 1".to_owned()]));
 }

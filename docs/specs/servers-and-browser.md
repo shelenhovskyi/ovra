@@ -19,8 +19,8 @@ and the embedded browser" (2026-11-25). Builds on `docs/specs/security.md`.
 
 Not goals for v1: servers or the browser outside Linux (other systems answer
 `unavailable` until their sandbox exists), a browser the person uses for
-their own browsing, `evaluate` or arbitrary page scripts for agents, file
-upload, cookies or storage tools, downloading a browser.
+their own browsing, file upload, cookies or storage tools, downloading a
+browser.
 
 ## Servers
 
@@ -350,6 +350,7 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 | `browser_select`     | `page_id`, `ref` (a `<select>`), `values`                   |
 | `browser_point`      | `page_id`, `ref?` (none takes it away), `note?`             |
 | `browser_resize`     | `page_id`, `device?`, `width?`, `height?`                   |
+| `browser_eval`       | `page_id`, `script` -> its answer as JSON, as data          |
 
 At most 4 pages per session. Every role gets them.
 
@@ -358,7 +359,10 @@ layout and touch, or `desktop` (1280x800). `browser_point` shows the person
 something instead of describing it: the element is outlined in violet with
 the agent's note, in a closed shadow root over the page, until the page is
 pressed, a key is pressed or the agent points again. The note may not hold characters that hide
-text (direction marks, zero width, control characters).
+text (direction marks, zero width, control characters). `browser_eval`
+runs in the page's own world for 30 s at most; on a page the person typed
+into it asks the person first, once per origin and session (ADR 0009,
+amendment of 2026-12-03).
 
 ### Page content is data
 
