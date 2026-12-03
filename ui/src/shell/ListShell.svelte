@@ -259,10 +259,6 @@ let mainWidth = $state(0);
 const listRoom = $derived(listWidth + HANDLE + centreWidth);
 const sideWidth = $derived(Math.max(0, centreWidth - mainWidth - HANDLE));
 const sideBeside = $derived(side.open && side.width === "side");
-/** A task's changes beside its conversation: the list folds to its glyphs and gives them its room. */
-const folded = $derived(
-  sideBeside && side.tab === "changes" && side.scope === "task" && workspace.selected !== "coordinator",
-);
 
 // svelte-ignore state_referenced_locally
 const browsers = sessionBrowsers(transport);
@@ -347,17 +343,15 @@ $effect(() => {
     inert={!!whole}
     data-side-full
     bind:this={places}
-    style:--list-w={folded
-      ? "var(--rail-w)"
-      : split.list === null
-        ? undefined
-        : `max(${LIST_MIN}px, min(${split.list}px, 100% - ${CENTRE_MIN + HANDLE}px))`}
+    style:--list-w={split.list === null
+      ? undefined
+      : `max(${LIST_MIN}px, min(${split.list}px, 100% - ${CENTRE_MIN + HANDLE}px))`}
   >
     {#if workspace.project}
       <!-- The list (track L); the Coordinator row's status comes from P once it lands. -->
-      <div class="list island" bind:clientWidth={listWidth}><List {coordinator} rail={folded} /></div>
+      <div class="list island" bind:clientWidth={listWidth}><List {coordinator} /></div>
       <div class="handle" data-testid="list-handle">
-        {#if !folded}<Splitter
+        <Splitter
           label="Resize the task list"
           width={listWidth}
           min={LIST_MIN}
@@ -365,7 +359,7 @@ $effect(() => {
           edge="left"
           onresize={(width) => (split.list = clampList(width, listRoom))}
           onreset={() => (split.list = null)}
-        />{/if}
+        />
       </div>
       <div
         class="centre"
@@ -443,8 +437,6 @@ $effect(() => {
 <style>
   .list-shell {
     --list-w: 288px;
-    /* The folded list: its glyphs alone (List's rail). */
-    --rail-w: calc(var(--ctl) + 2 * var(--sp-2) + 2 * var(--sp-1));
     /* The centre's text column while the side is open: the reading width
        (docs/design/tokens.md) where the window has room for both. */
     --col-w: var(--read-w);

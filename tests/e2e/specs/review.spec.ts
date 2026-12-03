@@ -105,12 +105,13 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   // A small change in the side reads as one stream: the summary, then each file's diff.
   await expect(review).toContainText("Wrote NOTES.md.");
   await expect(review).toContainText("Notes from a worker.");
-  // Beside the changes the list folds to its glyphs: in a narrow window the conversation keeps its place.
+  // Beside the changes the list keeps its names (owner, 2026-12-03: folding it felt odd).
   const list = page.getByRole("navigation", { name: "Tasks" });
-  expect((await list.boundingBox())?.width).toBeLessThan(80);
+  expect((await list.boundingBox())?.width).toBeGreaterThan(200);
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 960, height: 700 });
-  await expect(dock.getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  // In a narrow window the side keeps the decision with the changes.
+  await expect(side.getByRole("button", { name: /^Keep changes/ })).toBeVisible();
   // There the changes open over the window on their first file, with Keep and More in one row.
   await side.getByRole("button", { name: "Hide the side" }).click();
   await page.getByTestId("centre-side").click();
