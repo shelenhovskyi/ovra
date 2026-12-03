@@ -19,6 +19,7 @@ use crate::origin::origin;
 use crate::snapshot::{self, Refs};
 
 mod element;
+mod metrics;
 mod more;
 
 use element::stale;

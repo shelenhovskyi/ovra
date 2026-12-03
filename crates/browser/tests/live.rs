@@ -408,5 +408,15 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
     };
     browser.act(&page, size).await.expect("size");
     browser.act(&page, shows("w390 t5")).await.expect("a phone");
+    let measured = browser.metrics(&page).await.expect("metrics");
+    assert!(measured.dom_nodes > 5, "{measured:?}");
+    assert!(
+        measured.ttfb_ms.is_some() && measured.load_ms.is_some(),
+        "{measured:?}"
+    );
+    assert!(
+        measured.js_heap_bytes.is_some_and(|b| b > 0),
+        "{measured:?}"
+    );
     browser.end(&session);
 }

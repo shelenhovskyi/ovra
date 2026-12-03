@@ -6,7 +6,9 @@ use super::{Result, navigation, page_not_found, pages, picks};
 use crate::Core;
 use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, ToolCaller};
+use crate::services::{
+    ConsoleEntry, ElementRef, Inspected, NetworkEntry, PageAction, PageMetrics, ToolCaller,
+};
 
 /// The most new errors an action's answer shows.
 const NEW_ERRORS: usize = 5;
@@ -111,6 +113,12 @@ impl Core {
     ) -> Result<Vec<NetworkEntry>> {
         self.browser_page(caller, page)?;
         self.browser_state().browser.network(page, since, limit)
+    }
+
+    /// `browser_metrics`: how fast the page loaded and how heavy it is.
+    pub async fn browser_metrics(&self, caller: &ToolCaller, page: &PageId) -> Result<PageMetrics> {
+        self.browser_page(caller, page)?;
+        self.browser_state().browser.metrics(page).await
     }
 
     /// `browser_screenshot`: a PNG of the viewport, the page or a ref, and

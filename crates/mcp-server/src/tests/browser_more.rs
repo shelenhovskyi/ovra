@@ -315,3 +315,32 @@ async fn browser_sizes_that_fails_partway_leaves_the_page_a_desktop_and_says_so(
     let named = |d| PageAction::Emulate(Viewport::named(d).unwrap_or_else(|| panic!("{d}")));
     assert_eq!(actions, [named("phone"), named("tablet"), named("desktop")]);
 }
+
+#[tokio::test]
+async fn browser_metrics_answers_the_browsers_numbers() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    browser.with_page(&PageId("pg1".into()), |p| {
+        p.metrics = ovra_core::services::PageMetrics {
+            lcp_ms: Some(1200),
+            cls: Some(0.05),
+            requests: 12,
+            ..Default::default()
+        };
+    });
+    let answer = parsed(&run(&core, "browser_metrics", json!({"page_id": "pg1"})).await);
+    insta::assert_json_snapshot!(answer);
+    let (text, error) = tool(
+        &core,
+        caller(ToolRole::Worker),
+        "browser_metrics",
+        json!({"page_id": "pg9"}),
+    )
+    .await;
+    assert!(error && text.contains("page pg9 not found"), "{text}");
+}

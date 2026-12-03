@@ -252,6 +252,7 @@ pub(crate) async fn call(
         "browser_network" => network(core, caller, arguments),
         "browser_screenshot" => screenshot(core, caller, arguments).await,
         "browser_sizes" => sizes(core, caller, arguments).await,
+        "browser_metrics" => metrics(core, caller, arguments).await,
         "browser_inspect" => inspect(core, caller, arguments).await,
         _ => return None,
     };
@@ -577,6 +578,16 @@ async fn screenshot(
         .unwrap_or_default();
     answer.push(image_block(&png));
     Ok(answer)
+}
+
+/// `browser_metrics`: numbers the browser measured, so nothing to wrap.
+async fn metrics(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let args: Page = parse(arguments)?;
+    let measured = core
+        .browser_metrics(caller, &PageId(args.page_id))
+        .await
+        .map_err(failed)?;
+    Ok(content(&json!(measured)))
 }
 
 /// `browser_sizes`: the page as each device, its last the desktop it stays at.

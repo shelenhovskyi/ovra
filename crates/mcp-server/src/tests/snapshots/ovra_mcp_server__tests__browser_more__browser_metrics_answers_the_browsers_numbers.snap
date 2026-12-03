@@ -1,0 +1,18 @@
+---
+source: crates/mcp-server/src/tests/browser_more.rs
+expression: answer
+---
+{
+  "blocking_ms": 0,
+  "cls": 0.05,
+  "dom_content_loaded_ms": null,
+  "dom_nodes": 0,
+  "fcp_ms": null,
+  "js_heap_bytes": null,
+  "lcp_ms": 1200,
+  "load_ms": null,
+  "long_frames": 0,
+  "requests": 12,
+  "transfer_bytes": 0,
+  "ttfb_ms": null
+}

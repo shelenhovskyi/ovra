@@ -1193,6 +1193,32 @@ pub struct Inspected {
     pub png: Vec<u8>,
 }
 
+/// How fast a page loaded and how heavy it is, as the browser measured it:
+/// numbers only, read in Ovra's isolated world. Times are milliseconds
+/// from the navigation's start; `None` where the page has none yet.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PageMetrics {
+    /// Time to first byte.
+    pub ttfb_ms: Option<u64>,
+    /// First contentful paint.
+    pub fcp_ms: Option<u64>,
+    /// Largest contentful paint.
+    pub lcp_ms: Option<u64>,
+    pub dom_content_loaded_ms: Option<u64>,
+    pub load_ms: Option<u64>,
+    /// Cumulative layout shift, without shifts right after input.
+    pub cls: Option<f64>,
+    /// Animation frames longer than 50 ms, and the time they blocked input.
+    pub long_frames: u64,
+    pub blocking_ms: u64,
+    /// Requests the page made, and the bytes they and the page took.
+    pub requests: u64,
+    pub transfer_bytes: u64,
+    pub dom_nodes: u64,
+    pub js_heap_bytes: Option<u64>,
+}
+
 /// A Chromium per agent session, in the session's sandbox and driven over
 /// a CDP pipe (ADR 0009; implemented by `ovra-browser`). Page content it
 /// returns is untrusted; the core wraps it before an agent sees it.
@@ -1252,6 +1278,16 @@ pub trait Browser: Send + Sync + Debug {
     /// ancestor `up` levels above, with a new `pick_id`.
     fn pick_at(&self, page: &PageId, x: i32, y: i32, up: u32) -> BoxFuture<'_, Result<Pick>>;
     fn inspect(&self, page: &PageId, element: ElementRef) -> BoxFuture<'_, Result<Inspected>>;
+    /// How fast the page loaded and how heavy it is.
+    fn metrics(&self, page: &PageId) -> BoxFuture<'_, Result<PageMetrics>> {
+        let _ = page;
+        Box::pin(async {
+            Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                "this browser measures no pages",
+            ))
+        })
+    }
     /// Runs `script` in the page's own world as the body of an async
     /// function; what it returns, as JSON text.
     fn eval(&self, page: &PageId, script: String) -> BoxFuture<'_, Result<String>> {
