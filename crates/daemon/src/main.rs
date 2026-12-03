@@ -670,14 +670,23 @@ impl Forge for FakeForge {
             }
             std::fs::create_dir(&dest)
                 .map_err(|_| failed(ErrorCode::Conflict, "a folder by that name is there"))?;
-            let stage = CloneStage::Receiving;
-            sink.emit(ProjectsEvent::CloneProgress {
-                id,
-                stage,
-                percent: 42,
-            });
+            let progress = || {
+                sink.emit(ProjectsEvent::CloneProgress {
+                    id,
+                    stage: CloneStage::Receiving,
+                    percent: 42,
+                });
+            };
+            progress();
             if url.contains("/hold/") {
-                cancel.cancelled().await;
+                // Again now and then, as git does: one early event alone
+                // can come before the page listens for this clone.
+                loop {
+                    tokio::select! {
+                        () = cancel.cancelled() => break,
+                        () = tokio::time::sleep(std::time::Duration::from_millis(200)) => progress(),
+                    }
+                }
                 let _ = std::fs::remove_dir_all(&dest);
                 return Err(failed(ErrorCode::Conflict, "cancelled"));
             }
