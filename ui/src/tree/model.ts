@@ -25,9 +25,12 @@ export type Row = {
   setsize: number;
   /** The row where a new file or folder gets its name (see `TreeModel.setDraft`). */
   draft?: true;
+  /** Under the "week" filter, how many commits of the last seven days changed this file. */
+  commits?: number;
 };
 
-export type Filter = "all" | "changed";
+/** `week`: only the files commits changed most in the last seven days (`git.hot_files`). */
+export type Filter = "all" | "changed" | "week";
 
 /** Loads the direct children of a directory (`""` is the root). Rejects with a CoreError. */
 export type LoadDir = (path: string) => Promise<DirEntry[]>;
@@ -94,6 +97,9 @@ export class TreeModel {
   /** Paths of the rows on screen, and the folders those rows sit in; null means everything. */
   private view: { rows: Set<string>; dirs: Set<string> } | null = null;
   private pumping: Promise<void> | null = null;
+  /** For the "week" filter: commits per file, and the folders that hold those files. */
+  private hot = new Map<string, number>();
+  private hotDirs = new Set<string>();
   /** Expanded directories before the "changed" filter opened more. */
   private expandedBeforeFilter: Set<string> | null = null;
   /** A new file or folder being named, shown as the first row of its folder. */
@@ -225,6 +231,7 @@ export class TreeModel {
    */
   async setFilter(filter: Filter): Promise<void> {
     if (filter === this.filter) return;
+    if (filter === "week") return this.showWeek(this.hot);
     this.filter = filter;
     if (filter === "all") {
       if (this.expandedBeforeFilter) this.expanded = this.expandedBeforeFilter;
@@ -233,9 +240,25 @@ export class TreeModel {
       await this.pump();
       return;
     }
-    this.expandedBeforeFilter = new Set(this.expanded);
+    this.expandedBeforeFilter ??= new Set(this.expanded);
     this.rebuild();
     await this.expandChanged();
+  }
+
+  /**
+   * "week" shows only the files of `commits` (path to number of commits) and
+   * opens the folders that hold them; their listings load at once, as there
+   * are few of them.
+   */
+  async showWeek(commits: Map<string, number>): Promise<void> {
+    this.hot = commits;
+    this.hotDirs = new Set([...commits.keys()].flatMap(ancestorsOf));
+    this.expandedBeforeFilter ??= new Set(this.expanded);
+    this.filter = "week";
+    for (const dir of this.hotDirs) this.expanded.add(dir);
+    this.rebuild();
+    await Promise.all([...this.hotDirs].map((dir) => (this.dirs.has(dir) ? undefined : this.fetchFirst(dir))));
+    await this.pump();
   }
 
   private async expandChanged(): Promise<void> {
@@ -396,11 +419,15 @@ export class TreeModel {
   private rebuild(): void {
     const rows: Row[] = [];
     const changedOnly = this.filter === "changed";
+    const week = this.filter === "week";
     this.ignoredDirs.clear();
+    const shown = (dir: string, e: DirEntry): boolean => {
+      const path = joinPath(dir, e.name);
+      if (week && !(e.kind === "dir" ? this.hotDirs.has(path) : this.hot.has(path))) return false;
+      return (!changedOnly || Boolean(e.git)) && !this.hidden(path, e);
+    };
     const walk = (dir: string, depth: number, ignoredDir: boolean): void => {
-      const entries = (this.dirs.get(dir) ?? []).filter(
-        (e) => (!changedOnly || e.git) && !this.hidden(joinPath(dir, e.name), e),
-      );
+      const entries = (this.dirs.get(dir) ?? []).filter((e) => shown(dir, e));
       const draft = this.draft?.dir === dir ? this.draft : null;
       const setsize = entries.length + (draft ? 1 : 0);
       if (draft) {
@@ -439,6 +466,7 @@ export class TreeModel {
           failed: expanded && this.failed.has(path) && !this.dirs.has(path),
           posinset: i + 1 + (draft ? 1 : 0),
           setsize,
+          ...(week && !isDir ? { commits: this.hot.get(path) } : {}),
         });
         if (expanded) walk(path, depth + 1, ignored);
       });

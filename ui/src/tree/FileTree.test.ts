@@ -290,6 +290,16 @@ describe("FileTree", () => {
     button("Changed only")?.click();
     await settle();
     expect(button("Changed only")).toBeUndefined();
+    // The files commits changed this week, each with its count.
+    core.hotFiles = [{ path: "a/b/c.ts", commits: 4 }];
+    await pick("Show files changed this week");
+    expect(paths()).toEqual(["a", "a/b", "a/b/c.ts"]);
+    const counts = [...target.querySelectorAll(".commits")].map((c) => c.textContent);
+    expect(counts).toEqual(["4"]);
+    expect(target.textContent).toContain("4 commits this week");
+    await pick("Show all files");
+    expect(button("Changed this week")).toBeUndefined();
+    expect(target.querySelector(".commits")).toBeNull();
   });
 
   it("keeps the rows under the user's eyes in place when files appear above", async () => {

@@ -208,7 +208,10 @@ $effect(() => {
   viewport?.focus();
   const off = transport.onEvent((event) => {
     if (event.type === "fs.changed" && event.data.project === project) void model.invalidatePaths(event.data.paths);
-    if (event.type === "fs.git_changed" && event.data.project === project) void model.invalidateAll();
+    if (event.type === "fs.git_changed" && event.data.project === project) {
+      void model.invalidateAll();
+      if (model.filter === "week") void showWeek();
+    }
     if (event.type === "fs.watch_limited" && event.data.project === project) unwatched = event.data.unwatched;
     // Events may have been dropped while this client lagged behind.
     if (event.type === "info.resync") void model.invalidateAll();
@@ -323,6 +326,7 @@ function rowId(index: number): string {
 function describe(row: Row): string {
   const parts = [];
   if (row.git) parts.push(row.kind === "dir" ? `contains ${row.git} files` : row.git);
+  if (row.commits) parts.push(`${row.commits} ${row.commits === 1 ? "commit" : "commits"} this week`);
   if (row.renamedFrom) parts.push(`from ${row.renamedFrom}`);
   if (row.ignored) parts.push("ignored");
   if (row.loading) parts.push("loading");
@@ -609,12 +613,26 @@ function more(): void {
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton }, [
     { label: "Reveal the open file", run: reveal, disabled: !openPath },
     { label: filter === "changed" ? "Show all files" : "Show changed files only", run: toggleChanged },
+    { label: filter === "week" ? "Show all files" : "Show files changed this week", run: toggleWeek },
     { label: "Collapse all folders", run: collapseAll },
   ]);
 }
 
 function toggleChanged(): void {
   void model.setFilter(model.filter === "changed" ? "all" : "changed");
+}
+
+function toggleWeek(): void {
+  void (model.filter === "week" ? model.setFilter("all") : showWeek());
+}
+
+/** The files commits changed most in the last seven days; none outside a git repository. */
+async function showWeek(): Promise<void> {
+  const files = await transport
+    .call({ method: "git.hot_files", params: { project } })
+    .then(({ data }) => data.files)
+    .catch(() => []);
+  await model.showWeek(new Map(files.map((f) => [f.path, f.commits])));
 }
 
 function newTask(): void {
@@ -753,6 +771,17 @@ function onkeydown(e: KeyboardEvent): void {
       >
         <Icon name="filter" small />
       </button>
+    {:else if filter === "week"}
+      <button
+        type="button"
+        class="icon"
+        onclick={toggleWeek}
+        aria-pressed="true"
+        aria-label="Changed this week"
+        title="Showing files changed this week: show all"
+      >
+        <Icon name="filter" small />
+      </button>
     {/if}
     <button
       type="button"
@@ -792,9 +821,9 @@ function onkeydown(e: KeyboardEvent): void {
   {#if actions.info}<p class="note" role="status">{actions.info}</p>{/if}
   <!-- Outside the tree, whose children are its rows. -->
   {#if !error && !rootLoading && rows.length === 0}
-    {#if filter === "changed"}
+    {#if filter !== "all"}
       <EmptyState
-        headline="No changed files"
+        headline={filter === "week" ? "No files changed this week" : "No changed files"}
         actions={[{ label: "Show all files", run: () => void model.setFilter("all") }]}
       />
     {:else}
@@ -884,6 +913,7 @@ function onkeydown(e: KeyboardEvent): void {
             {#if row.loading}<span class="hint" aria-hidden="true">…</span>{/if}
             {#if row.failed}<span class="failed" aria-hidden="true">!</span>{/if}
             {#if describe(row)}<span id="{rowId(index)}-d" class="visually-hidden">{describe(row)}</span>{/if}
+            {#if row.commits}<span class="commits" aria-hidden="true">{row.commits}</span>{/if}
             {#if row.git && row.kind === "dir"}
               <span class="dot git-{row.git}" aria-hidden="true" title={describe(row)}></span>
             {:else if row.git}
@@ -1044,6 +1074,14 @@ function onkeydown(e: KeyboardEvent): void {
     font-size: 11px;
     font-weight: 600;
     text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Under "Changed this week": how many commits changed the file. */
+  .commits {
+    flex: none;
+    margin-right: var(--sp-1);
+    color: var(--text-2);
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
   }
   .dot {

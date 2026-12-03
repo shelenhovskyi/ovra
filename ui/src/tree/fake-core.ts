@@ -7,6 +7,7 @@ import type {
   DirEntry,
   Folder,
   GitStatus,
+  HotFile,
   Project,
   ProjectId,
   ProjectState,
@@ -62,6 +63,8 @@ export class FakeCore implements Transport {
   states = new Map<string, ProjectState>();
   /** `projects.folders`: the folders in each absolute path. */
   folders = new Map<string, Folder[]>();
+  /** `git.hot_files`. */
+  hotFiles: HotFile[] = [];
   private listeners = new Set<(event: CoreEvent) => void>();
   /** `projects.clone` reports 30% and waits for `projects.clone_cancel` instead of finishing. */
   holdClones = false;
@@ -244,6 +247,8 @@ export class FakeCore implements Transport {
       }
       case "projects.get_state":
         return { type: "projects.state", data: this.state(request.params.id) };
+      case "git.hot_files":
+        return { type: "git.hot_files", data: { files: this.hotFiles } };
       case "projects.set_state":
         // Like the core: only the fields present are written.
         this.states.set(request.params.id, { ...this.state(request.params.id), ...request.params.state });

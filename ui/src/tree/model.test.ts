@@ -148,6 +148,29 @@ describe("TreeModel", () => {
     expect(names()).toEqual(["gone/", "  x.ts", "src/", "trashed/", "old.md"]);
   });
 
+  it("shows only the files changed this week, with their commits, and gives the tree back", async () => {
+    const { model, names } = setup([
+      "ui/side/Side.svelte",
+      "ui/side/model.ts",
+      "ui/kit/x.ts",
+      "core/lead.rs",
+      "README.md",
+    ]);
+    await model.start();
+    await model.showWeek(
+      new Map([
+        ["ui/side/Side.svelte", 14],
+        ["core/lead.rs", 9],
+      ]),
+    );
+    expect(names()).toEqual(["core/", "  lead.rs", "ui/", "  side/", "    Side.svelte"]);
+    expect(model.rows.map((r) => r.commits)).toEqual([undefined, 9, undefined, undefined, 14]);
+    expect(model.expandedDirs()).toEqual([]);
+    await model.setFilter("all");
+    expect(names()).toEqual(["core", "ui", "README.md"]);
+    expect(model.rows.some((r) => r.commits !== undefined)).toBe(false);
+  });
+
   // 20k rows already make quadratic work obvious; tests/perf times the 100k-file repo.
   it("flattens 20k files in one directory in few updates", async () => {
     const big = flatDir(20_000);
