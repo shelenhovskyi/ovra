@@ -500,7 +500,10 @@ fn summaries(core: &Core, task: &Followed) -> Option<String> {
 }
 
 /// `text` as one short outcome: its `Done:` line (and `Left:` unless
-/// "Nothing"), or its first three sentences.
+/// "Nothing"), or the first three sentences of its first paragraph of prose.
+/// The outcome is shown as one line: Markdown headings, tables, lists and
+/// code blocks are left out, and so are Ovra's own ids in brackets ("(r9)",
+/// "(b4 on the board)"), which mean nothing to the person.
 fn outcome_text(text: &str) -> String {
     let line = |name: &str| {
         text.lines()
@@ -511,12 +514,12 @@ fn outcome_text(text: &str) -> String {
     if let Some(done) = line("Done:") {
         let left =
             line("Left:").filter(|l| !l.trim_end_matches('.').eq_ignore_ascii_case("nothing"));
-        return cut(&match left {
+        return cut(&without_ids(&match left {
             Some(left) => format!("{done} Left: {left}"),
             None => done.to_owned(),
-        });
+        }));
     }
-    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = without_ids(&first_paragraph(text));
     let mut end = flat.len();
     let mut sentences = 0;
     for (at, c) in flat.char_indices() {
@@ -529,6 +532,65 @@ fn outcome_text(text: &str) -> String {
         }
     }
     cut(&flat[..end])
+}
+
+/// The first run of prose lines of `text`, on one line: what comes before a
+/// blank line or a Markdown block (heading, table, list, quote, code).
+fn first_paragraph(text: &str) -> String {
+    let block = |l: &str| {
+        l.starts_with('#')
+            || l.starts_with('|')
+            || l.starts_with("```")
+            || l.starts_with('>')
+            || l.starts_with("- ")
+            || l.starts_with("* ")
+    };
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .skip_while(|l| l.is_empty() || block(l));
+    let mut out = Vec::new();
+    for l in lines.by_ref() {
+        if l.is_empty() || block(l) {
+            break;
+        }
+        out.push(l);
+    }
+    out.join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `text` without Ovra's ids in brackets: "(r9)", "(r9, r10)", "(b4 on the board)".
+fn without_ids(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('(') {
+        let (before, from) = rest.split_at(at);
+        let close = from.find(')');
+        let inner = close.map(|c| &from[1..c]);
+        let id = inner.is_some_and(|i| {
+            i.strip_suffix(" on the board")
+                .unwrap_or(i)
+                .split(", ")
+                .all(|word| {
+                    let mut chars = word.chars();
+                    matches!(chars.next(), Some('r' | 'b'))
+                        && word.len() > 1
+                        && chars.all(|c| c.is_ascii_digit())
+                })
+        });
+        if let (true, Some(c)) = (id, close) {
+            out.push_str(before.trim_end());
+            rest = &from[c + 1..];
+        } else {
+            out.push_str(&rest[..=at]);
+            rest = &from[1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// At most [`MAX_TEXT`] characters, on one line.
@@ -854,6 +916,21 @@ mod tests {
             "One. Two! Three?"
         );
         assert_eq!(outcome_text("x".repeat(400).as_str()).chars().count(), 301);
+    }
+
+    #[test]
+    fn the_outcome_leaves_out_markdown_blocks_and_ovras_ids() {
+        assert_eq!(
+            outcome_text(
+                "## Status\nAll three parts are done (r9, r10). You kept text (r9) and time.\n\
+                 Cart waits as `r11`.\n\n## Needs you\n| Worker | Review |\n|---|---|\n| cart | r11 |"
+            ),
+            "All three parts are done. You kept text and time. Cart waits as `r11`."
+        );
+        assert_eq!(
+            outcome_text("Done: asked about the discount (b4 on the board) (see notes)."),
+            "asked about the discount (see notes)."
+        );
     }
 
     #[test]

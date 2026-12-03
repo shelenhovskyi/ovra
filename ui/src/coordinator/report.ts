@@ -86,12 +86,23 @@ function counts(groups: Record<Group, number>): string {
 }
 
 /**
- * Whether a report only says that its tasks need the person while the rows of
- * what waits, at the conversation's end, say it already (`live`: their leads).
- * Such a report shows again once nothing of it waits.
+ * The rows each report shows on the Coordinator page, by entry id: one row per
+ * task across the conversation, in the latest report that names it. A task
+ * that needs the person is left out: the rows of what waits, at the
+ * conversation's end, show what it needs now, and say nothing once it no
+ * longer does. A report left with no rows is not shown.
  */
-export function repeatsWaits(items: readonly ReportItem[], live: ReadonlySet<SessionId>): boolean {
-  return items.length > 0 && items.every((i) => groupOf(i.outcome) === "needs" && live.has(i.session));
+export function shownReports(entries: readonly CoordinatorEntry[]): Map<number, ReportItem[]> {
+  const later = new Set<SessionId>();
+  const out = new Map<number, ReportItem[]>();
+  for (let n = entries.length - 1; n >= 0; n--) {
+    const entry = entries[n];
+    if (entry?.kind !== "report") continue;
+    const rows = entry.items.filter((i) => groupOf(i.outcome) !== "needs" && !later.has(i.session));
+    for (const i of entry.items) later.add(i.session);
+    if (rows.length > 0) out.set(entry.id, rows);
+  }
+  return out;
 }
 
 export function reportView(
@@ -125,4 +136,12 @@ export function sinceWords(entries: readonly CoordinatorEntry[], since: number):
     }
   }
   return any ? counts(tally) : null;
+}
+
+/** `text` cut at its backticks: the parts inside them are code; `**` and stray backticks are dropped. */
+export function codeSpans(text: string): { text: string; code: boolean }[] {
+  const parts = text.replaceAll("**", "").split("`");
+  // An odd backtick has no partner: its part is plain text.
+  const pairs = parts.length % 2 === 1 ? parts.length : parts.length - 1;
+  return parts.map((part, n) => ({ text: part, code: n % 2 === 1 && n < pairs })).filter((part) => part.text !== "");
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { repeatsWaits, reportView, sinceWords } from "./report";
+import { codeSpans, reportView, shownReports, sinceWords } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -67,11 +67,34 @@ it("sums the reports written while the person was away", () => {
   expect(sinceWords(entries, 9)).toBeNull();
 });
 
-it("leaves out a report that only says what the rows of what waits say already", () => {
-  const asks = [item("s1", { state: "question" }), item("s2", { state: "approval" })];
-  expect(repeatsWaits(asks, new Set(["s1", "s2"]))).toBe(true);
-  // Once one of them no longer waits, or the report says more, it shows.
-  expect(repeatsWaits(asks, new Set(["s1"]))).toBe(false);
-  expect(repeatsWaits([...asks, item("s3", { state: "done" })], new Set(["s1", "s2", "s3"]))).toBe(false);
-  expect(repeatsWaits([], new Set())).toBe(false);
+it("shows each task once, in its latest report, and leaves what needs the person to the rows of what waits", () => {
+  const report = (id: number, items: ReportItem[]): CoordinatorEntry => ({ id, at_ms: id, kind: "report", items });
+  const shown = shownReports([
+    report(1, [item("s1", { state: "approval" }), item("s2", { state: "done" })]),
+    { id: 2, at_ms: 2, kind: "you", text: "go on" },
+    report(3, [item("s1", { state: "review" }), item("s3", { state: "failed", message: "x", retried: false })]),
+    report(4, [item("s1", { state: "done", decided: "approved" })]),
+  ]);
+  // s2 stays where it was reported; s1 shows only as done, at the end; s3 stopped once.
+  expect([...shown].map(([id, items]) => [id, items.map((i) => i.session)])).toEqual([
+    [4, ["s1"]],
+    [3, ["s3"]],
+    [1, ["s2"]],
+  ]);
+  expect(shownReports([report(1, [item("s1", { state: "question" })])]).size).toBe(0);
+});
+
+it("shows code in backticks as code and drops bold marks", () => {
+  expect(codeSpans("Added `slugify` to **src/text.js**")).toEqual([
+    { text: "Added ", code: false },
+    { text: "slugify", code: true },
+    { text: " to src/text.js", code: false },
+  ]);
+  // A backtick without its partner stays plain.
+  expect(codeSpans("a `b` c `d")).toEqual([
+    { text: "a ", code: false },
+    { text: "b", code: true },
+    { text: " c ", code: false },
+    { text: "d", code: false },
+  ]);
 });

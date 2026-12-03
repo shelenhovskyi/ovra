@@ -46,7 +46,9 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   // The person's line says whose it is to a screen reader; the log holds a real list.
   expect(lines[0]).toBe("You: Add a health check endpoint");
   expect(target.querySelector('[role="log"] > ol > li[data-entry]')).not.toBeNull();
-  expect(lines[1]).toContain('Started "Add a health check endpoint"');
+  // The task's title opens it: no Open button beside every line.
+  expect(lines[1]).toContain("Started Add a health check endpoint.");
+  expect(target.querySelector("[data-entry] button.name")?.textContent).toBe("Add a health check endpoint");
   // On screen, the reply is read at once.
   expect(core.sent("coordinator.read")).toHaveLength(1);
 
@@ -61,22 +63,30 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(target.querySelector('[data-testid="coordinator-thinking"]')).toBeNull();
   expect(target.querySelector('[data-testid="coordinator-reply"] strong')?.textContent).toBe("main");
 
-  // A report of settled tasks: one line, then a row per task, what needs the person first; a row opens it.
+  // A report: a row per task with what came of it, its outcome under the title; code shows as code.
+  // What needs the person is left to the rows of what waits, at the end.
   const started = core.sessions[0]?.id ?? "";
   core.say("p1", {
     kind: "report",
     items: [
-      { task: "t9", session: "gone", outcome: { state: "done", decided: "approved" }, text: "Wrote the notes." },
+      { task: "t9", session: "gone", outcome: { state: "done", decided: "approved" }, text: "Wrote `notes.md`." },
       { task: "t1", session: started, outcome: { state: "approval" } },
     ],
   });
   await settle();
-  const report = target.querySelector('[data-testid="coordinator-report"]');
-  expect(report?.textContent).toContain("2 tasks: 1 needs you, 1 done.");
-  const rows = [...(report?.querySelectorAll(".report-row") ?? [])].map((r) =>
-    r.textContent?.replace(/\s+/g, " ").trim(),
-  );
-  expect(rows).toEqual(["Wants approval Add a health check endpoint", "Kept the task Wrote the notes."]);
+  const report = () => target.querySelector('[data-testid="coordinator-report"]');
+  const rows = () =>
+    [...(report()?.querySelectorAll(".report-row") ?? [])].map((r) => r.textContent?.replace(/\s+/g, " ").trim());
+  expect(rows()).toEqual(["Kept the task Wrote notes.md."]);
+  expect(report()?.querySelector(".x code")?.textContent).toBe("notes.md");
+  // One row per task: a later report about a task takes its row; a report left with none goes.
+  core.say("p1", {
+    kind: "report",
+    items: [{ task: "t9", session: "gone", outcome: { state: "failed", message: "exit 1", retried: false } }],
+  });
+  await settle();
+  expect(target.querySelectorAll('[data-testid="coordinator-report"]')).toHaveLength(1);
+  expect(rows()).toEqual(["Stopped the task exit 1"]);
 
   // Asked to go on, it says what continued, and what could not and why.
   core.say("p1", {
@@ -87,7 +97,7 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   });
   await settle();
   const resumed = target.querySelector('[data-testid="coordinator-resumed"]');
-  expect(resumed?.textContent?.replace(/\s+/g, " ")).toContain('Continued "Add a health check endpoint". Open');
+  expect(resumed?.textContent?.replace(/\s+/g, " ")).toContain("Continued Add a health check endpoint.");
   expect(resumed?.textContent).toContain(": every agent place in this project is taken");
   core.say("p1", { kind: "resumed", reply_to: 5, sessions: [started, "gone"] });
   await settle();

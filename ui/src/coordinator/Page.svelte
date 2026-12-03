@@ -35,7 +35,7 @@ import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import Questions from "./Questions.svelte";
 import { decided } from "./questions";
-import { repeatsWaits, reportView, sinceWords } from "./report";
+import { codeSpans, reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import { coordinatorThread } from "./thread.svelte";
 import WaitRow from "./WaitRow.svelte";
@@ -71,8 +71,8 @@ const rows = $derived.by(() => {
 });
 /** The project's open board questions for the person: their own rows, under what else waits. */
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
-/** The tasks the rows of what waits name: a report that only says they need the person is not said twice. */
-const live = $derived(new Set([...waiting.map((w) => w.need.lead), ...asked.map((n) => n.lead)]));
+/** One row per task across the reports, in the latest that names it; what needs the person is in the rows of what waits. */
+const reports = $derived(shownReports(entries));
 const boards = taskBoards(transport);
 /** What Ovra decided for the person after 30 minutes (opt-in), until put away; kept for this window. */
 const seen = new SvelteSet<string>();
@@ -316,19 +316,13 @@ export function focus(): void {
               {@const session = entry.session}
               <li class="said" data-entry={entry.id} tabindex="-1" in:rise>
                 <p class="who">Coordinator</p>
-                <p class="line">
-                  <span>Started "{titleOf(session)}".</span>
-                  <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
-                </p>
+                <p>Started {@render name(session)}.</p>
               </li>
             {:else if entry.kind === "forwarded"}
               {@const session = entry.session}
               <li class="said" data-entry={entry.id} tabindex="-1">
                 <p class="who">Coordinator</p>
-                <p class="line">
-                  <span>Passed on to "{titleOf(session)}".</span>
-                  <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
-                </p>
+                <p>Passed on to {@render name(session)}.</p>
               </li>
             {:else if entry.kind === "resumed"}
               {@const went = entry.sessions ?? []}
@@ -337,10 +331,7 @@ export function focus(): void {
                 <p class="who">Coordinator</p>
                 {#if went.length === 1 && went[0]}
                   {@const session = went[0]}
-                  <p class="line">
-                    <span>Continued "{titleOf(session)}".</span>
-                    <button type="button" class="btn sm" onclick={() => workspace.openTask(session)}>Open</button>
-                  </p>
+                  <p>Continued {@render name(session)}.</p>
                 {:else if went.length > 1}
                   <p>Continued {went.length} tasks:</p>
                   <ul class="waits">
@@ -359,35 +350,30 @@ export function focus(): void {
                 {/each}
               </li>
             {:else if entry.kind === "report"}
-              {#if !repeatsWaits(entry.items, live)}
-              {@const view = reportView(entry.items, entry.working ?? [], titleOf)}
+              {@const items = reports.get(entry.id)}
+              {#if items}
+              {@const view = reportView(items, entry.working ?? [], titleOf)}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-report">
                 <p class="who">Coordinator</p>
-                {#if view.rows.length === 1 && view.rows[0]}
-                  {@const row = view.rows[0]}
-                  <p class="line">
-                    <span>{view.lead}</span>
-                    <button type="button" class="btn sm" onclick={() => workspace.openTask(row.item.session)}>Open</button>
-                  </p>
-                  {#if outcomeText(row.item)}<p class="said-text">{outcomeText(row.item)}</p>{/if}
-                {:else}
-                  <p>{view.lead}</p>
-                  <ul class="waits">
-                    {#each view.rows as row (row.item.task)}
-                      {@const text = outcomeText(row.item)}
-                      <li>
-                        <button type="button" class="report-row" onclick={() => workspace.openTask(row.item.session)}>
-                          <span class="w" class:quiet={row.group !== "needs"}>{row.word}</span>
-                          <span class="body">
-                            <span class="t" title={titleOf(row.item.session)}>{titleOf(row.item.session)}</span>
-                            {#if text}<span class="x">{text}</span>{/if}
-                          </span>
-                          <Icon name="chevron-right" small />
-                        </button>
-                      </li>
-                    {/each}
-                  </ul>
-                {/if}
+                {#if view.rows.length > 1}<p>{view.lead}</p>{/if}
+                <ul class="waits">
+                  {#each view.rows as row (row.item.task)}
+                    {@const text = outcomeText(row.item)}
+                    <li>
+                      <button type="button" class="report-row" onclick={() => workspace.openTask(row.item.session)}>
+                        <span class="w {row.group}">{row.word}</span>
+                        <span class="body">
+                          <span class="t" title={titleOf(row.item.session)}>{titleOf(row.item.session)}</span>
+                          {#if text}<span class="x"
+                              >{#each codeSpans(text) as part, n (n)}{#if part.code}<code>{part.text}</code
+                                  >{:else}{part.text}{/if}{/each}</span
+                            >{/if}
+                        </span>
+                        <Icon name="chevron-right" small />
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
                 {#if view.working.length > 0}
                   <p class="said-text">Still working: {view.working.map((s) => `"${titleOf(s)}"`).join(", ")}.</p>
                 {/if}
@@ -447,6 +433,11 @@ export function focus(): void {
     {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
   </Centre>
 {/if}
+
+<!-- A task named in a line: its title opens it, no button of its own beside every line. -->
+{#snippet name(session: string)}<button type="button" class="name" onclick={() => workspace.openTask(session)}
+    >{titleOf(session)}</button
+  >{/snippet}
 
 <style>
   .more {
@@ -531,15 +522,6 @@ export function focus(): void {
   .thinking {
     color: var(--text-2);
   }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-ctl);
-  }
-  .line span {
-    flex: 1;
-    min-width: 0;
-  }
   [tabindex="-1"]:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: var(--sp-1);
@@ -576,8 +558,29 @@ export function focus(): void {
     flex: none;
     color: var(--waits);
   }
-  .w.quiet {
+  /* What came of a task, told apart at a glance: stopped in the danger colour, done quiet. */
+  .w.failed {
+    color: var(--danger);
+  }
+  .w.done {
     color: var(--text-2);
+  }
+  .name {
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .name:hover {
+    text-decoration: underline;
+  }
+  .report-row code {
+    font-family: var(--mono);
+    font-size: 0.92em;
   }
   .said-text {
     margin-top: var(--sp-2) !important;
