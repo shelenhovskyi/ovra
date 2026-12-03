@@ -102,6 +102,10 @@ const HOME_READ: [&str; 4] = [
 /// exist.
 const LOGIN_FILES: [&str; 1] = [".credentials.json"];
 
+/// The folder `claude` makes in its configuration folder as a lock before
+/// it saves its login there, and removes after (`proper-lockfile`).
+const LOGIN_LOCK: &str = ".storage-write.lock";
+
 /// Secrets inside readable folders of the home folder (a toolchain's).
 const SECRETS: [&str; 3] = ["credentials", "credentials.toml", "credentials.json"];
 
@@ -183,6 +187,11 @@ pub(crate) struct Plan {
     pub(crate) write: Vec<PathBuf>,
     /// Files writable (and readable).
     pub(crate) write_files: Vec<PathBuf>,
+    /// Writable files that `claude` saves as `<file>.tmp.<8 hex digits>`
+    /// renamed over the file: that sibling is writable too.
+    pub(crate) write_siblings: Vec<PathBuf>,
+    /// Folders that may be made and removed, nothing inside them.
+    pub(crate) write_dirs: Vec<PathBuf>,
     /// Folders unreadable unless given back above.
     pub(crate) hidden: Vec<PathBuf>,
     /// Never read nor written, whatever gives them back.
@@ -221,6 +230,8 @@ impl Plan {
             read_files: Vec::new(),
             write: Vec::new(),
             write_files: Vec::new(),
+            write_siblings: Vec::new(),
+            write_dirs: Vec::new(),
             hidden: Vec::new(),
             never: Vec::new(),
             protected: Vec::new(),
@@ -543,15 +554,19 @@ impl Plan {
             // keychain, it makes it when the person signs in. No other
             // missing file, so an agent cannot plant another provider's
             // login for the person's own runs of it.
-            match fs::symlink_metadata(&file) {
-                Ok(meta) if meta.is_file() => self.write_files.push(file),
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::NotFound && LOGIN_FILES.contains(name) =>
-                {
-                    self.write_files.push(file);
-                }
-                _ => {}
+            let login = LOGIN_FILES.contains(name);
+            let writable = match fs::symlink_metadata(&file) {
+                Ok(meta) => meta.is_file(),
+                Err(e) => e.kind() == std::io::ErrorKind::NotFound && login,
+            };
+            if !writable {
+                continue;
             }
+            if login {
+                self.write_siblings.push(file.clone());
+                self.write_dirs.push(config.join(LOGIN_LOCK));
+            }
+            self.write_files.push(file);
         }
         if fs::symlink_metadata(&state).is_ok_and(|m| m.is_file()) {
             self.write_files.push(state);
@@ -654,14 +669,21 @@ impl Plan {
         Ok(temp)
     }
 
-    /// `TMPDIR`, and xcrun's cache in it: `/usr/bin/git` and the other
-    /// developer-tool shims keep that cache in the per-user temporary
-    /// folder, which the sandbox hides, and without it every call runs
-    /// `xcodebuild` to find its tool (about a second each).
+    /// `TMPDIR`, and the temporary folders of tools that do not follow it,
+    /// all in `temp`: the per-user temporary folder and `/tmp` are hidden.
+    /// `/usr/bin/git` and the other developer-tool shims keep xcrun's cache
+    /// there (without it every call runs `xcodebuild`, about a second), and
+    /// `claude` its `/tmp/claude-<uid>` (without it it does not start), and
+    /// zsh writes here-documents to `/tmp/zsh*` unless `TMPPREFIX` says
+    /// otherwise.
     fn temp_vars(&mut self, temp: &Path) {
         self.set.push(("TMPDIR".into(), Some(temp.into())));
         self.set
             .push(("xcrun_db".into(), Some(temp.join("xcrun_db").into())));
+        self.set
+            .push(("CLAUDE_CODE_TMPDIR".into(), Some(temp.into())));
+        self.set
+            .push(("TMPPREFIX".into(), Some(temp.join("zsh").into())));
     }
 
     /// Every TLS client trusts `bundle`, the netproxy's CA among the
@@ -680,6 +702,8 @@ impl Plan {
             &mut self.read_files,
             &mut self.write,
             &mut self.write_files,
+            &mut self.write_siblings,
+            &mut self.write_dirs,
             &mut self.hidden,
         ] {
             list.sort();

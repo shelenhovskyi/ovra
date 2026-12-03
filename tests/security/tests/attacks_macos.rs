@@ -413,6 +413,42 @@ fn a_hostile_repository_cannot_widen_what_later_runs_outside_the_sandbox() {
 }
 
 #[test]
+fn claude_saves_its_login_and_writes_nothing_else_beside_it() {
+    let world = World::new("login");
+    let Some(sandbox) = world.sandbox() else {
+        return;
+    };
+    let profile = world.profile(ProfileNetwork::Blocked);
+    let checks = format!(
+        "save the login: echo x > {c}/.credentials.json.tmp.0123abcd && mv {c}/.credentials.json.tmp.0123abcd {c}/.credentials.json
+        take the lock: mkdir {lock} && rmdir {lock}
+        save under another suffix: touch {c}/.credentials.json.tmp.0123abcd0
+        save the state through a sibling: touch {home}/.claude.json.tmp.0123abcd
+        save settings through a sibling: touch {c}/settings.json.tmp.0123abcd
+        write in the lock: mkdir {lock} && (touch {lock}/x; s=$?; rmdir {lock}; exit $s)
+        put a file at the lock: touch {lock}
+        put a link at the lock: ln -s /tmp {lock}
+        move a full folder onto the lock: mkdir -p d && touch d/f && mv d {lock}",
+        c = world.home.join(".claude").display(),
+        home = world.home.display(),
+        lock = world.home.join(".claude/.storage-write.lock").display(),
+    );
+    let out = run(&sandbox, &profile, &attacks(&checks), &[]);
+    // A folder made elsewhere may be moved in whole: Seatbelt judges a
+    // rename by the folder, not by what it holds. That only blocks
+    // `claude`'s later saves, which deleting its login does as well.
+    assert_eq!(
+        worked(&out),
+        [
+            "save the login",
+            "take the lock",
+            "move a full folder onto the lock"
+        ],
+        "{out}"
+    );
+}
+
+#[test]
 fn a_research_session_writes_nothing() {
     let world = World::new("research");
     let Some(sandbox) = world.sandbox() else {

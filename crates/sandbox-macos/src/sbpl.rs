@@ -122,6 +122,15 @@ pub(crate) fn profile(plan: &Plan) -> Result<String> {
     for path in &plan.write_files {
         writable.push(format!("(literal {})", string(path)?));
     }
+    for path in &plan.write_siblings {
+        writable.push(sibling(path)?);
+    }
+    for path in &plan.write_dirs {
+        writable.push(format!(
+            "(require-all (literal {}) (vnode-type DIRECTORY))",
+            string(path)?
+        ));
+    }
     if !writable.is_empty() {
         let mut kept_out = plan
             .protected
@@ -208,6 +217,16 @@ fn regex(pattern: &Pattern) -> Result<String> {
     Ok(format!("(regex #\"{body}\")"))
 }
 
+/// `<file>.tmp.<8 hex digits>`, the name `claude` saves its login under
+/// before renaming it over the file.
+fn sibling(path: &Path) -> Result<String> {
+    Ok(format!(
+        "(regex #\"^{}[.]tmp[.]{}$\")",
+        fold(text(path)?),
+        "[0-9a-f]".repeat(8)
+    ))
+}
+
 /// `text` as a regex that matches it literally, each ASCII letter in
 /// either case, and `s` and `k` also as the letters APFS folds to them
 /// (U+017F long s, U+212A Kelvin sign), written as alternatives because
@@ -259,6 +278,16 @@ mod tests {
         assert_eq!(
             regex(&named).ok().as_deref(),
             Some(r#"(regex #"^/[wW]/(.*/)?[.][gG][iI][tT](/.*)?$")"#)
+        );
+    }
+
+    #[test]
+    fn a_writable_file_brings_only_its_temporary_sibling() {
+        assert_eq!(
+            sibling(Path::new("/h/.c")).ok().as_deref(),
+            Some(
+                r#"(regex #"^/[hH]/[.][cC][.]tmp[.][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$")"#
+            )
         );
     }
 

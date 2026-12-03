@@ -48,6 +48,8 @@ expression: root.show(&line)
 --env npm_config_store_dir
 --env TMPDIR
 --env xcrun_db
+--env CLAUDE_CODE_TMPDIR
+--env TMPPREFIX
 --env REQUESTS_CA_BUNDLE
 --env CURL_CA_BUNDLE
 --env GIT_SSL_CAINFO
@@ -71,6 +73,8 @@ env:
   npm_config_store_dir=ROOT/data/sandbox-caches/p-f5f849dca255a577b897e3534bd4462d/pnpm
   TMPDIR=ROOT/data/sandbox-temp/WORK-DIR-KEY
   xcrun_db=ROOT/data/sandbox-temp/WORK-DIR-KEY/xcrun_db
+  CLAUDE_CODE_TMPDIR=ROOT/data/sandbox-temp/WORK-DIR-KEY
+  TMPPREFIX=ROOT/data/sandbox-temp/WORK-DIR-KEY/zsh
   SSL_CERT_FILE=ROOT/tmp/ca.pem
   NODE_EXTRA_CA_CERTS=ROOT/tmp/ca.pem
   REQUESTS_CA_BUNDLE=ROOT/tmp/ca.pem

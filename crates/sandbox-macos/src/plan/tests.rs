@@ -327,6 +327,8 @@ fn only_claudes_missing_login_file_becomes_writable() {
     let config = root.dir("home/.claude");
     let plan = Plan::agent(&setup, &root.profile(), &root.line()).unwrap();
     assert!(plan.write_files.contains(&config.join(".credentials.json")));
+    assert_eq!(plan.write_siblings, [config.join(".credentials.json")]);
+    assert_eq!(plan.write_dirs, [config.join(".storage-write.lock")]);
     // A link (or a folder) in its place is never given.
     std::os::unix::fs::symlink(root.dir("elsewhere"), config.join(".credentials.json")).unwrap();
     let plan = Plan::agent(&setup, &root.profile(), &root.line()).unwrap();
@@ -336,12 +338,14 @@ fn only_claudes_missing_login_file_becomes_writable() {
             .iter()
             .any(|f| f.ends_with(".credentials.json"))
     );
+    assert!(plan.write_siblings.is_empty() && plan.write_dirs.is_empty());
     // The same in an account's own folder.
     let work = root.dir("home/.claude-work");
     let mut profile = root.profile();
     profile.agent_state = claude_state(Some(work.clone()));
     let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
     assert!(plan.write_files.contains(&work.join(".credentials.json")));
+    assert_eq!(plan.write_dirs, [work.join(".storage-write.lock")]);
     // Another provider's missing login file stays out.
     static OTHER: ProviderLists = ProviderLists {
         name: "Other",
@@ -365,4 +369,10 @@ fn only_claudes_missing_login_file_becomes_writable() {
     });
     let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
     assert!(!plan.write_files.iter().any(|f| f.ends_with("auth.json")));
+    assert!(plan.write_siblings.is_empty() && plan.write_dirs.is_empty());
+    // Nor a sibling for a writable file that is not a login.
+    fs::write(config.join("auth.json"), "").unwrap();
+    let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
+    assert!(plan.write_files.iter().any(|f| f.ends_with("auth.json")));
+    assert!(plan.write_siblings.is_empty() && plan.write_dirs.is_empty());
 }

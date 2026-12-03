@@ -42,7 +42,9 @@ must do) and ADR 0011 (`ProviderLists`).
   project's own package caches and the work dir's own temporary folder in
   Ovra's data folder
   (`CARGO_HOME`, `npm_config_cache`, `PIP_CACHE_DIR`,
-  `npm_config_store_dir` and `TMPDIR` point at them, as on Windows), and
+  `npm_config_store_dir` and `TMPDIR` point at them, as on Windows, and
+  so do the tools that ignore `TMPDIR`: `xcrun_db`, `CLAUDE_CODE_TMPDIR`
+  and zsh's `TMPPREFIX`), and
   the agent's state. Never: the protected paths of `ovra-sandbox` (`**/`
   at any depth), every `.git` at any depth, the `core.hooksPath` folder,
   config files git includes from the work dir, submodule folders that are
@@ -83,9 +85,13 @@ must do) and ADR 0011 (`ProviderLists`).
   would allow every item it may read, the person's `gh` login among them.
   `claude` in the sandbox keeps its login in `~/.claude/.credentials.json`
   instead (writable, made when it signs in); the person signs in once for
-  sandboxed agents (owner's choice, 2026-11-27). A broker outside
-  the sandbox that hands `claude` only its own item would pass its token
-  through Ovra, which ADR 0006 forbids.
+  sandboxed agents (owner's choice, 2026-11-27). It saves that file as
+  `.credentials.json.tmp.<8 hex digits>` renamed over it, under a lock
+  folder `.storage-write.lock`: that name is writable too, and the folder
+  may be made, removed or renamed into place, but no file inside it is
+  writable (owner's choice, 2026-12-03). No other file gets such a
+  sibling. A broker outside the sandbox that hands `claude` only its own
+  item would pass its token through Ovra, which ADR 0006 forbids.
   `git-credential-osxkeychain` (by name, anywhere, any case) may neither
   run nor be read, so it cannot be copied and run from elsewhere, and
   git's `credential.helper` is emptied (`GIT_CONFIG_COUNT`), so git does
