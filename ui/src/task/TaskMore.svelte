@@ -196,10 +196,10 @@ async function rename(): Promise<void> {
 
 function menu(): void {
   const box = button?.getBoundingClientRect();
-  const first = actions.filter(Boolean);
-  openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, [
-    ...first,
-    first.length > 0 && "separator",
+  // A function, so the open menu follows the task: Undo once a Keep lands, Archive once it stopped.
+  openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, () => [
+    ...actions,
+    actions.some(Boolean) && "separator",
     { label: "Details", run: () => (open = "details") },
     session.mode !== "research" && { label: "What it did without asking", run: () => (open = "did") },
     {

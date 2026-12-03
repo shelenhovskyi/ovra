@@ -93,7 +93,8 @@ test("an interrupted turn says the person stopped it, and the session goes on", 
   await task.getByTestId("task-stop").click();
 
   const transcript = task.getByTestId("transcript");
-  await expect(transcript).toContainText("You interrupted this turn.");
+  // The interrupt goes through the recorded CLI's stdin and back: longer than one step under load.
+  await expect(transcript).toContainText("You interrupted this turn.", { timeout: 6_000 });
   await expect(transcript.locator("li.error")).toHaveCount(0);
   await expect(transcript.getByRole("button", { name: "Retry" })).toHaveCount(0);
 

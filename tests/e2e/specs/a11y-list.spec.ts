@@ -51,8 +51,9 @@ test("the new window passes axe and keeps the focus along a task, the side and b
 
     await field.fill("Write the notes");
     await field.press("Enter");
+    // Once the task waits, its approval row in the log names it a second time.
     await expect(
-      centre.getByRole("log", { name: "Conversation with the Coordinator" }).getByTestId("coordinator-task"),
+      centre.getByRole("log", { name: "Conversation with the Coordinator" }).getByTestId("coordinator-task").first(),
     ).toContainText("Write the notes");
     await expect(field).toBeFocused();
     await expect(page.getByTestId("needs-button")).toHaveText(/3/);

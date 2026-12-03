@@ -23,7 +23,23 @@ export type MenuEntry = MenuItem | "separator" | null | false | undefined;
 /** Where the menu opens: at the pointer of a mouse event, under the target of a key event, or at a point. */
 export type MenuAnchor = MouseEvent | KeyboardEvent | { x: number; y: number; returnFocus?: HTMLElement | null };
 
-type OpenMenu = { x: number; y: number; entries: (MenuItem | "separator")[]; returnFocus: HTMLElement | null };
+/**
+ * The open menu. A class, so state does not proxy it: `entries` reads the
+ * opener's list each time, and a menu opened from a function follows it
+ * (Undo turns up once a Keep lands, Archive once the task stopped).
+ */
+class OpenMenu {
+  constructor(
+    readonly x: number,
+    readonly y: number,
+    private readonly source: () => MenuEntry[],
+    readonly returnFocus: HTMLElement | null,
+  ) {}
+
+  get entries(): (MenuItem | "separator")[] {
+    return tidy(this.source());
+  }
+}
 
 export const contextMenu = $state<{ open: OpenMenu | null }>({ open: null });
 
@@ -50,11 +66,12 @@ function pointOf(event: MouseEvent | KeyboardEvent): { x: number; y: number } {
 /**
  * Opens a menu of `entries` at `at`, replacing any open one. An event's native
  * menu is prevented. Focus goes back to `returnFocus` (by default whatever had
- * it) when the menu closes.
+ * it) when the menu closes. Given a function, the open menu follows what it
+ * returns while it is open.
  */
-export function openContextMenu(at: MenuAnchor, entries: MenuEntry[]): void {
-  const items = tidy(entries);
-  if (items.length === 0) return;
+export function openContextMenu(at: MenuAnchor, entries: MenuEntry[] | (() => MenuEntry[])): void {
+  const source = typeof entries === "function" ? entries : () => entries;
+  if (tidy(source()).length === 0) return;
   let returnFocus = focused();
   let point: { x: number; y: number };
   if (at instanceof Event) {
@@ -65,7 +82,7 @@ export function openContextMenu(at: MenuAnchor, entries: MenuEntry[]): void {
     point = { x: at.x, y: at.y };
     if (at.returnFocus !== undefined) returnFocus = at.returnFocus;
   }
-  contextMenu.open = { ...point, entries: items, returnFocus };
+  contextMenu.open = new OpenMenu(point.x, point.y, source, returnFocus);
 }
 
 /** Closes the menu; `refocus` gives focus back to where it was before the menu opened. */
