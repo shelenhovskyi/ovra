@@ -6,6 +6,7 @@
 import type {
   CoreEvent,
   ProjectId,
+  ServerDef,
   DevServerId as ServerId,
   DevServerInfo as ServerInfo,
   ServerList,
@@ -23,6 +24,11 @@ export class ProjectServers {
   unavailable = $state<string | null>(null);
   /** The last call that failed. */
   error = $state<string | null>(null);
+  /**
+   * A start without a sandbox that waits for the person: the definition, from `.ovra/servers.json` (which agents
+   * can write), runs on this computer as them, so a new or changed one is shown once before it runs.
+   */
+  confirming = $state<{ definition: ServerDef; restart: ServerId | null } | null>(null);
   /** Servers seen stopping, on a person's or an agent's request. */
   private stopped = $state<ServerId[]>([]);
   private latest = 0;
@@ -71,21 +77,38 @@ export class ProjectServers {
   async start(name: string): Promise<ServerInfo | null> {
     const project = this.project;
     if (!project) return null;
-    return this.act(() =>
+    return this.act(null, () =>
       this.transport.call({ method: "servers.start", params: { project, name, work_dir: this.workDir } }),
     );
   }
 
+  /** Runs the definition the person saw (`confirming`). */
+  async confirm(): Promise<ServerInfo | null> {
+    const waiting = this.confirming;
+    const project = this.project;
+    this.confirming = null;
+    if (!waiting || !project) return null;
+    const confirm = waiting.definition;
+    return waiting.restart
+      ? this.restart(waiting.restart, confirm)
+      : this.act(null, () =>
+          this.transport.call({
+            method: "servers.start",
+            params: { project, name: confirm.name, work_dir: this.workDir, confirm },
+          }),
+        );
+  }
+
   async stop(id: ServerId): Promise<ServerInfo | null> {
-    return this.act(async () => {
+    return this.act(null, async () => {
       await this.transport.call({ method: "servers.stop", params: { id } });
       if (!this.stopped.includes(id)) this.stopped = [...this.stopped, id];
       return null;
     });
   }
 
-  async restart(id: ServerId): Promise<ServerInfo | null> {
-    return this.act(() => this.transport.call({ method: "servers.restart", params: { id } }));
+  async restart(id: ServerId, confirm?: ServerDef): Promise<ServerInfo | null> {
+    return this.act(id, () => this.transport.call({ method: "servers.restart", params: { id, confirm } }));
   }
 
   /** The server's status in words; one that was asked to stop did not fail, whatever its exit code. */
@@ -103,11 +126,20 @@ export class ProjectServers {
     return this.list?.servers.filter((s) => s.name === name).at(-1);
   }
 
-  private async act(call: () => Promise<{ data: ServerInfo } | null>): Promise<ServerInfo | null> {
+  private async act(
+    restart: ServerId | null,
+    call: () => Promise<
+      { type: "servers.server"; data: ServerInfo } | { type: "servers.confirm"; data: { definition: ServerDef } } | null
+    >,
+  ): Promise<ServerInfo | null> {
     try {
       const reply = await call();
-      if (reply) this.upsert(reply.data);
       this.error = null;
+      if (reply?.type === "servers.confirm") {
+        this.confirming = { definition: reply.data.definition, restart };
+        return null;
+      }
+      if (reply) this.upsert(reply.data);
       return reply?.data ?? null;
     } catch (err) {
       if (err instanceof CoreError && err.code === "unavailable") this.unavailable = err.error.message;

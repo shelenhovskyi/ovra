@@ -379,4 +379,18 @@ describe("Servers pane and dock tab", () => {
     await settle();
     expect(dock()?.hidden).toBe(true);
   });
+
+  it("shows the command a start without a sandbox would run, and runs it on Run", async () => {
+    const core = new FakeServersCore();
+    core.confirms = true;
+    await open(core);
+    button("Start web")?.click();
+    await settle();
+    expect($("[data-testid=servers-confirm] pre")?.textContent).toBe("pnpm dev");
+    expect(core.servers).toEqual([]);
+    button("Run")?.click();
+    await settle();
+    expect($("[data-testid=servers-confirm]")).toBeNull();
+    expect(core.servers.map((s) => s.name)).toEqual(["web"]);
+  });
 });

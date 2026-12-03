@@ -13,6 +13,7 @@ import { inSheet } from "../sheet/views";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
 import Icon from "../shell/Icon.svelte";
+import ConfirmCommand from "./ConfirmCommand.svelte";
 import { serversDock } from "./dock.svelte";
 import LogView from "./LogView.svelte";
 import { exitDetail, ProjectServers, running } from "./servers.svelte";
@@ -221,6 +222,7 @@ function onkeydown(event: KeyboardEvent): void {
     {:else if servers.error}
       <p class="error" role="alert">{servers.error}</p>
     {/if}
+    <ConfirmCommand {servers} />
     {#if project && servers.list && started.length === 0 && !servers.unavailable}
       <EmptyState
         headline="No servers running"

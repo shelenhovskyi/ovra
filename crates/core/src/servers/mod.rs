@@ -28,8 +28,8 @@ use crate::protocol::audit::AuditEvent;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::protocol::servers::{
-    LogLine, ServerId, ServerInfo, ServerList, ServerStatus, ServersEvent, ServersRequest,
-    ServersResponse, StartedBy,
+    LogLine, ServerDef, ServerId, ServerInfo, ServerList, ServerStatus, ServersEvent,
+    ServersRequest, ServersResponse, StartedBy,
 };
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::{DevServerSpec, DevServers, NetProxy, SandboxStatus, ServerSink};
@@ -57,6 +57,9 @@ pub(crate) struct DevServerState {
     starting: tokio::sync::Mutex<()>,
     /// Bumped on every status change, for those who wait for one.
     changed: watch::Sender<u64>,
+    /// The definitions the person saw before a start without a sandbox, by
+    /// work dir and name (`unseen`); for this run of Ovra.
+    seen: Mutex<BTreeMap<(PathBuf, String), ServerDef>>,
     /// Workers whose clean-up waits for their worktree to go idle.
     waiting: Mutex<std::collections::BTreeSet<SessionId>>,
 }
@@ -151,6 +154,7 @@ impl DevServerState {
             state: Mutex::new(State::default()),
             starting: tokio::sync::Mutex::new(()),
             changed: watch::Sender::new(0),
+            seen: Mutex::default(),
             waiting: Mutex::default(),
         }
     }
@@ -178,17 +182,22 @@ pub(crate) async fn handle(core: &Core, request: ServersRequest) -> Result<Respo
             project,
             name,
             work_dir,
+            confirm,
         } => {
             let place = place(core, &project, work_dir.as_ref())?;
-            ServersResponse::Server(start(core, place, &name, StartedBy::Person).await?)
+            start(core, place, &name, StartedBy::Person, confirm.as_ref())
+                .await?
+                .answer()
         }
         ServersRequest::Stop { id, grace_ms } => {
             let grace = grace_ms.map_or(DEFAULT_GRACE, Duration::from_millis);
             stop(core, &id, grace)?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
-        ServersRequest::Restart { id } => {
-            ServersResponse::Server(restart(core, &id, StartedBy::Person).await?)
+        ServersRequest::Restart { id, confirm } => {
+            restart(core, &id, StartedBy::Person, confirm.as_ref())
+                .await?
+                .answer()
         }
         ServersRequest::Logs {
             id,
@@ -316,7 +325,66 @@ impl Drop for EndPod {
 }
 
 /// Starts the defined server `name` in `place`, which must not run.
-async fn start(core: &Core, place: Place, name: &str, by: StartedBy) -> Result<ServerInfo> {
+/// What a start did: started the server, or wants the person to see its
+/// definition first (`unseen`).
+pub(crate) enum Started {
+    Server(ServerInfo),
+    Confirm(ServerDef),
+}
+
+impl Started {
+    fn answer(self) -> ServersResponse {
+        match self {
+            Self::Server(info) => ServersResponse::Server(info),
+            Self::Confirm(definition) => ServersResponse::Confirm { definition },
+        }
+    }
+
+    /// For agents, who are never asked to confirm.
+    fn server(self) -> Result<ServerInfo> {
+        match self {
+            Self::Server(info) => Ok(info),
+            Self::Confirm(_) => Err(conflict(
+                "this server waits for the person to see its command",
+            )),
+        }
+    }
+}
+
+/// Whether the person must see `def` before it runs without a sandbox,
+/// where it runs as them: `.ovra/servers.json` is a file agents can write,
+/// so a definition the person did not see yet, or one changed since, is
+/// shown once (`confirm` is what they saw). Agents at Full access run as
+/// the person already and are not asked.
+fn unseen(
+    core: &Core,
+    place: &Place,
+    def: &ServerDef,
+    by: &StartedBy,
+    confirm: Option<&ServerDef>,
+) -> Option<ServerDef> {
+    if *by != StartedBy::Person {
+        return None;
+    }
+    let mut seen = lock(&core.dev_servers().seen);
+    let key = (place.dir.clone(), def.name.clone());
+    if seen.get(&key) == Some(def) {
+        return None;
+    }
+    if confirm == Some(def) {
+        seen.insert(key, def.clone());
+        return None;
+    }
+    Some(def.clone())
+}
+
+async fn start(
+    core: &Core,
+    place: Place,
+    name: &str,
+    by: StartedBy,
+    confirm: Option<&ServerDef>,
+) -> Result<Started> {
     let servers = core.dev_servers();
     let unsandboxed = match servers.dev.status() {
         SandboxStatus::Available { .. } => false,
@@ -341,6 +409,9 @@ async fn start(core: &Core, place: Place, name: &str, by: StartedBy) -> Result<S
         .iter()
         .find(|d| d.name == name)
         .ok_or_else(|| not_found(format!("server {name} in {}", defs::FILE)))?;
+    if unsandboxed && let Some(def) = unseen(core, &place, def, &by, confirm) {
+        return Ok(Started::Confirm(def));
+    }
     // The pod's last server may end while its netproxy starts.
     let mut tries = 0;
     let (pod, spec) = loop {
@@ -378,7 +449,7 @@ async fn start(core: &Core, place: Place, name: &str, by: StartedBy) -> Result<S
         }
     }
     let state = servers.lock();
-    find(&state, &id).map(Entry::info)
+    find(&state, &id).map(Entry::info).map(Started::Server)
 }
 
 /// Whether `by` may start a server without a sandbox, on a system that has
@@ -595,18 +666,34 @@ pub(crate) fn when_idle(
 }
 
 /// Stop, wait for the end, then start with a new generation.
-async fn restart(core: &Core, id: &ServerId, by: StartedBy) -> Result<ServerInfo> {
-    let (place, name) = {
+async fn restart(
+    core: &Core,
+    id: &ServerId,
+    by: StartedBy,
+    confirm: Option<&ServerDef>,
+) -> Result<Started> {
+    let (place, name, unsandboxed) = {
         let state = core.dev_servers().lock();
         let entry = find(&state, id)?;
-        (entry.place.clone(), entry.name.clone())
+        (entry.place.clone(), entry.name.clone(), entry.unsandboxed)
     };
+    // A definition the person did not see yet keeps the running one running.
+    if unsandboxed {
+        let defs = defs::read(core.fs_service(), &place.dir)
+            .await
+            .map_err(|why| ProtocolError::new(ErrorCode::BadRequest, why))?;
+        if let Some(def) = defs.iter().find(|d| d.name == name)
+            && let Some(def) = unseen(core, &place, def, &by, confirm)
+        {
+            return Ok(Started::Confirm(def));
+        }
+    }
     stop(core, id, DEFAULT_GRACE)?;
     let stopped = wait(core, id, DEFAULT_GRACE + STOP_SLACK, |e| !e.running()).await?;
     if stopped.status == ServerStatus::Stopping {
         return Err(conflict(format!("server {name} did not stop")));
     }
-    start(core, place, &name, by).await
+    start(core, place, &name, by, confirm).await
 }
 
 /// Waits until `done` holds for the server, or `limit` passed; returns

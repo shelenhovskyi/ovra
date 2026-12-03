@@ -96,10 +96,13 @@ export class TryIt {
       .at(-1);
     if (running) return running;
     const { project, session } = this;
-    const { data } = await this.transport.call({
+    const reply = await this.transport.call({
       method: "servers.start",
       params: { project, name: def.name, work_dir: session },
     });
+    // Without a sandbox the person sees the command first, in Servers.
+    if (reply.type === "servers.confirm") throw new Error(`Start ${def.name} in Servers to see its command first.`);
+    const data = reply.data;
     this.servers = [...this.servers.filter((s) => s.id !== data.id), data];
     return data;
   }

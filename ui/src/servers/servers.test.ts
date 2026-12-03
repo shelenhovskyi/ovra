@@ -53,4 +53,20 @@ describe("statusText", () => {
       [{ state: "exited", code: 1 } as const, { state: "exited", code: null } as const].map((s) => failedStart(s)),
     ).toEqual([true, false]);
   });
+
+  it("shows a start without a sandbox its command first and runs it only as seen", async () => {
+    const core = new FakeServersCore();
+    core.confirms = true;
+    const servers = new ProjectServers(core);
+    await servers.show("p1", null);
+    expect(await servers.start("web")).toBeNull();
+    expect(servers.confirming?.definition.command).toEqual(["pnpm", "dev"]);
+    expect(core.servers).toEqual([]);
+    const started = await servers.confirm();
+    expect(started?.name).toBe("web");
+    expect(servers.confirming).toBeNull();
+    const sent = core.calls.filter((c) => c.method === "servers.start").at(-1);
+    expect(sent?.params).toMatchObject({ confirm: { name: "web", command: ["pnpm", "dev"] } });
+    servers.dispose();
+  });
 });

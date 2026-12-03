@@ -244,7 +244,12 @@ the servers service runs pods without one (ADR 0008, amendment), the
 person's starts and agents at Full access run servers on the host's
 loopback; others are refused. Such a server carries `host_url`; Preview
 shows it in a frame with Reload and "Open in browser". Never on a remote
-machine, where `localhost` names another computer.
+machine, where `localhost` names another computer. Agents can write
+`.ovra/servers.json`, so the person's start of a definition they have not
+seen yet, or one that changed since, answers `servers.confirm`: Servers
+shows the command, its folder and variables with Run and Cancel, and only
+the definition as shown runs (`confirm`). A restart keeps the running
+server until then. Seen definitions are kept for this run of Ovra.
 
 ### IDE tools
 

@@ -31,7 +31,9 @@ impl Core {
         wait: Duration,
     ) -> Result<ServerInfo> {
         let place = place(self, &caller.project, Some(&caller.session))?;
-        let info = super::start(self, place, name, started_by(caller)).await?;
+        let info = super::start(self, place, name, started_by(caller), None)
+            .await?
+            .server()?;
         settled(self, &info, wait).await
     }
 
@@ -51,7 +53,9 @@ impl Core {
         wait: Duration,
     ) -> Result<ServerInfo> {
         owned(self, caller, id)?;
-        let info = super::restart(self, id, started_by(caller)).await?;
+        let info = super::restart(self, id, started_by(caller), None)
+            .await?
+            .server()?;
         settled(self, &info, wait).await
     }
 
