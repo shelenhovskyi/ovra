@@ -77,6 +77,11 @@ const EVENTS: Record<string, string> = {
   BeforeToolSelection: "Before the agent picks tools",
 };
 
+/** A hook event in words, or as written when it has none. */
+export function eventName(event: string): string {
+  return EVENTS[event] ?? event;
+}
+
 /** What the list and the detail call an item: a hook by its event, in words. */
 export function title(item: CatalogItem): string {
   return item.kind === "hook" ? (EVENTS[item.name] ?? item.name) : item.name;

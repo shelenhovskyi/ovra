@@ -11,6 +11,8 @@ mod detect;
 mod driver;
 mod env;
 mod launch;
+mod market;
+mod plugins;
 mod policy;
 mod project;
 mod rules;
@@ -29,11 +31,12 @@ use ovra_core::protocol::agents::{
     ProjectAgentConfig, ProviderInfo, SandboxNetwork, SandboxReport, TerminalConversation,
     ToolCall,
 };
+use ovra_core::protocol::catalog::Plugin;
 use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    AgentHost, AgentImage, AgentRuntime, AgentSpec, BoxFuture, CommandLine, ProfileNetwork, Result,
-    ResumeCommand, RunningAgent, Sandbox, SandboxStatus,
+    AgentHost, AgentImage, AgentRuntime, AgentSpec, BoxFuture, CommandLine, MarketListing,
+    PluginAccount, ProfileNetwork, Result, ResumeCommand, RunningAgent, Sandbox, SandboxStatus,
 };
 use tokio::io::{AsyncReadExt, BufReader};
 use tokio::sync::mpsc;
@@ -54,6 +57,8 @@ pub struct ClaudeCli {
     /// The program a terminal session runs as its hooks; `None`: Ovra's
     /// own, which calls [`claude_hook_if_asked`] first thing.
     hook: Option<PathBuf>,
+    /// The last market listing, so a search does not run `claude` again.
+    market: Arc<market::Cache>,
 }
 
 impl ClaudeCli {
@@ -62,6 +67,7 @@ impl ClaudeCli {
             executable,
             sandbox,
             hook: None,
+            market: Arc::default(),
         }
     }
 
@@ -307,12 +313,83 @@ impl AgentRuntime for ClaudeCli {
         Box::pin(aside::run(executable, self.sandbox.clone(), spec, args))
     }
 
+    fn plugins(&self, config_dir: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
+        Box::pin(async move {
+            let Some(account) = market::account(config_dir) else {
+                return Vec::new();
+            };
+            tokio::task::spawn_blocking(move || plugins::installed(&account))
+                .await
+                .unwrap_or_default()
+        })
+    }
+
+    fn market(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+    ) -> BoxFuture<'_, Result<MarketListing>> {
+        let chosen = account.executable.or_else(|| self.executable.clone());
+        let cache = self.market.clone();
+        Box::pin(async move {
+            claude_only(agent)?;
+            let executable = found(chosen.as_deref())
+                .await
+                .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))?;
+            market::list(&executable, account.config_dir.as_deref(), &cache).await
+        })
+    }
+
+    fn install_plugin(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+        id: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let chosen = account.executable.or_else(|| self.executable.clone());
+        Box::pin(async move {
+            claude_only(agent)?;
+            let executable = found(chosen.as_deref())
+                .await
+                .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))?;
+            self.market.clear();
+            market::install(&executable, account.config_dir.as_deref(), &id).await
+        })
+    }
+
+    fn add_marketplace(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+        source: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let chosen = account.executable.or_else(|| self.executable.clone());
+        Box::pin(async move {
+            claude_only(agent)?;
+            let executable = found(chosen.as_deref())
+                .await
+                .map_err(|e| ProtocolError::new(ErrorCode::Unavailable, e))?;
+            self.market.clear();
+            market::add(&executable, account.config_dir.as_deref(), &source).await
+        })
+    }
+
     fn project_config(&self, root: PathBuf) -> BoxFuture<'_, Result<ProjectAgentConfig>> {
         Box::pin(async move {
             tokio::task::spawn_blocking(move || project::inspect(&root))
                 .await
                 .map_err(|e| ProtocolError::new(ErrorCode::Internal, e.to_string()))
         })
+    }
+}
+
+fn claude_only(agent: AgentKind) -> Result<()> {
+    match agent {
+        AgentKind::Claude => Ok(()),
+        AgentKind::Gemini | AgentKind::Codex => Err(ProtocolError::new(
+            ErrorCode::Unavailable,
+            "Ovra installs Claude plugins only",
+        )),
     }
 }
 
@@ -345,6 +422,7 @@ async fn session(
         )
         .into_iter()
         .chain(launch::add_dirs(&spec.add_dirs))
+        .chain(plugin_settings(sandbox, &spec))
         .collect(),
         &spec.cwd,
         spec.config_dir.as_deref(),
@@ -429,6 +507,20 @@ async fn session(
             failed(format!("claude did not exit cleanly: {e}"))
         }
     }
+}
+
+/// `--settings` with the plugins turned off or on here
+/// (`docs/specs/plugins.md`); nothing when none are.
+fn plugin_settings(sandbox: &dyn Sandbox, spec: &AgentSpec) -> Vec<std::ffi::OsString> {
+    let sandboxed =
+        !spec.outside_sandbox && matches!(sandbox.status(), SandboxStatus::Available { .. });
+    let account = market::account(spec.config_dir.clone());
+    let enabled = plugins::enabled(&spec.plugins, account.as_deref(), sandboxed);
+    if enabled.is_empty() {
+        return Vec::new();
+    }
+    let settings = serde_json::json!({ "enabledPlugins": enabled });
+    vec!["--settings".into(), settings.to_string().into()]
 }
 
 /// `line` wrapped by the session's sandbox, with the report the session

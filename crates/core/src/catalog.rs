@@ -6,6 +6,9 @@
 
 mod frontmatter;
 mod personal;
+#[cfg(test)]
+mod plugin_tests;
+pub(crate) mod plugins;
 pub(crate) mod servers;
 #[cfg(test)]
 mod tests;
@@ -45,7 +48,11 @@ pub(crate) async fn handle(
             personal: true,
         } => {
             let items = personal::list(core, &project).await?;
-            return Ok(Response::Catalog(CatalogResponse::Items(Catalog { items })));
+            // Plugins are switched per project: they show in its list.
+            return Ok(Response::Catalog(CatalogResponse::Items(Catalog {
+                items,
+                plugins: Vec::new(),
+            })));
         }
         CatalogRequest::ReadPersonal { project, path } => {
             return personal::read(core, &project, &path).await;
@@ -72,6 +79,26 @@ pub(crate) async fn handle(
             servers::set_tool(core, &project, &server, &tool, on)?;
             return Ok(Response::Ok(OkResponse::Ok));
         }
+        CatalogRequest::SetPlugin { project, id, on } => {
+            plugins::set(core, &project, &id, on).await?;
+            return Ok(Response::Ok(OkResponse::Ok));
+        }
+        CatalogRequest::Market { project, query } => {
+            let market = plugins::market(core, &project, &query).await?;
+            return Ok(Response::Catalog(CatalogResponse::Market(market)));
+        }
+        CatalogRequest::Install { project, id } => {
+            plugins::install(core, &project, &id).await?;
+            return Ok(Response::Ok(OkResponse::Ok));
+        }
+        CatalogRequest::AddMarketplace {
+            project,
+            name,
+            source,
+        } => {
+            plugins::add_marketplace(core, &project, &name, &source).await?;
+            return Ok(Response::Ok(OkResponse::Ok));
+        }
     };
     let root = core.root(&project)?;
     let reader = Reader {
@@ -89,7 +116,10 @@ pub(crate) async fn handle(
             item.server = Some(servers::server_use(&item.name, definition, &pins));
         }
     }
-    Ok(Response::Catalog(CatalogResponse::Items(Catalog { items })))
+    Ok(Response::Catalog(CatalogResponse::Items(Catalog {
+        items,
+        plugins: plugins::list(core, &project).await,
+    })))
 }
 
 struct Reader<'a> {

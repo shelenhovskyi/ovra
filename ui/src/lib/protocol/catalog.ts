@@ -20,16 +20,97 @@ export type CatalogRequest =
   /** Turns a server of `.mcp.json` on or off for Ovra's agents; on pins it as written now. */
   | { method: "catalog.set_server"; params: { project: string; name: string; on: boolean } }
   /** Turns one tool of a server that is on off or on again. */
-  | { method: "catalog.set_tool"; params: { project: string; server: string; tool: string; on: boolean } };
+  | { method: "catalog.set_tool"; params: { project: string; server: string; tool: string; on: boolean } }
+  /** Turns an installed Claude plugin on or off for Ovra's agents here (docs/specs/plugins.md). */
+  | { method: "catalog.set_plugin"; params: { project: string; id: string; on: boolean } }
+  /** Plugins of the marketplaces Ovra installs from whose name or description holds `query`. */
+  | { method: "catalog.market"; params: { project: string; query: string } }
+  /** Installs a plugin of the market with the person's own `claude`, off in their settings and on here. */
+  | { method: "catalog.install"; params: { project: string; id: string } }
+  /** Adds a marketplace the trusted project names to the person's `claude`. */
+  | { method: "catalog.add_marketplace"; params: { project: string; name: string; source: string } };
 
 export type CatalogResponse =
   | { type: "catalog.items"; data: Catalog }
   | { type: "catalog.file"; data: FileContent }
-  | { type: "catalog.written"; data: { mtime_ms: number } };
+  | { type: "catalog.written"; data: { mtime_ms: number } }
+  | { type: "catalog.market"; data: Market };
 
 export type Catalog = {
   /** By kind, then by path and name. */
   items: CatalogItem[];
+  /** The plugins the agents' own accounts have installed, by agent and name. */
+  plugins: Plugin[];
+};
+
+/** One installed plugin (Claude, Codex) or extension (Gemini). */
+export type Plugin = {
+  agent: AgentKind;
+  /** `name@marketplace` (Claude, Codex) or the extension's name (Gemini). */
+  id: string;
+  name: string;
+  marketplace: string | null;
+  version: string | null;
+  description: string | null;
+  /** On in the person's own settings for the agent. */
+  yours: boolean;
+  /** It runs something by itself (hooks, language servers, monitors), or Ovra could not tell. */
+  runs_code: boolean;
+  brings: PluginBrings;
+  problem: string | null;
+  /** What Ovra's agents get of it here; null where Ovra cannot switch it. */
+  here: PluginHere | null;
+};
+
+export type PluginBrings = {
+  skills: string[];
+  /** With their `/`. */
+  commands: string[];
+  subagents: string[];
+  hooks: PluginHook[];
+  servers: PluginServer[];
+  /** The rest in words. */
+  other: string[];
+};
+
+export type PluginHook = { event: string; matcher: string | null; command: string };
+
+export type PluginServer = { name: string; description: string; host: string | null };
+
+export type PluginHere = {
+  /** Ovra's task sessions of this project get it. */
+  on: boolean;
+  /** On here only by Ovra's choice and it brings hooks: off without a sandbox. */
+  sandbox_only: boolean;
+};
+
+export type Market = {
+  plugins: MarketPlugin[];
+  /** How many matched, of which `plugins` holds the first page. */
+  total: number;
+  /** Marketplaces the trusted project names that `claude` does not know yet. */
+  named: NamedMarketplace[];
+};
+
+export type MarketPlugin = {
+  /** `name@marketplace`. */
+  id: string;
+  name: string;
+  marketplace: string;
+  description: string | null;
+  version: string | null;
+  /** Where its files come from, as written. */
+  source: string | null;
+  installed: boolean;
+  /** Why Ovra does not install it, in words. */
+  blocked: string | null;
+};
+
+export type NamedMarketplace = {
+  name: string;
+  /** `owner/repo` or the URL. */
+  source: string;
+  blocked: string | null;
 };
 
 /** One rules file, skill, subagent, command, hook or server. */

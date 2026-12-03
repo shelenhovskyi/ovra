@@ -632,7 +632,7 @@ export class FakeAgentCore implements Transport {
         return { type: "orchestration.task", data: { ...task } };
       }
       case "catalog.list":
-        return { type: "catalog.items", data: { items: [...this.catalog] } };
+        return { type: "catalog.items", data: { items: [...this.catalog], plugins: [] } };
       case "shell.run": {
         const { session, command } = request.params;
         if (this.runs.some((r) => r.session === session && r.state.state === "running"))

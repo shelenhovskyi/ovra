@@ -50,7 +50,7 @@ use crate::protocol::agents::{
     SandboxReport, SessionId, TurnUsage,
 };
 use crate::protocol::audit::{AuditEntry, AuditEvent, AuditOrder, AuditRange};
-use crate::protocol::catalog::ServerPins;
+use crate::protocol::catalog::{Plugin, ServerPins};
 use crate::protocol::fs::{DirEntry, DirListing, EntryKind, FileBody, FileContent, FileList};
 use crate::protocol::levels::Level;
 use crate::protocol::netproxy::{AllowedHost, Allowlist};
@@ -1223,6 +1223,13 @@ pub struct ScriptedAgent {
     /// Every `resume_command` asked, in order; each answers
     /// `claude --resume <id>` in its folder.
     pub resume_commands: Mutex<Vec<ResumeCommand>>,
+    /// The plugins it finds installed, for every account.
+    pub plugins: Mutex<Vec<Plugin>>,
+    /// What its marketplaces offer (`AgentRuntime::market`).
+    pub market: Mutex<crate::services::MarketListing>,
+    /// Every plugin installed and marketplace added, in order:
+    /// `install <id>`, `add <source>`.
+    pub plugin_calls: Mutex<Vec<String>>,
     /// The provider it stands in for; `None`: Claude, able to do everything.
     provider: Option<crate::protocol::agents::ProviderInfo>,
 }
@@ -1441,6 +1448,54 @@ impl AgentRuntime for ScriptedAgent {
 
     fn config_dirs(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async move { lock(&self.config_dirs).clone() })
+    }
+
+    fn plugins(&self, _: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
+        Box::pin(async move { lock(&self.plugins).clone() })
+    }
+
+    fn market(
+        &self,
+        _: crate::protocol::agents::AgentKind,
+        _: crate::services::PluginAccount,
+    ) -> BoxFuture<'_, Result<crate::services::MarketListing>> {
+        Box::pin(async move { Ok(lock(&self.market).clone()) })
+    }
+
+    /// Lists the plugin as installed and off in the person's settings.
+    fn install_plugin(
+        &self,
+        _: crate::protocol::agents::AgentKind,
+        _: crate::services::PluginAccount,
+        id: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            lock(&self.plugin_calls).push(format!("install {id}"));
+            for found in &mut lock(&self.market).plugins {
+                if found.id == id {
+                    found.installed = true;
+                }
+            }
+            lock(&self.plugins).push(Plugin {
+                agent: crate::protocol::agents::AgentKind::Claude,
+                name: id.split('@').next().unwrap_or(&id).to_owned(),
+                id,
+                ..Plugin::default()
+            });
+            Ok(())
+        })
+    }
+
+    fn add_marketplace(
+        &self,
+        _: crate::protocol::agents::AgentKind,
+        _: crate::services::PluginAccount,
+        source: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            lock(&self.plugin_calls).push(format!("add {source}"));
+            Ok(())
+        })
     }
 
     fn aside(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {

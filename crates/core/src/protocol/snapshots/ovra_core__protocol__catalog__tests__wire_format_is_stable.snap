@@ -1,6 +1,6 @@
 ---
 source: crates/core/src/protocol/catalog.rs
-expression: "serde_json::json!({\n    \"request\":\n    Request::Catalog(CatalogRequest::List\n    { project: ProjectId(\"p1\".into()) }), \"response\":\n    Response::Catalog(CatalogResponse::Items(Catalog { items: vec![item] })),\n})"
+expression: "serde_json::json!({\n    \"request\":\n    Request::Catalog(CatalogRequest::List\n    { project: ProjectId(\"p1\".into()) }), \"response\":\n    Response::Catalog(CatalogResponse::Items(Catalog\n    { items: vec![item], plugins: Vec::new() })),\n})"
 ---
 {
   "request": {
@@ -32,7 +32,8 @@ expression: "serde_json::json!({\n    \"request\":\n    Request::Catalog(Catalog
           "path": ".claude/skills/release/SKILL.md",
           "problem": null
         }
-      ]
+      ],
+      "plugins": []
     },
     "type": "catalog.items"
   }

@@ -23,6 +23,7 @@ pub mod netproxy;
 pub mod no_prompts;
 mod orchestration;
 pub mod path;
+pub mod plugin_parts;
 mod policy;
 pub use policy::decide_in_hook;
 mod power;

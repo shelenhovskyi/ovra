@@ -84,6 +84,7 @@ pub(super) async fn once_spec(
         level,
         images: Vec::new(),
         servers: Vec::new(),
+        plugins: Default::default(),
         terminal: false,
         policy: None,
     };

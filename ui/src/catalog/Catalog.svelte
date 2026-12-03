@@ -13,7 +13,7 @@
 // which every session in every project loads.
 import { untrack } from "svelte";
 import { showCode } from "../code/show";
-import type { CatalogItem, CatalogKind } from "../lib/protocol";
+import type { CatalogItem, CatalogKind, Plugin } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { openSettings } from "../settings/commands";
@@ -23,8 +23,10 @@ import ViewFrame from "../shell/ViewFrame.svelte";
 import MarkdownView from "../viewers/MarkdownView.svelte";
 import EditText from "./EditText.svelte";
 import { type Files, personalFiles, projectFiles, type Scope } from "./files";
+import Market from "./Market.svelte";
 import NewItem from "./NewItem.svelte";
 import { newKinds } from "./new-items";
+import PluginDetail from "./PluginDetail.svelte";
 import ServerSwitch from "./ServerSwitch.svelte";
 import Teach from "./Teach.svelte";
 import {
@@ -42,6 +44,10 @@ import {
 const { transport, workspace } = useOvra();
 
 let items = $state<CatalogItem[] | null>(null);
+let plugins = $state<Plugin[]>([]);
+/** The chosen plugin's `agent|id`, shown in place of an item. */
+let chosenPlugin = $state<string | null>(null);
+let browsing = $state(false);
 let error = $state<string | null>(null);
 let filter = $state("");
 let chosen = $state<string | null>(null);
@@ -66,6 +72,8 @@ const files = $derived<Files | null>(
 );
 const listed = $derived(groups(items ?? [], filter));
 const flat = $derived(listed.flatMap((group) => group.items));
+const shownPlugins = $derived(pluginsMatching(plugins, filter));
+const plugin = $derived(plugins.find((p) => pluginKey(p) === chosenPlugin) ?? null);
 const picked = $derived(flat.find((entry) => entry.key === chosen) ?? flat[0] ?? null);
 const item = $derived(picked?.item ?? null);
 // A server of .mcp.json says whether agents get it in its own section.
@@ -78,6 +86,8 @@ $effect(() => {
     items = null;
     error = null;
     chosen = null;
+    chosenPlugin = null;
+    browsing = false;
     teaching = false;
     making = null;
     editing = null;
@@ -108,6 +118,7 @@ $effect(() => {
   const found = wanted ? flat.find((entry) => entry.item.path === wanted.path) : undefined;
   if (wanted && found) {
     chosen = found.key;
+    chosenPlugin = null;
     editing = wanted.edit ? wanted.path : null;
     want = null;
   }
@@ -141,6 +152,7 @@ async function load(id: string): Promise<boolean> {
     const reply = await transport.call({ method: "catalog.list", params: { project: id, personal } });
     if (request === latest && workspace.project?.id === id && personal === (scope === "personal")) {
       items = reply.data.items;
+      plugins = reply.data.plugins;
       error = null;
       return true;
     }
@@ -148,6 +160,41 @@ async function load(id: string): Promise<boolean> {
     if (request === latest) error = message(err);
   }
   return false;
+}
+
+function pluginKey(plugin: Plugin): string {
+  return `${plugin.agent}|${plugin.id}`;
+}
+
+function pluginsMatching(all: Plugin[], text: string): Plugin[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return all.filter((p) => {
+    const hay = [p.name, p.id, p.description ?? ""].join(" ").toLowerCase();
+    return words.every((word) => hay.includes(word));
+  });
+}
+
+function pick(key: string): void {
+  chosen = key;
+  chosenPlugin = null;
+  browsing = false;
+  teaching = false;
+  making = null;
+}
+
+function pickPlugin(key: string): void {
+  chosenPlugin = key;
+  browsing = false;
+  teaching = false;
+  making = null;
+}
+
+/** Install from Browse: its row is chosen once the list is read again. */
+function installedPlugin(id: string): void {
+  browsing = false;
+  chosenPlugin = `claude|${id}`;
+  const projectId = project?.id;
+  if (projectId) void load(projectId);
 }
 
 function message(err: unknown): string {
@@ -164,6 +211,7 @@ function open(path: string): void {
 function taught(path: string): void {
   teaching = false;
   chosen = `rules|${path}|${path}|0`;
+  chosenPlugin = null;
   text = null;
   const id = project?.id;
   if (id) void load(id);
@@ -177,6 +225,7 @@ function newMenu(): void {
       label,
       run: () => {
         teaching = false;
+        browsing = false;
         making = kind;
       },
     })),
@@ -224,7 +273,7 @@ function onListKeydown(event: KeyboardEvent): void {
           : undefined;
   if (!next) return;
   event.preventDefault();
-  chosen = next.key;
+  pick(next.key);
   const list = event.currentTarget as HTMLElement;
   list.querySelector<HTMLElement>(`[data-key="${CSS.escape(next.key)}"]`)?.focus();
 }
@@ -261,7 +310,7 @@ function onListKeydown(event: KeyboardEvent): void {
         >Teach the project</button
       >
     {/if}
-    {#if items && items.length > 0}
+    {#if items && (items.length > 0 || plugins.length > 0)}
       <input
         type="search"
         placeholder="Filter"
@@ -290,19 +339,22 @@ function onListKeydown(event: KeyboardEvent): void {
       headline="Nothing of yours here yet"
       line="Your own instructions, skills and commands load in every project. Use New to add one."
     />
-  {:else if items.length === 0}
+  {:else if items.length === 0 && plugins.length === 0 && !browsing}
     <EmptyState
       centred
       testid="catalog-empty"
       headline="Nothing for agents here yet"
       line="Agents read instructions, skills and commands from files such as AGENTS.md, CLAUDE.md and .claude/skills. Add one and it shows here."
-      actions={[{ label: "Teach the project", run: () => (teaching = true) }]}
+      actions={[
+        { label: "Teach the project", run: () => (teaching = true) },
+        { label: "Browse plugins", run: () => (browsing = true) },
+      ]}
     />
   {:else}
     <div class="catalog">
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <nav aria-label="Skills and instructions" onkeydown={onListKeydown}>
-        {#if listed.length === 0}
+        {#if listed.length === 0 && filter && (scope !== "project" || shownPlugins.length === 0)}
           <p class="muted note">Nothing matches “{filter}”.</p>
         {/if}
         {#each listed as group (group.kind)}
@@ -315,9 +367,9 @@ function onListKeydown(event: KeyboardEvent): void {
                   <button
                     type="button"
                     data-key={entry.key}
-                    aria-current={entry.key === picked?.key ? "true" : undefined}
+                    aria-current={entry.key === picked?.key && !plugin && !browsing ? "true" : undefined}
                     tabindex={entry.key === picked?.key ? 0 : -1}
-                    onclick={() => (chosen = entry.key)}
+                    onclick={() => pick(entry.key)}
                   >
                     <span class="name">{title(entry.item)}</span>
                     {#if entry.item.problem}<span class="dot" title={entry.item.problem}></span>{/if}
@@ -327,12 +379,55 @@ function onListKeydown(event: KeyboardEvent): void {
             </ul>
           </section>
         {/each}
+        {#if scope === "project" && (!filter || shownPlugins.length > 0)}
+        <section aria-labelledby="catalog-plugins" data-testid="catalog-plugins">
+          <h3 id="catalog-plugins" class="group">
+            Plugins {#if plugins.length > 0}<span class="count">{plugins.length}</span>{/if}
+          </h3>
+          <p class="kind-line">Skills, commands and tools from the agents' own stores.</p>
+          <ul>
+            {#each shownPlugins as entry (pluginKey(entry))}
+              <li>
+                <button
+                  type="button"
+                  aria-current={pluginKey(entry) === chosenPlugin && !browsing ? "true" : undefined}
+                  onclick={() => pickPlugin(pluginKey(entry))}
+                >
+                  <span class="name">{entry.name}</span>
+                  {#if entry.here && !entry.here.on}<span class="off">Off</span>{/if}
+                  {#if entry.problem}<span class="dot" title={entry.problem}></span>{/if}
+                </button>
+              </li>
+            {/each}
+            {#if !filter}
+            <li>
+              <button
+                type="button"
+                aria-current={browsing ? "true" : undefined}
+                onclick={() => {
+                  browsing = true;
+                  teaching = false;
+                  making = null;
+                }}
+                data-testid="catalog-browse">Browse plugins</button
+              >
+            </li>
+            {/if}
+          </ul>
+        </section>
+        {/if}
       </nav>
       {#if teaching}
         <Teach {transport} project={project.id} done={taught} cancel={() => (teaching = false)} />
       {:else if making}
         {#key making}
           {#if files}<NewItem {files} kind={making} done={made} cancel={() => (making = null)} />{/if}
+        {/key}
+      {:else if browsing}
+        <Market {transport} project={project.id} installed={installedPlugin} close={() => (browsing = false)} />
+      {:else if plugin}
+        {#key chosenPlugin}
+          <PluginDetail {transport} project={project.id} {plugin} changed={() => void load(project.id)} />
         {/key}
       {:else if item}
         <article class="detail" aria-labelledby="catalog-item-title" data-testid="catalog-detail">
@@ -480,6 +575,11 @@ function onListKeydown(event: KeyboardEvent): void {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .off {
+    flex: none;
+    font: var(--t-small);
+    color: var(--text-2);
   }
   .dot {
     flex: none;

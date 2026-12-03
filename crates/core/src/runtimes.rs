@@ -9,8 +9,12 @@ use sha2::{Digest, Sha256};
 use crate::protocol::agents::{
     AgentKind, AgentSetup, ProjectAgentConfig, ProviderInfo, SetupState, ToolCall,
 };
+use crate::protocol::catalog::Plugin;
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{AgentHost, AgentRuntime, AgentSpec, BoxFuture, Result, RunningAgent};
+use crate::services::{
+    AgentHost, AgentRuntime, AgentSpec, BoxFuture, MarketListing, PluginAccount, Result,
+    RunningAgent,
+};
 
 /// Forwards each call to the runtime of its provider. Where two runtimes
 /// name the same provider, the first one listed serves it.
@@ -108,6 +112,57 @@ impl AgentRuntime for AgentRuntimes {
                 }
             })
         })
+    }
+
+    /// Every runtime's plugins, each agent's from the runtime that serves
+    /// it.
+    fn plugins(&self, config_dir: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
+        Box::pin(async move {
+            let mut all = Vec::new();
+            for runtime in &self.runtimes {
+                let found = runtime.plugins(config_dir.clone()).await;
+                all.extend(found.into_iter().filter(|p| {
+                    self.of(p.agent)
+                        .is_some_and(|served| Arc::ptr_eq(served, runtime))
+                }));
+            }
+            all
+        })
+    }
+
+    fn market(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+    ) -> BoxFuture<'_, Result<MarketListing>> {
+        match self.of(agent) {
+            Some(runtime) => runtime.market(agent, account),
+            None => Box::pin(async move { Err(unknown(agent)) }),
+        }
+    }
+
+    fn install_plugin(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+        id: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        match self.of(agent) {
+            Some(runtime) => runtime.install_plugin(agent, account, id),
+            None => Box::pin(async move { Err(unknown(agent)) }),
+        }
+    }
+
+    fn add_marketplace(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+        source: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        match self.of(agent) {
+            Some(runtime) => runtime.add_marketplace(agent, account, source),
+            None => Box::pin(async move { Err(unknown(agent)) }),
+        }
     }
 
     fn aside(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {

@@ -1448,3 +1448,46 @@ async fn questions_about_the_context_and_the_plan_reach_the_cli_and_come_back() 
         None => panic!("the session did not start"),
     }
 }
+
+/// A plugin with hooks turned on in the project loads only in a sandbox.
+#[test]
+fn a_plugin_that_runs_code_is_on_only_in_a_sandbox() {
+    use ovra_core::fakes::FakeSandbox;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let plugin = dir.path().join("plugins/cache/mk/hooky/1");
+    std::fs::create_dir_all(plugin.join("hooks")).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(
+        dir.path().join("plugins/installed_plugins.json"),
+        json!({"version": 2, "plugins": {
+            "hooky@mk": [{"scope": "user", "installPath": plugin}]
+        }})
+        .to_string(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let mut spec = crate::launch::tests::spec();
+    spec.config_dir = Some(dir.path().to_path_buf());
+    spec.plugins = ovra_core::services::SessionPlugins {
+        off: Vec::new(),
+        on: vec!["hooky@mk".into()],
+        widen: true,
+    };
+    let shown = |sandbox: &FakeSandbox, spec: &AgentSpec| {
+        plugin_settings(sandbox, spec)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let on = r#"--settings {"enabledPlugins":{"hooky@mk":true}}"#;
+    let off = r#"--settings {"enabledPlugins":{"hooky@mk":false}}"#;
+    assert_eq!(shown(&FakeSandbox::available(), &spec), on);
+    let none = FakeSandbox {
+        status: SandboxStatus::Unavailable {
+            reason: "none".into(),
+        },
+        ..FakeSandbox::available()
+    };
+    assert_eq!(shown(&none, &spec), off);
+    spec.outside_sandbox = true;
+    assert_eq!(shown(&FakeSandbox::available(), &spec), off);
+}

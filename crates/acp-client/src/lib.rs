@@ -8,6 +8,7 @@ mod agents;
 #[cfg(unix)]
 mod bridge;
 mod driver;
+mod plugins;
 mod project;
 mod tools;
 mod v1;
@@ -29,6 +30,7 @@ use ovra_core::protocol::agents::{
     AgentKind, AgentSetup, AgentStatus, ProjectAgentConfig, ProviderInfo, SandboxNetwork,
     SandboxReport, SessionMode, SetupState,
 };
+use ovra_core::protocol::catalog::Plugin;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
     AgentHost, AgentRuntime, AgentSpec, AgentState, BoxFuture, CommandLine, ProfileNetwork,
@@ -111,6 +113,32 @@ impl AgentRuntime for AcpAgents {
                 info
             })
             .collect()
+    }
+
+    /// Gemini's extensions and Codex's plugins, from their folders under
+    /// the home folder (or `GEMINI_CLI_HOME`, `CODEX_HOME`).
+    fn plugins(&self, _: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
+        let kinds: Vec<AgentKind> = self.agents.iter().map(|a| a.info.id).collect();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
+                let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+                let mut found = Vec::new();
+                if kinds.contains(&AgentKind::Gemini)
+                    && let Some(home) = var("GEMINI_CLI_HOME").or_else(|| home.clone())
+                {
+                    found.extend(plugins::gemini(&home));
+                }
+                if kinds.contains(&AgentKind::Codex)
+                    && let Some(dir) = var("CODEX_HOME").or_else(|| home.map(|h| h.join(".codex")))
+                {
+                    found.extend(plugins::codex(&dir));
+                }
+                found
+            })
+            .await
+            .unwrap_or_default()
+        })
     }
 
     /// The project's own settings of every agent it describes, which load

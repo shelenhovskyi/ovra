@@ -29,7 +29,7 @@ use crate::protocol::audit::{AuditEntry, AuditEvent, AuditRange};
 use crate::protocol::browser::{
     BrowserRefusal, FrameMetadata, InputEvent, MouseButton, PageId, PageInfo, Pick,
 };
-use crate::protocol::catalog::ServerPins;
+use crate::protocol::catalog::{MarketPlugin, Plugin, ServerPins};
 use crate::protocol::fs::{DirListing, FileContent, FileList};
 use crate::protocol::git::{
     Blame, BranchInfo, CommitFile, CommitInfo, Committed, FileDiff, GitFileText, GitRev, Hunk,
@@ -353,6 +353,9 @@ pub struct AgentSpec {
     /// then (`docs/specs/project-mcp.md`); none for coordinators and
     /// research sessions.
     pub servers: Vec<ProjectServer>,
+    /// Claude plugins turned off or on beyond the person's own settings
+    /// (`docs/specs/plugins.md`).
+    pub plugins: SessionPlugins,
     /// Start it in a terminal (`docs/specs/claude-terminal-fallback.md`):
     /// only for a provider with [`ProviderInfo::terminal`] capabilities.
     ///
@@ -372,6 +375,40 @@ pub struct ProjectServer {
     pub definition: serde_json::Value,
     /// Its tools the person turned off, without `mcp__<server>__`.
     pub tools_off: Vec<String>,
+}
+
+/// The installed Claude plugins a session gets other than the person's own
+/// settings say (`docs/specs/plugins.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionPlugins {
+    /// On in their settings, off for this session.
+    pub off: Vec<String>,
+    /// Off in their settings, on in this project; one that runs code by
+    /// itself stays off when the session runs without a sandbox.
+    pub on: Vec<String>,
+    /// The session gets `on` (a task session); otherwise they stay off
+    /// whatever the project's own settings say.
+    pub widen: bool,
+}
+
+/// The Claude installation and account a plugin call uses.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PluginAccount {
+    /// The executable the person chose, if any.
+    pub executable: Option<PathBuf>,
+    /// The account's configuration folder; `None` for the default one.
+    pub config_dir: Option<PathBuf>,
+}
+
+/// What the marketplaces an account knows offer
+/// ([`AgentRuntime::market`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MarketListing {
+    pub plugins: Vec<MarketPlugin>,
+    /// The marketplaces the account knows, by name, each with its source:
+    /// `owner/repo` for GitHub, the URL for git and https, else its kind
+    /// and path.
+    pub marketplaces: BTreeMap<String, String>,
 }
 
 /// An image the person sent with a message, such as a pasted screenshot.
@@ -1379,6 +1416,47 @@ pub trait AgentRuntime: Send + Sync + Debug {
         let _ = config_dir;
         None
     }
+    /// The plugins and extensions of every agent this runtime serves,
+    /// with what each brings; Claude's from the account at `config_dir`
+    /// (`None`: the default one). Read from files only. Runtimes without
+    /// plugins find none.
+    fn plugins(&self, config_dir: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
+        let _ = config_dir;
+        Box::pin(async { Vec::new() })
+    }
+    /// Every plugin of the marketplaces `agent`'s account knows, as its own
+    /// CLI lists them; the core picks the ones Ovra installs from.
+    fn market(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+    ) -> BoxFuture<'_, Result<MarketListing>> {
+        let _ = (agent, account);
+        Box::pin(async { Err(no_plugins()) })
+    }
+    /// Installs plugin `id` with `agent`'s own CLI for the whole account,
+    /// then turns it off in the account's settings: the core turns it on
+    /// per project. Refuses a plugin whose install runs a command.
+    fn install_plugin(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+        id: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (agent, account, id);
+        Box::pin(async { Err(no_plugins()) })
+    }
+    /// Adds a marketplace from `source` (`owner/repo`, or a git or https
+    /// URL) with `agent`'s own CLI.
+    fn add_marketplace(
+        &self,
+        agent: AgentKind,
+        account: PluginAccount,
+        source: String,
+    ) -> BoxFuture<'_, Result<()>> {
+        let _ = (agent, account, source);
+        Box::pin(async { Err(no_plugins()) })
+    }
     /// Configuration folders of other accounts found on this computer, as
     /// suggestions. Runtimes without accounts find none.
     fn config_dirs(&self) -> BoxFuture<'_, Vec<PathBuf>> {
@@ -1423,6 +1501,13 @@ pub trait AgentRuntime: Send + Sync + Debug {
             ))
         })
     }
+}
+
+fn no_plugins() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Unavailable,
+        "Ovra cannot install this agent's plugins",
+    )
 }
 
 /// A started session, owned by the core.

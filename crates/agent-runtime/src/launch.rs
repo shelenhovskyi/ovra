@@ -743,6 +743,7 @@ pub(crate) mod tests {
             level: Default::default(),
             images: Vec::new(),
             servers: Vec::new(),
+            plugins: Default::default(),
             terminal: false,
             policy: None,
             outside_sandbox: false,

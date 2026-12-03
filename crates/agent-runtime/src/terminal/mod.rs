@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use ovra_core::protocol::agents::{AgentStatus, Capabilities, SessionMode};
 use ovra_core::protocol::terminals::TermSize;
-use ovra_core::services::{AgentHost, AgentSpec, CommandLine, Sandbox};
+use ovra_core::services::{AgentHost, AgentSpec, CommandLine, Sandbox, SessionPlugins};
 use serde_json::json;
 use tokio::sync::mpsc;
 
@@ -149,7 +149,7 @@ fn rules(spec: &AgentSpec) -> Option<hook::Rules> {
 /// The `--settings` JSON: Ovra's program as every hook, hooks on whatever
 /// the person's settings say, and no way into bypass mode. `rules`: the
 /// digest of the rules file, which the hook checks.
-pub(crate) fn settings(program: &Path, folder: &Path, rules: &str) -> String {
+fn settings(program: &Path, folder: &Path, rules: &str) -> serde_json::Value {
     let command = format!(
         "{} {} {} {}",
         quoted(program.as_os_str()),
@@ -169,7 +169,6 @@ pub(crate) fn settings(program: &Path, folder: &Path, rules: &str) -> String {
         "disableAllHooks": false,
         "permissions": {"disableBypassPermissionsMode": "disable"},
     })
-    .to_string()
 }
 
 /// `text` as one word for a POSIX shell.
@@ -243,7 +242,19 @@ fn line(
         spec,
     );
     args.push(OsString::from("--settings"));
-    args.push(OsString::from(settings(program, folder, rules)));
+    let mut settings = settings(program, folder, rules);
+    // Plugins turned off here stay off, and none is turned on: a terminal
+    // session's hooks are not Ovra's to see (`docs/specs/plugins.md`).
+    let narrow = SessionPlugins {
+        widen: false,
+        ..spec.plugins.clone()
+    };
+    let account = crate::market::account(spec.config_dir.clone());
+    let enabled = crate::plugins::enabled(&narrow, account.as_deref(), false);
+    if !enabled.is_empty() {
+        settings["enabledPlugins"] = serde_json::Value::Object(enabled);
+    }
+    args.push(OsString::from(settings.to_string()));
     let mut line = launch::line(executable, args, &spec.cwd, spec.config_dir.as_deref());
     line.env.push((
         OsString::from("TERM"),

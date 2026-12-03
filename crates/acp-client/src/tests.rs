@@ -714,6 +714,7 @@ fn spec() -> AgentSpec {
         level: Default::default(),
         images: Vec::new(),
         servers: Vec::new(),
+        plugins: Default::default(),
     }
 }
 

@@ -23,6 +23,7 @@ portable-pty = "0.9"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
+tempfile = "3"
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 tracing.workspace = true
 uuid = { version = "1", features = ["v4"] }
@@ -33,7 +34,6 @@ libc = "0.2"
 [dev-dependencies]
 ovra-core = { workspace = true, features = ["fakes"] }
 insta.workspace = true
-tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

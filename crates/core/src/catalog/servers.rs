@@ -32,7 +32,7 @@ const MAX_TOOLS: usize = 200;
 /// session listing its tools cannot undo a tool the person turned off.
 static PINS: Mutex<()> = Mutex::new(());
 
-fn pins_held() -> MutexGuard<'static, ()> {
+pub(super) fn pins_held() -> MutexGuard<'static, ()> {
     PINS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

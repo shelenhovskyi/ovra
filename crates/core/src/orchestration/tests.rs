@@ -247,6 +247,9 @@ async fn a_coordinator_reads_the_main_checkout_next_to_a_direct_session() {
     assert_eq!(coordinator.mode, SessionMode::Direct);
     assert_eq!(coordinator.cwd, PathBuf::from(ROOT));
     assert_eq!(specs[1].tools, None);
+    // Plugins turned on in the project reach task sessions only.
+    assert!(!coordinator.plugins.widen);
+    assert!(specs[1].plugins.widen);
 
     let isolated = json!({"method": "agents.start", "params": {
         "project": "p1", "agent": "claude", "mode": "isolated", "prompt": "x"}});

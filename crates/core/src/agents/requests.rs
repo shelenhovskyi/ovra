@@ -1402,6 +1402,17 @@ async fn run(
         }
         _ => Vec::new(),
     };
+    // Claude plugins: the ones turned off here never load; the ones Ovra
+    // turns on only in the sessions that get the project's servers
+    // (`docs/specs/plugins.md`).
+    let plugins = match &core {
+        Some(core) if agent == AgentKind::Claude => crate::catalog::plugins::for_session(
+            core,
+            &project,
+            mode != SessionMode::Research && launch.tools != Some(ToolRole::Coordinator),
+        ),
+        _ => Default::default(),
+    };
     // A terminal session's hook decides from the policy alone; one that
     // cannot be read does not start (`docs/specs/claude-terminal-fallback.md`).
     let policy = if target.terminal {
@@ -1442,6 +1453,7 @@ async fn run(
         level,
         images,
         servers,
+        plugins,
         terminal: target.terminal,
         policy,
     };

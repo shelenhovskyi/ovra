@@ -60,7 +60,8 @@ function setup(items: CatalogItem[], files: Record<string, string | null> = {}, 
   const transport: Transport = {
     call: ((request: Request) => {
       calls.push(request);
-      if (request.method === "catalog.list") return Promise.resolve({ type: "catalog.items", data: { items: answer } });
+      if (request.method === "catalog.list")
+        return Promise.resolve({ type: "catalog.items", data: { items: answer, plugins: [] } });
       if (request.method === "fs.read_file" && request.params.path in files) {
         const found = files[request.params.path];
         if (found == null) return Promise.reject(new CoreError({ code: "not_found", message: "no such file" }));
@@ -137,7 +138,7 @@ it("lists items by kind and shows the first one's details and text", async () =>
   const { target } = setup([RULES, SKILL, HOOK]);
   await settle();
   const headings = [...target.querySelectorAll("nav h3")].map((h) => h.textContent?.replace(/\s+/g, " ").trim());
-  expect(headings).toEqual(["Instructions 1", "Skills 1", "Hooks 1"]);
+  expect(headings).toEqual(["Instructions 1", "Skills 1", "Hooks 1", "Plugins"]);
   expect(text(target, "catalog-detail")).toContain("Instructions file · Claude, Codex");
   expect(text(target, "catalog-text")).toContain("Release steps");
   expect(target.querySelector("[data-testid=catalog-loads]")).toBeNull();

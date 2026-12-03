@@ -65,6 +65,33 @@ pub enum CatalogRequest {
         tool: String,
         on: bool,
     },
+    /// Turns an installed Claude plugin on or off for Ovra's agents in this
+    /// project (`docs/specs/plugins.md`): off narrows one the person's own
+    /// settings turn on, on widens to one they keep off. Answers `ok`.
+    #[serde(rename = "catalog.set_plugin")]
+    SetPlugin {
+        project: ProjectId,
+        id: String,
+        on: bool,
+    },
+    /// Plugins of the marketplaces Ovra installs from whose name or
+    /// description holds `query` (all for an empty one), at most a page.
+    /// Answers `catalog.market`.
+    #[serde(rename = "catalog.market")]
+    Market { project: ProjectId, query: String },
+    /// Installs a plugin of [`Market`](Self::Market) with the person's own
+    /// `claude`, off in their settings and on here. Answers `ok`.
+    #[serde(rename = "catalog.install")]
+    Install { project: ProjectId, id: String },
+    /// Adds a marketplace the project names ([`NamedMarketplace`]) to the
+    /// person's `claude`. Answers `ok`.
+    #[serde(rename = "catalog.add_marketplace")]
+    /// `source` is the one the person saw; a different one is refused.
+    AddMarketplace {
+        project: ProjectId,
+        name: String,
+        source: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,12 +103,119 @@ pub enum CatalogResponse {
     File(FileContent),
     #[serde(rename = "catalog.written")]
     Written { mtime_ms: u64 },
+    #[serde(rename = "catalog.market")]
+    Market(Market),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Catalog {
     /// By kind, then by path and name.
     pub items: Vec<CatalogItem>,
+    /// The plugins the agents' own accounts have installed, by agent and
+    /// name.
+    #[serde(default)]
+    pub plugins: Vec<Plugin>,
+}
+
+/// One installed plugin (Claude, Codex) or extension (Gemini).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plugin {
+    pub agent: AgentKind,
+    /// `name@marketplace` (Claude, Codex) or the extension's name (Gemini).
+    pub id: String,
+    pub name: String,
+    pub marketplace: Option<String>,
+    pub version: Option<String>,
+    pub description: Option<String>,
+    /// On in the person's own settings for the agent.
+    pub yours: bool,
+    pub brings: PluginBrings,
+    /// It runs code by itself, outside any tool call the person decides:
+    /// hooks, language servers or monitors, or files Ovra could not read
+    /// well enough to tell.
+    #[serde(default)]
+    pub runs_code: bool,
+    /// Why it may not load as listed: a manifest that could not be read.
+    pub problem: Option<String>,
+    /// What Ovra's agents get of it in this project; `None` for agents
+    /// whose plugins Ovra cannot turn on or off yet.
+    #[serde(default)]
+    pub here: Option<PluginHere>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginBrings {
+    pub skills: Vec<String>,
+    /// With their `/`.
+    pub commands: Vec<String>,
+    pub subagents: Vec<String>,
+    pub hooks: Vec<PluginHook>,
+    pub servers: Vec<PluginServer>,
+    /// The rest in words: language servers, commands put on `PATH`.
+    pub other: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginHook {
+    /// `PreToolUse`, `SessionStart`, ...
+    pub event: String,
+    pub matcher: Option<String>,
+    /// The command it runs, or the prompt or URL of another kind of hook.
+    pub command: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginServer {
+    pub name: String,
+    /// The command and arguments, or the URL.
+    pub description: String,
+    /// The host an HTTP server reaches.
+    pub host: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginHere {
+    /// Ovra's task sessions of this project get it.
+    pub on: bool,
+    /// On here only by Ovra's choice and it runs code by itself
+    /// ([`Plugin::runs_code`]): sessions without a sandbox leave it off.
+    pub sandbox_only: bool,
+}
+
+/// What [`CatalogRequest::Market`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Market {
+    pub plugins: Vec<MarketPlugin>,
+    /// How many matched, of which `plugins` holds the first page.
+    pub total: usize,
+    /// Marketplaces the project names that the person's `claude` does not
+    /// know yet; none until the person trusts the project.
+    pub named: Vec<NamedMarketplace>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarketPlugin {
+    /// `name@marketplace`.
+    pub id: String,
+    pub name: String,
+    pub marketplace: String,
+    pub description: Option<String>,
+    pub version: Option<String>,
+    /// Where its files come from: a repository or package, as written.
+    pub source: Option<String>,
+    pub installed: bool,
+    /// Why Ovra does not install it, in words.
+    pub blocked: Option<String>,
+}
+
+/// A marketplace the project's `.claude/settings.json` names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedMarketplace {
+    pub name: String,
+    /// `owner/repo` or the URL.
+    pub source: String,
+    /// Why Ovra does not add it, in words.
+    pub blocked: Option<String>,
 }
 
 /// One rules file, skill, subagent, command, hook or server.
@@ -141,6 +275,12 @@ pub struct ServerTool {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerPins {
     pub servers: BTreeMap<String, ServerPin>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub plugins: PluginChoices,
+}
+
+fn is_default(choices: &PluginChoices) -> bool {
+    *choices == PluginChoices::default()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,6 +295,18 @@ pub struct ServerPin {
     pub tools_off: Vec<String>,
     /// The host Ovra added to the allowlist for it, removed with it.
     pub added_host: Option<AllowedHost>,
+}
+
+/// The installed Claude plugins the person turned on or off for Ovra's
+/// agents in one project (`docs/specs/plugins.md`), stored with the
+/// project's server pins.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PluginChoices {
+    /// On in their own settings, off here.
+    pub off: std::collections::BTreeSet<String>,
+    /// Off in their own settings, on here.
+    pub on: std::collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -239,7 +391,7 @@ mod tests {
         };
         insta::assert_json_snapshot!(serde_json::json!({
             "request": Request::Catalog(CatalogRequest::List { project: ProjectId("p1".into()), personal: false }),
-            "response": Response::Catalog(CatalogResponse::Items(Catalog { items: vec![item] })),
+            "response": Response::Catalog(CatalogResponse::Items(Catalog { items: vec![item], plugins: Vec::new() })),
         }));
         insta::assert_json_snapshot!(
             "personal",
@@ -274,6 +426,75 @@ mod tests {
                     on: false,
                 }),
                 "item": server,
+            })
+        );
+        insta::assert_json_snapshot!(
+            "plugins",
+            serde_json::json!({
+                "set_plugin": Request::Catalog(CatalogRequest::SetPlugin {
+                    project: ProjectId("p1".into()),
+                    id: "lint@acme".into(),
+                    on: false,
+                }),
+                "market": Request::Catalog(CatalogRequest::Market {
+                    project: ProjectId("p1".into()),
+                    query: "lint".into(),
+                }),
+                "install": Request::Catalog(CatalogRequest::Install {
+                    project: ProjectId("p1".into()),
+                    id: "lint@acme".into(),
+                }),
+                "add_marketplace": Request::Catalog(CatalogRequest::AddMarketplace {
+                    project: ProjectId("p1".into()),
+                    name: "acme".into(),
+                    source: "acme/plugins".into(),
+                }),
+                "plugin": Plugin {
+                    agent: AgentKind::Claude,
+                    id: "lint@acme".into(),
+                    name: "lint".into(),
+                    marketplace: Some("acme".into()),
+                    version: Some("1.0.0".into()),
+                    description: Some("Lints".into()),
+                    yours: false,
+                    brings: PluginBrings {
+                        skills: vec!["fix".into()],
+                        commands: vec!["/lint".into()],
+                        subagents: Vec::new(),
+                        hooks: vec![PluginHook {
+                            event: "PostToolUse".into(),
+                            matcher: Some("Edit".into()),
+                            command: "npx lint".into(),
+                        }],
+                        servers: vec![PluginServer {
+                            name: "docs".into(),
+                            description: "https://docs.example.com/mcp".into(),
+                            host: Some("docs.example.com".into()),
+                        }],
+                        other: Vec::new(),
+                    },
+                    runs_code: true,
+                    problem: None,
+                    here: Some(PluginHere { on: true, sandbox_only: true }),
+                },
+                "market_response": Response::Catalog(CatalogResponse::Market(Market {
+                    plugins: vec![MarketPlugin {
+                        id: "lint@acme".into(),
+                        name: "lint".into(),
+                        marketplace: "acme".into(),
+                        description: None,
+                        version: None,
+                        source: Some("acme/lint".into()),
+                        installed: false,
+                        blocked: None,
+                    }],
+                    total: 1,
+                    named: vec![NamedMarketplace {
+                        name: "acme".into(),
+                        source: "acme/plugins".into(),
+                        blocked: None,
+                    }],
+                })),
             })
         );
     }
