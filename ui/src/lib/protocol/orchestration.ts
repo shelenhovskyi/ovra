@@ -4,6 +4,7 @@ import type { TaskLevels } from "./levels";
 import type { AccessLevel } from "./policy";
 import type { ProjectId } from "./projects";
 import type { ChangeKind, ReviewId } from "./review";
+import type { ServerId } from "./servers";
 
 export type TaskId = string;
 
@@ -158,7 +159,9 @@ export type AfterState = "waits" | "keep_first" | "discarded";
 export type ShowTarget =
   | { kind: "file"; path: string; line: number | null }
   | { kind: "agent"; session: SessionId }
-  | { kind: "review"; id: ReviewId };
+  | { kind: "review"; id: ReviewId }
+  /** A ready dev server of the asking agent's work dir, shown in that agent's task (its Preview). */
+  | { kind: "server"; id: ServerId; session: SessionId };
 
 export type OrchestrationRequest =
   | {

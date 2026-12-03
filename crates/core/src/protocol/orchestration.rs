@@ -9,6 +9,7 @@ use super::levels::TaskLevels;
 use super::policy::AccessLevel;
 use super::projects::ProjectId;
 use super::review::{ChangeKind, ReviewId};
+use super::servers::ServerId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -183,9 +184,22 @@ pub enum AfterState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ShowTarget {
-    File { path: String, line: Option<u32> },
-    Agent { session: SessionId },
-    Review { id: ReviewId },
+    File {
+        path: String,
+        line: Option<u32>,
+    },
+    Agent {
+        session: SessionId,
+    },
+    Review {
+        id: ReviewId,
+    },
+    /// A ready dev server of the asking agent's work dir, shown in that
+    /// agent's task (its Preview).
+    Server {
+        id: ServerId,
+        session: SessionId,
+    },
 }
 
 /// A worker's `push` waiting for the person (`docs/specs/agent-push.md`):
