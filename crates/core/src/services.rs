@@ -1238,7 +1238,7 @@ pub struct Inspected {
 /// A made-up answer for the page's `fetch` and XHR requests whose URL
 /// matches `url` (`*` matches anything): the page sees `status` and `body`
 /// without the request leaving the browser.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
     pub url: String,
     pub status: u16,

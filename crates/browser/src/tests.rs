@@ -728,7 +728,7 @@ fn profile_folders_get_random_private_names() {
 mod more;
 
 #[tokio::test]
-async fn routes_answer_fetch_and_xhr_but_documents_still_ask() {
+async fn routes_answer_the_main_frames_fetch_and_xhr_on_their_origin_only() {
     let s = setup();
     let page = s
         .open("s1", "http://localhost:5173/")
@@ -743,30 +743,33 @@ async fn routes_answer_fetch_and_xhr_but_documents_still_ask() {
         body: "down".into(),
     };
     s.browser.route(&page, vec![route]).await.expect("route");
-    let paused = |id: &str, kind: &str, url: &str| {
+    let paused = |id: &str, kind: &str, frame: &str, url: &str| {
         json!({"method": "Fetch.requestPaused", "sessionId": "S1", "params": {
-            "requestId": id, "resourceType": kind, "request": {"url": url},
+            "requestId": id, "resourceType": kind, "frameId": frame, "request": {"url": url},
         }})
     };
     // A document matching the route is still the sink's to allow.
-    let _ = s
-        .inject
-        .send(paused("d1", "Document", "http://localhost:5173/api/x"));
+    let doc = paused("d1", "Document", "T1", "http://localhost:5173/api/x");
+    let _ = s.inject.send(doc);
     s.until(r#"S1 Fetch.continueRequest {"requestId":"d1"}"#)
         .await;
-    let _ = s
-        .inject
-        .send(paused("x1", "XHR", "http://localhost:5173/api/items"));
-    let _ = s
-        .inject
-        .send(paused("f1", "Fetch", "http://localhost:5173/other"));
+    for (id, kind, frame, url) in [
+        ("x1", "XHR", "T1", "http://localhost:5173/api/items"),
+        ("f1", "Fetch", "T1", "http://localhost:5173/other"),
+        // A frame of the page is not what the routes were set on.
+        ("x2", "XHR", "C1", "http://localhost:5173/api/items"),
+        // The page leaves for another origin: its routes end.
+        ("d2", "Document", "T1", "http://localhost:5174/"),
+        ("x3", "XHR", "T1", "http://localhost:5174/api/items"),
+    ] {
+        let _ = s.inject.send(paused(id, kind, frame, url));
+    }
     let sent = s
-        .until(r#"S1 Fetch.continueRequest {"requestId":"f1"}"#)
+        .until(r#"S1 Fetch.continueRequest {"requestId":"x3"}"#)
         .await;
-    let fulfilled: Vec<&String> = sent
+    let answered: Vec<&String> = sent
         .iter()
-        .filter(|m| m.contains("Fetch.fulfillRequest") || m.contains("Fetch.enable"))
+        .filter(|m| m.contains("Fetch.") && !m.contains("continueRequest {\"requestId\":\"d"))
         .collect();
-    insta::assert_debug_snapshot!(fulfilled);
-    assert_eq!(s.sink.take(), ["ask pg1 http://localhost:5173"]);
+    insta::assert_debug_snapshot!(answered);
 }

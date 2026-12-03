@@ -1153,7 +1153,7 @@ expression: tools
               "status": {
                 "default": 200,
                 "maximum": 599,
-                "minimum": 100,
+                "minimum": 200,
                 "type": "integer"
               },
               "url": {

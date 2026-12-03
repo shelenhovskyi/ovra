@@ -79,8 +79,10 @@ struct State {
     picks: VecDeque<(String, i64)>,
     /// Ovra's isolated world in the main frame, while it lasts.
     world: Option<i64>,
-    /// Made-up answers for the page's fetch and XHR requests.
+    /// Made-up answers for the page's fetch and XHR requests, and the
+    /// origin they were set on: they end when the page leaves it.
     routes: Vec<ovra_core::services::Route>,
+    routes_origin: Option<String>,
 }
 
 #[derive(Debug)]
@@ -219,10 +221,14 @@ impl Page {
         // Only documents are held for the sink; fetch and XHR are paused
         // only while the agent answers some of them itself.
         let kind = params["resourceType"].as_str().unwrap_or_default();
+        let main = session == self.cdp_session && params["frameId"] == json!(self.target);
         if session == self.cdp_session && matches!(kind, "XHR" | "Fetch") {
-            let (method, params) = self.answer(&request, &url);
+            let (method, params) = self.answer(&request, &url, main);
             self.cdp.send(Some(&session), method, params);
             return;
+        }
+        if main && kind == "Document" {
+            self.leaving(&url);
         }
         tokio::spawn(async move {
             // What is not http or https is never asked about.

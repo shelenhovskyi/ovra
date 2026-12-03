@@ -143,6 +143,7 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
         BrowserRequest::Input { page, event } => {
             let session = owner(core, &page)?;
             // What the person types may be a password: scripts ask from now on.
+            let mut unroute = false;
             if matches!(event, InputEvent::KeyDown { .. }) {
                 let mut st = core.browser_state().lock();
                 if let Some(pages) = st.sessions.get_mut(&session) {
@@ -151,9 +152,16 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
                         .iter()
                         .find(|p| p.id == page)
                         .map(|p| origin(&p.url));
-                    pages.typed.extend(at);
+                    if let Some(at) = at {
+                        // Routes set before were never asked about here.
+                        let allowed = pages.answers.get(&(true, at.clone())) == Some(&true);
+                        unroute = pages.typed.insert(at) && !allowed;
+                    }
                     pages.keys += 1;
                 }
+            }
+            if unroute {
+                browser.route(&page, Vec::new()).await?;
             }
             browser.input(&page, event).await?;
             return Ok(Response::Ok(OkResponse::Ok));

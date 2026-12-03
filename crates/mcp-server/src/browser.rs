@@ -614,8 +614,8 @@ async fn route(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec
         if r.url.is_empty() || r.url.chars().count() > 2000 {
             return Err("a route's url is 1 to 2000 characters".to_owned());
         }
-        if !(100..=599).contains(&r.status) {
-            return Err("status is 100 to 599".to_owned());
+        if !(200..=599).contains(&r.status) {
+            return Err("status is 200 to 599".to_owned());
         }
         if r.body.chars().count() > 100_000 {
             return Err("a body is 100000 characters at most".to_owned());

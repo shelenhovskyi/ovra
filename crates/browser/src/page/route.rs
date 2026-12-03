@@ -7,6 +7,7 @@ use ovra_core::services::{Result, Route};
 use serde_json::{Value, json};
 
 use super::{Page, hold_documents, lock};
+use crate::origin::origin;
 
 impl Page {
     /// Answers matching requests from `routes` from now on; with none,
@@ -22,16 +23,44 @@ impl Page {
                 );
             }
         }
-        lock(&self.state).routes = routes;
+        {
+            let mut state = lock(&self.state);
+            state.routes_origin = if routes.is_empty() {
+                None
+            } else {
+                origin(&state.url)
+            };
+            state.routes = routes;
+        }
         self.call("Fetch.enable", patterns).await?;
         Ok(())
     }
 
+    /// The main frame loads `url`: routes set on another origin end, so
+    /// they never answer a site they were not checked against.
+    pub(super) fn leaving(&self, url: &str) {
+        let mut state = lock(&self.state);
+        if state.routes.is_empty() || state.routes_origin == origin(url) {
+            return;
+        }
+        state.routes.clear();
+        state.routes_origin = None;
+        drop(state);
+        self.cdp
+            .send(Some(&self.cdp_session), "Fetch.enable", hold_documents());
+    }
+
     /// The CDP command for a paused fetch or XHR request: the first
     /// route's answer that matches its URL, or on to the network.
-    pub(super) fn answer(&self, request: &str, url: &str) -> (&'static str, Value) {
+    /// Only the main frame's requests, while it is on the routes' origin.
+    pub(super) fn answer(&self, request: &str, url: &str, main: bool) -> (&'static str, Value) {
         let state = lock(&self.state);
-        let Some(route) = state.routes.iter().find(|r| matches(&r.url, url)) else {
+        let here =
+            main && state.routes_origin.is_some() && state.routes_origin == origin(&state.url);
+        let found = here
+            .then(|| state.routes.iter().find(|r| matches(&r.url, url)))
+            .flatten();
+        let Some(route) = found else {
             return ("Fetch.continueRequest", json!({ "requestId": request }));
         };
         let body = base64::engine::general_purpose::STANDARD.encode(&route.body);

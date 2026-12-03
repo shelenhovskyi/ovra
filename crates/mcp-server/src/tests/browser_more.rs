@@ -392,8 +392,8 @@ async fn browser_route_hands_the_page_its_routes_and_checks_them() {
             "1 to 2000",
         ),
         (
-            json!({"page_id": "pg1", "routes": [{"url": "*", "status": 99}]}),
-            "100 to 599",
+            json!({"page_id": "pg1", "routes": [{"url": "*", "status": 101}]}),
+            "200 to 599",
         ),
         (
             json!({"page_id": "pg1", "routes": [{"url": "*", "content_type": "text/html"}]}),

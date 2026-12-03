@@ -1,9 +1,14 @@
 ---
 source: crates/browser/src/tests.rs
-expression: fulfilled
+expression: answered
 ---
 [
     "S1 Fetch.enable {\"patterns\":[{\"requestStage\":\"Request\",\"resourceType\":\"Document\",\"urlPattern\":\"*\"}]}",
+    "S1 Fetch.continueRequest {\"requestId\":\"r1\"}",
     "S1 Fetch.enable {\"patterns\":[{\"requestStage\":\"Request\",\"resourceType\":\"Document\",\"urlPattern\":\"*\"},{\"requestStage\":\"Request\",\"resourceType\":\"XHR\",\"urlPattern\":\"*\"},{\"requestStage\":\"Request\",\"resourceType\":\"Fetch\",\"urlPattern\":\"*\"}]}",
     "S1 Fetch.fulfillRequest {\"body\":\"ZG93bg==\",\"requestId\":\"x1\",\"responseCode\":500,\"responseHeaders\":[{\"name\":\"Content-Type\",\"value\":\"text/plain\"},{\"name\":\"Access-Control-Allow-Origin\",\"value\":\"*\"}]}",
+    "S1 Fetch.continueRequest {\"requestId\":\"f1\"}",
+    "S1 Fetch.continueRequest {\"requestId\":\"x2\"}",
+    "S1 Fetch.enable {\"patterns\":[{\"requestStage\":\"Request\",\"resourceType\":\"Document\",\"urlPattern\":\"*\"}]}",
+    "S1 Fetch.continueRequest {\"requestId\":\"x3\"}",
 ]

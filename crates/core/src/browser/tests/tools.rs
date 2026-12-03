@@ -284,12 +284,15 @@ async fn routes_ask_where_the_person_typed_and_end_without_asking() {
     };
     let set = f.core.browser_route(&me, &page, vec![empty.clone()]).await;
     assert!(set.is_ok(), "{set:?}");
+    assert_eq!(f.browser.page(&page).map(|p| p.routes.len()), Some(1));
     let key = json!({"kind": "key_down", "key": "a", "code": "KeyA", "text": "a", "modifiers": 0});
     ok(
         &f.core,
         json!({"method": "browser.input", "params": {"page": page, "event": key}}),
     )
     .await;
+    // Typing ends routes nobody asked the person about.
+    assert_eq!(f.browser.page(&page).map(|p| p.routes.len()), Some(0));
     let mut rx = f.core.subscribe();
     let core = f.core.clone();
     let (me2, page2) = (me.clone(), page.clone());
