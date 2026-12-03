@@ -197,7 +197,7 @@ async fn browser_tools_refuse_bad_arguments_other_pages_and_a_fifth_page() {
 }
 
 /// The whole `tools/call` result of `name`.
-async fn result(core: &ovra_core::Core, name: &str, arguments: Value) -> Value {
+pub(super) async fn result(core: &ovra_core::Core, name: &str, arguments: Value) -> Value {
     let message = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": name, "arguments": arguments}});
     let reply = crate::IdeServer::new()

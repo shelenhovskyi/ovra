@@ -47,9 +47,13 @@ export function ideResult(tool: string, output: string): string | null {
   }
 }
 
-/** The id of the screenshot Ovra kept for the person, from `browser_screenshot`'s answer; null for anything else. */
-export function shotId(tool: string, output: string): number | null {
-  if (tool !== `${PREFIX}browser_screenshot`) return null;
-  const id = parsed(output.split("\n", 1)[0] ?? "")?.shot;
-  return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : null;
+const SHOTS: ReadonlySet<string> = new Set([`${PREFIX}browser_screenshot`, `${PREFIX}browser_sizes`]);
+
+/** The ids of the screenshots Ovra kept for the person, from the answer of `browser_screenshot` or `browser_sizes`. */
+export function shotIds(tool: string, output: string): number[] {
+  if (!SHOTS.has(tool)) return [];
+  return output.split("\n").flatMap((line) => {
+    const id = line.startsWith("{") ? parsed(line)?.shot : undefined;
+    return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? [id] : [];
+  });
 }

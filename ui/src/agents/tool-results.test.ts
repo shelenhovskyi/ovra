@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ideResult, shotId } from "./tool-results";
+import { ideResult, shotIds } from "./tool-results";
 
 describe("ideResult", () => {
   it("tells Ovra's tool answers in words and leaves the rest alone", () => {
@@ -14,11 +14,17 @@ describe("ideResult", () => {
   });
 });
 
-describe("shotId", () => {
-  it("reads the kept id only from browser_screenshot", () => {
-    expect(shotId("mcp__ovra__browser_screenshot", '{"shot":3}\n[image]')).toBe(3);
-    expect(shotId("mcp__ovra__browser_screenshot", "[image]")).toBeNull();
-    expect(shotId("mcp__ovra__browser_screenshot", '{"shot":"3"}')).toBeNull();
-    expect(shotId("mcp__ovra__browser_open", '{"shot":3}')).toBeNull();
+describe("shotIds", () => {
+  it("reads the kept ids only from the screenshot tools", () => {
+    expect(shotIds("mcp__ovra__browser_screenshot", '{"shot":3}\n[image]')).toEqual([3]);
+    expect(shotIds("mcp__ovra__browser_screenshot", "[image]")).toEqual([]);
+    expect(shotIds("mcp__ovra__browser_screenshot", '{"shot":"3"}')).toEqual([]);
+    expect(
+      shotIds(
+        "mcp__ovra__browser_sizes",
+        '{"device":"phone","shot":4}\n[image]\n{"device":"tablet","shot":null}\n[image]\n{"device":"desktop","shot":6}\n[image]\n{"page_id":"pg1"}',
+      ),
+    ).toEqual([4, 6]);
+    expect(shotIds("mcp__ovra__browser_open", '{"shot":3}')).toEqual([]);
   });
 });

@@ -40,7 +40,7 @@ import {
   turnCost,
   verbAndObject,
 } from "./steps";
-import { ideResult, shotId } from "./tool-results";
+import { ideResult, shotIds } from "./tool-results";
 
 /**
  * `agent`: the provider's display name, such as `Claude`, for the speaker label.
@@ -414,10 +414,12 @@ const LITERAL: ReadonlySet<string> = new Set([
       {/if}
     </div>
   </details>
-  {@const kept = shot && step.use && step.result && !failed ? shotId(step.use.name, step.result.output) : null}
-  {#if shot && kept !== null}
+  {@const kept = shot && step.use && step.result && !failed ? shotIds(step.use.name, step.result.output) : []}
+  {#if shot}
     <!-- The core keeps the last few; an older one shows nothing. -->
-    {#await shot(kept) then src}<img class="shot" {src} alt="Screenshot {agent} took" data-testid="step-shot" />{:catch}{/await}
+    {#each kept as id (id)}
+      {#await shot(id) then src}<img class="shot" {src} alt="Screenshot {agent} took" data-testid="step-shot" />{:catch}{/await}
+    {/each}
   {/if}
 {/snippet}
 

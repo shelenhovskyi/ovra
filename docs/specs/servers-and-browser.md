@@ -350,6 +350,7 @@ snapshot. A ref from an older snapshot fails with "take a new snapshot".
 | `browser_select`     | `page_id`, `ref` (a `<select>`), `values`                   |
 | `browser_point`      | `page_id`, `ref?` (none takes it away), `note?`             |
 | `browser_resize`     | `page_id`, `device?`, `width?`, `height?`                   |
+| `browser_sizes`      | `page_id`, `full_page?` -> phone, tablet, desktop images    |
 | `browser_eval`       | `page_id`, `script` -> its answer as JSON, as data          |
 
 At most 4 pages per session. Every role gets them.

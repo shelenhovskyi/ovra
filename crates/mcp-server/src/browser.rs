@@ -204,6 +204,14 @@ struct Network {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Sizes {
+    page_id: String,
+    #[serde(default)]
+    full_page: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Screenshot {
     page_id: String,
     #[serde(rename = "ref")]
@@ -243,6 +251,7 @@ pub(crate) async fn call(
         "browser_console" => console(core, caller, arguments),
         "browser_network" => network(core, caller, arguments),
         "browser_screenshot" => screenshot(core, caller, arguments).await,
+        "browser_sizes" => sizes(core, caller, arguments).await,
         "browser_inspect" => inspect(core, caller, arguments).await,
         _ => return None,
     };
@@ -567,6 +576,32 @@ async fn screenshot(
         .map(|id| content(&json!({ "shot": id })))
         .unwrap_or_default();
     answer.push(image_block(&png));
+    Ok(answer)
+}
+
+/// `browser_sizes`: the page as each device, its last the desktop it stays at.
+async fn sizes(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
+    let args: Sizes = parse(arguments)?;
+    let page = PageId(args.page_id);
+    let mut answer = Vec::new();
+    let mut after = None;
+    for device in ["phone", "tablet", "desktop"] {
+        let viewport = viewport(Some(device), None, None)?;
+        after = Some(
+            core.browser_act(caller, &page, PageAction::Emulate(viewport))
+                .await
+                .map_err(failed)?,
+        );
+        let (png, kept) = core
+            .browser_screenshot(caller, &page, None, args.full_page)
+            .await
+            .map_err(failed)?;
+        answer.extend(content(&json!({ "device": device, "shot": kept })));
+        answer.push(image_block(&png));
+    }
+    if let Some(after) = after {
+        answer.extend(acted(core, caller, &after)?);
+    }
     Ok(answer)
 }
 

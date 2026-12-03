@@ -5,7 +5,7 @@ use ovra_core::protocol::browser::PageId;
 use ovra_core::services::{PageAction, ToolRole, Viewport};
 use serde_json::json;
 
-use super::browser::browsing;
+use super::browser::{browsing, result};
 use super::{caller, parsed, tool};
 
 async fn run(core: &ovra_core::Core, name: &str, arguments: serde_json::Value) -> String {
@@ -252,4 +252,34 @@ async fn an_action_answers_the_errors_the_page_logged_since_the_last_one() {
         many["errors"],
         "<untrusted origin=\"http://localhost:5173\">6 e\n7 e\n8 e\n9 e\n10 e</untrusted>"
     );
+}
+
+#[tokio::test]
+async fn browser_sizes_shows_the_page_as_each_device_and_leaves_it_a_desktop() {
+    let (core, browser) = browsing().await;
+    run(
+        &core,
+        "browser_open",
+        json!({"url": "http://localhost:5173/"}),
+    )
+    .await;
+    let answer = result(&core, "browser_sizes", json!({"page_id": "pg1"})).await;
+    let content = answer["content"].as_array().cloned().unwrap_or_default();
+    let kinds: Vec<_> = content.iter().map(|c| c["type"].clone()).collect();
+    assert_eq!(
+        kinds,
+        ["text", "image", "text", "image", "text", "image", "text"],
+        "{answer}"
+    );
+    let label = |i: usize| parsed(content[i]["text"].as_str().unwrap_or_default());
+    assert_eq!(label(0), json!({"device": "phone", "shot": 1}));
+    assert_eq!(label(2), json!({"device": "tablet", "shot": 2}));
+    assert_eq!(label(4), json!({"device": "desktop", "shot": 3}));
+    assert_eq!(label(6)["page_id"], "pg1");
+    let actions = browser
+        .page(&PageId("pg1".into()))
+        .map(|p| p.actions)
+        .unwrap_or_default();
+    let named = |d| PageAction::Emulate(Viewport::named(d).unwrap_or_else(|| panic!("{d}")));
+    assert_eq!(actions, [named("phone"), named("tablet"), named("desktop")]);
 }
