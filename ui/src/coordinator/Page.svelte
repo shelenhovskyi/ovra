@@ -10,7 +10,7 @@
 // is on screen are read. Mod+F finds words in the conversation; More copies
 // or saves it as Markdown.
 import { tick, untrack } from "svelte";
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import NewTasksChip from "../access/NewTasksChip.svelte";
 import AgentText from "../agents/AgentText.svelte";
 import { markdownFileName, markdownOf } from "../agents/export";
@@ -38,7 +38,8 @@ import { decided } from "./questions";
 import { repeatsWaits, reportView, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import { coordinatorThread } from "./thread.svelte";
-import { awayWords, waits } from "./waits";
+import WaitRow from "./WaitRow.svelte";
+import { awayWords, type Said, waits } from "./waits";
 
 const { transport, workspace } = useOvra();
 const threads = coordinatorThread(transport);
@@ -51,6 +52,23 @@ const entries = $derived(project ? threads.entries(project.id) : []);
 const thinking = $derived(project ? threads.answering(project.id).length > 0 : false);
 const inProject = (lead: string) => sessions.byId.get(lead)?.project === project?.id;
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
+/** What answers given in the rows did, by task, until the page goes; a task that waits again drops it. */
+const answered = new SvelteMap<string, Said & { key: string }>();
+$effect(() => {
+  for (const wait of waiting) {
+    const was = answered.get(wait.need.lead);
+    if (was && was.key !== wait.need.key) answered.delete(wait.need.lead);
+  }
+});
+/** Where each row first showed: a row that settles stays in its place, so nothing moves under the pointer. */
+const firstAt = new Map<string, number>();
+const rows = $derived.by(() => {
+  const by = new Map(waiting.map((w) => [w.need.lead, w]));
+  const leads = [...new Set([...by.keys(), ...answered.keys()])];
+  for (const lead of leads) if (!firstAt.has(lead)) firstAt.set(lead, firstAt.size);
+  leads.sort((a, b) => (firstAt.get(a) ?? 0) - (firstAt.get(b) ?? 0));
+  return leads.map((lead) => ({ lead, wait: by.get(lead) ?? null }));
+});
 /** The project's open board questions for the person: their own rows, under what else waits. */
 const asked = $derived(project ? needs.list.filter((n) => n.what === "question" && inProject(n.lead)) : []);
 /** The tasks the rows of what waits name: a report that only says they need the person is not said twice. */
@@ -79,6 +97,7 @@ $effect(() => {
     sessions.show(id).catch(() => {});
     box.project = id;
     threads.onScreen = id;
+    answered.clear();
   });
   return () => {
     if (threads.onScreen === id) threads.onScreen = null;
@@ -105,7 +124,7 @@ $effect(() => {
 let drawn = 0;
 $effect(() => {
   // What waits is the last line: its rows count as lines too.
-  const count = entries.length + waiting.length + asked.length + decidedRows.length;
+  const count = entries.length + rows.length + asked.length + decidedRows.length;
   const shown = threads.shown;
   // A chat opens at its latest lines, and moves only when a new one comes.
   const grew = count > drawn;
@@ -388,7 +407,7 @@ export function focus(): void {
               <p class="thinking">Thinking…</p>
             </li>
           {/if}
-          {#if waiting.length > 0 || asked.length > 0 || decidedRows.length > 0 || away}
+          {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || away}
             <li class="said" data-testid="coordinator-waits" in:rise>
               <p class="who">Coordinator</p>
               <p>
@@ -398,15 +417,17 @@ export function focus(): void {
                     ? "These questions wait for you:"
                     : "Nothing waits for you now."}
               </p>
-              {#if waiting.length > 0}
+              {#if rows.length > 0}
                 <ul class="waits">
-                  {#each waiting as wait, n (wait.need.lead)}
+                  {#each rows as row, n (row.lead)}
                     <li in:rise={{ delay: n * 30 }}>
-                      <button type="button" onclick={() => workspace.openTask(wait.need.lead)}>
-                        <span class="w">{wait.word}</span>
-                        <span class="t" title={titleOf(wait.need.lead)}>{titleOf(wait.need.lead)}</span>
-                        <Icon name="chevron-right" small />
-                      </button>
+                      <WaitRow
+                        lead={row.lead}
+                        wait={row.wait}
+                        said={answered.get(row.lead) ?? null}
+                        title={titleOf(row.lead)}
+                        onsaid={(done) => row.wait && answered.set(row.lead, { ...done, key: row.wait.need.key })}
+                      />
                     </li>
                   {/each}
                 </ul>
@@ -415,7 +436,7 @@ export function focus(): void {
                 <div class="asked"><Decided rows={decidedRows} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
               {/if}
               {#if asked.length > 0}
-                <div class="asked"><Questions list={asked} title={titleOf} onreply={(lead) => workspace.openTask(lead)} /></div>
+                <div class="asked"><Questions list={asked} title={titleOf} /></div>
               {/if}
             </li>
           {/if}

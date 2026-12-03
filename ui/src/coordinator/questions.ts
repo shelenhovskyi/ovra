@@ -16,12 +16,21 @@ export type Row = {
   choices: Choices;
   /** The option that will be sent: the person's pick, else the recommendation; null when only words answer it. */
   answer: number | null;
+  /** The person's own words; when not blank they are sent in place of the option. */
+  words: string;
 };
 
 export type Group = { lead: SessionId; rows: Row[] };
 
-/** The project's open questions, grouped by task in the list's order; `picked` holds the person's picks by key. */
-export function groups(list: readonly Need[], picked: ReadonlyMap<string, number>): Group[] {
+/**
+ * The project's open questions, grouped by task in the list's order; `picked`
+ * holds the person's picks by key, `words` what they typed.
+ */
+export function groups(
+  list: readonly Need[],
+  picked: ReadonlyMap<string, number>,
+  words: ReadonlyMap<string, string> = new Map(),
+): Group[] {
   const out: Group[] = [];
   for (const need of list) {
     if (need.what !== "question" || need.task === null || need.entry.body.kind !== "question") continue;
@@ -29,7 +38,8 @@ export function groups(list: readonly Need[], picked: ReadonlyMap<string, number
     const options = choices.options ?? [];
     const pick = picked.get(need.key);
     const answer = pick !== undefined && pick < options.length ? pick : (choices.recommended ?? null);
-    const row: Row = { key: need.key, task: need.task, entry: need.entry, text, choices, answer };
+    const typed = words.get(need.key) ?? "";
+    const row: Row = { key: need.key, task: need.task, entry: need.entry, text, choices, answer, words: typed };
     const group = out.find((g) => g.lead === need.lead);
     if (group) group.rows.push(row);
     else out.push({ lead: need.lead, rows: [row] });
@@ -37,11 +47,11 @@ export function groups(list: readonly Need[], picked: ReadonlyMap<string, number
   return out;
 }
 
-/** The answers Send posts: every row with an option to send, as its text. */
+/** The answers Send posts: every row with words or an option to send, as its text. */
 export function toSend(all: readonly Group[]): { task: TaskId; question: string; text: string }[] {
   return all.flatMap((g) =>
     g.rows.flatMap((row) => {
-      const text = row.answer === null ? undefined : row.choices.options?.[row.answer];
+      const text = row.words.trim() || (row.answer === null ? undefined : row.choices.options?.[row.answer]);
       return text === undefined ? [] : [{ task: row.task, question: row.entry.id, text }];
     }),
   );

@@ -1,0 +1,101 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it, vi } from "vitest";
+import { FakeAgentCore } from "../agents/fake-core";
+import { agentSessions } from "../agents/sessions.svelte";
+import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
+import { change, review } from "../inbox/fake-review";
+import { reviewInbox } from "../inbox/reviews.svelte";
+import { openReview } from "../review/open-review.svelte";
+import { Workspace } from "../shell/workspace.svelte";
+import TestHost from "./TestHost.svelte";
+
+let app: Record<string, unknown> | null = null;
+
+afterEach(() => {
+  if (app) unmount(app);
+  app = null;
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+async function settle(ms = 0) {
+  flushSync();
+  await vi.advanceTimersByTimeAsync(ms);
+  flushSync();
+}
+
+const rows = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-testid="coordinator-wait"]')].map((r) =>
+    r.textContent?.replace(/\s+/g, " ").trim(),
+  );
+const row = (title: string) =>
+  [...document.querySelectorAll<HTMLElement>('[data-testid="coordinator-wait"]')].find((r) =>
+    r.textContent?.includes(title),
+  );
+const button = (within: Element | undefined, start: string) =>
+  [...(within?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>
+    b.textContent?.trim().startsWith(start),
+  );
+
+it("answers an approval and keeps changes in the Coordinator's rows, with the task page's own boxes", async () => {
+  const core = new FakeAgentCore();
+  const ask = core.addSession("p1", "Upgrade sqlx", { state: "waiting_for_approval" });
+  ask.mode = "isolated";
+  const done = core.addSession("p1", "Add slugify", { state: "idle" });
+  const failed = core.addSession("p1", "Broken build", { state: "failed", message: "exit 1" });
+  core.ask({ id: "q1", session: ask.id, project: "p1", tool: "Bash", input: { command: "cargo test" }, title: null });
+  core.reviews = [review("r1", { session: done.id, files: [change("src/text.js")] })];
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await approvalQueue(core).load();
+  await reviewInbox(core).show("p1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace } });
+  await settle();
+
+  // Compact rows: the word and the task, nothing opened yet.
+  expect(rows()).toEqual(["Wants approval Upgrade sqlx", "Stopped Broken build", "Ready for review Add slugify"]);
+
+  // An approval opens in its row, saying where it runs; Allow once answers it there.
+  button(row("Upgrade sqlx"), "Wants approval")?.click();
+  await settle(ARM_MS);
+  expect(row("Upgrade sqlx")?.querySelector('[data-testid="approval-runs"]')?.textContent).toBe("in its copy of demo");
+  button(row("Upgrade sqlx"), "Allow")?.click();
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params.decision)).toEqual(["allow"]);
+  // The row stays where it was and says what the answer did.
+  expect(rows()[0]).toBe("Upgrade sqlx Allowed once. A command that ran cannot be undone.");
+  expect(workspace.selected).toBe("coordinator");
+
+  // A row without an answer here opens its task; what was answered here goes with the page.
+  button(row("Broken build"), "Stopped")?.click();
+  await settle();
+  expect(workspace.selected).toBe(failed.id);
+  workspace.openCoordinator();
+  await settle();
+  expect(rows()).toEqual(["Stopped Broken build", "Ready for review Add slugify"]);
+
+  // Changes: Keep waits until they were shown; Show changes opens the task with them in the side.
+  button(row("Add slugify"), "Ready for review")?.click();
+  await settle();
+  expect(button(row("Add slugify"), "Keep")).toBeUndefined();
+  button(row("Add slugify"), "Show changes")?.click();
+  await settle();
+  expect(workspace.selected).toBe(done.id);
+  expect(workspace.side).toMatchObject({ open: true, tab: "changes", scope: "task" });
+
+  // Once shown (here: the task's own review marks it), Keep works from the row, and Undo stays beside it.
+  const seen = openReview(reviewInbox(core), done.id);
+  seen.sawChanges();
+  seen.close();
+  workspace.openCoordinator();
+  await settle();
+  button(row("Add slugify"), "Ready for review")?.click();
+  await settle();
+  button(row("Add slugify"), "Keep")?.click();
+  await settle();
+  expect(core.sent("review.approve").map((c) => c.params.id)).toEqual(["r1"]);
+  expect(row("Add slugify")?.querySelector('[role="status"]')?.textContent).toMatch(/^Kept/);
+  expect(button(row("Add slugify"), "Undo")).toBeDefined();
+});

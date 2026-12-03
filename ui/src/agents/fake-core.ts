@@ -580,6 +580,13 @@ export class FakeAgentCore implements Transport {
         return { type: "review.list", data: this.reviews.filter((r) => r.project === request.params.project) };
       case "review.diff":
         return { type: "review.diff", data: { patch: `--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n` } };
+      case "review.approve": {
+        const item = this.reviews.find((r) => r.id === request.params.id && r.state === "open");
+        if (!item) throw new CoreError({ code: "conflict", message: "nothing waits to be kept" });
+        Object.assign(item, { state: "approved", can_undo_keep: request.params.commit === null });
+        queueMicrotask(() => this.emit({ type: "review.changed", data: { project: item.project, id: item.id } }));
+        return { type: "review.done", data: { item: { ...item }, conflicts: [], restored: [] } };
+      }
       case "review.undo_keep": {
         const item = this.reviews.find((r) => r.id === request.params.id && r.can_undo_keep);
         if (!item) throw new CoreError({ code: "conflict", message: "there is no keep to undo" });

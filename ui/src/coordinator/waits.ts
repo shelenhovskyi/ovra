@@ -11,6 +11,20 @@ const BREAK_MS = 10 * 60_000;
 
 export type Wait = { need: Need; word: string };
 
+/** What an answer given in a row did, in words; `review` when it was a decision on changes. */
+export type Said = { text: string; review: boolean };
+
+/**
+ * What a row opens in place: an approval box for a request to allow
+ * something, the decision bar for changes (a failed check too); null when
+ * the row opens the task.
+ */
+export function inline(need: Need): "approval" | "review" | null {
+  if (need.what === "tool" || need.what === "site") return "approval";
+  if (need.what === "review" || need.what === "check") return "review";
+  return null;
+}
+
 function wordOf(need: Need): Word {
   if (need.what === "check" || need.what === "pr-check") return "check-failed";
   if (need.what === "setup") return "setup-failed";

@@ -237,7 +237,7 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   expect(rows().map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual([
     "Blurry tab bar icons? SF Symbols",
     "Dark screenshots too? Light only",
-    "Reply",
+    "Anything else? Reply",
   ]);
   // Questions are not listed again among what else waits.
   expect(target.querySelector(".waits")).toBeNull();
@@ -255,16 +255,31 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   rows()[0]?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowDown", bubbles: true }));
   expect(document.activeElement).toBe(rows()[1]);
 
+  // A question in words opens a field here, which takes the focus; typing in it picks no option.
+  rows()[2]?.click();
+  await settle();
+  const words = block?.querySelector<HTMLInputElement>("input.field");
+  expect(document.activeElement).toBe(words);
+  if (!words) throw new Error("no field");
+  words.value = "Ship it on Friday";
+  words.dispatchEvent(new Event("input", { bubbles: true }));
+  words.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit1", bubbles: true }));
+  await settle();
+  expect(rows()[2]?.textContent).toContain("Ship it on Friday");
+  expect(rows()[0]?.textContent).toContain("Redraw");
+
   const send = block?.querySelector<HTMLButtonElement>(".send button");
-  expect(send?.textContent?.trim()).toBe("Send 2 answers");
-  send?.click();
+  expect(send?.textContent?.trim()).toBe("Send 3 answers");
+  // Enter in the field sends every answer, as Send does.
+  words.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
   await settle();
   expect(core.sent("board.answer").map((c) => c.params)).toEqual([
     { task: "t1", question: "b1", text: "Redraw" },
     { task: "t1", question: "b2", text: "Light only" },
+    { task: "t1", question: "b3", text: "Ship it on Friday" },
   ]);
-  // Answered rows leave; the question in words stays.
-  expect(rows().map((r) => r.textContent?.trim())).toEqual(["Reply"]);
+  // Answered rows leave, and the block with them.
+  expect(target.querySelector('[data-testid="coordinator-questions"]')).toBeNull();
 });
 
 it("shows what Ovra decided after 30 minutes; Change tells the agent with a note, Got it puts it away", async () => {

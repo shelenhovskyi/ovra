@@ -1,8 +1,9 @@
 <script lang="ts">
 // The open questions for the person, on the Coordinator page
 // (docs/specs/deferred-questions.md): grouped by task, one row each with the
-// answer that will be sent, the options only when a row is opened, one Send.
-// Agents keep working while these wait; nothing is sent before Send.
+// answer that will be sent, the options and a field for the person's own
+// words only when a row is opened, one Send. Agents keep working while these
+// wait; nothing is sent before Send.
 import { SvelteMap } from "svelte/reactivity";
 import { taskBoards } from "../board/boards.svelte";
 import type { Need } from "../needs/queue";
@@ -13,26 +14,24 @@ import { groups, type Row, toSend } from "./questions";
 let {
   list,
   title,
-  onreply,
 }: {
   /** The Needs you list, already limited to the project. */
   list: readonly Need[];
   /** A task's name by its lead session. */
   title: (lead: string) => string;
-  /** Opens a task, for a question answered in words. */
-  onreply: (lead: string) => void;
 } = $props();
 
 const { transport } = useOvra();
 const boards = taskBoards(transport);
 
 const picked = new SvelteMap<string, number>();
+const words = new SvelteMap<string, string>();
 let open = $state<string | null>(null);
 let busy = $state(false);
 let failed = $state(false);
 let block = $state<HTMLElement>();
 
-const drawn = $derived(groups(list, picked));
+const drawn = $derived(groups(list, picked, words));
 const sending = $derived(toSend(drawn));
 
 function toggle(row: Row): void {
@@ -41,6 +40,7 @@ function toggle(row: Row): void {
 
 function pick(row: Row, option: number): void {
   picked.set(row.key, option);
+  words.delete(row.key);
 }
 
 async function send(): Promise<void> {
@@ -48,7 +48,10 @@ async function send(): Promise<void> {
   busy = true;
   failed = false;
   try {
-    for (const answer of sending) await boards.answer(answer.task, answer.question, answer.text);
+    for (const answer of sending) {
+      await boards.answer(answer.task, answer.question, answer.text);
+      words.delete(`question:${answer.task}:${answer.question}`);
+    }
     open = null;
   } catch {
     failed = true;
@@ -57,13 +60,15 @@ async function send(): Promise<void> {
   }
 }
 
-/** Arrows move between rows, digits pick an option of the open row, Mod+Enter sends. */
+/** Arrows move between rows, digits pick an option of the open row, Enter in a field and Mod+Enter send. */
 function keydown(event: KeyboardEvent): void {
-  if (event.code === "Enter" && (event.metaKey || event.ctrlKey)) {
+  const typing = event.target instanceof HTMLInputElement;
+  if (event.code === "Enter" && (event.metaKey || event.ctrlKey || typing)) {
     event.preventDefault();
     void send();
     return;
   }
+  if (typing) return;
   if (event.code === "ArrowDown" || event.code === "ArrowUp") {
     const rows = [...(block?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
     const at = rows.findIndex((r) => r.contains(document.activeElement));
@@ -81,6 +86,11 @@ function keydown(event: KeyboardEvent): void {
   event.preventDefault();
   pick(row, option);
 }
+
+/** The opened row's field takes the focus when only words answer it. */
+function focusWhenAlone(node: HTMLInputElement, alone: boolean): void {
+  if (alone) node.focus();
+}
 </script>
 
 {#if drawn.length > 0}
@@ -91,29 +101,32 @@ function keydown(event: KeyboardEvent): void {
       <ul class="box">
         {#each group.rows as row (row.key)}
           {@const options = row.choices.options ?? []}
+          {@const typed = row.words.trim()}
           <li>
-            {#if row.answer !== null}
-              <button
-                type="button"
-                class="row"
-                data-row
-                aria-expanded={open === row.key}
-                title={row.text}
-                onclick={() => toggle(row)}
+            <button
+              type="button"
+              class="row"
+              data-row
+              aria-expanded={open === row.key}
+              title={row.text}
+              onclick={() => toggle(row)}
+            >
+              <span class="q">{row.text}</span>
+              <span class="a" class:still={!typed && row.answer === null}
+                >{typed || (row.answer === null ? "Reply" : options[row.answer])}</span
               >
-                <span class="q">{row.text}</span>
-                <span class="a">{options[row.answer]}</span>
-                <span class="chev" class:down={open === row.key}><Icon name="chevron-right" small /></span>
-              </button>
-              {#if open === row.key}
-                <div class="more">
+              <span class="chev" class:down={open === row.key}><Icon name="chevron-right" small /></span>
+            </button>
+            {#if open === row.key}
+              <div class="more">
+                {#if options.length > 0}
                   <div class="opts" role="radiogroup" aria-label={row.text}>
                     {#each options as option, i (i)}
                       <button
                         type="button"
                         role="radio"
                         class="opt"
-                        aria-checked={row.answer === i}
+                        aria-checked={!typed && row.answer === i}
                         onclick={() => pick(row, i)}
                       >
                         <span class="dot"></span>
@@ -122,19 +135,23 @@ function keydown(event: KeyboardEvent): void {
                       </button>
                     {/each}
                   </div>
-                  {#if row.choices.reason || row.choices.meanwhile}
-                    <p class="fine">
-                      {row.choices.reason ?? ""}{row.choices.reason && row.choices.meanwhile ? " " : ""}{row.choices.meanwhile
-                        ? `Meanwhile: ${row.choices.meanwhile}`
-                        : ""}
-                    </p>
-                  {/if}
-                </div>
-              {/if}
-            {:else}
-              <div class="row still">
-                <span class="q" title={row.text}>{row.text}</span>
-                <button type="button" class="btn sm" data-row onclick={() => onreply(group.lead)}>Reply</button>
+                {/if}
+                <label class="visually-hidden" for="answer-{row.key}">Answer in your words</label>
+                <input
+                  id="answer-{row.key}"
+                  class="field"
+                  placeholder={options.length > 0 ? "Or answer in your words" : "Answer in your words"}
+                  value={row.words}
+                  use:focusWhenAlone={options.length === 0}
+                  oninput={(event) => words.set(row.key, event.currentTarget.value)}
+                />
+                {#if row.choices.reason || row.choices.meanwhile}
+                  <p class="fine">
+                    {row.choices.reason ?? ""}{row.choices.reason && row.choices.meanwhile ? " " : ""}{row.choices.meanwhile
+                      ? `Meanwhile: ${row.choices.meanwhile}`
+                      : ""}
+                  </p>
+                {/if}
               </div>
             {/if}
           </li>
@@ -208,6 +225,9 @@ function keydown(event: KeyboardEvent): void {
     font: var(--t-small);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .a.still {
+    color: var(--accent);
   }
   .chev {
     display: inline-flex;

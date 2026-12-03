@@ -44,10 +44,23 @@ it("groups questions by task, keeps the list's order and starts each answer at t
     ],
     ["s2", [["b4", 0]]],
   ]);
-  // Send posts the shown option's words; a question without one is answered in words, in its task.
+  // Send posts the shown option's words; a question without one waits for the person's own.
   expect(toSend(drawn)).toEqual([
     { task: "t1", question: "b1", text: "Drop" },
     { task: "t2", question: "b4", text: "Light" },
+  ]);
+  // Words typed for a row go in place of its option; blank words leave the option.
+  const typed = groups(
+    list,
+    new Map(),
+    new Map([
+      ["question:t1:b2", " Only on iOS "],
+      ["question:t1:b1", "  "],
+    ]),
+  );
+  expect(toSend(typed)).toEqual([
+    { task: "t1", question: "b1", text: "Drop" },
+    { task: "t1", question: "b2", text: "Only on iOS" },
   ]);
 });
 
