@@ -183,7 +183,6 @@ export function focus(): void {
   <textarea
     {id}
     aria-label="Tell the Coordinator what to do"
-    rows="3"
     placeholder="What should be done?"
     bind:this={field}
     bind:value={composer.text}
@@ -453,7 +452,8 @@ export function focus(): void {
   textarea {
     display: block;
     width: 100%;
-    min-height: calc(var(--sp-6) * 3);
+    /* Whole lines: a height between lines shows a line cut in half at the edge. */
+    min-height: 3lh;
     max-height: 40vh;
     padding: 0;
     color: var(--text);
@@ -464,6 +464,7 @@ export function focus(): void {
     outline: 0;
     box-shadow: none;
     resize: none;
+    field-sizing: content;
   }
   .note {
     display: flex;
