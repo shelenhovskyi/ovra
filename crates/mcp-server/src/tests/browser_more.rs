@@ -438,4 +438,12 @@ async fn browser_audit_answers_problems_as_page_data() {
     });
     let answer = parsed(&run(&core, "browser_audit", json!({"page_id": "pg1"})).await);
     insta::assert_json_snapshot!(answer);
+    let (text, error) = tool(
+        &core,
+        caller(ToolRole::Worker),
+        "browser_audit",
+        json!({"page_id": "pg9"}),
+    )
+    .await;
+    assert!(error && text.contains("page pg9 not found"), "{text}");
 }

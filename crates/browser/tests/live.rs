@@ -311,6 +311,13 @@ const MORE: &str = r#"<!doctype html><title>More</title>
 <button><svg width="10" height="10"></svg></button>
 <input name="q">
 <p style="color:#bbb;background:#fff">Faint</p>
+<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10">
+<a href="/"><svg role="img" aria-label="Home" width="10" height="10"></svg></a>
+<label>Name <input name="n"></label>
+<button disabled style="color:#ccc;background:#fff">Off</button>
+<input type="submit" value="Go"><input type="reset">
+<div style="position:relative;height:40px"><div style="position:absolute;inset:0;background:#000"></div><p style="position:relative;color:#fff;margin:0">On dark</p></div>
+<p id="long-id-to-cut-near-the-end-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&#x1F600;&#x1F600;" style="color:#ddd">Smile &#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;&#x1F600;</p>
 <script>performance.mark("first-contentful-paint", { startTime: 1e300 });</script>"#;
 
 /// The ref of the first snapshot line that holds `what`.
@@ -446,6 +453,19 @@ async fn the_real_chromium_hovers_taps_chooses_points_and_sizes() {
     let found = browser.audit(&page).await.expect("audit");
     let mut rules: Vec<&str> = found.iter().map(|f| f.rule.as_str()).collect();
     rules.dedup();
+    // Cut by characters: no half emoji, so the answer parses at all.
+    assert!(
+        found
+            .iter()
+            .any(|f| f.text.starts_with("1.") && f.text.contains("Smile")),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .all(|f| !f.text.contains("Off") && !f.text.contains("On dark")),
+        "{found:?}"
+    );
     assert_eq!(
         rules,
         [

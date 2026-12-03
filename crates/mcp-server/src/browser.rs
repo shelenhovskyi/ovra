@@ -645,8 +645,8 @@ async fn route(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec
 async fn audit(core: &Core, caller: &ToolCaller, arguments: Value) -> Result<Vec<Value>, String> {
     let args: Page = parse(arguments)?;
     let page = PageId(args.page_id);
-    let found = core.browser_audit(caller, &page).await.map_err(failed)?;
     let info = core.browser_page(caller, &page).map_err(failed)?;
+    let found = core.browser_audit(caller, &page).await.map_err(failed)?;
     let lines: Vec<String> = found
         .iter()
         .map(|f| match (f.element.is_empty(), f.text.is_empty()) {

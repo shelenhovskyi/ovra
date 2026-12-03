@@ -12,8 +12,16 @@ use super::{Page, error};
 const MAX_FINDINGS: usize = 50;
 
 const AUDIT: &str = r##"(() => {
+  // MAX_FINDINGS in Rust.
+  const MAX = 50;
   const found = [];
-  const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  const one = (s) => String(s).replace(/\s+/g, " ").trim();
+  // Cut by code points and never leave half a surrogate pair: CDP would
+  // send it as JSON no parser takes.
+  const cut = (s, n) => {
+    const a = [...s];
+    return (a.length > n ? a.slice(0, n - 1).join("") + "…" : s).toWellFormed();
+  };
   const path = (el) => {
     const parts = [];
     for (let e = el; e && e.nodeType === 1 && parts.length < 4; e = e.parentElement) {
@@ -23,38 +31,54 @@ const AUDIT: &str = r##"(() => {
       if (cls) part += "." + cls;
       parts.unshift(part);
     }
-    return cut(parts.join(" > "), 120);
+    return cut(one(parts.join(" > ")), 120);
   };
   const add = (rule, el, text) => {
-    if (found.length < 50) found.push({ rule, element: el ? path(el) : "", text: cut((text || "").trim().replace(/\s+/g, " "), 80) });
+    if (found.length < MAX) found.push({ rule, element: el ? path(el) : "", text: cut(one((text || "").slice(0, 400)), 80) });
   };
   const shown = (el) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && el.closest("[aria-hidden=true]") === null;
   };
+  const text = (t) => Boolean(t && t.trim());
   const named = (el) => {
     const by = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
       .map((id) => document.getElementById(id)?.textContent || "").join(" ");
     const alt = [...el.querySelectorAll("img[alt]")].map((i) => i.alt).join(" ");
-    return [el.getAttribute("aria-label"), by, el.textContent, el.getAttribute("title"), alt].some((t) => t && t.trim());
+    // Submit and reset inputs have a name of their own without a value.
+    const value = el.localName === "input" ? (el.type === "button" ? el.value : el.value || el.type) : "";
+    const child = el.querySelector('[aria-label]:not([aria-label=""]), [aria-labelledby]');
+    return child !== null || [el.getAttribute("aria-label"), by, el.textContent, el.getAttribute("title"), alt, value].some(text);
   };
   if (!document.documentElement.lang) add("html-lang", document.documentElement, "");
-  if (!document.title.trim()) add("document-title", null, "");
-  const all = [...document.body?.querySelectorAll("*") ?? []].slice(0, 5000);
-  for (const el of all) {
+  if (!text(document.title)) add("document-title", null, "");
+  const nodes = document.body ? document.body.getElementsByTagName("*") : [];
+  const all = [];
+  for (let i = 0; i < nodes.length && i < 5000; i++) all.push(nodes[i]);
+  const control = (el) => {
     const tag = el.localName;
     const role = el.getAttribute("role");
-    if (tag === "img" && !el.hasAttribute("alt") && role !== "presentation" && role !== "none" && shown(el)) add("image-alt", el, el.getAttribute("src") || "");
-    if ((tag === "button" || (tag === "a" && el.hasAttribute("href")) || role === "button" || role === "link") && shown(el) && !named(el)) add("control-name", el, el.outerHTML);
+    return tag === "button" || (tag === "a" && el.hasAttribute("href")) || role === "button" || role === "link"
+      || (tag === "input" && ["button", "submit", "reset"].includes(el.type));
+  };
+  for (const el of all) {
+    if (found.length >= MAX) break;
+    const tag = el.localName;
+    const role = el.getAttribute("role");
+    if (tag === "img" && !el.hasAttribute("alt") && role !== "presentation" && role !== "none"
+      && !["aria-label", "aria-labelledby", "title"].some((a) => text(el.getAttribute(a))) && shown(el)) {
+      add("image-alt", el, el.getAttribute("src") || "");
+    }
+    if (control(el) && shown(el) && !named(el)) add("control-name", el, el.outerHTML.slice(0, 400));
     if ((tag === "select" || tag === "textarea" || (tag === "input" && !["hidden", "button", "submit", "reset", "image"].includes(el.type))) && shown(el)) {
-      const labelled = (el.labels && el.labels.length > 0) || el.getAttribute("aria-label")?.trim() || el.getAttribute("aria-labelledby") || el.getAttribute("title")?.trim();
+      const labelled = (el.labels && el.labels.length > 0) || text(el.getAttribute("aria-label")) || el.getAttribute("aria-labelledby") || text(el.getAttribute("title"));
       if (!labelled) add("form-label", el, el.getAttribute("placeholder") || el.getAttribute("name") || "");
     }
   }
   let level = 0;
-  for (const h of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-    if (!shown(h)) continue;
+  for (const h of all) {
+    if (!/^h[1-6]$/.test(h.localName) || !shown(h)) continue;
     const n = Number(h.localName[1]);
     if (level && n > level + 1) add("heading-order", h, h.textContent);
     level = n;
@@ -70,30 +94,48 @@ const AUDIT: &str = r##"(() => {
     const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
+  const painted = (s) => s.backgroundImage !== "none" || (rgba(s.backgroundColor)?.[3] ?? 0) > 0;
+  // What is drawn behind the text at its centre, as the browser stacks it;
+  // null when that cannot be known from colours alone.
   const background = (el) => {
-    const layers = [];
+    const r = el.getBoundingClientRect();
+    const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (stack[0] !== el && !el.contains(stack[0])) return null;
     for (let e = el; e; e = e.parentElement) {
       const s = getComputedStyle(e);
-      if (s.backgroundImage !== "none") return null;
-      const c = rgba(s.backgroundColor);
-      if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+      if (Number(s.opacity) < 1 || s.filter !== "none" || s.mixBlendMode !== "normal") return null;
     }
+    const layers = [];
+    for (const e of stack) {
+      const s = getComputedStyle(e);
+      if (s.backgroundImage !== "none") return null;
+      for (const pseudo of ["::before", "::after"]) {
+        const p = getComputedStyle(e, pseudo);
+        if (p.content !== "none" && painted(p)) return null;
+      }
+      const c = rgba(s.backgroundColor);
+      if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) return layers.reduceRight((under, top) => over(top, under), [255, 255, 255]); }
+    }
+    // Nothing opaque: the canvas, white unless the page asks for dark.
+    if (getComputedStyle(document.documentElement).colorScheme.includes("dark")) return null;
     return layers.reduceRight((under, top) => over(top, under), [255, 255, 255]);
   };
+  let read = 0;
   for (const el of all) {
-    if (found.length >= 50) break;
-    const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
-    if (!text || !shown(el)) continue;
+    if (found.length >= MAX || read >= 1000) break;
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    if (!own || !shown(el) || el.closest(":disabled, [aria-disabled=true]")) continue;
+    read++;
     const s = getComputedStyle(el);
     const fg = rgba(s.color);
-    const bg = background(el);
-    if (!fg || !bg) continue;
+    const bg = fg && background(el);
+    if (!bg) continue;
     const [a, b] = [lum(over(fg, bg)), lum(bg)];
     const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     const size = parseFloat(s.fontSize);
     const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);
     const need = large ? 3 : 4.5;
-    if (ratio < need) add("color-contrast", el, ratio.toFixed(2) + " (needs " + need + "): " + text);
+    if (ratio < need) add("color-contrast", el, ratio.toFixed(2) + " (needs " + need + "): " + own);
   }
   return found;
 })()"##;
