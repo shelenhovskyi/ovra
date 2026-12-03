@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { folderPath, HOOK_MOMENTS, nameProblem, newFile, serverNameProblem, withHook, withServer } from "./new-items";
+import {
+  folderPath,
+  HOOK_MOMENTS,
+  hookRisk,
+  nameProblem,
+  newFile,
+  newKinds,
+  serverNameProblem,
+  settingsFile,
+  withHook,
+  withServer,
+} from "./new-items";
 
 describe("names and folders", () => {
   it("takes skill names Claude takes", () => {
@@ -33,6 +44,16 @@ describe("templates", () => {
       path: ".claude/commands/ship.md",
       text: "---\ndescription: Commit and push.\n---\n\nCommit and push.\n\n$ARGUMENTS\n",
     });
+  });
+});
+
+describe("the account's own folder", () => {
+  it("puts files inside it and offers no tool servers", () => {
+    expect(newFile("skill", "notes", "Takes notes.", "personal").path).toBe("skills/notes/SKILL.md");
+    expect(newFile("rules", "", "Be brief.", "personal")).toEqual({ path: "CLAUDE.md", text: "Be brief.\n" });
+    expect(settingsFile("personal")).toBe("settings.json");
+    expect(newKinds("personal").map((k) => k.kind)).not.toContain("mcp_server");
+    expect(hookRisk(HOOK_MOMENTS[0], "personal")).toContain("in every project");
   });
 });
 

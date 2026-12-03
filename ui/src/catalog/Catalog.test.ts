@@ -80,6 +80,18 @@ function setup(items: CatalogItem[], files: Record<string, string | null> = {}, 
         return Promise.resolve({ type: "fs.written", data: { mtime_ms: 8 } });
       }
       if (request.method === "fs.create") return Promise.resolve({ type: "ok" });
+      if (request.method === "catalog.read_personal")
+        return Promise.resolve({
+          type: "catalog.file",
+          data: {
+            path: request.params.path,
+            size: 1,
+            mtime_ms: 5,
+            body: { kind: "text", text: "# Mine\n\nBe brief." },
+          },
+        });
+      if (request.method === "catalog.write_personal")
+        return Promise.resolve({ type: "catalog.written", data: { mtime_ms: 6 } });
       if (request.method === "fs.read_file")
         return Promise.resolve({
           type: "fs.file",
@@ -315,4 +327,31 @@ it("adds a hook to the project's settings after saying what it will run", async 
     permissions: { allow: ["Bash(ls)"] },
     hooks: { PostToolUse: [{ matcher: "Edit|MultiEdit|Write", hooks: [{ type: "command", command: "just fmt" }] }] },
   });
+});
+
+it("shows and makes the account's own files under Personal, never the project's", async () => {
+  const MINE: CatalogItem = { ...RULES, name: "CLAUDE.md", path: "CLAUDE.md", agents: ["claude"], loads: "always" };
+  const { target, calls, answer } = setup([RULES]);
+  await settle();
+  answer([MINE]);
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-scope-personal]")?.click();
+  await settle();
+  expect(calls.filter((c) => c.method === "catalog.list").at(-1)?.params).toEqual({ project: "p1", personal: true });
+  expect(text(target, "catalog-text")).toContain("Be brief.");
+  expect(target.querySelector("[data-testid=catalog-open]")).toBeNull();
+  expect(target.querySelector("[data-testid=catalog-teach-open]")).toBeNull();
+  target.querySelector<HTMLButtonElement>("[data-testid=catalog-new-open]")?.click();
+  flushSync();
+  expect(contextMenu.open?.entries.map((e) => (e === "separator" ? e : e.label))).not.toContain("Tool server");
+  choose("Command");
+  await settle();
+  type(target, "new-name", "standup");
+  target.querySelector<HTMLButtonElement>("[data-testid=new-create]")?.click();
+  await settle();
+  expect(calls.find((c) => c.method === "catalog.write_personal")?.params).toMatchObject({
+    project: "p1",
+    path: "commands/standup.md",
+    create: true,
+  });
+  expect(calls.some((c) => c.method === "fs.write_file" || c.method === "fs.create")).toBe(false);
 });

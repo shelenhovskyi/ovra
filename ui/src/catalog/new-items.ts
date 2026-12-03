@@ -5,6 +5,7 @@
 // sandbox keeps them read-only).
 
 import type { CatalogKind } from "../lib/protocol";
+import type { Scope } from "./files";
 
 /** The "New" menu, in the order the list shows the kinds. */
 export const NEW_KINDS: { kind: CatalogKind; label: string }[] = [
@@ -16,7 +17,15 @@ export const NEW_KINDS: { kind: CatalogKind; label: string }[] = [
   { kind: "mcp_server", label: "Tool server" },
 ];
 
-export const SETTINGS_FILE = ".claude/settings.json";
+/** The kinds "New" makes at `scope`: an account has no tool servers of its own folder. */
+export function newKinds(scope: Scope): { kind: CatalogKind; label: string }[] {
+  return scope === "project" ? NEW_KINDS : NEW_KINDS.filter((k) => k.kind !== "mcp_server");
+}
+
+/** Where hooks are written: the project's shared settings, or the account's. */
+export function settingsFile(scope: Scope): string {
+  return scope === "project" ? ".claude/settings.json" : "settings.json";
+}
 export const SERVERS_FILE = ".mcp.json";
 
 /** Why `name` cannot name a skill, subagent or command; null when it can. */
@@ -40,28 +49,39 @@ export function folderPath(folder: string): string | null {
 
 export type Made = { path: string; text: string };
 
-/** The new file of a skill, subagent, command or instructions file. */
-export function newFile(kind: "rules" | "skill" | "subagent" | "command", name: string, description: string): Made {
+/**
+ * The new file of a skill, subagent, command or instructions file; at the
+ * account (`personal`) paths are inside its folder and the instructions
+ * file is its `CLAUDE.md`.
+ */
+export function newFile(
+  kind: "rules" | "skill" | "subagent" | "command",
+  name: string,
+  description: string,
+  scope: Scope = "project",
+): Made {
   const about = description.trim().replace(/\s+/g, " ");
+  const base = scope === "project" ? ".claude/" : "";
   switch (kind) {
     case "rules": {
+      if (scope === "personal") return { path: "CLAUDE.md", text: `${about || "How I like to work."}\n` };
       const path = name === "" ? "AGENTS.md" : `${name}/AGENTS.md`;
       const title = name === "" ? "AGENTS.md" : `${name}/`;
       return { path, text: `# ${title}\n\n${about || "Instructions for agents that work here."}\n` };
     }
     case "skill":
       return {
-        path: `.claude/skills/${name}/SKILL.md`,
+        path: `${base}skills/${name}/SKILL.md`,
         text: `---\nname: ${name}\ndescription: ${about}\n---\n\n# ${name}\n\nSteps to follow:\n\n1. \n`,
       };
     case "subagent":
       return {
-        path: `.claude/agents/${name}.md`,
+        path: `${base}agents/${name}.md`,
         text: `---\nname: ${name}\ndescription: ${about}\n---\n\nYou are a helper that ${about ? lowerFirst(about) : "…"}\n`,
       };
     case "command":
       return {
-        path: `.claude/commands/${name}.md`,
+        path: `${base}commands/${name}.md`,
         text: `---\ndescription: ${about}\n---\n\n${about || "What to do."}\n\n$ARGUMENTS\n`,
       };
   }
@@ -107,8 +127,9 @@ export const HOOK_MOMENTS = [
 export type HookMoment = (typeof HOOK_MOMENTS)[number];
 
 /** The one sentence a person reads before a hook is saved. */
-export function hookRisk(moment: HookMoment): string {
-  return `Claude will run this command on its own, without asking, ${moment.when}. That holds when you use Claude outside Ovra too.`;
+export function hookRisk(moment: HookMoment, scope: Scope = "project"): string {
+  const where = scope === "project" ? "" : " in every project";
+  return `Claude will run this command on its own, without asking, ${moment.when}${where}. That holds when you use Claude outside Ovra too.`;
 }
 
 /** Parses a JSON settings file into an object, or says why it cannot be added to. */
@@ -139,12 +160,17 @@ function json(object: Record<string, unknown>): string {
   return `${JSON.stringify(object, null, 2)}\n`;
 }
 
-/** `.claude/settings.json` with one more command hook at `moment`. */
-export function withHook(text: string | null, moment: HookMoment, command: string): string {
-  const settings = settingsObject(text, SETTINGS_FILE);
-  const hooks = child(settings, "hooks", SETTINGS_FILE);
+/** A settings file (`path`) with one more command hook at `moment`. */
+export function withHook(
+  text: string | null,
+  moment: HookMoment,
+  command: string,
+  path = settingsFile("project"),
+): string {
+  const settings = settingsObject(text, path);
+  const hooks = child(settings, "hooks", path);
   const list = hooks[moment.event] ?? [];
-  if (!Array.isArray(list)) throw new Error(`"hooks.${moment.event}" in ${SETTINGS_FILE} is not a list. Fix it first.`);
+  if (!Array.isArray(list)) throw new Error(`"hooks.${moment.event}" in ${path} is not a list. Fix it first.`);
   const entry = { type: "command", command: command.trim() };
   list.push(moment.matcher ? { matcher: moment.matcher, hooks: [entry] } : { hooks: [entry] });
   hooks[moment.event] = list;

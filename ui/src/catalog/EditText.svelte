@@ -4,20 +4,18 @@
 // the file changed on disk meanwhile. The typed text is kept in `drafts`
 // while the person looks at another item, so nothing typed is lost.
 import { untrack } from "svelte";
-import type { ProjectId } from "../lib/protocol";
-import { CoreError, type Transport } from "../lib/transport";
-import { readText, writeText } from "./teach";
+import { CoreError } from "../lib/transport";
+import type { Files } from "./files";
 
 let {
-  transport,
-  project,
+  files,
   path,
   drafts,
   warning = null,
   done,
 }: {
-  transport: Transport;
-  project: ProjectId;
+  /** The project's files or the account's. */
+  files: Files;
   path: string;
   /** Typed, unsaved text by path and the file time it was typed over, shared with the view. */
   drafts: Map<string, { text: string; mtime: number | null }>;
@@ -39,7 +37,7 @@ $effect(() => {
 
 async function load(at: string): Promise<void> {
   try {
-    const read = await readText(transport, project, at);
+    const read = await files.read(at);
     if (at !== path) return;
     if (!read) {
       error = "The file is gone.";
@@ -47,7 +45,7 @@ async function load(at: string): Promise<void> {
     }
     // A kept draft saves against the file as it was typed over: a change on
     // disk since then is refused, not written over.
-    const draft = drafts.get(at);
+    const draft = drafts.get(`${files.scope}:${at}`);
     file = draft ? { text: read.text, mtime: draft.mtime } : read;
     text = draft?.text ?? read.text;
   } catch (err) {
@@ -60,8 +58,8 @@ function message(err: unknown): string {
 }
 
 function typed(value: string): void {
-  if (file && value !== file.text) drafts.set(path, { text: value, mtime: file.mtime });
-  else drafts.delete(path);
+  if (file && value !== file.text) drafts.set(`${files.scope}:${path}`, { text: value, mtime: file.mtime });
+  else drafts.delete(`${files.scope}:${path}`);
 }
 
 async function save(): Promise<void> {
@@ -69,8 +67,8 @@ async function save(): Promise<void> {
   busy = true;
   error = "";
   try {
-    await writeText(transport, project, path, text, file.mtime);
-    drafts.delete(path);
+    await files.write(path, text, file.mtime);
+    drafts.delete(`${files.scope}:${path}`);
     done(true);
   } catch (err) {
     error =
@@ -83,7 +81,7 @@ async function save(): Promise<void> {
 }
 
 function cancel(): void {
-  drafts.delete(path);
+  drafts.delete(`${files.scope}:${path}`);
   done(false);
 }
 

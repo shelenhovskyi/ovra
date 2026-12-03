@@ -8,7 +8,9 @@
 // item from a short form (NewItem.svelte). Only the person writes, on their
 // press: agents cannot change these files. Read again when one of its files
 // changes. "Teach the project" (Teach.svelte) writes AGENTS.md from the
-// person's answers, in place of the detail.
+// person's answers, in place of the detail. "Personal" shows the same for
+// the files of the Claude account the project runs with (`~/.claude`),
+// which every session in every project loads.
 import { untrack } from "svelte";
 import { showCode } from "../code/show";
 import type { CatalogItem, CatalogKind } from "../lib/protocol";
@@ -20,8 +22,9 @@ import EmptyState from "../shell/EmptyState.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
 import MarkdownView from "../viewers/MarkdownView.svelte";
 import EditText from "./EditText.svelte";
+import { type Files, personalFiles, projectFiles, type Scope } from "./files";
 import NewItem from "./NewItem.svelte";
-import { NEW_KINDS } from "./new-items";
+import { newKinds } from "./new-items";
 import ServerSwitch from "./ServerSwitch.svelte";
 import Teach from "./Teach.svelte";
 import {
@@ -54,9 +57,13 @@ let want = $state<{ path: string; edit: boolean } | null>(null);
 let editing = $state<string | null>(null);
 const drafts = new Map<string, { text: string; mtime: number | null }>();
 let newButton = $state<HTMLButtonElement>();
+let scope = $state<Scope>("project");
 let latest = 0;
 
 const project = $derived(workspace.project);
+const files = $derived<Files | null>(
+  project ? (scope === "project" ? projectFiles : personalFiles)(transport, project.id) : null,
+);
 const listed = $derived(groups(items ?? [], filter));
 const flat = $derived(listed.flatMap((group) => group.items));
 const picked = $derived(flat.find((entry) => entry.key === chosen) ?? flat[0] ?? null);
@@ -66,6 +73,7 @@ const loads = $derived(item && !item.server ? loadsLine(item.loads, project?.tru
 
 $effect(() => {
   const id = project?.id ?? null;
+  void scope;
   untrack(() => {
     items = null;
     error = null;
@@ -74,7 +82,7 @@ $effect(() => {
     making = null;
     editing = null;
     want = null;
-    drafts.clear();
+    text = null;
     if (id) void load(id);
   });
 });
@@ -82,7 +90,13 @@ $effect(() => {
 $effect(() =>
   transport.onEvent((event) => {
     const id = project?.id;
-    if (id && event.type === "fs.changed" && event.data.project === id && touchesCatalog(event.data.paths)) {
+    if (
+      id &&
+      scope === "project" &&
+      event.type === "fs.changed" &&
+      event.data.project === id &&
+      touchesCatalog(event.data.paths)
+    ) {
       void load(id);
       if (item && event.data.paths.includes(item.path)) text = null;
     }
@@ -101,21 +115,17 @@ $effect(() => {
 
 // The chosen Markdown file's text, read when it is chosen.
 $effect(() => {
-  const id = project?.id;
+  const from = files;
   const path = item && showsText(item) ? item.path : null;
   untrack(() => {
     notice = "";
-    if (!id || !path || text?.path === path) return;
+    if (!from || !path || text?.path === path) return;
     text = { path, text: null };
-    transport
-      .call({ method: "fs.read_file", params: { project: id, path } })
-      .then((reply) => {
+    from
+      .read(path)
+      .then((file) => {
         if (text?.path !== path) return;
-        const body = reply.data.body;
-        text =
-          body.kind === "text"
-            ? { path, text: withoutHeader(body.text) }
-            : { path, text: null, error: "Not a text file." };
+        text = file ? { path, text: withoutHeader(file.text) } : { path, text: null, error: "The file is gone." };
       })
       .catch((err) => {
         if (text?.path === path) text = { path, text: null, error: message(err) };
@@ -127,8 +137,9 @@ $effect(() => {
 async function load(id: string): Promise<boolean> {
   const request = ++latest;
   try {
-    const reply = await transport.call({ method: "catalog.list", params: { project: id } });
-    if (request === latest && workspace.project?.id === id) {
+    const personal = scope === "personal";
+    const reply = await transport.call({ method: "catalog.list", params: { project: id, personal } });
+    if (request === latest && workspace.project?.id === id && personal === (scope === "personal")) {
       items = reply.data.items;
       error = null;
       return true;
@@ -162,7 +173,7 @@ function newMenu(): void {
   const box = newButton?.getBoundingClientRect();
   openContextMenu(
     { x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: newButton ?? null },
-    NEW_KINDS.map(({ kind, label }) => ({
+    newKinds(scope).map(({ kind, label }) => ({
       label,
       run: () => {
         teaching = false;
@@ -188,7 +199,7 @@ async function made(path: string, edit: boolean): Promise<void> {
   // the list never shows (an ignored folder) opens in the editor instead.
   if (applied && want?.path === path && !flat.some((entry) => entry.item.path === path)) {
     want = null;
-    open(path);
+    if (scope === "project") open(path);
   }
 }
 
@@ -221,6 +232,20 @@ function onListKeydown(event: KeyboardEvent): void {
 
 <ViewFrame testid="catalog">
   {#snippet tools()}
+    {#if project && !teaching && !making}
+      <div class="scope" role="group" aria-label="Whose files">
+        {#each [["project", "This project"], ["personal", "Personal"]] as const as [value, label] (value)}
+          <button
+            type="button"
+            class="btn"
+            aria-pressed={scope === value}
+            title={value === "personal" ? "Yours, in every project: your Claude account's own folder" : undefined}
+            onclick={() => (scope = value)}
+            data-testid={`catalog-scope-${value}`}>{label}</button
+          >
+        {/each}
+      </div>
+    {/if}
     {#if items && !teaching && !making}
       <button
         type="button"
@@ -231,7 +256,7 @@ function onListKeydown(event: KeyboardEvent): void {
         data-testid="catalog-new-open">New</button
       >
     {/if}
-    {#if items && items.length > 0 && !teaching && !making}
+    {#if items && items.length > 0 && !teaching && !making && scope === "project"}
       <button type="button" class="btn" onclick={() => (teaching = true)} data-testid="catalog-teach-open"
         >Teach the project</button
       >
@@ -249,13 +274,22 @@ function onListKeydown(event: KeyboardEvent): void {
   {#if !project}
     <EmptyState centred headline="No project open" line="Open a project to see what it gives its agents." />
   {:else if error}
-    <p class="error note" role="alert">Could not read the project's agent files: {error}</p>
+    <p class="error note" role="alert">
+      Could not read {scope === "project" ? "the project's" : "your"} agent files: {error}
+    </p>
   {:else if !items}
     <p class="muted note">Reading the project's agent files…</p>
   {:else if teaching && items.length === 0}
     <Teach {transport} project={project.id} done={taught} cancel={() => (teaching = false)} />
   {:else if making && items.length === 0}
-    <NewItem {transport} project={project.id} kind={making} done={made} cancel={() => (making = null)} />
+    {#if files}<NewItem {files} kind={making} done={made} cancel={() => (making = null)} />{/if}
+  {:else if items.length === 0 && scope === "personal"}
+    <EmptyState
+      centred
+      testid="catalog-empty"
+      headline="Nothing of yours here yet"
+      line="Your own instructions, skills and commands load in every project. Use New to add one."
+    />
   {:else if items.length === 0}
     <EmptyState
       centred
@@ -298,7 +332,7 @@ function onListKeydown(event: KeyboardEvent): void {
         <Teach {transport} project={project.id} done={taught} cancel={() => (teaching = false)} />
       {:else if making}
         {#key making}
-          <NewItem {transport} project={project.id} kind={making} done={made} cancel={() => (making = null)} />
+          {#if files}<NewItem {files} kind={making} done={made} cancel={() => (making = null)} />{/if}
         {/key}
       {:else if item}
         <article class="detail" aria-labelledby="catalog-item-title" data-testid="catalog-detail">
@@ -330,7 +364,13 @@ function onListKeydown(event: KeyboardEvent): void {
             <h4>Files in this skill</h4>
             <ul class="files">
               {#each item.files as file (file)}
-                <li><button type="button" class="link" onclick={() => open(file)}><code>{file}</code></button></li>
+                <li>
+                  {#if scope === "project"}
+                    <button type="button" class="link" onclick={() => open(file)}><code>{file}</code></button>
+                  {:else}
+                    <code>{file}</code>
+                  {/if}
+                </li>
               {/each}
             </ul>
           {/if}
@@ -341,13 +381,16 @@ function onListKeydown(event: KeyboardEvent): void {
                 >Edit</button
               >
             {/if}
-            <button class="btn sm" type="button" onclick={() => open(item.path)} data-testid="catalog-open">Open file</button>
+            {#if scope === "project"}
+              <button class="btn sm" type="button" onclick={() => open(item.path)} data-testid="catalog-open"
+                >Open file</button
+              >
+            {/if}
           </p>
           {#if editing === item.path}
             {#key item.path}
               <EditText
-                {transport}
-                project={project.id}
+                files={files ?? projectFiles(transport, project.id)}
                 path={item.path}
                 {drafts}
                 warning={item.kind === "hook" ? "Commands in this file run on their own, without asking." : null}
@@ -359,7 +402,10 @@ function onListKeydown(event: KeyboardEvent): void {
               <p class="error note">Could not read the file: {text.error}</p>
             {:else if text.text !== null}
               <div class="text" data-testid="catalog-text">
-                <MarkdownView text={text.text} path={item.path} open={(path) => open(path)} notify={(m) => (notice = m)} />
+                <MarkdownView text={text.text} path={item.path} open={(path) => {
+                    if (scope === "project") open(path);
+                  }}
+                  notify={(m) => (notice = m)} />
               </div>
               {#if notice}<p class="muted note" role="status">{notice}</p>{/if}
             {/if}
@@ -518,6 +564,14 @@ function onListKeydown(event: KeyboardEvent): void {
     margin-top: var(--sp-3);
     padding-top: var(--sp-3);
     border-top: 1px solid var(--separator);
+  }
+  .scope {
+    display: flex;
+    gap: 2px;
+  }
+  .scope .btn[aria-pressed="false"] {
+    color: var(--text-2);
+    background: transparent;
   }
   input[type="search"] {
     width: 220px;
