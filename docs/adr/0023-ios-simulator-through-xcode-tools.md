@@ -1,6 +1,6 @@
 # 0023. The iOS Simulator through Xcode's own tools
 
-- Status: proposed
+- Status: accepted (the owner, 2026-12-03)
 - Date: 2026-12-03
 
 ## Context

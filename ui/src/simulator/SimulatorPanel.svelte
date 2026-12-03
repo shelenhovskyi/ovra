@@ -12,6 +12,8 @@ let { status, project, onchanged }: { status: SimulatorStatus; project: string |
 
 const { transport } = useOvra();
 const device = $derived(shownDevice(status));
+/** The shown simulator's id: a string, so a new status saying the same keeps the screen and its refresh. */
+const deviceId = $derived(device?.id ?? null);
 /** Whether the project's agents may use the shown simulator (ADR 0023). */
 const shared = $derived(!!device && status.shared.includes(device.id));
 let screen = $state<SimScreen | null>(null);
@@ -26,7 +28,7 @@ function message(err: unknown): string {
 }
 
 $effect(() => {
-  const id = device?.id;
+  const id = deviceId;
   screen = null;
   if (!id) return;
   let stopped = false;
@@ -145,6 +147,7 @@ $effect(() => () => clearTimeout(flush));
       bind:clientHeight={stageHeight}
       onpointerdown={press}
       onpointerup={release}
+      onpointercancel={() => (down = null)}
       onkeydown={key}
     >
       {#if screen}
@@ -167,6 +170,7 @@ $effect(() => () => clearTimeout(flush));
           type="button"
           class="btn quiet sm"
           title="Agents of this project may then see and tap it"
+          disabled={starting !== null}
           onclick={() => void start(device.id)}>Let agents use it</button
         >{/if}
       <button type="button" class="btn quiet sm" onclick={() => void stop(device.id)}>Stop</button>

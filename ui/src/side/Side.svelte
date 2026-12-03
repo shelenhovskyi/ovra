@@ -90,7 +90,7 @@ $effect(() => {
 const SIMULATORS_EVERY_MS = 3000;
 $effect(() => {
   const of = project;
-  if (!side.open || side.tab !== "simulator") return;
+  if (!side.open || tab !== "simulator") return;
   untrack(() => void findSimulators(of));
   const timer = setInterval(() => void findSimulators(of), SIMULATORS_EVERY_MS);
   return () => clearInterval(timer);
