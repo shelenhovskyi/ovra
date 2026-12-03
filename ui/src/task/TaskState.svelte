@@ -1,18 +1,17 @@
 <script lang="ts">
 // The task's state in its sheet's header: the glyph and word its card shows,
-// how long it waits or has worked, and the repositories it changes. The
-// minute count moves on by itself, on the same clock as the cards.
+// and how long it waits or has worked (the repositories it changes are in
+// More > Details). The minute count moves on by itself, on the same clock as the cards.
 import { clock, tickClock } from "../kit/clock.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD_GLYPH } from "../kit/status";
-import { type HeaderInput, headerState, reposTag } from "./header";
+import { type HeaderInput, headerState } from "./header";
 
-let { info, repos }: { info: Omit<HeaderInput, "now">; repos: string[] } = $props();
+let { info }: { info: Omit<HeaderInput, "now"> } = $props();
 
 $effect(tickClock);
 const shown = $derived(headerState({ ...info, now: clock.now }));
 const glyph = $derived(WORD_GLYPH[shown.word]);
-const tag = $derived(reposTag(repos));
 /** The word stays whole; how long it waits gives way in a narrow sheet. */
 const word = $derived(shown.line.split(" · ")[0] ?? shown.line);
 const time = $derived(shown.line.slice(word.length));
@@ -22,7 +21,6 @@ const time = $derived(shown.line.slice(word.length));
   <span class="word" data-word={shown.word}
     ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span>{word}{#if time}<span class="time">{time}</span>{/if}</span></span
   >
-  {#if tag}<span class="repos" title={repos.join(", ")}>{tag}</span>{/if}
 </span>
 
 <style>

@@ -1,8 +1,8 @@
 <script lang="ts">
 // One task in the centre (docs/specs/redesign-list.md, track CT): the header
-// says its title, its state in words (the same word as its row), the
-// repositories it changes and its access, with Stop while the agent works and
-// More; "From your message" goes back to the person's line in the Coordinator
+// says its title and its state in words (the same word as its row), with Stop
+// while the agent works and More (Undo, Commit…, Access, Details with the
+// repositories it changes); the model is in the reply box; "From your message" goes back to the person's line in the Coordinator
 // conversation that started it; "Changes N" at the top right opens the side on its changes (or its
 // activity before it has any). The conversation scrolls under it; the dock
 // holds what the task waits on now (the boxes of task/footer.ts). After a
@@ -23,13 +23,12 @@ import { coordinatorThread, startedBy } from "../coordinator/thread.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
 import { wordStatus } from "../kit/status";
-import LevelChip from "../levels/LevelChip.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
 import { splitParts } from "../review/parts";
-import UndoDecision from "../review/UndoDecision.svelte";
+import { undoDecision } from "../review/UndoDecision.svelte";
 import { ProjectServers } from "../servers/servers.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -163,6 +162,24 @@ const more = $derived(
       })
     : [],
 );
+/** Access, Undo and Commit… wait in More: the header is the title and its state. */
+let accessOpen = $state(false);
+let accessLabel = $state("");
+/** Where the access choices open, under More; inside the page, so Undo finds its decision bar. */
+let anchor = $state<HTMLElement>();
+const undoKept = $derived(review.undoable.some((i) => i.state === "approved"));
+const first = $derived([
+  review.undoable.length > 0 && {
+    label: undoKept ? "Undo Keep" : "Undo Discard",
+    run: () => void undoDecision(review, anchor),
+  },
+  review.undoable.length > 0 &&
+    undoKept && {
+      label: "Commit…",
+      run: () => workspace.setSide({ open: true, tab: "changes", scope: "project" }),
+    },
+  accessLabel !== "" && { label: `${accessLabel}…`, run: () => (accessOpen = true) },
+]);
 const kept = $derived(review.items.find((i) => i.state === "approved" || i.state === "partly_approved") ?? null);
 /** Stop ends the agent's step; the task then waits for the person's reply. */
 const stoppable = $derived(info !== null && isBusy(info.status) && info.status.state !== "queued");
@@ -212,6 +229,8 @@ function show(tab: SideTab): void {
       {/if}
       <TaskMore
         session={info}
+        actions={first}
+        repos={review.list.repos.flatMap((r) => (r.name ? [r.name] : []))}
         {messages}
         {agent}
         {kept}
@@ -225,6 +244,9 @@ function show(tab: SideTab): void {
         onarchived={() => workspace.openCoordinator()}
         onshow={show}
       />
+      <span class="anchor" bind:this={anchor}
+        ><AccessChip session={info} chip={false} bind:open={accessOpen} bind:label={accessLabel} /></span
+      >
     {/snippet}
     {#snippet meta()}
       <TaskState
@@ -240,27 +262,27 @@ function show(tab: SideTab): void {
           // The same word as the task's row: what waits, from the Needs you list.
           needs: needsOf(needs.list, session),
         }}
-        repos={review.list.repos.flatMap((r) => (r.name ? [r.name] : []))}
       />
-      <UndoDecision {review} />
-      <LevelChip session={info} />
       <!-- A lead runs in the folder but its parts change copies: only a task that changes the folder itself says so. -->
       {#if info.mode === "direct" && role?.kind !== "coordinator"}
         <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
           >In your folder</span
         >
       {/if}
-      <span class="access"><AccessChip session={info} /></span>
     {/snippet}
     {#snippet corner()}
+      <!-- The side panel's switch, as in editors: it opens on the changes, beside Files, Terminal and the rest. -->
       <button
         type="button"
-        class="btn"
+        class="btn icon panel"
         aria-expanded={opener.open}
+        aria-label={`${opener.label}${opener.count !== null ? ` ${opener.count}` : ""}, side panel`}
+        title="Side panel: changes, files, terminal and more"
         class:away={opener.open}
         data-testid="centre-side"
         onclick={() => show(opener.tab)}
-        ><Icon name="review" small />{opener.label}{#if opener.count !== null}<span class="count">{opener.count}</span
+        ><Icon name="panel-right" />{#if opener.count !== null}<span class="count" aria-hidden="true"
+            >{opener.count}</span
           >{/if}</button
       >
     {/snippet}
@@ -293,15 +315,33 @@ function show(tab: SideTab): void {
     color: var(--warn);
     white-space: nowrap;
   }
-  .access {
-    margin-left: auto;
+  /* The access choices open from here, right under More. */
+  .anchor {
+    position: relative;
+    align-self: flex-end;
+    width: 0;
   }
   /* The open side has the same tabs and its own close: the button waits out of sight, where the focus comes back to. */
   .away {
     visibility: hidden;
   }
+  .panel {
+    position: relative;
+  }
+  /* The number of changes rides on the switch as a badge. */
   .count {
-    color: var(--text-2);
+    position: absolute;
+    top: calc(-1 * var(--sp-1));
+    right: calc(-1 * var(--sp-1));
+    min-width: 16px;
+    height: 16px;
+    padding: 0 var(--sp-1);
+    font: var(--t-caption);
+    line-height: 16px;
+    text-align: center;
+    color: var(--text);
+    background: var(--s3);
+    border-radius: var(--r-pill);
     font-variant-numeric: tabular-nums;
   }
   .gone {

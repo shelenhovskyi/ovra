@@ -16,6 +16,7 @@ import SideAnswers from "../agents/SideAnswers.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { browserPicks, pickLabel } from "../browser/picks.svelte";
+import LevelChip from "../levels/LevelChip.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
@@ -135,6 +136,7 @@ function onkeydown(event: KeyboardEvent): void {
     <div class="row">
       {#if task.queueLine && !command}<span class="line">{task.queueLine}</span>{/if}
       {#if !command}
+        <LevelChip {session} up />
         <button
           type="button"
           class="btn quiet icon"

@@ -65,11 +65,6 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
   return { word: shown, line };
 }
 
-/** The repositories a task changes, when it changes more than its project's own: "3 repositories". */
-export function reposTag(names: string[]): string | null {
-  return names.length > 1 ? `${names.length} repositories` : null;
-}
-
 const ITEM_TITLE = /^Item \d+ of the answer to "(.+)":?$/s;
 
 /**

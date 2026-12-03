@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { review } from "../inbox/fake-review";
 import type { PermissionRequest } from "../lib/protocol/permissions";
-import { answerSource, type HeaderInput, headerState, reposTag } from "./header";
+import { answerSource, type HeaderInput, headerState } from "./header";
 
 const MIN = 60_000;
 const NOW = 100 * MIN;
@@ -68,10 +68,6 @@ it("says until when a task waits for its plan's limit to reset", () => {
   expect(headerState(input({ status: { state: "idle" }, planWait: resets, now })).line).toBe(
     "Waits for your plan · until 18:40",
   );
-});
-
-it("tags only a task that changes more than its project's repository", () => {
-  expect([reposTag(["api"]), reposTag(["api", "web", "docs"])]).toEqual([null, "3 repositories"]);
 });
 
 it("finds the task an item task came from by the question its title names", () => {

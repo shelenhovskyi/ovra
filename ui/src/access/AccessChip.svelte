@@ -4,6 +4,8 @@
 // its sandbox lets the network through. "No sandbox" is the computer's, said
 // once by the Coordinator's setup line and Setup check, not on every task.
 // Its menu changes the level of the whole task, the coordinator and every part.
+// Without `chip` it draws no button: a task's More menu opens it (`open`) and
+// names the level (`label`), so the header stays the title and its state.
 import { untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -20,7 +22,19 @@ import { thisComputer } from "./here.svelte";
 import { type Choice, inForce, levelsCount, offered, taskHere, taskLevel, taskMark } from "./levels";
 import { commandsReach, LEVEL_NAMES, MARK_MEANS, OWN_FOLDER, optInReach } from "./words";
 
-let { session }: { session: SessionInfo } = $props();
+let {
+  session,
+  chip = true,
+  open = $bindable(false),
+  label = $bindable(""),
+}: {
+  session: SessionInfo;
+  /** The chip's own button; without it something else sets `open`. */
+  chip?: boolean;
+  open?: boolean;
+  /** "Access: Full access", for the menu item that opens it; empty while no level is offered. */
+  label?: string;
+} = $props();
 
 const { transport, workspace } = useOvra();
 const computer = thisComputer(transport);
@@ -36,8 +50,6 @@ $effect(() => {
   untrack(() => void policy.show(id));
 });
 
-let open = $state(false);
-
 /** The task's own sandbox decides what holds for it, not only the computer's. */
 const here = $derived(taskHere(computer.here, session));
 /**
@@ -50,6 +62,9 @@ const stored = $derived(taskLevel(session, policy.newTasks));
 const level = $derived(inForce(stored, counts, mode));
 const levels = $derived(offered(mode, policy.levels));
 const mark = $derived(taskMark(session));
+$effect.pre(() => {
+  label = levels.length > 0 ? `Access: ${LEVEL_NAMES[level]}${mark ? ` · ${mark}` : ""}` : "";
+});
 /** The task's sessions: its coordinator and every part. */
 const task = $derived(new Set([session.id, ...sessions.workers(session.id)]));
 const waiting = $derived(queue.pending.filter((r) => task.has(r.session)));
@@ -78,7 +93,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
 
 {#if levels.length > 0}
   <span class="access">
-    <button
+    {#if chip}<button
       type="button"
       class="btn quiet sm chip"
       class:full={level === "full_access"}
@@ -92,7 +107,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
           title={MARK_MEANS[mark] ?? mark}
           data-testid="task-access-risk">· {mark}</span
         >{/if}</button
-    >
+      >{/if}
     {#if open}
       <!-- It scrolls inside, never past the window. -->
       <div class="place" {@attach inside}>

@@ -53,6 +53,12 @@ async function openGitProject(page: Page, prefix: string, files: Record<string, 
 }
 
 /** The text of `path`, or `null` while it does not exist. */
+/** Undo of the last Keep or Discard, from the open task's More menu. */
+async function undoFromMore(page: Page): Promise<void> {
+  await page.getByTestId("task-more").click();
+  await page.getByRole("menuitem", { name: /^Undo / }).click();
+}
+
 function readIfThere(path: string): string | null {
   return existsSync(path) ? readFileSync(path, "utf8") : null;
 }
@@ -132,8 +138,8 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await dock.getByRole("button", { name: /^Keep changes/ }).click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
   await expect(task.getByText(/^Kept\./)).toBeVisible();
-  // Undo, beside the state word and never where Keep was, takes the Keep back; it can be kept again.
-  await task.getByTestId("review-undo").click();
+  // Undo, in the task's More menu and never where Keep was, takes the Keep back; it can be kept again.
+  await undoFromMore(page);
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
   await clickWhenArmed(page, dock.getByRole("button", { name: /^Keep changes/ }));
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
@@ -243,7 +249,7 @@ test("with Keep changes set to Automatically, a finished copy lands by itself an
     await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
     const task = page.getByRole("main", { name: "Task" });
     await expect(task.getByText("Kept automatically", { exact: true })).toBeVisible();
-    await task.getByTestId("review-undo").click();
+    await undoFromMore(page);
     await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
     // Undone, it waits for the person's own Keep.
     await expect(page.getByTestId("centre-dock").getByTestId("review-show-changes")).toBeVisible();
@@ -452,10 +458,10 @@ test("go back to a message: its file is gone and the message is back in the box;
   expect(readIfThere(join(dir, "two.txt"))).toBe("two.txt from the agent\n");
   await expect(task.getByTestId("set-back-divider")).toBeHidden();
 
-  // The whole task, from its decision bar: Discard puts the folder back as it was, and Undo beside the state word brings it back.
+  // The whole task, from its decision bar: Discard puts the folder back as it was, and Undo in More brings it back.
   await dock.getByRole("button", { name: "Discard", exact: true }).click();
   await expect.poll(() => [readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))]).toEqual([null, null]);
-  await task.getByTestId("review-undo").click();
+  await undoFromMore(page);
   await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
 });
 

@@ -1,8 +1,9 @@
 <script lang="ts">
-// A Claude task's model and effort as one quiet word in its header
-// (docs/specs/model-effort.md, variant A, owner's pick 2026-12-02): "Sonnet ·
-// medium", or "Auto" while the Coordinator picks for each part. Pressing it
-// opens why, and the choices for the whole task.
+// A Claude task's model and effort as one quiet word in its reply box, where
+// such a choice is looked for (docs/specs/model-effort.md, variant A, owner's
+// pick 2026-12-02; moved from the header 2026-12-03): "Sonnet · medium", or
+// "Auto" while the Coordinator picks for each part. Pressing it opens why, and
+// the choices for the whole task, above the box.
 import { agentSessions } from "../agents/sessions.svelte";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
@@ -14,7 +15,14 @@ import Icon from "../shell/Icon.svelte";
 import LevelMenu from "./LevelMenu.svelte";
 import { levelWord, taskWord } from "./words";
 
-let { session }: { session: SessionInfo } = $props();
+let {
+  session,
+  up = false,
+}: {
+  session: SessionInfo;
+  /** The choices open above it, as from a reply box. */
+  up?: boolean;
+} = $props();
 
 const { transport } = useOvra();
 const sessions = agentSessions(transport);
@@ -67,7 +75,7 @@ async function compact(): Promise<void> {
       onclick={() => (open = !open)}>{#if plain}<Icon name="sliders" small />{:else}{shown.word}{/if}</button
     >
     {#if open}
-      <div class="place" {@attach inside}>
+      <div class="place" class:up {@attach inside}>
         <Popover label="Model and effort" onclose={() => (open = false)}>
           <LevelMenu
             {session}
@@ -103,6 +111,13 @@ async function compact(): Promise<void> {
     max-height: 70vh;
     overflow-y: auto;
     margin-top: var(--sp-1);
+  }
+  .place.up {
+    top: auto;
+    bottom: 100%;
+    right: 0;
+    left: auto;
+    margin: 0 0 var(--sp-1);
   }
   .error {
     margin: var(--sp-2) 0 0;

@@ -57,7 +57,7 @@ it("shows the task with its state, Stop and the side's button in the header, the
 
   // Without changes yet the side's button opens the task's activity, and says when it is open.
   const side = () => document.querySelector<HTMLButtonElement>("[data-testid=centre-side]");
-  expect(side()?.textContent?.trim()).toBe("Activity");
+  expect(side()?.getAttribute("aria-label")).toBe("Activity, side panel");
   side()?.click();
   flushSync();
   expect(workspace.side).toMatchObject({ open: true, tab: "activity" });
@@ -66,7 +66,7 @@ it("shows the task with its state, Stop and the side's button in the header, the
   sessions.roles.set("w1", { kind: "worker", coordinator: "s1" } as never);
   reviewInbox(core).items = [review("r1", { session: "w1", files: [change("a.ts"), change("b.ts")] })];
   flushSync();
-  expect(side()?.textContent?.replace(/\s+/g, "")).toBe("Changes2");
+  expect([side()?.getAttribute("aria-label"), side()?.textContent?.trim()]).toEqual(["Changes 2, side panel", "2"]);
   reviewInbox(core).items = [];
   sessions.roles.delete("w1");
   flushSync();

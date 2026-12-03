@@ -151,3 +151,44 @@ it("a Coordinator job's chip is decided as its parts' copies, and at Full access
   unmount(app);
   target.remove();
 });
+
+it("without its chip, the access names its level for a menu item and opens when asked", async () => {
+  const core = new FakePolicyCore();
+  core.rules.set("p1", []);
+  const report = { agents: [], git: { state: "skipped" }, gh: { state: "skipped" }, sandbox: { state: "ready" } };
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      if (request.method.startsWith("policy.")) return core.call(request);
+      if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: report });
+      if (request.method === "permissions.pending") return Promise.resolve({ type: "permissions.pending", data: [] });
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => core.onEvent(listener),
+  };
+  const chipless = {
+    id: "s1",
+    project: "p1",
+    title: "Fix the chart",
+    mode: "isolated",
+    status: { state: "working" },
+    sandbox: null,
+    sandbox_reported: true,
+  } as unknown as SessionInfo;
+  const target = document.createElement("div");
+  document.body.append(target);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "spark", root: "/spark", last_opened_ms: null, trusted: true };
+  const app = mount(TestHost, { target, props: { transport, workspace, chipless } });
+  await settle();
+  const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
+
+  expect($("task-access")).toBeNull();
+  expect($("open-access")?.textContent).toMatch(/^Access: /);
+  expect($("access-level-edit_files")).toBeNull();
+  $("open-access")?.click();
+  await settle();
+  expect($("access-level-edit_files")).not.toBeNull();
+
+  unmount(app);
+  target.remove();
+});

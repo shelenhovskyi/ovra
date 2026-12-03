@@ -144,7 +144,10 @@ export default async function overflow(session: Session): Promise<void> {
         await screen("task-working");
         await press(
           "task-access",
-          () => centre.getByTestId("task-access").click(),
+          async () => {
+            await centre.getByTestId("task-more").click();
+            await page.getByRole("menuitem", { name: /^Access/ }).click();
+          },
           async () => {
             for (const level of ["full_access", "work_alone", "edit_files"]) {
               const button = page.getByTestId(`access-level-${level}`);

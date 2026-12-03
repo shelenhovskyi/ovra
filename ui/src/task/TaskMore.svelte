@@ -1,5 +1,6 @@
 <script lang="ts">
-// "More" in a task sheet's header (docs/specs/redesign-board.md, T3): Details
+// "More" in a task sheet's header (docs/specs/redesign-board.md, T3): first what
+// the page hands it (Undo, Commit…, Access), then Details
 // (who pays, how it runs, what it used), What it did without asking, Rename,
 // where it came from (your message, the task it is part of),
 // the task's Terminal and Preview tabs while it has them, "Continue in terminal" once it stopped
@@ -27,7 +28,7 @@ import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
 import type { AgentMessage, SessionInfo } from "../lib/protocol";
 import type { ReviewItem } from "../lib/protocol/review";
-import { openContextMenu } from "../menu/context-menu.svelte";
+import { type MenuEntry, openContextMenu } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import type { TaskTab } from "../shell/workspace.svelte";
@@ -40,6 +41,8 @@ let {
   kept,
   tabs,
   places = [],
+  actions = [],
+  repos = [],
   onarchived,
   onshow,
 }: {
@@ -53,6 +56,10 @@ let {
   tabs: TaskTab[];
   /** Where the task came from: the person's message, the task it is part of. */
   places?: { label: string; run: () => void }[];
+  /** What the page puts first: Undo, Commit…, Access. */
+  actions?: MenuEntry[];
+  /** The repositories the task changes, said in Details when there are several. */
+  repos?: string[];
   /** The task went to the archive: the sheet closes. */
   onarchived: () => void;
   /** Where Terminal, Preview and the whole log open; without it, in the task's sheet. */
@@ -189,7 +196,10 @@ async function rename(): Promise<void> {
 
 function menu(): void {
   const box = button?.getBoundingClientRect();
+  const first = actions.filter(Boolean);
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, [
+    ...first,
+    first.length > 0 && "separator",
     { label: "Details", run: () => (open = "details") },
     session.mode !== "research" && { label: "What it did without asking", run: () => (open = "did") },
     {
@@ -229,6 +239,7 @@ function menu(): void {
     aria-label="More"
     aria-haspopup="menu"
     title="More"
+    data-testid="task-more"
     bind:this={button}
     onclick={menu}><Icon name="more" /></button
   >
@@ -236,6 +247,7 @@ function menu(): void {
     <div class="place" {@attach inside}>
       <Popover label="Details" onclose={() => (open = null)}>
         <div class="details" data-testid="task-details">
+          {#if repos.length > 1}<p>Changes {repos.join(", ")}.</p>{/if}
           {#if session.billing}
             <p>{billedShort(session.billing)}. {paidText(session.billing)}</p>
           {/if}
@@ -243,7 +255,7 @@ function menu(): void {
           {#if gaps}<p>{gaps}</p>{/if}
           {#if used}<p>Total: {usageText(session.usage, session.billing)}</p>{/if}
           {#if passport}<Passport passport={passport.passport} changed={passport.changed} {agent} />{/if}
-          {#if !session.billing && !sandbox && !used && !passport}<p>{agent} has not said more yet.</p>{/if}
+          {#if repos.length < 2 && !session.billing && !sandbox && !used && !passport}<p>{agent} has not said more yet.</p>{/if}
         </div>
       </Popover>
     </div>
