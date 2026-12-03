@@ -79,7 +79,7 @@ const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0]
 const label = $derived(info ? "What this task touches" : "Your project");
 
 /** The task's review, one per selected task; the dock's decision bar shares what was read through `reviewReads`. */
-const review = $derived(shown ? openReview(inbox, shown, () => sessions.transcripts.get(shown) ?? []) : null);
+const review = $derived(shown ? openReview(inbox, shown, (s) => sessions.transcriptOf(s)) : null);
 $effect(() => {
   const open = review;
   return () => open?.close();

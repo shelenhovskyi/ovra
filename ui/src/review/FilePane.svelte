@@ -94,7 +94,7 @@ const discardable = $derived.by((): true | string => {
     return "This file was changed outside the agent too, so its parts are not discarded here: edit it yourself.";
   return true;
 });
-const steps = $derived(fileSteps(review.messages, file.file.path));
+const steps = $derived(fileSteps(review.messagesOf(file.item), file.file.path));
 /** An image, or a new table, is drawn from the task's copy instead of its diff. */
 const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file.kind) : null);
 </script>

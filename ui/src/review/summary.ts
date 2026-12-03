@@ -6,8 +6,8 @@
 // plain text, never as markup.
 
 import { reportOf } from "../agents/report";
-import { sessionSummary } from "../agents/summary";
-import type { AgentMessage, ReviewItem } from "../lib/protocol";
+import { clean, sessionSummary } from "../agents/summary";
+import type { AgentMessage, ReviewItem, SessionId } from "../lib/protocol";
 
 export type CheckResult = "passed" | "failed" | "running" | "not_run";
 
@@ -24,7 +24,7 @@ export type ReviewSummary = {
   /** What the agent says it did (its summary line, else its last words); null when it said nothing. */
   done: string | null;
   checks: CheckRow[];
-  /** How the agent says it checked its work, in its own words; null when it did not say. */
+  /** How the agent says it checked its work, in its own words; null when it did not say or `checks` shows it. */
   checked: string | null;
   /** What the agent says is left; null when it did not say. */
   left: string | null;
@@ -76,12 +76,8 @@ export function isCheck(command: string): boolean {
 function lastWords(messages: readonly AgentMessage[]): string | null {
   const text = reportOf(messages)?.trim();
   if (!text) return null;
-  const first =
-    text
-      .split(/\n\s*\n/)[0]
-      ?.replace(/\s+/g, " ")
-      .trim() ?? "";
-  return first.length > 400 ? `${first.slice(0, 399).trimEnd()}…` : first || null;
+  const first = text.split(/\n\s*\n/)[0]?.trim() ?? "";
+  return first ? clean(first) : null;
 }
 
 /** At most this many of the agent's own commands, the latest ones. */
@@ -121,16 +117,33 @@ export function checksRun(messages: readonly AgentMessage[]): CheckRow[] {
   return [...last.values()].slice(-MAX_RUN);
 }
 
-/** The summary of a task's `items` (one per repository) from the agent's words and transcript. */
-export function reviewSummary(items: readonly ReviewItem[], messages: readonly AgentMessage[]): ReviewSummary {
-  const said = items.map((item) => sessionSummary(item, messages)).find((s) => s !== null) ?? null;
+/**
+ * The summary of a task's `items` (one per repository, or one per part of a
+ * split task) from each one's agent: its words and the checks in its transcript.
+ */
+export function reviewSummary(
+  items: readonly ReviewItem[],
+  transcript: (session: SessionId) => readonly AgentMessage[],
+): ReviewSummary {
+  const sessions = [...new Set(items.map((i) => i.session))];
+  const said = items.map((item) => sessionSummary(item, transcript(item.session))).find((s) => s !== null) ?? null;
   const own = items.map(projectCheck).filter((c): c is CheckRow => c !== null);
-  const ran = checksRun(messages).filter((c) => !own.some((o) => o.command === c.command));
+  const ran = sessions
+    .flatMap((s) => checksRun(transcript(s)))
+    .filter(
+      (c, at, all) => !own.some((o) => o.command === c.command) && all.findIndex((d) => d.command === c.command) === at,
+    );
   const plain = items.map((i) => i.summary?.trim()).find((s) => s);
+  const checks = [...own, ...ran];
+  const first = sessions[0];
+  const done =
+    said?.done ?? (plain ? clean(plain) : null) ?? (first === undefined ? null : lastWords(transcript(first)));
   return {
-    done: said?.done ?? plain ?? lastWords(messages),
-    checks: [...own, ...ran],
-    checked: said?.checked ?? null,
+    // Agents often start the line in lower case ("added a test"): here it opens a block.
+    done: done && done.charAt(0).toUpperCase() + done.slice(1),
+    checks,
+    // What Ovra saw run says it better than the agent's words about it.
+    checked: checks.length > 0 ? null : (said?.checked ?? null),
     left: said?.left ?? null,
   };
 }

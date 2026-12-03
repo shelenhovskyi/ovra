@@ -1,10 +1,15 @@
 <script lang="ts">
-// The first item of a task's review (docs/specs/redesign-board.md, R2):
-// What was done, Checked (real commands with their results), Left for you,
-// then what to look at closely and the agent's screenshots. Everything the
-// agent wrote is plain text here. The git warning stays on top: Keep and
-// Discard never touch git's own settings, so the person checks them.
+// The first item of a task's review (docs/specs/redesign-board.md, R2): what
+// was done, the checks Ovra saw run with their results, what is left for the
+// person, then what to look at closely and the agent's screenshots. One quiet
+// block, no headings: a line shows only when it says something (no "Left"
+// when nothing is, the agent's words on checks only when Ovra saw none).
+// What the agent wrote is its Markdown, sanitized (`AgentText`); a file it
+// names opens in this review. The git warning stays on top: Keep and Discard
+// never touch git's own settings, so the person checks them.
 
+import AgentText from "../agents/AgentText.svelte";
+import { nothingLeft } from "../agents/summary";
 import AgentShots from "../inbox/AgentShots.svelte";
 import BehindNotice from "../inbox/BehindNotice.svelte";
 import { gitWarning } from "../inbox/describe";
@@ -27,6 +32,12 @@ const behind = $derived(
     (i) => review.open.includes(i) && ((i.behind && !i.behind.merges) || review.inbox.updated?.id === i.id),
   ),
 );
+/** A file the agent named (`src/a.ts:12`) shows in this review when it is one of the changed files. */
+function openNamed(href: string): void {
+  const path = href.replace(/:\d+$/, "");
+  const file = review.list.files.find((f) => f.file.path === path || f.file.path.endsWith(`/${path}`));
+  if (file) review.show(file.key);
+}
 const warnings = $derived(review.items.map(gitWarning).filter((w): w is string => w !== null));
 const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
   passed: "check",
@@ -52,14 +63,14 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
   {#each warnings as warning (warning)}
     <p class="git" role="note"><Icon name="warning" small />{warning}</p>
   {/each}
-  <section aria-labelledby="review-done">
-    <h3 id="review-done"><Icon name="check" small />What was done</h3>
-    <p class:unsaid={summary.done === null}>{summary.done ?? "The agent did not say."}</p>
-  </section>
-  <section aria-labelledby="review-checked">
-    <h3 id="review-checked"><Icon name="shield-check" small />Checked</h3>
+  <section class="said" aria-label="What the agent did">
+    {#if summary.done === null}
+      <p class="unsaid">The agent did not say what it did.</p>
+    {:else}
+      <AgentText text={summary.done} onlink={openNamed} />
+    {/if}
     {#if summary.checks.length > 0}
-      <ul class="checks">
+      <ul class="checks" aria-label="Checks">
         {#each summary.checks as check (check.command)}
           <li data-result={check.result}>
             <Icon name={GLYPH[check.result]} small />
@@ -68,17 +79,15 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
           </li>
         {/each}
       </ul>
+    {:else if summary.checked !== null}
+      <div class="note"><AgentText text="The agent says: {summary.checked}" onlink={openNamed} /></div>
     {:else}
-      <p class="unsaid">No test or check command ran.</p>
+      <p class="unsaid note">No checks ran.</p>
     {/if}
-    {#if summary.checked}<p class="said">The agent says: {summary.checked}</p>{/if}
+    {#if summary.left !== null && !nothingLeft(summary.left)}
+      <div class="left"><AgentText text="**Left for you:** {summary.left}" onlink={openNamed} /></div>
+    {/if}
   </section>
-  {#if summary.left !== null}
-    <section aria-labelledby="review-left">
-      <h3 id="review-left"><Icon name="person" small />Left for you</h3>
-      <p>{summary.left}</p>
-    </section>
-  {/if}
   {#each review.items as item (item.id)}
     {#if item.pull_request}<PrPanel inbox={review.inbox} {item} pr={item.pull_request} onsaid={(said) => (review.said = said)} />{/if}
     {#if review.readers?.explain.state(item.id)}
@@ -114,6 +123,14 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     background: var(--s1);
     border-radius: var(--r-md);
   }
+  .said {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .said :global(.md) {
+    margin-top: 0;
+  }
   h3 {
     display: flex;
     align-items: center;
@@ -127,11 +144,10 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     overflow-wrap: anywhere;
   }
   .unsaid,
-  .said {
+  .note {
     color: var(--text-2);
   }
-  .said {
-    margin-top: var(--sp-2);
+  .note {
     font: var(--t-small);
   }
   .git {

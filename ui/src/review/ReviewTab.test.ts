@@ -95,7 +95,7 @@ describe("a task's Review tab", () => {
         files: [change("src/billing/plan.ts"), change("README.md")],
       }),
     );
-    expect(text("review-summary")).toContain("renamed the plan");
+    expect(text("review-summary")).toContain("Renamed the plan");
     expect(text("review-summary")).toContain("pnpm test");
     const rows = [...target.querySelectorAll("nav button.file")].map((b) => b.textContent?.replace(/\s+/g, " ").trim());
     expect(rows).toEqual(["plan.ts +1 −1 src/billing", "README.md +1 −1"]);

@@ -207,14 +207,14 @@ describe("the summary", () => {
       summary: "Done: tokens expire after 15 minutes\nChecked: tests\nLeft: set the secret",
       check: { state: "failed", command: "just test", detail: "2 tests", stale: true },
     });
-    const summary = reviewSummary([item], [run("1", "just test"), result("1", false)]);
+    const summary = reviewSummary([item], () => [run("1", "just test"), result("1", false)]);
     expect(summary).toEqual({
-      done: "tokens expire after 15 minutes",
+      done: "Tokens expire after 15 minutes",
       checks: [{ command: "just test", result: "failed", text: "Failed: 2 tests, on earlier files", project: true }],
-      checked: "tests",
+      checked: null,
       left: "set the secret",
     });
-    expect(reviewSummary([review("r2", { summary: "Renamed it." })], [])).toEqual({
+    expect(reviewSummary([review("r2", { summary: "Renamed it." })], () => [])).toEqual({
       done: "Renamed it.",
       checks: [],
       checked: null,
@@ -231,7 +231,17 @@ describe("the summary", () => {
 
   it("falls back to the agent's last words when it wrote no summary lines", () => {
     const said: AgentMessage = { kind: "assistant_text", text: "Exported videos now keep sound.\n\nMore detail." };
-    expect(reviewSummary([review("r3")], [said]).done).toBe("Exported videos now keep sound.");
+    expect(reviewSummary([review("r3")], () => [said]).done).toBe("Exported videos now keep sound.");
+  });
+
+  it("reads each part's own transcript for its checks, and the agent's words on checks only when Ovra saw none", () => {
+    const a = review("ra", { session: "w1", summary: "Done: added total()\nChecked: npm test passes" });
+    const b = review("rb", { session: "w2" });
+    const transcripts: Record<string, AgentMessage[]> = { w2: [run("1", "npm test"), result("1", false)] };
+    const summary = reviewSummary([a, b], (s) => transcripts[s] ?? []);
+    expect(summary.checks.map((c) => [c.command, c.text])).toEqual([["npm test", "Passed"]]);
+    expect(summary.checked).toBeNull();
+    expect(reviewSummary([a], () => []).checked).toBe("npm test passes");
   });
 });
 

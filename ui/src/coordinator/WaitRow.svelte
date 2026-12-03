@@ -59,9 +59,7 @@ const decides = $derived(how === "review" || (shown === null && said?.review ===
 
 /** The task's review, as its own page draws it: a split task's parts are decided together. */
 const review = $derived(
-  decides
-    ? openReview(inbox, lead, () => sessions.transcripts.get(lead) ?? [], splitParts(sessions, inbox, lead))
-    : null,
+  decides ? openReview(inbox, lead, (s) => sessions.transcriptOf(s), splitParts(sessions, inbox, lead)) : null,
 );
 $effect(() => {
   const held = review;

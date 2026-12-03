@@ -32,9 +32,10 @@ export function taskSummary(text: string | null | undefined): TaskSummary | null
     );
     if (!m) continue;
     const label = (m[1] ?? "").trim().toLowerCase();
-    const value = clean(m[2] ?? "");
     const key = LABELS.find(([, re]) => re.test(label))?.[0];
-    if (!key || !value) continue;
+    const raw = m[2] ?? "";
+    if (!key || !raw.trim()) continue;
+    const value = key === "left" ? (forPerson(raw) ?? "Nothing") : clean(raw);
     // A later Done line starts a new summary: the last one is the answer.
     if (key === "done") found = { done: value, checked: null, left: null };
     else if (found) found[key] = value;
@@ -42,10 +43,46 @@ export function taskSummary(text: string | null | undefined): TaskSummary | null
   return found;
 }
 
-/** The line, cut to one readable sentence's length. */
-function clean(value: string): string {
-  const plain = value.trim();
-  return plain.length > 240 ? `${plain.slice(0, 239).trimEnd()}…` : plain;
+/** How long a line may get: whole sentences up to this many characters. */
+const MAX_LINE = 240;
+
+/** Sentences of agent prose: a stop, then a space and a capital, a backtick or a digit. */
+const SENTENCE = /(?<=[.!?])\s+(?=[A-Z`\d])/;
+
+/**
+ * The line as whole sentences that fit `MAX_LINE`; only a first sentence
+ * longer than that is cut, at a word.
+ */
+export function clean(value: string): string {
+  const plain = value.trim().replace(/\s+/g, " ");
+  const sentences = plain.split(SENTENCE);
+  let out = sentences[0] ?? "";
+  for (const next of sentences.slice(1)) {
+    if (out.length + 1 + next.length > MAX_LINE) break;
+    out += ` ${next}`;
+  }
+  if (out.length > MAX_LINE) {
+    const cut = out.slice(0, MAX_LINE - 1);
+    const space = cut.lastIndexOf(" ");
+    out = `${(space > MAX_LINE / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  }
+  return out;
+}
+
+/**
+ * Sentences of "Left" that are Ovra's job, not the person's: committing and
+ * pushing (Keep does that), files sitting untracked in the agent's copy.
+ */
+const OVRAS_JOB =
+  /\b(commit(s|ted|ting)?|push(es|ed|ing)?|untracked|worktree|staged|unstaged|not (yet )?(committed|pushed))\b/i;
+
+/** What is left for the person, without what Ovra does anyway, as `clean` cuts it; null when nothing is. */
+function forPerson(left: string): string | null {
+  const kept = left
+    .trim()
+    .split(SENTENCE)
+    .filter((s) => !OVRAS_JOB.test(s));
+  return kept.length > 0 ? clean(kept.join(" ")) : null;
 }
 
 /** Whether what is left reads as nothing, so the line can say so calmly. */

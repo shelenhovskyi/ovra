@@ -234,12 +234,7 @@ const review = $derived.by(() => {
   const session = workspace.selected;
   return session === "coordinator"
     ? null
-    : openReview(
-        reviews,
-        session,
-        () => sessions.transcripts.get(session) ?? [],
-        splitParts(sessions, reviews, session),
-      );
+    : openReview(reviews, session, (s) => sessions.transcriptOf(s), splitParts(sessions, reviews, session));
 });
 $effect(() => {
   const open = review;

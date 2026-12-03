@@ -46,7 +46,7 @@ const shared = new WeakMap<ReviewInbox, Map<SessionId, { review: OpenReview; use
 export function openReview(
   inbox: ReviewInbox,
   session: SessionId,
-  transcript: () => readonly AgentMessage[] = () => [],
+  transcript: (session: SessionId) => readonly AgentMessage[] = () => [],
   parts?: () => Part[],
 ): OpenReview {
   let bySession = shared.get(inbox);
@@ -90,7 +90,8 @@ export class OpenReview {
     readonly inbox: ReviewInbox,
     /** The task, or the part of it, whose changes these are. */
     readonly session: SessionId,
-    private readonly transcript: () => readonly AgentMessage[] = () => [],
+    /** An agent's messages: the task's, or a part's. */
+    private readonly transcript: (session: SessionId) => readonly AgentMessage[] = () => [],
     private readonly reads: ReviewReads = reviewReads(),
   ) {}
 
@@ -117,12 +118,12 @@ export class OpenReview {
   }
 
   get summary(): ReviewSummary {
-    return reviewSummary(this.items, this.transcript());
+    return reviewSummary(this.items, this.transcript);
   }
 
-  /** The agent's messages, for telling which of its steps wrote a part of a file. */
-  get messages(): readonly AgentMessage[] {
-    return this.transcript();
+  /** The messages of the agent behind `item`, for telling which of its steps wrote a part of a file. */
+  messagesOf(item: ReviewItem): readonly AgentMessage[] {
+    return this.transcript(item.session);
   }
 
   /** The file in view; null shows the summary. */

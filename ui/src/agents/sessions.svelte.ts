@@ -97,6 +97,8 @@ export class AgentSessions {
   readonly byId = new SvelteMap<SessionId, SessionInfo>();
   /** Transcripts of sessions watched since they started or since `loadTranscript`. */
   readonly transcripts = new SvelteMap<SessionId, AgentMessage[]>();
+  /** Sessions `transcriptOf` asked the core for, so it asks once. */
+  private readonly transcriptsAsked = new Set<SessionId>();
   /** The number of the last message in each of `transcripts`: a message event at or below it is already there. */
   private readonly seqs = new Map<SessionId, number>();
   /** Each session's newest review item: what its agent changed, kept or not. */
@@ -668,6 +670,20 @@ export class AgentSessions {
     return session;
   }
 
+  /**
+   * `session`'s transcript, asked for once when it was not watched: a split
+   * task's parts, for one, until the person opens them. Empty until it comes.
+   */
+  transcriptOf(session: SessionId): readonly AgentMessage[] {
+    const known = this.transcripts.get(session);
+    if (known) return known;
+    if (!this.transcriptsAsked.has(session)) {
+      this.transcriptsAsked.add(session);
+      void this.loadTranscript(session).catch(() => this.transcriptsAsked.delete(session));
+    }
+    return [];
+  }
+
   async loadTranscript(session: SessionId): Promise<void> {
     const { data } = await this.transport.call({ method: "agents.transcript", params: { session } });
     this.seqs.set(session, data.seq);
@@ -939,6 +955,7 @@ export class AgentSessions {
 
   private resync(): void {
     this.transcripts.clear();
+    this.transcriptsAsked.clear();
     this.seqs.clear();
     this.partial.clear();
     for (const project of this.loaded) void this.load(project).catch(() => {});

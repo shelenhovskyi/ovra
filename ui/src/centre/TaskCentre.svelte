@@ -97,7 +97,7 @@ const waits = new SheetFooter(task, { sessions, approvals, boards, inbox });
 
 /** One review per task shown, closed when the page or the task goes away. */
 const review = $derived(
-  openReview(inbox, session, () => sessions.transcripts.get(session) ?? [], splitParts(sessions, inbox, session)),
+  openReview(inbox, session, (s) => sessions.transcriptOf(s), splitParts(sessions, inbox, session)),
 );
 $effect(() => {
   const open = review;

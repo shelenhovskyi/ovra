@@ -24,6 +24,19 @@ describe("taskSummary", () => {
     expect(taskSummary(`Done: ${"x".repeat(300)}`)?.done).toHaveLength(240);
   });
 
+  it("keeps whole sentences, and leaves Ovra's own work out of Left", () => {
+    const long = `added \`total()\` in \`src/cart.js\` and its tests ${"with care ".repeat(14)}today. The other worker also changed it; mine is byte-identical to the brief.`;
+    expect(taskSummary(`Done: ${long}`)?.done).toMatch(/^added `total\(\)`.* today\.$/);
+    expect(
+      taskSummary(
+        "Done: x\nLeft: Not committed. I can't run git commit, and the brief didn't ask me to push. The files are untracked in the worktree.",
+      )?.left,
+    ).toBe("Nothing");
+    expect(taskSummary("Done: x\nLeft: Not committed. Set the API key in .env.")?.left).toBe(
+      "Set the API key in .env.",
+    );
+  });
+
   it("says when nothing is left", () => {
     expect(nothingLeft("Nothing.")).toBe(true);
     expect(nothingLeft("none")).toBe(true);
