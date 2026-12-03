@@ -5,14 +5,15 @@
 // loosens what nothing contains takes a second press in a risk box drawn in
 // place of nothing (the levels stay where they are, inert); Escape there
 // closes only the box and gives the focus back to the level that opened it.
-// Choosing a level never answers a waiting request unless the button says
-// so ("...and run the 1 waiting command").
+// Choosing a level never answers a waiting request unless the box says so
+// above its button ("The 1 waiting command then runs.").
 import type { Snippet } from "svelte";
 import type { AccessLevel } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import type { IconName } from "../shell/icons";
 import type { Choice } from "./levels";
 import {
+  alsoRuns,
   confirmLabel,
   type Here,
   LEVEL_NAMES,
@@ -252,20 +253,21 @@ function focusBox(node: HTMLElement): void {
       {@attach focusBox}
     >
       {#each box as line, i (i)}<p id="{headingId}-risk-{i}" class={i > 0 ? "quiet" : ""}>{line}</p>{/each}
+      {#if alsoRuns(waiting)}<p class="quiet" data-testid="access-runs">{alsoRuns(waiting)}</p>{/if}
       <!-- Running tasks keep their level, but not their commands: the box says so above instead. -->
       {#if project && !turnsOnCommands(pending)}<p class="quiet">{RUNNING_KEEP}</p>{/if}
       {#if pending === "full_access"}
         {#if project}<p class="quiet">{SCHEDULED}</p>{/if}
-        <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` ${stay.length === 1 ? "1 folder rule stays" : `${stay.length} folder rules stay`}: ${stay.join(", ")}.` : ""}</p>
+        <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` So do your stricter folders: ${stay.join(", ")}.` : ""}</p>
       {/if}
       <span class="buttons">
         <button type="button" class="btn quiet sm" disabled={busy} onclick={cancel}>Cancel</button>
         <button
           type="button"
-          class="btn primary sm wrap"
+          class="btn primary sm"
           disabled={busy}
           data-testid="access-confirm"
-          onclick={() => pending && void choose(pending, true)}>{confirmLabel(pending, waiting, project)}</button
+          onclick={() => pending && void choose(pending, true)}>{confirmLabel(pending)}</button
         >
       </span>
     </div>
@@ -276,7 +278,10 @@ function focusBox(node: HTMLElement): void {
       {stayLine(stay)}
     </p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <p class="quiet sandbox" data-testid="access-sandbox">{sandboxSentence(here)}</p>
+  <!-- Said once: Work alone's box opens with this same sentence. -->
+  {#if !box.includes(sandboxSentence(here))}<p class="quiet sandbox" data-testid="access-sandbox">
+      {sandboxSentence(here)}
+    </p>{/if}
   {@render children?.()}
 </div>
 
@@ -376,17 +381,16 @@ function focusBox(node: HTMLElement): void {
   .risk .quiet {
     padding: 0;
   }
-  /* Cancel and the yes stay on one line inside the box: a long yes (it names
-     the project) takes a second line of its own words instead (kit "wrap"). */
+  /* Cancel and the yes on one line, right-aligned: the yes is two or three words. */
   .buttons {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: var(--btn-gap);
+    margin-top: var(--sp-1);
   }
-  .buttons .wrap {
-    flex: 0 1 auto;
-    min-width: 0;
+  .buttons .btn {
+    white-space: nowrap;
   }
   .error {
     margin: 0;

@@ -122,7 +122,7 @@ check it yet. Merging the two tables is a follow-up.
 | Access (the Settings group, the chip: "Access: Edit files")           | Safety, Rules; a bare level name on the chip                       |
 | One agent, In my folder (how it runs)                                 | "alone", "asks": those words belong to the access levels           |
 | No sandbox; Ovra cannot limit what a command does once it runs        | contain, Not contained, Nothing contains                           |
-| Still asks before 3 kinds of step (Full access, `ALWAYS_ASKS` titles) | Asks only about 3 things                                           |
+| Keys, pushes and Ovra's own settings still ask (Full access box; `ALWAYS_ASKS` in full) | Asks only about 3 things |
 | Upload ("push" in the tooltip)                                        | Push, pushed, without the plain word first                         |
 
 Access and sandbox sentences (`ui/src/access/words.ts`, the approval box)

@@ -19,6 +19,7 @@ import {
   turnOffLevel,
 } from "./levels";
 import {
+  alsoRuns,
   confirmLabel,
   didAloneLead,
   type Here,
@@ -99,14 +100,12 @@ describe("levels", () => {
 describe("words", () => {
   it("say both variants of the sandbox line and the defaults", () => {
     expect(sandboxSentence(LINUX)).toMatch(/^Agents here run in a sandbox/);
-    expect(sandboxSentence(MAC)).toMatch(
-      /^This Mac has no sandbox yet\. .* cannot limit what a command does once it runs\.$/,
-    );
+    expect(sandboxSentence(MAC)).toBe("This Mac has no sandbox. Ovra cannot limit what a command does once it runs.");
     expect(suggested(MAC)).toBe("Suggested on this Mac");
-    expect(levelLine("ask_first", MAC, true)).toBe("Reads freely. Asks before every change.");
+    expect(levelLine("ask_first", MAC, true)).toBe("Reads freely. Asks before changes.");
     expect(levelLine("ask_first", MAC, false)).toBe("Asks before every change.");
-    expect(levelLine("work_alone", LINUX, true)).toBe("Edits and runs commands in a separate copy.");
-    expect(levelLine("work_alone", MAC, true)).toMatch(/Other commands still ask\.$/);
+    expect(levelLine("work_alone", LINUX, true)).toBe("Edits a copy and runs commands.");
+    expect(levelLine("work_alone", MAC, true)).toBe("Edits a copy and runs commands that only read.");
   });
 
   it("ask for a second press only where a level loosens what no sandbox limits", () => {
@@ -120,15 +119,11 @@ describe("words", () => {
     );
     expect(riskSentence("full_access", MAC, true)).not.toMatch(/sandbox/);
     // A task in the person's own folder has no copy, and nothing to Discard.
-    expect(riskSentence("full_access", MAC, true, true)).toMatch(
-      /your project folder itself: there is no copy to discard\.$/,
-    );
-    expect(riskSentence("full_access", MAC, true, true)).not.toMatch(/Discard cannot/);
+    expect(riskSentence("full_access", MAC, true, true)).toMatch(/There is no copy to discard\.$/);
+    expect(riskSentence("full_access", MAC, true)).not.toMatch(/discard/);
     // A full-access task leaves the sandbox at its next start (AC5c).
     expect(riskSentence("full_access", LINUX, true)).toMatch(/leaves the sandbox from its next start/);
-    expect(levelLine("full_access", LINUX, true)).toBe(
-      "Still asks before 3 kinds of step. Works as you, outside the sandbox.",
-    );
+    expect(levelLine("full_access", LINUX, true)).toBe("Works as you, outside the sandbox.");
   });
 
   it("list each task with full access once, by its coordinator", () => {
@@ -151,16 +146,12 @@ describe("words", () => {
     expect(turnOffLevel("work_alone", "direct")).toBe("ask_first");
   });
 
-  it("name what the confirm button does", () => {
-    const none = { count: 0, commands: true };
-    expect(confirmLabel("work_alone", none, null)).toBe("Use Work alone");
-    expect(confirmLabel("work_alone", { count: 1, commands: true }, null)).toBe(
-      "Use Work alone and run the 1 waiting command",
-    );
-    expect(confirmLabel("full_access", { count: 2, commands: false }, null)).toBe(
-      "Give full access and run the 2 waiting requests",
-    );
-    expect(confirmLabel("full_access", none, "spark")).toBe("Give full access for every new task in spark");
+  it("name the confirm button short and say the waiting work it runs beside it", () => {
+    expect(confirmLabel("work_alone")).toBe("Use Work alone");
+    expect(confirmLabel("full_access")).toBe("Give full access");
+    expect(alsoRuns({ count: 0, commands: true })).toBeNull();
+    expect(alsoRuns({ count: 1, commands: true })).toBe("The 1 waiting command then runs.");
+    expect(alsoRuns({ count: 2, commands: false })).toBe("The 2 waiting requests then run.");
   });
 
   it("say what leaves the computer, with what a sandbox does and does not keep in", () => {

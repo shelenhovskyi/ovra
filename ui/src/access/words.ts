@@ -27,20 +27,16 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
   switch (level) {
     case "ask_first":
       // Reads inside its folders never ask where levels count (AC2); keys and passwords still do.
-      return counts ? "Reads freely. Asks before every change." : "Asks before every change.";
+      return counts ? "Reads freely. Asks before changes." : "Asks before every change.";
     case "edit_files":
-      return "Edits files in a separate copy. Asks before commands.";
+      return "Edits a copy. Asks before commands.";
     case "work_alone":
       // Without a sandbox, plain commands run only after the second press (AC6, `unsandboxed_commands`).
-      if (here.sandbox) return "Edits and runs commands in a separate copy.";
-      return commands
-        ? "Edits and runs plain commands in a separate copy. Installs, network and deletes still ask."
-        : "Edits in a separate copy and runs commands that only read. Other commands still ask.";
+      if (here.sandbox) return "Edits a copy and runs commands.";
+      return commands ? "Edits a copy and runs plain commands." : "Edits a copy and runs commands that only read.";
     case "full_access":
       // A full-access task starts outside the sandbox (AC5c); one raised while it runs leaves at its next start.
-      return here.sandbox
-        ? "Still asks before 3 kinds of step. Works as you, outside the sandbox."
-        : "Still asks before 3 kinds of step. Works as you, on the whole computer.";
+      return here.sandbox ? "Works as you, outside the sandbox." : "Works as you, on the whole computer.";
   }
 }
 
@@ -48,7 +44,7 @@ export function levelLine(level: AccessLevel, here: Here, counts: boolean, comma
 export function sandboxSentence(here: Here): string {
   return here.sandbox
     ? "Agents here run in a sandbox, kept to their folders and allowed sites."
-    : `${capital(here.computer)} has no sandbox yet. A sandbox keeps an agent inside its folders. Ovra checks each request, but it cannot limit what a command does once it runs.`;
+    : `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs.`;
 }
 
 /** The mark beside the level a new project starts with. */
@@ -69,13 +65,11 @@ export function riskSentence(level: AccessLevel, here: Here, levelsCount: boolea
     case "edit_files":
       return here.sandbox || levelsCount
         ? null
-        : `On ${here.computer}, levels work only after you say yes. Then the agent edits files in a separate copy without asking. Ovra checks each file it names. Commands still ask.`;
+        : `On ${here.computer}, levels work only after you say yes. Then the agent edits a copy without asking.`;
     case "work_alone":
-      return here.sandbox
-        ? null
-        : `${capital(here.computer)} has no sandbox. Ovra cannot limit what a command does once it runs. A wrong or tricked command can go outside these folders.`;
+      return here.sandbox ? null : sandboxSentence(here);
     case "full_access":
-      return `The agent can change or delete anything your account can and use the network, without asking. ${direct ? "It changes your project folder itself: there is no copy to discard." : "Discard cannot undo what it changes outside its copy."}${here.sandbox ? " A task leaves the sandbox from its next start, and the project's tools and hooks then run as you too." : ""}`;
+      return `It can change or delete anything you can and use the network, without asking.${direct ? " There is no copy to discard." : ""}${here.sandbox ? " It leaves the sandbox from its next start." : ""}`;
   }
 }
 
@@ -88,12 +82,14 @@ export function stayLine(folders: string[]): string {
 /** In the project's Full access box: a schedule never starts a task above Work alone (AC5). */
 export const SCHEDULED = "Scheduled tasks run at Work alone.";
 
-/** The risk box's button: "Use Work alone and run the 1 waiting command for every new task in spark". */
-export function confirmLabel(level: AccessLevel, waiting: Waiting, project: string | null): string {
-  const verb = level === "full_access" ? "Give full access" : `Use ${LEVEL_NAMES[level]}`;
-  const run = waiting.count > 0 ? ` and run the ${waitingText(waiting)}` : "";
-  const scope = project === null ? "" : ` for every new task in ${project}`;
-  return `${verb}${run}${scope}`;
+/** The risk box's button: short, so it never wraps; what else it does is said in the box (`alsoRuns`). */
+export function confirmLabel(level: AccessLevel): string {
+  return level === "full_access" ? "Give full access" : `Use ${LEVEL_NAMES[level]}`;
+}
+
+/** In the risk box: the waiting work its button also runs, said before the press. */
+export function alsoRuns(waiting: Waiting): string | null {
+  return waiting.count > 0 ? `The ${waitingText(waiting)} then ${waiting.count === 1 ? "runs" : "run"}.` : null;
 }
 
 /** The task's requests that wait for the person: how many, and whether all are commands. */
@@ -105,7 +101,7 @@ function waitingText({ count, commands }: Waiting): string {
 }
 
 /** Under the project's risk box: a new default leaves running tasks at their own level. */
-export const RUNNING_KEEP = "Tasks that are already running keep their own level.";
+export const RUNNING_KEEP = "Running tasks keep their level.";
 
 /**
  * In Work alone's risk box without a sandbox, while its commands still ask:
@@ -113,12 +109,12 @@ export const RUNNING_KEEP = "Tasks that are already running keep their own level
  * reaches. It says what Work alone's line says after the yes, no more.
  */
 export function commandsReach(here: Here, project: string): string {
-  return `Then plain commands run without asking, in a separate copy. Installs, network and deletes still ask. This is for every task at Work alone in ${project} on ${here.computer}, also tasks that are already running. You can turn it off in Settings > Access.`;
+  return `Plain commands then run without asking in every Work alone task in ${project} on ${here.computer}, running ones too. Installs, network and deletes still ask.`;
 }
 
 /** In the risk box of a task: what the yes to levels without a sandbox changes beyond the task. */
 export function optInReach(here: Here, project: string, newTasks: AccessLevel): string {
-  return `Levels then work for every task in ${project} on ${here.computer}, each at its own level; new tasks start with ${LEVEL_NAMES[newTasks]}.`;
+  return `For every task in ${project} on ${here.computer}. New tasks start with ${LEVEL_NAMES[newTasks]}.`;
 }
 
 /** A task in the person's own folder: why it offers only Ask first and Full access. */
@@ -146,7 +142,7 @@ export const ALWAYS_ASKS: { title: string; line: string }[] = [
 ];
 
 /** What still asks at Full access, said in the risk box: the titles of `ALWAYS_ASKS`, so both screens say the same. */
-export const STILL_ASKS = `Still asks before 3 kinds of step: ${ALWAYS_ASKS.map((a) => (a.title.startsWith("Ovra") ? a.title : a.title.toLowerCase())).join("; ")}.`;
+export const STILL_ASKS = "Keys, pushes and Ovra's own settings still ask.";
 
 /**
  * "What leaves this computer" in Settings > Access (LAW-1): what goes out,

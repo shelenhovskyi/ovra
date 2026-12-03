@@ -56,7 +56,9 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
 
   // The core chose Ask first here (the stored switches): it says so beside it.
   expect($("access-level-ask_first")?.textContent).toContain("Suggested on this Mac");
-  expect($("access-sandbox")?.textContent).toMatch(/^This Mac has no sandbox yet/);
+  expect($("access-sandbox")?.textContent).toBe(
+    "This Mac has no sandbox. Ovra cannot limit what a command does once it runs.",
+  );
   expect($("access-everything-else")?.textContent).toContain("Everything else on this computer");
   // What leaves the computer is said once, with what no sandbox means for sites (LAW-1).
   expect($("access-leaves")?.textContent).toContain("It asks your project's git remote for new commits now and then.");

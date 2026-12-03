@@ -65,8 +65,8 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   $("access-level-edit_files")?.click();
   await settle();
   // Without a sandbox the yes to levels reaches the whole project, and the box says so.
-  expect($("access-risk")?.textContent).toContain("Levels then work for every task in spark on this Mac");
-  expect($("access-confirm")?.textContent).toBe("Use Edit files and run the 1 waiting command");
+  expect($("access-risk")?.textContent).toContain("For every task in spark on this Mac.");
+  expect($("access-confirm")?.textContent).toBe("Use Edit files");
   $("access-confirm")?.click();
   await settle();
   expect(sent.filter((r) => r.method === "agents.set_access").map((r) => r.params)).toEqual([
@@ -82,9 +82,7 @@ it("a task's chip shows its level and risk, runs a waiting request only from the
   await settle();
   $("access-level-work_alone")?.click();
   await settle();
-  expect($("access-risk")?.textContent).toContain(
-    "every task at Work alone in spark on this Mac, also tasks that are already running",
-  );
+  expect($("access-risk")?.textContent).toContain("every Work alone task in spark on this Mac, running ones too");
   [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
     .find((b) => b.textContent === "Cancel")
     ?.click();

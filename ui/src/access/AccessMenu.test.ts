@@ -20,7 +20,9 @@ it("takes a second press for a level no sandbox limits, runs waiting work only w
     },
   });
   const level = (id: string) => target.querySelector<HTMLButtonElement>(`[data-level="${id}"]`);
-  expect(target.querySelector("[data-testid=access-sandbox]")?.textContent).toMatch(/^This Mac has no sandbox yet/);
+  expect(target.querySelector("[data-testid=access-sandbox]")?.textContent).toBe(
+    "This Mac has no sandbox. Ovra cannot limit what a command does once it runs.",
+  );
 
   // One press: Edit files counts here, and the waiting command stays waiting.
   level("edit_files")?.click();
@@ -34,7 +36,9 @@ it("takes a second press for a level no sandbox limits, runs waiting work only w
   expect(box?.textContent).toMatch(/cannot limit what a command does once it runs/);
   expect(target.querySelector<HTMLElement>("[role=radiogroup]")?.inert).toBe(true);
   const confirm = target.querySelector<HTMLButtonElement>("[data-testid=access-confirm]");
-  expect(confirm?.textContent).toBe("Use Work alone and run the 1 waiting command");
+  // The button stays short; the waiting work it also runs is said above it.
+  expect(confirm?.textContent).toBe("Use Work alone");
+  expect(target.querySelector("[data-testid=access-runs]")?.textContent).toBe("The 1 waiting command then runs.");
   // The box holds the focus, not its yes: a repeated Enter does not confirm. Its risk is read with it.
   expect(document.activeElement).toBe(box);
   const described = box?.getAttribute("aria-describedby")?.split(" ") ?? [];
@@ -96,7 +100,7 @@ it("offers the second press again at Work alone while its commands still ask, an
   unmount(menu);
 
   menu = open(true);
-  expect(work()?.textContent).toContain("runs plain commands in a separate copy");
+  expect(work()?.textContent).toContain("Edits a copy and runs plain commands.");
   work()?.click();
   flushSync();
   expect(target.querySelector("[data-testid=access-risk]")).toBeNull();
@@ -128,9 +132,7 @@ it("lets the person lower a stored level that does not count yet, and says runni
   expect(onchoose).toHaveBeenLastCalledWith("ask_first", { runWaiting: false, optIn: false, commands: false });
   level("edit_files")?.click();
   flushSync();
-  expect(target.querySelector("[data-testid=access-risk]")?.textContent).toContain(
-    "Tasks that are already running keep their own level.",
-  );
+  expect(target.querySelector("[data-testid=access-risk]")?.textContent).toContain("Running tasks keep their level.");
   unmount(menu);
   target.remove();
 });
@@ -159,11 +161,8 @@ it("gives Full access only from the second press, says what still asks, and offe
   $("access-level-full_access")?.click();
   flushSync();
   const box = $("access-risk")?.textContent ?? "";
-  expect(box).toContain("anything your account can");
-  expect(box).toContain(
-    "Still asks before 3 kinds of step: keys and passwords; pushes and pull requests; Ovra's own rules and the agent's own settings.",
-  );
-  expect(box).toContain("1 folder rule stays: /data.");
+  expect(box).toContain("anything you can and use the network");
+  expect(box).toContain("Keys, pushes and Ovra's own settings still ask. So do your stricter folders: /data.");
   expect(box).toContain("Scheduled tasks run at Work alone.");
   expect(onchoose).not.toHaveBeenCalled();
   [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
@@ -173,7 +172,7 @@ it("gives Full access only from the second press, says what still asks, and offe
   expect(onchoose).not.toHaveBeenCalled();
   $("access-level-full_access")?.click();
   flushSync();
-  expect($("access-confirm")?.textContent).toBe("Give full access for every new task in spark");
+  expect($("access-confirm")?.textContent).toBe("Give full access");
   $("access-confirm")?.click();
   await tick();
   expect(onchoose).toHaveBeenLastCalledWith("full_access", { runWaiting: false, optIn: false, commands: false });
