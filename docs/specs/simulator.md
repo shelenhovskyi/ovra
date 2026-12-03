@@ -48,6 +48,9 @@ agent starts shows up.
   `launch`). Today the agent runs `xcrun` in its own shell, which works
   only while the macOS sandbox is off (it has no CoreSimulator access).
 - Re-read the screen size in points when the simulator rotates.
+- Before the macOS sandbox goes on: tie a share to the simulator's boot
+  (for example `lastBootedAt` in `simctl list --json`), so one stopped and
+  started again elsewhere while nobody looked is not the project's.
 - Android emulators behind the same trait.
 - Faster frames (`simctl io recordVideo` to a stream) if polling is slow.
 - Shut down simulators Ovra booted when the project closes.
