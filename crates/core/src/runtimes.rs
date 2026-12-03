@@ -137,6 +137,10 @@ impl AgentRuntime for AgentRuntimes {
             .unwrap_or_default()
     }
 
+    fn account_dir(&self, config_dir: Option<PathBuf>) -> Option<PathBuf> {
+        self.of(AgentKind::Claude)?.account_dir(config_dir)
+    }
+
     fn config_dirs(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         // Accounts are Claude's only (docs/specs/more-agents.md).
         match self.of(AgentKind::Claude) {

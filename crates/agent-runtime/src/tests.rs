@@ -1365,3 +1365,17 @@ async fn a_new_level_reaches_the_running_session_as_control_requests() {
         None => panic!("the session did not start"),
     }
 }
+
+#[test]
+fn an_accounts_own_folder_is_its_config_dir_or_the_default() {
+    let home = PathBuf::from("/home/a");
+    assert_eq!(
+        account_dir(None, Some(home.clone())),
+        Some(home.join(".claude"))
+    );
+    assert_eq!(
+        account_dir(Some(home.join(".claude-work")), Some(home.clone())),
+        Some(home.join(".claude-work"))
+    );
+    assert_eq!(account_dir(None, None), None);
+}

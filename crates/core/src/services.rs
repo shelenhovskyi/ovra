@@ -1350,6 +1350,13 @@ pub trait AgentRuntime: Send + Sync + Debug {
             ))
         })
     }
+    /// The folder of an account's own skills, subagents, commands, `CLAUDE.md`
+    /// and settings: `config_dir`, or the default account's folder when it
+    /// is `None`. Runtimes without accounts have none.
+    fn account_dir(&self, config_dir: Option<PathBuf>) -> Option<PathBuf> {
+        let _ = config_dir;
+        None
+    }
     /// Configuration folders of other accounts found on this computer, as
     /// suggestions. Runtimes without accounts find none.
     fn config_dirs(&self) -> BoxFuture<'_, Vec<PathBuf>> {

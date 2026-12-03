@@ -178,6 +178,11 @@ const CLAUDE: Capabilities = Capabilities {
     images: true,
 };
 
+/// An account's own folder: its `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+fn account_dir(config_dir: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    config_dir.or_else(|| home.map(|h| h.join(".claude")))
+}
+
 impl AgentRuntime for ClaudeCli {
     fn providers(&self) -> Vec<ProviderInfo> {
         vec![ProviderInfo {
@@ -260,6 +265,10 @@ impl AgentRuntime for ClaudeCli {
             // Another provider's sessions never ran here.
             AgentKind::Gemini | AgentKind::Codex => ToolCall::default(),
         }
+    }
+
+    fn account_dir(&self, config_dir: Option<PathBuf>) -> Option<PathBuf> {
+        account_dir(config_dir, detect::Env::current().home)
     }
 
     fn config_dirs(&self) -> BoxFuture<'_, Vec<PathBuf>> {
