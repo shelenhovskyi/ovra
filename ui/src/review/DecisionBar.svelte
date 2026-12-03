@@ -163,13 +163,14 @@ function measure(node: HTMLElement): (() => void) | undefined {
 }
 const compact = $derived((barWidth > 0 && barWidth < COMPACT) || (windowWidth > 0 && windowWidth < NARROW));
 /** Why Ovra left these changes for the person, with Keep changes set to Automatically. */
-const held = $derived(heldLine(open));
 /**
  * Git's own settings changed: Keep leaves them, but the person must hear it
  * before their next commit. The changes' summary says it once they are on
  * screen; until then the bar does, as Keep no longer waits for them.
  */
 const gitWarnings = $derived(shown ? [] : open.map(gitWarning).filter((w): w is string => w !== null));
+/** The reason the git warning already gives is not said twice. */
+const held = $derived(gitWarnings.length > 0 && open.some((i) => i.held?.kind === "git") ? null : heldLine(open));
 const moved = $derived([
   // Keep acts without them on screen; Show changes stands beside it, or in More where the row has no room.
   ...(!shown && (compact || clash !== null || failed !== null) ? [{ label: "Show changes", run: showChanges }] : []),
