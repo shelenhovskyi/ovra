@@ -10,7 +10,7 @@
 //! glob the shell may expand to one, not one a variable or a script
 //! builds. Full access is a level the person chose with a risk sentence.
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use crate::protocol::agents::{ToolCall, ToolKind};
 use crate::protocol::policy::{Policy, PolicyAction};
@@ -33,6 +33,9 @@ pub(crate) struct Guard<'a> {
     /// Ovra's own data: the project list, rules, sessions, secrets and
     /// the workers' copies (one of which may be the session's own).
     pub(crate) data_dir: Option<&'a Path>,
+    /// The copies of the parts of the task the session coordinates, in
+    /// Ovra's data: the task's own work, which it may read unasked.
+    pub(crate) copies: &'a [PathBuf],
 }
 
 /// Why full access asks about something: the "Always asks" list, or a
@@ -116,12 +119,21 @@ pub(crate) fn asks(
         ToolKind::Edit | ToolKind::Delete | ToolKind::Move
     );
     let removes = matches!(call.kind, ToolKind::Delete | ToolKind::Move);
+    // A coordinator reads its parts' copies as its own task's work; keys
+    // and agents' settings in them still ask. A search's pattern is from
+    // its folder, so every path of the call is placed from that copy.
+    let copy = matches!(call.kind, ToolKind::Read | ToolKind::Search)
+        .then(|| call.paths.iter().find_map(|p| led_copy(guard, p)))
+        .flatten();
     let path = call.paths.iter().find_map(|p| {
         let path = Named {
             text: p,
             shell: false,
         };
-        always_asks(guard, work_dir, &path, changes, removes)
+        match copy {
+            Some(copy) => always_asks(guard, copy, &path, false, false),
+            None => always_asks(guard, work_dir, &path, changes, removes),
+        }
     });
     if path.is_some() {
         return path;
@@ -216,6 +228,20 @@ fn in_folder(work_dir: &Path, path: &Path) -> Option<String> {
         let name = "ovra-probe";
         (super::inside(work_dir, &path.join(name)).as_deref() == Some(name)).then(String::new)
     })
+}
+
+/// The copy of one of the coordinated task's parts that `path`, a full
+/// path a tool names, is in (or is).
+fn led_copy<'a>(guard: &Guard<'a>, path: &str) -> Option<&'a Path> {
+    let path = Path::new(path);
+    if !path.is_absolute() {
+        return None;
+    }
+    guard
+        .copies
+        .iter()
+        .find(|copy| in_folder(copy, path).is_some())
+        .map(PathBuf::as_path)
 }
 
 /// The names of `path` with `..` taken away as written.

@@ -18,6 +18,7 @@ fn runs_with(policy: &Policy, tool: &str, input: serde_json::Value) -> bool {
     let guard = Guard {
         policy,
         data_dir: None,
+        copies: &[],
     };
     allows(&guard, tool, &call, Path::new(WORK))
 }
@@ -151,6 +152,7 @@ fn ovras_own_data_asks_but_the_sessions_own_copy_in_it_runs() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        copies: &[],
     };
     let runs = |tool: &str, input: serde_json::Value| {
         let call = crate::fakes::tool(tool, input).call;
@@ -181,6 +183,7 @@ fn a_data_folder_with_a_space_asks_quoted_escaped_or_by_its_name() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        copies: &[],
     };
     let runs = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -234,6 +237,7 @@ fn removing_a_folder_that_holds_ovras_data_or_a_stricter_folder_asks() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        copies: &[],
     };
     let work = Path::new("/Users/me/code/app");
     let runs = |tool: &str, input: serde_json::Value| {
@@ -270,6 +274,7 @@ fn a_command_that_names_its_own_copy_by_its_full_path_stays_in_it() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        copies: &[],
     };
     let asks = |command: &str| {
         let call = crate::fakes::tool("Bash", bash(command)).call;
@@ -316,6 +321,7 @@ fn each_question_at_full_access_says_why() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        copies: &[],
     };
     let lines: Vec<String> = [
         ("Read", json!({"file_path": ".env"})),
@@ -359,6 +365,7 @@ fn a_folder_that_holds_ovras_data_still_asks_for_it_by_a_relative_path() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        copies: &[],
     };
     // A project opened at the home folder.
     let home = Path::new("/home/me");
@@ -370,4 +377,70 @@ fn a_folder_that_holds_ovras_data_still_asks_for_it_by_a_relative_path() {
     assert!(!runs("sqlite3 .local/share/ovra/ovra.db"));
     let edit = crate::fakes::tool("Edit", json!({"file_path": ".local/share/ovra/x"})).call;
     assert!(!allows(&guard, "Edit", &edit, home));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_coordinator_reads_its_parts_copies_but_not_the_rest_of_ovras_data() {
+    let data = Path::new("/Users/me/Library/Application Support/dev.ovra.app");
+    let part = data.join("worktrees/44c2/t16/text-slugify");
+    let policy = Policy::default();
+    let copies = [part.clone()];
+    let guard = Guard {
+        policy: &policy,
+        data_dir: Some(data),
+        copies: &copies,
+    };
+    let in_part = |name: &str| part.join(name).to_string_lossy().into_owned();
+    let runs = |tool: &str, input: serde_json::Value| {
+        let call = crate::fakes::tool(tool, input).call;
+        allows(&guard, tool, &call, Path::new("/Users/me/code/app"))
+    };
+    assert!(runs("Read", json!({"file_path": in_part("package.json")})));
+    assert!(runs("Read", json!({"file_path": in_part("src/index.js")})));
+    assert!(runs(
+        "Grep",
+        json!({"pattern": "slug", "path": in_part("")})
+    ));
+    assert!(runs(
+        "Glob",
+        json!({"pattern": "**/*.js", "path": in_part("src")})
+    ));
+    for (tool, input) in [
+        // Keys and agents' settings in a part's copy still ask.
+        ("Read", json!({"file_path": in_part(".env")})),
+        (
+            "Read",
+            json!({"file_path": in_part(".claude/settings.json")}),
+        ),
+        // Changes there are the part's, not its coordinator's.
+        ("Edit", json!({"file_path": in_part("package.json")})),
+        ("Write", json!({"file_path": in_part("x.js")})),
+        // A path that leaves the copy, another task's copy, Ovra's own data.
+        ("Read", json!({"file_path": in_part("../../../../ovra.db")})),
+        (
+            "Read",
+            json!({"file_path": format!("{}/worktrees/44c2/t17/other/package.json", data.display())}),
+        ),
+        (
+            "Read",
+            json!({"file_path": format!("{}/ovra.db", data.display())}),
+        ),
+        // A search's pattern that climbs out of the copy it searches.
+        (
+            "Glob",
+            json!({"pattern": "../../../../*.db", "path": in_part("")}),
+        ),
+        (
+            "Grep",
+            json!({"pattern": "x", "glob": "../../../../ovra.*", "path": in_part("src")}),
+        ),
+        // A name relative to the coordinator's folder is not in the copy.
+        (
+            "Read",
+            json!({"file_path": "../../Library/Application Support/dev.ovra.app/ovra.db"}),
+        ),
+    ] {
+        assert!(!runs(tool, input.clone()), "{tool} {input}");
+    }
 }

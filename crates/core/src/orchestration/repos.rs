@@ -189,6 +189,25 @@ pub(super) fn note(core: &Core, made: &[Made]) -> Option<String> {
     Some(text)
 }
 
+/// The copies of the parts of the task `session` coordinates: each
+/// worker's worktree and its copies of linked repositories. Empty for a
+/// session that coordinates no task.
+pub(crate) fn led_copies(core: &Core, session: &SessionId) -> Vec<PathBuf> {
+    let state = core.orchestration_state();
+    let guard = state.lock();
+    guard
+        .tasks
+        .iter()
+        .filter(|t| &t.coordinator == session)
+        .flat_map(|t| &t.workers)
+        .flat_map(|w| {
+            std::iter::once(w.worktree.as_str()).chain(w.repos.iter().map(|c| c.worktree.as_str()))
+        })
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// The linked repositories of the worker `session` and its copy of each.
 pub(crate) fn linked_projects(core: &Core, session: &SessionId) -> Vec<(ProjectId, PathBuf)> {
     let state = core.orchestration_state();

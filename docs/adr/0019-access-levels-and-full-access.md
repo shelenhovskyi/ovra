@@ -55,7 +55,8 @@ three, and the owner approved them with its decisions D1, D2 and D10.
   own branch, and any command that names a forced push (Ovra itself never
   force-pushes); at full access any `git push` and any `gh`, `hub` or
   `glab`, which act with the person's login; Ovra's own rules and data
-  (its data folder outside the task's own copy), `.ovra/`, and the agent's
+  (its data folder outside the task's own copy; a coordinator also reads
+  its parts' copies unasked, but never changes them), `.ovra/`, and the agent's
   own settings and hooks. A shell glob that may expand to one of these
   counts as naming it, and a `cd` out of the task's folder asks.
 - **Folder rules survive full access.** A rule the person made stricter

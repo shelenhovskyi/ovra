@@ -44,7 +44,7 @@ pub(crate) use board::{claimed_write, take_recommended};
 pub use ide::{Output, WorkerState};
 pub(crate) use policy::{IDE_TOOL_PREFIX, decide};
 pub use push::{PushArgs, Pushed};
-pub(crate) use repos::{linked, linked_projects, refuse_linked};
+pub(crate) use repos::{led_copies, linked, linked_projects, refuse_linked};
 
 use crate::Core;
 use crate::protocol::agents::{AgentStatus, SessionId};

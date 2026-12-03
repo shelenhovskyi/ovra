@@ -142,3 +142,47 @@ async fn a_job_started_before_full_access_keeps_its_level_until_the_person_raise
     let full = Some(AccessLevel::FullAccess);
     assert!(levels(&f.core).await.iter().all(|(_, l)| *l == full));
 }
+
+#[tokio::test]
+async fn a_coordinator_at_full_access_reads_its_parts_copies_in_ovras_data_unasked() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(Arc::new(MemoryFs::default()))
+        .agents(agent)
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .data_dir(PathBuf::from(crate::test_path!("/data")))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work", "access": "full_access"}});
+    ok(&core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    let copies = crate::orchestration::led_copies(&core, &sid("s1"));
+    let [copy] = copies.as_slice() else {
+        panic!("one part's copy: {copies:?}");
+    };
+    assert!(copy.starts_with(WORKTREES));
+    let lead = crate::agents::AgentHost::new(
+        sid("s1"),
+        ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    );
+    let file = copy.join("package.json").to_string_lossy().into_owned();
+    let read = crate::fakes::tool("Read", json!({"file_path": file}));
+    assert_eq!(
+        lead.ask(read, None, None).await.decision,
+        crate::protocol::permissions::Decision::Allow
+    );
+    // The part's copy is no one else's: its worker has none to lead.
+    assert!(crate::orchestration::led_copies(&core, &sid("s2")).is_empty());
+}

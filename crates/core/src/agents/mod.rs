@@ -1215,9 +1215,11 @@ impl AgentHost {
             && access == Some(crate::protocol::policy::AccessLevel::FullAccess)
             && !core.on_remote_machine();
         if full {
+            let copies = crate::orchestration::led_copies(&core, &self.session);
             let guard = crate::policy::full::Guard {
                 policy: &policy,
                 data_dir: core.data_dir(),
+                copies: &copies,
             };
             return Ok(
                 match crate::policy::full::asks(&guard, &tool.name, &tool.call, &cwd) {
