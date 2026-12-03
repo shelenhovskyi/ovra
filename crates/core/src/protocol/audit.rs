@@ -241,6 +241,9 @@ pub enum DecidedBy {
 #[serde(rename_all = "snake_case")]
 pub enum ReviewAction {
     Approved,
+    /// Ovra kept the changes by the person's "Keep changes:
+    /// Automatically" (`docs/specs/auto-keep.md`).
+    AutoKept,
     PartlyApproved,
     Rejected,
     UndoneReject,

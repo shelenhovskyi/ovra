@@ -84,6 +84,7 @@ const REVIEW: Record<ReviewAction, string> = {
   hunk_discarded: "part of a file discarded",
   undone_discard: "discarded part put back",
   undone_keep: "keep undone",
+  auto_kept: "kept automatically",
   changes_asked: "sent back with changes asked",
 };
 

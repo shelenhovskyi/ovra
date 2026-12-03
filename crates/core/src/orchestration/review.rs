@@ -104,6 +104,14 @@ pub(super) struct Entry {
     /// `ReviewItem::ready_ms`.
     #[serde(default)]
     ready_ms: Option<u64>,
+    /// `ReviewItem::auto_kept`.
+    #[serde(default)]
+    pub(super) auto_kept: bool,
+    /// The person took the item in hand (asked for changes, discarded a
+    /// part, brought the project in, undid a decision): it waits for their
+    /// own Keep (`docs/specs/auto-keep.md`).
+    #[serde(default)]
+    pub(super) manual: bool,
 }
 
 /// Open, or published and so still the worker's live work.
@@ -239,6 +247,8 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         kept_from: None,
         step: None,
         ready_ms: None,
+        auto_kept: false,
+        manual: false,
     });
     orchestration.save(&state);
 }
@@ -484,49 +494,13 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             fingerprint,
             include_protected,
         } => {
-            // A check still running must not touch files being applied;
-            // it runs in the main repository's copy only.
-            let entry = find(core, &id)?;
-            if main_item(core, &entry) {
-                super::check::forget(core, &entry.session);
-            }
-            // A part of a split task merges with what the project holds
-            // now, only once Keep's own checks that write nothing passed.
-            check_open(&entry)?;
-            super::after::may_keep(core, &entry.session)?;
-            if commit.as_deref().is_some_and(|m| m.trim().is_empty()) {
-                return Err(ProtocolError::new(
-                    ErrorCode::BadRequest,
-                    "the commit message is empty",
-                ));
-            }
-            let reviewed =
-                super::behind::merge_for_keep(core, &id, fingerprint, include_protected).await?;
-            let choice = Approval {
+            let choice = Keep {
                 commit,
-                reviewed,
+                fingerprint,
                 include_protected,
+                auto: false,
             };
-            let (item, conflicts) = approve(core, &id, choice).await?;
-            let action = if item.state == ReviewState::PartlyApproved {
-                ReviewAction::PartlyApproved
-            } else {
-                ReviewAction::Approved
-            };
-            audit(core, &item, action);
-            prune(core, &item.project).await;
-            clean_up(core, item.project.clone(), item.session.clone()).await;
-            let what = if item.state == ReviewState::PartlyApproved {
-                "had its work approved by the person, except files the person had changed too, that wait for the direct session, or protected files the person did not include: those were not copied and wait for the person"
-            } else if conflicts.is_empty() {
-                "had its work approved by the person"
-            } else {
-                "had its work approved by the person; files they had changed too keep their version"
-            };
-            super::tasks::tell_coordinator(core, &item.session, what);
-            super::after::decided(core, &item.session);
-            super::after::kept(core, &item.project).await;
-            Ok(done((item, conflicts, Vec::new())))
+            Ok(done(keep(core, &id, choice).await?))
         }
         ReviewRequest::Reject { id } => {
             let entry = find(core, &id)?;
@@ -581,19 +555,22 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             Ok(done(outcome))
         }
         ReviewRequest::UndoKeep { id } => {
-            let outcome = undo_keep(core, &id).await?;
+            let mut outcome = undo_keep(core, &id).await?;
+            outcome.0 = in_hand(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::UndoneKeep);
             super::after::decided(core, &outcome.0.session);
             prune(core, &outcome.0.project).await;
             Ok(done(outcome))
         }
         ReviewRequest::UndoReject { id } => {
-            let outcome = undo_reject(core, &id).await?;
+            let mut outcome = undo_reject(core, &id).await?;
+            outcome.0 = in_hand(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::UndoneReject);
             Ok(done(outcome))
         }
         ReviewRequest::DiscardHunk { id, path, hunk } => {
-            let outcome = super::hunks::discard(core, &id, &path, hunk).await?;
+            let mut outcome = super::hunks::discard(core, &id, &path, hunk).await?;
+            outcome.0 = in_hand(core, &id).await?;
             audit(core, &outcome.0, ReviewAction::HunkDiscarded);
             Ok(done(outcome))
         }
@@ -605,6 +582,7 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
         ReviewRequest::Comment { id, text, lines } => {
             let text = super::hunks::with_lines(&text, &lines)?;
             comment(core, &id, text).await?;
+            in_hand(core, &id).await?;
             Ok(Response::Ok(OkResponse::Ok))
         }
         ReviewRequest::CheckLog { id } => {
@@ -626,8 +604,23 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             let warnings = super::warnings::of(core, &entry).await?;
             Ok(Response::Review(ReviewResponse::Warnings { warnings }))
         }
+        ReviewRequest::AutoKeep => Ok(auto_keep_answer(
+            !core.project_store().agent_settings()?.review_each,
+        )),
+        ReviewRequest::SetAutoKeep { on } => {
+            crate::agents::change_settings(core.project_store(), |s| {
+                s.review_each = !on;
+                Ok(())
+            })?;
+            if on {
+                super::auto_keep::all(core);
+            }
+            Ok(auto_keep_answer(on))
+        }
         ReviewRequest::Update { id, conflicts } => {
             let done = super::behind::update(core, &id, conflicts).await?;
+            // Its answer keeps `behind`, which only it and the list fill.
+            in_hand(core, &id).await?;
             Ok(Response::Review(ReviewResponse::Updated {
                 item: Box::new(done.item),
                 files: done.files,
@@ -636,6 +629,20 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
             }))
         }
     }
+}
+
+fn auto_keep_answer(on: bool) -> Response {
+    Response::Review(ReviewResponse::AutoKeep { on })
+}
+
+/// The person took item `id` in hand: Ovra no longer keeps it for them
+/// (`docs/specs/auto-keep.md`). Answers the item as it is now.
+async fn in_hand(core: &Core, id: &ReviewId) -> Result<ReviewItem> {
+    let entry = update(core, id, |e| {
+        e.manual = true;
+        e.auto_kept = false;
+    })?;
+    item(core, &entry).await
 }
 
 pub(super) fn find(core: &Core, id: &ReviewId) -> Result<Entry> {
@@ -881,6 +888,7 @@ async fn current(core: &Core, entry: &Entry) -> Result<(ReviewItem, Option<Strin
             .flatten(),
         behind: None,
         last_step: super::step::base(core, entry).await.is_some(),
+        auto_kept: entry.auto_kept && !live(entry.state),
     };
     Ok((item, tree))
 }
@@ -1192,6 +1200,84 @@ fn rel_paths(files: &[FileChange]) -> Result<Vec<RelPath>> {
     paths.sort_unstable();
     paths.dedup();
     paths.into_iter().map(RelPath::parse).collect()
+}
+
+/// A Keep: the person's `review.approve`, or Ovra's for them
+/// (`auto`, `docs/specs/auto-keep.md`).
+pub(super) struct Keep {
+    pub(super) commit: Option<String>,
+    pub(super) fingerprint: Option<String>,
+    pub(super) include_protected: bool,
+    pub(super) auto: bool,
+}
+
+/// Keeps item `id`'s changes as `choice` says, records it and tells the
+/// task's coordinator.
+pub(super) async fn keep(
+    core: &Core,
+    id: &ReviewId,
+    choice: Keep,
+) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    let Keep {
+        commit,
+        fingerprint,
+        include_protected,
+        auto,
+    } = choice;
+    // A check still running must not touch files being applied;
+    // it runs in the main repository's copy only.
+    let entry = find(core, id)?;
+    if main_item(core, &entry) {
+        super::check::forget(core, &entry.session);
+    }
+    // A part of a split task merges with what the project holds
+    // now, only once Keep's own checks that write nothing passed.
+    check_open(&entry)?;
+    super::after::may_keep(core, &entry.session)?;
+    if commit.as_deref().is_some_and(|m| m.trim().is_empty()) {
+        return Err(ProtocolError::new(
+            ErrorCode::BadRequest,
+            "the commit message is empty",
+        ));
+    }
+    let reviewed = super::behind::merge_for_keep(core, id, fingerprint, include_protected).await?;
+    let choice = Approval {
+        commit,
+        reviewed,
+        include_protected,
+    };
+    let (mut item, conflicts) = approve(core, id, choice).await?;
+    let partly = item.state == ReviewState::PartlyApproved;
+    if auto {
+        let entry = update(core, id, |e| e.auto_kept = true)?;
+        item = self::item(core, &entry).await?;
+    }
+    let action = match (auto, partly) {
+        (_, true) => ReviewAction::PartlyApproved,
+        (true, false) => ReviewAction::AutoKept,
+        (false, false) => ReviewAction::Approved,
+    };
+    audit(core, &item, action);
+    prune(core, &item.project).await;
+    clean_up(core, item.project.clone(), item.session.clone()).await;
+    let by = if auto {
+        "kept by Ovra, as the person's setting keeps work that is ready and passes its check (the person can undo it)"
+    } else {
+        "approved by the person"
+    };
+    let what = if partly {
+        format!(
+            "had its work {by}, except files the person had changed too, that wait for the direct session, or protected files the person did not include: those were not copied and wait for the person"
+        )
+    } else if conflicts.is_empty() {
+        format!("had its work {by}")
+    } else {
+        format!("had its work {by}; files they had changed too keep their version")
+    };
+    super::tasks::tell_coordinator(core, &item.session, &what);
+    super::after::decided(core, &item.session);
+    super::after::kept(core, &item.project).await;
+    Ok((item, conflicts, Vec::new()))
 }
 
 /// What the person chose in `review.approve`.
@@ -2112,6 +2198,8 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         kept: None,
         kept_from: None,
         ready_ms: Some(agents::now_ms()),
+        auto_kept: false,
+        manual: false,
         ..decided.clone()
     };
     // New work ends the undo of the decided item's last replace, and of

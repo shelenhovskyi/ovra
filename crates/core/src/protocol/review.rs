@@ -153,6 +153,10 @@ pub struct ReviewItem {
     /// "The last step").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub last_step: bool,
+    /// Ovra kept it by the person's "Keep changes: Automatically"
+    /// (`docs/specs/auto-keep.md`), not the person's own Keep.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_kept: bool,
 }
 
 /// How far the project moved on since a worker's base.
@@ -375,6 +379,14 @@ pub enum ReviewRequest {
     /// works. When files conflict nothing is written, unless `conflicts`:
     /// then they are written with conflict markers. Answers
     /// `review.updated`.
+    /// Whether Ovra keeps a task's changes by itself once they are ready
+    /// and pass (`docs/specs/auto-keep.md`); on by default. Answers
+    /// `review.auto_keep`.
+    #[serde(rename = "review.auto_keep")]
+    AutoKeep,
+    /// Turns it on or off; answers `review.auto_keep`.
+    #[serde(rename = "review.set_auto_keep")]
+    SetAutoKeep { on: bool },
     #[serde(rename = "review.update")]
     Update {
         id: ReviewId,
@@ -431,6 +443,8 @@ pub enum ReviewResponse {
     /// In file order, then line order; at most a few per file.
     #[serde(rename = "review.warnings")]
     Warnings { warnings: Vec<ReviewWarning> },
+    #[serde(rename = "review.auto_keep")]
+    AutoKeep { on: bool },
     /// After `review.update`.
     #[serde(rename = "review.updated")]
     Updated {

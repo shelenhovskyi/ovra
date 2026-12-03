@@ -58,6 +58,8 @@ export class FakeAgentCore implements Transport {
   boards = new Map<string, BoardEntry[]>();
   /** `board.set_take_recommended`: Ovra takes an unanswered question's recommendation after 30 minutes. */
   takeRecommended = false;
+  /** `review.set_auto_keep`: Ovra keeps a finished task's changes itself (docs/specs/auto-keep.md). */
+  autoKeep = true;
   /** Each project's Coordinator conversation; `orchestration.start` with `from_coordinator` adds to it. */
   /** "hold": `coordinator.send` writes the person's line and answers nothing, as while the Coordinator thinks. */
   answers: "answer" | "hold" = "answer";
@@ -354,6 +356,11 @@ export class FakeAgentCore implements Transport {
           data: { entries: entries.slice(request.params.since ?? 0), next: entries.length, open_for_person: [] },
         };
       }
+      case "review.auto_keep":
+        return { type: "review.auto_keep", data: { on: this.autoKeep } };
+      case "review.set_auto_keep":
+        this.autoKeep = request.params.on;
+        return { type: "review.auto_keep", data: { on: this.autoKeep } };
       case "board.take_recommended":
         return { type: "board.take_recommended", data: { on: this.takeRecommended } };
       case "board.set_take_recommended":

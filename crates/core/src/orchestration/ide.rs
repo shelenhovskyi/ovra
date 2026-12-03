@@ -185,6 +185,8 @@ impl Core {
         if entry.mode == SessionMode::Isolated {
             super::check::start(self, &entry).await;
         }
+        // A worker asked for while idle has no turn end to come.
+        super::auto_keep::consider(self, &session);
         // An idle worker that asks for review makes room.
         super::slots::start_queued(self, &caller.project);
         // The coordinator hears of it when the worker's turn ends

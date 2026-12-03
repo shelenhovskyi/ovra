@@ -733,6 +733,10 @@ pub struct AgentSettings {
     /// after 30 minutes without an answer
     /// (`docs/specs/deferred-questions.md`); off by default.
     pub take_recommended: bool,
+    /// The person keeps each task's changes themselves; off by default,
+    /// when Ovra keeps them once they are ready and pass
+    /// (`docs/specs/auto-keep.md`).
+    pub review_each: bool,
 }
 
 /// The entries of a list that can be read.

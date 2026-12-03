@@ -10,6 +10,7 @@
 
 mod after;
 mod answer;
+mod auto_keep;
 mod behind;
 mod board;
 mod check;
@@ -136,6 +137,8 @@ struct State {
     checks_made: u64,
     /// Each project's copy made ahead ([`ready`]).
     ready: BTreeMap<ProjectId, ready::Ready>,
+    /// Items Ovra is keeping for the person now ([`auto_keep`]); not saved.
+    keeping: BTreeSet<crate::protocol::review::ReviewId>,
 }
 
 impl Orchestration {
@@ -304,7 +307,10 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         tasks::stop_workers_of(core, session);
     }
     match status {
-        AgentStatus::Idle => tasks::turn_ended(core, session),
+        AgentStatus::Idle => {
+            tasks::turn_ended(core, session);
+            auto_keep::consider(core, session);
+        }
         AgentStatus::Stopped => tasks::tell_coordinator(core, session, "stopped"),
         AgentStatus::Failed { message } => {
             // The runtime's error may quote the CLI or a hook: one short

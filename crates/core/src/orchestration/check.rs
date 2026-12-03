@@ -83,6 +83,11 @@ impl Run {
     fn unfinished(&self) -> bool {
         self.state == ReviewCheckState::Running
     }
+
+    /// Unfinished, and judging `review`.
+    pub(super) fn unfinished_for(&self, review: &ReviewId) -> bool {
+        &self.review == review && self.unfinished()
+    }
 }
 
 impl Drop for Run {
@@ -342,6 +347,9 @@ fn finish(
         }
     }
     changed(core, entry);
+    if state == ReviewCheckState::Passed {
+        super::auto_keep::consider(core, &entry.session);
+    }
 }
 
 /// Saves the item's finished check, or forgets it; whether that changed

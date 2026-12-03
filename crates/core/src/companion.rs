@@ -130,7 +130,10 @@ pub(crate) fn allows(request: &Request) -> bool {
             | ReviewRequest::DiscardHunk { .. }
             | ReviewRequest::UndoDiscard { .. }
             | ReviewRequest::Comment { .. }
-            | ReviewRequest::Update { .. } => false,
+            | ReviewRequest::Update { .. }
+            // Who keeps changes is chosen on the computer only.
+            | ReviewRequest::AutoKeep
+            | ReviewRequest::SetAutoKeep { .. } => false,
         },
         // Questions that wait: the phone reads a task's board and answers
         // the questions on it (docs/specs/deferred-questions.md); notes and

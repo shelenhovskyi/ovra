@@ -107,6 +107,7 @@ export type ReviewAction =
   | "hunk_discarded"
   | "undone_discard"
   | "undone_keep"
+  | "auto_kept"
   /** The person asked the agent for changes; the entry's `note` holds their words. */
   | "changes_asked";
 

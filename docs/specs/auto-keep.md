@@ -1,0 +1,45 @@
+# Ovra keeps a task's changes
+
+Owner's decision (2026-12-03): by default the Coordinator keeps a finished
+task's changes, and a setting switches back to the person's own Keep.
+
+## Behaviour
+
+Settings > Agents, "Keep changes": **Automatically** (default) or **After I
+review them**. The core keeps the choice (`AgentSettings::review_each`,
+`review.auto_keep`, `review.set_auto_keep`; the phone cannot change it).
+
+With Automatically, Ovra keeps an item as the person's Keep would, without a
+commit, so Undo works until a commit takes the files in
+(`orchestration/auto_keep.rs`). It looks when the worker's turn ends, when a
+worker asks for review while idle, when the project's check
+(`.ovra/check.json`) passes, and when the setting is turned on. It keeps only
+when all of these hold:
+
+- the item is a worker's, in its own copy, open, and its agent asked for
+  review; the agent is idle;
+- no check of it is running; a check the project defines passed and judged
+  these files (a failed, stale or not-run check waits);
+- it has changes, none of them protected or waiting for the folder task, and
+  no change to git hooks or config (or one that could not be compared);
+- no file clashes with the project, except a part of a split task whose
+  files merge cleanly (Keep merges them, as Keep all does);
+- `review.warnings` finds nothing (a deleted, skipped or weakened test);
+- the task has no open question to the person, is not one of several
+  attempts at one prompt, does not span repositories, and was not stopped;
+- the person has not taken the item in hand: asked for changes, discarded
+  a part, brought the project in, or undone a keep or discard.
+
+Anything else waits for the person exactly as before. A task in the
+person's folder always waits: its changes are already there.
+
+Ovra's keep is recorded as `auto_kept` in the audit log, the item carries
+`ReviewItem::auto_kept`, the decided bar says "Kept automatically.", and the
+task's coordinator hears that Ovra kept it. Pushes and commits still ask.
+
+## Assumptions
+
+- No check file means nothing to wait for: the worker's own "Checked:" line
+  is what the person reads. A project that wants a gate adds a check.
+- A "ready for review" notification can still show for a moment before the
+  keep; it goes once the item is decided.

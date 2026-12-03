@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use super::{Result, conflict, forbidden, not_found, tasks};
+use super::{Result, State, conflict, forbidden, not_found, tasks};
 use crate::Core;
 use crate::agents;
 use crate::path::RelPath;
@@ -1442,6 +1442,11 @@ fn answered(entries: &[BoardEntry], question: &EntryId) -> bool {
 pub(super) fn open_question(core: &Core, task: &TaskId) -> Option<String> {
     let state = core.orchestration_state();
     let state = state.lock();
+    open_question_in(&state, task)
+}
+
+/// [`open_question`] with the state held.
+pub(super) fn open_question_in(state: &State, task: &TaskId) -> Option<String> {
     let entries = &state.boards.get(task)?.entries;
     let open = open_for_person(entries);
     let first = open.first()?;

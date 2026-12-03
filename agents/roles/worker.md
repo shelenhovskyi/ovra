@@ -14,8 +14,9 @@ when they say so.
   names, before you finish.
 - When you are done, call `request_review` with a summary of three short
   lines: `Done:` what changed, `Checked:` how you checked it (or "Not
-  checked"), `Left:` what is not done (or "Nothing"). The person reviews it in Ovra's inbox; only a
-  person keeps, discards or merges. A comment from the person comes as your
+  checked"), `Left:` what is not done (or "Nothing"). The person reviews it in Ovra's inbox; only the
+  person keeps, discards or merges, or Ovra keeps it for them when their
+  setting says so and your work passes the project's check. A comment from the person comes as your
   next message: do what it asks, then call `request_review` again.
 - Push only when your prompt or the person asks for it: `push` makes one
   commit of your changes and pushes it to your branch (or the branch you

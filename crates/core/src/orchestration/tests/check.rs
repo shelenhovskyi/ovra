@@ -41,6 +41,7 @@ async fn checked_with(check: Option<&str>, agent: ScriptedAgent) -> Checked {
         json!({"method": "projects.add", "params": {"root": ROOT}}),
     )
     .await;
+    set_auto_keep(&core, false).await;
     Checked { core, dev, fs, wt }
 }
 
@@ -548,4 +549,49 @@ async fn run_again_works_for_an_ended_agent_and_not_for_a_decided_item() {
     let reject = json!({"method": "review.reject", "params": {"id": "r1"}});
     ok(&f.core, reject).await;
     assert_eq!(code(call(&f.core, run).await), ErrorCode::Conflict);
+}
+
+/// With "Keep changes: Automatically" (`docs/specs/auto-keep.md`) the keep
+/// waits for the check: a pass keeps, a failure leaves it to the person.
+#[tokio::test]
+async fn ovras_keep_waits_for_the_check_and_only_a_pass_keeps() {
+    for passes in [false, true] {
+        let f = checked(Some(r#"{"command": ["just", "check"]}"#)).await;
+        set_auto_keep(&f.core, true).await;
+        let mut rx = f.core.subscribe();
+        let me = worker(&f, &mut rx).await;
+        f.dev.hold_setup.store(true, Ordering::SeqCst);
+        if !passes {
+            *f.dev.setup_end.lock().unwrap_or_else(|e| e.into_inner()) = Some(SetupEnd::Failed {
+                step: 0,
+                code: Some(1),
+                reason: None,
+            });
+        }
+        assert!(f.core.request_review(&me, None, "done").await.is_ok());
+        crate::orchestration::auto_keep::run(&f.core, &sid("s2")).await;
+        assert_eq!(
+            reviews(&f.core).await[0].state,
+            ReviewState::Open,
+            "running"
+        );
+
+        f.dev.finish_setup();
+        settled(&f.core, &mut rx).await;
+        // The check's end looks again by itself; a failure keeps nothing.
+        crate::orchestration::auto_keep::run(&f.core, &sid("s2")).await;
+        let mut state = reviews(&f.core).await[0].state;
+        while passes && state == ReviewState::Open {
+            assert!(Core::next_event(&mut rx).await.is_some(), "core closed");
+            state = reviews(&f.core).await[0].state;
+        }
+        let want = if passes {
+            ReviewState::Approved
+        } else {
+            ReviewState::Open
+        };
+        assert_eq!(state, want, "passes: {passes}");
+        let kept = f.wt.files(ROOT).get("a.rs").map(String::as_str) == Some("two\n");
+        assert_eq!(kept, passes);
+    }
 }

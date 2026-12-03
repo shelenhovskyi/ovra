@@ -65,6 +65,8 @@ async fn fx_with_git(turns: Vec<Vec<Step>>, git: Option<Arc<crate::fakes::Memory
         json!({"method": "projects.add", "params": {"root": ROOT}}),
     )
     .await;
+    // The person keeps changes here; `auto_keep` tests turn Ovra's keep on.
+    set_auto_keep(&core, false).await;
     Fx {
         core,
         agent,
@@ -72,6 +74,15 @@ async fn fx_with_git(turns: Vec<Vec<Step>>, git: Option<Arc<crate::fakes::Memory
         fs,
         audit,
     }
+}
+
+/// The person's "Keep changes: Automatically" (`docs/specs/auto-keep.md`).
+async fn set_auto_keep(core: &Core, on: bool) {
+    ok(
+        core,
+        json!({"method": "review.set_auto_keep", "params": {"on": on}}),
+    )
+    .await;
 }
 
 fn say() -> Vec<Vec<Step>> {
@@ -3897,6 +3908,7 @@ async fn a_workers_worktree_is_watched_once_and_let_go_when_it_ends() {
 
 mod access;
 mod after;
+mod auto_keep;
 mod behind;
 mod check;
 mod coordinator;

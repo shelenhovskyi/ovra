@@ -94,6 +94,8 @@ export type ReviewItem = {
    * `last_step` shows it.
    */
   last_step?: boolean;
+  /** Ovra kept it by "Keep changes: Automatically" (docs/specs/auto-keep.md), not the person's own Keep. */
+  auto_kept?: boolean;
 };
 
 /** How far the project moved on since a worker's base. */
@@ -210,7 +212,10 @@ export type ReviewRequest =
    * Brings the project's changes since a worker's base into its worktree, merged with the worker's.
    * Conflicting files are written (with markers) only with `conflicts`.
    */
-  | { method: "review.update"; params: { id: ReviewId; conflicts?: boolean } };
+  | { method: "review.update"; params: { id: ReviewId; conflicts?: boolean } }
+  /** Whether Ovra keeps a task's changes by itself once ready and passing; on by default. */
+  | { method: "review.auto_keep" }
+  | { method: "review.set_auto_keep"; params: { on: boolean } };
 
 export type ReviewResponse =
   | { type: "review.list"; data: ReviewItem[] }
@@ -224,7 +229,8 @@ export type ReviewResponse =
   | { type: "review.check_log"; data: { lines: string[] } }
   | { type: "review.warnings"; data: { warnings: ReviewWarning[] } }
   /** After `review.update`: `files` that came in, `conflicts` written with markers when `written`, else why nothing was. */
-  | { type: "review.updated"; data: { item: ReviewItem; files: number; conflicts: string[]; written: boolean } };
+  | { type: "review.updated"; data: { item: ReviewItem; files: number; conflicts: string[]; written: boolean } }
+  | { type: "review.auto_keep"; data: { on: boolean } };
 
 export type ReviewEvent =
   /** Re-fetch the list. */
