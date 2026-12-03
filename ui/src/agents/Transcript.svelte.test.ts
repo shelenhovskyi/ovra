@@ -491,3 +491,21 @@ it("keeps the end of a long output, where the error is, and leaves out the middl
   expect(shown).toContain("characters left out");
   expect(shown.trimEnd().endsWith("KeyError: 'price'")).toBe(true);
 });
+
+it("shows a screenshot the agent took under its step, and nothing for one the core no longer keeps", async () => {
+  const shot = vi.fn((id: number) => (id === 2 ? Promise.resolve("data:image/png;base64,AA==") : Promise.reject()));
+  const took = (id: string, n: number): AgentMessage[] => [
+    { kind: "tool_use", id, name: "mcp__ovra__browser_screenshot", input: { page_id: "p1" } },
+    { kind: "tool_result", tool_use_id: id, output: `{"shot":${n}}\n[image]`, is_error: false },
+  ];
+  app = mount(Transcript, {
+    target: document.body,
+    props: { agent: "Claude", messages: [...took("t1", 1), ...took("t2", 2)], shot },
+  });
+  flushSync();
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=step-shot]")).toHaveLength(1));
+  expect(shot.mock.calls.map(([id]) => id)).toEqual([1, 2]);
+  const img = document.querySelector<HTMLImageElement>("[data-testid=step-shot]");
+  expect(img?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+  expect(img?.alt).toBe("Screenshot Claude took");
+});

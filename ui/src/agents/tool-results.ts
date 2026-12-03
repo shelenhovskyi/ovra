@@ -46,3 +46,10 @@ export function ideResult(tool: string, output: string): string | null {
       return null;
   }
 }
+
+/** The id of the screenshot Ovra kept for the person, from `browser_screenshot`'s answer; null for anything else. */
+export function shotId(tool: string, output: string): number | null {
+  if (tool !== `${PREFIX}browser_screenshot`) return null;
+  const id = parsed(output.split("\n", 1)[0] ?? "")?.shot;
+  return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : null;
+}

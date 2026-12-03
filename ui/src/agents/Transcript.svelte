@@ -40,7 +40,7 @@ import {
   turnCost,
   verbAndObject,
 } from "./steps";
-import { ideResult } from "./tool-results";
+import { ideResult, shotId } from "./tool-results";
 
 /**
  * `agent`: the provider's display name, such as `Claude`, for the speaker label.
@@ -61,6 +61,7 @@ import { ideResult } from "./tool-results";
  *   (Answer in reply, Start as tasks); left out, they offer nothing.
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
+ * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
  */
 let {
   messages,
@@ -83,6 +84,7 @@ let {
   onstartitems,
   bursts = false,
   live = true,
+  shot,
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -106,6 +108,7 @@ let {
   onstartitems?: () => void;
   bursts?: boolean;
   live?: boolean;
+  shot?: (id: number) => Promise<string>;
 } = $props();
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
@@ -411,6 +414,11 @@ const LITERAL: ReadonlySet<string> = new Set([
       {/if}
     </div>
   </details>
+  {@const kept = shot && step.use && step.result && !failed ? shotId(step.use.name, step.result.output) : null}
+  {#if shot && kept !== null}
+    <!-- The core keeps the last few; an older one shows nothing. -->
+    {#await shot(kept) then src}<img class="shot" {src} alt="Screenshot {agent} took" data-testid="step-shot" />{:catch}{/await}
+  {/if}
 {/snippet}
 
 {#snippet burst(entry: Burst, turn: number, current: boolean)}
@@ -827,6 +835,14 @@ const LITERAL: ReadonlySet<string> = new Set([
   .step > summary:hover,
   .group > summary:hover {
     color: var(--text);
+  }
+  .shot {
+    display: block;
+    max-width: min(100%, 480px);
+    max-height: 360px;
+    margin: var(--sp-1) 0 var(--sp-2) var(--sp-5);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-control);
   }
   .step > summary .label {
     overflow: hidden;

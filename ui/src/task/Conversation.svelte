@@ -65,6 +65,22 @@ $effect(() => {
   void session.id;
   return () => find.close();
 });
+/** Screenshots fetched once each, while the core still keeps them. */
+const shots = new Map<number, Promise<string>>();
+$effect(() => {
+  void session.id;
+  return () => shots.clear();
+});
+function shot(id: number): Promise<string> {
+  let found = shots.get(id);
+  if (!found) {
+    found = transport
+      .call({ method: "browser.shot", params: { session: session.id, id } })
+      .then(({ data }) => `data:image/png;base64,${data.png}`);
+    shots.set(id, found);
+  }
+  return found;
+}
 const capacity = $derived(sessions.capacity.get(session.project));
 /** Places free under the agent limit; agents already in line take theirs first. */
 const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working - capacity.queued) : undefined);
@@ -94,6 +110,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
     bursts
     live={false}
+    {shot}
   />
   {#snippet after()}
     {#if task.items.length > 0}{@render items()}{/if}
