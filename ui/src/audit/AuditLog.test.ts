@@ -40,10 +40,10 @@ async function setup() {
   return core;
 }
 
-/** Each row as it reads: a call's verb and input, else the entry's title. */
+/** Each row as it reads: its words, then its command or path. */
 const titles = () =>
   [...target.querySelectorAll("[data-testid=audit-entry] .row")].map((el) =>
-    [...el.querySelectorAll(".verb, .input, .title")].map((part) => part.textContent?.trim()).join(" "),
+    [...el.querySelectorAll(".lead, .code, .quote")].map((part) => part.textContent?.trim()).join(" "),
   );
 const chip = (id: string) => target.querySelector<HTMLButtonElement>(`[data-testid=audit-filter-${id}]`);
 
@@ -55,7 +55,7 @@ describe("AuditLog", () => {
     open?.click();
     await settle();
     expect(document.activeElement?.textContent).toBe("Activity log");
-    expect(titles()).toEqual(["Refused ls", "Ran ls", "Agent started"]);
+    expect(titles()).toEqual(["Refused ls", "ls", "Agent started without a sandbox"]);
     expect(target.querySelector("[data-testid=audit-entry]")?.className).toContain("refused");
 
     core.append(entry(4, { kind: "trust_changed", trusted: true, fingerprint: "9f2c" }));
@@ -82,7 +82,7 @@ describe("AuditLog", () => {
     core.append(entry(1, bash(true)));
     await settle();
     const first = target.querySelector("[data-testid=audit-entry]");
-    expect(first?.querySelector(".input")?.textContent).toBe("ls");
+    expect(first?.querySelector(".code")?.textContent).toBe("ls");
     expect(first?.querySelector(".detail")).toBeNull();
     first?.querySelector<HTMLButtonElement>(".row")?.click();
     await settle();

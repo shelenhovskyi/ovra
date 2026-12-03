@@ -185,7 +185,7 @@ group("describe", () => {
       "Server reachable on localhost:5173",
     );
     const revoked = entry(4, { kind: "loopback_revoked", server: "srv1", port: 5173, generation: 2 });
-    expect(shows("other", revoked)).toBe(true);
+    expect(shows("decisions", revoked)).toBe(false);
   });
 
   it("describes language servers, and warns about one without a sandbox", () => {
@@ -202,7 +202,6 @@ group("describe", () => {
       title: "Language server rust-analyzer failed",
       detail: "the server exited with code 2",
     });
-    expect(shows("other", entry(5, { ...stopped, reason: null }))).toBe(true);
   });
 
   it("describes browser navigations and counts refusals", () => {
@@ -234,7 +233,10 @@ group("describe", () => {
     expect(line({ ...question.event, author: { kind: "person" }, what: "note" } as AuditEvent).title).toBe(
       "A person wrote a note on a task board",
     );
-    expect(shows("other", question)).toBe(true);
+    expect([
+      shows("decisions", question),
+      shows("decisions", entry(7, { ...question.event, author: { kind: "person" } } as AuditEvent)),
+    ]).toEqual([false, true]);
   });
 
   it("says why the Coordinator started a task, ending the sentence once", () => {
@@ -252,10 +254,10 @@ group("describe", () => {
       input: "pnpm test auth",
       tone: "plain",
     });
-    expect([shows("commands", ran), shows("other", ran)]).toEqual([true, false]);
+    expect([shows("commands", ran), shows("decisions", ran)]).toEqual([true, true]);
   });
 
-  it("filters to commands, files, what asked the person, refusals and the rest", () => {
+  it("filters to commands, files, the person's decisions and refusals", () => {
     const allowed = entry(1, bash(true));
     const refused = entry(2, bash(false));
     const trust = entry(3, { kind: "trust_changed", trusted: true, fingerprint: null });
@@ -271,9 +273,8 @@ group("describe", () => {
     expect(kept("all")).toEqual([1, 2, 3, 4]);
     expect(kept("commands")).toEqual([1, 2]);
     expect(kept("files")).toEqual([4]);
-    expect(kept("asked")).toEqual([1, 4]);
+    expect(kept("decisions")).toEqual([1, 3, 4]);
     expect(kept("refused")).toEqual([2]);
-    expect(kept("other")).toEqual([3]);
   });
 
   it("writes local times without a locale", () => {

@@ -30,15 +30,34 @@ export const FILTERS = {
     keeps: (e: AuditEvent) => (e.kind === "tool_decided" && e.tool === "Bash") || e.kind === "person_command",
   },
   files: { label: "Files", keeps: (e: AuditEvent) => e.kind === "tool_decided" && FILE_TOOLS.includes(e.tool) },
-  asked: {
-    label: "Asked you",
-    keeps: (e: AuditEvent) => e.kind === "tool_decided" && (e.by.kind === "person" || e.by.kind === "phone"),
-  },
+  decisions: { label: "Your decisions", keeps: (e: AuditEvent) => byPerson(e) },
   refused: { label: "Refused", keeps: null },
-  other: { label: "Other", keeps: (e: AuditEvent) => e.kind !== "tool_decided" && e.kind !== "person_command" },
 } as const satisfies Record<string, { label: string; keeps: ((event: AuditEvent) => boolean) | null }>;
 
 export type Filter = keyof typeof FILTERS;
+
+/** What a person decided or did: approvals, reviews, access, rules, trust and their board answers. */
+function byPerson(e: AuditEvent): boolean {
+  switch (e.kind) {
+    case "tool_decided":
+      return e.by.kind === "person" || e.by.kind === "phone";
+    case "review_decided":
+      return e.action !== "auto_kept";
+    case "access_changed":
+    case "policy_changed":
+    case "trust_changed":
+    case "person_command":
+      return true;
+    case "rule_added":
+      return e.by.kind === "person" || e.by.kind === "phone";
+    case "board_entry":
+      return e.author.kind === "person";
+    case "browser_navigation":
+      return e.by === "person";
+    default:
+      return false;
+  }
+}
 
 /** Whether the entry passes the filter; Refused keeps refused calls and requests of every kind. */
 export function shows(filter: Filter, entry: AuditEntry): boolean {

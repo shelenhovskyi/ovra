@@ -9,11 +9,14 @@ import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
+import type { AuditEntry } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import EmptyState from "../shell/EmptyState.svelte";
+import Icon from "../shell/Icon.svelte";
 import ViewFrame from "../shell/ViewFrame.svelte";
-import { callLine, describe, FILTERS, type Filter, shortWhen, shows, verbOf, when } from "./describe";
+import { FILTERS, type Filter, shows, when } from "./describe";
 import { logFileName, logMarkdown, wholeLog } from "./export";
+import { gather, type Shown } from "./rows";
 import { AuditTrail } from "./trail.svelte";
 
 const { transport, workspace } = useOvra();
@@ -23,35 +26,56 @@ const sessions = agentSessions(transport);
 let filter = $state<Filter>("all");
 /** The rows the person opened to read who allowed them and their whole input. */
 let open = $state<number[]>([]);
+/** Folds of routine steps the person opened, by their newest entry. */
+let unfolded = $state<number[]>([]);
 let list = $state<HTMLElement>();
 /** Read out when older entries arrive. */
 let olderNote = $state("");
 
-const shown = $derived(
-  trail.entries
-    .filter((entry) => shows(filter, entry))
-    .reverse()
-    .map((entry) => {
-      const event = entry.event;
-      const described = describe(entry);
-      // A call reads as what it did and on what; anything else as its title.
-      const verb = event.kind === "tool_decided" ? (event.allowed ? verbOf(event.tool) : "Refused") : null;
-      const line = event.kind === "tool_decided" ? callLine(event.tool, described.input) : null;
-      return { entry, ...described, verb, line };
-    }),
+/** What an entry belongs to: its task (every agent of it, and its board), else its session, else the project. */
+function groupOf(entry: AuditEntry): string {
+  const role = entry.session ? sessions.roles.get(entry.session) : undefined;
+  if (role) return `task:${role.task}`;
+  if (entry.event.kind === "board_entry") return `task:${entry.event.task}`;
+  return entry.session ? `session:${entry.session}` : "project";
+}
+
+/** A task's title as the list shows it: its coordinator's, or its one agent's. */
+function groupTitle(key: string, entry: AuditEntry): string {
+  if (key === "project") return "Project";
+  if (key.startsWith("task:")) {
+    const task = key.slice(5);
+    const ids = [...sessions.roles].filter(([, r]) => r.task === task);
+    const id = (ids.find(([, r]) => r.kind === "coordinator") ?? ids[0])?.[0];
+    const title = id ? sessions.byId.get(id)?.title : undefined;
+    if (title) return title;
+  }
+  return entry.session ? sessions.name(entry.session) : "A task";
+}
+
+/** Which of a task's agents did it. */
+function agentOf(entry: AuditEntry): string | null {
+  const role = entry.session ? sessions.roles.get(entry.session) : undefined;
+  if (role?.kind === "worker") return role.name;
+  return role?.kind === "coordinator" ? "Coordinator" : null;
+}
+
+const groups = $derived(
+  gather(trail.entries.filter((e) => shows(filter, e)).reverse(), {
+    fold: filter === "all",
+    groupOf,
+    titleOf: groupTitle,
+    agentOf,
+  }),
 );
-/** Rows of one session in a run, under its name: who did it is said once. */
-const runs = $derived(
-  shown.reduce<{ session: string | null; rows: typeof shown }[]>((out, row) => {
-    const last = out.at(-1);
-    if (last && last.session === row.entry.session) last.rows.push(row);
-    else out.push({ session: row.entry.session, rows: [row] });
-    return out;
-  }, []),
-);
+const count = $derived(groups.reduce((n, g) => n + g.items.length, 0));
 
 function toggle(seq: number): void {
   open = open.includes(seq) ? open.filter((s) => s !== seq) : [...open, seq];
+}
+
+function toggleFold(seq: number): void {
+  unfolded = unfolded.includes(seq) ? unfolded.filter((s) => s !== seq) : [...unfolded, seq];
 }
 
 $effect(() => () => trail.dispose());
@@ -70,10 +94,6 @@ async function loadOlder(): Promise<void> {
   // At the start of the log the button goes; focus stays in the sheet, on its title.
   const view = list?.closest<HTMLElement>("[role=dialog]");
   if (view && !view.contains(document.activeElement)) view.querySelector<HTMLElement>("h2")?.focus();
-}
-
-function who(session: string | null): string {
-  return session ? sessions.name(session) : "Project";
 }
 
 /** The whole log as Markdown while its save box is open; null when closed. */
@@ -97,6 +117,42 @@ async function saveAs(): Promise<void> {
   }
 }
 </script>
+
+{#snippet stamp(row: Shown)}
+  {#if row.agent}<span class="agent">{row.agent}</span>{:else}<span></span>{/if}
+  <time datetime={new Date(row.entry.at_ms).toISOString()} title={when(row.entry.at_ms)}>{row.time}</time>
+{/snippet}
+
+{#snippet entryRow(row: Shown, folded: boolean)}
+  {@const whole = open.includes(row.entry.seq)}
+  {@const slash = row.icon === "file" && row.code ? row.code.lastIndexOf("/") + 1 : 0}
+  <li class="entry {row.tone}" class:folded data-testid="audit-entry">
+    <button type="button" class="row" aria-expanded={whole} onclick={() => toggle(row.entry.seq)}>
+      <span class="glyph"><Icon name={row.icon} small /></span>
+      <span class="text" class:whole>
+        {#if row.lead}<span class="lead">{row.lead}</span>{/if}
+        {#if row.code}<code class="code"
+            >{#if slash > 0}<span class="dir">{row.code.slice(0, slash)}</span>{row.code.slice(slash)}{:else}{row.code}{/if}</code
+          >{/if}
+        {#if row.quote}<q class="quote">{row.quote}</q>{/if}
+      </span>
+      {@render stamp(row)}
+    </button>
+    {#if whole}
+      <div class="open">
+        <p class="detail">{row.described.detail}</p>
+        {#if row.described.input && row.described.input !== row.code && row.described.input !== row.quote}<pre
+            >{row.described.input}</pre>{/if}
+        {#if row.described.raw}
+          <details>
+            <summary>Details</summary>
+            <pre>{row.described.raw}</pre>
+          </details>
+        {/if}
+      </div>
+    {/if}
+  </li>
+{/snippet}
 
 <ViewFrame testid="audit">
   {#snippet tools()}
@@ -148,53 +204,41 @@ async function saveAs(): Promise<void> {
     {/if}
     {#if !workspace.project}
       <EmptyState centred headline="No project open" line="Open a project to see what its agents did." />
-    {:else if shown.length === 0 && trail.loading}
+    {:else if count === 0 && trail.loading}
       <p class="muted note" data-testid="audit-empty">Loading the audit log…</p>
-    {:else if shown.length === 0 && trail.entries.length === 0}
+    {:else if count === 0 && trail.entries.length === 0}
       <EmptyState
         centred
         testid="audit-empty"
         headline="Nothing recorded yet"
         line="Agent starts, approvals and tool calls appear here."
       />
-    {:else if shown.length === 0}
+    {:else if count === 0}
       <p class="muted note" data-testid="audit-empty">No entries match.</p>
     {:else}
-      <p class="muted note">What agents did and who allowed it. Open a row to see who. Append-only, without file contents or tokens.</p>
       <div class="entries" aria-label="Audit entries, newest first" role="group">
-        {#each runs as run (run.rows[0]?.entry.seq)}
-          <section class="run">
-          <h3 class="who" title={who(run.session)}>{who(run.session)}</h3>
-          <ol>
-          {#each run.rows as row (row.entry.seq)}
-            {@const shownWhole = open.includes(row.entry.seq)}
-            <li class="entry {row.tone}" data-testid="audit-entry">
-              <button type="button" class="row" aria-expanded={shownWhole} onclick={() => toggle(row.entry.seq)}>
-                {#if row.verb}
-                  <span class="verb">{row.verb}</span>
-                  <code class="input" class:whole={shownWhole}>{row.line}</code>
-                {:else}
-                  <span class="title">{row.title}</span>
-                {/if}
-                <time datetime={new Date(row.entry.at_ms).toISOString()} title={when(row.entry.at_ms)}
-                  >{shortWhen(row.entry.at_ms)}</time
-                >
-              </button>
-              {#if shownWhole}
-                <div class="open">
-                  <p class="detail">{row.detail}</p>
-                  {#if row.input && !row.verb}<pre>{row.input}</pre>{/if}
-                  {#if row.raw}
-                    <details>
-                      <summary>Details</summary>
-                      <pre>{row.raw}</pre>
-                    </details>
+        {#each groups as group (group.key)}
+          <section class="group" data-testid="audit-group">
+            <h3 title={group.title}>{group.title}</h3>
+            <ol>
+              {#each group.items as item (item.row.entry.seq)}
+                {#if item.fold}
+                  {@const opened = unfolded.includes(item.row.entry.seq)}
+                  <li class="entry fold" data-testid="audit-fold">
+                    <button type="button" class="row" aria-expanded={opened} onclick={() => toggleFold(item.row.entry.seq)}>
+                      <span class="glyph" class:turned={opened}><Icon name="chevron-right" small /></span>
+                      <span class="text"><span class="lead">{item.row.lead}</span></span>
+                      {@render stamp(item.row)}
+                    </button>
+                  </li>
+                  {#if opened}
+                    {#each item.fold as row (row.entry.seq)}{@render entryRow(row, true)}{/each}
                   {/if}
-                </div>
-              {/if}
-            </li>
-          {/each}
-          </ol>
+                {:else}
+                  {@render entryRow(item.row, false)}
+                {/if}
+              {/each}
+            </ol>
           </section>
         {/each}
       </div>
@@ -275,18 +319,18 @@ async function saveAs(): Promise<void> {
   .entries {
     display: flex;
     flex-direction: column;
-    padding: var(--sp-1) var(--pad-panel) var(--sp-4);
+    gap: var(--sp-4);
+    padding: var(--sp-2) var(--pad-panel) var(--sp-4);
   }
-  .who {
-    margin: var(--sp-3) 0 var(--sp-1);
+  /* A task, named once. */
+  h3 {
+    margin: 0 0 var(--sp-1);
     overflow: hidden;
-    color: var(--text-2);
-    font: var(--t-caption);
+    color: var(--text);
+    font: var(--t-body);
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  .run:first-child .who {
-    margin-top: 0;
   }
   ol {
     margin: 0;
@@ -296,14 +340,16 @@ async function saveAs(): Promise<void> {
   .entry {
     margin: 0 calc(-1 * var(--sp-2));
   }
-  /* One line: the verb, its input cut at the end, the time. */
+  /* One line: the kind's icon, what happened, the agent when it changes, the time when it changes. */
   .row {
     display: grid;
-    grid-template-columns: 5.5em minmax(0, 1fr) auto;
-    gap: var(--sp-3);
-    align-items: baseline;
+    /* The time column keeps its width when a row leaves its time out, so agents line up. */
+    grid-template-columns: 16px minmax(0, 1fr) auto minmax(2.75em, auto);
+    gap: var(--sp-2);
+    align-items: center;
     width: 100%;
-    padding: var(--sp-1) var(--sp-2);
+    min-height: 28px;
+    padding: 2px var(--sp-2);
     color: var(--text);
     font: var(--t-small);
     text-align: left;
@@ -314,42 +360,68 @@ async function saveAs(): Promise<void> {
   .row:hover {
     background: var(--s2);
   }
-  .title {
-    grid-column: 1 / 3;
+  .glyph {
+    display: flex;
+    color: var(--text-3);
+  }
+  .glyph.turned {
+    transform: rotate(90deg);
+  }
+  .text {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .verb {
-    overflow: hidden;
-    color: var(--text-2);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .refused .verb,
-  .refused .title {
-    color: var(--danger);
-  }
-  .warn .title {
-    color: var(--warn);
-  }
-  .input {
-    overflow: hidden;
-    font: 400 13px / 18px var(--mono);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .input.whole {
+  .text.whole {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .lead + .code,
+  .lead + .quote,
+  .code + .quote {
+    margin-left: 0.4em;
+  }
+  .code {
+    font: 400 13px / 18px var(--mono);
+  }
+  .dir {
+    color: var(--text-3);
+  }
+  .quote {
+    color: var(--text-2);
+  }
+  .agent {
+    color: var(--text-3);
+    font: var(--t-caption);
+    font-weight: 400;
+    white-space: nowrap;
+  }
   time {
+    text-align: right;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .person .glyph {
+    color: var(--accent);
+  }
+  .refused .glyph,
+  .refused .lead {
+    color: var(--danger);
+  }
+  .warn .glyph,
+  .warn .lead {
+    color: var(--warn);
+  }
+  .fold .row,
+  .folded .row {
+    color: var(--text-2);
+  }
+  .folded .row {
+    padding-left: calc(var(--sp-4) + var(--sp-2) * 2);
+  }
   .open {
-    padding: 0 var(--sp-2) var(--sp-2) calc(5.5em + var(--sp-3) + var(--sp-2));
+    padding: 0 var(--sp-2) var(--sp-2) calc(var(--sp-4) + var(--sp-2) * 2);
     color: var(--text-2);
     font: var(--t-small);
   }
