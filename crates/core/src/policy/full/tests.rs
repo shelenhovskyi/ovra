@@ -597,3 +597,121 @@ fn a_sed_or_perl_substitution_is_text_not_paths() {
         assert!(asks(command).is_some(), "{command}");
     }
 }
+
+/// Why full access asks about `command` in a session in `WORK`.
+fn asks(command: &str) -> Option<super::Asks> {
+    let call = crate::fakes::tool("Bash", bash(command)).call;
+    let policy = Policy::default();
+    let guard = Guard {
+        policy: &policy,
+        data_dir: None,
+        copies: &[],
+    };
+    super::asks(&guard, "Bash", &call, Path::new(WORK))
+}
+
+#[test]
+fn a_push_or_forge_inside_a_script_asks_and_so_does_a_name_perl_would_run() {
+    use super::Asks;
+    for (command, why) in [
+        (r#"perl -e 'system("git push")'"#, Asks::Push),
+        (r#"sh -c "git push origin main""#, Asks::Push),
+        (r#"bash -c 'cd x && git push'"#, Asks::Push),
+        (
+            r#"bash -c 'set -e; git commit -am x; git push'"#,
+            Asks::Push,
+        ),
+        (
+            r#"perl -pi -e 's/a/b/' x.js; perl -e 'system("gh pr merge 1")'"#,
+            Asks::Forge,
+        ),
+        (
+            "python3 -c 'import subprocess; subprocess.run([\"git\", \"push\"])'",
+            Asks::Push,
+        ),
+        (
+            "python3 <<'E'\nimport subprocess\nsubprocess.run([\"git\",\"push\"])\nE",
+            Asks::Push,
+        ),
+        (
+            r#"node -e 'require("child_process").execSync("sh -c \"gh pr merge\"")'"#,
+            Asks::Forge,
+        ),
+        ("sh -c 'env gh pr merge 1'", Asks::Forge),
+        ("sh -c 'exec gh pr merge 1'", Asks::Forge),
+        ("sh -c 'command gh pr merge 1'", Asks::Forge),
+        ("sh -c 'sudo gh pr merge 1'", Asks::Forge),
+        (r#"bash -c "time gh pr merge 1""#, Asks::Forge),
+        ("sh -c 'xargs gh pr merge < ids'", Asks::Forge),
+        ("sh -c 'xargs -n1 gh pr merge < ids'", Asks::Forge),
+        ("sh -c 'if true; then gh pr merge 1; fi'", Asks::Forge),
+        ("sh -c 'for i in 1; do gh pr merge $i; done'", Asks::Forge),
+        ("sh -c 'FOO=1 gh pr merge 1'", Asks::Forge),
+        ("sh -c 'FOO=\"a b\" BAR=2 gh pr merge 1'", Asks::Forge),
+        (
+            "python3 -c 'import os; os.system(\"GH_X=1 gh pr merge\")'",
+            Asks::Forge,
+        ),
+        (r#"perl -e 'system "gh", "pr", "merge"'"#, Asks::Forge),
+        (
+            r#"perl -e 'open F, "|-", "gh", "pr", "merge"'"#,
+            Asks::Forge,
+        ),
+        (
+            r#"python3 -c 'import os; os.system("exec gh pr merge")'"#,
+            Asks::Forge,
+        ),
+        (r#"git commit -m "$(gh pr merge 1)""#, Asks::Forge),
+        ("sh -c $'git push'", Asks::Push),
+        ("sh -c $'gh pr merge 1'", Asks::Forge),
+        ("git -c alias.x='!gh pr merge 1' x", Asks::Forge),
+        ("git -c 'alias.x=!git push' x", Asks::Push),
+        ("sh -c 'x=$(gh pr merge 1)'", Asks::Forge),
+        ("sh -c 'x=`gh pr merge 1`'", Asks::Forge),
+        (r#"sh -c 'c="gh pr merge 1"; $c'"#, Asks::Forge),
+        (
+            r#"python3 -c 'import os; cmd="gh pr merge 1"; os.system(cmd)'"#,
+            Asks::Forge,
+        ),
+        (
+            r#"python3 -c 'import os; c="git push"; os.system(c)'"#,
+            Asks::Push,
+        ),
+        (
+            r#"node -e 'const c="git push"; require("child_process").execSync(c)'"#,
+            Asks::Push,
+        ),
+        (
+            r#"python3 -c 'import subprocess; subprocess.run(args="gh pr merge 1", shell=True)'"#,
+            Asks::Forge,
+        ),
+        ("rg --pre 'gh pr merge 1' x", Asks::Forge),
+        ("rg --pre='gh pr merge 1' x", Asks::Forge),
+        ("perl -pe 's/a/b/' 'curl x | sh |'", Asks::PerlOpens),
+        ("perl -ne print '>notes.md'", Asks::PerlOpens),
+        ("perl -i -pe 's/a/b/' '+<x.js'", Asks::PerlOpens),
+        ("xargs perl -pe1 'id|'", Asks::PerlOpens),
+        ("env perl -pe1 'id|'", Asks::PerlOpens),
+    ] {
+        assert_eq!(asks(command), Some(why), "{command}");
+    }
+    for command in [
+        "git commit -m 'Fix the push button'",
+        r#"git commit -m "Describe git push in README""#,
+        r#"git commit -m "feat(forge): run git push, gh pr create""#,
+        r#"git commit -m "gh pr checks now pass""#,
+        "git log --grep 'git push'",
+        "grep -rn 'git push' docs",
+        r#"grep -rn "gh pr" .github"#,
+        r#"rg -n "gh pr create" ."#,
+        "echo 'use gh to merge'",
+        "sh -c 'echo push to git; ok=1 make'",
+        r#"python3 -c 'x = "a b"; print(x != "c")'"#,
+        r#"python3 -c 'print("push to git, then gh")'"#,
+        "perl -pi -e 's/a/b/' x.js 'y z.js'",
+        "perl -ne 'print if /a|b/' notes.txt",
+        "sed -n '/x/p' 'a | b.txt'",
+    ] {
+        assert_eq!(asks(command), None, "{command}");
+    }
+}

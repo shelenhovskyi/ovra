@@ -23,6 +23,16 @@ const REMOVERS: [&str; 8] = [
     "rm", "rmdir", "mv", "shred", "unlink", "trash", "srm", "rsync",
 ];
 
+/// Programs whose arguments are search patterns: text, not commands.
+const SEARCHERS: [&str; 6] = ["grep", "egrep", "fgrep", "rg", "ag", "ack"];
+
+/// Words in a script's text before the program a command runs.
+const LAUNCHERS: [&str; 23] = [
+    "env", "exec", "command", "builtin", "sudo", "doas", "nohup", "nice", "time", "xargs",
+    "timeout", "if", "then", "do", "else", "elif", "while", "until", "!", "system", "open", "qx",
+    "eval",
+];
+
 /// Programs that push or change a forge with the person's own login.
 const FORGE_PROGRAMS: [&str; 3] = ["gh", "hub", "glab"];
 
@@ -55,6 +65,9 @@ pub(crate) enum Asks {
     Folder { folder: String, read_only: bool },
     /// A command that leaves the task's folder first.
     LeavesFolder,
+    /// A name Perl's `<>` (as `-n` and `-p` use) would open as a command
+    /// or for writing.
+    PerlOpens,
     /// A tool whose effect Ovra does not know.
     Unknown,
 }
@@ -86,6 +99,9 @@ impl Asks {
             }
             Self::LeavesFolder => "Full access still asks when a command leaves the task's \
                  folder first: Ovra cannot tell which files it then names."
+                .to_owned(),
+            Self::PerlOpens => "Full access still asks when Perl would run a file name as a \
+                 command or open it for writing."
                 .to_owned(),
             Self::Unknown => "Full access still asks about a tool Ovra does not know.".to_owned(),
         }
@@ -441,20 +457,51 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     // Any git push: Ovra's own push asks beyond the task's branch. A
     // forge's own tool acts with the person's login.
     let git = words.iter().any(|w| programs(w).iter().any(|n| n == "git"));
-    if git
-        && words
-            .iter()
-            .any(|w| matches!(w.as_str(), "push" | "send-pack" | "http-push"))
-    {
+    if git && pushes(&words) {
         return Some(Asks::Push);
     }
-    let forge = words.iter().any(|w| {
+    let forge = |w: &str| {
         programs(w)
             .iter()
             .any(|n| FORGE_PROGRAMS.contains(&n.as_str()))
-    });
-    if forge {
+    };
+    if words.iter().any(|w| forge(w)) {
         return Some(Asks::Forge);
+    }
+    // The same inside a script's text, where the program is run as a
+    // command: `sh -c "git push"`, `perl -e 'system("gh pr merge 1")'`,
+    // `subprocess.run(["git", "push"])`. A search's pattern and a commit
+    // message are text, unless the shell runs something in them.
+    let inner: Vec<Vec<String>> = parts
+        .iter()
+        .flat_map(|part| {
+            let first = part.first().map(|w| programs(w)).unwrap_or_default();
+            let search = first.iter().any(|n| SEARCHERS.contains(&n.as_str()));
+            let git = first.iter().any(|n| n == "git");
+            part.iter().enumerate().filter_map(move |(i, w)| {
+                let message =
+                    git && i > 0 && matches!(part[i - 1].as_str(), "-m" | "--message" | "--grep");
+                // A searcher's preprocessor or pager is a command.
+                let runner = i > 0 && matches!(part[i - 1].as_str(), "--pre" | "--pager");
+                let runs = w.contains("$(") || w.contains('`');
+                (runs || runner || !(search && i > 0 || message)).then_some(w)
+            })
+        })
+        .flat_map(|w| inner_parts(w, 3))
+        .collect();
+    for part in &inner {
+        let Some(at) = command_at(part) else {
+            continue;
+        };
+        if programs(&part[at]).iter().any(|n| n == "git") && pushes(&part[at..]) {
+            return Some(Asks::Push);
+        }
+        if forge(&part[at]) {
+            return Some(Asks::Forge);
+        }
+    }
+    if parts.iter().any(|part| perl_opens(part)) {
+        return Some(Asks::PerlOpens);
     }
     let outside = |w: &str| {
         w.starts_with(['~', '$', '%'])
@@ -609,6 +656,122 @@ fn substitution(word: &str, command: &str, perl: bool) -> bool {
             return true;
         }
     }
+}
+
+/// Whether `words` name a push to git.
+fn pushes<S: AsRef<str>>(words: &[S]) -> bool {
+    words
+        .iter()
+        .any(|w| matches!(w.as_ref(), "push" | "send-pack" | "http-push"))
+}
+
+/// The first word of `part`, a simple command in a script's text, that
+/// is the program it runs: after launchers and keywords (`env`, `exec`,
+/// `then`, Perl's `system`), their options, and after `|-` (Perl's
+/// `open F, "|-", …`).
+fn command_at(part: &[String]) -> Option<usize> {
+    if let Some(at) = part.iter().position(|w| w == "|-" || w == "-|") {
+        return (at + 1 < part.len()).then_some(at + 1);
+    }
+    part.iter().position(|w| {
+        !(LAUNCHERS.contains(&w.as_str())
+            || w.starts_with('-')
+            || (!w.is_empty() && w.chars().all(|c| c.is_ascii_digit())))
+    })
+}
+
+/// `text` with the assignments that start a simple command
+/// (`FOO=1 gh pr merge`, `c="git push"; …`) made commands of their own:
+/// the value, then `;`, so the program after them starts a command and a
+/// value that is a command's text is checked as one.
+fn without_assignments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut chars = text.chars().peekable();
+    let mut start = true;
+    while let Some(&c) = chars.peek() {
+        if start && c.is_whitespace() {
+            out.push(c);
+            chars.next();
+            continue;
+        }
+        if start && (c.is_ascii_alphabetic() || c == '_') {
+            let name: String =
+                std::iter::from_fn(|| chars.next_if(|c| c.is_ascii_alphanumeric() || *c == '_'))
+                    .collect();
+            if chars.next_if_eq(&'=').is_some() {
+                // The value, up to a space outside quotes, `$(…)` and
+                // backquotes.
+                let mut quote = None;
+                let mut depth = 0u32;
+                while let Some(c) = chars
+                    .next_if(|c| quote.is_some() || depth > 0 || !(c.is_whitespace() || *c == ';'))
+                {
+                    match (quote, c) {
+                        (None, '\'' | '"' | '`') => quote = Some(c),
+                        (Some(q), c) if c == q => quote = None,
+                        (Some('\''), _) => {}
+                        (_, '(') => depth += 1,
+                        (_, ')') => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                    out.push(c);
+                }
+                out.push(';');
+                continue;
+            }
+            out.push_str(&name);
+            start = false;
+            continue;
+        }
+        chars.next();
+        out.push(c);
+        start = matches!(c, ';' | '&' | '|' | '(' | '`' | '\n');
+    }
+    out
+}
+
+/// The simple commands a word's text may hold when a program runs it as
+/// a command or code (`sh -c`, Perl's `system`, a list of arguments),
+/// down to `depth` levels of quoting: a word with a space or a comma,
+/// split as the shell splits it, with `,`, `[`, `]`, `{` and `}` as
+/// spaces and `!` as a command's end.
+fn inner_parts(word: &str, depth: u8) -> Vec<Vec<String>> {
+    if depth == 0 || !word.contains(|c: char| c.is_whitespace() || c == ',') {
+        return Vec::new();
+    }
+    // `!` starts a git alias's shell command: a command of its own.
+    let text = word
+        .replace([',', '[', ']', '{', '}'], " ")
+        .replace('!', ";");
+    let text = without_assignments(&text);
+    let parts = shell_words(&text);
+    let deeper: Vec<Vec<String>> = parts
+        .iter()
+        .flatten()
+        .flat_map(|w| inner_parts(w, depth - 1))
+        .collect();
+    parts.into_iter().chain(deeper).collect()
+}
+
+/// Whether `part` runs `perl` (also through `env` or `xargs`) with a
+/// name that Perl's `<>` (as `-n` and `-p` use, a two-argument open)
+/// would run as a command (`… |`) or open for writing (`>…`, `+<…`): a
+/// quoted name the shell leaves as it is.
+fn perl_opens(part: &[String]) -> bool {
+    let Some(at) = part
+        .iter()
+        .position(|w| super::program(w).iter().any(|n| n == "perl"))
+    else {
+        return false;
+    };
+    let part = &part[at..];
+    let script = script_word(part);
+    part.iter().enumerate().skip(1).any(|(i, w)| {
+        let name = w.trim();
+        Some(i) != script
+            && !name.starts_with('-')
+            && (name.starts_with(['<', '>', '+', '|']) || name.ends_with('|'))
+    })
 }
 
 /// Where the script of `part`, a `sed` or `perl` command, is: the word
@@ -833,6 +996,8 @@ fn shell_words(command: &str) -> Vec<Vec<String>> {
             c if c.is_whitespace() || matches!(c, '=' | '<' | '>') => {
                 end_word(&mut parts, &mut word, &mut quoted);
             }
+            // ANSI-C quoting, `$'…'`: the words inside count.
+            '$' if matches!(chars.peek(), Some('\'' | '"')) => {}
             c => word.push(c),
         }
     }
