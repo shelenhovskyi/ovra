@@ -41,12 +41,14 @@ const effortValue = $derived<AgentEffort | "">(rule.kind === "auto" ? "" : (rule
   <div class="xrow">
     <span class="text">
       <label for="level-rule">Model and effort</label>
-      <span class="hint" id="level-rule-why">{HINT[rule.kind]}</span>
+      <!-- Auto, the default, says nothing: its select says it. -->
+      {#if rule.kind !== "auto"}<span class="hint" id="level-rule-why">{HINT[rule.kind]}</span>{/if}
     </span>
     <select
       id="level-rule"
       value={rule.kind}
-      aria-describedby="level-rule-why"
+      aria-describedby={rule.kind === "auto" ? undefined : "level-rule-why"}
+      title={rule.kind === "auto" ? HINT.auto : undefined}
       onchange={(e) => kind(e.currentTarget.value as LevelRule["kind"])}
     >
       <option value="auto">Auto</option>

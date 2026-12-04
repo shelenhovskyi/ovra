@@ -13,8 +13,7 @@ function onchange(event: Event & { currentTarget: HTMLInputElement }) {
 
 <div class="xrow sound">
   <span class="text">
-    <label for="done-sound">Play a sound when a task is done</label>
-    <span class="hint" id="done-sound-why">Also while Ovra is in front.</span>
+    <label for="done-sound" title="Also while Ovra is in front">Play a sound when a task is done</label>
   </span>
   <input
     id="done-sound"
@@ -22,7 +21,6 @@ function onchange(event: Event & { currentTarget: HTMLInputElement }) {
     role="switch"
     checked={agentPrefs.doneSound}
     {onchange}
-    aria-describedby="done-sound-why"
     data-testid="done-sound"
   />
 </div>

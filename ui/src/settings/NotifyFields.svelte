@@ -20,10 +20,9 @@ async function turnOn(): Promise<void> {
 
 <div class="xrow">
   <span class="text">
-    <span id="notify-label">System notifications</span>
-    <span class="hint"
-      >{permission === "denied" ? "Allow them for Ovra in your system's settings." : "Only while Ovra is in the background."}</span
-    >
+    <span id="notify-label" title="Shown while Ovra is in the background">System notifications</span>
+    <!-- A hint only where there is something to do about them. -->
+    {#if permission === "denied"}<span class="hint">Allow them for Ovra in your system's settings.</span>{/if}
   </span>
   {#if permission === "default"}
     <button type="button" class="btn sm" aria-describedby="notify-label" onclick={() => void turnOn()}>Turn on</button>

@@ -544,6 +544,9 @@ it("on the board fills each group page and opens Skills and tools as a sheet", a
   expect(
     general?.querySelector("#done-sound")?.closest(".xrow")?.querySelector("label[for=done-sound]"),
   ).not.toBeNull();
+  // Rows at their defaults carry no second line: what they do is in their tooltip.
+  expect(general?.querySelector("#done-sound")?.closest(".xrow")?.querySelector(".hint")).toBeNull();
+  expect(general?.querySelector("label[for=done-sound]")?.getAttribute("title")).toBe("Also while Ovra is in front");
   expect(rows(general)).toEqual(["Editor", "Keyboard", "Accessibility", "About", "Servers", "Copies"]);
   expect(general?.textContent).toContain("This project · demo");
   // The project's servers are a sheet over the board.
@@ -646,4 +649,32 @@ it("keeps a task's changes automatically until the person picks their own review
   await settle();
   expect(core.sent("review.set_auto_keep").map((c) => c.params)).toEqual([{ on: false }]);
   expect(core.autoKeep).toBe(false);
+});
+
+it("says what Model and effort does only once it is changed from Auto", async () => {
+  const core = new FakeAgentCore();
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  cleanup.push(registerSettingsCommands(), () => {
+    unmount(app);
+    target.remove();
+    agentPrefs.levelRule = { kind: "auto" };
+  });
+  await listCommands()
+    .find((c) => c.id === "settings.agents")
+    ?.run();
+  await settle();
+  const rule = () => target.querySelector("[data-testid=level-rule]");
+  expect(rule()?.querySelector(".hint")).toBeNull();
+  expect(rule()?.querySelector("#level-rule")?.getAttribute("title")).toBe(
+    "The Coordinator picks for each task and part.",
+  );
+  const select = rule()?.querySelector<HTMLSelectElement>("#level-rule");
+  if (select) {
+    select.value = "always";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  await settle();
+  expect(rule()?.querySelector(".hint")?.textContent).toBe("One choice for every task; nothing is picked.");
 });
