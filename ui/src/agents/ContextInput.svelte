@@ -31,6 +31,7 @@ import {
   contextSuggestions,
   describeItem,
   type Suggestion,
+  sendBoxFiles,
   type Target,
   WARNINGS,
 } from "./context.svelte";
@@ -588,6 +589,15 @@ async function addPaths(get: () => Promise<string[]>): Promise<void> {
     error = message(err);
   }
   field?.focus();
+}
+
+/**
+ * For a box whose words go where files cannot (an answer on the task's
+ * board): sends its files to `session` as a message of their own, queued
+ * behind a running turn, and empties the box's chips.
+ */
+export function sendFiles(session: string): Promise<void> {
+  return sendBoxFiles(transport, target, session);
 }
 
 /** Reads the `@query` at the caret; the parent calls it on input and caret moves. */

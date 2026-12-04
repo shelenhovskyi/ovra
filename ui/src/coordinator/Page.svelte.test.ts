@@ -272,7 +272,7 @@ it("lists the tasks' questions one row each with the answer to send; a row opens
   // A question in words opens a field here, which takes the focus; typing in it picks no option.
   rows()[2]?.click();
   await settle();
-  const words = block?.querySelector<HTMLInputElement>("input.field");
+  const words = block?.querySelector<HTMLTextAreaElement>("textarea.field");
   expect(document.activeElement).toBe(words);
   if (!words) throw new Error("no field");
   words.value = "Ship it on Friday";

@@ -5,6 +5,7 @@
 // nothing that can be pressed lands where a decision button was (ROUND-3
 // rule 1). The composer stays under the boxes that still take a message.
 import { tick } from "svelte";
+import ContextInput from "../agents/ContextInput.svelte";
 import PlanBar from "../agents/PlanBar.svelte";
 import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -52,6 +53,9 @@ const accounts = claudeAccounts(transport);
 
 let composer = $state<Composer>();
 let answer = $state("");
+/** The answer's field and its files (dropped, pasted or picked with @, as in the composer). */
+let answerField = $state<HTMLTextAreaElement>();
+let answerFiles = $state<ContextInput>();
 /** The height of the last box whose buttons decided something: a result line keeps it. */
 let decided = $state(0);
 let boxEl = $state<HTMLDivElement>();
@@ -167,7 +171,11 @@ export async function focus(): Promise<void> {
 async function reply(entry: BoardEntry, text: string): Promise<void> {
   const body = text.trim();
   if (!task.board || !body) return;
-  await task.run(() => boards.answer(task.board as string, entry.id, body));
+  await task.run(async () => {
+    await boards.answer(task.board as string, entry.id, body);
+    // The board carries words only: the files the answer names follow as a message.
+    await answerFiles?.sendFiles(session.id);
+  });
   if (!task.error) {
     answer = "";
     footer.answer(`Answered: ${body}`);
@@ -215,9 +223,33 @@ function copy(value: string): void {
         {/if}
         <span class="buttons">
           <label for="task-answer" class="visually-hidden">Answer</label>
-          <input id="task-answer" class="field" placeholder="Answer in your words" bind:value={answer} />
+          <textarea
+            id="task-answer"
+            class="field"
+            rows="1"
+            placeholder="Answer in your words"
+            bind:this={answerField}
+            bind:value={answer}
+            oninput={() => answerFiles?.refresh()}
+            onclick={() => answerFiles?.refresh()}
+            onkeydown={(event) => {
+              if (answerFiles?.keydown(event)) return;
+              if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                if (answer.trim()) void reply(entry, answer);
+              }
+            }}
+          ></textarea>
           <button type="submit" class="btn" disabled={task.busy || !answer.trim()}>Answer</button>
         </span>
+        <ContextInput
+          bind:this={answerFiles}
+          field={answerField}
+          bind:value={answer}
+          project={session.project}
+          target="answer:{session.id}"
+          id="task-answer-context"
+        />
       </form>
     {:else if box.kind === "parts-ask"}
       {@const first = box.parts[0] ?? ""}
@@ -445,8 +477,12 @@ function copy(value: string): void {
     box-sizing: border-box;
     flex: 1;
     min-width: 0;
-    height: var(--ctl);
-    padding: 0 var(--sp-4);
+    min-height: var(--ctl);
+    max-height: 30vh;
+    /* One line until the answer wraps: then the field grows with it. */
+    field-sizing: content;
+    resize: none;
+    padding: calc((var(--ctl) - 1lh) / 2 - 1px) var(--sp-4);
     color: var(--text);
     font: var(--t-body);
     background: var(--s0);

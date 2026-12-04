@@ -35,3 +35,54 @@ test("an agent's questions wait on the Coordinator page, one row each, and Send 
   await questions.getByRole("button", { name: "Send 2 answers" }).click();
   await expect(questions).toHaveCount(0);
 });
+
+/** Pastes a one-pixel PNG named like a macOS screenshot into the focused field. */
+async function pasteScreenshot(page: import("@playwright/test").Page): Promise<void> {
+  await page.evaluate(() => {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], "Screenshot 2026-12-04 at 10.33.36.png", { type: "image/png" }));
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+}
+
+test("a screenshot goes with a message to the Coordinator and with an answer, as a pill in the words", async ({
+  page,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), "ovra-questions-shot-"));
+  writeFileSync(join(dir, "README.md"), "app\n");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "e2e");
+  git("config", "user.email", "e2e@example.invalid");
+  git("add", ".");
+  git("commit", "-q", "-m", "start");
+  await loadProject(page, dir);
+  const coordinator = page.getByRole("main", { name: "Coordinator" });
+  const box = page.getByRole("textbox", { name: "Tell the Coordinator what to do" });
+  await box.fill("Questions about ");
+  await box.press("End");
+  await pasteScreenshot(page);
+  await expect(box).toHaveValue("Questions about  Screenshot 10.33 ");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  // The person's line keeps the pill, with the picture.
+  const sent = coordinator.getByTestId("sent-pill");
+  await expect(sent).toHaveText("Screenshot 10.33");
+  await expect(sent.locator("img")).toHaveCount(1);
+
+  const questions = coordinator.getByTestId("coordinator-questions");
+  const rows = questions.locator("button[data-row]");
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  const field = questions.getByRole("textbox", { name: "Answer in your words" });
+  await field.fill("Like ");
+  await field.press("End");
+  await pasteScreenshot(page);
+  await expect(field).toHaveValue(/^Like  Screenshot 10\.33/);
+  await expect(questions.getByTestId("context-pills").locator(".pill img")).toHaveCount(1);
+  await questions.getByRole("button", { name: "Send 2 answers" }).click();
+  await expect(questions).toHaveCount(0);
+});

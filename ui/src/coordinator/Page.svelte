@@ -560,7 +560,7 @@ export function focus(): void {
                 <div class="asked"><Decided rows={decidedRows} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
               {/if}
               {#if asked.length > 0}
-                <div class="asked"><Questions list={asked} title={titleOf} /></div>
+                <div class="asked"><Questions list={asked} title={titleOf} project={project?.id ?? ""} /></div>
               {/if}
             </li>
           {/if}

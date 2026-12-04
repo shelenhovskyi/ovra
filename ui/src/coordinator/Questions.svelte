@@ -5,6 +5,8 @@
 // words only when a row is opened, one Send. Agents keep working while these
 // wait; nothing is sent before Send.
 import { SvelteMap } from "svelte/reactivity";
+import ContextInput from "../agents/ContextInput.svelte";
+import { sendBoxFiles } from "../agents/context.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import type { Need } from "../needs/queue";
 import { useOvra } from "../shell/context";
@@ -14,11 +16,14 @@ import { groups, type Row, toSend } from "./questions";
 let {
   list,
   title,
+  project,
 }: {
   /** The Needs you list, already limited to the project. */
   list: readonly Need[];
   /** A task's name by its lead session. */
   title: (lead: string) => string;
+  /** The project the questions are of: their files go into it. */
+  project: string;
 } = $props();
 
 const { transport } = useOvra();
@@ -30,12 +35,21 @@ let open = $state<string | null>(null);
 let busy = $state(false);
 let failed = $state(false);
 let block = $state<HTMLElement>();
+/** The open row's own words, its field and its files (as in the composer: dropped, pasted or picked with @). */
+let openWords = $state("");
+let openField = $state<HTMLTextAreaElement>();
+let openFiles = $state<ContextInput>();
+
+$effect(() => {
+  if (open !== null) words.set(open, openWords);
+});
 
 const drawn = $derived(groups(list, picked, words));
 const sending = $derived(toSend(drawn));
 
 function toggle(row: Row): void {
   open = open === row.key ? null : row.key;
+  openWords = open === null ? "" : (words.get(row.key) ?? "");
 }
 
 function pick(row: Row, option: number): void {
@@ -47,12 +61,20 @@ async function send(): Promise<void> {
   if (busy || sending.length === 0) return;
   busy = true;
   failed = false;
+  // Read before the first answer lands: an answered list may take this block away.
+  const answers = sending.map((answer) => ({
+    ...answer,
+    lead: drawn.find((g) => g.rows.some((r) => r.key === answer.key))?.lead,
+  }));
   try {
-    for (const answer of sending) {
+    for (const answer of answers) {
       await boards.answer(answer.task, answer.question, answer.text);
+      // The board carries words only: the files the answer names follow as a message to the task's lead.
+      if (answer.lead) await sendBoxFiles(transport, `answer:${answer.key}`, answer.lead);
       words.delete(answer.key);
     }
     open = null;
+    openWords = "";
   } catch {
     failed = true;
   } finally {
@@ -62,7 +84,8 @@ async function send(): Promise<void> {
 
 /** Arrows move between rows, digits pick an option of the open row, Enter in a field and Mod+Enter send. */
 function keydown(event: KeyboardEvent): void {
-  const typing = event.target instanceof HTMLInputElement;
+  const typing = event.target instanceof HTMLTextAreaElement;
+  if (typing && openFiles?.keydown(event)) return;
   if (event.code === "Enter" && !event.isComposing && (event.metaKey || event.ctrlKey || typing)) {
     event.preventDefault();
     void send();
@@ -88,7 +111,7 @@ function keydown(event: KeyboardEvent): void {
 }
 
 /** The opened row's field takes the focus when only words answer it. */
-function focusWhenAlone(node: HTMLInputElement, alone: boolean): void {
+function focusWhenAlone(node: HTMLTextAreaElement, alone: boolean): void {
   if (alone) node.focus();
 }
 </script>
@@ -137,13 +160,24 @@ function focusWhenAlone(node: HTMLInputElement, alone: boolean): void {
                   </div>
                 {/if}
                 <label class="visually-hidden" for="answer-{row.key}">Answer in your words</label>
-                <input
+                <textarea
                   id="answer-{row.key}"
                   class="field"
+                  rows="1"
                   placeholder={options.length > 0 ? "Or answer in your words" : "Answer in your words"}
-                  value={row.words}
+                  bind:this={openField}
+                  bind:value={openWords}
                   use:focusWhenAlone={options.length === 0}
-                  oninput={(event) => words.set(row.key, event.currentTarget.value)}
+                  oninput={() => openFiles?.refresh()}
+                  onclick={() => openFiles?.refresh()}
+                ></textarea>
+                <ContextInput
+                  bind:this={openFiles}
+                  field={openField}
+                  bind:value={openWords}
+                  {project}
+                  target="answer:{row.key}"
+                  id="answer-{row.key}-context"
                 />
                 {#if row.choices.reason || row.choices.meanwhile}
                   <p class="fine">
@@ -173,10 +207,15 @@ function focusWhenAlone(node: HTMLInputElement, alone: boolean): void {
   /* The answer in the person's words: the same field as a task's own answer (task/Footer.svelte). */
   .field {
     box-sizing: border-box;
+    display: block;
     width: 100%;
     min-width: 0;
-    height: var(--ctl);
-    padding: 0 var(--sp-4);
+    min-height: var(--ctl);
+    max-height: 30vh;
+    /* One line until the answer wraps: then the field grows with it. */
+    field-sizing: content;
+    resize: none;
+    padding: calc((var(--ctl) - 1lh) / 2 - 1px) var(--sp-4);
     color: var(--text);
     font: var(--t-body);
     background: var(--s0);
