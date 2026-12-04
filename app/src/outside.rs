@@ -520,7 +520,7 @@ fn on_pick<R: Runtime>(app: &AppHandle<R>, id: &str) {
 }
 
 /// Shows the main window in front, out of the Dock or from behind others.
-fn bring_up<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn bring_up<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();

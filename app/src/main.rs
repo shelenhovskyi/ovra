@@ -413,6 +413,109 @@ fn window_chrome<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 /// exits.
 struct ServersDir(std::path::PathBuf);
 
+/// Wires the services into the core and the core into the window.
+fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let data_dir = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&data_dir)?;
+    let store = Arc::new(Store::open(&data_dir)?);
+    let secrets: Arc<dyn Secrets> = Arc::new(KeychainSecrets::new(&data_dir));
+    let servers_dir = ovra_servers::servers_dir()?;
+    let fs = Arc::new(FsIndex::new());
+    let ssh = Arc::new(ovra_ssh::OpenSsh::new(&data_dir));
+    // Phone access (ADR 0014) serves the mobile app from the
+    // app's own embedded files.
+    let resolver = app.handle().clone();
+    let remote = Arc::new(ovra_remote::RemoteServer::new(
+        &data_dir.join("remote"),
+        Arc::new(move |path: &str| {
+            let asset = resolver.asset_resolver().get(path.to_owned())?;
+            Some(ovra_remote::Asset::new(path, asset.bytes))
+        }),
+    ));
+    let core = Core::builder("tauri")
+        .secrets(secrets.clone())
+        .projects(store.clone())
+        .sessions(store.clone())
+        .audit(store.clone())
+        .fs(fs.clone())
+        .opener(Arc::new(SystemOpener::new()))
+        .worktrees(Arc::new(GitWorktrees::new()))
+        .git(Arc::new(GitRepo::new()))
+        .forge(Arc::new(GhForge::new()))
+        .resources(Arc::new(SysResources::new()))
+        .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
+        .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
+        .worktrees_dir(data_dir.join("worktrees"))
+        .data_dir(data_dir.clone())
+        .ide_tools(Arc::new(IdeServer::new()))
+        .terminals(Arc::new(Pty::new()))
+        .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))
+        .lsp(Arc::new(ovra_lsp::Servers::new(
+            ovra_sandbox::for_this_os(&data_dir),
+            data_dir.join("lsp"),
+        )))
+        .agents(Arc::new(ovra_core::runtimes::AgentRuntimes::new(vec![
+            Arc::new(ClaudeCli::new(None, ovra_sandbox::for_this_os(&data_dir))),
+            Arc::new(ovra_acp_client::AcpAgents::new(
+                ovra_acp_client::known(),
+                ovra_sandbox::for_this_os(&data_dir),
+            )),
+        ])))
+        .dev_servers(Arc::new(PodServers::new(
+            ovra_sandbox::for_this_os(&data_dir),
+            servers_dir.clone(),
+        )))
+        .browser(Arc::new(ChromiumBrowser::new(
+            ovra_sandbox::for_this_os(&data_dir),
+            None,
+        )))
+        .remote(remote.clone())
+        .ssh(ssh.clone())
+        .sandbox(ovra_sandbox::for_this_os(&data_dir))
+        .build();
+    let restored = core.clone();
+    tauri::async_runtime::spawn(async move { remote.restore(restored) });
+    app.manage(ServersDir(servers_dir));
+    app.manage(remote::Remotes::new(ssh));
+    app.manage(mailbox::Mailboxes::default());
+    notices::setup(app.handle());
+    app.manage(outside::Outside::default());
+    app.manage(Importer {
+        fs: fs.clone(),
+        projects: store.clone(),
+        drops: Arc::new(Drops::new()),
+        core: core.clone(),
+    });
+    let mut events = core.subscribe();
+    // One window, one client.
+    app.manage(core.connect());
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        // A lagging window gets `info.resync` and keeps receiving.
+        while let Some(event) = Core::next_event(&mut events).await {
+            // The laptop's events reach its own window only.
+            let frame = ovra_transport::event_frame(event);
+            handle
+                .state::<mailbox::Mailboxes>()
+                .send("main", json!({ "frame": frame }));
+        }
+    });
+    Ok(())
+}
+
+/// Says why Ovra cannot start and quits once the person closes the message.
+fn refuse_start(app: &tauri::AppHandle, reason: &str) {
+    eprintln!("ovra failed to start: {reason}");
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    app.dialog()
+        .message(reason)
+        .title("Ovra could not start")
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .show(|_| std::process::exit(1));
+}
+
 fn main() {
     // Inside an agent's sandbox this process is the sandbox's helper.
     ovra_sandbox::helper_if_asked();
@@ -438,6 +541,11 @@ fn main() {
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(frame_rate::plugin());
     let result = builder
+        // Registered first: a second launch brings this Ovra up and quits
+        // before it opens the project database the first one holds.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            outside::bring_up(app);
+        }))
         // Provides window.Notification to the UI for system notifications.
         .plugin(tauri_plugin_notification::init())
         // Folder dialogs, opened from Rust only (`ovra_pick_folder`).
@@ -450,91 +558,12 @@ fn main() {
         .plugin(window_state::plugin())
         .plugin(window_state::fit_plugin())
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&data_dir)?;
-            let store = Arc::new(Store::open(&data_dir)?);
-            let secrets: Arc<dyn Secrets> = Arc::new(KeychainSecrets::new(&data_dir));
-            let servers_dir = ovra_servers::servers_dir()?;
-            let fs = Arc::new(FsIndex::new());
-            let ssh = Arc::new(ovra_ssh::OpenSsh::new(&data_dir));
-            // Phone access (ADR 0014) serves the mobile app from the
-            // app's own embedded files.
-            let resolver = app.handle().clone();
-            let remote = Arc::new(ovra_remote::RemoteServer::new(
-                &data_dir.join("remote"),
-                Arc::new(move |path: &str| {
-                    let asset = resolver.asset_resolver().get(path.to_owned())?;
-                    Some(ovra_remote::Asset::new(path, asset.bytes))
-                }),
-            ));
-            let core = Core::builder("tauri")
-                .secrets(secrets.clone())
-                .projects(store.clone())
-                .sessions(store.clone())
-                .audit(store.clone())
-                .fs(fs.clone())
-                .opener(Arc::new(SystemOpener::new()))
-                .worktrees(Arc::new(GitWorktrees::new()))
-                .git(Arc::new(GitRepo::new()))
-                .forge(Arc::new(GhForge::new()))
-                .resources(Arc::new(SysResources::new()))
-                .keep_awake(Arc::new(ovra_power::SystemKeepAwake::default()))
-                .simulators(Arc::new(ovra_simulator::XcodeSimulators::new()))
-                .worktrees_dir(data_dir.join("worktrees"))
-                .data_dir(data_dir.clone())
-                .ide_tools(Arc::new(IdeServer::new()))
-                .terminals(Arc::new(Pty::new()))
-                .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))
-                .lsp(Arc::new(ovra_lsp::Servers::new(
-                    ovra_sandbox::for_this_os(&data_dir),
-                    data_dir.join("lsp"),
-                )))
-                .agents(Arc::new(ovra_core::runtimes::AgentRuntimes::new(vec![
-                    Arc::new(ClaudeCli::new(None, ovra_sandbox::for_this_os(&data_dir))),
-                    Arc::new(ovra_acp_client::AcpAgents::new(
-                        ovra_acp_client::known(),
-                        ovra_sandbox::for_this_os(&data_dir),
-                    )),
-                ])))
-                .dev_servers(Arc::new(PodServers::new(
-                    ovra_sandbox::for_this_os(&data_dir),
-                    servers_dir.clone(),
-                )))
-                .browser(Arc::new(ChromiumBrowser::new(
-                    ovra_sandbox::for_this_os(&data_dir),
-                    None,
-                )))
-                .remote(remote.clone())
-                .ssh(ssh.clone())
-                .sandbox(ovra_sandbox::for_this_os(&data_dir))
-                .build();
-            let restored = core.clone();
-            tauri::async_runtime::spawn(async move { remote.restore(restored) });
-            app.manage(ServersDir(servers_dir));
-            app.manage(remote::Remotes::new(ssh));
-            app.manage(mailbox::Mailboxes::default());
-            notices::setup(app.handle());
-            app.manage(outside::Outside::default());
-            app.manage(Importer {
-                fs: fs.clone(),
-                projects: store.clone(),
-                drops: Arc::new(Drops::new()),
-                core: core.clone(),
-            });
-            let mut events = core.subscribe();
-            // One window, one client.
-            app.manage(core.connect());
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                // A lagging window gets `info.resync` and keeps receiving.
-                while let Some(event) = Core::next_event(&mut events).await {
-                    // The laptop's events reach its own window only.
-                    let frame = ovra_transport::event_frame(event);
-                    handle
-                        .state::<mailbox::Mailboxes>()
-                        .send("main", json!({ "frame": frame }));
-                }
-            });
+            // An error returned here would abort the process from inside
+            // macOS's launch event: a "quit unexpectedly" report instead of
+            // a reason.
+            if let Err(err) = start(app) {
+                refuse_start(app.handle(), &err.to_string());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
