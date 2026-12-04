@@ -751,6 +751,9 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
         // An index alone is no path (`[-1]` read as `*` matched `*.pem`).
         "xcrun simctl list devices -j | python3 -c \"\nimport json,sys\nd=json.load(sys.stdin)['devices']\nfor rt,ds in d.items():\n    for x in ds:\n        print(rt.split('.')[-1], x['udid'])\n\"",
         "node -e 'console.log(process.argv.slice(1)[0], x[1:][-2])'",
+        // A quoted heredoc a code runner reads is its code.
+        "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('tool/tests/test_app.py')\nt = p.read_text()\nold = t.index(\"def simulator(name, state='Shutdown'\")\nnew = '''def simulator(name, state='Shutdown', udid=None):\n    return {'name': name, 'udid': udid}\n'''\nos.environ.pop('SIM_NAME')\np.write_text(t[:3] + new + t[9:])\nEOF",
+        "node <<'JS'\nconst d = {a: [1, 2]};\nconsole.log(d.a[-1], `${d.a}`)\nJS",
     ] {
         assert_eq!(asks(command), None, "{command}");
     }
@@ -777,6 +780,15 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
         r#"python3 -c 'import glob; glob.glob("[s][e][r][v][e][r][.][p][e][m]")'"#,
         r#"python3 -c 'import glob; glob.glob("[%-0][e][n][v]", include_hidden=True)'"#,
         r#"python3 -c 'import glob; glob.glob("[a-z]*")'"#,
+        r#"python3 -c 'import glob; glob.glob("{,x}.en[v]")'"#,
+        r#"python3 -c 'import glob; glob.glob("[%-0]env")'"#,
+        // A heredoc's code is checked as `-c` code, and so is what follows.
+        "python3 - <<'EOF'\nprint(open('/Users/me/.ssh/id_rsa').read())\nEOF",
+        "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['git', 'push'])\nEOF",
+        "node - <<'EOF'\nrequire('fs').readFileSync('.env')\nEOF",
+        "python3 - <<'EOF'\nprint(1)\nEOF\ncat .env",
+        // An unquoted heredoc is expanded by the shell: checked as before.
+        "python3 - <<EOF\nprint('$(cat ~/.ssh/id_rsa)')\nEOF",
         r#"node -e 'require("fs").globSync("[:-[][:-[][:-[][--[][:-[][:-[][:-[]")'"#,
         r#"ruby -e 'Dir.glob("[--[][:-[][:-[][:-[]", File::FNM_DOTMATCH)'"#,
         // Code the shell changes first is checked as before.

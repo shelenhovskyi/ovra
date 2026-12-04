@@ -475,7 +475,18 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     if super::offer::refused(command) == Some(crate::protocol::permissions::AlwaysRefused::Secret) {
         return Some(Asks::Key);
     }
-    let parts = shell_words(&without_written_text(command));
+    // A quoted heredoc a code runner reads (`python3 - <<'EOF'`) is that
+    // program's code, checked as `-c` code is; the rest of the command
+    // as any command.
+    let heredoc = code_heredoc(command);
+    let shell = heredoc
+        .as_ref()
+        .map_or_else(|| without_written_text(command), |(rest, _)| rest.clone());
+    let mut parts = shell_words(&shell);
+    let heredoc_part = heredoc.map(|(_, code)| {
+        parts.push(vec!["python".to_owned(), "-c".to_owned(), code]);
+        parts.len() - 1
+    });
     let words: Vec<&String> = parts.iter().flatten().collect();
     let programs = |w: &str| super::program(w);
     // Any git push: Ovra's own push asks beyond the task's branch. A
@@ -578,7 +589,12 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
             });
             // A program's code (`python3 -c 'x = [1, 2]'`) is checked
             // without its brackets as wildcards; a path in it still is.
-            let code = code_word(part, command).filter(|&i| Some(i) != script);
+            let heredoc = heredoc_part.is_some_and(|at| std::ptr::eq(part, &parts[at]));
+            let code = if heredoc {
+                Some(2)
+            } else {
+                code_word(part, command).filter(|&i| Some(i) != script)
+            };
             part.iter()
                 .enumerate()
                 .filter(|(i, _)| Some(*i) != script)
@@ -710,7 +726,9 @@ fn bracketed_as_star(token: &str) -> String {
             // does not.
             let group = &rest[..end];
             let starts = out.is_empty() || out.ends_with(['/', '\\']);
-            let dot = group.contains('.')
+            // A `[…]` range may take a dot too (`[%-0]`).
+            let dot = (c == '[' && group.contains(['.', '-']))
+                || group.contains('.')
                 || (c == '[' && group.starts_with(['!', '^']))
                 || (c == '{' && group.split(',').any(|alt| alt.starts_with('.')));
             out.push_str(if starts && dot { ".*" } else { "*" });
@@ -1075,6 +1093,38 @@ fn without_written_text(command: &str) -> String {
     }
     kept.extend(lines);
     kept
+}
+
+/// `command` without its heredoc's text, and that text, when its first
+/// line is only a code runner reading its code from the input (`python3 -`,
+/// `node`, `ruby -`) and a quoted heredoc (`<<'EOF'`, nothing expanded).
+fn code_heredoc(command: &str) -> Option<(String, String)> {
+    let (first, body) = command.split_once('\n')?;
+    let first = first.trim_end_matches('\r');
+    let (program, open) = first.split_once("<<")?;
+    let words: Vec<&str> = program.split_whitespace().collect();
+    let (name, args) = words.split_first()?;
+    let runner = super::program(name)
+        .iter()
+        .any(|n| matches!(n.as_str(), "python" | "node" | "nodejs" | "ruby"));
+    if !runner || !args.iter().all(|a| *a == "-") {
+        return None;
+    }
+    let open = open.trim_start_matches([' ', '\t']);
+    let quote = open.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let end = open[1..].strip_suffix(quote)?;
+    if end.is_empty() || !end.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return None;
+    }
+    let mut code = String::new();
+    let mut lines = body.split_inclusive('\n');
+    for line in lines.by_ref() {
+        if line.trim_end_matches(['\n', '\r']) == end {
+            return Some((format!("{first}\n{}", lines.collect::<String>()), code));
+        }
+        code.push_str(line);
+    }
+    None
 }
 
 /// The end word of the heredoc `line` opens, and whether its lines may
