@@ -18,6 +18,7 @@ fn runs_with(policy: &Policy, tool: &str, input: serde_json::Value) -> bool {
     let guard = Guard {
         policy,
         data_dir: None,
+        project_copies: None,
         copies: &[],
     };
     allows(&guard, tool, &call, Path::new(WORK))
@@ -152,6 +153,7 @@ fn ovras_own_data_asks_but_the_sessions_own_copy_in_it_runs() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let runs = |tool: &str, input: serde_json::Value| {
@@ -183,6 +185,7 @@ fn a_data_folder_with_a_space_asks_quoted_escaped_or_by_its_name() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let runs = |command: &str| {
@@ -237,6 +240,7 @@ fn removing_a_folder_that_holds_ovras_data_or_a_stricter_folder_asks() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let work = Path::new("/Users/me/code/app");
@@ -274,6 +278,7 @@ fn a_command_that_names_its_own_copy_by_its_full_path_stays_in_it() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let asks = |command: &str| {
@@ -321,6 +326,7 @@ fn each_question_at_full_access_says_why() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let lines: Vec<String> = [
@@ -365,6 +371,7 @@ fn a_folder_that_holds_ovras_data_still_asks_for_it_by_a_relative_path() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     // A project opened at the home folder.
@@ -389,6 +396,7 @@ fn a_coordinator_reads_its_parts_copies_but_not_the_rest_of_ovras_data() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &copies,
     };
     let in_part = |name: &str| part.join(name).to_string_lossy().into_owned();
@@ -454,6 +462,7 @@ fn a_file_written_through_a_quoted_heredoc_is_text_not_paths() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let runs = |command: &str| {
@@ -509,6 +518,7 @@ fn only_a_calls_first_path_in_a_parts_copy_places_its_paths_from_there() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &copies,
     };
     // A project opened at the home folder.
@@ -543,6 +553,7 @@ fn a_sed_or_perl_substitution_is_text_not_paths() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let asks = |command: &str| {
@@ -605,6 +616,7 @@ fn asks(command: &str) -> Option<super::Asks> {
     let guard = Guard {
         policy: &policy,
         data_dir: None,
+        project_copies: None,
         copies: &[],
     };
     super::asks(&guard, "Bash", &call, Path::new(WORK))
@@ -734,6 +746,7 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let asks = |command: &str| {
@@ -825,6 +838,7 @@ fn the_command_corpus_runs_everyday_work_and_asks_before_the_rest() {
     let guard = Guard {
         policy: &policy,
         data_dir: Some(data),
+        project_copies: None,
         copies: &[],
     };
     let asks = |command: &str| {
@@ -843,4 +857,66 @@ fn the_command_corpus_runs_everyday_work_and_asks_before_the_rest() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n---\n"));
+}
+
+#[test]
+fn a_git_clean_of_ignored_files_asks_as_it_would_delete_the_task_copies() {
+    use super::Asks;
+    for command in [
+        "git clean -fdx",
+        "git clean -X -f",
+        "cd a && git clean -xfd",
+        "git -C . clean -ffdx",
+        "sh -c \"git clean -ffdx\"",
+        "bash -c 'git stash --all'",
+        "git stash -a",
+    ] {
+        assert_eq!(asks(command), Some(Asks::CleansIgnored), "{command}");
+    }
+    for command in [
+        "git clean -fd",
+        "git clean -n",
+        "git log -x",
+        "tar -xf a.tgz && make clean && git status",
+        "git stash",
+    ] {
+        assert_ne!(asks(command), Some(Asks::CleansIgnored), "{command}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn copies_in_the_project_ask_as_ovras_data_does_but_for_the_own_and_led_ones() {
+    let root = Path::new("/Users/me/code/app");
+    let copies_dir = root.join(".ovra-copies");
+    let part = copies_dir.join("t16/slugify");
+    let other = copies_dir.join("t17/other/package.json");
+    let policy = Policy::default();
+    let led = [part.clone()];
+    let guard = |copies: &[std::path::PathBuf]| -> bool {
+        let read = |path: &Path, work_dir: &Path| {
+            let call =
+                crate::fakes::tool("Read", json!({"file_path": path.to_string_lossy()})).call;
+            let guard = Guard {
+                policy: &policy,
+                data_dir: None,
+                project_copies: Some(copies_dir.as_path()),
+                copies,
+            };
+            allows(&guard, "Read", &call, work_dir)
+        };
+        if copies.is_empty() {
+            // The direct session in the project folder, and a worker in
+            // its own copy: their own files run, other copies ask.
+            !read(&other, root)
+                && read(&root.join("src/a.rs"), root)
+                && read(&part.join("a.rs"), &part)
+                && !read(&other, &part)
+        } else {
+            // A coordinator reads the copies of its own parts only.
+            read(&part.join("a.rs"), root) && !read(&other, root)
+        }
+    };
+    assert!(guard(&[]));
+    assert!(guard(&led));
 }

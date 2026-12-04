@@ -1107,3 +1107,34 @@ fn a_toolchain_name_that_links_elsewhere_in_the_home_folder_brings_nothing() {
             .any(|m| matches!(m, Mount::Ro(b) | Mount::Rw(b) if b.starts_with(&config)))
     );
 }
+
+#[test]
+fn the_task_copies_are_read_only_in_the_project_and_a_copy_is_its_workers_own() {
+    let root = Root::new("copies");
+    let project = root.dir("project");
+    let copy = root.dir("project/.ovra-copies/t1/agent");
+    root.file("project/.ovra-copies/t1/agent/docs/CLAUDE.md");
+    let mut setup = root.setup("/usr/bin");
+    setup.protected = Protected {
+        work_dir: &[".ovra", ".ovra-copies", "**/CLAUDE.md"],
+    };
+    let direct = Plan::new(&setup, &profile(&project)).unwrap();
+    assert!(
+        direct
+            .mounts
+            .contains(&Mount::Ro(project.join(".ovra-copies")))
+    );
+    // Nothing inside is looked for: the folder is read-only as a whole.
+    assert!(
+        !direct
+            .mounts
+            .contains(&Mount::Ro(copy.join("docs/CLAUDE.md")))
+    );
+    let worker = Plan::new(&setup, &profile(&copy)).unwrap();
+    assert!(!worker.mounts.contains(&Mount::Ro(copy.clone())));
+    assert!(
+        worker
+            .mounts
+            .contains(&Mount::Ro(copy.join("docs/CLAUDE.md")))
+    );
+}

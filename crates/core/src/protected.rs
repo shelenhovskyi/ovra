@@ -26,10 +26,16 @@ pub const AGENT_STATE_IN_HOME: [&str; 6] = [
     ".codex.json",
 ];
 
+/// The folder in a project that holds its tasks' copies
+/// (`docs/specs/copies-in-project.md`): kept out of git through
+/// `.git/info/exclude`, out of Ovra's tree, search and watcher, and
+/// read-only for sessions in the project folder.
+pub const COPIES_DIR: &str = ".ovra-copies";
+
 /// Paths under a session's `work_dir` that stay read-only: agent
 /// configuration and code that tools run on their own. `**/` matches any
 /// folder, `*` one name. A folder covers everything in it.
-pub const PROTECTED_IN_WORK_DIR: [&str; 19] = [
+pub const PROTECTED_IN_WORK_DIR: [&str; 20] = [
     ".claude",
     ".mcp.json",
     "**/CLAUDE.md",
@@ -57,6 +63,8 @@ pub const PROTECTED_IN_WORK_DIR: [&str; 19] = [
     // The ignored files copied into every new worktree: an agent that
     // could add `.env` to it would read the copy in its next worker.
     ".worktreeinclude",
+    // Other tasks' copies, with work that waits for review.
+    COPIES_DIR,
 ];
 
 /// Paths the review marks too although the sandbox does not keep them

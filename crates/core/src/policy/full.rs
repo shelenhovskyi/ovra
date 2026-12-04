@@ -67,8 +67,11 @@ pub(crate) struct Guard<'a> {
     /// Ovra's own data: the project list, rules, sessions, secrets and
     /// the workers' copies (one of which may be the session's own).
     pub(crate) data_dir: Option<&'a Path>,
-    /// The copies of the parts of the task the session coordinates, in
-    /// Ovra's data: the task's own work, which it may read unasked.
+    /// The project's folder of task copies (`docs/specs/copies-in-project.md`):
+    /// other tasks' work, asked about as Ovra's data is.
+    pub(crate) project_copies: Option<&'a Path>,
+    /// The copies of the parts of the task the session coordinates: the
+    /// task's own work, which it may read unasked.
     pub(crate) copies: &'a [PathBuf],
 }
 
@@ -83,6 +86,9 @@ pub(crate) enum Asks {
     Push,
     /// `gh`, `hub` or `glab`, which act with the person's login.
     Forge,
+    /// A `git clean` of ignored files, which would delete the project's
+    /// task copies (`docs/specs/copies-in-project.md`).
+    CleansIgnored,
     /// Ovra's rules or data, or an agent's own settings.
     Settings,
     /// A folder whose rule lets agents read but not write there.
@@ -106,6 +112,9 @@ impl Asks {
                 "Full access still asks before gh, hub or glab: they act with your login."
                     .to_owned()
             }
+            Self::CleansIgnored => "Full access still asks before git clean -x: it would delete \
+                 the other tasks' copies in .ovra-copies."
+                .to_owned(),
             Self::Settings => {
                 "Full access still asks before Ovra's own rules and data and the agent's settings."
                     .to_owned()
@@ -372,6 +381,12 @@ fn always_asks(
     }
     // A change in a repository's own folder (`.git/hooks/…`) runs later.
     let git_folder = changes && named.split('/').any(|seg| seg.eq_ignore_ascii_case(".git"));
+    // Only a task's own copy in Ovra's data or the copies folder frees
+    // paths inside it; a folder that holds them does not.
+    let ovras = |data: &Path| {
+        path.reaches(data, work_dir)
+            && (inside.is_none() || super::inside(data, work_dir).is_none())
+    };
     let settings = secret
         || git_folder
         // A read of the project's own agent folder (its skills, its
@@ -384,20 +399,17 @@ fn always_asks(
                 || ["settings.json", "settings.local.json"]
                     .iter()
                     .any(|name| checked.is_glob() && checked.fits(own_name, name))))
-        || guard.data_dir.is_some_and(|data| {
-            // Only a task's own copy in Ovra's data frees paths inside
-            // it; a folder that holds Ovra's data does not.
-            path.reaches(data, work_dir)
-                && (inside.is_none() || super::inside(data, work_dir).is_none())
-        })
+        || guard.data_dir.is_some_and(ovras)
+        || guard.project_copies.is_some_and(ovras)
         || (changes
             && inside
                 .as_deref()
                 .is_some_and(|p| !p.is_empty() && protected(p)))
         || (removes
-            && guard
-                .data_dir
-                .is_some_and(|data| path.holds(data, work_dir)));
+            && [guard.data_dir, guard.project_copies]
+                .into_iter()
+                .flatten()
+                .any(|data| path.holds(data, work_dir)));
     if settings {
         return Some(Asks::Settings);
     }
@@ -856,6 +868,9 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     if git && pushes(&words) {
         return Some(Asks::Push);
     }
+    if parts.iter().any(|part| cleans_ignored(part)) {
+        return Some(Asks::CleansIgnored);
+    }
     let forge = |w: &str| {
         programs(w)
             .iter()
@@ -910,6 +925,9 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
         for at in at {
             if programs(&part[at]).iter().any(|n| n == "git") && pushes(&part[at..]) {
                 return Some(Asks::Push);
+            }
+            if cleans_ignored(&part[at..]) {
+                return Some(Asks::CleansIgnored);
             }
             if forge(&part[at]) {
                 return Some(Asks::Forge);
@@ -1489,6 +1507,47 @@ fn substitution(word: &str, command: &str, perl: bool) -> bool {
         if chars.peek().is_none() {
             return true;
         }
+    }
+}
+
+/// Whether `part`, one simple command, is git removing ignored files too:
+/// `git clean` with `-x` or `-X` (alone or among short options), or
+/// `git stash` with `-a` or `--all`.
+fn cleans_ignored(part: &[String]) -> bool {
+    let Some(at) = command_at(part) else {
+        return false;
+    };
+    if !super::program(&part[at]).iter().any(|n| n == "git") {
+        return false;
+    }
+    let rest = &part[at + 1..];
+    // The subcommand: the first word that is not an option of git's own
+    // (`-C dir` and `-c key=value` take the next word).
+    let mut words = rest.iter().enumerate();
+    let sub = loop {
+        match words.next() {
+            Some((_, w)) if w == "-C" || w == "-c" => {
+                words.next();
+            }
+            Some((_, w)) if w.starts_with('-') => {}
+            Some((i, w)) => break Some((i, w.as_str())),
+            None => break None,
+        }
+    };
+    let Some((i, sub)) = sub else {
+        return false;
+    };
+    let short = |w: &String, flags: &[char]| {
+        w.strip_prefix('-')
+            .is_some_and(|f| !f.starts_with('-') && f.contains(flags))
+    };
+    let options = &rest[i + 1..];
+    match sub {
+        "clean" => options.iter().any(|w| short(w, &['x', 'X'])),
+        "stash" => options
+            .iter()
+            .any(|w| w == "--all" || (short(w, &['a']) && w.len() == 2)),
+        _ => false,
     }
 }
 

@@ -1230,9 +1230,14 @@ impl AgentHost {
             && !core.on_remote_machine();
         if full {
             let copies = crate::orchestration::led_copies(&core, &self.session);
+            let project_copies = core
+                .root(&self.project)
+                .ok()
+                .map(|root| root.join(crate::protected::COPIES_DIR));
             let guard = crate::policy::full::Guard {
                 policy: &policy,
                 data_dir: core.data_dir(),
+                project_copies: project_copies.as_deref(),
                 copies: &copies,
             };
             return Ok(

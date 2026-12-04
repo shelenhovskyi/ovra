@@ -1405,6 +1405,12 @@ async fn run(
     };
     if let Some(core) = &core {
         crate::servers::session_started(core, id);
+        // A session in the project folder starts with the copies folder
+        // made, so its sandbox keeps it read-only: on Linux and Windows
+        // only a path that exists can be (`docs/specs/copies-in-project.md`).
+        if launch.cwd == Path::new(&target.project.root) {
+            let _ = core.worktrees().copies_dir(launch.cwd.clone()).await;
+        }
     }
     let config_dir = target.account.config_dir.map(PathBuf::from);
     let mut sandbox = profile(&target.project, mode, &launch.cwd, network, forward);

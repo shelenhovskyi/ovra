@@ -1518,6 +1518,9 @@ fn made_inside(work_dir: &Path, path: &Path, folder: bool) -> Result<Option<Path
 /// look through refuses the session: what the walk did not see would stay
 /// writable.
 fn walk(dir: &Path, names: &[&str], hidden: &[PathBuf], found: &mut Vec<PathBuf>) -> Result<()> {
+    // The task copies are read-only as a whole: nothing in them needs
+    // finding, and their builds would pass the limit.
+    let copies = dir.join(ovra_core::protected::COPIES_DIR);
     let mut stack = vec![dir.to_path_buf()];
     let mut seen = 0;
     while let Some(dir) = stack.pop() {
@@ -1538,6 +1541,7 @@ fn walk(dir: &Path, names: &[&str], hidden: &[PathBuf], found: &mut Vec<PathBuf>
             }
             let path = entry.path();
             if name != ".git"
+                && path != copies
                 && entry.file_type().is_ok_and(|t| t.is_dir())
                 && !hidden.contains(&path)
             {
