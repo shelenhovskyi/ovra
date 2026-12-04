@@ -10,6 +10,7 @@ import type {
   AgentMessage,
   AgentSetup,
   AgentStatus,
+  BackgroundJob,
   BoardEntry,
   BranchPr,
   CatalogItem,
@@ -230,6 +231,13 @@ export class FakeAgentCore implements Transport {
     this.emit({ type: "agents.message", data: { session, message, seq: transcript.length } });
   }
 
+  /** What the session runs in the background now; a command's output is `output of <id>`. */
+  background(session: SessionId, jobs: BackgroundJob[]): void {
+    const info = this.sessions.find((s) => s.id === session);
+    if (info) info.background = jobs;
+    this.emit({ type: "agents.background", data: { session, jobs } });
+  }
+
   /** The runtime says how it runs the session (`null`: without a sandbox). */
   sandboxed(session: SessionId, sandbox: SandboxReport | null): void {
     const info = this.sessions.find((s) => s.id === session);
@@ -407,6 +415,20 @@ export class FakeAgentCore implements Transport {
       case "agents.stop":
         this.stopped.push(request.params.session);
         return { type: "ok" };
+      case "agents.background_output":
+        return {
+          type: "agents.background_output",
+          data: { output: `output of ${request.params.job}`, truncated: false },
+        };
+      case "agents.stop_background": {
+        const { session, job } = request.params;
+        const info = this.sessions.find((s) => s.id === session);
+        this.background(
+          session,
+          (info?.background ?? []).filter((j) => j.id !== job),
+        );
+        return { type: "ok" };
+      }
       case "agents.checkpoints":
         return { type: "agents.checkpoints", data: this.checkpoints };
       case "agents.go_back":

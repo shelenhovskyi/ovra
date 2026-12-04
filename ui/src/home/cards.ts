@@ -5,13 +5,22 @@
 
 import { AFTER_WORDS } from "../agents/after";
 import type { AgentSessions, SessionRole } from "../agents/sessions.svelte";
-import { atWork } from "../agents/status";
+import { stillWorks } from "../agents/status";
 import { nowLine } from "../agents/steps";
 import { describeTool } from "../approvals/describe";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import { itemSummary } from "../inbox/describe";
-import { type Needs, taskStatus, WORD, type Word, word, wordStatus } from "../kit/status";
+import {
+  inBackground,
+  type Needs,
+  taskInBackground,
+  taskStatus,
+  WORD,
+  type Word,
+  word,
+  wordStatus,
+} from "../kit/status";
 import { aheadText, span } from "../kit/time";
 import type {
   AgentCapacity,
@@ -150,7 +159,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   const failed = all.find((s) => failure(facts, s) !== null);
   const reviews = all.flatMap((s) => facts.reviews.get(s.id) ?? []);
   // Nothing of it waits for review while any of it is still at work (as `needs/queue.ts` says).
-  const waiting = all.some((s) => atWork(s.status)) ? [] : all.filter((s) => facts.waitsForReview(s.id));
+  const waiting = all.some(stillWorks) ? [] : all.filter((s) => facts.waitsForReview(s.id));
 
   const own: Needs | null =
     approvals.length > 0
@@ -188,10 +197,17 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   const status = taskStatus(all);
   const planWait = all.find((s) => s.plan_wait_ms)?.plan_wait_ms ?? null;
   const setup = failed !== undefined && setupOnly(facts, failed);
-  const shown = word(status, reviewState(reviews.filter((r) => counts(facts, r))), needs, setup, planWait !== null);
+  const shown = word(
+    status,
+    reviewState(reviews.filter((r) => counts(facts, r))),
+    needs,
+    setup,
+    planWait !== null,
+    taskInBackground(all),
+  );
   const column: Column = needs
     ? "needs"
-    : shown === "working" || shown === "queued" || shown === "waits-for-plan"
+    : shown === "working" || shown === "background" || shown === "queued" || shown === "waits-for-plan"
       ? "working"
       : "finished";
   if (shown === "waits-for-plan" && planWait !== null) {
@@ -252,7 +268,7 @@ function part(facts: Facts, s: SessionInfo): Part {
         : null;
   const item = facts.reviews.get(s.id);
   const review = item && counts(facts, item) ? item.state : null;
-  const shown = word(wordStatus(s), review, needs, setupOnly(facts, s), Boolean(s.plan_wait_ms));
+  const shown = word(wordStatus(s), review, needs, setupOnly(facts, s), Boolean(s.plan_wait_ms), inBackground(s));
   return { id: s.id, name, word: shown };
 }
 

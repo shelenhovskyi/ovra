@@ -2,7 +2,18 @@ import { flushSync, mount, unmount } from "svelte";
 import { expect, it } from "vitest";
 import type { AgentStatus } from "../lib/protocol";
 import StatusGlyph from "./StatusGlyph.svelte";
-import { isStill, STATUS_WORD, statusKind, WORD, WORD_GLYPH, word, wordStatus } from "./status";
+import {
+  inBackground,
+  isStill,
+  STATUS_WORD,
+  statusKind,
+  taskInBackground,
+  taskStatus,
+  WORD,
+  WORD_GLYPH,
+  word,
+  wordStatus,
+} from "./status";
 
 const at = (state: AgentStatus["state"]): AgentStatus =>
   (state === "failed" ? { state, message: "boom" } : { state }) as AgentStatus;
@@ -34,9 +45,10 @@ it("puts every agent state into one of the five kinds the person sees", () => {
   expect(Object.values(STATUS_WORD)).toEqual(["Working", "Needs you", "Ready", "Done", "Failed"]);
 });
 
-it("gives a task one of the twelve words, what waits for the person first", () => {
+it("gives a task one of the thirteen words, what waits for the person first", () => {
   expect(Object.values(WORD)).toEqual([
     "Working",
+    "Working in background",
     "Asks you",
     "Wants approval",
     "Ready for review",
@@ -100,4 +112,20 @@ it("reads a turn the person stopped as stopped, not as finished", () => {
   // Its changes still wait for review.
   expect(word(wordStatus({ ...idle, turn_stopped: true }), "open", null)).toBe("ready-for-review");
   expect(wordStatus({ status: { state: "working" }, turn_stopped: true })).toEqual({ state: "working" });
+});
+
+it("keeps a task Working in background, never Kept or Ready, while work it left runs", () => {
+  const job = { id: "b1", description: "Run the tests", kind: "command" as const, started_ms: 0 };
+  const lead = { status: { state: "idle" } as AgentStatus, background: [job] };
+  expect(inBackground(lead)).toBe(true);
+  expect(word(wordStatus(lead), "approved", null, false, false, inBackground(lead))).toBe("background");
+  expect(word(wordStatus(lead), "open", null, false, false, true)).toBe("background");
+  expect(WORD.background).toBe("Working in background");
+  // A part still at work on a turn is plain Working.
+  const part = { status: { state: "working" } as AgentStatus };
+  expect(taskStatus([lead, part])).toEqual({ state: "working" });
+  expect(taskInBackground([lead, part])).toBe(false);
+  expect(taskInBackground([lead])).toBe(true);
+  // What waits for the person still comes first.
+  expect(word(wordStatus(lead), null, "approval", false, false, true)).toBe("wants-approval");
 });

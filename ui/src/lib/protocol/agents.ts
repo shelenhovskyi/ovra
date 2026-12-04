@@ -156,7 +156,33 @@ export type SessionInfo = {
    * coordinator's) or set since (`agents.set_access`). Absent only for a session started before levels: the project's, as it is at each call.
    */
   access?: AccessLevel;
+  /**
+   * What the agent left running in the background (a command started with `run_in_background`, a
+   * background subagent), oldest first. While any runs the task is not done: the agent goes on by
+   * itself once each ends. Absent when nothing runs (`agents.background` sends changes).
+   */
+  background?: BackgroundJob[];
 };
+
+/** One piece of work a session left running in the background (`SessionInfo.background`). */
+export interface BackgroundJob {
+  /** The agent's own id for it. */
+  id: string;
+  /** What it runs, in the agent's words. */
+  description: string;
+  /** `command`: `agents.background_output` reads its output. */
+  kind: "command" | "agent";
+  /** When Ovra first saw it, in ms since the Unix epoch. */
+  started_ms: number;
+}
+
+/** The end of a background command's output (`agents.background_output`). */
+export interface BackgroundOutput {
+  /** The last few KiB the command wrote, as plain text. */
+  output: string;
+  /** `output` is only the end of a longer output. */
+  truncated: boolean;
+}
 
 /** The tool call a session is on now: enough for one line such as "Editing src/a.rs", without the call's input. */
 export type Activity = {
@@ -495,6 +521,10 @@ export type AgentsRequest =
   /** Ovra no longer continues the session by itself when its plan's limit resets. */
   | { method: "agents.cancel_plan_wait"; params: { session: SessionId } }
   | { method: "agents.context"; params: { session: SessionId } }
+  /** The end of what a background command wrote; `conflict` once the session ended. */
+  | { method: "agents.background_output"; params: { session: SessionId; job: string } }
+  /** Stops one background command or subagent; the session goes on. */
+  | { method: "agents.stop_background"; params: { session: SessionId; job: string } }
   | { method: "agents.plan_usage"; params: { session?: SessionId } }
   /** Lets a planning session change files and tells it to go ahead; `conflict` while a turn runs. */
   | { method: "agents.approve_plan"; params: { session: SessionId } }
@@ -572,6 +602,7 @@ export type AgentsResponse =
   /** The answer to `agents.aside`, Markdown. */
   | { type: "agents.aside"; data: { answer: string } }
   | { type: "agents.context"; data: ContextBreakdown }
+  | { type: "agents.background_output"; data: BackgroundOutput }
   | { type: "agents.plan_usage"; data: { windows: PlanWindow[] } };
 
 /** The methods of going back to an earlier turn (`docs/specs/checkpoints.md`). */
@@ -626,6 +657,8 @@ export type AgentsEvent =
         access?: AccessLevel;
       };
     }
+  /** What the session left running in the background changed (`SessionInfo.background`). */
+  | { type: "agents.background"; data: { session: SessionId; jobs: BackgroundJob[] } }
   /** What a working session is doing changed while its status stayed (`null`: between tool calls). */
   | { type: "agents.activity"; data: { session: SessionId; activity: Activity | null } }
   /** The agent said who pays for the session (`SessionInfo.billing`). */

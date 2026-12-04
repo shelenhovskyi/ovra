@@ -38,7 +38,7 @@ import { failedLabel } from "./errors";
 import { agentPrefs } from "./prefs.svelte";
 import { providerName } from "./providers.svelte";
 import { pressureNote, waitingLabel } from "./resources";
-import { atWork, isBusy, isEnded, statusLabel } from "./status";
+import { isBusy, isEnded, statusLabel, stillWorks } from "./status";
 import { diskTotal, preparingLabel, waitingReason } from "./worktrees";
 
 /** A session's part in a task, if it has one. */
@@ -230,7 +230,7 @@ export class AgentSessions {
    * again and Keep would be refused, so the task is Working, not Ready.
    */
   waitsForReview(id: SessionId): boolean {
-    return this.waitingReview.has(id) && !atWork(this.byId.get(id)?.status);
+    return this.waitingReview.has(id) && !stillWorks(this.byId.get(id));
   }
 
   /**
@@ -893,6 +893,9 @@ export class AgentSessions {
     } else if (event.type === "agents.text_delta") {
       const { session, text } = event.data;
       this.partial.set(session, (this.partial.get(session) ?? "") + text);
+    } else if (event.type === "agents.background") {
+      const known = this.byId.get(event.data.session);
+      if (known) this.byId.set(known.id, { ...known, background: event.data.jobs });
     } else if (event.type === "agents.activity") {
       const known = this.byId.get(event.data.session);
       if (known) this.byId.set(known.id, { ...known, activity: event.data.activity ?? undefined });
@@ -910,10 +913,12 @@ export class AgentSessions {
       if (known) {
         // A restart clears the sandbox report without an event of its own.
         const fresh = status.state === "starting" ? { sandbox: null, sandbox_reported: false } : {};
+        // An ended session runs nothing in the background any more.
+        const gone = isEnded(status) ? { background: [] } : {};
         // Since when it is in this state, and what it does now, come with the state.
         const since = since_ms === undefined ? {} : { status_since_ms: since_ms };
         // Its access level comes with every state: absent is the project's (ADR 0019).
-        this.byId.set(session, { ...known, status, ...fresh, ...since, activity, access });
+        this.byId.set(session, { ...known, status, ...fresh, ...gone, ...since, activity, access });
         // Whether it can be resumed comes only with the list.
         if (status.state === "stopped" || status.state === "failed") void this.load(project).catch(() => {});
         return;

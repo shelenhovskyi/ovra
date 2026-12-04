@@ -11,6 +11,7 @@ import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
 import { type Card, cards, factsOf } from "../home/cards";
+import { inBackground } from "../kit/status";
 import { unowned } from "../kit/unowned.svelte";
 import type {
   CommandNow,
@@ -44,12 +45,16 @@ export class RunningNow {
   readonly tasks: Card[] = $derived.by(() => {
     const sessions = this.#sessions;
     // Only projects where an agent is busy: the cards of the rest are not read at all.
-    const projects = new Set([...sessions.byId.values()].filter((s) => isBusy(s.status)).map((s) => s.project));
+    const projects = new Set(
+      [...sessions.byId.values()].filter((s) => isBusy(s.status) || inBackground(s)).map((s) => s.project),
+    );
     const approvals = approvalQueue(this.#transport);
     const boards = taskBoards(this.#transport);
     const list = liveNeeds(this.#transport).list;
     return [...projects].flatMap((project) =>
-      cards(factsOf(sessions, approvals, boards, project, list)).filter((card) => card.word === "working"),
+      cards(factsOf(sessions, approvals, boards, project, list)).filter(
+        (card) => card.word === "working" || card.word === "background",
+      ),
     );
   });
 

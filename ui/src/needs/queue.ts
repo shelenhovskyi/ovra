@@ -4,7 +4,7 @@
 // tasks something waits in (`waitingTasks`), as many as the list's rows (one
 // per task, `perTask`). Pure: the stores are read by the caller and passed in.
 
-import { atWork } from "../agents/status";
+import { stillWorks } from "../agents/status";
 import type { NavigationAsk } from "../browser/browser.svelte";
 import type { Needs } from "../kit/status";
 import type {
@@ -145,7 +145,7 @@ export function needs(source: NeedsSource): Need[] {
 
   // Changes wait for nobody while anything of their task is still at work: the agent may change them again, and a
   // task whose lead or any part still works is Working, never Ready for review (its lead reports when all are done).
-  const working = new Set(source.sessions.filter((s) => atWork(s.status)).map((s) => leads.get(s.id) ?? s.id));
+  const working = new Set(source.sessions.filter(stillWorks).map((s) => leads.get(s.id) ?? s.id));
   for (const review of source.reviews) {
     if (review.check?.state === "failed" && !review.check.stale && review.state === "open")
       add("failed", `check:${review.id}`, review.session, review.ready_ms, { what: "check", review });

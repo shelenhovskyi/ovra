@@ -23,7 +23,7 @@ import { followTaskLink, taskLink } from "../code/task-links";
 import { coordinatorThread, startedBy } from "../coordinator/thread.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerCommand } from "../keys/commands";
-import { taskStatus } from "../kit/status";
+import { taskInBackground, taskStatus } from "../kit/status";
 import type { SessionInfo } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { needsOf } from "../needs/queue";
@@ -37,6 +37,7 @@ import type { SideTab } from "../shell/workspace.svelte";
 import { changesSide } from "../side/changes-width";
 import { changeCount } from "../side/model";
 import AfterLine from "../task/AfterLine.svelte";
+import BackgroundLine from "../task/BackgroundLine.svelte";
 import Conversation from "../task/Conversation.svelte";
 import Footer from "../task/Footer.svelte";
 import LiveLine from "../task/LiveLine.svelte";
@@ -71,6 +72,8 @@ $effect.pre(() => {
   else if (last && last.id !== session) last = null;
 });
 const info = $derived(listed ?? (last?.id === session ? last : null));
+/** The task and its parts: a part still at work keeps the task Working, as its row in the list. */
+const all = $derived(info ? [info, ...sessions.workers(session).flatMap((id) => sessions.byId.get(id) ?? [])] : []);
 const role = $derived(sessions.roles.get(session));
 /** The task a part belongs to, so the part's page can go back to it. */
 const whole = $derived(
@@ -256,8 +259,8 @@ function show(tab: SideTab): void {
       <TaskState
         said={SAID_BELOW.has(waits.box.kind)}
         info={{
-          // A part still at work keeps the task Working, as its row in the list.
-          status: taskStatus([info, ...sessions.workers(session).flatMap((id) => sessions.byId.get(id) ?? [])]),
+          status: taskStatus(all),
+          background: taskInBackground(all),
           statusSince: info.status_since_ms,
           review: review.items[0] ?? null,
           approval: waits.box.kind === "approval" ? waits.box.request : null,
@@ -309,6 +312,7 @@ function show(tab: SideTab): void {
         root={folder()}
         disabled={task.busy}
       />
+      <BackgroundLine session={info} />
       {#if waits.box.kind === "decision"}
         <!-- The project's servers on these changes, one press before Keep or Discard. -->
         {#key waits.box.review.session}

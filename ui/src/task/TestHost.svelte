@@ -1,5 +1,5 @@
 <script lang="ts">
-// Test-only host: the open task's conversation, live line and footer for
+// Test-only host: the open task's conversation, live lines and footer for
 // the project's session `session`, with the shell's context and the model
 // the centre makes.
 
@@ -12,6 +12,7 @@ import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
 import AfterLine from "./AfterLine.svelte";
+import BackgroundLine from "./BackgroundLine.svelte";
 import Conversation from "./Conversation.svelte";
 import Footer from "./Footer.svelte";
 import LiveLine from "./LiveLine.svelte";
@@ -57,6 +58,7 @@ const info = $derived(sessions.byId.get(session));
     disabled={task.busy}
     onstop={() => void task.interrupt(info.id)}
   />
+  <BackgroundLine session={info} />
   <PreviewLine session={info} {servers} />
   <AfterLine session={info} />
   <Footer bind:this={footer} {task} footer={box} session={info} agent="Claude" />

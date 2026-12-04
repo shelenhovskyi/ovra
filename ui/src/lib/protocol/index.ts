@@ -386,20 +386,24 @@ type LaterResponseFor<R extends Request> = R extends ServersRequest
                           ? Extract<Response, { type: "agents.resumed" }>
                           : R extends { method: "agents.aside" }
                             ? Extract<Response, { type: "agents.aside" }>
-                            : R extends { method: "agents.context" }
-                              ? Extract<Response, { type: "agents.context" }>
-                              : R extends { method: "agents.plan_usage" }
-                                ? Extract<Response, { type: "agents.plan_usage" }>
-                                : R extends { method: "agents.edit" }
-                                  ? Extract<Response, { type: "agents.edited" | "agents.edit_needs_include" }>
-                                  : R extends SchedulesRequest
-                                    ? SchedulesResponseFor<R["method"]>
-                                    : R extends CoordinatorRequest
-                                      ? CoordinatorResponseFor<R["method"]>
-                                      : R extends ShellRequest
-                                        ? ShellResponseFor<R["method"]>
-                                        : R extends StatsRequest
-                                          ? StatsResponseFor<R["method"]>
-                                          : R extends SimulatorRequest
-                                            ? SimulatorResponseFor<R["method"]>
-                                            : never;
+                            : R extends { method: "agents.background_output" }
+                              ? Extract<Response, { type: "agents.background_output" }>
+                              : R extends { method: "agents.stop_background" }
+                                ? Extract<Response, { type: "ok" }>
+                                : R extends { method: "agents.context" }
+                                  ? Extract<Response, { type: "agents.context" }>
+                                  : R extends { method: "agents.plan_usage" }
+                                    ? Extract<Response, { type: "agents.plan_usage" }>
+                                    : R extends { method: "agents.edit" }
+                                      ? Extract<Response, { type: "agents.edited" | "agents.edit_needs_include" }>
+                                      : R extends SchedulesRequest
+                                        ? SchedulesResponseFor<R["method"]>
+                                        : R extends CoordinatorRequest
+                                          ? CoordinatorResponseFor<R["method"]>
+                                          : R extends ShellRequest
+                                            ? ShellResponseFor<R["method"]>
+                                            : R extends StatsRequest
+                                              ? StatsResponseFor<R["method"]>
+                                              : R extends SimulatorRequest
+                                                ? SimulatorResponseFor<R["method"]>
+                                                : never;

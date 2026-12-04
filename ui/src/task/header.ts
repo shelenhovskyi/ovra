@@ -26,6 +26,8 @@ export type HeaderInput = {
   planWait?: number | null;
   /** What of the task waits, from the Needs you list (as its card says); undefined: judged from the fields above. */
   needs?: Needs | null;
+  /** Nothing works on a turn but work left in the background runs (`taskInBackground`). */
+  background?: boolean;
   now: number;
 };
 
@@ -46,7 +48,14 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
               ? "review"
               : null;
   const planWait = input.planWait ?? null;
-  const shown = word(input.status, input.review?.state ?? null, needs, input.setupFailed === true, planWait !== null);
+  const shown = word(
+    input.status,
+    input.review?.state ?? null,
+    needs,
+    input.setupFailed === true,
+    planWait !== null,
+    input.background === true,
+  );
   if (shown === "waits-for-plan" && planWait !== null)
     return { word: shown, line: `${WORD[shown]} · until ${aheadText(planWait, input.now)}` };
   const since =
@@ -57,7 +66,7 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
         : needs === "review"
           ? input.review?.ready_ms
           : input.statusSince;
-  const timed = needs !== null || shown === "working";
+  const timed = needs !== null || shown === "working" || shown === "background";
   const waited = since ? Math.max(0, input.now - since) : null;
   // A wait shorter than an hour is not worth a word (docs/glossary.md); work's own time is.
   const time = timed && waited !== null && (needs === null || waited >= HOUR) ? span(waited) : null;

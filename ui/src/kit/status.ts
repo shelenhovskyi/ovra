@@ -48,6 +48,7 @@ export function isStill(status: AgentStatus): boolean {
 
 export type Word =
   | "working"
+  | "background"
   | "asks-you"
   | "wants-approval"
   | "ready-for-review"
@@ -62,6 +63,7 @@ export type Word =
 
 export const WORD: Record<Word, string> = {
   working: "Working",
+  background: "Working in background",
   "asks-you": "Asks you",
   "wants-approval": "Wants approval",
   "ready-for-review": "Ready for review",
@@ -82,6 +84,7 @@ export type GlyphKind = StatusKind | "discarded" | "stopped" | "asks";
 /** Each word's glyph. Queued is the working ring standing still. */
 export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   working: { kind: "working" },
+  background: { kind: "working" },
   "asks-you": { kind: "asks" },
   "wants-approval": { kind: "needs-you" },
   "ready-for-review": { kind: "ready" },
@@ -99,8 +102,17 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
  * The state a session's word goes by: one that is idle because the person
  * stopped its turn reads as stopped, not as a turn that finished.
  */
-export function wordStatus(info: Pick<SessionInfo, "status" | "turn_stopped">): AgentStatus {
+export function wordStatus(info: Pick<SessionInfo, "status" | "turn_stopped" | "background">): AgentStatus {
+  if (inBackground(info)) return { state: "working" };
   return info.turn_stopped && info.status.state === "idle" ? { state: "stopped" } : info.status;
+}
+
+/**
+ * Its turn ended while work it left in the background (a test run, a subagent) still runs: the
+ * task is not done, and the agent goes on by itself once that work ends.
+ */
+export function inBackground(info: Pick<SessionInfo, "status" | "background">): boolean {
+  return info.status.state === "idle" && (info.background?.length ?? 0) > 0;
 }
 
 /**
@@ -108,11 +120,16 @@ export function wordStatus(info: Pick<SessionInfo, "status" | "turn_stopped">): 
  * sessions is still at work. A task whose part still runs is Working, never
  * Ready for review, even while its lead's turn has ended.
  */
-export function taskStatus(all: readonly Pick<SessionInfo, "status" | "turn_stopped">[]): AgentStatus {
-  if (all.some((s) => BUSY.includes(s.status.state))) return { state: "working" };
+export function taskStatus(all: readonly Pick<SessionInfo, "status" | "turn_stopped" | "background">[]): AgentStatus {
+  if (all.some((s) => BUSY.includes(s.status.state) || inBackground(s))) return { state: "working" };
   if (all.some((s) => s.status.state === "queued")) return { state: "queued" };
   const [lead] = all;
   return lead ? wordStatus(lead) : { state: "stopped" };
+}
+
+/** No session of the task works on a turn, but one left work running in the background. */
+export function taskInBackground(all: readonly Pick<SessionInfo, "status" | "background">[]): boolean {
+  return !all.some((s) => BUSY.includes(s.status.state)) && all.some(inBackground);
 }
 
 const BUSY: readonly AgentStatus["state"][] = ["preparing", "starting", "working", "waiting_for_approval"];
@@ -129,7 +146,8 @@ export type Needs = "approval" | "question" | "failed" | "review";
  * that is not a check's has no word of its own: the task is Stopped and its
  * card's line says why. A task that finished its turn with nothing to review
  * says No changes. `planWait`: an idle task whose plan hit its usage limit
- * goes on by itself once the limit resets: Waits for your plan.
+ * goes on by itself once the limit resets: Waits for your plan. `background`:
+ * nothing works on a turn but work left in the background runs (`inBackground`).
  */
 export function word(
   session: AgentStatus,
@@ -137,6 +155,7 @@ export function word(
   needs: Needs | null,
   setup = false,
   planWait = false,
+  background = false,
 ): Word {
   const reviewOpen = review === "open" || review === "published";
   switch (needs) {
@@ -156,7 +175,7 @@ export function word(
     case "starting":
     case "working":
     case "waiting_for_approval":
-      return "working";
+      return background ? "background" : "working";
     case "idle":
     case "stopped":
     case "failed":

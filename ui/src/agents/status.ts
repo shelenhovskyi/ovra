@@ -1,7 +1,7 @@
 // Words for agent states. Every state has a text label, so state is never
 // shown by colour alone.
 
-import type { AgentStatus } from "../lib/protocol";
+import type { AgentStatus, SessionInfo } from "../lib/protocol";
 
 export function statusLabel(status: AgentStatus): string {
   switch (status.state) {
@@ -35,9 +35,16 @@ export function isEnded(status: AgentStatus): boolean {
 /**
  * Whether the session may still change its files: anything but idle or
  * ended, queued too. Its changes wait for no decision until then: the core
- * refuses Keep while it works (`review.approve`).
+ * refuses Keep while it works (`review.approve`). Work it left running in the
+ * background counts: the agent goes on once it ends.
  */
-export function atWork(status: AgentStatus | null | undefined): boolean {
+export function stillWorks(info: Pick<SessionInfo, "status" | "background"> | null | undefined): boolean {
+  if (!info) return false;
+  return atWork(info.status) || (!isEnded(info.status) && (info.background?.length ?? 0) > 0);
+}
+
+/** [`stillWorks`] by its state alone: a turn runs or waits to. */
+function atWork(status: AgentStatus | null | undefined): boolean {
   return !!status && status.state !== "idle" && !isEnded(status);
 }
 

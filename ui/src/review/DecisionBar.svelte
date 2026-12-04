@@ -20,7 +20,7 @@
 // part kept first (docs/specs/keep-all-parts.md).
 import { tick, untrack } from "svelte";
 import type { AgentSessions } from "../agents/sessions.svelte";
-import { atWork } from "../agents/status";
+import { stillWorks } from "../agents/status";
 import { updatedText } from "../inbox/behind";
 import { gitWarning, notCopiedHint } from "../inbox/describe";
 import { registerBoardCommand } from "../keys/board-commands";
@@ -103,7 +103,7 @@ const keeps = $derived(review.keeps);
  * bar stands under its Thinking (the core would refuse Keep); for a split
  * task, while any of its parts with changes still works.
  */
-const working = $derived(open.some((i) => atWork(sessions?.byId.get(i.session)?.status)));
+const working = $derived(open.some((i) => stillWorks(sessions?.byId.get(i.session))));
 const busy = $derived(review.busy);
 const failed = $derived(failedCheck(open));
 const waits = $derived(keeps.map((i) => keepWaits(i, review.looksAt(i).unseen(i))).find((w) => w !== null) ?? null);

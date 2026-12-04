@@ -4,7 +4,7 @@
 // answer there.
 
 import type { AgentSessions } from "../agents/sessions.svelte";
-import { atWork } from "../agents/status";
+import { stillWorks } from "../agents/status";
 import type { ApprovalQueue } from "../approvals/queue.svelte";
 import type { TaskBoards } from "../board/boards.svelte";
 import type { ReviewInbox } from "../inbox/reviews.svelte";
@@ -46,12 +46,12 @@ export class SheetFooter {
     const own = this.#own;
     const { approvals, boards, inbox, sessions } = this.#s;
     // Changes of an agent still at work wait for no decision: the composer stays until it is done.
-    const waiting = inbox.waiting.filter((i) => !atWork(sessions.byId.get(i.session)?.status));
+    const waiting = inbox.waiting.filter((i) => !stillWorks(sessions.byId.get(i.session)));
     // A part's changes are decided in the part's own sheet: the task's says which wait there.
     const first = waiting.find((i) => i.session === current.id);
     // The parts are kept together: while any of them still works, none waits for Keep all.
     const all = inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
-    const parts = all.some((i) => atWork(sessions.byId.get(i.session)?.status)) ? [] : all;
+    const parts = all.some((i) => stillWorks(sessions.byId.get(i.session))) ? [] : all;
     const answered = this.#answered?.session === current.id ? this.#answered : null;
     const questions = task.board ? boards.openForPerson(task.board) : [];
     return footerBox({

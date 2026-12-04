@@ -32,7 +32,7 @@ import { formatShortcut, isApple } from "../keys/shortcut";
 import { focusWhenDrawn } from "../kit/drawn";
 import { appear, type Box, reveal } from "../kit/motion";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
-import { WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
+import { inBackground, WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
 import { liveNeeds } from "../needs/live.svelte";
@@ -198,7 +198,14 @@ $effect(() => {
 function partWord(id: SessionId): Word {
   const info = sessions.byId.get(id);
   if (!info) return "stopped";
-  return word(wordStatus(info), sessions.reviews.get(id)?.state ?? null, needsOf(needs.list, id));
+  return word(
+    wordStatus(info),
+    sessions.reviews.get(id)?.state ?? null,
+    needsOf(needs.list, id),
+    false,
+    false,
+    inBackground(info),
+  );
 }
 
 /** A part by its own name (its task is the one open beside it); the full name shows on hover. */
