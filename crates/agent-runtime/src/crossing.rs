@@ -261,8 +261,8 @@ mod tests {
 
     #[test]
     fn a_refused_path_asks_for_its_real_folder_beyond_what_the_task_reaches() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let root = tmp.path().canonicalize().unwrap_or_else(|e| panic!("{e}"));
         let home = root.join("home");
         let data = home.join("data");
         let cwd = home.join("project");
@@ -276,11 +276,11 @@ mod tests {
             &cache.join("z"),
             &cargo.join("bin"),
         ] {
-            std::fs::create_dir_all(dir).unwrap();
+            std::fs::create_dir_all(dir).unwrap_or_else(|e| panic!("{e}"));
         }
-        std::fs::write(data.join("a.csv"), "").unwrap();
+        std::fs::write(data.join("a.csv"), "").unwrap_or_else(|e| panic!("{e}"));
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&linked, cache.join("x")).unwrap();
+        std::os::unix::fs::symlink(&linked, cache.join("x")).unwrap_or_else(|e| panic!("{e}"));
         let (read, write) = ([cargo.clone()], [cache.clone()]);
         let within = Boundary {
             cwd: &cwd,
@@ -341,8 +341,8 @@ mod tests {
 
     #[test]
     fn only_a_contained_call_is_read_once_it_ends() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let root = tmp.path().canonicalize().unwrap_or_else(|e| panic!("{e}"));
         let within = Boundary {
             cwd: &root.join("project"),
             home: Some(&root.join("home")),
