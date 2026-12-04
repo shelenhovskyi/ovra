@@ -130,10 +130,10 @@ Sessions report these (`GAPS` in `src/lib.rs`):
 
 ## Turning it on
 
-`VERIFIED` in `crates/sandbox-macos/src/lib.rs` is `false`. For the
-checklist, start Ovra with `OVRA_MACOS_SANDBOX=try` in its environment.
-When every step passes, set `VERIFIED` to `true` in its own commit, which
-names the macOS version and the Mac it was checked on.
+The sandbox is off until the person turns it on in Settings > Access
+(`sandbox-switch.md`, owner's decision 2026-12-04); `VERIFIED` is gone.
+For the checklist and the attack tests, `OVRA_MACOS_SANDBOX=try` in Ovra's
+environment keeps it on. A step that fails below is still a bug to fix.
 
 ## Checklist on a Mac
 

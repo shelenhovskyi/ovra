@@ -10,12 +10,13 @@
 //! netproxy bridge on a local port, puts that port in the profile, and
 //! then becomes `sandbox-exec` with `exec`.
 //!
-//! Until someone has run the checklist in the spec on a Mac, the sandbox
-//! reports itself unavailable ([`VERIFIED`]); `OVRA_MACOS_SANDBOX=try`
-//! turns it on for that run.
+//! It is off until the person turns it on in Settings
+//! (`docs/specs/sandbox-switch.md`): [`SWITCH_FILE`] in Ovra's data folder
+//! keeps their choice; `OVRA_MACOS_SANDBOX=try` turns it on for that run.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
@@ -39,14 +40,19 @@ pub const HELPER_FLAG: &str = "--ovra-sandbox-helper";
 #[cfg(unix)]
 pub(crate) const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
-/// Whether the checklist in `docs/specs/sandbox-macos.md` has passed on a
-/// real Mac. Until then sessions run as they did before 4.B (Claude
-/// unsandboxed, ACP agents refused), unless [`TRY_VAR`] says otherwise.
-const VERIFIED: bool = false;
-
-/// Set to `try` to use the sandbox before it is verified: for running the
-/// checklist on a Mac.
+/// Set to `try` to use the sandbox whatever the switch says: for the
+/// checklist and the attack tests on a Mac.
 const TRY_VAR: &str = "OVRA_MACOS_SANDBOX";
+
+/// The file in Ovra's data folder that says the person turned the sandbox
+/// on. Agents never see the data folder. Each service has its own
+/// [`Seatbelt`], and all of them read this one file.
+const SWITCH_FILE: &str = "macos-sandbox";
+
+/// Why sessions run unsandboxed while the switch is off: the default
+/// (sessions run as they did before 4.B: Claude unsandboxed, ACP agents
+/// refused).
+const OFF: &str = "the macOS sandbox is turned off in Settings > Access";
 
 /// What the sandbox needs to know about the machine, apart from the
 /// session's profile.
@@ -126,13 +132,16 @@ const GAPS: [&str; 7] = [
 #[derive(Debug)]
 pub struct Seatbelt {
     setup: Setup,
-    status: SandboxStatus,
+    /// [`TRY_VAR`] keeps it on, whatever the switch says.
+    forced: bool,
+    /// Whether this Mac can sandbox agents: `sandbox-exec` is there and a
+    /// probe through it holds. Made the first time it is on.
+    probed: OnceLock<SandboxStatus>,
 }
 
 impl Seatbelt {
-    /// Whether this Mac can sandbox agents: `sandbox-exec` is there and a
-    /// probe through it holds. Unavailable until [`VERIFIED`] (or
-    /// [`TRY_VAR`]).
+    /// The sandbox for this Mac, on where the person turned it on or
+    /// [`TRY_VAR`] asks for it. Nothing runs until it is on.
     pub fn detect(setup: Setup) -> Self {
         let tried = std::env::var_os(TRY_VAR).is_some_and(|v| v == "try");
         Self::detect_as(setup, tried)
@@ -140,30 +149,52 @@ impl Seatbelt {
 
     /// [`Seatbelt::detect`], `tried` saying whether [`TRY_VAR`] asks for it.
     fn detect_as(setup: Setup, tried: bool) -> Self {
-        let status = if !VERIFIED && !tried {
-            SandboxStatus::Unavailable {
-                reason: "the macOS sandbox has not been tested on a Mac yet".into(),
-            }
-        } else {
-            match probe(&setup) {
+        Self {
+            setup,
+            forced: tried,
+            probed: OnceLock::new(),
+        }
+    }
+
+    fn switch_file(&self) -> PathBuf {
+        self.setup.data_dir.join(SWITCH_FILE)
+    }
+
+    /// Whether it is on: forced, or turned on by the person. Read each
+    /// time, so a switch made through another instance counts at once.
+    fn on(&self) -> bool {
+        self.forced || self.switch_file().is_file()
+    }
+
+    /// Whether sessions run in it: off is unavailable, and so is a Mac
+    /// whose probe fails.
+    fn current(&self) -> SandboxStatus {
+        if !self.on() {
+            return SandboxStatus::Unavailable { reason: OFF.into() };
+        }
+        self.probed
+            .get_or_init(|| match probe(&self.setup) {
                 Ok(()) => SandboxStatus::Available {
                     name: "Seatbelt".into(),
                     gaps: GAPS.map(String::from).to_vec(),
                 },
                 Err(reason) => SandboxStatus::Unavailable { reason },
-            }
-        };
-        Self { setup, status }
+            })
+            .clone()
+    }
+
+    fn available(&self) -> bool {
+        matches!(self.current(), SandboxStatus::Available { .. })
     }
 }
 
 impl Sandbox for Seatbelt {
     fn status(&self) -> SandboxStatus {
-        self.status.clone()
+        self.current()
     }
 
     fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
-        if matches!(self.status, SandboxStatus::Unavailable { .. }) {
+        if !self.available() {
             return Ok(line);
         }
         let plan = plan::Plan::agent(&self.setup, profile, &line)?;
@@ -172,7 +203,7 @@ impl Sandbox for Seatbelt {
     }
 
     fn wrap_server(&self, profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
-        if matches!(self.status, SandboxStatus::Unavailable { .. }) {
+        if !self.available() {
             return Ok(line);
         }
         let plan = plan::Plan::server(&self.setup, profile, &line)?;
@@ -183,7 +214,7 @@ impl Sandbox for Seatbelt {
     /// The keychain is out of the sandbox's reach, so `claude` keeps its
     /// login in its configuration folder (`docs/specs/sandbox-macos.md`).
     fn login_in_file(&self) -> bool {
-        matches!(self.status, SandboxStatus::Available { .. })
+        self.available()
     }
 
     /// Runs in [`SIGN_IN_DIR`], emptied first, in Ovra's data folder.
@@ -193,7 +224,7 @@ impl Sandbox for Seatbelt {
         network: ProfileNetwork,
         mut line: CommandLine,
     ) -> Result<CommandLine> {
-        if let SandboxStatus::Unavailable { reason } = &self.status {
+        if let SandboxStatus::Unavailable { reason } = &self.current() {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
                 format!("the macOS sandbox is off ({reason}), so claude signs in by itself"),
@@ -207,6 +238,36 @@ impl Sandbox for Seatbelt {
         let plan = plan::Plan::sign_in(&self.setup, state, network, &line, work_dir)?;
         let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
         plan.line(&self.setup, line, &outer)
+    }
+
+    fn switch(&self) -> Option<bool> {
+        Some(self.on())
+    }
+
+    /// Keeps the person's choice in [`SWITCH_FILE`]: its being there is
+    /// "on".
+    fn set_on(&self, on: bool) -> Result<()> {
+        let file = self.switch_file();
+        let done = if on {
+            std::fs::create_dir_all(&self.setup.data_dir)
+                .and_then(|()| std::fs::write(&file, "on\n"))
+        } else if self.forced {
+            return Err(ProtocolError::new(
+                ErrorCode::Unavailable,
+                format!("{TRY_VAR}=try keeps the sandbox on for this run"),
+            ));
+        } else {
+            std::fs::remove_file(&file).or_else(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            })
+        };
+        done.map_err(|e| {
+            ProtocolError::new(
+                ErrorCode::Internal,
+                format!("cannot change {}: {e}", file.display()),
+            )
+        })
     }
 }
 
@@ -273,25 +334,30 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn until_it_is_verified_it_says_so_and_changes_nothing() {
-        let setup = Setup {
+    fn setup(data_dir: &Path) -> Setup {
+        Setup {
             helper: "ovra".into(),
             home: "/home/p".into(),
             path: OsString::new(),
             toolchains: Vec::new(),
-            data_dir: "/data".into(),
+            data_dir: data_dir.into(),
             caches: "/data/caches".into(),
             temp: "/data/temp".into(),
             hidden: Vec::new(),
             protected: &[],
-        };
-        let sandbox = Seatbelt::detect_as(setup, false);
-        // Outside macOS it never is; on a Mac not before it is verified.
-        assert!(matches!(
+        }
+    }
+
+    #[test]
+    fn off_until_the_person_turns_it_on_and_then_off_changes_nothing() {
+        let data = tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}"));
+        let sandbox = Seatbelt::detect_as(setup(data.path()), false);
+        assert_eq!(sandbox.switch(), Some(false));
+        assert_eq!(
             sandbox.status(),
-            SandboxStatus::Unavailable { .. }
-        ));
+            SandboxStatus::Unavailable { reason: OFF.into() }
+        );
+        assert!(!sandbox.login_in_file());
         let line = CommandLine {
             program: "claude".into(),
             args: vec!["-p".into()],
@@ -313,5 +379,33 @@ mod tests {
             network: ProfileNetwork::Blocked,
         };
         assert_eq!(sandbox.wrap(&profile, line.clone()).ok(), Some(line));
+        // Never probed while off.
+        assert!(sandbox.probed.get().is_none());
+    }
+
+    #[test]
+    fn the_switch_is_one_file_every_instance_reads() {
+        let data = tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}"));
+        let one = Seatbelt::detect_as(setup(data.path()), false);
+        let other = Seatbelt::detect_as(setup(data.path()), false);
+        assert!(one.set_on(true).is_ok());
+        assert_eq!(other.switch(), Some(true));
+        // On, it is what the probe says: outside macOS, never available.
+        assert_ne!(
+            other.status(),
+            SandboxStatus::Unavailable { reason: OFF.into() }
+        );
+        assert!(other.set_on(false).is_ok());
+        assert_eq!(one.switch(), Some(false));
+        assert!(one.set_on(false).is_ok());
+    }
+
+    #[test]
+    fn the_variable_keeps_it_on() {
+        let data = tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}"));
+        let tried = Seatbelt::detect_as(setup(data.path()), true);
+        assert_eq!(tried.switch(), Some(true));
+        assert!(tried.set_on(false).is_err());
+        assert!(!data.path().join(SWITCH_FILE).exists());
     }
 }

@@ -25,9 +25,9 @@ lacks for this goal:
    they send anything. Without the variable they never reach the proxy.
 4. **Only `<prefix><value>` headers.** `git` over HTTPS and package
    registries send `Authorization: Basic base64(user:token)`.
-5. **macOS has no sandbox yet** (`VERIFIED = false`), and the proxy adds
-   keys only to sandboxed sessions, so on a Mac keys do nothing until the
-   sandbox is verified there. Windows waits for 5.A the same way.
+5. **The macOS sandbox is off by default** (`sandbox-switch.md`), and the
+   proxy adds keys only to sandboxed sessions, so on a Mac keys do nothing
+   until the person turns the sandbox on. Windows waits for 5.A the same way.
 
 ## Options
 

@@ -84,6 +84,5 @@ Built and tested on Linux with fakes; these need a Mac, with
    the file has a new `expiresAt`.
 6. The agent profile is unchanged: a task cannot listen on loopback
    (`nc -l 127.0.0.1 9999`) or run `open https://example.com`.
-7. Once both accounts work, the sandbox goes on by default (`VERIFIED` in
-   `crates/sandbox-macos/src/lib.rs`, after the rest of the checklist in
-   `sandbox-macos.md`): a tightening, no question for the owner.
+7. Owner's decision (2026-12-04): the sandbox stays off by default and the
+   person turns it on in Settings (`sandbox-switch.md`).

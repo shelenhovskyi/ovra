@@ -62,7 +62,8 @@ Before every push: `just test && just e2e && just lint` must pass.
 - `crates/sandbox-windows` - the Windows sandbox: a sandbox user and a
   write-restricted token (`docs/specs/sandbox-windows.md`, in progress).
 - `crates/sandbox-macos` - the macOS sandbox: Seatbelt through
-  `sandbox-exec` (`docs/specs/sandbox-macos.md`; off until verified on a Mac).
+  `sandbox-exec` (`docs/specs/sandbox-macos.md`; off until the person turns
+  it on, `docs/specs/sandbox-switch.md`).
 - `crates/lsp` - `LanguageServers`: language servers found on `PATH`, run
   through the sandbox (ADR 0007); the core filters their messages.
 - `crates/mcp-server` - `IdeTools`: Ovra's MCP tools for agents
