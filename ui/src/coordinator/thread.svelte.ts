@@ -7,11 +7,11 @@
 // both the person's line and the one that answers it.
 
 import { SvelteMap } from "svelte/reactivity";
-import type { CoordinatorEntry, CoreEvent, ProjectId, SessionId } from "../lib/protocol";
+import type { CoordinatorEntry, CoreEvent, Decides, ProjectId, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { Workspace } from "../shell/workspace.svelte";
 
-type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[] };
+type Log = { entries: CoordinatorEntry[]; unread: number; answering: number[]; decides: Decides };
 
 /** The row's quiet line: `fresh` while replies wait unread, drawn in the accent. */
 export type RowStatus = { text: string; fresh: boolean };
@@ -156,6 +156,30 @@ export class CoordinatorThreads {
     });
   }
 
+  /** How much `project`'s Coordinator decides alone. */
+  decides(project: ProjectId): Decides {
+    return this.#logs.get(project)?.decides ?? "balanced";
+  }
+
+  /** Sets how much `project`'s Coordinator decides alone: shown at once, put back if the core refuses. */
+  async setDecides(project: ProjectId, decides: Decides): Promise<void> {
+    const log = this.#logs.get(project);
+    const before = log?.decides ?? "balanced";
+    if (log) this.#logs.set(project, { ...log, decides });
+    try {
+      await this.transport.call({ method: "coordinator.set_decides", params: { project, decides } });
+    } catch (err) {
+      const now = this.#logs.get(project);
+      if (now) this.#logs.set(project, { ...now, decides: before });
+      throw err;
+    }
+  }
+
+  /** Starts the task the Coordinator proposed for the person's line `reply_to`. */
+  async start(project: ProjectId, reply_to: number): Promise<void> {
+    await this.transport.call({ method: "coordinator.start", params: { project, reply_to } });
+  }
+
   /** Starts `project`'s conversation over; the earlier lines stay, folded away. */
   async startOver(project: ProjectId): Promise<void> {
     await this.transport.call({ method: "coordinator.start_over", params: { project } });
@@ -183,6 +207,7 @@ export class CoordinatorThreads {
         entries: extra.reduce(added, data.entries),
         unread: data.unread,
         answering: data.answering ?? [],
+        decides: data.decides ?? "balanced",
       });
     } catch {
       // A core without the conversation: the page shows only its greeting.
@@ -203,10 +228,10 @@ export class CoordinatorThreads {
     if (event.type !== "coordinator.message") return;
     const { project, entry, removed, unread, answering = [] } = event.data;
     if (!this.#watched.has(project)) return;
-    const log = this.#logs.get(project) ?? { entries: [], unread: 0, answering: [] };
+    const log = this.#logs.get(project) ?? { entries: [], unread: 0, answering: [], decides: "balanced" as const };
     let entries = entry ? added(log.entries, entry) : log.entries;
     if (removed !== undefined) entries = entries.filter((e) => e.id !== removed);
-    this.#logs.set(project, { entries, unread, answering });
+    this.#logs.set(project, { entries, unread, answering, decides: log.decides });
     // The line that answers ends what streamed for it.
     const answered = entry && "reply_to" in entry ? entry.reply_to : undefined;
     if (answered !== undefined && this.#partials.get(project)?.reply_to === answered) this.#partials.delete(project);

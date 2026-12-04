@@ -33,7 +33,7 @@ import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
 import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
-import type { CoordinatorEntry } from "../lib/protocol";
+import type { CoordinatorEntry, Decides } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
 import { useOvra } from "../shell/context";
@@ -399,6 +399,31 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
   if (found) showQuoted(found);
 }
 
+/** The positions of "Decides", with what each means for the person. */
+const DECIDES: readonly [Decides, string, string][] = [
+  ["asks", "Asks you", "Asks before it starts a task; you answer the tasks' questions and keep their work"],
+  ["balanced", "Balanced", "Starts tasks, answers what your rules settle, keeps work as Settings say"],
+  ["alone", "On its own", "Also takes its recommendation after 30 minutes and keeps work that passed its check"],
+];
+
+async function decide(decides: Decides): Promise<void> {
+  if (!project) return;
+  try {
+    await threads.setDecides(project.id, decides);
+  } catch {
+    error = "Could not change it. Try again.";
+  }
+}
+
+async function start(reply_to: number): Promise<void> {
+  if (!project) return;
+  try {
+    await threads.start(project.id, reply_to);
+  } catch {
+    error = "Could not start it. Try again.";
+  }
+}
+
 /** Puts the focus in the dock (`Mod+N` on this page). */
 export function focus(): void {
   field?.focus();
@@ -410,6 +435,19 @@ export function focus(): void {
 {#if project}
   <Centre label="Coordinator" heard place="coordinator">
     {#snippet actions()}
+      <!-- How much it decides alone (ADR 0028): never the access level, which More > Access sets. -->
+      <div class="chips" role="radiogroup" aria-label="Decides" data-testid="coordinator-decides">
+        {#each DECIDES as [value, label, tip] (value)}
+          <button
+            type="button"
+            role="radio"
+            class="btn quiet sm"
+            aria-checked={threads.decides(project.id) === value}
+            title={tip}
+            onclick={() => void decide(value)}>{label}</button
+          >
+        {/each}
+      </div>
       <span class="more">
         <button
           type="button"
@@ -561,6 +599,15 @@ export function focus(): void {
                   <p class="said-text">Could not continue "{titleOf(miss.session)}": {miss.reason}</p>
                 {/each}
               </li>
+            {:else if entry.kind === "proposed"}
+              {@const begun = entries.some((e) => e.kind === "started" && e.reply_to === entry.reply_to)}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-proposed" in:rise>
+                <p class="who">Coordinator</p>
+                <p>This needs a task. Shall I start it?</p>
+                {#if !begun}
+                  <p><button type="button" class="btn sm" onclick={() => void start(entry.reply_to)}>Start</button></p>
+                {/if}
+              </li>
             {:else if entry.kind === "report"}
               {@const items = reports.get(entry.id)}
               {#if items}
@@ -658,6 +705,15 @@ export function focus(): void {
 {/snippet}
 
 <style>
+  /* Decides: the position in use reads as picked, the others stay quiet. */
+  .chips {
+    display: flex;
+    gap: var(--sp-1);
+  }
+  .chips > :global(:is(.btn, #kit)[aria-checked="true"]) {
+    background: var(--sel);
+    color: var(--text);
+  }
   .more {
     position: relative;
     display: inline-flex;

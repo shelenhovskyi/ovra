@@ -573,3 +573,37 @@ it("keeps the person's latest line and what came after it below what waits, so i
   // The next line moves what waits down above it: the earlier exchange stays where it was.
   expect(order()).toEqual(["you", "said", "waits", "you", "said"]);
 });
+
+it("says how much the Coordinator decides alone, and set to ask first starts a task on the person's Start", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const positions = () => [
+    ...target.querySelectorAll<HTMLButtonElement>("[data-testid=coordinator-decides] [role=radio]"),
+  ];
+  expect(positions().map((b) => [b.textContent, b.getAttribute("aria-checked")])).toEqual([
+    ["Asks you", "false"],
+    ["Balanced", "true"],
+    ["On its own", "false"],
+  ]);
+  // Its tooltip says what it means: never the access level.
+  expect(positions()[2]?.title).toContain("keeps work that passed its check");
+  positions()[0]?.click();
+  await settle();
+  expect(core.sent("coordinator.set_decides")[0]?.params).toEqual({ project: "p1", decides: "asks" });
+  expect(positions()[0]?.getAttribute("aria-checked")).toBe("true");
+
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
+  await settle();
+  expect(core.sent("orchestration.start")).toHaveLength(0);
+  const proposed = () => target.querySelector("[data-testid=coordinator-proposed]");
+  const startButton = [...(proposed()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Start");
+  startButton?.click();
+  await settle();
+  expect(core.sent("coordinator.start")[0]?.params).toEqual({ project: "p1", reply_to: 1 });
+  expect(core.sent("orchestration.start")).toHaveLength(1);
+  // Started, it is no longer offered.
+  expect(proposed()?.querySelector("button")).toBeNull();
+});

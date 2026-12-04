@@ -18,6 +18,7 @@ import type {
   ContextWarning,
   CoordinatorEntry,
   CoreEvent,
+  Decides,
   FileChange,
   Issue,
   Leftover,
@@ -62,6 +63,8 @@ export class FakeAgentCore implements Transport {
   /** `review.set_auto_keep`: Ovra keeps a finished task's changes itself (docs/specs/auto-keep.md). */
   autoKeep = true;
   /** Each project's Coordinator conversation; `orchestration.start` with `from_coordinator` adds to it. */
+  /** Each project's `coordinator.set_decides`; absent is "balanced". */
+  readonly decides = new Map<ProjectId, Decides>();
   /** "hold": `coordinator.send` writes the person's line and answers nothing, as while the Coordinator thinks. */
   answers: "answer" | "hold" = "answer";
   coordinator = new Map<ProjectId, { entries: CoordinatorEntry[]; read: number; answering?: number[] }>();
@@ -274,6 +277,7 @@ export class FakeAgentCore implements Transport {
             entries: [...(log?.entries ?? [])],
             unread: this.unread(request.params.project),
             ...(log?.answering?.length ? { answering: [...log.answering] } : {}),
+            decides: this.decides.get(request.params.project) ?? "balanced",
           },
         };
       }
@@ -310,18 +314,21 @@ export class FakeAgentCore implements Transport {
         });
         if (this.answers === "hold") return { type: "ok" };
         if (text.trim().endsWith("?")) this.say(project, { kind: "reply", reply_to: said.id, text: `Answer: ${text}` });
-        else {
-          const start: Request = { method: "orchestration.start", params: { project, prompt: text } };
-          // Counted as a call, as the core's own start is one.
-          this.calls.push(start);
-          const { data } = this.answer(start) as { data: Task };
-          this.say(project, {
-            kind: "started",
-            reply_to: said.id,
-            task: data.id,
-            session: data.coordinator ?? "",
-          });
-        }
+        else if (this.decides.get(project) === "asks") this.say(project, { kind: "proposed", reply_to: said.id });
+        else this.startFor(project, said.id, text);
+        return { type: "ok" };
+      }
+      case "coordinator.set_decides": {
+        const { project, decides } = request.params;
+        this.decides.set(project, decides);
+        return { type: "ok" };
+      }
+      case "coordinator.start": {
+        const { project, reply_to } = request.params;
+        const asked = this.coordinator.get(project)?.entries.find((e) => e.id === reply_to);
+        if (asked?.kind !== "you")
+          throw new CoreError({ code: "conflict", message: "nothing waits to start for that line" });
+        this.startFor(project, reply_to, asked.text);
         return { type: "ok" };
       }
       case "orchestration.start": {
@@ -750,6 +757,15 @@ export class FakeAgentCore implements Transport {
       default:
         throw new CoreError({ code: "unavailable", message: `${request.method} is not faked` });
     }
+  }
+
+  /** Starts the task for the person's line `reply_to`, as the Coordinator does. */
+  private startFor(project: ProjectId, reply_to: number, text: string): void {
+    const start: Request = { method: "orchestration.start", params: { project, prompt: text } };
+    // Counted as a call, as the core's own start is one.
+    this.calls.push(start);
+    const { data } = this.answer(start) as { data: Task };
+    this.say(project, { kind: "started", reply_to, task: data.id, session: data.coordinator ?? "" });
   }
 
   private accountsOverview(project: ProjectId | null): AccountsOverview {

@@ -46,6 +46,8 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string,
       return { who: "Coordinator", text: `Passed on to "${title(entry.session)}".` };
     case "not_started":
       return { who: "Coordinator", text: `Could not start it: ${entry.message}` };
+    case "proposed":
+      return { who: "Coordinator", text: "This needs a task. Shall I start it?" };
     case "report": {
       const view = reportView(items, entry.working ?? [], title);
       const rows = view.rows.map(({ item, key }) => {
