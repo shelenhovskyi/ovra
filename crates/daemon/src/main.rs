@@ -280,6 +280,7 @@ fn services(
         .data_dir(args.data_dir.clone())
         .ide_tools(Arc::new(IdeServer::new()))
         .terminals(Arc::new(Pty::new()))
+        .long_runs(Arc::new(ovra_pty::LongRunner::new()))
         .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))
         .lsp(language_servers(args))
         .agents(agents(args))

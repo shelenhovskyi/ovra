@@ -469,6 +469,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .data_dir(data_dir.clone())
         .ide_tools(Arc::new(IdeServer::new()))
         .terminals(Arc::new(Pty::new()))
+        .long_runs(Arc::new(ovra_pty::LongRunner::new()))
         .netproxy(Arc::new(ovra_netproxy::NetProxies::from_env(secrets)?))
         .lsp(Arc::new(ovra_lsp::Servers::new(
             ovra_sandbox::for_this_os(&data_dir),

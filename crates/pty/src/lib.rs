@@ -1,4 +1,5 @@
-//! Shells in pseudo-terminals, one per terminal tab.
+//! Shells in pseudo-terminals, one per terminal tab, and agents' long runs
+//! (`long_runs`).
 //! Contract: `ovra_core::services::TerminalService`; fake:
 //! `ovra_core::fakes::EchoTerminals`.
 //!
@@ -9,6 +10,7 @@
 
 #[cfg(unix)]
 mod foreground;
+mod long_runs;
 mod output;
 mod scrollback;
 mod utf8;
@@ -25,6 +27,7 @@ use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{CommandLine, EventSink, Result, TerminalService};
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
+pub use crate::long_runs::LongRunner;
 use crate::output::Chunk;
 use crate::scrollback::Scrollback;
 

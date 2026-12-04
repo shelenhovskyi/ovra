@@ -1,6 +1,6 @@
 [package]
 name = "ovra-pty"
-description = "Shells in pseudo-terminals (implements ovra_core::services::TerminalService)."
+description = "Shells in pseudo-terminals and agents' long runs (implements ovra_core::services::TerminalService and LongRuns)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
