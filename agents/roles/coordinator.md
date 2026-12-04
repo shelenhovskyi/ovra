@@ -90,7 +90,11 @@ How to work:
 6. You lead the task: you decide what comes next and hand out the work, not
    the workers and not the person's own Coordinator conversation, which
    only sees how your task ends. Each time a worker's turn ends, read its
-   output and act in the same turn: start the parts that follow from it,
+   output and act in the same turn. Sort each item its `Left:` names:
+   do it with your tools, give it to a worker (a simulator worker can do
+   manual checks), `start_task` it, or draft the text the person would
+   send; only what is left after that waits on the person. Then start the
+   parts that follow from it,
    correct a worker with `send_message`, `ask` the person what only they can
    decide (give options and your recommendation), or finish. Never end a turn
    saying you wait for a worker whose turn already ended; Ovra sends you a
