@@ -38,7 +38,7 @@ it("shows a finished report as its result and sections, Needs you open, the rest
     "All 33 archives are new.\n\n## Needs you\n- Which prototype is the latest? (#24)\n\n## Ready to start\nItems 6 and 7.\n\n## A. Create\nLook fixes only.\n\n- #32 see `Record/RecordAppearance.swift:12`";
   const app = mount(AgentText, { target: document.body, props: { text, onlink } });
   flushSync();
-  const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=report-sections] button")];
+  const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=report-sections] h5 button")];
   expect(rows.map((b) => [b.textContent?.replace(/\s+/g, " ").trim(), b.getAttribute("aria-expanded")])).toEqual([
     ["Needs you 1 question", "true"],
     ["A. Create Look fixes only.", "false"],
@@ -59,7 +59,7 @@ it("shows a finished report as its result and sections, Needs you open, the rest
 
 it("offers Answer in reply on Needs you and Start as tasks on Ready to start, only when given", () => {
   const text =
-    "Done.\n\n## Needs you\n- Which one?\n\n## Ready to start\n1. Fix the race\n2. Fix the test\n\n## A. Look\nFine.";
+    "Done.\n\n## Needs you\nWhich one?\n\n## Ready to start\n1. Fix the race\n2. Fix the test\n\n## A. Look\nFine.";
   const bare = mount(AgentText, { target: document.body, props: { text } });
   flushSync();
   expect(document.querySelector("[data-testid=report-answer], [data-testid=report-start]")).toBeNull();
@@ -76,5 +76,77 @@ it("offers Answer in reply on Needs you and Start as tasks on Ready to start, on
   actions[0]?.click();
   actions[1]?.click();
   expect([onanswer.mock.calls.length, onstart.mock.calls.length]).toEqual([1, 1]);
+  unmount(app);
+});
+
+it("shows a report with Status as its first line, chips and the rest under Details", () => {
+  const text =
+    "Simulator started, but I cannot show its window.\n\nThe worker did not find Simulator.app.\n\n## Status\n- done: Simulator started\n- failed: Simulator.app not found";
+  const app = mount(AgentText, { target: document.body, props: { text } });
+  flushSync();
+  expect(document.querySelector("[data-testid=report-first]")?.textContent?.trim()).toBe(
+    "Simulator started, but I cannot show its window.",
+  );
+  const chips = [...document.querySelectorAll("[data-testid=report-status] [role=listitem]")].map((li) =>
+    li.textContent?.replace(/\s+/g, " ").trim(),
+  );
+  expect(chips).toEqual(["done: Simulator started", "failed: Simulator.app not found"]);
+  const rest = document.querySelector<HTMLElement>(".rest");
+  expect(rest?.hidden).toBe(true);
+  expect(rest?.textContent).toContain("Simulator.app");
+  document.querySelector<HTMLButtonElement>("[data-testid=report-details]")?.click();
+  flushSync();
+  expect(rest?.hidden).toBe(false);
+  // No sections left to draw: no empty frame.
+  expect(document.querySelector("[data-testid=report-sections]")).toBeNull();
+  unmount(app);
+});
+
+it("shows a Needs you list as numbered cards; answers go as one quoted message once all have one", () => {
+  const onsend = vi.fn();
+  const onreply = vi.fn();
+  const text =
+    "Two things.\n\n## Needs you\n- Sign in on the simulator. Use the dev account.\n- Full flow or creation only?";
+  const app = mount(AgentText, { target: document.body, props: { text, onsend, onreply, onanswer: () => {} } });
+  flushSync();
+  // The cards answer: no "Answer in reply" besides them.
+  expect(document.querySelector("[data-testid=report-answer]")).toBeNull();
+  const cards = [...document.querySelectorAll("[data-testid=needs-card]")];
+  expect(cards.map((c) => c.querySelector(".title")?.textContent?.trim())).toEqual([
+    "1. Sign in on the simulator.",
+    "2. Full flow or creation only?",
+  ]);
+  document.querySelector<HTMLButtonElement>("[data-testid=needs-reply]")?.click();
+  expect(onreply).toHaveBeenCalledWith("Sign in on the simulator. Use the dev account.");
+  const answer = (n: number, words: string) => {
+    const field = document.querySelector<HTMLInputElement>(`[aria-label="Answer ${n}"]`);
+    if (!field) throw new Error(`no field ${n}`);
+    field.value = words;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    field.form?.requestSubmit();
+    flushSync();
+  };
+  answer(1, "Done");
+  expect(onsend).not.toHaveBeenCalled();
+  expect(document.querySelector("[data-testid=needs-send]")?.textContent).toBe("Send 1 answer now");
+  answer(2, "Full flow");
+  expect(onsend).toHaveBeenCalledWith(
+    "> Sign in on the simulator. Use the dev account.\n\nDone\n\n> Full flow or creation only?\n\nFull flow",
+  );
+  unmount(app);
+});
+
+it("shows a Needs you card a later message quoted as answered", () => {
+  const text = "Two things.\n\n## Needs you\n- Sign in on the simulator.\n- Full flow or creation only?";
+  const answered = [{ quote: "Full flow or creation only?", answer: "Creation only" }];
+  const app = mount(AgentText, { target: document.body, props: { text, answered } });
+  flushSync();
+  const chips = [...document.querySelectorAll("[data-testid=needs-answered]")];
+  expect(chips.map((c) => c.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "2 Full flow or creation only? Creation only",
+  ]);
+  // Not the answer the agent waits on: no field to answer in.
+  expect(document.querySelector("[data-testid=needs-card] input")).toBeNull();
   unmount(app);
 });

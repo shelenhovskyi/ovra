@@ -7,7 +7,10 @@
 import { type ListItem, listItems, plain } from "./items";
 
 /** Sections whose name marks an answer as such a report. */
-const MARKS = /^(needs you|ready to start)$/i;
+const MARKS = /^(needs you|ready to start|status)$/i;
+const STATUS = /^status$/i;
+/** A `## Status` line: what it says it is, then the words. */
+const STATUS_LINE = /^ {0,3}[-*+][ \t]+(done|failed|waiting):[ \t]*(\S.*)$/i;
 const H2 = /^ {0,3}## +(.+?)(?:\s+#+)?\s*$/;
 const FENCE = /^ {0,3}(```|~~~)/;
 const READY = /^ready to start$/i;
@@ -26,9 +29,17 @@ export interface Section {
   needs: boolean;
 }
 
+/** One line of `## Status`, shown as a chip: done, failed or waiting. */
+export interface StatusItem {
+  kind: "done" | "failed" | "waiting";
+  text: string;
+}
+
 export interface Report {
   /** Everything before the first section (a `## Summary` joins it): the result. */
   intro: string;
+  /** The `## Status` lines, as chips under the result's first paragraph; none without that section. */
+  status: StatusItem[];
   sections: Section[];
 }
 
@@ -49,6 +60,7 @@ export function reportSections(text: string): Report | null {
   const first = heads[0]?.at ?? lines.length;
   let intro = lines.slice(0, first).join("\n").trim();
   const sections: Section[] = [];
+  const status: StatusItem[] = [];
   heads.forEach((head, n) => {
     const body = lines
       .slice(head.at + 1, heads[n + 1]?.at ?? lines.length)
@@ -58,10 +70,38 @@ export function reportSections(text: string): Report | null {
       intro = [intro, body].filter(Boolean).join("\n\n");
       return;
     }
+    if (STATUS.test(head.title)) {
+      const items = statusItems(body);
+      // Lines in another shape stay a section of their own, as the agent wrote them.
+      if (items) {
+        status.push(...items);
+        return;
+      }
+    }
     const needs = /^needs you$/i.test(head.title);
     sections.push({ title: head.title, ...lineOf(body, needs ? "question" : "item"), text: body, needs });
   });
-  return { intro, sections };
+  return { intro, status, sections };
+}
+
+/** The lines of a `## Status` body as chips, or null when one of them is not `- done|failed|waiting: …`. */
+function statusItems(body: string): StatusItem[] | null {
+  const lines = body.split("\n").filter((l) => l.trim() !== "");
+  const items = lines.map((line) => {
+    const match = STATUS_LINE.exec(line);
+    return match ? { kind: (match[1] ?? "").toLowerCase() as StatusItem["kind"], text: (match[2] ?? "").trim() } : null;
+  });
+  return items.length > 0 && items.every((i) => i !== null) ? (items as StatusItem[]) : null;
+}
+
+/**
+ * The result split for a report with status chips: its first paragraph
+ * says it in one line, the rest folds under Details.
+ */
+export function introParts(intro: string): { first: string; rest: string } {
+  const at = intro.search(/\n[ \t]*\n/);
+  if (at < 0) return { first: intro, rest: "" };
+  return { first: intro.slice(0, at).trim(), rest: intro.slice(at).trim() };
 }
 
 /** A line that starts a block of its own: a heading, quote, table, fence or list item. */
@@ -117,4 +157,46 @@ export function answerScaffold(text: string): string | null {
   const questions = asked.length > 0 ? asked : [plain(lines.filter((l) => l.trim() && !/^ {0,3}#/.test(l)).join(" "))];
   // A blank line after each quote, or the answer would join it.
   return `${questions.map((q) => `> ${q}`).join("\n\n\n")}\n\n`;
+}
+
+/** One request under Needs you, as a card: a title line, the rest as details. */
+export interface NeedsItem {
+  /** Its number as the section shows it, from 1. */
+  n: number;
+  /** The first sentence, plain: the card's one line. */
+  title: string;
+  /** The rest of the item, as Markdown (more sentences, its sub-points). */
+  details: string;
+  /** The whole item, plain: what an answer quotes. */
+  text: string;
+}
+
+/** The end of a first sentence: a stop, question or exclamation mark before a space. */
+const SENTENCE = /^(.+?[.?!:])\s+(\S[\s\S]*)$/;
+/** A title longer than this keeps going under the details. */
+const TITLE_CHARS = 120;
+
+/**
+ * The top-level items of a Needs you section as cards, or none when it is
+ * not a list (one question in prose stays as the agent wrote it). A `###`
+ * label (who answers) does not stop the list; a line after an item that is
+ * not indented joins it, as Markdown would.
+ */
+export function needsItems(body: string): NeedsItem[] {
+  const items: { head: string; more: string[] }[] = [];
+  for (const line of body.split("\n")) {
+    const top = /^(?:[-*+]|\d{1,3}[.)])[ \t]+(\S.*)$/.exec(line)?.[1];
+    if (top !== undefined) items.push({ head: top, more: [] });
+    else if (/^ {0,3}#{1,6}[ \t]/.test(line) || line.trim() === "") items.at(-1)?.more.push("");
+    // Words before the first item are the section's own line.
+    else if (items.length > 0) items.at(-1)?.more.push(line.replace(/^ {2,4}/, ""));
+  }
+  return items.map((item, i) => {
+    const head = plain(item.head);
+    const split = SENTENCE.exec(head);
+    const title = split && (split[1] ?? "").length <= TITLE_CHARS ? (split[1] ?? head) : head;
+    const after = split && title !== head ? (split[2] ?? "") : "";
+    const details = [after, item.more.join("\n").trim()].filter(Boolean).join("\n\n");
+    return { n: i + 1, title, details, text: [head, plain(item.more.join(" "))].filter(Boolean).join(" ") };
+  });
 }

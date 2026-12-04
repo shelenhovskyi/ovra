@@ -6,6 +6,7 @@
 import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { renderChat, renderChatKept } from "./markdown";
+import type { QuotedAnswer } from "./quote";
 import ReportSections from "./ReportSections.svelte";
 import { reportSections } from "./sections";
 
@@ -24,6 +25,9 @@ let {
   onlink,
   onanswer,
   onstart,
+  answered,
+  onsend,
+  onreply,
 }: {
   text: string;
   streaming?: boolean;
@@ -32,6 +36,12 @@ let {
   onanswer?: () => void;
   /** A report's "Start as tasks" (`ReportSections`). */
   onstart?: () => void;
+  /** What later messages quoted and said, for a report's Needs you cards. */
+  answered?: QuotedAnswer[];
+  /** Sends the answers written on a report's Needs you cards. */
+  onsend?: (text: string) => void;
+  /** Reply in chat from a Needs you card. */
+  onreply?: (quote: string) => void;
 } = $props();
 
 /** The streamed text as last rendered, and when and how long that took. */
@@ -91,7 +101,7 @@ function onclick(event: MouseEvent): void {
   }}
 >
   {#if report}
-    <ReportSections {report} {onanswer} {onstart} />
+    <ReportSections {report} {onanswer} {onstart} {answered} {onsend} {onreply} />
   {:else}
     <!-- Safe: renderChat escapes raw HTML and keeps only an allowlist of tags and attributes. -->
     {@html html}

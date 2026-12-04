@@ -19,7 +19,7 @@ import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { agentPrefs } from "./prefs.svelte";
-import { findQuoted, showQuoted } from "./quote";
+import { findQuoted, quotedAnswers, showQuoted } from "./quote";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
 import { usageText } from "./sessions.svelte";
@@ -60,8 +60,8 @@ import { ideResult, shotIds } from "./tool-results";
  * `undone`: the turns a go-back undid, shown greyed under a divider.
  * `onlink`: a link the person clicked in what the agent said.
  * `tail`: what follows the last answer, such as its items to start as tasks.
- * `onanswer`, `onstartitems`: what the last answer's report sections offer
- *   (Answer in reply, Start as tasks); left out, they offer nothing.
+ * `onanswer`, `onstartitems`, `onsendanswers`: what the last answer's report sections offer
+ *   (Answer in reply, Start as tasks, the Needs you cards' answers); left out, they offer nothing.
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
@@ -86,6 +86,7 @@ let {
   onlink,
   tail,
   onanswer,
+  onsendanswers,
   onstartitems,
   bursts = false,
   live = true,
@@ -111,6 +112,8 @@ let {
   onlink?: (href: string) => void;
   tail?: Snippet;
   onanswer?: () => void;
+  /** Sends the answers written on the last answer's Needs you cards, as the person's message. */
+  onsendanswers?: (text: string) => void;
   onstartitems?: () => void;
   bursts?: boolean;
   live?: boolean;
@@ -367,6 +370,9 @@ const lastAnswer = $derived.by(() => {
   return null;
 });
 
+/** Every passage the person's messages quoted, with what they said to it: Needs you cards show these as answered. */
+const answered = $derived(messages.flatMap((m) => (m.kind === "user_text" ? quotedAnswers(m.text) : [])));
+
 const lastError = $derived.by(() => {
   for (let i = shown.length - 1; i >= 0; i--) {
     const entry = shown[i];
@@ -603,6 +609,9 @@ const LITERAL: ReadonlySet<string> = new Set([
             {onlink}
             onanswer={message === lastAnswer ? onanswer : undefined}
             onstart={message === lastAnswer ? onstartitems : undefined}
+            {answered}
+            onsend={message === lastAnswer ? onsendanswers : undefined}
+            onreply={sub ? undefined : onreply}
           />
           {#if onreply && !sub}
             <!-- After the answer, so it reads in order; drawn at the answer's top right, shown on hover or focus. -->

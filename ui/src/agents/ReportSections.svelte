@@ -12,14 +12,25 @@ import Icon from "../shell/Icon.svelte";
 import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { plainChat, renderChatKept } from "./markdown";
-import type { Report, Section } from "./sections";
+import NeedsCards from "./NeedsCards.svelte";
+import type { QuotedAnswer } from "./quote";
+import { introParts, needsItems, type Report, type Section, type StatusItem } from "./sections";
 
 let {
   report,
   onanswer,
   onstart,
+  answered = [],
+  onsend,
+  onreply,
 }: {
   report: Report;
+  /** What the person's later messages quoted and said: Needs you cards they answer show as answered. */
+  answered?: QuotedAnswer[];
+  /** Sends the answers written on the Needs you cards; only on the answer the agent waits on. */
+  onsend?: (text: string) => void;
+  /** Reply in chat from a Needs you card. */
+  onreply?: (quote: string) => void;
   /** Puts the Needs you questions in the reply box; only on the answer the agent waits on. */
   onanswer?: () => void;
   /** Goes to the pick list of the Ready to start items; only while they can be started. */
@@ -27,9 +38,20 @@ let {
 } = $props();
 
 const READY = /^ready to start$/i;
+/** A Needs you list as cards; none for one question in prose. */
+const cardsOf = (section: Section) => (section.needs ? needsItems(section.text) : []);
+/** With status chips the result is its first paragraph; the rest waits under Details. */
+const parts = $derived(report.status.length > 0 ? introParts(report.intro) : null);
+let detailsOpen = $state(false);
+const STATUS_ICON: Record<StatusItem["kind"], "check" | "close" | "clock"> = {
+  done: "check",
+  failed: "close",
+  waiting: "clock",
+};
 /** The press a section offers, if any. */
 function actionOf(section: Section): { label: string; run: () => void; testid: string } | null {
-  if (section.needs && onanswer) return { label: "Answer in reply", run: onanswer, testid: "report-answer" };
+  if (section.needs && onanswer && cardsOf(section).length === 0)
+    return { label: "Answer in reply", run: onanswer, testid: "report-answer" };
   if (READY.test(section.title) && onstart) return { label: "Start as tasks", run: onstart, testid: "report-start" };
   return null;
 }
@@ -40,7 +62,45 @@ const isOpen = (n: number) => (report.sections[n]?.needs ?? false) !== toggled.h
 const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(n));
 </script>
 
-{#if report.intro}
+{#if parts}
+  <div class="first" data-testid="report-first">
+    <!-- Safe: renderChatKept escapes raw HTML and keeps only an allowlist of tags and attributes. -->
+    {@html renderChatKept(parts.first)}
+  </div>
+  <div class="chips" role="list" data-testid="report-status">
+    {#each report.status as item, n (n)}
+      <span role="listitem" class="chip {item.kind}" title={plainChat(item.text)}>
+        <span class="mark"><Icon name={STATUS_ICON[item.kind]} small /></span>
+        <span class="visually-hidden">{item.kind}:</span>
+        <span class="words">{plainChat(item.text)}</span>
+      </span>
+    {/each}
+  </div>
+  {#if parts.rest}
+    <button
+      type="button"
+      class="details-toggle"
+      aria-expanded={detailsOpen}
+      data-testid="report-details"
+      onclick={() => (detailsOpen = !detailsOpen)}
+    >
+      <span class="turn" class:open={detailsOpen}><Icon name="chevron-right" small /></span>Details
+    </button>
+    <!-- Kept in the page while folded, so find in the conversation reaches it and opens it. -->
+    <div
+      class="rest"
+      hidden={!detailsOpen}
+      data-find-reveal
+      {@attach (el) => {
+        const open = () => (detailsOpen = true);
+        el.addEventListener("findreveal", open);
+        return () => el.removeEventListener("findreveal", open);
+      }}
+    >
+      {@html renderChatKept(parts.rest)}
+    </div>
+  {/if}
+{:else if report.intro}
   <!-- Safe: renderChatKept escapes raw HTML and keeps only an allowlist of tags and attributes. -->
   {@html renderChatKept(report.intro)}
 {/if}
@@ -50,7 +110,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
   {#if section.line}<span class="line">{plainChat(section.line)}</span>{/if}
 {/snippet}
 
-<div class="sections" data-testid="report-sections">
+{#if report.sections.length > 0}<div class="sections" data-testid="report-sections">
   {#each report.sections as section, n (n)}
     {@const action = actionOf(section)}
     <section class="section" class:needs={section.needs}>
@@ -88,14 +148,84 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
             return () => el.removeEventListener("findreveal", open);
           }}
         >
-          {@html renderChatKept(section.body)}
+          {#if cardsOf(section).length > 0}
+            <NeedsCards items={cardsOf(section)} {answered} {onsend} {onreply} />
+          {:else}
+            {@html renderChatKept(section.body)}
+          {/if}
         </div>
       {/if}
     </section>
   {/each}
-</div>
+</div>{/if}
 
 <style>
+  /* The result in one line, a little heavier than the text under it. */
+  .first {
+    font-weight: 500;
+  }
+  .first > :global(:last-child) {
+    margin-bottom: 0;
+  }
+  /* What was done, what failed, what waits: one chip each, the icon carries the kind. */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin: var(--sp-2) 0 0;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    max-width: 100%;
+    padding: 2px var(--sp-3) 2px var(--sp-2);
+    border-radius: 999px;
+    background: var(--btn);
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+  }
+  .words {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mark {
+    display: inline-flex;
+    flex: none;
+  }
+  .done .mark {
+    color: var(--ok);
+  }
+  .failed .mark {
+    color: var(--danger);
+  }
+  .waiting {
+    background: var(--warn-soft);
+    color: var(--waits);
+  }
+  .details-toggle {
+    all: unset;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin-top: var(--sp-2);
+    color: var(--text-3);
+    font-size: var(--fs-ui-sm);
+    cursor: pointer;
+  }
+  .details-toggle:hover {
+    color: var(--text);
+  }
+  .details-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--r-sm, 4px);
+  }
+  .rest {
+    margin-top: var(--sp-2);
+    color: var(--text-2);
+  }
   /* Rows apart by their own height, no lines or frames (owner, 2026-12-04: too many rules); the body starts on the title's line. */
   .sections {
     margin: var(--sp-4) 0 0;

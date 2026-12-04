@@ -576,6 +576,25 @@ export class OpenTask {
   readonly #scaffold = $derived(this.#lastAnswer ? answerScaffold(this.#lastAnswer) : null);
   readonly canAnswer = $derived(this.#scaffold !== null);
 
+  /**
+   * The answers written on the last answer's Needs you cards, as the
+   * person's message: now, after this step, or resuming the task. The draft
+   * in the reply box stays where it is.
+   */
+  sendAnswers(text: string): Promise<void> {
+    const current = this.current;
+    if (!current || !text.trim()) return Promise.resolve();
+    const { sessions } = this.#d;
+    const queue = this.canQueue;
+    const resume = this.canResume;
+    return this.run(async () => {
+      if (resume) await sessions.resume(current.id, text);
+      else if (queue) await sessions.queue(current.id, text, []);
+      else await sessions.send(current.id, text, []);
+      taskCommands(this.#d.transport).sent(current.id);
+    });
+  }
+
   /** Answer in reply: the questions go in the reply box, after any draft, and the box takes focus. */
   answerInReply(): Promise<void> {
     const scaffold = this.#scaffold;

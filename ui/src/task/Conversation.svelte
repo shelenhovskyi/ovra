@@ -108,6 +108,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     {onlink}
     tail={task.items.length > 0 || runs.length > 0 ? after : undefined}
     onanswer={task.canAnswer ? () => void task.answerInReply() : undefined}
+    onsendanswers={(text) => void task.sendAnswers(text)}
     onstartitems={task.items.length > 0 && !task.itemsStarted ? () => picker?.pickAll() : undefined}
     bursts
     live={false}

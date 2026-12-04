@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { answerScaffold, readyItems, reportSections } from "./sections";
+import { answerScaffold, introParts, needsItems, readyItems, reportSections } from "./sections";
 
 const report = `All 33 archives are new; nothing from build 20 is fixed on dev.
 
@@ -80,4 +80,51 @@ it("quotes each Needs you question in a reply, with room to answer under it", ()
     "> Should main be kept?\n\n",
   );
   expect(answerScaffold("## Ready to start\n1. a")).toBeNull();
+});
+
+const withStatus = `Simulator started, but I cannot show its window.
+
+The worker did not find Simulator.app on this Mac.
+
+## Status
+- done: Equip CR manual started
+- failed: Simulator.app not found
+- Waiting: manual-run waits for you
+
+## Needs you
+- Sign in on the simulator?`;
+
+it("reads ## Status lines as chips and leaves them out of the sections", () => {
+  const parsed = reportSections(withStatus);
+  expect(parsed?.status).toEqual([
+    { kind: "done", text: "Equip CR manual started" },
+    { kind: "failed", text: "Simulator.app not found" },
+    { kind: "waiting", text: "manual-run waits for you" },
+  ]);
+  expect(parsed?.sections.map((s) => s.title)).toEqual(["Needs you"]);
+  expect(introParts(parsed?.intro ?? "")).toEqual({
+    first: "Simulator started, but I cannot show its window.",
+    rest: "The worker did not find Simulator.app on this Mac.",
+  });
+});
+
+it("makes a report of a Status section alone, and keeps a Status in another shape as a section", () => {
+  expect(reportSections("Done.\n\n## Status\n- done: tests pass")?.status).toHaveLength(1);
+  const odd = reportSections("Done.\n\n## Status\nAll good, mostly.\n\n## Needs you\n- Ship?");
+  expect(odd?.status).toEqual([]);
+  expect(odd?.sections.map((s) => s.title)).toEqual(["Status", "Needs you"]);
+});
+
+it("reads Needs you items as cards: first sentence as the title, the rest as details", () => {
+  const items = needsItems(
+    "Two things wait.\n\n### You\n- Open the device as you usually do. In Xcode 27 that is Window, Devices.\n  - sign in there\n- Then say `Signed in`?\n",
+  );
+  expect(items.map((i) => [i.n, i.title, i.details])).toEqual([
+    [1, "Open the device as you usually do.", "In Xcode 27 that is Window, Devices.\n\n- sign in there"],
+    [2, "Then say Signed in?", ""],
+  ]);
+  expect(items[0]?.text).toBe(
+    "Open the device as you usually do. In Xcode 27 that is Window, Devices. - sign in there",
+  );
+  expect(needsItems("Which prototype is the latest?")).toEqual([]);
 });

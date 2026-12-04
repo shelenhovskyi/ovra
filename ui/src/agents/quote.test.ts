@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { clipQuote, findQuoted, QUOTE_MAX, splitQuote, withQuote } from "./quote";
+import { clipQuote, findQuoted, QUOTE_MAX, quotedAnswers, quotes, splitQuote, withQuote, withQuotes } from "./quote";
 
 it("quotes a passage on one line, cut to its limit, and reads it back from the sent text", () => {
   expect(clipQuote("  one\n  two  ")).toBe("one two");
@@ -26,4 +26,19 @@ it("finds the smallest block that holds the quote, the latest before the reply",
   // Cut with an ellipsis: its start still finds it.
   expect(findQuoted(document.body, "Run the su…", reply)?.id).toBe("a");
   expect(findQuoted(document.body, "Nothing like it", reply)).toBeNull();
+});
+
+it("reads every quoted passage of a message with its answer, and writes them back", () => {
+  const text = withQuotes([
+    { quote: "Sign in?", answer: "Done" },
+    { quote: "Full flow?", answer: "Yes\n\nall of it" },
+  ]);
+  expect(text).toBe("> Sign in?\n\nDone\n\n> Full flow?\n\nYes\n\nall of it");
+  expect(quotedAnswers(text)).toEqual([
+    { quote: "Sign in?", answer: "Done" },
+    { quote: "Full flow?", answer: "Yes\n\nall of it" },
+  ]);
+  expect(quotedAnswers("no quote here")).toEqual([]);
+  expect(quotes("Sign in on the…", "Sign in on the simulator.")).toBe(true);
+  expect(quotes("Other", "Sign in")).toBe(false);
 });

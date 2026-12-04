@@ -70,3 +70,36 @@ export function showQuoted(el: HTMLElement): void {
     el.addEventListener("animationend", () => el.classList.remove("quoted-flash"), { once: true });
   });
 }
+
+/** One quoted passage and the words that answer it. */
+export type QuotedAnswer = { quote: string; answer: string };
+
+/**
+ * Every `> passage` of a sent message with the words under it, in order:
+ * the answers to several Needs you cards go as one message of such pairs.
+ * Empty when the message quotes nothing.
+ */
+export function quotedAnswers(text: string): QuotedAnswer[] {
+  const out: QuotedAnswer[] = [];
+  let current: QuotedAnswer | null = null;
+  for (const line of text.split("\n")) {
+    const quote = /^> (.+)$/.exec(line)?.[1];
+    if (quote !== undefined) {
+      if (current) out.push(current);
+      current = { quote: quote.trim(), answer: "" };
+    } else if (current) current.answer += `${line}\n`;
+  }
+  if (current) out.push(current);
+  return out.map((pair) => ({ quote: pair.quote, answer: pair.answer.trim() }));
+}
+
+/** The pairs as one message: each passage quoted, its answer under it. */
+export function withQuotes(pairs: QuotedAnswer[]): string {
+  return pairs.map((pair) => withQuote(pair.quote, pair.answer)).join("\n\n");
+}
+
+/** Whether `quote` (perhaps cut with an ellipsis) quotes `passage`. */
+export function quotes(quote: string, passage: string): boolean {
+  const wanted = plain(quote.endsWith("…") ? quote.slice(0, -1) : quote);
+  return wanted !== "" && plain(passage).startsWith(wanted);
+}
