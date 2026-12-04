@@ -75,7 +75,7 @@ impl AgentHost {
             }
             let verb = if write { "change" } else { "read" };
             let reason = format!(
-                "A command needs to {verb} {}, outside this task's folder. Let the task {verb} it?",
+                "A command tried to {verb} {}, outside this task's folder. Let the task {verb} it?",
                 grant.path
             );
             let posted = crate::orchestration::ask_for_folder(
