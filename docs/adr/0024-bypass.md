@@ -45,7 +45,8 @@ new projects start with.
   did without asking" as "Allowed by Bypass". Calls the agent's own program
   allows by itself (reads, the person's own allow list) never reach Ovra
   and are not logged, as at every level. An unreadable policy decides
-  nothing: the call asks, as at every level.
+  nothing: the hook refuses the call and Ovra's own push asks, as at
+  every level.
 - Parts take their task's level as for every level (ADR 0019).
 
 ## Amends
