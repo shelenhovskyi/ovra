@@ -2,6 +2,7 @@
 // line of what waits, and for how long. Pure.
 
 import { boxText } from "../approvals/box";
+import { describeTool } from "../approvals/describe";
 import { LONG_WAIT } from "../home/cards";
 import type { Word } from "../kit/status";
 import { span } from "../kit/time";
@@ -61,4 +62,21 @@ export function rowText(need: Need): RowText {
 export function waited(since: number | null, now: number): string {
   if (since === null || now - since < LONG_WAIT) return "";
   return `waiting ${span(now - since)}`;
+}
+
+/**
+ * An approval's row in one line (owner, 2026-12-04): what it asks, short —
+ * the agent's own words for a command when it gave some, else the call's
+ * summary; `whole` is the full request for the row's tooltip. The task's
+ * conversation has the rest.
+ */
+export function askLine(need: Need): { line: string; whole: string } {
+  if (need.what === "site")
+    return need.ask.script
+      ? { line: `Run a script on ${need.ask.origin}`, whole: need.ask.origin }
+      : { line: `Open ${need.ask.origin}`, whole: need.ask.origin };
+  if (need.what !== "tool") return { line: lineOf(need), whole: "" };
+  const text = boxText({ kind: "tool", request: need.request });
+  const { action } = describeTool(need.request.tool, need.request.input, need.request.call);
+  return { line: text.says.trim() || action, whole: text.code };
 }
