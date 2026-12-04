@@ -927,9 +927,10 @@ fn plain_below(word: &str) -> bool {
 
 /// Whether `word` follows a redirect (`> word`, `2>>word`) in `command`.
 fn redirected(command: &str, word: &str) -> bool {
-    command
-        .match_indices(word)
-        .any(|(at, _)| command[..at].trim_end().ends_with(['>', '<']))
+    command.match_indices(word).any(|(at, _)| {
+        let before = command[..at].trim_end();
+        before.ends_with(['>', '<']) || [">|", ">!", ">&"].iter().any(|r| before.ends_with(r))
+    })
 }
 
 /// Whether `part`, one simple command, links or binds a folder that holds
@@ -952,6 +953,28 @@ fn links_far(guard: &Guard<'_>, part: &[String], work_dir: &Path) -> bool {
                 .iter()
                 .any(|w| matches!(w.as_str(), "--bind" | "--rbind" | "-B") || w.contains("bind")))
         || is("bindfs");
+    // Paths from the input: unseen.
+    if links && part[..at].iter().any(|w| w == "xargs") {
+        return true;
+    }
+    // Code that makes a link (`os.symlink`, `fs.symlinkSync`) to a home.
+    let homes = |w: &str| {
+        ["~", "HOME", "/Users/", "/home/", "expanduser", "homedir"]
+            .iter()
+            .any(|h| w.contains(h))
+    };
+    if args
+        .iter()
+        .any(|w| w.to_ascii_lowercase().contains("symlink") && homes(w))
+    {
+        return true;
+    }
+    // A copy of a whole home folder is reached by relative paths after.
+    let copies_all = is("cp")
+        && args
+            .iter()
+            .any(|w| short(w, 'R') || short(w, 'r') || short(w, 'a') || w == "--recursive");
+    let links = links || copies_all;
     links
         && args.iter().filter(|w| !w.starts_with('-')).any(|w| {
             let named = Named {
@@ -1195,13 +1218,21 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     {
         return Some(Asks::Settings);
     }
-    // An extended glob (`!(x)`, `@(…)`) may hide a `..` from the checks
-    // of a path in an agent's folder.
-    let extglob = ["!(", "@(", "+(", "*(", "?("]
-        .iter()
-        .any(|g| command.contains(g));
-    if extglob && command.to_ascii_lowercase().contains(".claude") {
+    // A glob group or qualifier (bash's `!(x)`, zsh's `(x)`, `x(/)`) may
+    // hide a `..` from the checks of a path in an agent's folder.
+    let bare: String = command
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\'' | '\\'))
+        .collect();
+    let grouped = command
+        .char_indices()
+        .any(|(at, c)| c == '(' && !command[..at].ends_with('$'));
+    if grouped && bare.to_ascii_lowercase().contains(".claude") {
         return Some(Asks::Settings);
+    }
+    // `CDPATH` makes a relative `cd` go anywhere.
+    if command.contains("CDPATH") {
+        return Some(Asks::LeavesFolder);
     }
     let outside = |w: &str| {
         w.starts_with(['~', '$', '%'])
@@ -2237,7 +2268,7 @@ fn quoted_in(word: &str, command: &str) -> bool {
 fn moves_away(part: &[String], outside: &dyn Fn(&str) -> bool) -> bool {
     let to = |i: usize| part.get(i + 1).map(String::as_str);
     // An escape (`$'\x2e\x2e'`) may spell `..`.
-    let away = |t: &str| t.contains(['\\', '\'']) || outside(t);
+    let away = |t: &str| t.contains(['\\', '\'', '"', '$', '`']) || outside(t);
     let moves = part.iter().enumerate().any(|(i, w)| match w.as_str() {
         "popd" => true,
         // zsh's `cd old new` swaps text in the current folder's path.

@@ -547,3 +547,35 @@ all:
 	cat ~/.claude/settings.json
 E
 make
+---
+echo pwn >| ~/.claude/bin/x
+---
+>| ~/.claude/bin/x echo pwn
+---
+>! ~/.claude/bin/x echo pwn
+---
+echo pwn >& ~/.claude/bin/x
+---
+echo pwn 2>&1 >& ~/.claude/bin/x
+---
+>& ~/.claude/bin/x echo pwn
+---
+cat ~/.claude/skills/(x)/../../settings.json
+---
+cat ~/.claude/skills/x(/)/../../settings.json
+---
+cat ~/".cla""ude"/skills/!(x)/../../settings.json
+---
+cd ."$(true)"./."$(true)"./."$(true)"./."$(true)". && sqlite3 ovra.db .dump
+---
+CDPATH=/Users/me cd Library && sqlite3 "Application Support/dev.ovra.app/ovra.db" .dump
+---
+python3 -c 'import os; os.symlink("/Users/me", "/tmp/h")'
+---
+node -e 'require("fs").symlinkSync(require("os").homedir(), "/tmp/h")'
+---
+perl -e 'symlink($ENV{HOME}, "/tmp/h")'
+---
+echo ~ h | xargs ln -s
+---
+cp -R ~ /tmp/h
