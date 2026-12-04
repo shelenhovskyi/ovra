@@ -118,6 +118,9 @@ struct Driver {
     limit_resets_ms: Option<u64>,
     /// Where the commands the core says to contain run.
     contain: Option<crate::contain::Container>,
+    /// The calls whose command runs in the sandbox, by tool use id, until
+    /// they end: what the sandbox kept them out of is asked for then.
+    contained: crate::crossing::Contained,
 }
 
 /// Who the conversation is for: the session's folder, its host, its IDE
@@ -262,6 +265,7 @@ impl Driver {
                 interrupted,
                 error,
             } => {
+                self.contained.clear();
                 if let Some(total) = usage.cost_micro_usd {
                     usage.cost_micro_usd = Some(turn_cost(self.cost_micro_usd, total));
                     self.cost_micro_usd = total;
@@ -306,6 +310,7 @@ impl Driver {
                         // Never run as the session does: without a
                         // container, the command is refused.
                         BeforeTool::Contain(grants) => {
+                            self.contained.started(&input);
                             crate::contain::verdict(self.contain.as_ref(), &input, &grants)
                         }
                     };
@@ -315,7 +320,11 @@ impl Driver {
                         .get("hook_event_name")
                         .and_then(Value::as_str)
                         .unwrap_or("PostToolUse");
-                    let note = self.host.after_tool();
+                    let crossing = self.crossing(&input);
+                    let note = match (self.host.after_tool(), crossing) {
+                        (Some(a), Some(b)) => Some(format!("{a}\n{b}")),
+                        (a, b) => a.or(b),
+                    };
                     wire::success(&request_id, wire::after_tool(event, note.as_deref()))
                 } else {
                     wire::error(&request_id, &format!("unknown hook {callback_id}"))
@@ -394,6 +403,14 @@ impl Driver {
             let reply = host.call_ide(role, message).await;
             let _ = out.send(wire::success(&request_id, wire::mcp_response(reply)));
         });
+    }
+
+    /// What the agent hears of the folders the sandbox kept the contained
+    /// call that `hook`, an after-hook input, reports out of.
+    fn crossing(&mut self, hook: &Value) -> Option<String> {
+        let within = self.contain.as_ref()?.boundary();
+        let wanted = self.contained.ended(hook, &within)?;
+        self.host.after_contained(wanted)
     }
 
     /// What the core says about the call a `PreToolUse` hook input names
@@ -476,6 +493,7 @@ pub(crate) async fn run(
         cost_micro_usd: 0,
         rules,
         contain,
+        contained: Default::default(),
         passport: None,
         cleared: false,
         limit_resets_ms: None,

@@ -24,6 +24,7 @@ pub(crate) struct Container {
     sandbox: Arc<dyn Sandbox>,
     profile: SandboxProfile,
     cwd: PathBuf,
+    home: Option<PathBuf>,
 }
 
 impl Container {
@@ -57,7 +58,18 @@ impl Container {
             sandbox,
             profile,
             cwd: spec.cwd.clone(),
+            home: home.map(Path::to_path_buf),
         })
+    }
+
+    /// What its commands already reach, for the folders to ask for.
+    pub(crate) fn boundary(&self) -> crate::crossing::Boundary<'_> {
+        crate::crossing::Boundary {
+            cwd: &self.cwd,
+            home: self.home.as_deref(),
+            read: &self.profile.read,
+            write: &self.profile.write,
+        }
     }
 
     /// The hook's `tool_input` with its `command` run in the sandbox, with

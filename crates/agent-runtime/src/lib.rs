@@ -8,6 +8,7 @@ mod aside;
 mod claude_lists;
 mod contain;
 mod conversations;
+mod crossing;
 mod detect;
 mod driver;
 mod env;
