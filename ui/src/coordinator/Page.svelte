@@ -3,8 +3,9 @@
 // when the pinned row is selected. A fixed header (title, project, the
 // access chip for new tasks), the conversation (the person's messages, the
 // Coordinator's own answers (docs/specs/coordinator-answers.md), the tasks
-// it started and its reports on them (docs/specs/coordinator-lead.md), and,
-// last, what waits for the person now), and the new-task box as the dock.
+// it started and its reports on them (docs/specs/coordinator-lead.md), and
+// what waits for the person now, last or just above their latest line), and
+// the new-task box as the dock.
 // It never opens the side by itself (its Files button in the corner does,
 // on the project) and never shows a commit form. Lines that arrive while it
 // is on screen are read. Mod+F finds words in the conversation; More copies
@@ -60,6 +61,14 @@ let earlier = $state(false);
 /** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
 let undoable = $state<number | null>(null);
 const entries = $derived(earlier ? all : fresh.now);
+/**
+ * The person's latest line: what waits shows just above it, so their own message and what came
+ * after it stay at the bottom, below the standing list, as in any chat (null: what waits is last).
+ */
+const waitsBefore = $derived.by(() => {
+  for (let at = entries.length - 1; at >= 0; at--) if (entries[at]?.kind === "you") return entries[at]?.id ?? null;
+  return null;
+});
 const canUndo = $derived(
   fresh.fresh !== null && undoable !== null && fresh.fresh.id > undoable && !fresh.now.some((e) => e.kind === "you"),
 );
@@ -435,6 +444,7 @@ export function focus(): void {
             {/if}
           </li>
           {#each entries as entry (entry.id)}
+            {#if entry.id === waitsBefore}{@render waitsNow()}{/if}
             {#if entry.kind === "fresh"}
               <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider">
                 <p>New conversation</p>
@@ -530,40 +540,7 @@ export function focus(): void {
               <p class="thinking">Thinking…</p>
             </li>
           {/if}
-          {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || away}
-            <li class="said" data-testid="coordinator-waits" in:rise>
-              <p class="who">Coordinator</p>
-              <p>
-                {away ? `${away} ` : ""}{waiting.length > 0
-                  ? "These wait for you:"
-                  : asked.length > 0
-                    ? "These questions wait for you:"
-                    : "Nothing waits for you now."}
-              </p>
-              {#if rows.length > 0}
-                <ul class="waits">
-                  {#each rows as row, n (row.lead)}
-                    <li in:rise={{ delay: n * 30 }}>
-                      <WaitRow
-                        lead={row.lead}
-                        wait={row.wait}
-                        said={answered.get(row.lead) ?? null}
-                        title={titleOf(row.lead)}
-                        onsaid={(done) => answered.set(row.lead, { ...done, key: row.wait?.need.key ?? "" })}
-                        onopen={(open) => (open ? opened.add(row.lead) : opened.delete(row.lead))}
-                      />
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-              {#if decidedRows.length > 0}
-                <div class="asked"><Decided rows={decidedRows} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
-              {/if}
-              {#if asked.length > 0}
-                <div class="asked"><Questions list={asked} title={titleOf} project={project?.id ?? ""} /></div>
-              {/if}
-            </li>
-          {/if}
+          {#if waitsBefore === null}{@render waitsNow()}{/if}
         </ol>
       </div>
     {/snippet}
@@ -576,6 +553,44 @@ export function focus(): void {
 {#snippet name(session: string)}<button type="button" class="name" onclick={() => workspace.openTask(session)}
     >{titleOf(session)}</button
   >{/snippet}
+
+<!-- What waits for the person now: last, or just above their latest line. -->
+{#snippet waitsNow()}
+  {#if rows.length > 0 || asked.length > 0 || decidedRows.length > 0 || away}
+    <li class="said" data-testid="coordinator-waits" in:rise>
+      <p class="who">Coordinator</p>
+      <p>
+        {away ? `${away} ` : ""}{waiting.length > 0
+          ? "These wait for you:"
+          : asked.length > 0
+            ? "These questions wait for you:"
+            : "Nothing waits for you now."}
+      </p>
+      {#if rows.length > 0}
+        <ul class="waits">
+          {#each rows as row, n (row.lead)}
+            <li in:rise={{ delay: n * 30 }}>
+              <WaitRow
+                lead={row.lead}
+                wait={row.wait}
+                said={answered.get(row.lead) ?? null}
+                title={titleOf(row.lead)}
+                onsaid={(done) => answered.set(row.lead, { ...done, key: row.wait?.need.key ?? "" })}
+                onopen={(open) => (open ? opened.add(row.lead) : opened.delete(row.lead))}
+              />
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if decidedRows.length > 0}
+        <div class="asked"><Decided rows={decidedRows} onseen={(keys) => keys.forEach((k) => seen.add(k))} /></div>
+      {/if}
+      {#if asked.length > 0}
+        <div class="asked"><Questions list={asked} title={titleOf} project={project?.id ?? ""} /></div>
+      {/if}
+    </li>
+  {/if}
+{/snippet}
 
 <style>
   .more {

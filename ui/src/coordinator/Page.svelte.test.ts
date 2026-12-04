@@ -473,3 +473,30 @@ it("offers another Claude account on this computer when this project's is signed
   });
   expect(core.sent("agents.set_project_account")[0]?.params).toEqual({ project: "p1", account: "account-1" });
 });
+
+it("keeps the person's latest line and what came after it below what waits, so it never lands mid-chat", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Broken build", { state: "failed", message: "exit 1" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const order = () =>
+    [...target.querySelectorAll<HTMLElement>(".talk > li")]
+      .slice(1)
+      .map((li) =>
+        li.dataset.testid === "coordinator-waits" ? "waits" : li.classList.contains("you") ? "you" : "said",
+      );
+  // Nothing said yet: what waits is the last line.
+  expect(order()).toEqual(["waits"]);
+
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Fix the build");
+  await settle();
+  // The person's line and its answer go under what waits, at the bottom.
+  expect(order()).toEqual(["waits", "you", "said"]);
+
+  type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "these");
+  await settle();
+  // The next line moves what waits down above it: the earlier exchange stays where it was.
+  expect(order()).toEqual(["you", "said", "waits", "you", "said"]);
+});
