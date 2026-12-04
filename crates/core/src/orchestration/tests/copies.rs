@@ -152,7 +152,13 @@ async fn a_session_in_the_project_folder_starts_with_the_copies_folder_made() {
     };
     until(&mut rx, &info.id.0, AgentStatus::Idle).await;
     // Made before its sandbox: Linux and Windows protect only what exists.
-    assert_eq!(asked(), vec![PathBuf::from(ROOT)]);
+    // Before its baseline and again before its sandbox: both the root.
+    let asked_first = asked();
+    assert!(!asked_first.is_empty(), "never asked");
+    assert!(
+        asked_first.iter().all(|p| p.as_os_str() == ROOT),
+        "{asked_first:?}"
+    );
     // A worker's session works in its copy: only its task asks, for the
     // project's root, never for the copy.
     let worker = solo_task(&f).await;

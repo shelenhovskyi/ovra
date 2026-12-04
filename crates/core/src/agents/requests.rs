@@ -899,7 +899,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
             crate::resources::wake(&core);
         }
     }
-    review_from(ctx, &id, &launch, base).await;
+    review_from(ctx, &new.project, &id, &launch, base).await;
     if waits {
         let info = ctx.sessions.find(&id, |s| s.info());
         // A place may have freed since the person's start found none; a
@@ -1149,8 +1149,20 @@ async fn baseline(
 }
 
 /// Gives a direct session with a baseline its review item.
-async fn review_from(ctx: &Ctx<'_>, id: &SessionId, launch: &Launch, base: Option<String>) {
+async fn review_from(
+    ctx: &Ctx<'_>,
+    project: &ProjectId,
+    id: &SessionId,
+    launch: &Launch,
+    base: Option<String>,
+) {
     if let (Some(base), Some(core)) = (base, ctx.sessions.core()) {
+        // Made before git's files are read, so the line it adds to
+        // `.git/info/exclude` is not a change this session made (`run`
+        // asks again, for sessions without a review).
+        if core.root(project).is_ok_and(|root| root == launch.cwd) {
+            let _ = core.worktrees().copies_dir(launch.cwd.clone()).await;
+        }
         crate::orchestration::direct::review_from(&core, id, launch.cwd.clone(), base).await;
     }
 }
@@ -1234,7 +1246,7 @@ pub(crate) async fn resume(ctx: &Ctx<'_>, session: SessionId, parts: Parts) -> R
         tools: None,
     });
     let base = baseline(ctx, &info.project, &session, info.mode, &launch).await?;
-    review_from(ctx, &session, &launch, base).await;
+    review_from(ctx, &info.project, &session, &launch, base).await;
     let restart = || sessions.find(&session, |s| s.restart());
     match sessions.core() {
         // Checked together with the restart, so a worktree being removed
