@@ -59,11 +59,14 @@ one may.
    for every project. Settings > Agents > Task templates lists them, renames,
    edits and deletes them, and adds new ones. No variables or per-project
    templates: project commands already cover what a team shares.
-4. **Model picker, off by default.** Settings > Agents has "Choose the model
-   for each task" (`agentPrefs.pickModel`). Only then, and only for Claude,
-   the task form shows one more picker: "Default model", "Opus", "Sonnet",
-   "Haiku", remembered per project. "Default model" sends nothing, so the
-   account's own choice (`/model` in Claude, its settings) stays in charge.
+4. **Run settings.** For Claude, one button by Start (sliders icon, or what
+   differs from the default, such as "Opus · high") opens the plan's use,
+   the model ("Default", "Opus", "Sonnet", "Haiku"), the effort and, with
+   several accounts, the account one press deeper (owner's pick, 2026-12-04;
+   it replaced the opt-in model picker and the account chip). "Default" sends
+   nothing, so the account's own choice stays in charge; a chosen effort goes
+   as the task's fixed level. The choice stays for the next task, while a
+   model typed with `/model` is for one task.
    Effort, context and the Coordinator's own picks: `docs/specs/model-effort.md`.
 5. **Core.** `agents.start` and `orchestration.start` take an optional
    `model` (`opus`, `sonnet` or `haiku`; nothing else parses). A session
