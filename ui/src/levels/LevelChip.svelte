@@ -3,7 +3,8 @@
 // such a choice is looked for (docs/specs/model-effort.md, variant A, owner's
 // pick 2026-12-02; moved from the header 2026-12-03): "Sonnet · medium", or
 // "Auto" while the Coordinator picks for each part. Pressing it opens why, and
-// the choices for the whole task, above the box. Beside it, when turned on
+// the choices for the whole task, above the box, under the plan's use (as in
+// the new-task box's run settings). Beside it, when turned on
 // in Settings: how full the context is, and a word near the plan's limit.
 import { agentSessions } from "../agents/sessions.svelte";
 import { announce } from "../kit/announce.svelte";
@@ -15,6 +16,7 @@ import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import ContextRing from "./ContextRing.svelte";
 import LevelMenu from "./LevelMenu.svelte";
+import PlanMeters from "./PlanMeters.svelte";
 import PlanWord from "./PlanWord.svelte";
 import { levelWord, taskWord } from "./words";
 
@@ -71,6 +73,7 @@ async function choose(level: Level): Promise<void> {
     {#if open}
       <div class="place" class:up {@attach inside}>
         <Popover label="Model and effort" onclose={() => (open = false)}>
+          <div class="meters"><PlanMeters session={session.id} /></div>
           <LevelMenu
             {session}
             {parts}
@@ -111,6 +114,11 @@ async function choose(level: Level): Promise<void> {
     right: 0;
     left: auto;
     margin: 0 0 var(--sp-1);
+  }
+  .meters {
+    padding: var(--sp-1) var(--sp-1) var(--sp-3);
+    margin-bottom: var(--sp-2);
+    border-bottom: 1px solid var(--separator);
   }
   .error {
     margin: var(--sp-2) 0 0;

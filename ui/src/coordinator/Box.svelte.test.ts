@@ -23,7 +23,7 @@ async function settle() {
   flushSync();
 }
 
-const chips = () => [...target.querySelectorAll<HTMLButtonElement>(".chips button")];
+const chips = () => [...target.querySelectorAll<HTMLButtonElement>(".row button")];
 const chip = (name: RegExp) => chips().find((b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
 
 it("asks one question per chip, and a picked answer closes its menu and names itself on the chip", async () => {
@@ -36,7 +36,11 @@ it("asks one question per chip, and a picked answer closes its menu and names it
   // No Options menu and no list of features that are off: only the chips that are a choice now.
   expect(target.textContent).not.toContain("Options");
   expect(target.textContent).not.toContain("Turn on in Settings");
-  expect(chips().map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["How it runs: Coordinator"]);
+  expect(chips().map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
+    "How it runs: Coordinator",
+    "Run settings",
+    "Start",
+  ]);
   expect(chip(/^How it runs/)?.textContent?.trim()).toBe("");
 
   chip(/^How it runs/)?.click();
@@ -135,7 +139,7 @@ it("offers Claude's commands: /model picks this task's model, and a command runs
   await type("/model hai");
   await press("Enter");
   expect(field.value).toBe("");
-  expect(chip(/^Model/)?.getAttribute("aria-label")).toBe("Model: Haiku");
+  expect(chip(/^Run settings/)?.getAttribute("aria-label")).toBe("Run settings: Haiku");
 
   // A Claude command runs in its own session: the Coordinator would only read the words.
   await type("/ini");
@@ -145,8 +149,8 @@ it("offers Claude's commands: /model picks this task's model, and a command runs
   await press("Enter");
   expect(core.sent("coordinator.send")).toEqual([]);
   expect(core.sent("orchestration.start")[0]?.params).toMatchObject({ prompt: "/init", model: "haiku" });
-  // The typed model was for that task: the chip is gone again.
-  expect(chip(/^Model/)).toBeUndefined();
+  // The typed model was for that task: the run settings are default again.
+  expect(chip(/^Run settings/)?.getAttribute("aria-label")).toBe("Run settings");
   expect(chip(/^How it runs/)?.getAttribute("aria-label")).toBe("How it runs: Coordinator");
 });
 
@@ -170,7 +174,7 @@ it("takes a typed /model out of the text, and refuses a word that is no model", 
   expect(core.sent("orchestration.start")).toEqual([]);
   expect(core.sent("coordinator.send")).toEqual([]);
   expect(field.value).toBe("");
-  expect(chip(/^Model/)?.getAttribute("aria-label")).toBe("Model: Opus");
+  expect(chip(/^Run settings/)?.getAttribute("aria-label")).toBe("Run settings: Opus");
 
   await send("/model gpt fix it");
   expect(target.textContent).toContain('"gpt" is not a model');

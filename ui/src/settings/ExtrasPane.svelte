@@ -11,7 +11,6 @@ import SchedulesSwitch from "../schedules/SchedulesSwitch.svelte";
 import AgentLimitField from "./AgentLimitField.svelte";
 import AttemptsField from "./AttemptsField.svelte";
 import ContextMeterField from "./ContextMeterField.svelte";
-import ModelField from "./ModelField.svelte";
 import MultiRepoField from "./MultiRepoField.svelte";
 import PassportField from "./PassportField.svelte";
 import PlanFirstField from "./PlanFirstField.svelte";
@@ -25,7 +24,6 @@ import TerminalStartField from "./TerminalStartField.svelte";
 type Pref =
   | "planFirst"
   | "attempts"
-  | "pickModel"
   | "multiRepo"
   | "secondOpinion"
   | "showResources"
@@ -37,7 +35,6 @@ type Row = { pref: Pref; field: Component; group: "tasks" | "review" };
 const ROWS: Row[] = [
   { pref: "planFirst", field: PlanFirstField, group: "tasks" },
   { pref: "attempts", field: AttemptsField, group: "tasks" },
-  { pref: "pickModel", field: ModelField, group: "tasks" },
   { pref: "multiRepo", field: MultiRepoField, group: "tasks" },
   { pref: "secondOpinion", field: SecondOpinionField, group: "review" },
   { pref: "showResources", field: ResourcesField, group: "review" },

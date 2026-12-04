@@ -44,7 +44,6 @@ export class AgentPrefs {
   #contextMeter = $state(false);
   #planLimits = $state(false);
   #attempts = $state(false);
-  #pickModel = $state(false);
   #levelRule = $state<LevelRule>(AUTO);
   #templates = $state<Template[]>([]);
   #planFirst = $state(false);
@@ -64,7 +63,6 @@ export class AgentPrefs {
         this.#contextMeter = "contextMeter" in stored ? stored.contextMeter === true : this.#showResources;
         if ("planLimits" in stored) this.#planLimits = stored.planLimits === true;
         if ("attempts" in stored) this.#attempts = stored.attempts === true;
-        if ("pickModel" in stored) this.#pickModel = stored.pickModel === true;
         if ("levelRule" in stored) this.#levelRule = ruleFrom(stored.levelRule);
         if ("templates" in stored) this.#templates = templatesFrom(stored.templates);
         if ("planFirst" in stored) this.#planFirst = stored.planFirst === true;
@@ -121,19 +119,6 @@ export class AgentPrefs {
 
   set attempts(on: boolean) {
     this.#attempts = on;
-    this.save();
-  }
-
-  /**
-   * Whether the task form offers a model for Claude's sessions. Off by
-   * default: the account's own default suits most tasks.
-   */
-  get pickModel(): boolean {
-    return this.#pickModel;
-  }
-
-  set pickModel(on: boolean) {
-    this.#pickModel = on;
     this.save();
   }
 
@@ -273,7 +258,6 @@ export class AgentPrefs {
           contextMeter: this.#contextMeter,
           planLimits: this.#planLimits,
           attempts: this.#attempts,
-          pickModel: this.#pickModel,
           levelRule: this.#levelRule,
           templates: this.#templates,
           planFirst: this.#planFirst,

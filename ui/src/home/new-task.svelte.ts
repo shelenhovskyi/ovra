@@ -10,7 +10,7 @@ import type { Accounts } from "../agents/setup/claude-accounts.svelte";
 import { leadingCommand } from "../agents/slash";
 import { isEnded } from "../agents/status";
 import { attemptAgents } from "../agents/task-mode";
-import type { AgentKind, AgentModel, ProjectId, SessionId } from "../lib/protocol";
+import type { AgentEffort, AgentKind, AgentModel, Level, ProjectId, SessionId } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import type { HandOff } from "./hand-off.svelte";
 
@@ -45,8 +45,10 @@ export class Composer {
   agent = $state<AgentKind>("claude");
   /** Claude only: the account to start with; null for the project's. */
   account = $state<string | null>(null);
+  /** Claude only, from the run settings: null for the account's own (or Settings' rule). */
   model = $state<AgentModel | null>(null);
-  /** The model came from `/model` in the box: its chip shows for this task even with the picker off. */
+  effort = $state<AgentEffort | null>(null);
+  /** The model came from `/model` in the box: it is for this task only. */
   modelTyped = $state(false);
   /** Claude commands the box's `/` menu offers now: a text that starts with one runs as one agent. */
   commands = $state<string[]>([]);
@@ -73,7 +75,7 @@ export class Composer {
     private readonly project: () => ProjectId | null,
     /** The opt-ins of Settings > Extras, and the other agents that can start now. */
     private readonly extras: {
-      prefs: Pick<AgentPrefs, "planFirst" | "attempts" | "pickModel" | "multiRepo">;
+      prefs: Pick<AgentPrefs, "planFirst" | "attempts" | "multiRepo">;
       startable: () => AgentKind[];
     },
   ) {}
@@ -85,6 +87,7 @@ export class Composer {
     this.agent = what.agent ?? "claude";
     this.account = what.account ?? null;
     this.model = what.model ?? null;
+    this.effort = null;
     this.modelTyped = false;
     this.plan = false;
     this.tries = 1;
@@ -102,8 +105,10 @@ export class Composer {
     return this.extras.prefs.attempts && this.runs === "solo" && this.repos.length === 0;
   }
 
-  get offersModel(): boolean {
-    return (this.extras.prefs.pickModel || this.modelTyped) && this.agent === "claude";
+  /** Claude only: the model and effort the person chose; null leaves them to the account and Settings' rule. */
+  get level(): Level | null {
+    if (this.agent !== "claude" || (this.model === null && this.effort === null)) return null;
+    return { ...(this.model ? { model: this.model } : {}), ...(this.effort ? { effort: this.effort } : {}) };
   }
 
   /** `/model` in the box: this task starts with `model` (null for the account's default). */
@@ -253,7 +258,7 @@ export class Composer {
     this.busy = true;
     this.error = null;
     const context = this.drafts.items(this.target);
-    const model = this.offersModel ? this.model : null;
+    const level = this.level;
     // The text leaves the box at once: what the person types while the task starts is the next one.
     this.#starting = body;
     this.text = "";
@@ -262,12 +267,12 @@ export class Composer {
       // chosen one becomes the project's first, unless it is known to be already.
       if (this.agent === "claude" && this.account && !this.accounts.isProjects(project, this.account))
         await this.accounts.setProject(project, this.account);
-      const id = await this.begin(project, body, context, model, task);
+      const id = await this.begin(project, body, context, level, task);
       this.started = id ? { id, title: body.split("\n")[0] ?? body } : null;
       // Working in the person's own folder (or reading only) is chosen for one task: the next goes to a copy again.
       if (this.how === "folder" || this.how === "research") this.how = "coordinator";
-      // A model from `/model` is for one task, unless the picker is on.
-      if (this.modelTyped && !this.extras.prefs.pickModel) this.model = null;
+      // A model from `/model` is for one task; one chosen in the run settings stays.
+      if (this.modelTyped) this.model = null;
       this.modelTyped = false;
       this.drafts.clear(this.target);
       this.repos = [];
@@ -287,7 +292,7 @@ export class Composer {
     project: ProjectId,
     body: string,
     context: ReturnType<ContextDrafts["items"]>,
-    model: AgentModel | null,
+    level: Level | null,
     task: boolean,
   ): Promise<SessionId> {
     const plan = this.plan && this.offersPlan;
@@ -295,16 +300,16 @@ export class Composer {
       case "coordinator":
         if (this.fromCoordinator && !task)
           return this.sessions
-            .tellCoordinator(project, body, context, this.agent, model, this.agent === "claude" ? this.account : null)
+            .tellCoordinator(project, body, context, this.agent, level, this.agent === "claude" ? this.account : null)
             .then(() => "");
-        return this.sessions.startTask(project, body, context, this.agent, model, this.fromCoordinator);
+        return this.sessions.startTask(project, body, context, this.agent, level, this.fromCoordinator);
       case "solo":
         return this.sessions.startAttempts(
           project,
           body,
           this.offersAttempts ? attemptAgents(this.agent, this.extras.startable(), this.tries) : [this.agent],
           context,
-          model,
+          level,
           plan,
           this.offersRepos ? this.repos : [],
           this.fromCoordinator,
@@ -319,7 +324,7 @@ export class Composer {
             this.runs === "folder" ? "direct" : "research",
             context,
             this.agent,
-            model,
+            level,
             plan,
           )
           .then((s) => s.id);

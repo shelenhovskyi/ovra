@@ -5,6 +5,7 @@
 import { agentPrefs } from "../agents/prefs.svelte";
 import type { PlanWindow, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import { planUsageNow } from "./plan.svelte";
 import { planLine, planWord } from "./usage";
 
 let { session }: { session: SessionInfo } = $props();
@@ -24,7 +25,9 @@ $effect(() => {
   transport
     .call({ method: "agents.plan_usage", params: { session: id } })
     .then((reply) => {
-      if (!gone) windows = reply.data.windows;
+      if (gone) return;
+      windows = reply.data.windows;
+      planUsageNow.heard(windows);
     })
     .catch(() => {
       // An older claude, or the task ended: nothing to say.

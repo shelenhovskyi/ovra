@@ -6,17 +6,17 @@
 // as one agent: the Coordinator would read it as words. Under the field,
 // one chip per question about how the task runs (owner's pick, Menus B,
 // 2026-12-02); a chip shows only when it is a choice. The way it runs names
-// itself only when it is not the default, the Coordinator (whose page this is). Why a task cannot
+// itself only when it is not the default, the Coordinator (whose page this is). Model, effort, account
+// and plan use sit in one run settings button by Start (owner's pick, 2026-12-04). Why a task cannot
 // start is one line with one button, before the press. After Start the box is empty and keeps the focus.
 import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
-import { accountStatus } from "../agents/setup/account-texts";
-import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import type { How } from "../home/new-task.svelte";
 import Popover from "../kit/Popover.svelte";
-import type { AgentKind, AgentModel, Project, SessionId } from "../lib/protocol";
+import RunSettings from "../levels/RunSettings.svelte";
+import type { AgentKind, Project, SessionId } from "../lib/protocol";
 import { settings as settingsPane } from "../settings/panes.svelte";
 import { settingsWindow } from "../settings/window.svelte";
 import { useOvra } from "../shell/context";
@@ -43,12 +43,11 @@ const { transport, workspace } = useOvra();
 const box = coordinatorBox(transport);
 const composer = box.composer;
 const agents = providers(transport);
-const accounts = claudeAccounts(transport);
 
 let field = $state<HTMLTextAreaElement>();
 let slash = $state<SlashMenu>();
 let context = $state<ContextInput>();
-type Menu = "agent" | "how" | "account" | "model" | "tries" | "repos";
+type Menu = "agent" | "how" | "tries" | "repos";
 /** Which chip's menu is open. */
 let menu = $state<Menu | null>(null);
 
@@ -79,12 +78,6 @@ const HOW: Way[] = [
   { id: "folder", label: "In my folder", line: "Changes your own files", icon: "folder" },
   { id: "research", label: "Research only", line: "Reads, changes nothing", icon: "search" },
 ];
-const MODELS: { id: AgentModel | null; label: string }[] = [
-  { id: null, label: "Account's default" },
-  { id: "opus", label: "Opus" },
-  { id: "sonnet", label: "Sonnet" },
-  { id: "haiku", label: "Haiku" },
-];
 
 /** The ways the chosen agent can run: only Claude coordinates and researches. */
 const ways = $derived(
@@ -97,10 +90,6 @@ const ways = $derived(
   ),
 );
 const way = $derived(HOW.find((h) => h.id === composer.runs) ?? COORDINATOR);
-const account = $derived(composer.account ?? accounts.projectAccount);
-const modelName = $derived(
-  composer.model === null ? "Default model" : (MODELS.find((m) => m.id === composer.model)?.label ?? ""),
-);
 const blocker = $derived(composer.blocker);
 
 /** Opens one chip's menu, or closes it when it is open. */
@@ -112,13 +101,6 @@ function toggle(which: Menu): void {
 function pick(set: () => void): void {
   set();
   menu = null;
-}
-
-/** Why an account cannot start a task now, as a short line; null when it can. */
-function accountLine(id: string): string | null {
-  const state = accounts.list.find((a) => a.account.id === id);
-  if (!state || accountStatus(state).ok) return id === accounts.projectAccount ? "Default for this project" : null;
-  return accounts.signedOut(id) ? "Signed out" : "Not ready";
 }
 
 function openSettings(group: "agents" | "extras"): void {
@@ -133,10 +115,10 @@ function pickAgent(agent: AgentKind): void {
   menu = null;
 }
 
-/** `/model opus` in a new task picks the model chip's choice: Ovra starts Claude with it. */
+/** `/model opus` in a new task picks the run settings' model for this task: Ovra starts Claude with it. */
 function pickCommand(command: string, arg: string): boolean {
   if (command !== "model") return false;
-  composer.chooseModel(MODELS.find((m) => m.id === arg)?.id ?? null);
+  composer.chooseModel((["opus", "sonnet", "haiku"] as const).find((m) => m === arg) ?? null);
   return true;
 }
 
@@ -298,76 +280,6 @@ export function focus(): void {
           {/if}
         </span>
       {/if}
-      {#if composer.agent === "claude" && accounts.list.length > 1}
-        <span class="anchor">
-          <button
-            type="button"
-            class="chip"
-            aria-haspopup="dialog"
-            aria-expanded={menu === "account"}
-            aria-label="Claude account: {accounts.name(account)}"
-            onclick={() => toggle("account")}
-            ><Icon name="person" small />{accounts.name(account)}<Icon name="chevron" small /></button
-          >
-          {#if menu === "account"}
-            <div class="up">
-              <Popover label="Claude account" onclose={() => (menu = null)}>
-                <div class="menu">
-                  <p class="cap">Claude account</p>
-                  {#each accounts.list as state (state.account.id)}
-                    {@const line = accountLine(state.account.id)}
-                    <button
-                      type="button"
-                      class="item"
-                      class:two={line !== null}
-                      class:off={!accountStatus(state).ok}
-                      role="menuitemradio"
-                      aria-checked={account === state.account.id}
-                      onclick={() => pick(() => (composer.account = state.account.id))}
-                      ><span class="grow"
-                        >{state.account.name}{#if line}<span class="line">{line}</span>{/if}</span
-                      ><span class="tick">{#if account === state.account.id}<Icon name="check" small />{/if}</span></button
-                    >
-                  {/each}
-                </div>
-              </Popover>
-            </div>
-          {/if}
-        </span>
-      {/if}
-      {#if composer.offersModel}
-        <span class="anchor">
-          <button
-            type="button"
-            class="chip"
-            aria-haspopup="dialog"
-            aria-expanded={menu === "model"}
-            aria-label="Model: {modelName}"
-            onclick={() => toggle("model")}>{modelName}<Icon name="chevron" small /></button
-          >
-          {#if menu === "model"}
-            <div class="up">
-              <Popover label="Model" onclose={() => (menu = null)}>
-                <div class="menu">
-                  <p class="cap">Model</p>
-                  {#each MODELS as model (model.label)}
-                    <button
-                      type="button"
-                      class="item"
-                      role="menuitemradio"
-                      aria-checked={composer.model === model.id}
-                      onclick={() => pick(() => (composer.model = model.id))}
-                      ><span class="grow">{model.label}</span><span class="tick"
-                        >{#if composer.model === model.id}<Icon name="check" small />{/if}</span
-                      ></button
-                    >
-                  {/each}
-                </div>
-              </Popover>
-            </div>
-          {/if}
-        </span>
-      {/if}
       {#if composer.offersAttempts}
         <span class="anchor">
           <button
@@ -435,6 +347,7 @@ export function focus(): void {
         >
       {/if}
     </div>
+    {#if composer.agent === "claude"}<RunSettings {composer} />{/if}
     <button type="submit" class="btn primary" disabled={!composer.canStart}>Start</button>
   </div>
 </form>
@@ -561,9 +474,6 @@ export function focus(): void {
   }
   .item:hover {
     background: var(--sel-focus);
-  }
-  .item.off {
-    color: var(--text-2);
   }
   .line {
     display: block;
