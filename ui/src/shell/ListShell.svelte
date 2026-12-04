@@ -51,6 +51,7 @@ import { registerStatsCommands } from "../stats/commands";
 import { Connection } from "./connection.svelte";
 import { provideOvra } from "./context";
 import { rememberedProject, rememberProject, restoreProject } from "./last-project";
+import { openProjects, showProject } from "./open-projects.svelte";
 import Splitter from "./Splitter.svelte";
 import {
   CENTRE_MIN,
@@ -110,10 +111,35 @@ $effect(() => {
   });
 });
 
-// Every project opens on the Coordinator.
+// Every open project is a block in the list (docs/specs/several-projects.md):
+// the window's project joins when it opens; closing it takes its block out,
+// and the next block's project becomes the window's, until none is left.
+const blocks = openProjects();
+// svelte-ignore state_referenced_locally
+void blocks.restore(transport);
+let shownProject: string | null = null;
 $effect(() => {
-  void workspace.project?.id;
-  untrack(() => workspace.openCoordinator());
+  const project = workspace.project;
+  untrack(() => {
+    const was = shownProject;
+    shownProject = project?.id ?? null;
+    if (project) {
+      blocks.join(project);
+      return;
+    }
+    if (!was || restoring) return;
+    const next = blocks.close(was);
+    if (next) void showProject(transport, workspace, next.id).catch(() => {});
+  });
+});
+
+// Every project opens on the Coordinator, unless a task of it was opened with it (a row of another block).
+$effect(() => {
+  const id = workspace.project?.id;
+  untrack(() => {
+    const open = workspace.selected;
+    if (open === "coordinator" || agentSessions(transport).byId.get(open)?.project !== id) workspace.openCoordinator();
+  });
 });
 
 // The areas shared with the board still open sheets (a task on a tab, the

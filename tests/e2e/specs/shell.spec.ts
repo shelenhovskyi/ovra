@@ -86,7 +86,7 @@ test("Choose folder shows the folder browser in a browser tab, which opens the c
   await expect(palette).toBeHidden();
 });
 
-test("the project name switches projects, opens the folder browser, closes one and survives a reload", async ({
+test("the project name switches projects, each open one is a block, closing one shows the next, all survive a reload", async ({
   page,
 }) => {
   const first = mkdtempSync(join(tmpdir(), "ovra-switch-a-"));
@@ -127,11 +127,20 @@ test("the project name switches projects, opens the folder browser, closes one a
   await expect(name).toContainText(basename(second));
   await expect(name).toBeFocused();
 
+  // Both are open now: each is a block in the list, and the blocks survive a reload.
+  const list = page.getByRole("navigation", { name: "Tasks" });
+  const blocks = list.getByRole("region");
+  await expect(blocks).toHaveCount(2);
   await page.reload();
   await expect(name).toContainText(basename(second));
   await expect(centre).toBeVisible();
+  await expect(blocks).toHaveCount(2);
 
-  // Closing the project is remembered too.
+  // Closing the window's project shows the next block's; closing the last goes back to the start, remembered too.
+  await name.click();
+  await page.getByRole("menuitem", { name: "Close project" }).click();
+  await expect(name).toContainText(basename(first));
+  await expect(blocks).toHaveCount(0);
   await name.click();
   await page.getByRole("menuitem", { name: "Close project" }).click();
   const projects = page.getByTestId("project-list");

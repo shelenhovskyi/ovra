@@ -1,0 +1,161 @@
+// The projects open in the window (docs/specs/several-projects.md): each is a
+// block in the list, in the order it was opened. The window's own project
+// (`workspace.project`) is one of them, the one of what is open. Kept in the
+// page's storage with each block's fold, so a reload shows the same blocks.
+
+import type { Project, ProjectId } from "../lib/protocol";
+import type { Transport } from "../lib/transport";
+import type { Workspace } from "./workspace.svelte";
+
+const KEY = "ovra.projects";
+const FOLDED_KEY = "ovra.projects.folded";
+const HUES_KEY = "ovra.projects.hues";
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readIds(store: Storage | null, key: string): ProjectId[] {
+  try {
+    const value: unknown = JSON.parse(store?.getItem(key) ?? "[]");
+    return Array.isArray(value) ? value.filter((id): id is ProjectId => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export class OpenProjects {
+  /** The open projects, in the order they were opened. */
+  list = $state<Project[]>([]);
+  /** The blocks the person folded. */
+  folded = $state<ProjectId[]>([]);
+  /** Each project's mark colour, picked when it joins and kept after it closes. */
+  private hues = $state<Record<ProjectId, number>>({});
+  private readonly store: Storage | null;
+  /** The blocks of the last session, read before anything joined. */
+  private readonly remembered: ProjectId[];
+
+  constructor(store: Storage | null = storage()) {
+    this.store = store;
+    this.remembered = readIds(store, KEY);
+    this.folded = readIds(store, FOLDED_KEY);
+    try {
+      const value: unknown = JSON.parse(store?.getItem(HUES_KEY) ?? "{}");
+      if (value && typeof value === "object") this.hues = value as Record<ProjectId, number>;
+    } catch {
+      // No colours kept: each project gets one again.
+    }
+  }
+
+  /** The hue of `id`'s mark: its own once picked, else the first one no open project has. */
+  hue(id: ProjectId): number {
+    const kept = this.hues[id];
+    if (typeof kept === "number") return kept;
+    const taken = new Set(this.list.filter((p) => p.id !== id).map((p) => this.hues[p.id]));
+    return HUES.find((h) => !taken.has(h)) ?? HUES[this.list.length % HUES.length] ?? 0;
+  }
+
+  /** Adds `project` at the end, or refreshes its entry where it is. */
+  join(project: Project): void {
+    const at = this.list.findIndex((p) => p.id === project.id);
+    if (at < 0) this.list = [...this.list, project];
+    if (typeof this.hues[project.id] !== "number") this.hues = { ...this.hues, [project.id]: this.hue(project.id) };
+    else if (this.list[at] !== project) this.list = this.list.map((p, i) => (i === at ? project : p));
+    this.save();
+  }
+
+  /** Takes `id` out; returns the project to show in its place (the next block, else the one before), or null. */
+  close(id: ProjectId): Project | null {
+    const at = this.list.findIndex((p) => p.id === id);
+    if (at < 0) return this.list[0] ?? null;
+    this.list = this.list.filter((p) => p.id !== id);
+    this.folded = this.folded.filter((f) => f !== id);
+    this.save();
+    return this.list[at] ?? this.list[at - 1] ?? null;
+  }
+
+  isFolded(id: ProjectId): boolean {
+    return this.folded.includes(id);
+  }
+
+  /** Folds or unfolds `id`'s block. */
+  fold(id: ProjectId, folded = !this.isFolded(id)): void {
+    this.folded = folded ? [...this.folded.filter((f) => f !== id), id] : this.folded.filter((f) => f !== id);
+    this.save();
+  }
+
+  /**
+   * Brings back the blocks of the last session from the core's project list,
+   * before any joined since; a project the core no longer knows is left out.
+   */
+  async restore(transport: Transport): Promise<void> {
+    const ids = this.remembered;
+    if (ids.length === 0) return;
+    let known: Project[];
+    try {
+      known = (await transport.call({ method: "projects.list" })).data;
+    } catch {
+      return;
+    }
+    const byId = new Map(known.map((p) => [p.id, p]));
+    const back = ids.flatMap((id) => byId.get(id) ?? []);
+    const joined = this.list.filter((p) => !ids.includes(p.id));
+    this.list = [...back.map((p) => this.list.find((j) => j.id === p.id) ?? p), ...joined];
+    for (const p of this.list)
+      if (typeof this.hues[p.id] !== "number") this.hues = { ...this.hues, [p.id]: this.hue(p.id) };
+    this.save();
+  }
+
+  private save(): void {
+    try {
+      this.store?.setItem(KEY, JSON.stringify(this.list.map((p) => p.id)));
+      this.store?.setItem(FOLDED_KEY, JSON.stringify(this.folded));
+      this.store?.setItem(HUES_KEY, JSON.stringify(this.hues));
+    } catch {
+      // A full or blocked storage only costs the blocks after a reload.
+    }
+  }
+}
+
+/** Makes `project` the window's project, as the project menu does: what was open in the editor closes. */
+export async function showProject(
+  transport: Transport,
+  workspace: Pick<Workspace, "project" | "openPath" | "mode">,
+  project: ProjectId,
+): Promise<void> {
+  const opened = (await transport.call({ method: "projects.open", params: { id: project } })).data;
+  workspace.openPath = null;
+  workspace.mode = "view";
+  workspace.project = opened;
+}
+
+let shared: OpenProjects | null = null;
+
+/** The window's open projects. */
+export function openProjects(): OpenProjects {
+  shared ??= new OpenProjects();
+  return shared;
+}
+
+/** Starts over with the page's storage as it is now: tests that open projects call it after each. */
+export function resetOpenProjects(): void {
+  shared = null;
+}
+
+/**
+ * The project's mark: two letters, from its first two words
+ * ("ai-dev-process-template" is AD), else its first two letters ("shop" is SH).
+ */
+export function projectMark(name: string): string {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const [first = "?", second] = words;
+  const letters = second ? `${[...first][0]}${[...second][0]}` : [...first].slice(0, 2).join("");
+  return letters.toUpperCase();
+}
+
+/** Hues far enough apart to tell up to eight projects by colour. */
+const HUES = [35, 200, 290, 145, 330, 80, 245, 5];

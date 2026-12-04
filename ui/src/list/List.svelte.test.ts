@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { coordinatorBox } from "../coordinator/dock.svelte";
 import { review } from "../inbox/fake-review";
+import { openProjects, resetOpenProjects } from "../shell/open-projects.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -14,6 +15,7 @@ afterEach(() => {
   app = null;
   // Archived and closed rows are remembered there: other files share this window.
   localStorage.clear();
+  resetOpenProjects();
 });
 
 async function settle() {
@@ -138,7 +140,7 @@ it("marks the open row itself and slides no copy of its fill at rest", async () 
 
   const open = () =>
     [...target.querySelectorAll('[data-row][aria-current="page"]')].map((r) => r.getAttribute("data-row"));
-  const sliding = () => target.querySelector(".body")?.classList.contains("sliding");
+  const sliding = () => target.querySelector(".rows")?.classList.contains("sliding");
   expect(open()).toEqual(["coordinator"]);
   workspace.openTask("s1");
   await settle();
@@ -166,4 +168,61 @@ it("leaves a stopped task for Earlier tasks once the Coordinator started it agai
   await settle();
   expect(target.querySelector('[data-row="s1"]')).toBeNull();
   expect(target.querySelector('[data-row="s2"]')).not.toBeNull();
+});
+
+it("shows each open project as a block, folds one to its glyph, and opens another's task in its project", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const shop = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: false };
+  const ios = { id: "p2", name: "spark-ios", root: "/spark-ios", last_opened_ms: null, trusted: false };
+  core.projects.push(shop, ios);
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  core.addSession("p2", "Add share sheet", { state: "waiting_for_approval" });
+  core.pending.push({
+    id: "q1",
+    session: "s2",
+    project: "p2",
+    tool: "Bash",
+    input: { command: "pnpm i" },
+    title: null,
+  });
+  openProjects().join(shop);
+  openProjects().join(ios);
+  const workspace = new Workspace();
+  workspace.project = shop;
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+
+  expect(text(".block .name")).toEqual(["shop", "spark-ios"]);
+  expect(text(".pmark")).toEqual(["SH", "SI"]);
+  // Several blocks: the warm rows say it in each block, no heading.
+  expect(text(".group")).toEqual([]);
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Add share sheet"]);
+
+  // Folded: the head alone, with the glyph of what waits there.
+  target.querySelectorAll<HTMLElement>(".fold")[1]?.click();
+  await settle();
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form"]);
+  expect(target.querySelector('[data-project="p2"] .fold')?.getAttribute("aria-expanded")).toBe("false");
+  expect(target.querySelector('[data-project="p2"] .visually-hidden')?.textContent).toBe("Wants approval");
+  target.querySelectorAll<HTMLElement>(".fold")[1]?.click();
+  await settle();
+
+  // A task of the other block: its project becomes the window's, and the task is open.
+  target.querySelector<HTMLElement>('[data-row="s2"]')?.click();
+  await settle();
+  expect(workspace.project?.id).toBe("p2");
+  expect(workspace.selected).toBe("s2");
+});
+
+it("shows no block head while one project is open", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the login form", { state: "working" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  expect(target.querySelector(".block .head")).toBeNull();
+  expect(text(".foot .grow")).toEqual(["Open a folder…", "Earlier tasks"]);
 });

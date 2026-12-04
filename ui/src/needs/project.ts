@@ -1,11 +1,13 @@
-// A window shows one project's tasks. Something that waits in another
-// project (its toast, its Needs you row, Next) opens that project first, so a
+// The window's project is the project of what is open (several open projects
+// are blocks in the list). Something that waits in another project (its toast,
+// its Needs you row, Next, its row in the list) opens that project first, so a
 // task never shows inside a window of a project it does not belong to.
 
 import { tick } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import type { ProjectId, SessionId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
+import { showProject } from "../shell/open-projects.svelte";
 import type { Workspace } from "../shell/workspace.svelte";
 import type { Need } from "./queue";
 
@@ -26,10 +28,7 @@ export async function intoProject(
   project: ProjectId | null,
 ): Promise<void> {
   if (project === null || !workspace.project || workspace.project.id === project) return;
-  const opened = (await transport.call({ method: "projects.open", params: { id: project } })).data;
-  workspace.openPath = null;
-  workspace.mode = "view";
-  workspace.project = opened;
+  await showProject(transport, workspace, project);
   await tick();
 }
 
