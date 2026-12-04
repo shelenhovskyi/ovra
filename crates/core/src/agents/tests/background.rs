@@ -171,3 +171,43 @@ async fn a_quit_while_work_runs_in_the_background_cuts_the_turn_and_says_what_it
         "{notes:?}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_process_that_keeps_dying_while_its_work_runs_goes_on_once_until_the_person_writes() {
+    // Each run starts the tests and goes idle; its process then dies.
+    let agent = Arc::new(ScriptedAgent::new(vec![
+        vec![
+            Step::Background(&["Run the tests"]),
+            Step::Say("The tests run in the background."),
+        ],
+        vec![Step::Fail("the agent process exited")],
+    ]));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    project(&core).await;
+    let mut rx = core.subscribe();
+    ok(&core, start("run the tests")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    let failed = AgentStatus::Failed {
+        message: "the agent process exited".into(),
+    };
+    ok(
+        &core,
+        json!({"method": "agents.send", "params": {"session": "s1", "text": "and lint"}}),
+    )
+    .await;
+    until(&mut rx, failed.clone()).await;
+    // Goes on with Ovra's note; the new run goes idle with the tests again.
+    until(&mut rx, AgentStatus::Idle).await;
+    assert_eq!(started(&agent).len(), 2);
+    // A note from Ovra (not the person) wakes it, and the process dies again.
+    let session = crate::protocol::agents::SessionId("s1".into());
+    let note = vec![("Your long run ended.".to_owned(), MessageFrom::Ovra)];
+    crate::agents::requests::send(&core.agents_ctx(), session, note)
+        .unwrap_or_else(|e| panic!("{e}"));
+    until(&mut rx, failed).await;
+    tokio::time::sleep(SETTLE * 2).await;
+    assert_eq!(started(&agent).len(), 2, "resumed once only");
+}

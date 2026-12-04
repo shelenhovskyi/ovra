@@ -603,7 +603,13 @@ fn delivered(
 /// `parts`, now in the transcript, start a turn: direct mode takes its
 /// before snapshot, and a worker's review its last step's.
 fn turn_started(ctx: &Ctx<'_>, session: &SessionId, parts: &Parts) {
-    let Ok(turn) = ctx.sessions.find(session, |s| s.turn_started()) else {
+    let person = parts.iter().any(|(_, from)| *from == MessageFrom::Person);
+    let Ok(turn) = ctx.sessions.find(session, |s| {
+        if person {
+            s.session.cut.person_spoke();
+        }
+        s.turn_started()
+    }) else {
         return;
     };
     let message = parts

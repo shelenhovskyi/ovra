@@ -31,9 +31,10 @@ pub(crate) const SETTLE: Duration = Duration::from_secs(5);
 pub(super) struct Cut {
     /// Each job's description, for the agent's next run.
     jobs: Vec<String>,
-    /// This run went on right away after a cut: another cut before a turn
-    /// of it ends waits for the next run, so a process that keeps dying
-    /// is not started over and over.
+    /// This run went on right away after a cut: another cut before the
+    /// person's next message waits for the next run, so a process that
+    /// keeps dying is not started over and over (its own turns, or Ovra's
+    /// notes, do not count).
     resumed: bool,
 }
 
@@ -50,7 +51,8 @@ impl Cut {
         !self.jobs.is_empty()
     }
 
-    pub(super) fn turn_ended(&mut self) {
+    /// The person wrote to the session: a cut may go on right away again.
+    pub(super) fn person_spoke(&mut self) {
         self.resumed = false;
     }
 }
@@ -169,7 +171,7 @@ impl SessionView<'_> {
 
     /// The cut jobs, if the session that just ended goes on right away
     /// with them: one whose agent can resume, not resumed for a cut since
-    /// its last turn ended.
+    /// the person last wrote to it.
     pub(super) fn resume_cut(&mut self) -> Option<Vec<String>> {
         let session = &mut *self.session;
         let resume = session.info.status.is_ended()

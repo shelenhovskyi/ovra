@@ -1013,8 +1013,6 @@ impl SessionView<'_> {
         }
         if status != AgentStatus::Idle {
             self.session.idle_deferred = false;
-        } else {
-            self.session.cut.turn_ended();
         }
         if status.is_ended() || status == AgentStatus::Idle {
             self.session.stopped_note = None;
