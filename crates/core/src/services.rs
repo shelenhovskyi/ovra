@@ -529,6 +529,14 @@ pub struct SandboxProfile {
     /// `OVRA_PORT`, `OVRA_WORKTREE_ROOT` and `OVRA_MAIN_ROOT`, set on the
     /// sandbox's own line when present.
     pub work_env: Option<WorkEnv>,
+    /// What the person let the task use beyond its boundary
+    /// (`docs/specs/task-boundary.md`, "Grants"). Unlike `read` and
+    /// `write`, never trusted as given: the sandbox refuses a grant of the
+    /// home folder, of Ovra's data or in it, or one that holds or is in a
+    /// path of [`crate::protected::KEYS_IN_HOME`] (or, written, of
+    /// [`crate::protected::RUNS_AS_PERSON_IN_HOME`] or an agent's state),
+    /// and keeps every `.git` and protected name in a written one read-only.
+    pub grants: Vec<crate::protocol::agents::BoundaryGrant>,
 }
 
 /// What one provider's agent keeps of its own in the home folder and needs

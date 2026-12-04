@@ -78,6 +78,9 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "agents.approve_plan", "params": s}),
         // Access changes on the computer only (ADR 0019), lowering too.
         json!({"method": "agents.set_access", "params": {"session": "s1", "level": "ask_first"}}),
+        // So are a task's folders beyond its boundary, taking one back too.
+        json!({"method": "agents.grant", "params": {"session": "s1", "path": "/d"}}),
+        json!({"method": "agents.revoke", "params": {"session": "s1", "path": "/d"}}),
         json!({"method": "agents.set_limit", "params": {"limit": 8}}),
         json!({"method": "projects.add", "params": {"root": "/"}}),
         json!({"method": "projects.create", "params": {"parent": "/", "name": "x"}}),

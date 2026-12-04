@@ -445,6 +445,18 @@ pub(crate) async fn agents(
             super::access::set(ctx, &session, level, &run_waiting, by)?;
             Ok(OK)
         }
+        AgentsRequest::Grant {
+            session,
+            path,
+            write,
+        } => {
+            super::grants::change(ctx, &session, &path, Some(write))?;
+            Ok(OK)
+        }
+        AgentsRequest::Revoke { session, path } => {
+            super::grants::change(ctx, &session, &path, None)?;
+            Ok(OK)
+        }
         AgentsRequest::SetLevel { session, level } => {
             super::level::set(ctx, &session, level)?;
             Ok(OK)
@@ -897,6 +909,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         activity: None,
         access: Some(access),
         background: Vec::new(),
+        grants: Vec::new(),
     };
     // With its folder and role from the start, so that it counts in its
     // role, and its first message if it waits.
@@ -1340,6 +1353,7 @@ pub(crate) fn profile(
         agent_state: None,
         project: Some(project.id.clone()),
         work_env: None,
+        grants: Vec::new(),
         work_dir: cwd.to_path_buf(),
         work_dir_read_only: mode == SessionMode::Research,
         read: match mode {

@@ -9,6 +9,7 @@ mod aside;
 pub(crate) mod background;
 pub(crate) mod edit;
 mod from_terminal;
+mod grants;
 mod history;
 mod keys;
 mod level;
@@ -882,6 +883,15 @@ impl SessionView<'_> {
         self.save();
         Some(before)
     }
+    /// Sets the task's grants (`agents.grant`); true if they changed.
+    pub(crate) fn set_grants(&mut self, grants: &[crate::protocol::agents::BoundaryGrant]) -> bool {
+        if self.session.info.grants == grants {
+            return false;
+        }
+        self.session.info.grants = grants.to_vec();
+        self.save();
+        true
+    }
     /// Records who pays; true if that changed.
     fn set_billing(&mut self, billing: Billing) -> bool {
         if self.session.info.billing.as_ref() == Some(&billing) {
@@ -1519,7 +1529,11 @@ impl AgentHost {
         if let Some(rule) = contained {
             self.audit_tool(tool, true, DecidedBy::Policy { rule })
                 .await;
-            verdict = BeforeTool::Contain;
+            let grants = self
+                .sessions
+                .find(&self.session, |s| s.info().grants)
+                .unwrap_or_default();
+            verdict = BeforeTool::Contain(grants);
         }
         if let Some(id) = id {
             self.sessions
@@ -2126,8 +2140,9 @@ pub enum BeforeTool {
     Deny(String),
     /// A command that runs without a question, inside the sandbox: the
     /// runtime wraps it and refuses it if it cannot
-    /// (`AgentSpec::contain_commands`).
-    Contain,
+    /// (`AgentSpec::contain_commands`), with the task's grants added to
+    /// its boundary.
+    Contain(Vec<crate::protocol::agents::BoundaryGrant>),
 }
 
 /// Withdraws the request when the agent stops waiting before it is answered

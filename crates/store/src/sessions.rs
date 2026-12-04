@@ -185,6 +185,7 @@ mod tests {
                 activity: None,
                 access: None,
                 background: Vec::new(),
+                grants: Vec::new(),
                 interrupted: false,
                 turn_stopped: false,
                 terminal: false,

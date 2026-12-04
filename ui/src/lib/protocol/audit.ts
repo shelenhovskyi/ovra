@@ -34,6 +34,10 @@ export type AuditEvent =
   | { kind: "policy_changed"; policy: Policy }
   /** The person set the entry's session to `level` (ADR 0019), from `from` (null: the project's). */
   | { kind: "access_changed"; from: AccessLevel | null; level: AccessLevel }
+  /** The person let the task use `path` beyond its boundary (`agents.grant`). */
+  | { kind: "granted"; path: string; write?: boolean }
+  /** The person took `path` back from the task (`agents.revoke`). */
+  | { kind: "revoked"; path: string }
   /** `by` added `rule` from an approval ("Always allow"); the entry's session is the one that asked. */
   | { kind: "rule_added"; rule: PolicyRule; by: DecidedBy }
   | {

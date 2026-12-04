@@ -651,7 +651,7 @@ async fn at_full_access_the_box_says_ovras_reason_not_the_agents() {
 
 /// A session started at `level` by a core whose sandbox is `sandbox`,
 /// working, with its audit log.
-async fn started_with(
+pub(super) async fn started_with(
     level: &str,
     sandbox: crate::fakes::FakeSandbox,
 ) -> (Core, Arc<ScriptedAgent>, Arc<crate::fakes::MemoryAudit>) {
@@ -712,7 +712,7 @@ async fn a_contained_command_runs_unread_but_a_file_call_is_still_checked() {
         let request = crate::fakes::tool("Bash", json!({ "command": command }));
         let verdict = host.before_tool(None, &request).await;
         assert!(
-            matches!(verdict, crate::agents::BeforeTool::Contain),
+            matches!(verdict, crate::agents::BeforeTool::Contain(_)),
             "{command}: {verdict:?}"
         );
     }

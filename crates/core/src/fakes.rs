@@ -1788,7 +1788,7 @@ async fn play(
                 let refused = if tools.hooks {
                     match host.before_tool(Some(&id), &request).await {
                         BeforeTool::Deny(why) => Some(why),
-                        BeforeTool::Proceed | BeforeTool::Ask(_) | BeforeTool::Contain => None,
+                        BeforeTool::Proceed | BeforeTool::Ask(_) | BeforeTool::Contain(_) => None,
                     }
                 } else {
                     None

@@ -228,6 +228,8 @@ export function rowOf(entry: AuditEntry): Row {
       break;
     }
     case "access_changed":
+    case "granted":
+    case "revoked":
     case "rule_added":
     case "policy_changed":
     case "trust_changed":

@@ -78,6 +78,7 @@ impl Root {
             agent_state: claude_state(None),
             project: Some(ProjectId("p1".into())),
             work_env: None,
+            grants: Vec::new(),
             work_dir: self.dir("projects/app"),
             work_dir_read_only: false,
             read: vec![self.dir("projects/main.git")],
@@ -440,6 +441,7 @@ fn a_sign_in_adds_only_a_loopback_listener() {
         agent_state: Some(state),
         project: None,
         work_env: None,
+        grants: Vec::new(),
     };
     // Nor Xcode's tools.
     assert!(!plan.developer_tools);
@@ -513,6 +515,7 @@ impl Root {
             agent_state: None,
             project: None,
             work_env: None,
+            grants: Vec::new(),
             work_dir: work_dir.clone(),
             work_dir_read_only: false,
             read: Vec::new(),
@@ -649,4 +652,83 @@ fn the_browser_gets_nothing_but_its_profile_folder() {
 #[test]
 fn the_browser_profile_drops_the_agents_preference_rule() {
     assert!(crate::sbpl::base_for_tests().contains("(allow user-preference-read)\n"));
+}
+
+fn grant(path: &Path, write: bool) -> ovra_core::protocol::agents::BoundaryGrant {
+    ovra_core::protocol::agents::BoundaryGrant {
+        path: path.display().to_string(),
+        write,
+    }
+}
+
+#[test]
+fn a_written_grant_keeps_git_copies_keys_and_startup_files_out() {
+    let root = Root::new("grant");
+    let setup = root.setup();
+    let code = root.dir("home/out");
+    let read = root.dir("home/.config");
+    root.file("home/dotfiles/zshrc");
+    std::os::unix::fs::symlink(
+        root.0.join("home/dotfiles/zshrc"),
+        root.0.join("home/.zshrc"),
+    )
+    .unwrap();
+    let mut profile = root.profile();
+    profile.grants = vec![grant(&code, true), grant(&read, false)];
+    let plan = Plan::agent(&setup, &profile, &root.line()).unwrap();
+    assert!(plan.write.contains(&code));
+    assert!(plan.read.contains(&read));
+    for name in [".git", ".ovra-copies", ".claude"] {
+        let named = Pattern::Named {
+            root: code.clone(),
+            name: name.into(),
+        };
+        assert!(plan.protected.contains(&named), "{name}");
+    }
+    let home = real(&setup.home).unwrap();
+    assert!(
+        plan.never
+            .contains(&Pattern::Under(home.join(".config/gh")))
+    );
+    assert!(
+        plan.protected
+            .contains(&Pattern::Under(home.join(".zshrc")))
+    );
+    // Without grants, the profile is as before.
+    let plain = Plan::agent(&setup, &root.profile(), &root.line()).unwrap();
+    assert!(
+        !plain
+            .protected
+            .contains(&Pattern::Under(home.join(".zshrc")))
+    );
+}
+
+#[test]
+fn a_grant_of_the_home_folder_ovras_data_or_agent_state_is_refused() {
+    let root = Root::new("grant-refused");
+    let setup = root.setup();
+    let caches = root.dir("data/sandbox-caches");
+    let state = root.dir("home/.claude-work");
+    std::os::unix::fs::symlink(&state, root.0.join("home/work")).unwrap();
+    root.dir("home/code/app/.git/hooks");
+    for (path, write) in [
+        (root.0.join("home"), false),
+        (caches, false),
+        (root.0.join("data"), false),
+        // An agent's login, read, by name or through a link.
+        (state.clone(), false),
+        (root.0.join("home/work"), false),
+        // A repository's hooks would run as the person.
+        (root.0.join("home/code"), true),
+        (root.0.join("home/code/app"), true),
+        (root.dir("home/code/app/src"), true),
+    ] {
+        let mut profile = root.profile();
+        profile.grants = vec![grant(&path, write)];
+        assert!(
+            Plan::agent(&setup, &profile, &root.line()).is_err(),
+            "{}",
+            path.display()
+        );
+    }
 }

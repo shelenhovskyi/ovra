@@ -170,6 +170,26 @@ before.
   agreement they accepted, Settings. The Coordinator never makes one by
   saying the person agreed; it proposes an agreement change instead, which
   is one press.
+- As built (step 3a): `agents.grant` and `agents.revoke`, the person's
+  only, on the computer; each change is an activity-log line, and a part
+  set up later takes the task's grants. The core refuses by the path:
+  keys, logins and browser profiles (`KEYS_IN_HOME`, secret names), an
+  agent's state, a `.git` folder, Ovra's data, and to write, what runs as
+  the person (`RUNS_AS_PERSON_IN_HOME`), the project folder and task
+  copies. Each sandbox checks the real path again
+  (`SandboxProfile::grants`), and the lists both as named and where a
+  link there leads (dotfile managers): never the home folder whole, Ovra's
+  data or an agent's state; Linux refuses a grant that holds or is in a
+  key's place, macOS keeps keys out by pattern. A written grant is never
+  in or holding a git repository (its hooks would run as the person); in
+  it task copies and protected names stay read-only. Windows refuses
+  grants until it contains commands.
+- Open: a written grant is walked on each command (at most 50,000 entries
+  on macOS, the work dir's limit on Linux), and a refusal then reaches
+  only the agent; checking once at grant time needs the home folder in
+  the core. On Linux a protected name missing when the command starts
+  (`.mcp.json`, `.vscode`) can be made in a written grant; macOS patterns
+  cover names made later.
 - Agreement items (`propose_agreement`) are grants: `folders` (path and
   read or write), `sites`, `ovra_tools`, `push_branch` (the task's own
   branch through Ovra's push). The kinds `commands` and `edit` are dropped:

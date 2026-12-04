@@ -8,6 +8,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use ovra_core::protocol::agents::BoundaryGrant;
 use ovra_core::services::{AgentSpec, CommandLine, Sandbox, SandboxProfile};
 use serde_json::Value;
 
@@ -59,10 +60,11 @@ impl Container {
         })
     }
 
-    /// The hook's `tool_input` with its `command` run in the sandbox, in
-    /// the folder the hook names (`cwd`) when that is the session's or one
-    /// in it. Why not, when the sandbox cannot take it.
-    pub(crate) fn wrap(&self, hook: &Value) -> Result<Value, String> {
+    /// The hook's `tool_input` with its `command` run in the sandbox, with
+    /// the task's `grants` added to the profile, in the folder the hook
+    /// names (`cwd`) when that is the session's or one in it. Why not, when
+    /// the sandbox cannot take it.
+    pub(crate) fn wrap(&self, hook: &Value, grants: &[BoundaryGrant]) -> Result<Value, String> {
         let mut input = hook.get("tool_input").cloned().unwrap_or(Value::Null);
         let Some(command) = input.get("command").and_then(Value::as_str) else {
             return Err("Ovra found no command to run in the sandbox.".to_owned());
@@ -79,7 +81,12 @@ impl Container {
             env: Vec::new(),
             cwd,
         };
-        let wrapped = self.sandbox.wrap(&self.profile, line).map_err(|e| {
+        // The sandbox checks each grant itself.
+        let profile = SandboxProfile {
+            grants: grants.to_vec(),
+            ..self.profile.clone()
+        };
+        let wrapped = self.sandbox.wrap(&profile, line).map_err(|e| {
             format!(
                 "Ovra could not run this command in the sandbox: {}",
                 e.message
@@ -92,10 +99,14 @@ impl Container {
 
 /// What the hook answers for a command the core says to contain: allowed
 /// with the wrapped command, or refused. Never as the agent sent it.
-pub(crate) fn verdict(container: Option<&Container>, hook: &Value) -> crate::policy::Verdict {
+pub(crate) fn verdict(
+    container: Option<&Container>,
+    hook: &Value,
+    grants: &[BoundaryGrant],
+) -> crate::policy::Verdict {
     use crate::policy::Verdict;
     match container {
-        Some(container) => match container.wrap(hook) {
+        Some(container) => match container.wrap(hook, grants) {
             Ok(input) => Verdict::Allow(input),
             Err(why) => Verdict::Deny(why),
         },

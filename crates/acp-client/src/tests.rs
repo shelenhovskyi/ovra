@@ -710,6 +710,7 @@ fn spec() -> AgentSpec {
             agent_state: None,
             project: None,
             work_env: None,
+            grants: Vec::new(),
         },
         no_web: false,
         level: Default::default(),

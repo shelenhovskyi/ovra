@@ -1114,6 +1114,10 @@ pub(super) async fn spawn(
                     if let Ok(Some(level)) = sessions.find(coordinator, |s| s.info().access) {
                         let _ = sessions.find(&worker.session, |s| s.set_access(level));
                     }
+                    // And its grants.
+                    if let Ok(grants) = sessions.find(coordinator, |s| s.info().grants) {
+                        let _ = sessions.find(&worker.session, |s| s.set_grants(&grants));
+                    }
                 }
                 // The person sees it with the task, not only the coordinator.
                 Err(err) => task.failed.push(FailedWorker {

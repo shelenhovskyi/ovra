@@ -162,7 +162,16 @@ export type SessionInfo = {
    * itself once each ends. Absent when nothing runs (`agents.background` sends changes).
    */
   background?: BackgroundJob[];
+  /** What the person let its task use beyond the task's boundary (`agents.grant`). */
+  grants?: BoundaryGrant[];
 };
+
+/** A folder or file the person let a task read, or also write, beyond its boundary. */
+export interface BoundaryGrant {
+  /** Absolute. */
+  path: string;
+  write?: boolean;
+}
 
 /** One piece of work a session left running in the background (`SessionInfo.background`). */
 export interface BackgroundJob {
@@ -545,6 +554,8 @@ export type AgentsRequest =
    * for `full_access` or an id not waiting in the task, and then nothing changes.
    */
   | { method: "agents.set_access"; params: { session: SessionId; level: AccessLevel; run_waiting?: PermissionId[] } }
+  | { method: "agents.grant"; params: { session: SessionId; path: string; write?: boolean } }
+  | { method: "agents.revoke"; params: { session: SessionId; path: string } }
   /**
    * The person's model, effort and context for the session's task: every session of it, running ones from their
    * next message; the coordinator no longer picks. Claude only.

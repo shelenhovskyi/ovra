@@ -180,6 +180,11 @@ impl Plan {
                 "the Windows sandbox cannot protect a task's other repositories yet",
             ));
         }
+        if !profile.grants.is_empty() {
+            return Err(invalid(
+                "the Windows sandbox cannot give a task folders beyond its boundary yet",
+            ));
+        }
         // Grants stay on a folder after its sessions, so the sandbox user
         // may still write it: a read-only session has a SID of its own,
         // which no grant in the folder names (`docs/specs/sandbox-windows.md`).

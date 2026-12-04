@@ -2238,6 +2238,7 @@ mod aside;
 mod background;
 mod edit;
 mod from_terminal;
+mod grants;
 mod plan_queue;
 mod plan_wait;
 mod rename;

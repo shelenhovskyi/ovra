@@ -284,6 +284,22 @@ pub struct SessionInfo {
     /// once each ends. Never stored (`agents.background` sends changes).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub background: Vec<BackgroundJob>,
+    /// What the person let its task use beyond the task's boundary
+    /// (`agents.grant`, `docs/specs/task-boundary.md`), shared by the
+    /// task's sessions as the access level is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grants: Vec<BoundaryGrant>,
+}
+
+/// A folder or file the person let a task read, or write, beyond its
+/// boundary (`SessionInfo::grants`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoundaryGrant {
+    /// Absolute.
+    pub path: String,
+    /// Writable too, not only readable.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub write: bool,
 }
 
 /// One piece of work a session left running in the background
@@ -1173,6 +1189,23 @@ pub enum AgentsRequest {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         run_waiting: Vec<super::permissions::PermissionId>,
     },
+    /// Lets `session`'s task (its coordinator and every part, or the
+    /// session alone outside a task) read `path`, or also write it with
+    /// `write`, from its next command on (`SessionInfo::grants`). Only the
+    /// person, on the computer. `bad_request` for a path that is not
+    /// absolute, holds `..`, is the whole disk, holds or is in Ovra's data,
+    /// or names a key or password folder. Answers `ok`.
+    #[serde(rename = "agents.grant")]
+    Grant {
+        session: SessionId,
+        path: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        write: bool,
+    },
+    /// Takes `path` back from `session`'s task, from its next command on.
+    /// Answers `ok`, also when the task did not have it.
+    #[serde(rename = "agents.revoke")]
+    Revoke { session: SessionId, path: String },
     /// Sets the model, effort and context of `session`'s task: its
     /// coordinator and every part, or the session alone outside a task;
     /// the person's pick, which the coordinator no longer changes. A

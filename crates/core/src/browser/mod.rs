@@ -331,6 +331,7 @@ fn profile(core: &Core, session: &SessionId) -> Result<SandboxProfile> {
             agent_state: None,
             project: None,
             work_env: None,
+            grants: Vec::new(),
             work_dir: PathBuf::new(),
             work_dir_read_only: false,
             read: Vec::new(),

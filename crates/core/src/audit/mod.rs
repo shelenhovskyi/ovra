@@ -52,6 +52,8 @@ fn kind(event: &AuditEvent) -> &'static str {
         AuditEvent::TrustChanged { .. } => "trust_changed",
         AuditEvent::PolicyChanged { .. } => "policy_changed",
         AuditEvent::AccessChanged { .. } => "access_changed",
+        AuditEvent::Granted { .. } => "granted",
+        AuditEvent::Revoked { .. } => "revoked",
         AuditEvent::RuleAdded { .. } => "rule_added",
         AuditEvent::ReviewDecided { .. } => "review_decided",
         AuditEvent::NetworkRefused { .. } => "network_refused",

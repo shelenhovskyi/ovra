@@ -58,6 +58,17 @@ pub enum AuditEvent {
         from: Option<AccessLevel>,
         level: AccessLevel,
     },
+    /// The person let the entry's task use `path` beyond its boundary
+    /// (`agents.grant`), writable with `write`.
+    Granted {
+        path: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        write: bool,
+    },
+    /// The person took `path` back from the entry's task (`agents.revoke`).
+    Revoked {
+        path: String,
+    },
     /// `by` added `rule` to the policy from an approval ("Always allow");
     /// the entry's session is the one that asked.
     RuleAdded {

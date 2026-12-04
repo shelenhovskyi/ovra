@@ -137,6 +137,7 @@ fn profile(work_dir: &Path) -> SandboxProfile {
         agent_state: claude(None),
         project: Some(ProjectId("p1".into())),
         work_env: None,
+        grants: Vec::new(),
         work_dir: work_dir.to_path_buf(),
         work_dir_read_only: false,
         read: Vec::new(),
@@ -1137,4 +1138,87 @@ fn the_task_copies_are_read_only_in_the_project_and_a_copy_is_its_workers_own() 
             .mounts
             .contains(&Mount::Ro(copy.join("docs/CLAUDE.md")))
     );
+}
+
+fn grant(path: &Path, write: bool) -> ovra_core::protocol::agents::BoundaryGrant {
+    ovra_core::protocol::agents::BoundaryGrant {
+        path: path.display().to_string(),
+        write,
+    }
+}
+
+#[test]
+fn a_written_grant_is_bound_with_copies_read_only_and_never_holds_a_repository() {
+    let root = Root::new("grant-write");
+    let setup = root.setup("/usr/bin");
+    let project = root.dir("project");
+    let out = root.dir("home/out");
+    root.dir("home/out/app/.ovra-copies/t1");
+    let read = root.dir("home/datasets");
+    let mut given = profile(&project);
+    given.grants = vec![grant(&out, true), grant(&read, false)];
+    let plan = Plan::new(&setup, &given).unwrap();
+    assert!(plan.mounts.contains(&Mount::Rw(out.clone())));
+    assert!(plan.mounts.contains(&Mount::Ro(read)));
+    assert!(
+        plan.mounts
+            .contains(&Mount::Ro(out.join("app/.ovra-copies")))
+    );
+    // A repository's hooks would run as the person: not in one, nor
+    // holding one.
+    root.dir("home/code/other/.git/hooks");
+    for path in [root.0.join("home/code"), root.dir("home/code/other/src")] {
+        let mut given = profile(&project);
+        given.grants = vec![grant(&path, true)];
+        assert!(Plan::new(&setup, &given).is_err(), "{}", path.display());
+    }
+}
+
+#[test]
+fn a_grant_never_reaches_keys_ovras_data_or_what_runs_as_the_person() {
+    let root = Root::new("grant-refused");
+    let setup = root.setup("/usr/bin");
+    let project = root.dir("project");
+    root.dir("home/.config/gh");
+    root.dir("home/.local/bin");
+    root.dir("home/.ssh");
+    root.dir("data/sandbox-caches");
+    root.dir("home/link-target");
+    root.dir("home/.claude-work");
+    root.file("home/dotfiles/zshrc");
+    std::os::unix::fs::symlink(root.0.join("home/.ssh"), root.0.join("home/keys")).unwrap();
+    std::os::unix::fs::symlink(root.0.join("home/.claude-work"), root.0.join("home/work")).unwrap();
+    std::os::unix::fs::symlink(
+        root.0.join("home/dotfiles/zshrc"),
+        root.0.join("home/.zshrc"),
+    )
+    .unwrap();
+    let refused = [
+        (root.0.join("home"), false),
+        (root.0.join("home/.config"), false),
+        (root.0.join("home/keys"), false),
+        // An agent's login, read, by name or through a link.
+        (root.0.join("home/.claude-work"), false),
+        (root.0.join("home/work"), false),
+        // Where a linked startup file really is.
+        (root.0.join("home/dotfiles"), true),
+        (root.0.join("data/sandbox-caches"), false),
+        (root.0.clone(), false),
+        (root.0.join("home/.local/bin"), true),
+        (root.0.join("home/.local"), true),
+    ];
+    for (path, write) in refused {
+        let mut given = profile(&project);
+        given.grants = vec![grant(&path, write)];
+        assert!(Plan::new(&setup, &given).is_err(), "{}", path.display());
+    }
+    // Read, what runs as the person is fine; written, a plain folder is.
+    for (path, write) in [
+        (root.0.join("home/.local/bin"), false),
+        (root.0.join("home/link-target"), true),
+    ] {
+        let mut given = profile(&project);
+        given.grants = vec![grant(&path, write)];
+        assert!(Plan::new(&setup, &given).is_ok(), "{}", path.display());
+    }
 }

@@ -205,3 +205,35 @@ async fn a_coordinator_at_full_access_reads_its_parts_copies_in_ovras_data_unask
     assert!(!theirs.contains(copy));
     assert_eq!(crate::orchestration::led_copies(&core, &sid("s1")), copies);
 }
+
+/// Each session's grants, in start order.
+async fn grants_of(core: &Core) -> Vec<(String, usize)> {
+    let mut all: Vec<_> = core
+        .inner_sessions()
+        .list(&crate::protocol::projects::ProjectId("p1".into()))
+        .into_iter()
+        .map(|info| (info.id.0, info.grants.len()))
+        .collect();
+    all.sort();
+    all
+}
+
+#[tokio::test]
+async fn a_grant_on_a_part_holds_for_the_whole_task_and_later_parts() {
+    let f = fx_in_sandbox(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    let grant = json!({"method": "agents.grant", "params": {
+        "session": "s2", "path": crate::test_path!("/opt/sdk")}});
+    ok(&f.core, grant).await;
+    assert_eq!(
+        grants_of(&f.core).await,
+        [("s1".to_owned(), 1), ("s2".to_owned(), 1)]
+    );
+    // A part started later takes the task's grants as they are now.
+    assert!(f.core.spawn_agent(&boss, "v", "y", false).await.is_ok());
+    assert_eq!(grants_of(&f.core).await[2], ("s3".to_owned(), 1));
+}

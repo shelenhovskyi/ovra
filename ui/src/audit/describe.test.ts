@@ -134,6 +134,8 @@ group("describe", () => {
     expect(line({ kind: "access_changed", from: "ask_first", level: "edit_files" }).title).toBe(
       "Access set to Edit files",
     );
+    expect(line({ kind: "granted", path: "/data", write: true }).title).toBe("Allowed to change a folder");
+    expect(line({ kind: "revoked", path: "/data" }).input).toBe("/data");
     expect(line({ kind: "review_decided", review: "r1", action: "partly_approved" }).title).toBe("Review partly kept");
     // A decision keeps its files and, sent back, the person's words (LAW-3).
     const asked = line({

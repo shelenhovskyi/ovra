@@ -762,6 +762,7 @@ pub(crate) mod tests {
                 agent_state: None,
                 project: None,
                 work_env: None,
+                grants: Vec::new(),
                 work_dir: "/work".into(),
                 work_dir_read_only: false,
                 read: Vec::new(),

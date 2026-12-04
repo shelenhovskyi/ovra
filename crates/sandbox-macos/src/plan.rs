@@ -466,6 +466,7 @@ impl Plan {
         for write in &profile.write {
             plan.write.push(real(write)?);
         }
+        plan.grants(setup, &home, &data, profile)?;
         // An agent's sandbox: its own state, and its variables.
         let lists = profile.agent_state.as_ref().map(|state| state.lists);
         if let Some(state) = &profile.agent_state {
@@ -555,6 +556,7 @@ impl Plan {
             agent_state: Some(state),
             project: None,
             work_env: None,
+            grants: Vec::new(),
         };
         // Nor Xcode's tools.
         let mut plan = Self::agent_with(setup, &profile, line, false)?;
@@ -625,6 +627,76 @@ impl Plan {
         }
         plan.finish();
         Ok(plan)
+    }
+
+    /// The task's grants (`SandboxProfile::grants`): refused when one holds
+    /// the home folder or Ovra's data or is in it, or, written, holds or
+    /// is in an agent's state; keys stay out by [`Plan::never`], and what
+    /// runs as the person, every `.git`, other projects' task copies and
+    /// the protected names in a written one stay read-only.
+    fn grants(
+        &mut self,
+        setup: &Setup,
+        home: &Path,
+        data: &Path,
+        profile: &SandboxProfile,
+    ) -> Result<()> {
+        if profile.grants.is_empty() {
+            return Ok(());
+        }
+        // Hidden in the home folder otherwise; a grant may hold them, or
+        // what a link there leads to (a dotfile manager's folder).
+        let places = |list: &'static [&'static str]| {
+            list.iter().flat_map(|name| {
+                let place = home.join(name);
+                let target = real(&place).ok();
+                std::iter::once(place).chain(target)
+            })
+        };
+        for place in places(&ovra_core::protected::KEYS_IN_HOME) {
+            self.never.push(Pattern::Under(place));
+        }
+        for place in places(&ovra_core::protected::RUNS_AS_PERSON_IN_HOME) {
+            self.protected.push(Pattern::Under(place));
+        }
+        for grant in &profile.grants {
+            let path = real(Path::new(&grant.path))?;
+            let refuse = |why: &str| {
+                Err(invalid(format!(
+                    "the sandbox does not give a task {}: {why}",
+                    path.display()
+                )))
+            };
+            let meets = |other: &Path| path.starts_with(other) || other.starts_with(&path);
+            if home.starts_with(&path) || meets(data) {
+                return refuse("it holds the home folder or Ovra's data");
+            }
+            if holds_agent_state(&path, home) {
+                return refuse("it holds an agent's settings and login");
+            }
+            if !grant.write {
+                self.read.push(path);
+                continue;
+            }
+            if path.ancestors().any(|dir| dir.join(".git").exists()) || holds_repository(&path)? {
+                return refuse(
+                    "it is in or holds a git repository, whose hooks would run as the person",
+                );
+            }
+            let names = setup
+                .protected
+                .iter()
+                .map(|p| p.strip_prefix("**/").unwrap_or(p))
+                .chain([".git", ovra_core::protected::COPIES_DIR]);
+            for name in names {
+                self.protected.push(Pattern::Named {
+                    root: path.clone(),
+                    name: name.into(),
+                });
+            }
+            self.write.push(path);
+        }
+        Ok(())
     }
 
     /// The home folder, Ovra's data and the other routes to the person's
@@ -970,6 +1042,37 @@ fn env_kept(lists: Option<&'static ProviderLists>) -> Vec<&'static str> {
 /// Whether `path` (resolved) is in or is one of the home folder's entries
 /// whose name starts with one of [`AGENT_STATE_IN_HOME`], ignoring case: a
 /// known agent's state or an account's folder such as `.claude-work`.
+/// The most entries [`holds_repository`] looks at.
+const GRANT_WALK_LIMIT: usize = 50_000;
+
+/// Whether a `.git` is anywhere in `dir`; refused past
+/// [`GRANT_WALK_LIMIT`] entries. Links are not followed.
+fn holds_repository(dir: &Path) -> Result<bool> {
+    let mut stack = vec![dir.to_path_buf()];
+    let mut seen = 0;
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            seen += 1;
+            if seen > GRANT_WALK_LIMIT {
+                return Err(invalid(format!(
+                    "{} holds more than {GRANT_WALK_LIMIT} files: the sandbox cannot check it for git repositories",
+                    dir.display()
+                )));
+            }
+            if entry.file_name().eq_ignore_ascii_case(".git") {
+                return Ok(true);
+            }
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                stack.push(entry.path());
+            }
+        }
+    }
+    Ok(false)
+}
+
 fn holds_agent_state(path: &Path, home: &Path) -> bool {
     let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
     lower(path)

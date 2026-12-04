@@ -48,6 +48,21 @@ async fn fx_with_git(turns: Vec<Vec<Step>>, git: Option<Arc<crate::fakes::Memory
 
 /// [`fx`] with `agent`.
 async fn fx_of(agent: ScriptedAgent, git: Option<Arc<crate::fakes::MemoryGit>>) -> Fx {
+    fx_built(agent, git, None).await
+}
+
+/// [`fx`], with commands run in a sandbox that holds them.
+async fn fx_in_sandbox(turns: Vec<Vec<Step>>) -> Fx {
+    let sandbox = Arc::new(crate::fakes::FakeSandbox::available());
+    fx_built(ScriptedAgent::new(turns), None, Some(sandbox)).await
+}
+
+/// [`fx_of`], with `sandbox` when given.
+async fn fx_built(
+    agent: ScriptedAgent,
+    git: Option<Arc<crate::fakes::MemoryGit>>,
+    sandbox: Option<Arc<crate::fakes::FakeSandbox>>,
+) -> Fx {
     let agent = Arc::new(agent);
     let wt = Arc::new(MemoryWorktrees::default());
     let fs = Arc::new(MemoryFs::default());
@@ -56,6 +71,9 @@ async fn fx_of(agent: ScriptedAgent, git: Option<Arc<crate::fakes::MemoryGit>>) 
     let mut builder = Core::builder("test");
     if let Some(git) = git {
         builder = builder.git(git);
+    }
+    if let Some(sandbox) = sandbox {
+        builder = builder.sandbox(sandbox);
     }
     let core = builder
         .audit(audit.clone())

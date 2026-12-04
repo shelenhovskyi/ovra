@@ -44,6 +44,8 @@ function byPerson(e: AuditEvent): boolean {
     case "review_decided":
       return e.action !== "auto_kept";
     case "access_changed":
+    case "granted":
+    case "revoked":
     case "policy_changed":
     case "trust_changed":
     case "person_command":
@@ -227,6 +229,22 @@ export function describe(entry: AuditEntry): Described {
         title: `Access set to ${LEVEL_NAMES[event.level]}`,
         detail: `Changed by you from ${event.from ? LEVEL_NAMES[event.from] : "the project's level"}. Its next steps follow the new level.`,
         input: null,
+        raw: null,
+        tone: "plain",
+      };
+    case "granted":
+      return {
+        title: event.write ? "Allowed to change a folder" : "Allowed to read a folder",
+        detail: "Allowed by you for this task, beyond its own folders.",
+        input: event.path,
+        raw: null,
+        tone: "plain",
+      };
+    case "revoked":
+      return {
+        title: "Folder taken back",
+        detail: "Taken back by you. Its next steps no longer reach it.",
+        input: event.path,
         raw: null,
         tone: "plain",
       };

@@ -62,6 +62,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::Start { .. }
             // Access is changed on the computer only (ADR 0019).
             | AgentsRequest::SetAccess { .. }
+            | AgentsRequest::Grant { .. }
+            | AgentsRequest::Revoke { .. }
             | AgentsRequest::SetLevel { .. }
             // Approving a plan lets the agent change files: like Keep, on
             // the computer only.

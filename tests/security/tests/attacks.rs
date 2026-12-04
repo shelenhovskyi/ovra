@@ -155,6 +155,7 @@ impl World {
             }),
             project: Some(ProjectId("p1".into())),
             work_env: None,
+            grants: Vec::new(),
             work_dir: self.project.clone(),
             work_dir_read_only: false,
             read: Vec::new(),

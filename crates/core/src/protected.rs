@@ -26,6 +26,68 @@ pub const AGENT_STATE_IN_HOME: [&str; 6] = [
     ".codex.json",
 ];
 
+/// Paths in the home folder that hold keys, passwords and logins: no grant
+/// (`docs/specs/task-boundary.md`, "Grants") reaches them, to read or
+/// write, nor a folder that holds one. Each sandbox also keeps them out
+/// whatever its profile says.
+pub const KEYS_IN_HOME: [&str; 26] = [
+    ".ssh",
+    ".aws",
+    ".gnupg",
+    ".docker",
+    ".kube",
+    ".netrc",
+    ".git-credentials",
+    ".npmrc",
+    ".pypirc",
+    ".password-store",
+    ".vault-token",
+    ".config/gh",
+    ".config/git",
+    ".config/gcloud",
+    ".local/share/keyrings",
+    ".azure",
+    "Library/Keychains",
+    "Library/Cookies",
+    "Library/Mail",
+    "Library/Messages",
+    // Browsers' profiles: saved passwords and signed-in cookies.
+    ".mozilla",
+    ".config/google-chrome",
+    ".config/chromium",
+    "Library/Application Support/Google/Chrome",
+    "Library/Application Support/Firefox",
+    "Library/Safari",
+];
+
+/// Paths in the home folder whose contents run as the person, outside any
+/// sandbox: shell startup files, git's settings, programs on `PATH`,
+/// login items. No grant writes them, nor a folder that holds one.
+pub const RUNS_AS_PERSON_IN_HOME: [&str; 22] = [
+    ".gitconfig",
+    ".profile",
+    ".bashrc",
+    ".bash_profile",
+    ".bash_login",
+    ".bash_logout",
+    ".zshenv",
+    ".zshrc",
+    ".zprofile",
+    ".zlogin",
+    ".zlogout",
+    ".zsh",
+    ".oh-my-zsh",
+    ".envrc",
+    ".config/fish",
+    ".config/autostart",
+    ".config/systemd",
+    ".config/environment.d",
+    ".local/bin",
+    "bin",
+    "Library/LaunchAgents",
+    "Library/Application Support/Claude",
+];
+
 /// The folder in a project that holds its tasks' copies
 /// (`docs/specs/copies-in-project.md`): kept out of git through
 /// `.git/info/exclude`, out of Ovra's tree, search and watcher, and

@@ -102,6 +102,7 @@ impl Setup {
                 agent_state: None,
                 project: None,
                 work_env: None,
+                grants: Vec::new(),
                 work_dir: self.work.path().into(),
                 work_dir_read_only: false,
                 read: Vec::new(),

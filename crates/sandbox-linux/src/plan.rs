@@ -272,6 +272,7 @@ impl Plan {
             return Err(invalid(format!("{} is not a folder", work_dir.display())));
         }
         let more = more_work_dirs(&work_dir, profile)?;
+        let grants = granted(setup, &home, profile)?;
         let exposes_home = |p: &Path| home.starts_with(real(p).unwrap_or_else(|_| p.to_path_buf()));
         for path in std::iter::once(&work_dir)
             .chain(&profile.read)
@@ -335,7 +336,8 @@ impl Plan {
                     .iter()
                     .chain(&profile.write)
                     .filter_map(|p| real(p).ok())
-                    .chain(more.iter().cloned()),
+                    .chain(more.iter().cloned())
+                    .chain(grants.iter().map(|(p, _)| p.clone())),
             )
             .collect();
         let caches = cache_key(profile.project.as_ref(), &work_dir);
@@ -347,6 +349,13 @@ impl Plan {
         }
         for write in &profile.write {
             plan.rw(real(write)?);
+        }
+        for (path, write) in &grants {
+            if *write {
+                plan.rw(path.clone());
+            } else {
+                plan.mounts.push(Mount::Ro(path.clone()));
+            }
         }
         let read_only = profile.work_dir_read_only;
         if read_only {
@@ -399,6 +408,9 @@ impl Plan {
         let mut protected = Vec::new();
         for dir in &writable_dirs {
             protected.extend(protected_paths(setup, dir, &home, &hidden)?);
+        }
+        for (dir, _) in grants.iter().filter(|(_, write)| *write) {
+            protected.extend(granted_protected(setup, dir, &hidden)?);
         }
         // A pod's folders stay: removing them could drop the bind under an
         // agent's session that started meanwhile.
@@ -1115,6 +1127,79 @@ fn agent_state(lists: &ProviderLists, home: &Path, own: Option<&Path>) -> (PathB
 /// whose name starts with one of [`AGENT_STATE_IN_HOME`]: a known agent's
 /// state or an account's folder such as `.claude-work`, which every
 /// account's sessions load from.
+/// The task's grants (`SandboxProfile::grants`) as real paths, each with
+/// whether it is written: refused when one holds the home folder or Ovra's
+/// data or is in it, holds or is in an agent's state or a key's place in
+/// the home folder (as named or where a link there leads), or, written,
+/// holds or is in what runs as the person or is in a git repository.
+fn granted(setup: &Setup, home: &Path, profile: &SandboxProfile) -> Result<Vec<(PathBuf, bool)>> {
+    use ovra_core::protected::{KEYS_IN_HOME, RUNS_AS_PERSON_IN_HOME};
+    let data = real(&setup.data_dir).unwrap_or_else(|_| setup.data_dir.clone());
+    let meets = |path: &Path, other: &Path| path.starts_with(other) || other.starts_with(path);
+    // A dotfile manager links `~/.zshrc` into a folder of its own.
+    let places = |list: &[&str]| -> Vec<PathBuf> {
+        list.iter()
+            .flat_map(|name| {
+                let place = home.join(name);
+                let target = real(&place).ok();
+                std::iter::once(place).chain(target)
+            })
+            .collect()
+    };
+    let keys = places(&KEYS_IN_HOME);
+    let runs = places(&RUNS_AS_PERSON_IN_HOME);
+    let mut out = Vec::new();
+    for grant in &profile.grants {
+        let path = real(Path::new(&grant.path))?;
+        let refuse = |why: &str| {
+            Err(invalid(format!(
+                "the sandbox does not give a task {}: {why}",
+                path.display()
+            )))
+        };
+        if home.starts_with(&path) || meets(&path, &data) {
+            return refuse("it holds the home folder or Ovra's data");
+        }
+        if holds_agent_state(&path, home) || keys.iter().any(|k| meets(&path, k)) {
+            return refuse("it holds keys, passwords or an agent's login");
+        }
+        if grant.write {
+            if runs.iter().any(|r| meets(&path, r)) {
+                return refuse("what is there runs as the person");
+            }
+            if path.ancestors().any(|dir| dir.join(".git").exists()) {
+                return refuse("it is in a git repository, whose hooks would run as the person");
+            }
+        }
+        out.push((path, grant.write));
+    }
+    Ok(out)
+}
+
+/// What stays read-only in a written grant `dir`: other projects' task
+/// copies and protected names at any depth, and the protected names right
+/// in it; refused when it holds a git repository, whose hooks would run as
+/// the person.
+fn granted_protected(setup: &Setup, dir: &Path, hidden: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut deep = vec![".git", ovra_core::protected::COPIES_DIR];
+    for pattern in setup.protected.work_dir {
+        match pattern.strip_prefix("**/") {
+            Some(name) => deep.push(name),
+            None => found.push(dir.join(pattern)),
+        }
+    }
+    walk(dir, &deep, hidden, &mut found)?;
+    if let Some(git) = found.iter().find(|p| p.ends_with(".git")) {
+        return Err(invalid(format!(
+            "the sandbox does not let a task write {}: it holds a git repository ({})",
+            dir.display(),
+            git.display()
+        )));
+    }
+    kept_protected(found)
+}
+
 fn holds_agent_state(path: &Path, home: &Path) -> bool {
     path.strip_prefix(home)
         .ok()
@@ -1253,6 +1338,12 @@ fn protected_paths(
     for (path, folder) in made {
         found.extend(made_inside(work_dir, &path, folder)?);
     }
+    kept_protected(found)
+}
+
+/// Of `found`, those that exist, with no link among them, each folder
+/// only once.
+fn kept_protected(found: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     let mut protected = Vec::new();
     for path in found {
         let Ok(meta) = fs::symlink_metadata(&path) else {

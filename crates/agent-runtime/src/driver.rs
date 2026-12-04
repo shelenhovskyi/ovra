@@ -305,8 +305,8 @@ impl Driver {
                         BeforeTool::Proceed => policy::pre_tool_use(&self.cwd, &input),
                         // Never run as the session does: without a
                         // container, the command is refused.
-                        BeforeTool::Contain => {
-                            crate::contain::verdict(self.contain.as_ref(), &input)
+                        BeforeTool::Contain(grants) => {
+                            crate::contain::verdict(self.contain.as_ref(), &input, &grants)
                         }
                     };
                     wire::success(&request_id, verdict.to_hook_output())

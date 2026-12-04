@@ -134,6 +134,7 @@ fn profile(work_dir: &Path, network: ProfileNetwork) -> SandboxProfile {
         }),
         project: None,
         work_env: None,
+        grants: Vec::new(),
         work_dir: work_dir.to_path_buf(),
         work_dir_read_only: false,
         read: Vec::new(),
