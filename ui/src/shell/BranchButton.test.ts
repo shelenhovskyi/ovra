@@ -1,7 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeGitCore, repo } from "../git/fake-git";
-import { registerCommand } from "../keys/commands";
 import type { Project } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
 import BranchHarness from "./BranchHarness.svelte";
@@ -114,16 +113,56 @@ describe("BranchButton", () => {
     }
   });
 
-  it("opens the Git panel's branch menu", async () => {
-    const run = vi.fn();
-    const off = registerCommand({ id: "git.switch_branch", title: "Git: switch branch…", run });
-    try {
-      setup();
-      await vi.waitFor(() => expect(button()).not.toBeNull());
-      button()?.click();
-      expect(run).toHaveBeenCalledOnce();
-    } finally {
-      off();
-    }
+  it("opens the branch menu under itself, with task copies folded at the bottom", async () => {
+    const core = new FakeGitCore();
+    core.branches.unshift(
+      { name: "ovra/t31/plan", current: false, upstream: null, commit: null },
+      { name: "ovra/t31/read", current: false, upstream: null, commit: null },
+    );
+    core.branches.push({ name: "topic", current: false, upstream: null, commit: null });
+    setup(core);
+    await vi.waitFor(() => expect(button()).not.toBeNull());
+    button()?.click();
+    flushSync();
+    const menu = () => document.querySelector<HTMLElement>("#top-branch-menu");
+    const rows = () =>
+      [...(menu()?.querySelectorAll("li button") ?? [])].map((b) => b.textContent?.replace(/\s+/g, " ").trim());
+    await vi.waitFor(() => expect(rows()).toEqual(["main (current)", "topic", "Task copies 2"]));
+    expect(button()?.getAttribute("aria-expanded")).toBe("true");
+    expect(menu()?.style.position).toBe("fixed");
+    expect(document.activeElement?.textContent?.trim()).toBe("main (current)");
+
+    menu()?.querySelector<HTMLButtonElement>("[data-testid=git-branch-copies]")?.click();
+    flushSync();
+    expect(rows()).toEqual(["main (current)", "topic", "Task copies 2", "ovra/t31/plan", "ovra/t31/read"]);
+
+    [...(menu()?.querySelectorAll<HTMLButtonElement>("li button") ?? [])][1]?.click();
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    expect(core.calls.find((c) => c.method === "git.switch")?.params).toEqual({ project: "p1", branch: "topic" });
+    await vi.waitFor(() => expect(button()?.textContent).toBe("topic"));
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("finds task copies by name and closes on a press outside", async () => {
+    const core = new FakeGitCore();
+    core.branches.push({ name: "ovra/t31/plan", current: false, upstream: null, commit: null });
+    setup(core);
+    await vi.waitFor(() => expect(button()).not.toBeNull());
+    button()?.click();
+    flushSync();
+    const filter = () => document.querySelector<HTMLInputElement>("#top-branch-menu [data-filter]");
+    await vi.waitFor(() => expect(filter()).not.toBeNull());
+    const input = filter();
+    if (!input) throw new Error("no filter");
+    input.value = "plan";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    expect(document.querySelector("#top-branch-menu [data-testid=git-branch-copies]")).toBeNull();
+    expect(document.querySelector("#top-branch-menu li button")?.textContent?.trim()).toBe("ovra/t31/plan");
+
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    flushSync();
+    expect(document.querySelector("#top-branch-menu")).toBeNull();
+    expect(core.methods()).not.toContain("git.switch");
   });
 });
