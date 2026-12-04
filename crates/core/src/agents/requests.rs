@@ -1853,9 +1853,13 @@ pub(super) fn send_parts(
 }
 
 /// Denies what the agent waits for and asks it to end; the runtime then
-/// reports `stopped`. Stopping an ended session does nothing.
+/// reports `stopped`. Stopping an ended session only stops its long runs,
+/// so their end does not start it again.
 pub(crate) fn stop(ctx: &Ctx<'_>, session: SessionId) -> Result<()> {
     let sessions = ctx.sessions;
+    if let Some(core) = sessions.core() {
+        super::long_runs::session_stopped(&core, &session);
+    }
     let (process, project, denied) = sessions.find(&session, |s| {
         let denied = if s.status().is_ended() {
             Vec::new()
@@ -1875,6 +1879,12 @@ pub(crate) fn stop(ctx: &Ctx<'_>, session: SessionId) -> Result<()> {
 
 /// Stops every session of a project that is being removed.
 pub(crate) fn stop_project(ctx: &Ctx<'_>, project: &ProjectId) {
+    // An ended session's long runs too.
+    if let Some(core) = ctx.sessions.core() {
+        for info in ctx.sessions.list(project) {
+            super::long_runs::session_stopped(&core, &info.id);
+        }
+    }
     for session in ctx.sessions.running(project) {
         // A session that ended meanwhile is fine to skip.
         let _ = stop(ctx, session);

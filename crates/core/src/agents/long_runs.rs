@@ -12,11 +12,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use super::{AgentHost, BeforeTool, SessionView, ToolRequest, now_ms, requests};
 use crate::Core;
 use crate::protocol::agents::{
-    BackgroundJob, BackgroundKind, BackgroundOutput, MessageFrom, SessionId, ToolCall, ToolKind,
+    BackgroundJob, BackgroundKind, BackgroundOutput, BoundaryGrant, MessageFrom, SessionId,
+    ToolCall, ToolKind,
 };
 use crate::protocol::permissions::{Decision, PermissionReason};
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{CommandLine, SandboxProfile, ToolCaller};
+use crate::services::{CommandLine, SandboxProfile, ToolCaller, ToolRole};
 
 type Result<T> = std::result::Result<T, ProtocolError>;
 
@@ -85,6 +86,18 @@ impl Core {
         if description.is_empty() || description.len() > MAX_DESCRIPTION {
             return Err(bad("the description is empty or too long"));
         }
+        // The person reads it as one line: none may fake or hide a part.
+        if description
+            .chars()
+            .any(|c| c == '\n' || crate::untrusted::hides_text(c))
+        {
+            return Err(bad(
+                "the description has line breaks, control or text-direction characters",
+            ));
+        }
+        if caller.role != ToolRole::Worker {
+            return Err(forbidden("a coordinator runs no commands; a worker does"));
+        }
         let session = &caller.session;
         let sessions = self.sessions();
         let (cwd, reported, spec) = sessions
@@ -109,9 +122,12 @@ impl Core {
         };
         // Where the session's commands run in the sandbox, so does this:
         // the agent itself runs in it, or each of its commands is put there.
-        let line = if reported.is_some() || contained {
+        let line = if reported.is_some() || contained.is_some() {
+            // A contained command gets the task's grants, as the session's
+            // own contained shell call does.
             let profile = spec
                 .map(|spec| SandboxProfile {
+                    grants: contained.unwrap_or(spec.sandbox.grants.clone()),
                     agent_state: None,
                     ..spec.sandbox
                 })
@@ -155,7 +171,19 @@ impl Core {
             kind: BackgroundKind::Command,
             started_ms: now_ms(),
         };
-        if let Some(changed) = sessions.find(session, |s| s.add_long_run(job))? {
+        // Stopped or ended while the person was asked: it does not start.
+        let added = sessions.find(session, |s| {
+            let live = !s.stopping() && !s.status().is_ended();
+            live.then(|| s.add_long_run(job))
+        });
+        let changed = match added {
+            Ok(Some(changed)) => changed,
+            Ok(None) | Err(_) => {
+                self.long_run_state().lock().runs.remove(&id);
+                return Err(conflict("the session is not running"));
+            }
+        };
+        if let Some(changed) = changed {
             host.background_changed(changed);
         }
         let weak = self.downgrade();
@@ -173,6 +201,17 @@ impl Core {
             }
             return Err(err);
         }
+        // The person stopped the session while it started: it stops too.
+        let quiet = self
+            .long_run_state()
+            .lock()
+            .runs
+            .get(&id)
+            .is_some_and(|r| r.quiet);
+        if quiet {
+            self.long_runs().stop(&id);
+            return Err(conflict("the session is not running"));
+        }
         Ok(format!(
             "Started \"{description}\" as {id}, outside your process: it keeps running if \
              your process restarts. Ovra sends you its exit code and the end of its output \
@@ -183,8 +222,13 @@ impl Core {
 }
 
 /// Decides the command as the session's own shell call: refused, asked or
-/// allowed by the same rules. Whether it runs in the sandbox unread.
-async fn decide(host: &AgentHost, command: &str, description: &str) -> Result<bool> {
+/// allowed by the same rules. `Some`: it runs in the sandbox unasked, with
+/// these grants.
+async fn decide(
+    host: &AgentHost,
+    command: &str,
+    description: &str,
+) -> Result<Option<Vec<BoundaryGrant>>> {
     let tool = ToolRequest {
         name: "Bash".to_owned(),
         input: serde_json::json!({"command": command, "description": description}),
@@ -197,7 +241,7 @@ async fn decide(host: &AgentHost, command: &str, description: &str) -> Result<bo
     };
     let reason = match host.before_tool(None, &tool).await {
         BeforeTool::Deny(why) => return Err(forbidden(&why)),
-        BeforeTool::Contain => return Ok(true),
+        BeforeTool::Contain(grants) => return Ok(Some(grants)),
         BeforeTool::Ask(text) => Some(PermissionReason { text, kind: None }),
         BeforeTool::Proceed => None,
     };
@@ -205,7 +249,7 @@ async fn decide(host: &AgentHost, command: &str, description: &str) -> Result<bo
     // follows only Ovra's rules: never less asked than the agent's call.
     let answer = host.ask(tool, None, reason).await;
     match answer.decision {
-        Decision::Allow => Ok(false),
+        Decision::Allow => Ok(None),
         Decision::Deny => {
             Err(forbidden(&answer.message.unwrap_or_else(|| {
                 "The command was not allowed.".to_owned()
@@ -280,9 +324,9 @@ fn note(run: &Run, code: Option<i32>, tail: Option<(String, bool)>) -> String {
     note
 }
 
-/// The person stopped `session`: its runs stop with it, and nobody is
-/// told.
-pub(super) fn session_stopped(core: &Core, session: &SessionId) {
+/// The person stopped `session`, or its work was kept or discarded: its
+/// runs stop with it, and nobody is told.
+pub(crate) fn session_stopped(core: &Core, session: &SessionId) {
     let ids: Vec<String> = {
         let mut state = core.long_run_state().lock();
         state

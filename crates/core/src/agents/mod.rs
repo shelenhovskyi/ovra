@@ -327,10 +327,11 @@ impl Sessions {
             // session is offered to continue like one cut off.
             let waited = session.info.plan_wait_ms.take().is_some();
             session.info.wait_retry = false;
+            // The work it left in the background ended with Ovra, long runs
+            // too, also an ended session's: nothing runs for it now.
+            let cut = session.cut.quit(&mut session.info.background);
             if !session.info.status.is_ended() {
-                // The work it left in the background ended with Ovra; its
-                // turn waited for that work, so it was cut off too.
-                let cut = session.cut.quit(&mut session.info.background);
+                // Its turn waited for that work, so it was cut off too.
                 // Cut off in the middle of its work: it can go on from there.
                 session.info.interrupted = (waited
                     || cut
@@ -344,6 +345,8 @@ impl Sessions {
                 session.info.status = AgentStatus::Stopped;
                 // It stopped with Ovra: the last sign of it is the nearest.
                 session.info.status_since_ms = session.info.active_ms;
+                let _ = store.save(&session.stored());
+            } else if cut {
                 let _ = store.save(&session.stored());
             }
             list.push(session);

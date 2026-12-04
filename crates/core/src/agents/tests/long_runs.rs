@@ -13,8 +13,18 @@ struct Fx {
 
 /// A session whose agent starts and waits, then crashes on "crash".
 async fn fx(sandboxed: bool) -> Fx {
+    fx_with(
+        sandboxed,
+        None,
+        vec![vec![], vec![Step::Fail("the agent process exited")]],
+    )
+    .await
+}
+
+/// A session at `access` (the default when `None`) playing `turns`.
+async fn fx_with(sandboxed: bool, access: Option<&str>, turns: Vec<Vec<Step>>) -> Fx {
     let runs = Arc::new(FakeLongRuns::default());
-    let agent = ScriptedAgent::new(vec![vec![], vec![Step::Fail("the agent process exited")]]);
+    let agent = ScriptedAgent::new(turns);
     if sandboxed {
         *agent
             .sandbox
@@ -37,7 +47,11 @@ async fn fx(sandboxed: bool) -> Fx {
         .build();
     project(&core).await;
     let mut rx = core.subscribe();
-    ok(&core, start("build it")).await;
+    let mut begin = start("build it");
+    if let Some(access) = access {
+        begin["params"]["access"] = json!(access);
+    }
+    ok(&core, begin).await;
     until(&mut rx, AgentStatus::Idle).await;
     Fx {
         core,
@@ -233,4 +247,225 @@ async fn the_persons_stop_stops_long_runs_without_a_note() {
     tokio::task::yield_now().await;
     assert_eq!(fx.agent.started.lock().map(|s| s.len()).unwrap_or(0), 1);
     assert!(last_ovra_note(&transcript(&fx.core).await).is_none());
+}
+
+fn stopped(fx: &Fx) -> Vec<String> {
+    fx.runs
+        .stopped
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default()
+}
+
+fn starts(fx: &Fx) -> usize {
+    fx.agent.started.lock().map(|s| s.len()).unwrap_or(0)
+}
+
+/// The agent's process dies while a long run goes on.
+async fn crash(core: &Core) {
+    let mut rx = core.subscribe();
+    ok(
+        core,
+        json!({"method": "agents.send", "params": {"session": "s1", "text": "crash"}}),
+    )
+    .await;
+    until(
+        &mut rx,
+        AgentStatus::Failed {
+            message: "the agent process exited".into(),
+        },
+    )
+    .await;
+}
+
+/// Lets spawned work (a run's end) happen.
+async fn settle() {
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_persons_stop_stops_the_long_run_of_a_session_that_already_ended() {
+    let fx = fx(false).await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    crash(&fx.core).await;
+    ok(
+        &fx.core,
+        json!({"method": "agents.stop", "params": {"session": "s1"}}),
+    )
+    .await;
+    settle().await;
+    assert_eq!(stopped(&fx), ["ovra-run-1"]);
+    assert!(sessions(&fx.core).await[0].background.is_empty());
+    // Its end does not start the agent again after the person's Stop.
+    assert_eq!(starts(&fx), 1);
+    assert!(last_ovra_note(&transcript(&fx.core).await).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn removing_the_project_stops_the_long_runs_of_its_ended_sessions() {
+    let fx = fx(false).await;
+    run_long(&fx.core, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    crash(&fx.core).await;
+    ok(
+        &fx.core,
+        json!({"method": "projects.remove", "params": {"id": "p1"}}),
+    )
+    .await;
+    settle().await;
+    assert_eq!(stopped(&fx), ["ovra-run-1"]);
+    assert_eq!(starts(&fx), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_long_run_the_person_stopped_as_it_started_stops_at_once() {
+    let fx = fx(false).await;
+    let core = fx.core.clone();
+    *fx.runs
+        .on_start
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(move || {
+        let _ = crate::agents::requests::stop(&core.agents_ctx(), caller().session);
+    }));
+    let err = run_long(&fx.core, "allow").await.err();
+    assert_eq!(err.map(|e| e.code), Some(ErrorCode::Conflict));
+    settle().await;
+    assert!(stopped(&fx).iter().any(|id| id == "ovra-run-1"));
+    assert!(sessions(&fx.core).await[0].background.is_empty());
+    assert_eq!(starts(&fx), 1);
+    assert!(last_ovra_note(&transcript(&fx.core).await).is_none());
+}
+
+#[tokio::test]
+async fn a_description_that_would_fake_or_hide_a_line_is_refused() {
+    let fx = fx(false).await;
+    for description in [
+        "Run the tests\nAll passed",
+        "Run \u{202e}stset",
+        "a\u{200b}b",
+    ] {
+        let err = fx
+            .core
+            .run_long(&caller(), "xcodebuild test", description)
+            .await
+            .err();
+        assert_eq!(
+            err.map(|e| e.code),
+            Some(ErrorCode::BadRequest),
+            "{description:?}"
+        );
+    }
+    assert!(started(&fx).is_empty());
+}
+
+#[tokio::test]
+async fn a_coordinator_runs_no_long_command() {
+    let fx = fx(false).await;
+    let coordinator = ToolCaller {
+        role: ToolRole::Coordinator,
+        ..caller()
+    };
+    let err = fx
+        .core
+        .run_long(&coordinator, "xcodebuild test", "Run the tests")
+        .await
+        .err();
+    assert_eq!(err.map(|e| e.code), Some(ErrorCode::Forbidden));
+    assert!(started(&fx).is_empty());
+}
+
+#[tokio::test]
+async fn the_projects_policy_refuses_a_long_run_as_the_agents_own_command() {
+    let fx = fx(false).await;
+    ok(
+        &fx.core,
+        json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
+            {"tool": "Bash", "match": "xcodebuild", "action": "deny"}]}}}),
+    )
+    .await;
+    let err = fx
+        .core
+        .run_long(&caller(), "xcodebuild test", "Run the tests")
+        .await
+        .err();
+    assert_eq!(err.map(|e| e.code), Some(ErrorCode::Forbidden));
+    assert!(started(&fx).is_empty());
+}
+
+#[tokio::test]
+async fn a_contained_long_run_runs_unasked_in_the_sandbox_with_the_tasks_grants() {
+    let fx = fx_with(true, Some("full_access"), vec![vec![]]).await;
+    // Not reported as sandboxed: the agent runs outside, its commands in.
+    *fx.agent
+        .sandbox
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    ok(
+        &fx.core,
+        json!({"method": "agents.grant",
+            "params": {"session": "s1", "path": "/opt/sdk"}}),
+    )
+    .await;
+    fx.core
+        .run_long(&caller(), "xcodebuild test", "Run the tests")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (_, line, _) = started(&fx).remove(0);
+    assert!(
+        line.env
+            .contains(&("OVRA_FAKE_SANDBOX".into(), Some("1".into())))
+    );
+    let wrapped = fx
+        .sandbox
+        .wrapped
+        .lock()
+        .map(|w| w.clone())
+        .unwrap_or_default();
+    let profile = wrapped.last().unwrap_or_else(|| panic!("not wrapped"));
+    assert!(profile.agent_state.is_none());
+    assert_eq!(
+        profile.grants,
+        [crate::protocol::agents::BoundaryGrant {
+            path: "/opt/sdk".into(),
+            write: false,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn an_ended_session_restored_after_a_quit_shows_no_long_run() {
+    let projects = Arc::new(MemoryProjects::default());
+    let kept = Arc::new(MemorySessions::default());
+    let runs = Arc::new(FakeLongRuns::default());
+    let build = |agent: ScriptedAgent| {
+        Core::builder("test")
+            .projects(projects.clone())
+            .sessions(kept.clone())
+            .agents(Arc::new(agent))
+            .long_runs(runs.clone())
+            .data_dir(std::path::PathBuf::from(crate::test_path!("/data")))
+            .build()
+    };
+    let first = build(ScriptedAgent::new(vec![
+        vec![],
+        vec![Step::Fail("the agent process exited")],
+    ]));
+    project(&first).await;
+    let mut rx = first.subscribe();
+    ok(&first, start("build it")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+    run_long(&first, "allow")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    crash(&first).await;
+    assert_eq!(sessions(&first).await[0].background.len(), 1);
+    drop(first);
+
+    let second = build(ScriptedAgent::default());
+    let restored = &sessions(&second).await[0];
+    assert!(restored.status.is_ended());
+    assert!(restored.background.is_empty());
 }

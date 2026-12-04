@@ -992,6 +992,10 @@ impl Opener for RecordingOpener {
 pub struct FakeLongRuns {
     /// Each run started: its id, line and log.
     pub started: Mutex<Vec<(String, CommandLine, PathBuf)>>,
+    /// Each run stopped, by id.
+    pub stopped: Mutex<Vec<String>>,
+    /// Called once as the next run starts, before it runs.
+    pub on_start: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     ended: Mutex<BTreeMap<String, crate::services::LongRunEnded>>,
     logs: Mutex<BTreeMap<PathBuf, String>>,
 }
@@ -1027,6 +1031,10 @@ impl crate::services::LongRuns for FakeLongRuns {
         log: PathBuf,
         ended: crate::services::LongRunEnded,
     ) -> Result<()> {
+        let on_start = lock(&self.on_start).take();
+        if let Some(on_start) = on_start {
+            on_start();
+        }
         lock(&self.started).push((id.to_owned(), line, log));
         lock(&self.ended).insert(id.to_owned(), ended);
         Ok(())
@@ -1040,6 +1048,7 @@ impl crate::services::LongRuns for FakeLongRuns {
     }
 
     fn stop(&self, id: &str) {
+        lock(&self.stopped).push(id.to_owned());
         self.end(id, None, "");
     }
 }
