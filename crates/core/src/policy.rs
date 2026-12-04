@@ -287,7 +287,7 @@ fn dated(mut policy: Policy, stored: &Policy) -> Policy {
     policy
 }
 
-fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
+pub(crate) fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
     let bad = |why: &str| {
         Err(ProtocolError::new(
             ErrorCode::BadRequest,

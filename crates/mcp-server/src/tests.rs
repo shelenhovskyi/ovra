@@ -72,7 +72,7 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
     assert_eq!(names(&ask(ToolRole::Worker, list.clone()).await), worker);
     let listed = ask(ToolRole::Coordinator, list).await;
     let coordinator = names(&listed);
-    assert_eq!(coordinator.len(), 45);
+    assert_eq!(coordinator.len(), 46);
     assert!(!coordinator.contains(&"push"));
 
     let call = |name: &str| {

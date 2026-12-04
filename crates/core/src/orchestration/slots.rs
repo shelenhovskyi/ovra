@@ -19,11 +19,11 @@ use crate::services::ToolRole;
 /// Agents that may work at once in one project, unless the person chose
 /// another number in Settings, from [`MIN_LIMIT`] to [`MAX_LIMIT`].
 const DEFAULT_LIMIT: u32 = 3;
-const MIN_LIMIT: u32 = 1;
+pub(crate) const MIN_LIMIT: u32 = 1;
 /// Each agent is a `claude` process with its own worktree, using the
 /// person's plan limits; past this many, reviews pile up faster than anyone
 /// reads them.
-const MAX_LIMIT: u32 = 8;
+pub(crate) const MAX_LIMIT: u32 = 8;
 
 /// How many agents may work at once in one project now.
 pub(crate) fn limit(core: &Core) -> usize {

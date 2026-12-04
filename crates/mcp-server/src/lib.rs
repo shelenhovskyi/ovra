@@ -28,7 +28,7 @@ const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 const METHOD_NOT_FOUND: i64 = -32601;
 
 /// Tools every role may call; the coordinator may call all of them.
-const SHARED_TOOLS: [&str; 40] = [
+const SHARED_TOOLS: [&str; 41] = [
     "request_review",
     "start_task",
     "open_in_ui",
@@ -36,6 +36,7 @@ const SHARED_TOOLS: [&str; 40] = [
     "release",
     "ask",
     "answer",
+    "request_settings_change",
     "post",
     "read_board",
     "server_list",

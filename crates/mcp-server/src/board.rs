@@ -3,7 +3,7 @@
 //! the core's.
 
 use ovra_core::Core;
-use ovra_core::protocol::board::{Choices, EntryId};
+use ovra_core::protocol::board::{Choices, EntryId, SettingsChange};
 use ovra_core::provenance::escaped;
 use ovra_core::services::ToolCaller;
 use serde::Deserialize;
@@ -45,6 +45,13 @@ struct Ask {
     title: Option<String>,
     done: Option<String>,
     fallback: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RequestSettings {
+    changes: Vec<SettingsChange>,
+    reason: String,
 }
 
 #[derive(Deserialize)]
@@ -104,11 +111,22 @@ pub(crate) fn call(
                 title: a.title,
                 done: a.done,
                 fallback: a.fallback,
+                settings: Vec::new(),
             };
             let (entry, later) = core
                 .board_ask_choosing(caller, &a.to, &a.question, choices)
                 .map_err(failed)?;
             Ok(json!({"question_id": entry.id, "note": later}))
+        }),
+        "request_settings_change" => parse(arguments).and_then(|a: RequestSettings| {
+            let entry = core
+                .board_request_settings(caller, a.changes, &a.reason)
+                .map_err(failed)?;
+            Ok(json!({
+                "request_id": entry.id,
+                "note": "The person decides on a card. Their answer comes as a board entry; \
+                         only an answer that starts with \"Applied:\" means the change was made."
+            }))
         }),
         "answer" => parse(arguments).and_then(|a: Answer| {
             let entry = core

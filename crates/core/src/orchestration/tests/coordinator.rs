@@ -836,3 +836,65 @@ async fn the_coordinator_reads_what_the_parts_said_and_their_boards() {
         "{facts}"
     );
 }
+
+#[tokio::test]
+async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_changes() {
+    use crate::protocol::board::{Choices, EntryBody, Recipient, SettingsChange};
+    use crate::protocol::policy::AccessLevel;
+    let (f, _rx) = board_fx().await;
+    let lint = caller("s2", ToolRole::Worker);
+    let parse = |changes: serde_json::Value| -> Vec<SettingsChange> {
+        serde_json::from_value(changes).unwrap_or_else(|e| panic!("{e}"))
+    };
+    let changes = parse(json!([
+        {"key": "task_access", "level": "work_alone"},
+        {"key": "rule", "rule": {"tool": "Bash", "match": "npm test", "action": "auto"}},
+        {"key": "site", "site": {"host": "registry.npmjs.org"}},
+        {"key": "model", "model": "sonnet"},
+        {"key": "agent_limit", "limit": 4},
+    ]));
+    let entry = f
+        .core
+        .board_request_settings(&lint, changes.clone(), "The tests need to run")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let EntryBody::Question { to, text, choices } = entry.body else {
+        panic!("not a question");
+    };
+    assert_eq!(to, Recipient::Person);
+    assert_eq!(text, "The tests need to run");
+    assert!(choices.must_answer);
+    assert_eq!(choices.settings, changes);
+    // Only what Settings itself could set, and nothing else parses.
+    for refused in [
+        json!([]),
+        json!([{"key": "new_tasks_access", "level": "bypass"}]),
+        json!([{"key": "new_tasks_access", "level": "full_access"}]),
+        json!([{"key": "agent_limit", "limit": 9}]),
+        json!([{"key": "rule", "rule": {"tool": "", "action": "auto"}}]),
+        json!([{"key": "rule", "rule": {"tool": "Bash", "action": "auto", "from_approval": true}}]),
+    ] {
+        let changes = parse(refused.clone());
+        assert!(
+            f.core.board_request_settings(&lint, changes, "x").is_err(),
+            "{refused}"
+        );
+    }
+    for unknown in [
+        json!([{"key": "secret", "name": "TOKEN"}]),
+        json!([{"key": "task_access", "level": "work_alone", "also": 1}]),
+    ] {
+        assert!(serde_json::from_value::<Vec<SettingsChange>>(unknown).is_err());
+    }
+    // `ask` never carries settings.
+    let smuggled = Choices {
+        settings: vec![SettingsChange::TaskAccess {
+            level: AccessLevel::Bypass,
+        }],
+        ..Choices::default()
+    };
+    assert!(
+        f.core
+            .board_ask_choosing(&lint, "person", "May I?", smuggled)
+            .is_err()
+    );
+}

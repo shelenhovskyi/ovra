@@ -1,0 +1,56 @@
+# Settings requests: changing settings through the chat
+
+Status: step A, 2026-12-04. The owner asked for it ("the Coordinator and
+the others send requests to change access settings and so on, so the chat
+alone works without going into settings; the app controls it: the agent
+throws a request, we handle it"), and the Coordinator assigned it after the
+owner picked model B of the permission rethink. Agreements (step B) and the
+IDE, extension and MCP keys (step C) build on this card later.
+
+## What it does
+
+1. **The agent only asks.** A new IDE tool, `request_settings_change`,
+   takes a list of changes and one line on why. Every agent with Ovra's
+   tools may call it. It returns at once with a question id, as `ask`
+   does; the person's answer comes as a board entry later.
+2. **An allowlist by type.** A change is a `SettingsChange`, a closed enum
+   (`protocol/board.rs`): a key with a typed value. Step A's keys:
+   - `task_access {level}`: the asking task's access level;
+   - `new_tasks_access {level}`: the project's level for new tasks, never
+     Full access or Bypass (those stay a press in Settings);
+   - `rule {rule}`: a rule added to the project's rules (`from_approval`
+     and `added_ms` are the core's, never the agent's);
+   - `site {host}`: a host for the project's network list;
+   - `model {model}`, `effort {effort}`: the asking task's model and effort;
+   - `agent_limit {limit}`: how many agents work at once (1 to 8).
+     Anything else does not parse, and the tool says so. Keys and secrets,
+     deleting data and pairing a phone are never keys.
+3. **A question that only the person answers.** The request is a question
+   to the person on the task's board, `must_answer`, with the changes in
+   its `settings`. It waits in Needs you like any question; Ovra never
+   takes a recommendation for it, and no rule of the project answers it.
+4. **The card.** Where the question shows (the task's conversation, the
+   Coordinator's), each change is one line in Settings' words ("Access:
+   Edit files → Work alone"). A change that loosens security (a looser
+   level, an `auto` rule, a site) is red and shows the risk sentence
+   Settings shows for it. Buttons: "Apply" and "Not now"; the reply field
+   under it stays, so the person can answer in words instead.
+5. **Ovra applies it, as the person.** "Apply" calls the same methods
+   Settings calls (`agents.set_access`, `policy.set`, `netproxy.*`,
+   `agents.set_level`, `agents.set_limit`), each logged as the person's as
+   today, and then answers the question "Applied: ..." with the lines. A
+   refusal stops there and shows on the card; nothing after it is applied.
+   "Not now" answers "Not applied." The agent learns only from the answer,
+   and the tool's description says only Ovra's "Applied:" means a change
+   was made.
+6. **The phone** shows it as a question it may answer in words only; it
+   cannot apply.
+
+## Tests
+
+Core: the tool writes a `must_answer` question with the changes; a key out
+of range or a forbidden level is refused; take-recommended and the
+project's rules leave it. UI: the card's lines and red loosenings; Apply
+calls the methods in order and answers; a refusal stops and shows; Not now
+answers. e2e: a fake agent asks to raise its access, the person applies,
+the task's chip shows the new level.

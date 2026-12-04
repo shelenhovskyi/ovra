@@ -3,7 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::AgentModel;
+use super::levels::AgentEffort;
+use super::netproxy::AllowedHost;
 use super::orchestration::TaskId;
+use super::policy::{AccessLevel, PolicyRule};
 use super::projects::ProjectId;
 
 /// `b1`, `b2`, ... in the order entries were written, per task.
@@ -103,6 +107,34 @@ pub struct Choices {
     /// With `done`: what the person presses when they cannot do it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
+    /// A settings request (`request_settings_change`,
+    /// `docs/specs/settings-requests.md`): the changes the person's UI
+    /// applies, as the person, on one press. Always `must_answer`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<SettingsChange>,
+}
+
+/// One change an agent asks the person to make, by key: a closed list,
+/// each the same change a Settings control makes. The asking task is the
+/// one whose board holds the request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "key", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SettingsChange {
+    /// The asking task's access level (`agents.set_access`).
+    TaskAccess { level: AccessLevel },
+    /// The project's level for new tasks; never Full access or Bypass.
+    NewTasksAccess { level: AccessLevel },
+    /// A rule added to the project's rules; its `from_approval` and
+    /// `added_ms` are the core's.
+    Rule { rule: Box<PolicyRule> },
+    /// A host added to the project's network list.
+    Site { site: AllowedHost },
+    /// The asking task's model.
+    Model { model: AgentModel },
+    /// The asking task's effort.
+    Effort { effort: AgentEffort },
+    /// How many agents may work at once (`agents.set_limit`).
+    AgentLimit { limit: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,6 +263,7 @@ mod tests {
                 title: Some("Keep the old flag?".into()),
                 done: None,
                 fallback: None,
+                settings: Vec::new(),
             },
         };
         insta::assert_json_snapshot!(body, @r#"

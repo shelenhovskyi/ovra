@@ -22,7 +22,7 @@ use crate::protocol::agents::{AgentStatus, SessionId, ToolCall, ToolKind};
 use crate::protocol::audit::{AuditEvent, BoardEntryKind, DecidedBy};
 use crate::protocol::board::{
     Author, BoardEntry, BoardEvent, BoardRequest, BoardResponse, Choices, EntryBody, EntryId,
-    Recipient,
+    Recipient, SettingsChange,
 };
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::review::ReviewState;
@@ -224,6 +224,35 @@ impl Core {
         )?;
         super::by_rules::spawn(self, &seat.task.id, &entry);
         Ok((entry, later))
+    }
+
+    /// `request_settings_change`: a question to the person that only the
+    /// person answers, with the changes their UI applies on one press
+    /// (`docs/specs/settings-requests.md`). Nothing changes here.
+    pub fn board_request_settings(
+        &self,
+        caller: &ToolCaller,
+        changes: Vec<SettingsChange>,
+        reason: &str,
+    ) -> Result<BoardEntry> {
+        let seat = seat(self, caller)?;
+        check_text(reason, false)?;
+        check_settings(&changes)?;
+        let choices = Choices {
+            must_answer: true,
+            settings: changes,
+            ..Choices::default()
+        };
+        add(
+            self,
+            &seat,
+            EntryBody::Question {
+                to: Recipient::Person,
+                text: reason.to_owned(),
+                choices,
+            },
+            true,
+        )
     }
 
     /// `answer`: answers a question asked of the caller.
@@ -1098,6 +1127,46 @@ const MAX_ASIDE: usize = 200;
 /// no invisible or direction-changing one can hide or reorder text the
 /// person reads. Consequences, one per option, and the meanwhile and waits-on lines are
 /// one line each too.
+/// Most changes in one settings request.
+const MAX_SETTINGS: usize = 8;
+
+/// Refuses a settings request Settings itself could not make: none or too
+/// many changes, Full access or Bypass as the project's default, a rule
+/// the core would refuse, an agent limit out of range.
+fn check_settings(changes: &[SettingsChange]) -> Result<()> {
+    if changes.is_empty() || changes.len() > MAX_SETTINGS {
+        return Err(bad(format!("give 1 to {MAX_SETTINGS} changes")));
+    }
+    let limit = super::slots::MIN_LIMIT..=super::slots::MAX_LIMIT;
+    for change in changes {
+        match change {
+            SettingsChange::NewTasksAccess { level } if level.outside_sandbox() => {
+                return Err(bad(
+                    "Full access and Bypass for new tasks are set in Settings only; ask for the task's own level",
+                ));
+            }
+            SettingsChange::Rule { rule } => {
+                crate::policy::check(rule).map_err(|e| bad(e.message))?;
+                if rule.from_approval || rule.added_ms.is_some() {
+                    return Err(bad("a rule's from_approval and added_ms are Ovra's"));
+                }
+            }
+            SettingsChange::Site { site } if site.host.is_empty() || site.host.len() > 253 => {
+                return Err(bad("a site is a host name"));
+            }
+            SettingsChange::AgentLimit { limit: n } if !limit.contains(n) => {
+                return Err(bad(format!(
+                    "the agent limit is from {} to {}",
+                    limit.start(),
+                    limit.end()
+                )));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn check_choices(choices: &Choices) -> Result<()> {
     let line = |text: &str, max: usize| {
         !text.is_empty()
@@ -1118,7 +1187,11 @@ fn check_choices(choices: &Choices) -> Result<()> {
         title,
         done,
         fallback,
+        settings,
     } = choices;
+    if !settings.is_empty() {
+        return Err(bad("ask takes no settings; use request_settings_change"));
+    }
     if title.as_deref().is_some_and(|t| !line(t, MAX_TITLE)) {
         return Err(bad(format!(
             "the title is one line of at most {MAX_TITLE} characters"
