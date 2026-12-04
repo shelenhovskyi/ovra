@@ -24,6 +24,7 @@ import type {
   SessionInfo,
   TaskId,
 } from "../lib/protocol";
+import { askLines } from "../needs/ask";
 import { type Need, needsOf } from "../needs/queue";
 
 /** The board's three columns, left to right. */
@@ -171,7 +172,7 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     since = earliest(approvals.map((a) => a.asked_ms));
   } else if (needs === "question") {
     const first = questions[0];
-    line = first?.body.kind === "question" ? first.body.text : "Its plan is ready for you to approve";
+    line = first?.body.kind === "question" ? askLines(first.body).title : "Its plan is ready for you to approve";
     since = first ? (first.at_ms ?? null) : (plan?.status_since_ms ?? null);
   } else if (needs === "failed") {
     const why = failed ?? head;

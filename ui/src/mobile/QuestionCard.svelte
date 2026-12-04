@@ -8,12 +8,16 @@
 import { onDestroy } from "svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import type { BoardEntry, TaskId } from "../lib/protocol";
+import { askLines } from "../needs/ask";
 import type { Phone } from "./phone.svelte";
 
 let { phone, task, entry }: { phone: Phone; task: TaskId; entry: BoardEntry } = $props();
 
 const body = $derived(entry.body.kind === "question" ? entry.body : null);
 const options = $derived(body?.options ?? []);
+const lines = $derived(askLines(body ?? { text: "" }));
+/** An action (sign in, plug in a device): Done once it is, and the fallback. */
+const done = $derived(body?.done ? [body.done, ...(body.fallback ? [body.fallback] : [])] : []);
 let armed = $state(false);
 let sending = $state(false);
 let words = $state("");
@@ -39,8 +43,21 @@ async function send(event: SubmitEvent): Promise<void> {
 
 {#if body}
   <article class="card" aria-labelledby="q-{task}-{entry.id}" data-testid="question">
-    <h2 id="q-{task}-{entry.id}">{body.text}</h2>
-    {#if options.length > 0}
+    <h2 id="q-{task}-{entry.id}">{lines.title}</h2>
+    {#if lines.more}<p class="more">{lines.more}</p>{/if}
+    {#if done.length > 0}
+      <div class="options">
+        {#each done as label, i (i)}
+          <button
+            type="button"
+            class="btn"
+            class:primary={i === 0}
+            aria-disabled={!armed || sending}
+            onclick={() => void pick(label)}>{label}</button
+          >
+        {/each}
+      </div>
+    {:else if options.length > 0}
       <div class="options">
         {#each options as option, i (i)}
           <button
@@ -73,6 +90,11 @@ async function send(event: SubmitEvent): Promise<void> {
     background: var(--s2);
     border: 1px solid var(--separator);
     border-radius: var(--r-lg);
+  }
+  .more {
+    margin: 0;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
   }
   h2 {
     margin: 0;

@@ -21,6 +21,7 @@ import ResultLine from "../kit/ResultLine.svelte";
 import { aheadText } from "../kit/time";
 import type { SessionInfo } from "../lib/protocol";
 import type { BoardEntry } from "../lib/protocol/board";
+import { askLines } from "../needs/ask";
 import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
@@ -159,12 +160,6 @@ export async function focus(): Promise<void> {
 let opened = $state<string | null>(null);
 let wording = $state<string | null>(null);
 
-/** A question as a card: its first sentence on the card's line, the rest under Details. */
-function askLines(text: string): { title: string; more: string } {
-  const split = /^(.{1,160}?[.?!])\s+(\S[\s\S]*)$/.exec(text.trim());
-  return split ? { title: split[1] ?? "", more: split[2] ?? "" } : { title: text.trim(), more: "" };
-}
-
 /** Which part asks, when a part does: the task's own agent goes unnamed. */
 function askerName(entry: BoardEntry): string | null {
   return entry.author.kind === "worker" ? entry.author.name : null;
@@ -204,7 +199,7 @@ function copy(value: string): void {
       <div class="asks" role="list" aria-label="Asks you" data-testid="task-question">
         {#each box.entries as entry, i (entry.id)}
           {@const body = entry.body.kind === "question" ? entry.body : null}
-          {@const lines = body?.title ? { title: body.title, more: body.text.trim() } : askLines(body?.text ?? "")}
+          {@const lines = askLines(body ?? { text: "" })}
           <div class="ask-card" role="listitem" data-testid="task-ask">
             <span class="num" aria-hidden="true">{i + 1}</span>
             <div class="ask-main">

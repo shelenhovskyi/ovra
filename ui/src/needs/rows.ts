@@ -7,6 +7,7 @@ import { LONG_WAIT } from "../home/cards";
 import type { Word } from "../kit/status";
 import { span } from "../kit/time";
 import type { PermissionRequest } from "../lib/protocol";
+import { askLines } from "./ask";
 import type { Need } from "./queue";
 
 export type RowText = { word: Word; line: string };
@@ -35,7 +36,7 @@ function lineOf(need: Need): string {
     case "site":
       return `Wants to open ${need.ask.origin}`;
     case "question":
-      return need.entry.body.kind === "question" ? `Asks: ${need.entry.body.text}` : "Asks you something";
+      return need.entry.body.kind === "question" ? `Asks: ${askLines(need.entry.body).title}` : "Asks you something";
     case "plan":
       return "Its plan waits for your approval";
     case "signed-out":

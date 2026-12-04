@@ -293,3 +293,44 @@ it("the Home Screen app pairs from a pasted link; Safari on an iPhone says to do
   expect(pairLink(copied, origin)).toBe("AbCdEfGhIjKlMnOpQrStUv");
   target.remove();
 });
+
+it("shows an action with its title, the text under it and Done with its fallback", async () => {
+  vi.useFakeTimers();
+  const action: BoardEntry = {
+    id: "b2",
+    author: { kind: "worker", name: "manual-run" },
+    body: {
+      kind: "question",
+      to: { kind: "person" },
+      text: "Sign in as test2 on the simulator.",
+      title: "Sign in on the simulator",
+      done: "Signed in",
+      fallback: "I can't sign in",
+    },
+  };
+  const tasks = [{ id: "t1", project: "p1", coordinator: "c", workers: [] } as unknown as Task];
+  const { transport, sent } = fake([session("c", "idle")], [], tasks, [action]);
+  const phone = new Phone(transport);
+  await vi.waitFor(() => expect(phone.questions.get("t1")).toEqual([action]));
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(QuestionCard, { target, props: { phone, task: "t1", entry: action } });
+  flushSync();
+  expect([target.querySelector("h2")?.textContent, target.querySelector(".more")?.textContent]).toEqual([
+    "Sign in on the simulator",
+    "Sign in as test2 on the simulator.",
+  ]);
+  const buttons = [...target.querySelectorAll("button")];
+  expect(buttons.map((b) => [b.textContent?.trim(), b.classList.contains("primary")])).toEqual([
+    ["Signed in", true],
+    ["I can't sign in", false],
+  ]);
+  // No field for words: the action has its two answers.
+  expect(target.querySelector("input")).toBeNull();
+  await vi.advanceTimersByTimeAsync(500);
+  buttons[0]?.click();
+  await vi.waitFor(() =>
+    expect(sent.at(-1)).toEqual({ method: "board.answer", params: { task: "t1", question: "b2", text: "Signed in" } }),
+  );
+  target.remove();
+});

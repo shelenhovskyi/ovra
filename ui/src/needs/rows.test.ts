@@ -17,6 +17,14 @@ it("says what waits in one line, with the task's word", () => {
     word: "asks-you",
     line: "Its plan waits for your approval",
   });
+  const entry = {
+    id: "b1",
+    author: { kind: "worker", name: "run" },
+    body: { kind: "question", to: { kind: "person" }, text: "Sign in as test2. It signs the other out." },
+  };
+  expect(rowText(need({ kind: "question", what: "question", entry } as Partial<Need> as Need)).line).toBe(
+    "Asks: Sign in as test2.",
+  );
   expect(rowText(need({ kind: "failed", what: "setup", message: "exit 1" })).word).toBe("setup-failed");
   expect(rowText(need({ kind: "failed", what: "failed", message: "exit 1" })).word).toBe("stopped");
   const review = { files: [], check: { state: "failed", command: "just check" } } as unknown as ReviewItem;
