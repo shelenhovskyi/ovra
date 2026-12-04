@@ -88,6 +88,7 @@ export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set([
 export const DECIDES: ReadonlySet<FooterKind> = new Set([
   "approval",
   "question",
+  "parts-ask",
   "decision",
   "parts-review",
   "plan",

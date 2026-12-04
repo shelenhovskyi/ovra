@@ -152,15 +152,15 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(write).toContainText("NOTES.md");
   await expect(side.getByRole("tab", { name: /^Parts/ })).toHaveAttribute("aria-selected", "true");
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  // The task's dock does not repeat a part's request: it says which parts want approval, and Open Parts goes there.
+  // Several parts' requests: the task's dock says how many, and Open Parts goes there.
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
   await expect(asks).toContainText("2 parts want approval.");
   await asks.getByRole("button", { name: "Open Parts" }).click();
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  await expect(asks).toContainText(/^\w+ wants approval\./);
-  await asks.getByRole("button", { name: "Open Parts" }).click();
-  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  await expect(side.getByText("Allowed once.")).toBeVisible();
+  // One request left: the dock answers it in place; Details would open its full card.
+  await expect(asks.getByRole("button", { name: "Details" })).toBeVisible();
+  await clickWhenArmed(page, asks.getByRole("button", { name: "Allow once" }));
+  await expect(page.getByTestId("centre-dock").getByText("Allowed once.")).toBeVisible();
   await expect(asks).toHaveCount(0);
   await page.clock.fastForward(600);
   // Then the task's field comes back, or the parts' decision bar, which stands alone once they are ready.

@@ -177,6 +177,67 @@ it("sends under 'N parts wait for review' to a lead that stopped, and offers no 
   }
 });
 
+it("answers a part's one request in the task's footer, and sends several to Parts", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Split the parser", { state: "working" });
+  const part = core.addSession("p1", "Tests", { state: "waiting_for_approval" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [{ session: part.id, name: "tests", branch: "ovra/t1/tests", worktree: "/wt/t1/tests", kept: null }],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const bash = (id: string, command: string) =>
+    core.ask({
+      id,
+      session: part.id,
+      project: "p1",
+      tool: "Bash",
+      input: { command },
+      title: null,
+      call: { kind: "execute", command },
+    } as Parameters<typeof core.ask>[0]);
+  bash("q1", "npm test");
+  bash("q2", "npm run lint");
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  const queue = approvalQueue(core);
+  await queue.load();
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+
+  // Two requests: how many, and Open Parts, where each is answered.
+  const asks = () => document.querySelector("[data-testid=task-parts-ask]");
+  const buttons = () => [...(asks()?.querySelectorAll("button") ?? [])].map((b) => b.textContent?.trim());
+  expect(asks()?.textContent).toContain("tests wants 2 approvals.");
+  expect(buttons()).toEqual(["Open Parts"]);
+
+  // One request: what it asks in one line, Details, Deny and Allow once; no Always allow.
+  await queue.answer("q2", "deny");
+  await settle();
+  expect(asks()?.textContent).toContain("tests");
+  expect(asks()?.textContent).toContain("npm test");
+  expect(buttons()).toEqual(["Details", "Deny", "Allow once"]);
+  const allow = [...(asks()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Allow once");
+  // Not armed yet: a press meant for something else never answers.
+  allow?.click();
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => c.params.id)).toEqual(["q2"]);
+  await settle(ARM_MS);
+  allow?.click();
+  await settle();
+  expect(core.sent("permissions.answer").map((c) => [c.params.id, c.params.decision])).toEqual([
+    ["q2", "deny"],
+    ["q1", "allow"],
+  ]);
+  const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
+  expect(result?.textContent).toBe("Allowed once. A command that ran cannot be undone.");
+});
+
 it("takes a line the Preview asks for into the field, after what is there", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the header", { state: "idle" });

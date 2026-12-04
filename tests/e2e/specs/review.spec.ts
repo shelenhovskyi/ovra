@@ -94,15 +94,20 @@ async function allowWrites(page: Page, count: number, rows: RegExp): Promise<voi
 }
 
 /**
- * Allows `count` parts' requests "Wants to change a file" from the side's Parts
- * tab: the task's dock says which parts want approval, Open Parts goes there.
+ * Allows `count` parts' requests "Wants to change a file": while several wait,
+ * from the side's Parts tab (Open Parts); the last one in the task's dock.
  */
 async function allowParts(page: Page, count: number): Promise<void> {
   await row(page, "Write the notes").click();
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
   const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
   for (let left = count; left > 0; left--) {
-    await expect(asks).toContainText(left === 1 ? /^\w+ wants approval\./ : `${left} parts want approval.`);
+    if (left === 1) {
+      // The last request is answered in the dock itself.
+      await clickWhenArmed(page, asks.getByRole("button", { name: "Allow once" }));
+      continue;
+    }
+    await expect(asks).toContainText(`${left} parts want approval.`);
     await asks.getByRole("button", { name: "Open Parts" }).click();
     await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
   }
@@ -406,8 +411,8 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
   // Every part runs the same setup: the one started anyway is the one that leaves.
   const started = task.locator(`[data-session="${await prepared.getAttribute("data-session")}"]`);
   await prepared.getByRole("button", { name: "Start anyway" }).click();
-  // The part's agent starts in its copy and asks to write its notes, on the side's Parts tab.
-  await page.getByTestId("centre-dock").getByRole("button", { name: "Open Parts" }).click();
+  // The part's agent starts in its copy and asks to write its notes: Details opens its card on the side's Parts tab.
+  await page.getByTestId("centre-dock").getByRole("button", { name: "Details" }).click();
   const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
   await expect(started).toHaveCount(0);

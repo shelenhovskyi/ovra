@@ -6,6 +6,7 @@ import { describeTool } from "../approvals/describe";
 import { LONG_WAIT } from "../home/cards";
 import type { Word } from "../kit/status";
 import { span } from "../kit/time";
+import type { PermissionRequest } from "../lib/protocol";
 import type { Need } from "./queue";
 
 export type RowText = { word: Word; line: string };
@@ -90,7 +91,12 @@ export function askLine(need: Need): { line: string; whole: string } {
       ? { line: `Run a script on ${need.ask.origin}`, whole: need.ask.origin }
       : { line: `Open ${need.ask.origin}`, whole: need.ask.origin };
   if (need.what !== "tool") return { line: lineOf(need), whole: "" };
-  const text = boxText({ kind: "tool", request: need.request });
-  const { action } = describeTool(need.request.tool, need.request.input, need.request.call);
+  return toolAsk(need.request);
+}
+
+/** A tool request in one line, as `askLine` says it (also the task footer's line for a part's request). */
+export function toolAsk(request: PermissionRequest): { line: string; whole: string } {
+  const text = boxText({ kind: "tool", request });
+  const { action } = describeTool(request.tool, request.input, request.call);
   return { line: text.says.trim() || action, whole: text.code };
 }
