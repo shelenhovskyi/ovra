@@ -20,6 +20,7 @@ import Cut from "../kit/Cut.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import PatchView from "../viewers/PatchView.svelte";
+import { movedFrom } from "../viewers/patch";
 import CopyFile from "./CopyFile.svelte";
 import { shapeOf } from "./copy-file";
 import type { ReviewFile } from "./model";
@@ -144,6 +145,8 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
       <p class="empty">Loading the diff…</p>
     {:else if shown.patch === ""}
       <p class="empty">{lastStep ? "Not changed in the last step." : `No textual changes in ${file.file.path}.`}</p>
+    {:else if movedFrom(shown.patch) !== null}
+      <p class="empty">Moved from {movedFrom(shown.patch)}, nothing inside changed.</p>
     {:else if deciding}
       <HunkDiff
         patch={shown.patch}

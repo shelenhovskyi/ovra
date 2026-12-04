@@ -210,7 +210,15 @@ describe("the summary", () => {
     const summary = reviewSummary([item], () => [run("1", "just test"), result("1", false)]);
     expect(summary).toEqual({
       done: "Tokens expire after 15 minutes",
-      checks: [{ command: "just test", result: "failed", text: "Failed: 2 tests, on earlier files", project: true }],
+      checks: [
+        {
+          command: "just test",
+          about: null,
+          result: "failed",
+          text: "Failed: 2 tests, on earlier files",
+          project: true,
+        },
+      ],
       checked: null,
       left: "set the secret",
     });
@@ -237,6 +245,22 @@ describe("the summary", () => {
     expect(isCheck("xcodebuild -scheme Spark build")).toBe(true);
     expect(isCheck('grep -rn "func render" Modules | grep -v Tests | head -20')).toBe(false);
     expect(isCheck("ls src/tests")).toBe(false);
+    expect(isCheck('pgrep -fl "xcodebuild" | head -5')).toBe(false);
+    expect(isCheck("mkdir -p build && ls build")).toBe(false);
+  });
+
+  it("shows a check in the agent's words when it described the command", () => {
+    const described: AgentMessage = {
+      kind: "tool_use",
+      id: "1",
+      name: "Bash",
+      input: { command: "UD=$(cat build/sim.udid) && xcodebuild test -scheme App", description: "run the app's tests" },
+      call: { kind: "execute", command: "UD=$(cat build/sim.udid) && xcodebuild test -scheme App" },
+    };
+    expect(checksRun([described, result("1", false), run("2", "cargo test"), result("2", false)])).toEqual([
+      expect.objectContaining({ about: "Run the app's tests", text: "Passed" }),
+      expect.objectContaining({ command: "cargo test", about: null }),
+    ]);
   });
 
   it("falls back to the agent's last words when it wrote no summary lines", () => {

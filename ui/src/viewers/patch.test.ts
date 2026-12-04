@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeStarts, fileName, fileStats, hunkPlace, parsePatch, patchRows } from "./patch";
+import { changeStarts, fileName, fileStats, hunkPlace, movedFrom, parsePatch, patchRows } from "./patch";
 
 describe("parsePatch", () => {
   it("numbers lines on both sides of a git diff", () => {
@@ -118,5 +118,18 @@ describe("patch rows", () => {
     expect(hunkPlace("@@ -1 +3 @@")).toBe("Line 3");
     const files = parsePatch("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n");
     expect(patchRows(files, new Set(), false).map((row) => row.kind)).toEqual(["hunk", "removed", "added"]);
+  });
+});
+
+describe("movedFrom", () => {
+  it("names the old path of a file that only moved", () => {
+    const moved =
+      "diff --git a/specs/x/design.md b/specs/archive/x/design.md\nsimilarity index 100%\nrename from specs/x/design.md\nrename to specs/archive/x/design.md\n";
+    expect(movedFrom(moved)).toBe("specs/x/design.md");
+  });
+
+  it("is null when the moved file also changed, or nothing moved", () => {
+    expect(movedFrom("rename from a\nrename to b\n--- a/a\n+++ b/b\n@@ -1 +1 @@\n-x\n+y\n")).toBeNull();
+    expect(movedFrom("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n")).toBeNull();
   });
 });

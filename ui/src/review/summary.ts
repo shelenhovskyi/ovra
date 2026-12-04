@@ -13,6 +13,8 @@ export type CheckResult = "passed" | "failed" | "running" | "not_run";
 
 export type CheckRow = {
   command: string;
+  /** What the command does in the agent's words (its description), shown instead of the command; null when it gave none. */
+  about: string | null;
   result: CheckResult;
   /** The result in words: "Passed", "Failed: 2 tests", "Not run: no sandbox". */
   text: string;
@@ -57,6 +59,18 @@ const LOOKS = new Set([
   "which",
   "tree",
   "xargs",
+  "pgrep",
+  "ps",
+  "mkdir",
+  "touch",
+  "stat",
+  "du",
+  "file",
+  "jq",
+  "kill",
+  "pkill",
+  "sleep",
+  "date",
 ]);
 
 /** Whether a shell command runs a check: one of its steps starts with a check word in its first words. */
@@ -97,7 +111,7 @@ function projectCheck(item: ReviewItem): CheckRow | null {
   if (check.detail && (check.state === "failed" || check.state === "not_run")) text += `: ${check.detail}`;
   if (check.stale && check.state !== "running") text += ", on earlier files";
   if (check.slow) text += ` · ${took(check.slow.took_secs)}, usually ${took(check.slow.usual_secs)}`;
-  return { command: check.command, result: check.state, text, project: true };
+  return { command: check.command, about: null, result: check.state, text, project: true };
 }
 
 /** `40 s`, `2 min`, `1 h 5 min`: how long a check took. */
@@ -105,6 +119,13 @@ function took(secs: number): string {
   if (secs < 60) return `${secs} s`;
   const min = Math.round(secs / 60);
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
+}
+
+/** A shell call's description, the agent's words for what it runs. */
+function about(input: unknown): string | null {
+  if (typeof input !== "object" || input === null || !("description" in input)) return null;
+  const text = typeof input.description === "string" ? input.description.trim() : "";
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : null;
 }
 
 /** The check commands the agent ran, each with the result of its last run, oldest first. */
@@ -120,7 +141,7 @@ export function checksRun(messages: readonly AgentMessage[]): CheckRow[] {
     const result: CheckResult = failed === undefined ? "running" : failed ? "failed" : "passed";
     // The latest run of a command is the one that counts; it moves to the end.
     last.delete(command);
-    last.set(command, { command, result, text: WORDS[result], project: false });
+    last.set(command, { command, about: about(m.input), result, text: WORDS[result], project: false });
   }
   return [...last.values()].slice(-MAX_RUN);
 }

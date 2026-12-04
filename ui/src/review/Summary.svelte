@@ -75,7 +75,11 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
         {#each summary.checks as check (check.command)}
           <li data-result={check.result}>
             <Icon name={GLYPH[check.result]} small />
-            <code title={check.command}>{check.command}</code>
+            {#if check.about}
+              <span class="about" title={check.command}>{check.about}</span>
+            {:else}
+              <code title={check.command}>{check.command}</code>
+            {/if}
             <span class="result">{check.text}</span>
           </li>
         {/each}
@@ -86,7 +90,7 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
       <p class="unsaid note">No checks ran.</p>
     {/if}
     {#if summary.left !== null && !nothingLeft(summary.left)}
-      <div class="left"><AgentText text="**Left for you:** {summary.left}" onlink={openNamed} /></div>
+      <div class="left"><AgentText text="**Left:** {summary.left}" onlink={openNamed} /></div>
     {/if}
   </section>
   {#each review.items as item (item.id)}
@@ -179,12 +183,15 @@ const GLYPH: Record<CheckResult, "check" | "error" | "clock" | "minus"> = {
     gap: var(--sp-2);
   }
   /* A long command stays on one line, the whole of it in its tooltip. */
-  code {
+  code,
+  .about {
     overflow: hidden;
-    font-family: var(--mono);
-    font-size: var(--fs-ui-sm);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: var(--fs-ui-sm);
   }
   .result {
     color: var(--text-2);

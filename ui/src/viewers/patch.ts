@@ -76,6 +76,16 @@ export function parsePatch(text: string): PatchFile[] {
   return files;
 }
 
+/**
+ * The old path when `text` only moves a file (git's "rename from" with no
+ * change inside), else null: such a patch has nothing to read line by line.
+ */
+export function movedFrom(text: string): string | null {
+  if (/^@@ /m.test(text) || /^Binary files /m.test(text)) return null;
+  const from = /^rename from (.+)$/m.exec(text)?.[1]?.trim();
+  return from || null;
+}
+
 /** Display name of a patched file: its new path, or the old one when deleted. */
 export function fileName(file: PatchFile): string {
   return file.newPath ?? file.oldPath ?? "";
