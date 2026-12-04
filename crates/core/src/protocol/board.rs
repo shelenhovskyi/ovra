@@ -56,7 +56,7 @@ pub enum EntryBody {
         text: String,
         /// Answers to pick from, so the person can answer with one tap.
         #[serde(flatten)]
-        choices: Choices,
+        choices: Box<Choices>,
     },
     Answer {
         question: EntryId,
@@ -220,7 +220,7 @@ mod tests {
             body: EntryBody::Question {
                 to: Recipient::Person,
                 text: "Keep the old flag?".into(),
-                choices: Choices::default(),
+                choices: Box::default(),
             },
             at_ms: Some(1_700_000_000_000),
         };
@@ -252,7 +252,7 @@ mod tests {
         let body = EntryBody::Question {
             to: Recipient::Person,
             text: "Keep the old flag?".into(),
-            choices: Choices {
+            choices: Box::new(Choices {
                 options: vec!["Keep".into(), "Drop".into()],
                 recommended: Some(1),
                 reason: Some("Nobody uses it".into()),
@@ -264,7 +264,7 @@ mod tests {
                 done: None,
                 fallback: None,
                 settings: Vec::new(),
-            },
+            }),
         };
         insta::assert_json_snapshot!(body, @r#"
         {
@@ -291,7 +291,7 @@ mod tests {
         let old: Result<EntryBody, _> =
             serde_json::from_str(r#"{"kind":"question","to":{"kind":"person"},"text":"?"}"#);
         assert!(
-            matches!(old, Ok(EntryBody::Question { choices, .. }) if choices == Choices::default())
+            matches!(old, Ok(EntryBody::Question { choices, .. }) if *choices == Choices::default())
         );
     }
 }

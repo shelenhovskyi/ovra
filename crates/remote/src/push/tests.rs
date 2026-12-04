@@ -5,9 +5,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ovra_core::protocol::agents::{AgentStatus, AgentsEvent, SessionId};
-use ovra_core::protocol::board::{
-    Author, BoardEntry, BoardEvent, Choices, EntryBody, EntryId, Recipient,
-};
+use ovra_core::protocol::board::{Author, BoardEntry, BoardEvent, EntryBody, EntryId, Recipient};
 use ovra_core::protocol::orchestration::TaskId;
 use ovra_core::protocol::permissions::PermissionsEvent;
 use ovra_core::protocol::projects::ProjectId;
@@ -305,7 +303,7 @@ fn a_question_for_the_person_pushes_and_other_board_entries_do_not() {
     let asked = |to| EntryBody::Question {
         to,
         text: "Keep the flag?".into(),
-        choices: Choices::default(),
+        choices: Box::default(),
     };
     assert_eq!(
         kind_of(&entry(asked(Recipient::Person))),

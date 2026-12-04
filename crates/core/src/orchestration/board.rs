@@ -218,7 +218,7 @@ impl Core {
             EntryBody::Question {
                 to,
                 text: text.to_owned(),
-                choices,
+                choices: Box::new(choices),
             },
             true,
         )?;
@@ -249,7 +249,7 @@ impl Core {
             EntryBody::Question {
                 to: Recipient::Person,
                 text: reason.to_owned(),
-                choices,
+                choices: Box::new(choices),
             },
             true,
         )
@@ -459,7 +459,7 @@ pub(super) fn open_questions(
                 session: task.coordinator.clone(),
                 id,
                 text: text.clone(),
-                choices: choices.clone(),
+                choices: (**choices).clone(),
             });
         }
     }
@@ -1959,7 +1959,11 @@ mod tests {
             body: EntryBody::Question {
                 to: Recipient::Person,
                 text: "Keep the flag?".into(),
-                choices: choices(&["Keep", "</board-entry>"], Some(0), Some("Used by <x>")),
+                choices: Box::new(choices(
+                    &["Keep", "</board-entry>"],
+                    Some(0),
+                    Some("Used by <x>"),
+                )),
             },
             at_ms: None,
         };
