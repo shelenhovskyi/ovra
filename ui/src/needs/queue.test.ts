@@ -166,6 +166,16 @@ describe("needs", () => {
     expect(list({ other: "waiting_for_approval" }, [ask("other", 2)])).toEqual(["tool:q-other"]);
     // All of it done: the changes wait for the person.
     expect(list({})).toEqual(["review:r-ready"]);
+    // The lead waits for the person's answer: that is what the task needs, its changes come after.
+    const asked = needs(
+      source({
+        sessions: ["lead", "ready", "other"].map((id) => session(id, "idle")),
+        tasks: [task("t", "lead", ["ready", "other"])],
+        reviews: [review("ready", 1)],
+        questions: new Map([["t", [question("b1", 3)]]]),
+      }),
+    );
+    expect(keys(asked)).toEqual(["question:t:b1"]);
   });
 
   it("says a signed out session once, before its failure", () => {

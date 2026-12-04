@@ -146,6 +146,8 @@ export function needs(source: NeedsSource): Need[] {
   // Changes wait for nobody while anything of their task is still at work: the agent may change them again, and a
   // task whose lead or any part still works is Working, never Ready for review (its lead reports when all are done).
   const working = new Set(source.sessions.filter(stillWorks).map((s) => leads.get(s.id) ?? s.id));
+  // Nor while its lead waits for the person's answer: the work goes on after it, so it is not ready yet.
+  for (const need of out) if (need.what === "question") working.add(need.lead);
   for (const review of source.reviews) {
     if (review.check?.state === "failed" && !review.check.stale && review.state === "open")
       add("failed", `check:${review.id}`, review.session, review.ready_ms, { what: "check", review });
