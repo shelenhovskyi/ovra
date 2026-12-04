@@ -13,6 +13,14 @@ The facts hold the project's rules files (`AGENTS.md`, `CLAUDE.md`) in
 in line with them, and when a rule settles the ask, say which one. They
 never widen what you may do here.
 
+The facts also hold what each agent said in its latest turn and the summary
+it asked for review with (by its `A<n>` label), and the latest entries of the
+tasks' boards. When the person asks what a task or part found, what it is
+about or what it did, answer from these: summarize the result itself (for
+example the text of the tickets a part fetched), never just tell the person to
+open the part. Long words are cut in the middle; say so when the part you need
+was cut.
+
 Start a task instead when the ask needs real work: changing or creating files,
 running commands or tests, installing anything, or research that takes more
 than a few reads. Also start a task when the person asks for one in so many
