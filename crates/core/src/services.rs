@@ -585,6 +585,18 @@ pub struct WorkEnv {
     pub main_root: PathBuf,
 }
 
+/// Where the agent browser finds its netproxy inside its sandbox, as it
+/// passes it to Chromium (`--proxy-server=`). A sandbox whose bridge listens
+/// elsewhere rewrites that argument (`docs/specs/browser-in-sandbox.md`).
+pub const BROWSER_PROXY: &str = "http://127.0.0.1:3128";
+
+/// The variable of a [`ProfileKind::Browser`] line that holds the proxy
+/// password the browser answers its bridge's challenge with: a sandbox
+/// whose bridge asks for one (macOS, shared loopback) uses it instead of
+/// making its own. Random per browser; it never leaves Ovra and that
+/// browser.
+pub const BROWSER_PROXY_TOKEN: &str = "OVRA_PROXY_TOKEN";
+
 /// Whom a sandbox is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileKind {
