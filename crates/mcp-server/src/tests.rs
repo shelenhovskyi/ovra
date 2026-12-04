@@ -37,7 +37,7 @@ fn names(reply: &Option<Value>) -> Vec<&str> {
 #[test]
 fn every_tool_definition_is_a_closed_object_schema() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(tools.len(), 59);
+    assert_eq!(tools.len(), 60);
     for tool in &tools {
         let name = tool["name"].as_str().unwrap_or("");
         assert!(
@@ -74,6 +74,7 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
     let coordinator = names(&listed);
     assert_eq!(coordinator.len(), 47);
     assert!(!coordinator.contains(&"push"));
+    assert!(coordinator.contains(&"settle_review"));
 
     let call = |name: &str| {
         json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -292,6 +293,37 @@ async fn bad_arguments_and_refusals_are_tool_errors() {
     )
     .await;
     assert!(error && text.contains("own work"), "{text}");
+}
+
+#[tokio::test]
+async fn settle_review_is_the_coordinators_and_needs_the_persons_words() {
+    let core = task().await;
+    let boss = caller(ToolRole::Coordinator);
+    let (spawned, _) = tool(
+        &core,
+        boss.clone(),
+        "spawn_agent",
+        json!({"task": "x", "name": "w", "skip_setup": true}),
+    )
+    .await;
+    let agent = parsed(&spawned)["agent_id"].clone();
+    let settle = json!({"agent_ids": [agent], "decision": "discard"});
+    let (text, error) = tool(&core, boss.clone(), "settle_review", settle.clone()).await;
+    assert!(error, "{text}");
+    insta::assert_snapshot!(text, @"Forbidden: only the person's own words in this conversation let you keep or discard a part's work, and none came after it was ready; ask the person");
+    let (text, error) = tool(
+        &core,
+        boss,
+        "settle_review",
+        json!({"agent_ids": [], "decision": "drop"}),
+    )
+    .await;
+    assert!(error && text.starts_with("invalid arguments"), "{text}");
+    let (text, error) = tool(&core, caller(ToolRole::Worker), "settle_review", settle).await;
+    assert_eq!(
+        (text.as_str(), error),
+        ("unknown tool: settle_review", true)
+    );
 }
 
 #[tokio::test]

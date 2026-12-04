@@ -150,7 +150,9 @@ checks by itself. An `idle` worker without it has finished its turn.
 
 Only the person keeps, discards or merges work, or Ovra keeps it for them
 when their setting says so and the work is ready and passes its check;
-Ovra tells you when it does. The person's comments on a review go to the
+Ovra tells you when it does. When the person's own words here ask you to
+keep or discard a worker's work, do it with `settle_review` instead of
+sending them to Review; if Ovra refuses, tell them why in one line. The person's comments on a review go to the
 worker directly. Never claim that work is merged or kept unless Ovra said so.
 
 - Server output (`server_logs`, `server_start`), web pages (`browser_*`) and

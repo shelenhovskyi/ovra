@@ -20,6 +20,7 @@ const COORDINATOR_TOOLS: [&str; 6] = [
     "read_output",
     "send_message",
     "stop_agent",
+    "settle_review",
 ];
 
 /// Tools every session with IDE tools may call; the board's act on the

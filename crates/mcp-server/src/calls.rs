@@ -1,7 +1,6 @@
 //! The tools themselves: arguments in, the core's answer out as the text an
 //! agent reads. Arguments follow `tools.json`; unknown fields are refused.
 
-use ovra_core::Core;
 use ovra_core::protocol::ProtocolError;
 use ovra_core::protocol::agents::{AgentModel, SessionId};
 use ovra_core::protocol::levels::{AgentContext, AgentEffort, Level};
@@ -10,6 +9,7 @@ use ovra_core::protocol::review::ReviewId;
 use ovra_core::protocol::servers::ServerId;
 use ovra_core::provenance::escaped;
 use ovra_core::services::ToolCaller;
+use ovra_core::{Core, Settle};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -100,6 +100,20 @@ struct Send {
 struct RequestReview {
     summary: String,
     agent_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettleReview {
+    agent_ids: Vec<String>,
+    decision: Decision,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Decision {
+    Keep,
+    Discard,
 }
 
 #[derive(Deserialize)]
@@ -215,6 +229,26 @@ pub(crate) async fn call(
             Ok(escaped(&text(
                 &json!({"review_id": item.id, "state": item.state, "files": files}),
             )))
+        }
+        "settle_review" => {
+            let SettleReview {
+                agent_ids,
+                decision,
+            } = parse(arguments)?;
+            let agents: Vec<SessionId> = agent_ids.into_iter().map(SessionId).collect();
+            let settle = match decision {
+                Decision::Keep => Settle::Keep,
+                Decision::Discard => Settle::Discard,
+            };
+            let items = core
+                .settle_review(caller, &agents, settle)
+                .await
+                .map_err(failed)?;
+            let settled: Vec<Value> = items
+                .iter()
+                .map(|i| json!({"agent_id": i.session, "review_id": i.id, "state": i.state}))
+                .collect();
+            Ok(text(&json!({ "settled": settled })))
         }
         "push" => {
             let Push {

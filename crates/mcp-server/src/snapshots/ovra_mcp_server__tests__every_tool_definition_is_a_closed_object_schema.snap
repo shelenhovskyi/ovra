@@ -144,7 +144,7 @@ expression: tools
     "name": "send_message"
   },
   {
-    "description": "Put work in the person's review inbox. A worker calls it for its own work; the coordinator may call it for a worker with agent_id. Only a person approves, rejects or merges.",
+    "description": "Put work in the person's review inbox. A worker calls it for its own work; the coordinator may call it for a worker with agent_id. The person keeps or discards it; the coordinator may do so with settle_review only when the person's own words ask for it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -165,6 +165,37 @@ expression: tools
       "type": "object"
     },
     "name": "request_review"
+  },
+  {
+    "description": "Keep or discard your workers' work in review because the person's own words in this conversation ask for it, as their Keep or Discard would, with its Undo. Ovra refuses unless the person (not you, a worker or Ovra, and not from their phone) wrote here after each named worker's work was ready and those words settled nothing yet: one message of theirs settles the workers one call names. Work with protected files or git settings, and for keep files the project changed too that do not merge, stays the person's. When refused, ask the person.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_ids": {
+          "description": "The workers whose work the person's words name.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "decision": {
+          "enum": [
+            "keep",
+            "discard"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_ids",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "name": "settle_review"
   },
   {
     "description": "Push your changes to a branch on a remote, as one commit Ovra makes of them. The person approves each push on a card unless a project rule allows it; you wait for the answer. Never forced; changes to protected files (workflows, agent configuration) are refused, ask for review instead. Fails, pushing nothing, when the branch moved meanwhile: call it again.",
