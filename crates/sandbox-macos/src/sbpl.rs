@@ -93,8 +93,9 @@ pub(crate) const SIGN_IN: &str = r#"(allow network-bind network-inbound (local i
 /// no other name of the person's own Chrome), fonts, the read-only map of
 /// installed apps and the network settings, and IOSurface for its frames.
 /// Chrome registers itself as an app even headless (`TransformProcessType`)
-/// and aborts without the window server and `launchservicesd`, which can
-/// also open programs: the owner accepted that for the browser
+/// and aborts without the window server (which can put windows on the
+/// screen) and `launchservicesd`, which can also open programs: the owner
+/// accepted that for the browser
 /// (2026-12-04). Logging (`diagnosticd`) only keeps it from retrying. It
 /// runs with `--use-mock-keychain`, so never the keychain; no DNS: the
 /// netproxy resolves names. Preferences only its own and the global ones

@@ -301,6 +301,8 @@ fn a_language_server() {
     assert!(plan.read.contains(&root.dir("projects/app")));
     assert_eq!(plan.net, Net::Blocked);
     assert_eq!(plan.sockets, None);
+    let text = root.profile_text(&plan);
+    assert!(!text.contains("launchservices") && !text.contains("windowserver"));
     assert!(
         plan.never
             .iter()
@@ -538,13 +540,15 @@ fn the_browser_writes_only_its_profile_and_reaches_only_the_bridge() {
     assert!(text.contains(&chrome), "{text}");
     assert!(text.contains(r#"#"^com[.]google[.]Chrome[.]MachPortRendezvousServer[.][0-9]+$""#));
     assert!(text.contains(&format!("localhost:{}", crate::sbpl::PORT_MARK)));
-    // Nothing by prefix, no shared memory, no registry, no preferences
-    // but its own and the global ones.
+    // Launch Services, which can open programs: the owner accepted it for
+    // the browser alone (2026-12-04).
+    assert!(text.contains("com.apple.coreservices.launchservicesd"));
+    // Nothing by prefix, no shared memory, no preferences but its own and
+    // the global ones.
     for never in [
         "global-name-prefix",
         "ipc-posix-shm-write",
         "iokit-get-properties",
-        "coreservicesd",
         "(allow user-preference-read)\n",
     ] {
         assert!(!text.contains(never), "{never}");
