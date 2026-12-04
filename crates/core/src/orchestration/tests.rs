@@ -380,6 +380,12 @@ async fn workers_start_in_their_own_worktrees_within_the_limit() {
     let mut rx = f.core.subscribe();
     assert!(f.core.stop_agent(&boss, &worker.session).is_ok());
     until(&mut rx, "s2", AgentStatus::Stopped).await;
+    // A stop the lead made itself is no news to it.
+    let told = transcript(&f.core, "s1")
+        .await
+        .into_iter()
+        .any(|m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("stopped")));
+    assert!(!told);
     let again = f.core.spawn_agent(&boss, "fix-login", "x", false).await;
     assert_eq!(code(again), ErrorCode::Conflict, "the name is taken");
     assert_eq!(
@@ -1391,7 +1397,9 @@ async fn the_coordinator_hears_when_a_worker_asks_for_review_or_stops() {
         ErrorCode::Conflict,
         "its summary stays"
     );
-    assert!(f.core.stop_agent(&boss, &worker.session).is_ok());
+    // The person stops it: news to the lead, unlike a stop of its own.
+    let stop = json!({"method": "agents.stop", "params": {"session": "s2"}});
+    ok(&f.core, stop).await;
     until(&mut rx, "s2", AgentStatus::Stopped).await;
     let resumed = f.core.send_message(&boss, &worker.session, "go on").await;
     assert_eq!(

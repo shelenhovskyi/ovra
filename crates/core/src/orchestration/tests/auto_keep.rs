@@ -264,3 +264,23 @@ async fn work_after_a_discard_waits_for_the_person() {
     let states: Vec<ReviewState> = reviews(&f.core).await.iter().map(|i| i.state).collect();
     assert!(!states.contains(&ReviewState::Approved), "{states:?}");
 }
+
+#[tokio::test]
+async fn a_part_that_never_asked_is_asked_for_once_its_lead_ends_its_turn() {
+    // The lead forgot `request_review`: its task's Keep must not wait on that.
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    // The part's turn ends; the lead hears it and ends its own.
+    let boss = caller("s1", ToolRole::Coordinator);
+    let sent = f
+        .core
+        .send_message(&boss, &SessionId("s2".into()), "go on")
+        .await;
+    assert!(sent.is_ok(), "{sent:?}");
+
+    let item = decided(&f.core, &mut rx).await;
+    assert_eq!(item.state, ReviewState::Approved);
+    assert!(item.auto_kept, "{item:?}");
+}

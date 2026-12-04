@@ -217,6 +217,7 @@ impl Core {
     /// `stop_agent`: stops a worker; its worktree and review stay.
     pub fn stop_agent(&self, caller: &ToolCaller, agent: &SessionId) -> Result<()> {
         let worker = self.worker_of(caller, agent)?;
+        super::lead::stopped_by_lead(self, &worker.session);
         agents::stop(&self.agents_ctx(), worker.session)
     }
 

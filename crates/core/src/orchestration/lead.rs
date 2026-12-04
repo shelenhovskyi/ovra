@@ -84,6 +84,11 @@ struct Inner {
     answered: BTreeSet<SessionId>,
     /// Sessions the Coordinator went on with by itself after a report.
     followed: BTreeSet<SessionId>,
+    /// Parts their lead stopped itself: their stop is not news to it.
+    stopped: BTreeSet<SessionId>,
+    /// Parts whose lead heard they ended a turn with changes but without
+    /// asking for review ([`review_what_parts_left`]).
+    unasked: BTreeSet<SessionId>,
     /// Looks not taken yet, per task: a task that just changed may still
     /// be about to work (or be retried), so others' results wait for it.
     pending: BTreeMap<TaskId, u32>,
@@ -989,6 +994,84 @@ fn again(core: &Core, session: &SessionId, access: AccessLevel) -> Option<Again>
         levels,
         access,
     })
+}
+
+/// The lead stops its part `worker` with `stop_agent`.
+pub(super) fn stopped_by_lead(core: &Core, worker: &SessionId) {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.stopped.insert(worker.clone()));
+}
+
+/// Whether the part `worker` that stopped was stopped by its lead; asks once.
+pub(super) fn take_stopped_by_lead(core: &Core, worker: &SessionId) -> bool {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.stopped.remove(worker))
+}
+
+/// The part `worker` ended a turn without asking for review, and its lead
+/// is told so.
+pub(super) fn ended_unasked(core: &Core, worker: &SessionId) {
+    let lead = &core.orchestration_state().lead;
+    lead.with(|i| i.unasked.insert(worker.clone()));
+}
+
+/// The task lead `lead` ended its turn after it heard that a part ended its
+/// own without asking for review, and did not ask for it either: each such
+/// part that still stands still with changes in its copy is asked for
+/// review on its behalf, with its own last words as the summary, so the
+/// task's Keep (or Ovra's, ADR 0028) is not left waiting on a step only an
+/// agent forgot (agents/roles/coordinator.md asks the lead to do it). A
+/// part that waits on the person's answer stays as it is.
+pub(super) fn review_what_parts_left(core: &Core, lead: &SessionId) {
+    let Ok(task) = super::tasks::of_coordinator(core, lead) else {
+        return;
+    };
+    if task.solo || !idle(core, lead) {
+        return;
+    }
+    let told = &core.orchestration_state().lead;
+    for worker in &task.workers {
+        let session = worker.session.clone();
+        if !told.with(|i| i.unasked.remove(&session)) {
+            continue;
+        }
+        let waits = !super::tasks::asks_person_of(core, &session).is_empty();
+        let unasked = review::of_session(core, &session)
+            .is_some_and(|e| e.state == ReviewState::Open && !e.requested);
+        if waits || !unasked || !idle(core, &session) {
+            continue;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let core = core.clone();
+        runtime.spawn(async move {
+            let Some(entry) = review::of_session(&core, &session) else {
+                return;
+            };
+            let by_agent = review::item(&core, &entry).await.is_ok_and(|item| {
+                item.files
+                    .iter()
+                    .any(|f| f.by != crate::protocol::review::ChangedBy::Outside)
+            });
+            if !by_agent {
+                return;
+            }
+            let summary = last_words(&core, &session)
+                .unwrap_or_else(|| "The part ended its turn without a summary.".to_owned());
+            if let Ok(entry) = review::request(&core, &session, summary) {
+                super::check::start(&core, &entry).await;
+                super::auto_keep::consider(&core, &session);
+            }
+        });
+    }
+}
+
+/// Whether `session` stands still: its turn ended and it was not stopped.
+fn idle(core: &Core, session: &SessionId) -> bool {
+    core.sessions()
+        .find(session, |s| *s.status() == AgentStatus::Idle && !s.busy())
+        .unwrap_or(false)
 }
 
 #[cfg(test)]

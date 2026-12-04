@@ -570,11 +570,13 @@ async fn a_coordinators_worker_is_checked_only_when_review_is_asked() {
     );
     until(&mut rx, "s2", AgentStatus::Working).await;
     until(&mut rx, "s2", AgentStatus::Idle).await;
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
+    // Its lead heard that it ended its turn without asking, and ended its
+    // own without asking either: Ovra asks for it, and only then it runs.
+    while check(&f.core).await.is_none() {
+        assert!(Core::next_event(&mut rx).await.is_some(), "core closed");
     }
-    assert_eq!(f.dev.setups.lock().map(|s| s.len()).unwrap_or(0), 0);
-    assert_eq!(check(&f.core).await, None);
+    let asked = reviews(&f.core).await.into_iter().next();
+    assert!(asked.is_some_and(|i| i.summary.is_some()));
 }
 
 #[tokio::test]

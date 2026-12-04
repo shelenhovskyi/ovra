@@ -323,10 +323,14 @@ pub(crate) fn on_status(core: &Core, session: &SessionId, status: &AgentStatus) 
         AgentStatus::Idle => {
             board::settle_from_report(core, session);
             board::ask_from_report(core, session);
+            lead::review_what_parts_left(core, session);
             tasks::turn_ended(core, session);
             auto_keep::consider(core, session);
         }
-        AgentStatus::Stopped => tasks::tell_coordinator(core, session, "stopped"),
+        // A stop its lead made itself is no news to the lead.
+        AgentStatus::Stopped if !lead::take_stopped_by_lead(core, session) => {
+            tasks::tell_coordinator(core, session, "stopped");
+        }
         AgentStatus::Failed { message } => {
             // The runtime's error may quote the CLI or a hook: one short
             // line that cannot open a tag, as the person reads it too.

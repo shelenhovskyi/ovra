@@ -779,6 +779,7 @@ pub(super) fn turn_ended(core: &Core, worker: &SessionId) {
             first.0
         )
     } else {
+        super::lead::ended_unasked(core, worker);
         "ended its turn without asking for review".to_owned()
     };
     tell_coordinator(core, worker, &what);
