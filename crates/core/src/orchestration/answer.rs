@@ -22,8 +22,13 @@ const PROMPT: &str = include_str!("../../../../agents/roles/coordinator-answer.m
 /// The answer that asks for a task.
 const START: &str = "START_TASK";
 
-/// The answer that passes the message on to a listed task: `TASK T2`.
-const PASS: &str = "TASK T";
+/// The answer that passes the message on to a listed task or agent:
+/// `TASK T2`, `TASK A5`.
+const PASS: &str = "TASK";
+
+/// The answer that answers one task's question with the person's own
+/// message, unchanged: `SAY Q1`.
+const SAY: &str = "SAY";
 
 /// The answer that goes on with stopped or failed work: `RESUME T1 A3`.
 const RESUME: &str = "RESUME";
@@ -211,6 +216,28 @@ async fn answer(core: &Core, message: Message) {
             };
             coordinator::say(core, &project, said);
         }
+        Ok(Answer::Say(asked)) => {
+            let sent = board::answer_in_words(core, &asked.task, &asked.id, &text);
+            let answer = QuestionAnswer {
+                task: asked.task,
+                session: asked.session,
+                question: asked.text,
+                answer: match &sent {
+                    Ok(()) => text,
+                    Err(error) => error.message.clone(),
+                },
+            };
+            let (answers, left) = match sent {
+                Ok(()) => (vec![answer], Vec::new()),
+                Err(_) => (Vec::new(), vec![answer]),
+            };
+            let said = Said::Answered {
+                reply_to,
+                answers,
+                left,
+            };
+            coordinator::say(core, &project, said);
+        }
         Ok(Answer::PassOn(task, lead)) => {
             let said = match lead::pass_on(core, &lead, text).await {
                 Ok(()) => Said::Forwarded {
@@ -311,6 +338,8 @@ enum Answer {
     Resume(Vec<SessionId>),
     /// Open questions with the option (from 0) the person picked in words.
     Questions(Vec<(board::OpenQuestion, usize)>),
+    /// The open question the person's message answers in their own words.
+    Say(board::OpenQuestion),
 }
 
 /// The Coordinator's own answer, or why the message becomes a task.
@@ -372,16 +401,35 @@ async fn answered(
         }
         return Ok(Answer::Questions(out));
     }
+    if let Some(label) = say_label(&answer) {
+        if !context.is_empty() {
+            return Err("a message with @ items starts a task of its own".into());
+        }
+        let asked = labels
+            .questions
+            .into_iter()
+            .nth(label.wrapping_sub(1))
+            .flatten();
+        return asked
+            .map(Answer::Say)
+            .ok_or_else(|| "the Coordinator named no open question".into());
+    }
     if let Some(label) = pass_label(&answer) {
         // Only the person's own words go on: a message with `@` items
         // starts a task of its own.
-        let task = labels
-            .tasks
-            .get(label.wrapping_sub(1))
-            .filter(|_| context.is_empty())
-            .and_then(|task| lead::pass_target(core, task).map(|lead| (task.clone(), lead)));
-        return task
-            .map(|(task, lead)| Answer::PassOn(task, lead))
+        let target = match label {
+            _ if !context.is_empty() => None,
+            Label::Task(n) => labels
+                .tasks
+                .get(n.wrapping_sub(1))
+                .and_then(|task| lead::pass_target(core, task).map(|lead| (task.clone(), lead))),
+            Label::Agent(n) => labels
+                .agents
+                .get(n.wrapping_sub(1))
+                .and_then(|session| lead::part_target(core, session)),
+        };
+        return target
+            .map(|(task, session)| Answer::PassOn(task, session))
             .ok_or_else(|| "the Coordinator named no task it could pass the message on to".into());
     }
     parsed(&answer)
@@ -389,10 +437,29 @@ async fn answered(
         .ok_or_else(|| "the Coordinator chose a task for it".into())
 }
 
-/// The label `n` of a `TASK Tn` answer.
-fn pass_label(answer: &str) -> Option<usize> {
+/// The label of a `TASK T2` or `TASK A5` answer.
+fn pass_label(answer: &str) -> Option<Label> {
     let first = answer.trim().lines().next()?.trim().trim_matches('`');
-    first.strip_prefix(PASS)?.trim().parse().ok()
+    let label = first.strip_prefix(PASS)?.strip_prefix(' ')?.trim();
+    let (kind, n) = label.split_at_checked(1)?;
+    let n = n.parse().ok()?;
+    match kind {
+        "T" => Some(Label::Task(n)),
+        "A" => Some(Label::Agent(n)),
+        _ => None,
+    }
+}
+
+/// The label `n` of a `SAY Qn` answer.
+fn say_label(answer: &str) -> Option<usize> {
+    let first = answer.trim().lines().next()?.trim().trim_matches('`');
+    first
+        .strip_prefix(SAY)?
+        .strip_prefix(' ')?
+        .trim()
+        .strip_prefix('Q')?
+        .parse()
+        .ok()
 }
 
 /// A label in the facts: `T2` a task started from the conversation, `A3`
@@ -653,7 +720,7 @@ fn questions(core: &Core, project: &ProjectId, labels: &mut Labels) -> String {
             format!("options: {}", options.join(", "))
         };
         let only_person = if choices.must_answer {
-            "; only the person answers it, in its task"
+            "; only the person answers it, in their own words"
         } else {
             ""
         };
@@ -781,9 +848,12 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                 }
                 said
             }
-            Said::Forwarded { task, .. } => {
-                let title = labels_title(core, task);
-                format!("Coordinator: passed the message on to the task \"{title}\"")
+            Said::Forwarded { session, .. } => {
+                let title = core
+                    .sessions()
+                    .find(session, |s| s.info().title)
+                    .unwrap_or_default();
+                format!("Coordinator: passed the message on to \"{title}\"")
             }
             Said::Resumed {
                 sessions,
@@ -841,7 +911,7 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Label, answer_labels, parsed, pass_label, resume_labels, too_short};
+    use super::{Label, answer_labels, parsed, pass_label, resume_labels, say_label, too_short};
 
     #[test]
     fn answer_names_each_question_with_its_option() {
@@ -890,11 +960,23 @@ mod tests {
     }
 
     #[test]
-    fn task_tn_passes_the_message_on() {
-        assert_eq!(pass_label("TASK T2"), Some(2));
-        assert_eq!(pass_label(" `TASK T10`\nbecause"), Some(10));
+    fn task_tn_or_an_passes_the_message_on() {
+        assert_eq!(pass_label("TASK T2"), Some(Label::Task(2)));
+        assert_eq!(pass_label(" `TASK T10`\nbecause"), Some(Label::Task(10)));
+        assert_eq!(pass_label("TASK A5"), Some(Label::Agent(5)));
         assert_eq!(pass_label("TASK T"), None);
+        assert_eq!(pass_label("TASK Q1"), None);
+        assert_eq!(pass_label("TASKS T1"), None);
         assert_eq!(pass_label("The TASK T1 is done"), None);
+    }
+
+    #[test]
+    fn say_qn_answers_one_question_in_the_person_s_words() {
+        assert_eq!(say_label("SAY Q2"), Some(2));
+        assert_eq!(say_label(" `SAY Q10`\nbecause"), Some(10));
+        assert_eq!(say_label("SAY 2"), None);
+        assert_eq!(say_label("SAYS Q1"), None);
+        assert_eq!(say_label("I SAY Q1"), None);
     }
 
     #[test]

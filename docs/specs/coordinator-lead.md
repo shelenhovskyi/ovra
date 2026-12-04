@@ -73,6 +73,9 @@ before.
    message unchanged to that task's lead (sent now if it is idle, after its
    turn if it works, resumed if it ended) and writes a `forwarded` line
    ("Passed on to "<title>"."). A message with `@` items is never passed on.
+   A message that answers or allows what one part asked goes to that part
+   instead (`TASK A<n>`), and one that answers a question in the person's
+   own words answers it on the board unchanged (`SAY Q<n>`, ADR 0025).
 7. **Catch-up.** Back after a break of ten minutes or more, the page's
    "While you were away" line also counts the reports written meanwhile
    ("2 done, 1 failed") above the live list of what waits.

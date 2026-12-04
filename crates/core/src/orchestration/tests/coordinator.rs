@@ -668,7 +668,7 @@ async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
         .map(|a| a[0].prompt.clone())
         .unwrap_or_default();
     assert!(prompt.contains("- Q1: task "), "{prompt}");
-    assert!(prompt.contains("only the person answers it, in its task"));
+    assert!(prompt.contains("only the person answers it, in their own words"));
     // The task's coordinator asked, so no part stands still for the person.
     let still =
         "it asked the person a question on its task's board and does nothing until they answer";
@@ -914,5 +914,89 @@ async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_c
         f.core
             .board_ask_choosing(&lint, "person", "May I?", smuggled)
             .is_err()
+    );
+}
+
+#[tokio::test]
+async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged() {
+    use crate::protocol::board::{Author, Choices, EntryBody};
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let mut events = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Check the screens against the design"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let spawned = f.core.spawn_agent(&boss, "figma", "x", false).await;
+    assert!(spawned.is_ok(), "{spawned:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let figma = caller("s2", ToolRole::Worker);
+    let must = Choices {
+        options: vec!["Copy them".into(), "Leave them".into()],
+        must_answer: true,
+        ..Choices::default()
+    };
+    let asked = f
+        .core
+        .board_ask_choosing(&figma, "person", "Copy 4 files into the project?", must)
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    // A question only the person answers takes their own words.
+    let answer = "[SAY Q1] Yes, copy all four, I checked them";
+    ok(
+        &f.core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": answer}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    let Said::Answered { answers, left, .. } = said else {
+        panic!("unexpected {said:?}");
+    };
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(answers[0].answer, answer);
+    let (all, _) = f
+        .core
+        .board_read(&figma, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let answered: Vec<_> = all
+        .iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::Answer { question, text } => Some((question, text.as_str(), &e.author)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answered, [(&asked.0.id, answer, &Author::Person)]);
+
+    // A message for the part goes to it, not its lead, as the person's.
+    let allow = "[TASK A2] You may write into the main folder";
+    ok(
+        &f.core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": allow}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    assert!(
+        matches!(&said, Said::Forwarded { session, .. } if session.0 == "s2"),
+        "{said:?}"
+    );
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    let got = transcript(&f.core, "s2").await;
+    assert!(
+        got.iter().any(|m| matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == allow)),
+        "{got:?}"
+    );
+    let lead = transcript(&f.core, "s1").await;
+    assert!(
+        !lead
+            .iter()
+            .any(|m| matches!(m, AgentMessage::UserText { text, .. } if text == allow))
     );
 }

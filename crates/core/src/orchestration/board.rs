@@ -483,6 +483,20 @@ pub(super) fn answer_from_words(
     Ok(picked)
 }
 
+/// Answers the person's open `question` on `task` with the person's own
+/// `text`, unchanged: the message they wrote in the Coordinator
+/// conversation, which the Coordinator only routed here (ADR 0025). Their
+/// own words answer a `must_answer` question too.
+pub(super) fn answer_in_words(
+    core: &Core,
+    task: &TaskId,
+    question: &EntryId,
+    text: &str,
+) -> Result<()> {
+    let seat = person(core, task, &DecidedBy::Person)?;
+    answer(core, &seat, question, text).map(|_| ())
+}
+
 /// Answers the person's open `question` on `task` with its option
 /// `option` (from 0), as Ovra, because the project's `rule` settles it
 /// ([`super::by_rules`]); the answer says so, so the agent knows the person

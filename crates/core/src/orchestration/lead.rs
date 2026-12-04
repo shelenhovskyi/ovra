@@ -718,8 +718,27 @@ pub(super) fn pass_target(core: &Core, task: &TaskId) -> Option<SessionId> {
     (status(core, &lead) != Some(AgentStatus::Stopped)).then_some(lead)
 }
 
-/// Passes the person's `text` on to `lead`: now if it is idle, after its
-/// turn if it works, resuming it if it ended.
+/// The task of the part `session` and the part itself, when the
+/// Coordinator started that task and the person did not stop the part: a
+/// message that answers what the part asked goes to it, not to its lead
+/// (ADR 0025).
+pub(super) fn part_target(core: &Core, session: &SessionId) -> Option<(TaskId, SessionId)> {
+    let task = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        state
+            .tasks
+            .iter()
+            .find(|t| t.has_session(session))
+            .map(|t| t.id.clone())?
+    };
+    followed(core, &task)?;
+    (status(core, session) != Some(AgentStatus::Stopped)).then(|| (task, session.clone()))
+}
+
+/// Passes the person's `text` on, unchanged and as theirs, to `lead` (a
+/// task's lead or one of its parts): now if it is idle, after its turn if
+/// it works, resuming it if it ended.
 pub(super) async fn pass_on(core: &Core, lead: &SessionId, text: String) -> super::Result<()> {
     let parts = vec![(text, MessageFrom::Person)];
     let ended = status(core, lead).is_none_or(|s| s.is_ended());

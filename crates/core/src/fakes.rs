@@ -1212,7 +1212,9 @@ pub struct ScriptedAgent {
     /// and the facts' git line if it names a branch; one that starts with
     /// "Also" goes to the last task the facts label (`TASK Tn`); one that
     /// starts with "Resume" goes on with every stopped or failed line the
-    /// facts label (`RESUME T1 A1 A3`); any other asks for a task.
+    /// facts label (`RESUME T1 A1 A3`); one that starts with a word in
+    /// brackets (`[TASK A2] ...`) answers that word; any other asks for a
+    /// task.
     pub answered_once: Mutex<Vec<AgentSpec>>,
     /// Set, `answer_once` fails with it.
     pub answer_error: Mutex<Option<String>>,
@@ -1597,6 +1599,8 @@ impl AgentRuntime for ScriptedAgent {
             format!("TASK T{label}")
         } else if message.starts_with("Take what you recommend") {
             format!("ANSWER {}", recommended.join(" "))
+        } else if let Some((word, _)) = message.strip_prefix('[').and_then(|m| m.split_once(']')) {
+            word.to_owned()
         } else if message.starts_with("Resume") {
             format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
         } else {
