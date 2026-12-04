@@ -454,7 +454,7 @@ fn always_asks(
 
 /// Files a shell reads as it starts, which run before any command it is
 /// given (`zsh -c` reads `.zshenv`): by name, and fish's folder.
-const SHELL_STARTUP: [&str; 10] = [
+const SHELL_STARTUP: [&str; 12] = [
     ".zshenv",
     ".zshrc",
     ".zprofile",
@@ -465,6 +465,8 @@ const SHELL_STARTUP: [&str; 10] = [
     ".profile",
     ".bash_env",
     ".envrc",
+    ".bash_logout",
+    ".zlogout",
 ];
 
 /// Whether `path` (`/` or `\\` separators) names a shell's startup file,
