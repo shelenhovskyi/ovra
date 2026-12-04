@@ -43,11 +43,19 @@ fn auto_attach() -> Value {
 }
 
 /// Holds every document request of a target until the sink allows it.
-fn hold_documents() -> Value {
+fn hold_documents(proxy_token: Option<&str>) -> Value {
     let document =
         json!({"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"});
-    json!({ "patterns": [document] })
+    match proxy_token {
+        // The proxy's challenge comes to `Page::auth`: once answered,
+        // Chromium keeps the password for the proxy's other requests.
+        Some(_) => json!({ "patterns": [document], "handleAuthRequests": true }),
+        None => json!({ "patterns": [document] }),
+    }
 }
+
+/// The user name the sandbox's bridge expects with its token.
+const PROXY_USER: &str = "ovra";
 
 /// Requests go to the network, never to a service worker: one would
 /// answer a navigation without it being held.
@@ -100,6 +108,8 @@ pub(crate) struct Page {
     frames: Mutex<HashSet<String>>,
     /// Loads and same-document navigations of the main frame, counted.
     loads: watch::Sender<u64>,
+    /// The password for the sandbox's bridge, if it asks for one.
+    proxy_token: Option<Arc<str>>,
 }
 
 impl Page {
@@ -109,6 +119,7 @@ impl Page {
         target: String,
         cdp_session: String,
         cdp: Cdp,
+        proxy_token: Option<Arc<str>>,
     ) -> Self {
         Self {
             id,
@@ -119,6 +130,7 @@ impl Page {
             state: Mutex::default(),
             frames: Mutex::default(),
             loads: watch::channel(0).0,
+            proxy_token,
         }
     }
 
@@ -169,7 +181,8 @@ impl Page {
         for domain in ["Page", "Runtime", "Log", "Network", "DOM"] {
             self.call(&format!("{domain}.enable"), json!({})).await?;
         }
-        self.call("Fetch.enable", hold_documents()).await?;
+        self.call("Fetch.enable", hold_documents(self.proxy_token.as_deref()))
+            .await?;
         self.call("Network.setBypassServiceWorker", bypass())
             .await?;
         self.call("Target.setAutoAttach", auto_attach()).await?;
@@ -186,6 +199,7 @@ impl Page {
         let session = event.session.as_deref().unwrap_or(&self.cdp_session);
         match event.method.as_str() {
             "Fetch.requestPaused" => self.paused(session, params, sink),
+            "Fetch.authRequired" => self.auth(session, params),
             "Target.attachedToTarget" => self.attached(params),
             "Target.detachedFromTarget" => {
                 if let Some(gone) = params["sessionId"].as_str() {
@@ -247,6 +261,29 @@ impl Page {
         });
     }
 
+    /// A challenge for a held request: the sandbox's bridge gets its token;
+    /// a site's own challenge is refused, as without a handler.
+    fn auth(&self, session: &str, params: &Value) {
+        let request = params["requestId"].as_str().unwrap_or_default();
+        // The bridge listens on loopback: nothing else gets the token.
+        let challenge = &params["authChallenge"];
+        let proxy = challenge["source"] == json!("Proxy")
+            && challenge["origin"]
+                .as_str()
+                .is_some_and(|origin| origin.starts_with("http://127.0.0.1:"));
+        let response = match (&self.proxy_token, proxy) {
+            (Some(token), true) => json!({
+                "response": "ProvideCredentials",
+                "username": PROXY_USER,
+                "password": &**token,
+            }),
+            _ => json!({ "response": "CancelAuth" }),
+        };
+        let answer = json!({ "requestId": request, "authChallengeResponse": response });
+        self.cdp
+            .send(Some(session), "Fetch.continueWithAuth", answer);
+    }
+
     /// A target below the page, waiting for the debugger. A frame in
     /// another process (or a prerendered page) has its document requests
     /// held, as the page's are, before it runs; if that fails it stays
@@ -257,6 +294,7 @@ impl Page {
         };
         let kind = params["targetInfo"]["type"].as_str().unwrap_or_default();
         let cdp = self.cdp.clone();
+        let hold = hold_documents(self.proxy_token.as_deref());
         let run = |cdp: &Cdp, child: &str| {
             cdp.send(Some(child), "Runtime.runIfWaitingForDebugger", json!({}));
         };
@@ -267,7 +305,7 @@ impl Page {
         lock(&self.frames).insert(child.clone());
         tokio::spawn(async move {
             for (method, params) in [
-                ("Fetch.enable", hold_documents()),
+                ("Fetch.enable", hold.clone()),
                 ("Network.setBypassServiceWorker", bypass()),
                 ("Target.setAutoAttach", auto_attach()),
             ] {

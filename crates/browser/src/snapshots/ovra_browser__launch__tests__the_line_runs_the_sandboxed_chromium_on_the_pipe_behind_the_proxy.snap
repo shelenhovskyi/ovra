@@ -24,12 +24,21 @@ CommandLine {
         "--disable-quic",
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--mute-audio",
+        "--use-mock-keychain",
+        "--disable-breakpad",
+        "--disable-crash-reporter",
         "--user-data-dir=/t/profile",
         "--proxy-server=http://127.0.0.1:3128",
         "--proxy-bypass-list=<-loopback>",
         "about:blank",
     ],
     env: [
+        (
+            "OVRA_PROXY_TOKEN",
+            Some(
+                "t0k",
+            ),
+        ),
         (
             "OVRA_FAKE_SANDBOX",
             Some(

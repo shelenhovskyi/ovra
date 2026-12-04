@@ -37,6 +37,8 @@ pub(crate) struct Session {
     child: Mutex<Option<Child>>,
     /// The fresh profile, removed once the browser is gone.
     profile_dir: Mutex<Option<PathBuf>>,
+    /// What its pages answer the proxy's challenge with ([`Launched`]).
+    proxy_token: Option<Arc<str>>,
 }
 
 impl Session {
@@ -56,6 +58,7 @@ impl Session {
     ) -> Result<Arc<Self>> {
         let (cdp, events) = Cdp::start(launched.reader, launched.writer);
         let stderr = launched.stderr;
+        let proxy_token = launched.proxy_token.map(Arc::from);
         let session = Arc::new(Self {
             id,
             cdp,
@@ -65,6 +68,7 @@ impl Session {
             creating: watch::channel(0).0,
             child: Mutex::new(launched.child),
             profile_dir: Mutex::new(profile_dir),
+            proxy_token,
         });
         tokio::spawn(dispatch(Arc::downgrade(&session), events, sessions.clone()));
         // Every new page waits for the debugger, so one the page opens
@@ -138,6 +142,7 @@ impl Session {
             target.clone(),
             text(&attached, "sessionId")?,
             self.cdp.clone(),
+            self.proxy_token.clone(),
         ));
         lock(&self.pages).push(page.clone());
         let ready = match page.prepare(size).await {

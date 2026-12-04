@@ -7,7 +7,10 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{CommandLine, ProfileNetwork, Result, Sandbox, SandboxProfile};
+use ovra_core::services::{
+    BROWSER_PROXY, BROWSER_PROXY_TOKEN, CommandLine, ProfileNetwork, Result, Sandbox,
+    SandboxProfile,
+};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::{Child, Command};
 
@@ -18,9 +21,6 @@ pub(crate) const NAMES: [&str; 4] = [
     "google-chrome",
     "google-chrome-stable",
 ];
-
-/// The port inside the sandbox where its helper bridges the netproxy.
-const PROXY: &str = "http://127.0.0.1:3128";
 
 /// Moves the pipe onto the fds Chromium reads (3) and writes (4), keeps
 /// its stdout off it, and becomes the sandboxed line: no `unsafe` needed.
@@ -107,6 +107,11 @@ pub(crate) fn args(profile_dir: &Path, network: &ProfileNetwork) -> Vec<OsString
         "--disable-quic",
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--mute-audio",
+        // No keychain (macOS) and no crash reporter: neither is in reach
+        // of the sandbox, and a browser waiting on one would hang.
+        "--use-mock-keychain",
+        "--disable-breakpad",
+        "--disable-crash-reporter",
     ]
     .iter()
     .map(OsString::from)
@@ -115,7 +120,7 @@ pub(crate) fn args(profile_dir: &Path, network: &ProfileNetwork) -> Vec<OsString
     dir.push(profile_dir);
     args.push(dir);
     if matches!(network, ProfileNetwork::Proxy { .. }) {
-        args.push(format!("--proxy-server={PROXY}").into());
+        args.push(format!("--proxy-server={BROWSER_PROXY}").into());
         // Loopback goes through the netproxy too, which knows the servers.
         args.push("--proxy-bypass-list=<-loopback>".into());
     }
@@ -130,6 +135,9 @@ pub(crate) struct Launched {
     pub(crate) child: Option<Child>,
     /// The last lines it wrote to stderr, once it closed it.
     pub(crate) stderr: Option<tokio::task::JoinHandle<Vec<String>>>,
+    /// The password its pages answer a proxy's challenge with: the
+    /// sandbox's bridge asks for it where the loopback is shared (macOS).
+    pub(crate) proxy_token: Option<String>,
 }
 
 impl std::fmt::Debug for Launched {
@@ -155,8 +163,14 @@ pub(crate) struct Chromium {
 }
 
 impl Chromium {
-    /// The line that starts it, through `/bin/sh` for the fds.
-    pub(crate) fn line(&self, profile: &SandboxProfile, profile_dir: &Path) -> Result<CommandLine> {
+    /// The line that starts it, through `/bin/sh` for the fds, with
+    /// `token` for a bridge that asks for one.
+    pub(crate) fn line(
+        &self,
+        profile: &SandboxProfile,
+        profile_dir: &Path,
+        token: &str,
+    ) -> Result<CommandLine> {
         if matches!(profile.network, ProfileNetwork::Open) {
             return Err(ProtocolError::new(
                 ErrorCode::Unavailable,
@@ -166,7 +180,7 @@ impl Chromium {
         let inner = CommandLine {
             program: self.program.clone(),
             args: args(profile_dir, &profile.network),
-            env: Vec::new(),
+            env: vec![(BROWSER_PROXY_TOKEN.into(), Some(token.into()))],
             cwd: profile_dir.to_path_buf(),
         };
         let wrapped = self.sandbox.wrap(profile, inner)?;
@@ -184,7 +198,8 @@ impl Chromium {
 
 impl Launch for Chromium {
     fn launch(&self, profile: &SandboxProfile, profile_dir: &Path) -> Result<Launched> {
-        let line = self.line(profile, profile_dir)?;
+        let token = format!("{:032x}", rand::random::<u128>());
+        let line = self.line(profile, profile_dir, &token)?;
         let mut command = Command::new(&line.program);
         command
             .args(&line.args)
@@ -221,6 +236,7 @@ impl Launch for Chromium {
             writer: Box::new(writer),
             child: Some(child),
             stderr,
+            proxy_token: Some(token),
         })
     }
 }
@@ -303,11 +319,13 @@ mod tests {
             },
         };
         let line = chromium
-            .line(&profile, Path::new("/t/profile"))
+            .line(&profile, Path::new("/t/profile"), "t0k")
             .expect("line");
         insta::assert_debug_snapshot!(line);
         profile.network = ProfileNetwork::Open;
-        let refused = chromium.line(&profile, Path::new("/t/profile")).err();
+        let refused = chromium
+            .line(&profile, Path::new("/t/profile"), "t0k")
+            .err();
         assert_eq!(refused.map(|e| e.code), Some(ErrorCode::Unavailable));
     }
 }

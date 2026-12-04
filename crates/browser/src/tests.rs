@@ -61,6 +61,8 @@ struct Script {
     popup: Arc<AtomicBool>,
     /// Messages the peer writes when the test says so.
     inject: Arc<Mutex<Option<Inject>>>,
+    /// The proxy password the launch hands over.
+    token: Arc<Mutex<Option<String>>>,
 }
 
 impl Launch for Script {
@@ -72,6 +74,7 @@ impl Launch for Script {
             writer: Box::new(writer),
             child: None,
             stderr: None,
+            proxy_token: lock(&self.token).clone(),
         })
     }
 }
@@ -242,16 +245,18 @@ struct Setup {
     crash: Arc<tokio::sync::Notify>,
     popup: Arc<AtomicBool>,
     inject: tokio::sync::mpsc::UnboundedSender<Value>,
+    token: Arc<Mutex<Option<String>>>,
 }
 
 fn setup() -> Setup {
     let script = Script::default();
     let (inject, injected) = tokio::sync::mpsc::unbounded_channel();
     *lock(&script.inject) = Some(injected);
-    let (sent, crash, popup) = (
+    let (sent, crash, popup, token) = (
         script.sent.clone(),
         script.crash.clone(),
         script.popup.clone(),
+        script.token.clone(),
     );
     let status = SandboxStatus::Available {
         name: "script".into(),
@@ -264,6 +269,7 @@ fn setup() -> Setup {
         crash,
         popup,
         inject,
+        token,
     }
 }
 
@@ -837,4 +843,46 @@ async fn a_sandbox_that_cannot_hold_it_starts_no_browser_even_if_it_would_wrap()
         .await;
     assert_eq!(opened.err().map(|e| e.code), Some(ErrorCode::Unavailable));
     assert_eq!(browser.pid(&SessionId("s1".into())), None);
+}
+
+#[tokio::test]
+async fn the_bridge_gets_its_token_and_a_site_never_does() {
+    let s = setup();
+    *lock(&s.token) = Some("t0k".into());
+    s.open("s1", "http://localhost:5173/").await.expect("open");
+    let enabled = s.until("Fetch.enable").await;
+    assert!(
+        enabled
+            .iter()
+            .any(|m| m.contains("Fetch.enable") && m.contains(r#""handleAuthRequests":true"#)),
+        "{enabled:?}"
+    );
+    let challenge = |request: &str, source: &str, origin: &str| {
+        json!({"method": "Fetch.authRequired", "sessionId": "S1", "params": {
+            "requestId": request, "request": {"url": "http://localhost:5173/"},
+            "authChallenge": {"source": source, "origin": origin, "scheme": "basic", "realm": "ovra"},
+        }})
+    };
+    let _ = s
+        .inject
+        .send(challenge("a1", "Proxy", "http://127.0.0.1:1"));
+    let _ = s
+        .inject
+        .send(challenge("a2", "Server", "http://127.0.0.1:1"));
+    let _ = s
+        .inject
+        .send(challenge("a3", "Proxy", "http://proxy.example:8080"));
+    let sent = s.until(r#""requestId":"a3""#).await;
+    let answers: Vec<&String> = sent
+        .iter()
+        .filter(|m| m.contains("continueWithAuth"))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            r#"S1 Fetch.continueWithAuth {"authChallengeResponse":{"password":"t0k","response":"ProvideCredentials","username":"ovra"},"requestId":"a1"}"#,
+            r#"S1 Fetch.continueWithAuth {"authChallengeResponse":{"response":"CancelAuth"},"requestId":"a2"}"#,
+            r#"S1 Fetch.continueWithAuth {"authChallengeResponse":{"response":"CancelAuth"},"requestId":"a3"}"#,
+        ]
+    );
 }

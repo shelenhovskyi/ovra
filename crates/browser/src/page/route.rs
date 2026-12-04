@@ -13,7 +13,7 @@ impl Page {
     /// Answers matching requests from `routes` from now on; with none,
     /// fetch and XHR go on unpaused again.
     pub(crate) async fn route(&self, routes: Vec<Route>) -> Result<()> {
-        let mut patterns = hold_documents();
+        let mut patterns = hold_documents(self.proxy_token.as_deref());
         if !routes.is_empty()
             && let Some(list) = patterns["patterns"].as_array_mut()
         {
@@ -46,8 +46,11 @@ impl Page {
         state.routes.clear();
         state.routes_origin = None;
         drop(state);
-        self.cdp
-            .send(Some(&self.cdp_session), "Fetch.enable", hold_documents());
+        self.cdp.send(
+            Some(&self.cdp_session),
+            "Fetch.enable",
+            hold_documents(self.proxy_token.as_deref()),
+        );
     }
 
     /// The CDP command for a paused fetch or XHR request: the first
