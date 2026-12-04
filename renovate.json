@@ -4,6 +4,12 @@
   "rangeStrategy": "pin",
   "timezone": "Europe/Kyiv",
   "schedule": ["before 9am on monday"],
+  "updateNotScheduled": false,
+  "rebaseWhen": "conflicted",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 9am on the first day of the month"]
+  },
   "prConcurrentLimit": 3,
   "prHourlyLimit": 2,
   "reviewers": [],
