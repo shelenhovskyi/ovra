@@ -85,6 +85,7 @@ const retries = () => [...document.querySelectorAll("button")].filter((b) => b.t
 
 it("keeps Retry on a turn's error when only the turn's end line follows it", () => {
   const usage = { input_tokens: 40_000, output_tokens: 3_600, cost_micro_usd: null };
+  agentPrefs.showResources = true;
   app = mount(Transcript, {
     target: document.body,
     props: {
@@ -99,6 +100,7 @@ it("keeps Retry on a turn's error when only the turn's end line follows it", () 
   flushSync();
   expect(document.querySelector(".divider")?.textContent).toContain("Turn ended");
   expect(retries()).toHaveLength(1);
+  agentPrefs.showResources = false;
 });
 
 it("says the person stopped a turn, as no error and with no Retry", () => {
@@ -397,7 +399,7 @@ it("says when Ovra stopped a program that waited for input nobody can give", () 
   expect(line?.getAttribute("title")).toContain("Claude got the reason");
 });
 
-it("shows a turn's tokens on its end line and its hover only with usage on in Settings", () => {
+it("draws a turn's end line, with its tokens and their hover, only with usage on in Settings", () => {
   const usage = { input_tokens: 40_000, output_tokens: 3_600, cost_micro_usd: null };
   const messages: AgentMessage[] = [
     { kind: "user_text", text: "Fix it", from: "person" },
@@ -407,8 +409,7 @@ it("shows a turn's tokens on its end line and its hover only with usage on in Se
   flushSync();
   const line = () => document.querySelector(".divider")?.textContent ?? "";
   const hover = () => document.querySelector(".divider")?.getAttribute("title") ?? null;
-  expect(line()).toBe("Turn ended");
-  expect(hover()).toBeNull();
+  expect(document.querySelector(".divider")).toBeNull();
   agentPrefs.showResources = true;
   flushSync();
   expect(line()).toContain("43.6k tokens");

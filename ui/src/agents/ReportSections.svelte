@@ -96,15 +96,9 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
 </div>
 
 <style>
-  /* Rows apart by hairlines, no frames; the body starts on the title's line. */
+  /* Rows apart by their own height, no lines or frames (owner, 2026-12-04: too many rules); the body starts on the title's line. */
   .sections {
     margin: var(--sp-4) 0 0;
-  }
-  .section {
-    border-top: 1px solid var(--s3);
-  }
-  .section:last-child {
-    border-bottom: 1px solid var(--s3);
   }
   /* The row and, at its end, the one thing to do with it, on the title's baseline. */
   .head-row {

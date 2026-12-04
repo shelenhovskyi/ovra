@@ -160,15 +160,19 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The entries last shown: their rows need no update when a message comes. */
 let previous: ReturnType<typeof entries> = [];
 /**
- * Without usage (a fake agent, say) a turn's end line would say nothing;
- * Claude's copy of the error its turn ended with would say it twice.
+ * A turn's end line shows only with usage on in Settings, where it carries
+ * the turn's tokens: otherwise the next message already says the turn ended,
+ * and a stopped or failed turn says so in its own row (owner, 2026-12-04).
+ * Without usage (a fake agent, say) it would say nothing; Claude's copy of the error its turn ended with would say it twice.
  * Entries that did not change stay the same objects (`keepSame`).
  */
 const shown = $derived.by(() => {
   const next = entries(
     // The passport shows under the task's Details, when the person turned it on.
     withoutEchoes(messages).filter(
-      (m) => m.kind !== "started" && (m.kind !== "turn_end" || m.usage.input_tokens + m.usage.output_tokens > 0),
+      (m) =>
+        m.kind !== "started" &&
+        (m.kind !== "turn_end" || (agentPrefs.showResources && m.usage.input_tokens + m.usage.output_tokens > 0)),
     ),
   );
   previous = keepSame(previous, next);
@@ -584,9 +588,9 @@ const LITERAL: ReadonlySet<string> = new Set([
             onstart={message === lastAnswer ? onstartitems : undefined}
           />
         {:else if message.kind === "turn_end"}
-          <!-- A thin divider, not a row: tokens on the line and the full numbers on hover only with usage on in Settings. -->
-          <span class="divider" title={agentPrefs.showResources ? usageText(message.usage, billing) : undefined}
-            >Turn ended{#if agentPrefs.showResources}&nbsp;· {turnCost(message.usage, billing)}{/if}</span
+          <!-- A thin divider, not a row, only with usage on in Settings: tokens on the line, full numbers on hover. -->
+          <span class="divider" title={usageText(message.usage, billing)}
+            >Turn ended&nbsp;· {turnCost(message.usage, billing)}</span
           >
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
