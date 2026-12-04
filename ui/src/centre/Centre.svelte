@@ -22,6 +22,7 @@ let {
   heard = false,
   place,
   title,
+  trail,
   actions,
   meta,
   corner,
@@ -35,6 +36,8 @@ let {
   /** Whose scroll the body keeps: "coordinator" or a session id. */
   place: string;
   title?: Snippet;
+  /** Where the page sits, before the title: "Coordinator ›" and the task a part belongs to. */
+  trail?: Snippet;
   actions?: Snippet;
   /** The line under the title: state, repositories, links. */
   meta?: Snippet;
@@ -52,6 +55,7 @@ const headingId = `centre-title-${++centres}`;
   <div class="head">
     <div class="col">
       <div class="r1">
+        {#if trail}<nav class="trail" aria-label="Breadcrumb">{@render trail()}</nav>{/if}
         <h2 id={headingId} class="title" class:visually-hidden={heard} title={label} tabindex="-1">
           {#if title}{@render title()}{:else}{label}{/if}
         </h2>
@@ -147,6 +151,17 @@ const headingId = `centre-title-${++centres}`;
     overflow: hidden;
     font: var(--t-title3);
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The way back sits before the title, quieter, and gives way first on a narrow centre. */
+  .trail {
+    display: flex;
+    flex: 0 3 auto;
+    align-items: center;
+    gap: var(--sp-1);
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-2);
     white-space: nowrap;
   }
   .title:focus:not(:focus-visible) {

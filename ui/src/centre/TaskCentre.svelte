@@ -80,7 +80,7 @@ const whole = $derived(
   role?.kind === "worker" && role.coordinator ? (sessions.byId.get(role.coordinator) ?? null) : null,
 );
 const messages = $derived(sessions.transcripts.get(session) ?? []);
-// "Your message" in More: the person's line in the Coordinator conversation that started this task.
+// The "Coordinator" crumb: the person's line in the Coordinator conversation that started this task.
 $effect(() => {
   if (info) coordinator.watch(info.project);
 });
@@ -223,6 +223,23 @@ function show(tab: SideTab): void {
   </Centre>
 {:else}
   <Centre label={info.title} place={session}>
+    {#snippet trail()}
+      <!-- Coordinator > task > part: back to the person's line that started the task, or to the task a part belongs to. -->
+      <button
+        type="button"
+        class="crumb"
+        data-testid="crumb-coordinator"
+        title={fromLine ? "Your message in the Coordinator conversation" : undefined}
+        onclick={() => (fromLine ? coordinator.show(workspace, fromLine.id) : workspace.openCoordinator())}
+        >Coordinator</button
+      ><span aria-hidden="true">›</span>
+      {#if whole}
+        {@const up = whole}
+        <button type="button" class="crumb" data-testid="crumb-task" title={up.title} onclick={() => workspace.openTask(up.id)}
+          >{up.title}</button
+        ><span aria-hidden="true">›</span>
+      {/if}
+    {/snippet}
     {#snippet actions()}
       {#if stoppable}
         <button
@@ -242,12 +259,6 @@ function show(tab: SideTab): void {
         {agent}
         {kept}
         tabs={more}
-        places={[
-          ...(fromLine
-            ? [{ label: "Your message", run: () => fromLine && coordinator.show(workspace, fromLine.id) }]
-            : []),
-          ...(whole ? [{ label: `Open “${whole.title}”`, run: () => whole && workspace.openTask(whole.id) }] : []),
-        ]}
         onarchived={() => workspace.openCoordinator()}
         onshow={show}
       />
@@ -329,6 +340,21 @@ function show(tab: SideTab): void {
 {/if}
 
 <style>
+  /* The way back before the title: plain text that lights up under the pointer. */
+  .crumb {
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .crumb:hover {
+    color: var(--text);
+  }
   /* Warm: no copy stands between this task and the person's files. */
   /* Where it works, not a state: in the quiet colour, with a folder (owner, 2026-12-04, design-leads 2A). */
   .folder {

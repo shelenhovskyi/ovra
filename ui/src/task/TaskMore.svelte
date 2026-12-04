@@ -40,7 +40,6 @@ let {
   agent,
   kept,
   tabs,
-  places = [],
   actions = [],
   repos = [],
   onarchived,
@@ -54,8 +53,6 @@ let {
   kept: ReviewItem | null;
   /** The tabs the task has besides its conversation, review and code. */
   tabs: TaskTab[];
-  /** Where the task came from: the person's message, the task it is part of. */
-  places?: { label: string; run: () => void }[];
   /** What the page puts first: Undo, Commit…, Access. */
   actions?: MenuEntry[];
   /** The repositories the task changes, said in Details when there are several. */
@@ -194,14 +191,21 @@ async function rename(): Promise<void> {
   }
 }
 
+/** A menu item that opens one of the task's dialogs. */
+function opens(to: typeof open): () => void {
+  return () => {
+    open = to;
+  };
+}
+
 function menu(): void {
   const box = button?.getBoundingClientRect();
   // A function, so the open menu follows the task: Undo once a Keep lands, Archive once it stopped.
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: button ?? null }, () => [
     ...actions,
     actions.some(Boolean) && "separator",
-    { label: "Details", run: () => (open = "details") },
-    session.mode !== "research" && { label: "What it did without asking", run: () => (open = "did") },
+    { label: "Details", run: opens("details") },
+    session.mode !== "research" && { label: "What it did without asking", run: opens("did") },
     {
       label: "Rename…",
       run: () => {
@@ -209,16 +213,15 @@ function menu(): void {
         open = "rename";
       },
     },
-    ...places,
     tabs.includes("terminal") && { label: "Terminal", run: () => show("terminal") },
     tabs.includes("preview") && { label: "Preview", run: () => show("preview") },
     toTerminal && { label: "Continue in terminal", run: () => void continueInTerminal() },
-    kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: () => (open = "pr") },
-    followable && { label: "Next task on top of this…", run: () => (open = "next") },
+    kept !== null && canOpenKeptPr(kept) && { label: "Upload and open a pull request…", run: opens("pr") },
+    followable && { label: "Next task on top of this…", run: opens("next") },
     "separator",
     findHere.current && { label: "Find in conversation", keys: "Mod+F", run: () => void findHere.current?.show() },
     { label: "Copy as Markdown", run: () => void copy() },
-    { label: "Save as Markdown…", run: () => (open = "save") },
+    { label: "Save as Markdown…", run: opens("save") },
     "separator",
     archivable && {
       label: stopsWork ? "Archive…" : "Archive",

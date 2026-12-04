@@ -266,6 +266,49 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   target.remove();
 });
 
+it("lists the commands of the part picked on Parts or Changes on the Terminal tab, or the whole task's", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const sessions = agentSessions(transport);
+  sessions.byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Ship it",
+    status: { state: "idle" },
+  } as unknown as SessionInfo);
+  for (const [id, command] of [
+    ["w1", "cargo test"],
+    ["w2", "pnpm build"],
+  ] as const) {
+    sessions.byId.set(id, { id, project: "p1", title: id, status: { state: "idle" } } as unknown as SessionInfo);
+    sessions.roles.set(id, { kind: "worker", name: id, coordinator: "t1" } as never);
+    sessions.transcripts.set(id, [{ kind: "tool_use", id: `${id}-a`, name: "Bash", input: { command } }]);
+  }
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "terminal", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+
+  const listed = () => target.querySelector("[data-testid=agent-commands]")?.textContent ?? "";
+  const chips = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label='Commands of'] button")];
+  expect([listed().includes("cargo test"), listed().includes("pnpm build")]).toEqual([true, true]);
+  // The part picked elsewhere (Parts, Changes) is the one the Terminal shows.
+  sidePick.part = "w2";
+  flushSync();
+  expect([listed().includes("cargo test"), listed().includes("pnpm build")]).toEqual([false, true]);
+  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  // Pressing it again shows the whole task's commands.
+  chips()[1]?.click();
+  flushSync();
+  expect([sidePick.part, listed().includes("cargo test")]).toEqual([null, true]);
+  target.remove();
+});
+
 it("folds a task's finished parts behind one chip and opens on a part that waits or works", () => {
   const words = { a: "no-changes", b: "working", c: "kept", d: "wants-approval" } as const;
   const wordOf = (id: string) => words[id as keyof typeof words];

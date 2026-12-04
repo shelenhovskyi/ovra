@@ -135,6 +135,8 @@ const changed = $derived(changedSessions(task, inbox.items));
 const picked = $derived(sidePick.part);
 const shown = $derived(picked && changed.includes(picked) ? picked : (changed[0] ?? info?.id ?? null));
 const label = $derived(info ? "What this task touches" : "Your project");
+/** Whose commands the Terminal tab lists: the part picked on Parts or Changes, else the whole task's. */
+const commandsOf = $derived(picked && task.includes(picked) ? [picked] : task);
 
 /** The task's review, one per selected task; the dock's decision bar shares what was read through `reviewReads`. */
 const review = $derived(shown ? openReview(inbox, shown, (s) => sessions.transcriptOf(s)) : null);
@@ -542,6 +544,21 @@ $effect(() => {
   {/if}
 {/snippet}
 
+{#snippet partsOf(shownPart: SessionId | null)}
+  <!-- One part's commands, or the whole task's: pressing the shown part again shows them all. -->
+  <div class="parts" role="group" aria-label="Commands of">
+    {#each parts as each (each)}
+      <button
+        type="button"
+        class="btn sm part"
+        aria-pressed={each === shownPart}
+        title={sessions.name(each)}
+        onclick={() => (sidePick.part = each === shownPart ? null : each)}><span class="name">{partName(each)}</span></button
+      >
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet body()}
   <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body" data-scroll-fallback>
     {#if tab === "parts" && talkingInfo}
@@ -572,7 +589,8 @@ $effect(() => {
           </div>
         {:else}
           <div class="pad">
-            <AgentCommands messages={task.flatMap((id) => sessions.transcripts.get(id) ?? [])} />
+            {#if parts.length > 1}{@render partsOf(commandsOf.length === 1 ? (commandsOf[0] ?? null) : null)}{/if}
+            <AgentCommands messages={commandsOf.flatMap((id) => sessions.transcripts.get(id) ?? [])} />
           </div>
         {/if}
       {:else}

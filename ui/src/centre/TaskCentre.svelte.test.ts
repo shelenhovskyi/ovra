@@ -5,7 +5,6 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { coordinatorThread } from "../coordinator/thread.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
-import { closeContextMenu, contextMenu, type MenuItem } from "../menu/context-menu.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -71,13 +70,8 @@ it("shows the task with its state, Stop and the side's button in the header, the
   sessions.roles.delete("w1");
   flushSync();
 
-  // "Your message" in More opens the Coordinator conversation at the person's line.
-  document.querySelector<HTMLButtonElement>("[aria-label=More]")?.click();
-  const item = contextMenu.open?.entries.find(
-    (e): e is MenuItem => !!e && e !== "separator" && e.label === "Your message",
-  );
-  item?.run();
-  closeContextMenu(false);
+  // The "Coordinator" crumb before the title opens the Coordinator conversation at the person's line.
+  document.querySelector<HTMLButtonElement>("[data-testid=crumb-coordinator]")?.click();
   expect([workspace.selected, coordinatorThread(core).shown]).toEqual(["coordinator", 1]);
   workspace.openTask("s1");
   flushSync();
@@ -328,4 +322,26 @@ it("offers Try it in the dock while the task's changes wait for a decision, when
   reviewInbox(core).items = [];
   await settle();
   expect(tryIt()).toBeNull();
+});
+
+it("leads a part's page back through its task to the Coordinator", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.addSession("p1", "fix-csv", { state: "working" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  sessions.roles.set("s2", { kind: "worker", coordinator: "s1" } as never);
+  workspace.openTask("s2");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s2" } });
+  await settle();
+
+  const crumbs = [...document.querySelectorAll("nav[aria-label=Breadcrumb] button")].map((b) => b.textContent);
+  expect(crumbs).toEqual(["Coordinator", "Fix the export"]);
+  document.querySelector<HTMLButtonElement>("[data-testid=crumb-task]")?.click();
+  expect(workspace.selected).toBe("s1");
+  // Without the person's line to go back to, the Coordinator crumb opens its page.
+  document.querySelector<HTMLButtonElement>("[data-testid=crumb-coordinator]")?.click();
+  expect(workspace.selected).toBe("coordinator");
 });
