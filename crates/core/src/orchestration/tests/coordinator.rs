@@ -942,9 +942,10 @@ async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged()
         must_answer: true,
         ..Choices::default()
     };
+    // Parts ask their lead; the lead asks the person what only they decide.
     let asked = f
         .core
-        .board_ask_choosing(&figma, "person", "Copy 4 files into the project?", must)
+        .board_ask_choosing(&boss, "person", "Copy 4 files into the project?", must)
         .unwrap_or_else(|e| panic!("{e}"));
 
     // A question only the person answers takes their own words.
