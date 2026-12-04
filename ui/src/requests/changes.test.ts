@@ -139,5 +139,20 @@ group("a settings request", () => {
     const params = write.params;
     expect([params.project, params.path, params.expected_mtime_ms]).toEqual(["p1", ".ovra/servers.json", 7]);
     expect(JSON.parse(params.text).servers.map((s: { name: string }) => s.name)).toEqual(["api", "web"]);
+    // A name or port the file has already is refused, and nothing is written.
+    for (const clash of [
+      { name: "api", command: ["x"], port: 9000 },
+      { name: "docs", command: ["x"], port: 8080 },
+    ]) {
+      const refused = await apply(transport, session, [{ key: "server", server: clash }]).catch((e: unknown) => e);
+      expect((refused as AppliedSome).made).toBe(0);
+    }
+    expect(written).toHaveLength(1);
+    // Where an argument ends is plain on the card.
+    const blurred = describe(
+      { key: "server", server: { name: "web", command: ["pnpm", "dev --host 0.0.0.0", "a\u00a0b"], port: 5173 } },
+      { session, newTasks: null, here: SANDBOX },
+    );
+    expect(blurred.text).toBe('Dev server web: pnpm "dev --host 0.0.0.0" "a\u00a0b", port 5173');
   });
 });

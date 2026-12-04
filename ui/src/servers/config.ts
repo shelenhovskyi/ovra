@@ -48,6 +48,12 @@ export async function addServer(transport: Transport, project: ProjectId, def: S
   } catch (err) {
     if (!(err instanceof CoreError && err.code === "not_found")) throw err;
   }
+  // The core refuses a file with two servers of one name or port: the form checks this first,
+  // an agent's request (requests/changes.ts) only here.
+  for (const known of file.servers as Partial<ServerDef>[]) {
+    if (known?.name === def.name) throw new Error(`A server named ${def.name} exists already.`);
+    if (known?.port === def.port) throw new Error(`Another server uses port ${def.port}.`);
+  }
   const text = `${JSON.stringify({ ...file, servers: [...file.servers, def] }, null, 2)}\n`;
   // With the time it was read, a change made meanwhile is refused, not overwritten.
   await transport.call({ method: "fs.write_file", params: { project, path: CONFIG, text, expected_mtime_ms: mtime } });

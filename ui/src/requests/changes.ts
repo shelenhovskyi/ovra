@@ -56,11 +56,16 @@ export function describe(change: SettingsChange, now: Now): ChangeLine {
       const { name, command, cwd, port } = change.server;
       const where = cwd ? ` in ${cwd}` : "";
       return {
-        text: `Dev server ${name}: ${command.join(" ")}${where}, port ${port}`,
+        text: `Dev server ${name}: ${command.map(shown).join(" ")}${where}, port ${port}`,
         risk: "Ovra runs this command each time the server starts.",
       };
     }
   }
+}
+
+/** An argument as it runs: quoted when a space or a character outside ASCII could blur where it ends. */
+function shown(arg: string): string {
+  return /^[\x21-\x7e]+$/.test(arg) ? arg : JSON.stringify(arg);
 }
 
 /** What a looser level risks, as its access menu says it. */

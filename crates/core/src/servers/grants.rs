@@ -112,12 +112,24 @@ pub(crate) fn granted_ports(core: &Core, session: &SessionId) -> Vec<u16> {
 }
 
 /// The ports defined in `dir` when a session starts there, which its
-/// sandbox forwards to its netproxy. None while servers cannot run.
-pub(crate) async fn forward(core: &Core, dir: &Path) -> Vec<u16> {
+/// sandbox forwards to its netproxy: a worker's (`worker`) also those of
+/// the main checkout its own file does not name (`defs::of`). None while
+/// servers cannot run.
+pub(crate) async fn forward(
+    core: &Core,
+    project: &ProjectId,
+    worker: Option<&SessionId>,
+    dir: &Path,
+) -> Vec<u16> {
     if let SandboxStatus::Unavailable { .. } = core.dev_servers().dev.status() {
         return Vec::new();
     }
-    defs::read(core.fs_service(), dir)
+    let place = super::Place {
+        project: project.clone(),
+        session: worker.cloned(),
+        dir: dir.to_path_buf(),
+    };
+    defs::of(core, &place)
         .await
         .map(|found| {
             found

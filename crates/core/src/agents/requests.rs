@@ -1423,7 +1423,8 @@ async fn run(
     // A research session has no tool that could reach a server.
     let forward = match &core {
         Some(core) if mode != SessionMode::Research => {
-            crate::servers::forward(core, &launch.cwd).await
+            let worker = (mode == SessionMode::Isolated).then_some(id);
+            crate::servers::forward(core, &project, worker, &launch.cwd).await
         }
         _ => Vec::new(),
     };

@@ -225,8 +225,8 @@ async fn a_ready_server_is_granted_to_the_sessions_of_its_work_dir_only() {
         .unwrap_or_default();
     assert_eq!(
         forwards,
-        [vec![5173, 8080], vec![]],
-        "the worker started before its file"
+        [vec![5173, 8080], vec![5173, 8080]],
+        "the worker started before its own file: the main checkout's ports"
     );
 
     let web = person_starts(&f, "web").await;
