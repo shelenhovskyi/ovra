@@ -571,6 +571,11 @@ pub(crate) mod tests {
             TASK_PROMPT,
         ] {
             assert!(prompt.contains("## Needs you"), "{prompt}");
+            // Ovra's English notes and board entries must not switch the reply's language.
+            assert!(
+                prompt.contains("the person last wrote to you in"),
+                "{prompt}"
+            );
         }
         // The rules start on a line of their own after the role's text.
         assert!(WORKER_PROMPT.contains(".\n\nHow to write what the person reads"));

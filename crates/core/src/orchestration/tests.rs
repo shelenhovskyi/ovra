@@ -3364,6 +3364,7 @@ async fn claims_that_meet_are_told_and_an_idle_worker_is_not_woken() {
     // The coordinator is woken for the overlap; idle lint is not.
     let boss = board_notes(transcript(&f.core, "s1").await);
     assert_eq!(boss.len(), 1, "{boss:?}");
+    assert!(boss[0].contains("in the language they last wrote to you in"));
     assert!(boss[0].contains("<board-entry id=\"b1\" author=\"worker:lint\" kind=\"claim\""));
     assert!(boss[0].contains("<board-entry id=\"b2\" author=\"worker:docs\" kind=\"claim\""));
     assert!(board_notes(transcript(&f.core, "s2").await).is_empty());
