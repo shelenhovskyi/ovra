@@ -409,6 +409,8 @@ const VERB_FORMS: [string, string, string][] = [
   ["Check", "Checked", "Checking"],
   ["Evaluate", "Evaluated", "Evaluating"],
   ["Swipe", "Swiped", "Swiping"],
+  ["Update", "Updated", "Updating"],
+  ["Install", "Installed", "Installing"],
 ];
 const PAST = Object.fromEntries(VERB_FORMS.map(([verb, past]) => [verb, past]));
 const NOW = Object.fromEntries(VERB_FORMS.map(([verb, , now]) => [verb, now]));

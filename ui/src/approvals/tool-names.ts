@@ -16,6 +16,8 @@ const OVRA: Record<string, string> = {
   answer: "Answer a question",
   post: "Post a note on the board",
   read_board: "Read the board",
+  set_steps: "Update the task's steps",
+  request_settings_change: "Ask to change a setting",
   server_list: "List the dev servers",
   server_start: "Start a dev server",
   server_stop: "Stop a dev server",
@@ -55,6 +57,9 @@ const OVRA: Record<string, string> = {
   simulator_type: "Type in the simulator",
   simulator_key: "Press a key on the simulator",
   simulator_home: "Press Home on the simulator",
+  simulator_install: "Install the app on the simulator",
+  simulator_launch: "Start the app on the simulator",
+  simulator_type_password: "Type a password in the simulator",
 };
 
 function str(input: unknown, key: string): string | undefined {

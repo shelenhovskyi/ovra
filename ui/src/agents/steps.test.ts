@@ -374,6 +374,8 @@ it("names tools of no shared kind in a step and in a burst, and counts them when
   const board = step("b1", "mcp__ovra__read_board");
   expect(stepLabel(board, describeTool("mcp__ovra__read_board", {}, undefined).action)).toBe("Read the board");
   expect(stepIcon(step("p1", "mcp__ovra__browser_open"))).toBe("globe");
+  const steps = step("s1", "mcp__ovra__set_steps");
+  expect(stepLabel(steps, describeTool("mcp__ovra__set_steps", {}, undefined).action)).toBe("Updated the task's steps");
   expect(burstLabel([board, step("b2", "mcp__ovra__read_board"), step("r1", "mcp__redmine__get_issue")])).toBe(
     "Read the board twice, used get issue (Redmine)",
   );
