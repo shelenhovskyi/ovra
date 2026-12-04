@@ -67,7 +67,7 @@ pub(crate) use ready::forget_project as forget_ready_copy;
 pub(crate) use review::{end_committed_keeps, review_folder, waits_for_review};
 pub(crate) use saved::restore;
 pub use settle::Settle;
-pub(crate) use settle::person_wrote;
+pub(crate) use settle::{Written, person_wrote};
 pub(crate) use slots::{
     Reservation, capacity, research_view as research_limit, reserve, reserve_research, set_limit,
     set_research_limit, start_next_queued, start_queued, view as limit,

@@ -9,7 +9,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{Result, behind, conflict, forbidden, not_found, review, tasks};
+use super::{Result, behind, check, conflict, forbidden, not_found, review, tasks};
 use crate::Core;
 use crate::protocol::agents::{SessionId, SessionMode};
 use crate::protocol::review::{ChangedBy, ReviewItem, ReviewState};
@@ -41,9 +41,29 @@ pub(super) fn tick() -> u64 {
     TICKS.fetch_add(1, Ordering::Relaxed) + 1
 }
 
-/// The person's `text` reached `session`'s transcript; `phone`: written on
-/// a paired phone. Kept when `session` leads a task.
-pub(crate) fn person_wrote(core: &Core, session: &SessionId, text: &str, phone: bool) {
+/// When and where the person wrote a message: taken when they sent or
+/// queued it, so words queued before a part's work was ready never count
+/// as written after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Written {
+    tick: u64,
+    /// On a paired phone.
+    phone: bool,
+}
+
+impl Written {
+    /// Written now; `phone`: on a paired phone.
+    pub(crate) fn now(phone: bool) -> Self {
+        Self {
+            tick: tick(),
+            phone,
+        }
+    }
+}
+
+/// The person's `text`, as `written`, reached `session`'s transcript. Kept
+/// when `session` leads a task.
+pub(crate) fn person_wrote(core: &Core, session: &SessionId, text: &str, written: Written) {
     let orchestration = core.orchestration_state();
     let mut state = orchestration.lock();
     if state
@@ -52,16 +72,16 @@ pub(crate) fn person_wrote(core: &Core, session: &SessionId, text: &str, phone: 
         .any(|t| !t.solo && &t.coordinator == session)
     {
         let heard = Heard {
-            tick: tick(),
+            tick: written.tick,
             text: text.to_owned(),
-            phone,
+            phone: written.phone,
             used: false,
         };
         state.heard.insert(session.clone(), heard);
     }
 }
 
-/// An item that may be settled, with the fingerprint a Keep checks.
+/// An item to settle, with the fingerprint a Keep checks.
 struct Ready {
     id: crate::protocol::review::ReviewId,
     fingerprint: Option<String>,
@@ -87,6 +107,8 @@ impl Core {
             ));
         }
         let heard = words(self, &caller.session)?;
+        // Every check first, with nothing changed: a refused call, or one
+        // that lost the words to another, leaves each part's copy as it was.
         let mut ready = Vec::new();
         for agent in agents {
             let worker = task
@@ -119,15 +141,28 @@ impl Core {
                     worker.name
                 )));
             }
-            let fingerprint = settles(self, &entry, settle).await?.map_err(refuse)?;
-            ready.push(Ready {
-                id: entry.id,
-                fingerprint,
-            });
+            let look = settles(self, &entry, settle).await?.map_err(refuse)?;
+            ready.push((worker.name.clone(), entry.id, look));
         }
         take_words(self, &caller.session, heard.tick)?;
+        let mut kept = Vec::new();
+        for (name, id, look) in ready {
+            let merged = merged(self, &id, look)
+                .await
+                .and_then(|m| m.map_err(|why| forbidden(format!("{name}: {why}"))));
+            let fingerprint = match merged {
+                Ok(fingerprint) => fingerprint,
+                Err(e) => {
+                    // Parts merged before it only took the project's own
+                    // changes, which merged cleanly, as Ovra's keep does.
+                    give_back(self, &caller.session, heard.tick);
+                    return Err(e);
+                }
+            };
+            kept.push(Ready { id, fingerprint });
+        }
         let mut items = Vec::new();
-        for Ready { id, fingerprint } in ready {
+        for Ready { id, fingerprint } in kept {
             let words = Some(heard.text.clone());
             let done = match settle {
                 Settle::Keep => {
@@ -205,16 +240,31 @@ fn give_back(core: &Core, lead: &SessionId, tick: u64) {
     }
 }
 
-/// Whether the lead may settle `entry` as `settle` says: `Ok(Ok(_))` with
-/// the fingerprint a Keep checks, `Ok(Err(why))` when it stays the
-/// person's: protected files, git hooks or config, or, for a Keep, files
-/// the project changed too that do not merge.
+/// Why a file the project changed too keeps the item the person's.
+const CLASH: &str =
+    "files it changed changed in the project too; the person settles that in Review";
+
+/// What a settle that may go on does before Keep or Discard.
+struct Look {
+    /// The fingerprint a Keep checks.
+    fingerprint: Option<String>,
+    /// The project's changes to its files merge cleanly into the part's
+    /// copy first.
+    merge: bool,
+}
+
+/// Whether the lead may settle `entry` as `settle` says, changing nothing:
+/// `Ok(Ok(_))` when it may, `Ok(Err(why))` when it stays the person's:
+/// protected files, git hooks or config, or, for a Keep, what holds Ovra's
+/// own keep too (`auto_keep`): a check that has not passed on these very
+/// files, warnings about weakened tests, files the project changed too
+/// that do not merge.
 async fn settles(
     core: &Core,
     entry: &review::Entry,
     settle: Settle,
-) -> Result<std::result::Result<Option<String>, &'static str>> {
-    let (files, fingerprint, _) = review::listed(core, entry, None).await?;
+) -> Result<std::result::Result<Look, &'static str>> {
+    let (files, fingerprint, tree) = review::listed(core, entry, None).await?;
     if !files.iter().any(|f| f.by != ChangedBy::Outside) {
         return Ok(Err("it has no changes of its own"));
     }
@@ -233,25 +283,55 @@ async fn settles(
             "it changes git hooks or config; the person decides on those in Review",
         ));
     }
-    // Discarding brings nothing into the project: no clash to settle.
+    let look = Look {
+        fingerprint,
+        merge: false,
+    };
+    // Discarding brings nothing into the project: no check, warning or
+    // clash to settle.
     if settle == Settle::Discard {
-        return Ok(Ok(fingerprint));
+        return Ok(Ok(look));
     }
     let root = core.root(&entry.project)?;
+    let passed = match check::defined(core.fs_service(), &root).await {
+        Ok(false) => true,
+        Ok(true) => review::find(core, &entry.id)?
+            .check
+            .is_some_and(|c| c.passed_on(tree.as_ref())),
+        Err(_) => false,
+    };
+    if !passed || !super::warnings::of(core, entry).await?.is_empty() {
+        return Ok(Err(
+            "it has warnings or a check that has not passed; the person decides in Review",
+        ));
+    }
     if let Ok(main) = core.worktrees().look(root.clone()).await {
         behind::fill(core, entry, &mut item, &root, &main).await;
     }
-    let clash = "files it changed changed in the project too; the person settles that in Review";
-    let Some(behind) = item.behind.filter(|b| !b.clashes.is_empty()) else {
-        return Ok(Ok(fingerprint));
-    };
-    if !behind.merges {
-        return Ok(Err(clash));
+    match item.behind.filter(|b| !b.clashes.is_empty()) {
+        None => Ok(Ok(look)),
+        Some(behind) if behind.merges => Ok(Ok(Look {
+            merge: true,
+            ..look
+        })),
+        Some(_) => Ok(Err(CLASH)),
     }
-    // As Ovra's own keep: only once the project's changes merged cleanly.
-    let merged = behind::merge_for_keep(core, &entry.id, fingerprint.clone(), false).await?;
-    if merged == fingerprint {
-        return Ok(Err(clash));
+}
+
+/// The fingerprint Keep checks once the project's changes merged into the
+/// copy of item `id`, as Ovra's own keep does; only after the lead took
+/// the person's words, so a refused call changes nothing.
+async fn merged(
+    core: &Core,
+    id: &crate::protocol::review::ReviewId,
+    look: Look,
+) -> Result<std::result::Result<Option<String>, &'static str>> {
+    if !look.merge {
+        return Ok(Ok(look.fingerprint));
+    }
+    let merged = behind::merge_for_keep(core, id, look.fingerprint.clone(), false).await?;
+    if merged == look.fingerprint {
+        return Ok(Err(CLASH));
     }
     Ok(Ok(merged))
 }

@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::Core;
+use crate::orchestration::Written;
 use crate::orchestration::direct::Direct;
 use crate::policy::offer::Offer;
 use crate::protocol::agents::SandboxReport;
@@ -78,26 +79,7 @@ pub(crate) fn queue_parts(
             "this session runs in a terminal: type the message on its screen",
         ));
     }
-    queue::queue(ctx, session, parts, Vec::new(), false)
-}
-
-/// Runs `f`, which adds messages to `session`'s transcript; with `phone`,
-/// the person's words among them are marked as written on a paired phone,
-/// where Keep and Discard are not allowed: a task's lead may not settle
-/// reviews on them (`docs/adr/0030-the-lead-settles-reviews-on-the-persons-words.md`).
-pub(super) fn on_phone<T>(
-    sessions: &Sessions,
-    session: &SessionId,
-    phone: bool,
-    f: impl FnOnce() -> T,
-) -> T {
-    if !phone {
-        return f();
-    }
-    let _ = sessions.find(session, |s| s.session.phone = true);
-    let out = f();
-    let _ = sessions.find(session, |s| s.session.phone = false);
-    out
+    queue::queue(ctx, session, parts, Vec::new(), Written::now(false))
 }
 
 /// The model, effort and context `info` asks for.
@@ -210,9 +192,6 @@ struct Session {
     error_retries: u8,
     /// Its current turn reported an error.
     turn_error: bool,
-    /// Set while the person's message from a paired phone is added
-    /// ([`on_phone`]).
-    phone: bool,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -332,7 +311,6 @@ impl Sessions {
                 partial: String::new(),
                 stopped_note: None,
                 asked_folders: Vec::new(),
-                phone: false,
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -432,7 +410,6 @@ impl Sessions {
             partial: String::new(),
             stopped_note: None,
             asked_folders: Vec::new(),
-            phone: false,
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -1611,6 +1588,13 @@ impl AgentHost {
 
     /// Adds a message to the transcript and shows it.
     pub fn message(&self, message: AgentMessage) {
+        self.message_written(message, None);
+    }
+
+    /// [`Self::message`]; the person's words in it were `written` then and
+    /// there (now, on the computer, when `None`), as a task's lead settling
+    /// reviews on them needs to know (ADR 0030).
+    pub(super) fn message_written(&self, message: AgentMessage, written: Option<Written>) {
         let limit = match &message {
             AgentMessage::PlanLimit { resets_at_ms, .. } => Some(*resets_at_ms),
             _ => None,
@@ -1632,17 +1616,9 @@ impl AgentHost {
                 self.message(AgentMessage::AssistantText { text, parent: None });
             }
         }
-        if let Ok(((message, seq), stuck, activity, phone)) =
-            self.sessions.find(&self.session, |s| {
-                let phone = s.session.phone;
-                (
-                    s.push(message),
-                    s.stuck_changed(),
-                    s.activity_changed(),
-                    phone,
-                )
-            })
-        {
+        if let Ok(((message, seq), stuck, activity)) = self.sessions.find(&self.session, |s| {
+            (s.push(message), s.stuck_changed(), s.activity_changed())
+        }) {
             if let (
                 AgentMessage::UserText {
                     text,
@@ -1651,7 +1627,8 @@ impl AgentHost {
                 Some(core),
             ) = (&message, self.sessions.core())
             {
-                crate::orchestration::person_wrote(&core, &self.session, text, phone);
+                let written = written.unwrap_or_else(|| Written::now(false));
+                crate::orchestration::person_wrote(&core, &self.session, text, written);
             }
             self.sink.emit(AgentsEvent::Message {
                 session: self.session.clone(),

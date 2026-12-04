@@ -10,6 +10,12 @@ async fn ready(f: &Fx) -> String {
     let mut rx = f.core.subscribe();
     start_task(&f.core, 3).await;
     until(&mut rx, "s1", AgentStatus::Idle).await;
+    part_ready(f).await
+}
+
+/// The task's lead `s1` spawns `s2`, which does as in [`ready`].
+async fn part_ready(f: &Fx) -> String {
+    let mut rx = f.core.subscribe();
     let lead = caller("s1", ToolRole::Coordinator);
     let worker = f.core.spawn_agent(&lead, "w", "x", false).await;
     let worker = worker.unwrap_or_else(|e| panic!("{e}"));
@@ -155,16 +161,25 @@ async fn without_the_persons_own_words_the_lead_is_refused() {
 
 #[tokio::test]
 async fn words_from_the_phone_settle_nothing() {
-    let f = fx(say()).await;
-    ready(&f).await;
-    let mut rx = f.core.subscribe();
-    let send = json!({"method": "agents.send", "params": {"session": "s1", "text": "discard w"}});
-    let request = serde_json::from_value(send).unwrap_or_else(|e| panic!("{e}"));
-    let phone = f.core.connect_phone("Pixel");
-    assert!(phone.handle(request).await.is_ok());
-    until(&mut rx, "s1", AgentStatus::Idle).await;
-    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Discard).await), @"Forbidden: the person's latest words came from their phone, where Keep and Discard are not allowed; ask them to decide on the computer");
-    assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+    // Sent, or queued and sent at once to the idle lead: each message
+    // carries where it was written.
+    let mut lines = Vec::new();
+    for method in ["agents.send", "agents.queue"] {
+        let f = fx(say()).await;
+        ready(&f).await;
+        let mut rx = f.core.subscribe();
+        let send = json!({"method": method, "params": {"session": "s1", "text": "discard w"}});
+        let request = serde_json::from_value(send).unwrap_or_else(|e| panic!("{e}"));
+        let phone = f.core.connect_phone("Pixel");
+        assert!(phone.handle(request).await.is_ok(), "{method}");
+        until(&mut rx, "s1", AgentStatus::Idle).await;
+        lines.push(refused(settle(&f, "s2", Settle::Discard).await));
+        assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+    }
+    insta::assert_snapshot!(lines.join("\n"), @r"
+    Forbidden: the person's latest words came from their phone, where Keep and Discard are not allowed; ask them to decide on the computer
+    Forbidden: the person's latest words came from their phone, where Keep and Discard are not allowed; ask them to decide on the computer
+    ");
 }
 
 #[tokio::test]
@@ -189,4 +204,98 @@ async fn what_the_person_must_settle_stays_theirs() {
     Forbidden: w: files it changed changed in the project too; the person settles that in Review
     Forbidden: w: it changes protected files; the person decides on those in Review
     ");
+}
+
+#[tokio::test]
+async fn queued_words_count_from_when_the_person_wrote_them() {
+    // The lead's next turn runs until it is interrupted.
+    let lead = vec![
+        vec![Step::Say("on it")],
+        vec![Step::Partial("reading")],
+        vec![Step::Say("ok")],
+    ];
+    let agent = ScriptedAgent::new(say()).for_role(ToolRole::Coordinator, lead);
+    let f = fx_of(agent, None).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let note = vec![("go on".to_owned(), MessageFrom::Ovra)];
+    let sent = crate::agents::send(&f.core.agents_ctx(), sid("s1"), note);
+    assert!(sent.is_ok(), "{sent:?}");
+    // Written while the lead's turn runs, before the part's work was ready.
+    let queue = json!({"method": "agents.queue", "params": {"session": "s1", "text": "keep w"}});
+    ok(&f.core, queue).await;
+    part_ready(&f).await;
+    let interrupt = json!({"method": "agents.interrupt", "params": {"session": "s1"}});
+    ok(&f.core, interrupt).await;
+    loop {
+        let heard = transcript(&f.core, "s1").await.into_iter().any(|m| {
+            matches!(m, AgentMessage::UserText { text, from: MessageFrom::Person } if text == "keep w")
+        });
+        if heard {
+            break;
+        }
+        assert!(Core::next_event(&mut rx).await.is_some(), "core closed");
+    }
+    insta::assert_snapshot!(refused(settle(&f, "s2", Settle::Keep).await), @"Forbidden: w: its work was ready only after the person's latest words; ask them about it");
+}
+
+#[tokio::test]
+async fn a_keep_waits_for_what_holds_ovras_own_keep() {
+    // A check that has not passed on these files; a weakened test. A
+    // discard of the same work goes on.
+    let mut lines = Vec::new();
+    for weakened in [false, true] {
+        let f = fx(say()).await;
+        let copy = ready(&f).await;
+        if weakened {
+            f.wt.put(&copy, "tests/a_test.rs", "#[ignore]\n#[test]\nfn a() {}\n");
+        } else {
+            let check = r#"{"command": ["just", "check"]}"#;
+            f.fs.put(std::path::Path::new(ROOT), ".ovra/check.json", check);
+        }
+        lead_hears(&f, "keep w", MessageFrom::Person).await;
+        lines.push(refused(settle(&f, "s2", Settle::Keep).await));
+        assert_eq!(reviews(&f.core).await[0].state, ReviewState::Open);
+        // The refusal left the words for a discard.
+        let items = settle(&f, "s2", Settle::Discard).await;
+        let items = items.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(items[0].state, ReviewState::Rejected);
+    }
+    insta::assert_snapshot!(lines.join("\n"), @r"
+    Forbidden: w: it has warnings or a check that has not passed; the person decides in Review
+    Forbidden: w: it has warnings or a check that has not passed; the person decides in Review
+    ");
+}
+
+#[tokio::test]
+async fn a_refused_call_leaves_every_parts_copy_as_it_was() {
+    let f = fx(say()).await;
+    let copy = ready(&f).await;
+    // The project wrote the same file the same way: it merges cleanly.
+    f.wt.put(&copy, "b.rs", "same\n");
+    f.wt.put(ROOT, "b.rs", "same\n");
+    let mut rx = f.core.subscribe();
+    let lead = caller("s1", ToolRole::Coordinator);
+    let other = f.core.spawn_agent(&lead, "v", "y", false).await;
+    assert!(other.is_ok(), "{other:?}");
+    until(&mut rx, "s3", AgentStatus::Idle).await;
+    lead_hears(&f, "keep w and v", MessageFrom::Person).await;
+    let base = || {
+        f.core.orchestration_state().lock().reviews[0]
+            .workspace
+            .base
+            .clone()
+    };
+    let before = base();
+
+    let lead = caller("s1", ToolRole::Coordinator);
+    let parts = [sid("s2"), sid("s3")];
+    let both = f.core.settle_review(&lead, &parts, Settle::Keep).await;
+    insta::assert_snapshot!(refused(both), @"Forbidden: v: it has no work waiting for review");
+    assert_eq!(base(), before, "w's copy merged nothing");
+    // The words still stand for w alone.
+    let items = settle(&f, "s2", Settle::Keep).await;
+    let items = items.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(items[0].state, ReviewState::Approved);
 }

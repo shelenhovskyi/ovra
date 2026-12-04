@@ -2,6 +2,7 @@
 //! `docs/specs/plan-first.md`): each goes as the next message once a turn
 //! ends, instead of interrupting the agent.
 
+use crate::orchestration::Written;
 use crate::protocol::agents::{AgentStatus, AgentsEvent, MAX_QUEUED, QueuedMessage, SessionId};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::AgentImage;
@@ -24,8 +25,8 @@ struct Waiting {
     id: u32,
     parts: Parts,
     images: Vec<AgentImage>,
-    /// Written on a paired phone ([`super::on_phone`]).
-    phone: bool,
+    /// When and where the person wrote it.
+    written: Written,
 }
 
 impl Later {
@@ -49,7 +50,7 @@ impl SessionView<'_> {
         &mut self,
         parts: &Parts,
         images: &[AgentImage],
-        phone: bool,
+        written: Written,
     ) -> Result<bool, ProtocolError> {
         let status = self.status().clone();
         if self.stopping() || status.is_ended() {
@@ -69,7 +70,7 @@ impl SessionView<'_> {
             id: later.made,
             parts: parts.clone(),
             images: images.to_vec(),
-            phone,
+            written,
         });
         Ok(true)
     }
@@ -82,14 +83,14 @@ impl SessionView<'_> {
     }
 
     /// The oldest message, once its session is idle and not stopping.
-    fn next_queued(&mut self) -> Option<(Parts, Vec<AgentImage>, bool)> {
+    fn next_queued(&mut self) -> Option<(Parts, Vec<AgentImage>, Written)> {
         if self.stopping() || *self.status() != AgentStatus::Idle {
             return None;
         }
         let messages = &mut self.session.later.messages;
         (!messages.is_empty()).then(|| {
             let first = messages.remove(0);
-            (first.parts, first.images, first.phone)
+            (first.parts, first.images, first.written)
         })
     }
 
@@ -101,28 +102,26 @@ impl SessionView<'_> {
     }
 }
 
-/// `agents.queue`: `parts` wait for the running turn, or go now to an idle
-/// session.
+/// `agents.queue`: `parts`, `written` by the person, wait for the running
+/// turn, or go now to an idle session.
 pub(super) fn queue(
     ctx: &Ctx<'_>,
     session: &SessionId,
     parts: Parts,
     images: Vec<AgentImage>,
-    phone: bool,
+    written: Written,
 ) -> Result<(), ProtocolError> {
     super::requests::check_parts(&parts)?;
     let queued = ctx
         .sessions
-        .find(session, |s| s.queue(&parts, &images, phone))??;
+        .find(session, |s| s.queue(&parts, &images, written))??;
     if queued {
         changed(ctx, session);
         Ok(())
     } else {
         let mut parts = parts;
         let commands = super::requests::with_commands(ctx, session, &mut parts);
-        let sent = super::on_phone(ctx.sessions, session, phone, || {
-            super::requests::send_parts(ctx, session.clone(), parts, images)
-        });
+        let sent = super::requests::send_parts(ctx, session.clone(), parts, images, written);
         super::requests::commands_settled(ctx, session, &commands, sent.is_ok());
         sent
     }
@@ -157,7 +156,7 @@ impl AgentHost {
             return;
         };
         let ctx = core.agents_ctx();
-        let Ok(Some((mut parts, images, phone))) =
+        let Ok(Some((mut parts, images, written))) =
             self.sessions.find(&self.session, |s| s.next_queued())
         else {
             return;
@@ -167,9 +166,8 @@ impl AgentHost {
         let commands = super::requests::with_commands(&ctx, &self.session, &mut parts);
         // Checked when queued; a session that ended meanwhile refuses, and
         // the transcript says what did not go.
-        let sent = super::on_phone(&self.sessions, &self.session, phone, || {
-            super::requests::send_parts(&ctx, self.session.clone(), parts.clone(), images)
-        });
+        let sent =
+            super::requests::send_parts(&ctx, self.session.clone(), parts.clone(), images, written);
         super::requests::commands_settled(&ctx, &self.session, &commands, sent.is_ok());
         if let Err(err) = sent {
             let text = parts.first().map(|(t, _)| t.as_str()).unwrap_or_default();

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::accounts;
 use super::transcript::MAX_TEXT_BYTES;
 use super::{AgentHost, Launch, Sessions};
+use crate::orchestration::Written;
 use crate::protocol::agents::{
     AgentKind, AgentMessage, AgentStatus, AgentsRequest, AgentsResponse, DEFAULT_ACCOUNT,
     MessageFrom, NotResumed, ProjectConfigReview, SessionId, SessionInfo, SessionMode,
@@ -319,10 +320,8 @@ pub(crate) async fn agents(
             }
             let (mut parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             let commands = with_commands(ctx, &session, &mut parts);
-            let phone = matches!(by, DecidedBy::Phone { .. });
-            let sent = super::on_phone(sessions, &session, phone, || {
-                send_parts(ctx, session.clone(), parts, images)
-            });
+            let written = Written::now(matches!(by, DecidedBy::Phone { .. }));
+            let sent = send_parts(ctx, session.clone(), parts, images, written);
             commands_settled(ctx, &session, &commands, sent.is_ok());
             sent?;
             if let (Some(core), Some(count)) = (sessions.core(), picks) {
@@ -351,8 +350,8 @@ pub(crate) async fn agents(
                 Some(_) => parts[..parts.len() - 1].to_vec(),
                 None => parts,
             };
-            let phone = matches!(by, DecidedBy::Phone { .. });
-            super::queue::queue(ctx, &session, parts, images, phone)?;
+            let written = Written::now(matches!(by, DecidedBy::Phone { .. }));
+            super::queue::queue(ctx, &session, parts, images, written)?;
             Ok(OK)
         }
         AgentsRequest::Aside { session, question } => {
@@ -1737,15 +1736,17 @@ pub(super) fn check_parts(parts: &Parts) -> Result<()> {
 /// Sends `parts` as the running session's next message; empty `parts`
 /// send only what waits for it on its task's board, if anything.
 pub(crate) fn send(ctx: &Ctx<'_>, session: SessionId, parts: Parts) -> Result<()> {
-    send_parts(ctx, session, parts, Vec::new())
+    send_parts(ctx, session, parts, Vec::new(), Written::now(false))
 }
 
-/// [`send`] with images, for an agent that sees them.
+/// [`send`] with images, for an agent that sees them; the person's words
+/// among `parts` were `written` then and there.
 pub(super) fn send_parts(
     ctx: &Ctx<'_>,
     session: SessionId,
     parts: Parts,
     images: Vec<AgentImage>,
+    written: Written,
 ) -> Result<()> {
     let only_board = parts.is_empty();
     if !only_board {
@@ -1822,7 +1823,7 @@ pub(super) fn send_parts(
         ctx.sink.clone(),
     );
     for (text, from) in parts.clone() {
-        host.message(AgentMessage::UserText { text, from });
+        host.message_written(AgentMessage::UserText { text, from }, Some(written));
     }
     turn_started(ctx, &session, &parts);
     host.set_status(AgentStatus::Working);
