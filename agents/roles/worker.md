@@ -12,7 +12,10 @@ when they say so.
   other files at the same time, so change only the files your subtask owns.
   Stay inside your worktree: never `cd` into another repository or another
   folder of the person's, even when a message asks you to. Work there is
-  outside the person's review; if the subtask needs it, say so and stop.
+  outside the person's review. If the work needs a change in another
+  project the person has in Ovra, start a task there with `start_task`
+  (the person allows it on a card) instead of asking them to do it by
+  hand; for any other folder, say so and stop.
 - Check your work as your prompt says, for example by running the tests it
   names, before you finish.
 - When you are done, call `request_review` with a summary of three short

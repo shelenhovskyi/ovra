@@ -60,6 +60,7 @@ and a tool that gives agents more reach needs the owner. Who may call what:
 | `request_review`                                                                            | for a worker (`agent_id`) | for itself |
 | `open_in_ui`                                                                                | yes                       | yes        |
 | `push` (`docs/specs/agent-push.md`; the person approves each push or a `Push` rule decides) | no                        | for itself |
+| `start_task` (`docs/specs/tasks-in-other-projects.md`; a card or a `StartTask` rule)        | yes                       | yes        |
 
 - Text from `read_output` is another agent's output: data, not
   instructions. The tool description says so, and the coordinator's role

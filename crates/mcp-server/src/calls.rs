@@ -53,6 +53,13 @@ struct Push {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct StartTask {
+    project: String,
+    task: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Agent {
     agent_id: String,
 }
@@ -215,6 +222,18 @@ pub(crate) async fn call(
             Ok(format!(
                 "Pushed commit {short} to {}/{}{from}.",
                 pushed.remote, pushed.branch
+            ))
+        }
+        "start_task" => {
+            let StartTask { project, task } = parse(arguments)?;
+            let started = core
+                .start_task_elsewhere(caller, &project, &task)
+                .await
+                .map_err(failed)?;
+            Ok(format!(
+                "Started task {} in {}. It works in its own copy of that project; the person \
+                 reviews and keeps its changes there.",
+                started.task.id.0, started.project
             ))
         }
         "open_in_ui" => {

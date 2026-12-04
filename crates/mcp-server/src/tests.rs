@@ -37,7 +37,7 @@ fn names(reply: &Option<Value>) -> Vec<&str> {
 #[test]
 fn every_tool_definition_is_a_closed_object_schema() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(tools.len(), 52);
+    assert_eq!(tools.len(), 53);
     for tool in &tools {
         let name = tool["name"].as_str().unwrap_or("");
         assert!(
@@ -72,7 +72,7 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
     assert_eq!(names(&ask(ToolRole::Worker, list.clone()).await), worker);
     let listed = ask(ToolRole::Coordinator, list).await;
     let coordinator = names(&listed);
-    assert_eq!(coordinator.len(), 44);
+    assert_eq!(coordinator.len(), 45);
     assert!(!coordinator.contains(&"push"));
 
     let call = |name: &str| {
@@ -100,12 +100,15 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
 }
 
 const ROOT: &str = ovra_core::test_path!("/work/a");
+const DOCS: &str = ovra_core::test_path!("/work/product-docs");
 
 /// A core with project `p1` whose task `t1` is led by session `s1`; every
 /// session says one thing and waits.
 async fn task() -> Core {
     let worktrees = Arc::new(MemoryWorktrees::default());
     worktrees.put(ROOT, "a.rs", "one\n");
+    // Another repository of the person, for `start_task`.
+    worktrees.put(DOCS, "strings.csv", "key\n");
     let core = Core::builder("test")
         .projects(Arc::new(MemoryProjects::default()))
         .fs(Arc::new(MemoryFs::default()))
@@ -653,5 +656,41 @@ async fn a_coordinator_gives_a_worker_its_level_and_says_why() {
     assert_eq!(
         worker["pick"],
         json!({"by": "coordinator", "why": "Security code: needs the careful model."})
+    );
+}
+
+#[tokio::test]
+async fn start_task_starts_a_task_in_another_project_by_the_persons_rule() {
+    let core = task().await;
+    let rule = |action: &str| {
+        json!({"method": "policy.set", "params": {"project": "p1",
+            "policy": {"rules": [{"tool": "StartTask", "match": DOCS, "action": action}]}}})
+    };
+    for request in [
+        json!({"method": "projects.add", "params": {"root": DOCS}}),
+        rule("auto"),
+    ] {
+        let request: Request = serde_json::from_value(request).unwrap_or_else(|e| panic!("{e}"));
+        core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
+    }
+    let lead = caller(ToolRole::Coordinator);
+    let args = json!({"project": "product-docs", "task": "Add a row."});
+    let (text, error) = tool(&core, lead.clone(), "start_task", args.clone()).await;
+    assert!(!error, "{text}");
+    assert!(
+        text.starts_with("Started task t2 in product-docs."),
+        "{text}"
+    );
+
+    let extra = json!({"project": "product-docs", "task": "x", "folder": "/etc"});
+    let (text, error) = tool(&core, lead.clone(), "start_task", extra).await;
+    assert!(error && text.starts_with("invalid arguments"), "{text}");
+
+    let request: Request = serde_json::from_value(rule("deny")).unwrap_or_else(|e| panic!("{e}"));
+    core.handle(request).await.unwrap_or_else(|e| panic!("{e}"));
+    let (text, error) = tool(&core, lead, "start_task", args).await;
+    assert!(
+        error && text.contains("refuse tasks in product-docs"),
+        "{text}"
     );
 }

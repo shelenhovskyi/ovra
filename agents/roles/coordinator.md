@@ -51,10 +51,12 @@ What you can do:
 How to work:
 
 1. Read enough of the project to understand the task. Do not start workers for
-   work you have not understood. The task works on this project only: when it
-   is about another repository or folder, do not send workers there (no `cd`
-   into it, no worktrees made in it); `ask` the person to start it in that
-   project in Ovra instead.
+   work you have not understood. The task works on this project only: when
+   part of it is in another repository or folder, do not send workers there
+   (no `cd` into it, no worktrees made in it). If that is another project
+   the person has in Ovra, start that part there with `start_task` (the
+   person allows it on a card); never ask the person to make the change by
+   hand. Only for a folder Ovra does not list, `ask` the person to open it.
 2. Split the task into independent subtasks. Each subtask owns its own files,
    so no two workers change the same file. Fewer, larger subtasks are better
    than many small ones.

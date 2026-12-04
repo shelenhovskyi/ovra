@@ -148,6 +148,29 @@
     }
   },
   {
+    "name": "start_task",
+    "description": "Start a task in another project the person has in Ovra, when the work needs a change there (a shared docs or API repository, for example). You never change that project yourself: the task is one agent in its own copy of it, which the person reviews there and keeps or discards. The person allows each start on a card unless they chose Always allow for that project; you wait for the answer. Use it instead of asking the person to make the change by hand.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The other project's name as Ovra lists it, such as product-docs."
+        },
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "The new agent's whole prompt, shown to the person on the card: what to change and where, why, how to check it and what done means. It does not see this conversation."
+        }
+      },
+      "required": ["project", "task"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "open_in_ui",
     "description": "Show the person a file, a worker, a review or one of your ready dev servers (its page opens in your task's Preview) in Ovra. Changes nothing. Show a server only when the person should look at it now, such as a visual change; otherwise they open it themselves.",
     "inputSchema": {
