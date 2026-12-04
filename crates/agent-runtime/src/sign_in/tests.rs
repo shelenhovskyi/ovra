@@ -16,9 +16,11 @@ use crate::ClaudeCli;
 
 /// A sandbox that keeps logins in a file (`login_in_file`), records each
 /// sign-in it wraps and runs the line as it is.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct LoginSandbox {
     login_in_file: bool,
+    /// The folder a sign-in runs in.
+    dir: tempfile::TempDir,
     sign_ins: Mutex<Vec<(AgentState, ProfileNetwork, CommandLine)>>,
 }
 
@@ -42,8 +44,9 @@ impl Sandbox for LoginSandbox {
         &self,
         state: AgentState,
         network: ProfileNetwork,
-        line: CommandLine,
+        mut line: CommandLine,
     ) -> Result<CommandLine> {
+        line.cwd = self.dir.path().to_owned();
         let mut sign_ins = self.sign_ins.lock().unwrap_or_else(|e| e.into_inner());
         sign_ins.push((state, network, line.clone()));
         Ok(line)
@@ -75,7 +78,8 @@ impl Fixture {
         std::fs::create_dir_all(dir.path().join(".claude-work")).unwrap_or_else(|e| panic!("{e}"));
         let sandbox = Arc::new(LoginSandbox {
             login_in_file,
-            ..LoginSandbox::default()
+            dir: tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}")),
+            sign_ins: Mutex::default(),
         });
         let opened = Arc::new(Mutex::new(Vec::new()));
         let record = opened.clone();
@@ -170,12 +174,12 @@ async fn a_subscription_without_a_login_file_is_signed_out_in_the_sandbox() {
 
 #[tokio::test]
 async fn sign_in_runs_auth_login_in_the_sign_in_profile_and_checks_again() {
-    // What `claude auth login` 2.1 prints, then the browser's answer.
-    let login = "echo 'Opening browser to sign in…'; \
-         echo \"If the browser didn't open, visit:\"; \
-         echo 'https://claude.ai/oauth/authorize?code=true&state=s'; \
-         echo 'https://claude.ai/second'; \
-         printf 'Paste code here if prompted > '; \
+    // What `claude auth login` 2.1 does: the page for the browser, the one
+    // for a code by hand printed, then the browser's answer.
+    // `claude` runs its browser in `/`.
+    let login = "(cd / && \"$OLDPWD/$BROWSER\" 'https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback'); \
+         echo 'If the browser didn'\\''t open, visit:'; \
+         echo 'https://claude.ai/oauth/authorize?code=true'; \
          : > \"$CLAUDE_CONFIG_DIR/.credentials.json\"; exit 0";
     let fixture = Fixture::new(true, SIGNED_IN, login).await;
     assert_eq!(work_state(fixture.sign_in().await), SetupState::Ready);
@@ -196,16 +200,22 @@ async fn sign_in_runs_auth_login_in_the_sign_in_profile_and_checks_again() {
         line.env
             .contains(&("CLAUDE_CONFIG_DIR".into(), Some(fixture.work().into())))
     );
-    // The first sign-in page, once.
+    assert!(
+        line.env
+            .contains(&("BROWSER".into(), Some("./ovra-open-page".into())))
+    );
+    // The browser's page, once; not the printed one.
     assert_eq!(
         *fixture.opened.lock().unwrap_or_else(|e| e.into_inner()),
-        ["https://claude.ai/oauth/authorize?code=true&state=s"]
+        [
+            "https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback"
+        ]
     );
 }
 
 #[tokio::test]
 async fn a_page_off_the_sign_in_hosts_is_never_opened() {
-    let login = "echo 'https://example.com/claude.ai'; echo 'open -a Calculator'; exit 1";
+    let login = "\"$BROWSER\" 'https://example.com/claude.ai'; echo 'https://claude.ai/x'; exit 1";
     let fixture = Fixture::new(true, SIGNED_IN, login).await;
     assert!(fixture.sign_in().await.is_err());
     assert!(fixture.opened.lock().is_ok_and(|o| o.is_empty()));
@@ -267,8 +277,11 @@ async fn without_a_login_file_sandbox_nothing_runs() {
     assert!(fixture.sandbox.sign_ins.lock().is_ok_and(|s| s.is_empty()));
 }
 
-/// Reads `output` as `claude`'s and answers the pages it opened.
-async fn pages_in(output: Vec<u8>) -> Vec<String> {
+/// The pages [`open_left_page`] opens from a folder `make` fills, and
+/// whether it found the file.
+fn pages_left(make: impl FnOnce(&Path)) -> (bool, Vec<String>) {
+    let dir = tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}"));
+    make(dir.path());
     let opened = Arc::new(Mutex::new(Vec::new()));
     let record = opened.clone();
     let open_page = OpenPage(Arc::new(move |url: &str| {
@@ -277,23 +290,79 @@ async fn pages_in(output: Vec<u8>) -> Vec<String> {
             .unwrap_or_else(|e| e.into_inner())
             .push(url.to_owned());
     }));
-    let (mut claude, ovra) = tokio::io::duplex(4096);
-    let reader = tokio::spawn(open_sign_in_page(ovra, open_page));
-    // Written through a small pipe: this ends only if all of it is read.
-    tokio::io::AsyncWriteExt::write_all(&mut claude, &output)
-        .await
-        .unwrap_or_else(|e| panic!("{e}"));
-    drop(claude);
-    reader.await.unwrap_or_else(|e| panic!("{e}"));
-    std::mem::take(&mut *opened.lock().unwrap_or_else(|e| e.into_inner()))
+    let found = open_left_page(dir.path(), &open_page);
+    let pages = std::mem::take(&mut *opened.lock().unwrap_or_else(|e| e.into_inner()));
+    (found, pages)
 }
 
-#[tokio::test]
-async fn output_is_read_to_its_end_but_searched_only_so_far() {
-    let mut late = vec![b'x'; OUTPUT_LIMIT as usize];
+fn write(path: &Path, text: &[u8]) {
+    std::fs::write(path, text).unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn the_left_page_is_the_first_sign_in_page_in_a_plain_file() {
+    assert_eq!(pages_left(|_| {}), (false, Vec::new()));
+    let page = pages_left(|dir| {
+        write(
+            &dir.join(PAGE_FILE),
+            b"\xff\xfe\nhttps://example.com\nhttps://claude.com/a\r\nhttps://claude.ai/b\n",
+        );
+    });
+    assert_eq!(page, (true, vec!["https://claude.com/a".to_owned()]));
+    // Past the limit: found, nothing opened.
+    let mut late = vec![b'x'; PAGE_LIMIT as usize];
     late.extend_from_slice(b"\nhttps://claude.ai/late\n");
-    assert!(pages_in(late).await.is_empty());
-    let mut after_bytes = b"\xff\xfe not text\n".to_vec();
-    after_bytes.extend_from_slice(b"https://claude.ai/page\r\n");
-    assert_eq!(pages_in(after_bytes).await, ["https://claude.ai/page"]);
+    assert_eq!(
+        pages_left(|dir| write(&dir.join(PAGE_FILE), &late)),
+        (false, Vec::new())
+    );
+    // Made but not written yet: looked at again.
+    assert_eq!(
+        pages_left(|dir| write(&dir.join(PAGE_FILE), b"")),
+        (false, Vec::new())
+    );
+}
+
+#[test]
+fn a_link_or_a_pipe_left_as_the_page_is_not_read() {
+    let link = pages_left(|dir| {
+        write(&dir.join("elsewhere"), b"https://claude.ai/x\n");
+        std::os::unix::fs::symlink(dir.join("elsewhere"), dir.join(PAGE_FILE))
+            .unwrap_or_else(|e| panic!("{e}"));
+    });
+    assert!(link.1.is_empty());
+    // A pipe with no writer would hold a plain open up for good.
+    let pipe = pages_left(|dir| {
+        let made = std::process::Command::new("mkfifo")
+            .arg(dir.join(PAGE_FILE))
+            .status();
+        assert!(made.is_ok_and(|s| s.success()));
+    });
+    assert_eq!(pipe, (true, Vec::new()));
+}
+
+#[test]
+fn the_browser_leaves_the_page_from_any_folder_whatever_the_folders_name() {
+    let root = tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}"));
+    let dir = root.path().join("it's $HOME");
+    std::fs::create_dir(&dir).unwrap_or_else(|e| panic!("{e}"));
+    write_browser(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let ran = std::process::Command::new(dir.join(BROWSER))
+        .arg("https://claude.com/a b")
+        .current_dir("/")
+        .status();
+    assert!(ran.is_ok_and(|s| s.success()));
+    let left = std::fs::read_to_string(dir.join(PAGE_FILE)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(left, "https://claude.com/a b\n");
+}
+
+#[test]
+fn the_browser_is_never_written_through_a_link_left_in_the_folder() {
+    let dir = tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}"));
+    let target = dir.path().join("zshrc");
+    write(&target, b"mine\n");
+    std::os::unix::fs::symlink(&target, dir.path().join(BROWSER)).unwrap_or_else(|e| panic!("{e}"));
+    assert!(write_browser(dir.path()).is_err());
+    let kept = std::fs::read(&target).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(kept, b"mine\n");
 }

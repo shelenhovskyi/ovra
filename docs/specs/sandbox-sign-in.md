@@ -22,10 +22,13 @@ browser's callback. Ovra opens the browser itself.
 - Where setup shows this state (Settings > Agents and the first-run setup),
   one button: **Sign in**. Pressing it runs `claude auth login` in the
   sign-in profile with the account's folder, as the person's own action.
-  Ovra opens the sign-in page `claude` prints in the default browser, only
-  an `https` address on `claude.ai`, `claude.com`, `platform.claude.com` or
-  `console.anthropic.com`; it reads nothing else of what `claude` prints and
-  passes no code or token. (The sandbox lets `claude` open no program:
+  `claude`'s `BROWSER` is a script Ovra puts in the sign-in's folder: it
+  leaves the sign-in page in a file there, and Ovra opens it in the default
+  browser, only an `https` address on `claude.ai`, `claude.com`,
+  `platform.claude.com` or `console.anthropic.com`. (The address `claude`
+  prints is the one for pasting a code by hand, which Ovra has no place
+  for.) Ovra reads nothing of what `claude` prints and passes no code or
+  token. (The sandbox lets `claude` open no program:
   Launch Services would start it outside the sandbox.) When `claude`
   exits, setup is checked again.
 - A failed or cancelled sign-in leaves the state as it was, with

@@ -4,15 +4,14 @@
 //! folder, and the person makes that file with `claude auth login` in the
 //! sandbox's sign-in profile. Ovra only checks that the file exists; it
 //! never opens it and sees nothing of the exchange (ADR 0006). The one
-//! thing it reads is the sign-in page's address in what `claude` prints,
-//! to open it in the browser: the sandbox lets `claude` open no program.
+//! thing it reads is the sign-in page's address, to open it in the
+//! browser: the sandbox lets `claude` open no program, so its `BROWSER` is
+//! a script that leaves the address in a file for Ovra.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
-
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 
 use ovra_core::protocol::agents::{AgentSetup, Billing, SetupState};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
@@ -35,11 +34,19 @@ const SIGN_IN_HOSTS: [&str; 4] = [
     "console.anthropic.com",
 ];
 
-/// How long the output may stay open after `claude` ended.
-const OUTPUT_TAIL: Duration = Duration::from_secs(1);
+/// The `BROWSER` `claude` runs with the sign-in page, in the sign-in's
+/// folder: it leaves the page in [`PAGE_FILE`]. (The address `claude`
+/// prints instead is the one for pasting a code by hand.)
+const BROWSER: &str = "ovra-open-page";
 
-/// How much of `claude`'s output is searched for the sign-in page.
-const OUTPUT_LIMIT: u64 = 64 * 1024;
+/// Where [`BROWSER`] leaves the page, in the sign-in's folder.
+const PAGE_FILE: &str = "page";
+
+/// How much of [`PAGE_FILE`] is read.
+const PAGE_LIMIT: u64 = 64 * 1024;
+
+/// How often [`PAGE_FILE`] is looked for while `claude` runs.
+const PAGE_POLL: Duration = Duration::from_millis(200);
 
 /// Opens a page in the person's browser, outside the sandbox.
 #[derive(Clone)]
@@ -75,8 +82,8 @@ fn open_in_browser(url: &str) {
     }
 }
 
-/// The sign-in page in a line `claude` printed: an `https` address on one
-/// of [`SIGN_IN_HOSTS`], with no user, port or space in it.
+/// The sign-in page in a line `claude` handed its browser: an `https`
+/// address on one of [`SIGN_IN_HOSTS`], with no user, port or space in it.
 fn sign_in_page(line: &str) -> Option<&str> {
     let url = line.trim();
     let rest = url.strip_prefix("https://")?;
@@ -85,22 +92,46 @@ fn sign_in_page(line: &str) -> Option<&str> {
     (plain && SIGN_IN_HOSTS.contains(&host)).then_some(url)
 }
 
-/// Reads `claude`'s output and opens the first sign-in page in it, once;
-/// the rest is read and dropped, so that `claude` never waits on a full
-/// pipe.
-async fn open_sign_in_page(output: impl AsyncRead + Unpin, open_page: OpenPage) {
-    let mut lines = BufReader::new(output.take(OUTPUT_LIMIT));
-    let mut line = Vec::new();
-    while matches!(lines.read_until(b'\n', &mut line).await, Ok(1..)) {
-        // A line that is no text is no page, but later lines still count.
-        if let Some(url) = std::str::from_utf8(&line).ok().and_then(sign_in_page) {
-            (open_page.0)(url);
-            break;
-        }
-        line.clear();
+/// Opens the first sign-in page [`BROWSER`] left in `dir`, if there is
+/// one yet; whether to stop looking: a page opened, or a file that is no
+/// plain file and never will be.
+fn open_left_page(dir: &Path, open_page: &OpenPage) -> bool {
+    use std::io::Read;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    // `claude` makes the file: never a link to another, nor a pipe that
+    // would hold Ovra up.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        libc::O_NOFOLLOW | libc::O_NONBLOCK,
+    );
+    let Ok(file) = options.open(dir.join(PAGE_FILE)) else {
+        return false;
+    };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return true;
     }
-    let mut rest = lines.into_inner().into_inner();
-    let _ = tokio::io::copy(&mut rest, &mut tokio::io::sink()).await;
+    let mut text = Vec::new();
+    if file.take(PAGE_LIMIT).read_to_end(&mut text).is_err() {
+        return false;
+    }
+    let page = text
+        .split(|b| *b == b'\n')
+        .filter_map(|line| std::str::from_utf8(line).ok())
+        .find_map(sign_in_page);
+    // A file still being written is looked at again.
+    page.is_some_and(|url| {
+        (open_page.0)(url);
+        true
+    })
+}
+
+/// Opens the sign-in page once [`BROWSER`] has left it in `dir`.
+async fn open_sign_in_page(dir: PathBuf, open_page: OpenPage) {
+    while !open_left_page(&dir, &open_page) {
+        tokio::time::sleep(PAGE_POLL).await;
+    }
 }
 
 /// `setup` as sandboxed sessions see it, where the sandbox keeps the login
@@ -154,20 +185,25 @@ pub(crate) async fn run(
         ));
     }
     // The sandbox runs it in an empty folder of its own choosing.
-    let line = crate::launch::line(
+    let mut line = crate::launch::line(
         executable,
         vec!["auth".into(), "login".into()],
         &std::env::temp_dir(),
         config_dir.as_deref(),
     );
+    // Relative: the sandbox picks the folder, and `claude` finds it there.
+    line.env
+        .push(("BROWSER".into(), Some(format!("./{BROWSER}").into())));
     let state = AgentState {
         lists: &CLAUDE_LISTS,
         config_dir,
     };
     let line = sandbox.wrap_sign_in(state, network, line)?;
-    let mut child = crate::launch::spawnable(&line)
+    let dir = line.cwd.clone();
+    write_browser(&dir)?;
+    let child = crate::launch::spawnable(&line)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
@@ -177,17 +213,12 @@ pub(crate) async fn run(
                 format!("could not start {}: {e}", executable.display()),
             )
         })?;
-    let page = child
-        .stdout
-        .take()
-        .map(|stdout| tokio::spawn(open_sign_in_page(stdout, open_page)));
+    let page = tokio::spawn(open_sign_in_page(dir.clone(), open_page.clone()));
     let ended = tokio::time::timeout(SIGN_IN_TIMEOUT, child.wait_with_output()).await;
-    // The rest of the output, unless a program `claude` left running holds
-    // it open.
-    if let Some(mut page) = page
-        && tokio::time::timeout(OUTPUT_TAIL, &mut page).await.is_err()
-    {
-        page.abort();
+    page.abort();
+    if page.await.is_err() {
+        // A page left just before `claude` ended.
+        open_left_page(&dir, &open_page);
     }
     let output = match ended {
         Err(_) => {
@@ -217,6 +248,36 @@ pub(crate) async fn run(
             said.to_owned()
         },
     ))
+}
+
+/// What [`BROWSER`] runs: `claude` starts it in another folder, so it
+/// names [`PAGE_FILE`] in `dir` in full.
+fn browser_script(dir: &Path) -> String {
+    let page = dir.join(PAGE_FILE).to_string_lossy().replace('\'', r"'\''");
+    format!("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '{page}'\n")
+}
+
+/// Puts [`BROWSER`] in the sign-in's folder `dir`: as a new file only,
+/// never through a link something in the sandbox left there.
+fn write_browser(dir: &Path) -> Result<()> {
+    use std::io::Write;
+    let path = dir.join(BROWSER);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o700).custom_flags(libc::O_NOFOLLOW);
+    }
+    let written = options
+        .open(&path)
+        .and_then(|mut file| file.write_all(browser_script(dir).as_bytes()));
+    written.map_err(|e| {
+        ProtocolError::new(
+            ErrorCode::Internal,
+            format!("cannot make {}: {e}", path.display()),
+        )
+    })
 }
 
 #[cfg(all(test, unix))]
