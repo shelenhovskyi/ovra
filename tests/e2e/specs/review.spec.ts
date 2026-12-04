@@ -93,6 +93,20 @@ async function allowWrites(page: Page, count: number, rows: RegExp): Promise<voi
   }
 }
 
+/** Show changes from the bar: its own button where it takes Keep's place (a split task), else in More. */
+async function showChanges(page: Page, bar: Locator): Promise<void> {
+  const own = bar.getByTestId("review-show-changes");
+  if (await own.isVisible()) return own.click();
+  await bar.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Show changes" }).click();
+}
+
+/** Discard waits in the bar's More. */
+async function discard(page: Page, bar: Locator): Promise<void> {
+  await bar.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Discard" }).click();
+}
+
 test("a task's three parts are kept, discarded and sent back from their dock, with Undo after the Keep", async ({
   page,
 }) => {
@@ -103,10 +117,10 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   const dock = page.getByTestId("centre-dock");
   const side = page.getByTestId("side");
 
-  // Show changes, beside Keep until they were on screen, opens the side on them.
+  // Show changes, in More until they were on screen, opens the side on them.
   await row(page, "docs").click();
   await expect(task.getByRole("heading", { name: "Write the docs notes." })).toBeVisible();
-  await dock.getByTestId("review-show-changes").click();
+  await showChanges(page, dock);
   await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
   const review = side.getByTestId("review-tab");
   // A small change in the side reads as one stream: the summary, then each file's diff.
@@ -147,7 +161,7 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   // Discard of a separate copy cannot be undone, so it asks once, in the middle of the bar.
   await row(page, "tests").click();
   await expect(task.getByRole("heading", { name: "Write the tests notes." })).toBeVisible();
-  await dock.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard(page, dock);
   await dock.getByRole("button", { name: "Discard for good" }).click();
   await expect(task.getByText(/^Discarded\./)).toBeVisible();
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
@@ -179,7 +193,7 @@ test("a split task's parts are kept together from the task's own dock, after eac
   const dock = page.getByTestId("centre-dock");
   const review = page.getByTestId("side").getByTestId("review-tab");
   await row(page, "Write the notes").click();
-  await expect(dock).toContainText("0 of 3 parts seen.");
+  await expect(dock.getByTestId("review-show-changes")).toBeVisible();
   // The bar stands alone; Ask for changes opens the field to the Coordinator under it, focused.
   const field = dock.getByRole("textbox", { name: /^Message to/ });
   await expect(field).toHaveCount(0);
@@ -191,13 +205,13 @@ test("a split task's parts are kept together from the task's own dock, after eac
     ["tests", 2],
     ["lint", 3],
   ] as const) {
-    await dock.getByTestId("review-show-changes").click();
+    await showChanges(page, dock);
     await expect(page.getByRole("group", { name: "Changes of" }).getByRole("button", { name: part })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(review).toContainText("Notes from a worker.");
-    if (seen < 3) await expect(dock).toContainText(`${seen} of 3 parts seen.`);
+    if (seen < 3) await expect(dock.getByTestId("review-show-changes")).toBeVisible();
   }
   // The three parts wrote the same lines: each Keep merges with the one before it.
   await dock.getByRole("button", { name: "Keep all 3" }).click();
@@ -214,7 +228,7 @@ test("one agent's copy is explained, gets a second opinion and is kept from the 
   // It wrote its own copy, not the project's folder.
   expect(readIfThere(join(dir, "NOTES.md"))).toBeNull();
   const dock = page.getByTestId("centre-dock");
-  await dock.getByTestId("review-show-changes").click();
+  await showChanges(page, dock);
   const review = page.getByTestId("side").getByTestId("review-tab");
 
   // Explain: a read-only agent's plain words, on the summary.
@@ -257,7 +271,7 @@ test("with Keep changes set to Automatically, a finished copy lands by itself an
     await undoFromMore(page);
     await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
     // Undone, it waits for the person's own Keep.
-    await expect(page.getByTestId("centre-dock").getByTestId("review-show-changes")).toBeVisible();
+    await expect(page.getByTestId("centre-dock").getByTestId("review-keep")).toBeVisible();
   } finally {
     await callDaemon(daemon, "review.set_auto_keep", { on: false });
   }
@@ -385,7 +399,7 @@ test("a task in your folder: files that can run code and git hooks need a look b
   writeFileSync(join(dir, ".envrc"), "echo hi\n");
   writeFileSync(join(dir, ".mcp.json"), "{}\n");
   writeFileSync(join(dir, ".git/hooks/pre-commit"), "#!/bin/sh\n");
-  await expect(dock).toContainText("Look at .envrc, .mcp.json first: they can run code or change agent rules.");
+  await expect(dock).toContainText("Look at 2 files first: they can run code or change agent rules.");
   await dock.getByRole("button", { name: "Show changes" }).click();
   const review = page.getByTestId("side").getByTestId("review-tab");
   await expect(review).toContainText(
@@ -464,7 +478,7 @@ test("go back to a message: its file is gone and the message is back in the box;
   await expect(task.getByTestId("set-back-divider")).toBeHidden();
 
   // The whole task, from its decision bar: Discard puts the folder back as it was, and Undo in More brings it back.
-  await dock.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard(page, dock);
   await expect.poll(() => [readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))]).toEqual([null, null]);
   await undoFromMore(page);
   await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");

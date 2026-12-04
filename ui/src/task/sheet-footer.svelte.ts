@@ -49,7 +49,9 @@ export class SheetFooter {
     const waiting = inbox.waiting.filter((i) => !atWork(sessions.byId.get(i.session)?.status));
     // A part's changes are decided in the part's own sheet: the task's says which wait there.
     const first = waiting.find((i) => i.session === current.id);
-    const parts = waiting.filter((i) => i.session !== current.id && own.has(i.session));
+    // The parts are kept together: while any of them still works, none waits for Keep all.
+    const all = inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
+    const parts = all.some((i) => atWork(sessions.byId.get(i.session)?.status)) ? [] : all;
     const answered = this.#answered?.session === current.id ? this.#answered : null;
     return footerBox({
       status: current.status,

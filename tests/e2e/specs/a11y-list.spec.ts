@@ -90,12 +90,13 @@ test("the new window passes axe and keeps the focus along a task, the side and b
       if (left > 1) await next();
     }
 
-    // The last part's result: the decision bar takes the focus; Show changes moves it into the side.
-    const show = centre.getByRole("button", { name: "Show changes" });
-    await expect(show).toBeVisible();
-    await show.focus();
+    // The last part's result: the decision bar takes the focus; Show changes, in More, moves it into the side.
+    const more = centre.getByTestId("review-decision").getByRole("button", { name: "More" });
+    await expect(more).toBeVisible();
+    await more.focus();
     await page.clock.fastForward(600);
     await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Show changes" }).press("Enter");
     const side = page.getByRole("complementary", { name: "What this task touches" });
     await expect(side.getByRole("tab", { name: /^Changes/ })).toBeFocused();
     await expectAccessible(page, "with the side open on a task's changes");
@@ -108,9 +109,9 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await page.keyboard.press("Escape");
     await expect(side.getByRole("button", { name: "Expand the side" })).toBeFocused();
     await page.keyboard.press("Escape");
-    // Show changes is gone (Keep stands there now): the focus goes to the header's Changes button.
+    // The focus goes back to More, where Show changes was chosen.
     await expect(side).toBeHidden();
-    await expect(page.getByTestId("centre-side")).toBeFocused();
+    await expect(more).toBeFocused();
 
     await clickWhenArmed(page, centre.getByRole("button", { name: /^Keep changes/ }));
     await expect(centre.getByText(/^Kept\./)).toBeFocused();

@@ -160,7 +160,13 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(waiting).toHaveCount(0);
   await page.clock.fastForward(600);
   // Then the field comes back, or the parts' decision bar, which stands alone once they are ready.
-  await expect(task.getByTestId("task-composer").or(task.getByTestId("review-keep")).first()).toBeVisible();
+  await expect(
+    task
+      .getByTestId("task-composer")
+      .or(task.getByTestId("review-keep"))
+      .or(task.getByTestId("review-show-changes"))
+      .first(),
+  ).toBeVisible();
   // A part then waits for review: its dock holds its decision bar.
   await list.getByRole("button", { name: /^lint/ }).click();
   await expect(task.getByRole("button", { name: "Ask for changes" })).toBeVisible();
