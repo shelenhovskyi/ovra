@@ -246,7 +246,8 @@ $effect(() => {
           />{/each}
       {/if}
       {#if other.length > 0}
-        {#if needs.length > 0}<div class="gap" aria-hidden="true"></div>{/if}
+        <!-- With one project the gap closes the Needs you group under its heading; a block has no heading, so its rows run on. -->
+        {#if needs.length > 0 && !head}<div class="gap" aria-hidden="true"></div>{/if}
         {#each other as card (card.id)}<Row
             {card}
             {selected}
@@ -298,9 +299,13 @@ $effect(() => {
     border-radius: var(--r-sm);
     cursor: pointer;
   }
-  .who:hover,
   .more:hover,
   .fold:hover {
+    background: var(--s3);
+  }
+  /* The head is one plaque, the full width of the block: the pointer on the
+     Coordinator lights it up to and under More and the chevron. */
+  .head:has(.who:hover) {
     background: var(--s3);
   }
   /* The open Coordinator lights the whole head, up to and under the chevron. */

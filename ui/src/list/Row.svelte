@@ -134,9 +134,6 @@ $effect.pre(() => {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .warm .title {
-    font-weight: 600;
-  }
   .state {
     flex: none;
     max-width: 50%;

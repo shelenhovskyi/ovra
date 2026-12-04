@@ -186,6 +186,7 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
     input: { command: "pnpm i" },
     title: null,
   });
+  core.addSession("p2", "Set up the tasks", { state: "working" });
   openProjects().join(shop);
   openProjects().join(ios);
   const workspace = new Workspace();
@@ -198,7 +199,9 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   // Several blocks: the warm rows say it in each block, no heading.
   expect(text(".group")).toEqual([]);
   // Each project keeps its own Coordinator: its block's head, none pinned above them.
-  expect(text("[data-row] .title")).toEqual(["Fix the login form", "Add share sheet"]);
+  expect(text("[data-row] .title")).toEqual(["Fix the login form", "Add share sheet", "Set up the tasks"]);
+  // A block's rows run on without a gap after the warm ones: no heading there to close.
+  expect(target.querySelector('[data-project="p2"] .gap')).toBeNull();
   // The window's project's Coordinator says what is new there.
   expect(text(".head .sub")).toEqual(["Coordinator · 2 new replies", "Coordinator"]);
   expect(target.querySelector('[data-row="coordinator"]')).toBeNull();
