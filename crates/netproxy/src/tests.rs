@@ -884,6 +884,7 @@ async fn a_session_with_secrets_gets_a_private_bundle_and_never_binds_claudes_ho
         .unwrap_or_else(|_| panic!("roots set twice"));
     let core = Core::new("test");
     let secret = |name: &str, host: &str| SecretInfo {
+        simulator: false,
         name: name.into(),
         host: host.into(),
         header: "Authorization".into(),
@@ -910,13 +911,20 @@ async fn a_session_with_secrets_gets_a_private_bundle_and_never_binds_claudes_ho
             Some(AgentKind::Claude),
             Allowlist::default(),
             reporter("s1"),
-            vec![secret("gw", "gateway.corp.example")],
+            vec![
+                secret("gw", "gateway.corp.example"),
+                SecretInfo {
+                    simulator: true,
+                    header: String::new(),
+                    ..secret("tester", "")
+                },
+            ],
         )
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         only_claude.ca_bundle, None,
-        "claude's own host is never bound"
+        "claude's own host is never bound, a simulator password never"
     );
 
     let started = proxies

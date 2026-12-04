@@ -14,6 +14,7 @@ use crate::services::Secrets;
 
 fn info(name: &str, host: &str, header: &str, prefix: &str) -> SecretInfo {
     SecretInfo {
+        simulator: false,
         name: name.into(),
         host: host.into(),
         header: header.into(),
@@ -114,6 +115,7 @@ fn only_what_the_netproxy_can_send_safely_is_kept() {
 fn a_placeholder_never_replaces_an_agents_own_login() {
     let with = |variable: &str| {
         let secret = SecretInfo {
+            simulator: false,
             variable: Some(variable.into()),
             ..info("gh", "api.github.com", "Authorization", "Bearer ")
         };
@@ -148,6 +150,64 @@ fn a_placeholder_never_replaces_an_agents_own_login() {
         &format!("{}_KEY", "A".repeat(61)),
     ] {
         assert!(with(refused).contains("variable"), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_simulator_password_names_nowhere_to_send_it() {
+    let password = |host: &str, header: &str, variable: Option<&str>| SecretInfo {
+        simulator: true,
+        variable: variable.map(Into::into),
+        ..info("tester", host, header, "")
+    };
+    assert_eq!(verdict(password("", "", None), "hunter 2"), "ok");
+    for sent in [
+        password("api.example.com", "", None),
+        password("", "Authorization", None),
+        password("", "", Some("TEST_TOKEN")),
+    ] {
+        assert!(verdict(sent, "hunter2").contains("no host"));
+    }
+    assert!(verdict(password("", "", None), "a\nb").contains("value"));
+}
+
+#[tokio::test]
+async fn a_key_turned_into_a_simulator_password_loses_its_rules() {
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .secrets(Arc::new(MemorySecrets::default()))
+        .build();
+    let call = |json: serde_json::Value| {
+        let core = core.clone();
+        async move {
+            let request: Request = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
+            core.handle(request).await
+        }
+    };
+    let root = crate::test_path!("/w");
+    assert!(
+        call(json!({"method": "projects.add", "params": {"root": root}}))
+            .await
+            .is_ok()
+    );
+    let key = json!({"name": "gh", "host": "api.github.com", "header": "Authorization"});
+    let password = json!({"name": "gh", "host": "", "header": "", "simulator": true});
+    let set = |secret: &serde_json::Value| json!({"method": "secrets.set", "params": {"project": "p1", "secret": secret, "value": "v"}});
+    assert!(call(set(&key)).await.is_ok());
+    let rule = json!({"method": "policy.set", "params": {"project": "p1", "policy": {"rules": [
+        {"tool": "UseKey", "match": "gh", "action": "auto"}]}}});
+    assert!(call(rule).await.is_ok());
+    assert!(call(set(&password)).await.is_ok());
+    let rules = core
+        .project_store()
+        .policy(&ProjectId("p1".into()))
+        .map(|p| p.rules.len());
+    assert_eq!(rules.ok(), Some(0), "the rule went with the old binding");
+    // A password beside a key and another password: no host or header taken.
+    assert!(call(set(&key)).await.is_ok());
+    for name in ["tester", "admin"] {
+        let other = json!({"name": name, "host": "", "header": "", "simulator": true});
+        assert!(call(set(&other)).await.is_ok(), "{name}");
     }
 }
 

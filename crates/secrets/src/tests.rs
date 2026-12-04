@@ -24,6 +24,7 @@ fn no_keychain() -> keyring_core::Result<Arc<keyring_core::CredentialStore>> {
 
 fn info(name: &str, host: &str) -> SecretInfo {
     SecretInfo {
+        simulator: false,
         name: name.into(),
         host: host.into(),
         header: "Authorization".into(),

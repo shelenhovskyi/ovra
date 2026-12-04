@@ -826,6 +826,7 @@ mod recording {
 
     fn secret() -> SecretInfo {
         SecretInfo {
+            simulator: false,
             name: "deploy".into(),
             host: "api.example.com".into(),
             header: "X-Token".into(),
@@ -984,6 +985,7 @@ mod keychain {
     /// The one secret the tests' project has.
     fn deploy() -> SecretInfo {
         SecretInfo {
+            simulator: false,
             name: "deploy".into(),
             host: "api.example.com".into(),
             header: "X-Token".into(),

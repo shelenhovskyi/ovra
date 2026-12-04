@@ -492,6 +492,7 @@ async fn a_secret_bound_to_localhost_is_never_added() {
     let store = Arc::new(ovra_core::fakes::MemorySecrets::default());
     for host in ["localhost:5173", "localhost:443"] {
         let info = SecretInfo {
+            simulator: false,
             name: host.into(),
             host: host.into(),
             header: "Authorization".into(),

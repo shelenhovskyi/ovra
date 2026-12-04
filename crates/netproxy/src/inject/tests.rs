@@ -32,6 +32,7 @@ const HOST: &str = "api.example.com";
 
 fn gh() -> SecretInfo {
     SecretInfo {
+        simulator: false,
         name: "gh".into(),
         host: HOST.into(),
         header: "Authorization".into(),

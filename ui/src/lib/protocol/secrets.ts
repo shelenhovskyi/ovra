@@ -14,6 +14,8 @@ export type SecretInfo = {
   prefix: string;
   /** The variable that holds a placeholder in the sandbox, such as `GH_TOKEN`, so tools start. */
   variable?: string;
+  /** A test account's password Ovra types into the simulator's password field; host, header and prefix are empty. */
+  simulator?: boolean;
 };
 
 /** Whether values can be stored; there is no fallback to a file. */

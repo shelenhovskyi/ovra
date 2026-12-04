@@ -83,7 +83,8 @@ pub(crate) async fn handle(
                 o.name == secret.name
                     && (o.host != secret.host
                         || o.header != secret.header
-                        || o.prefix != secret.prefix)
+                        || o.prefix != secret.prefix
+                        || o.simulator != secret.simulator)
             });
             if rebound {
                 crate::policy::forget_key(core, &changed, &name)?;
@@ -95,7 +96,9 @@ pub(crate) async fn handle(
                     .filter(|other| other.name != secret.name)
                     .collect();
                 let taken = others.iter().find(|other| {
-                    same_host(&other.host, &secret.host)
+                    !other.simulator
+                        && !secret.simulator
+                        && same_host(&other.host, &secret.host)
                         && other.header.eq_ignore_ascii_case(&secret.header)
                 });
                 if let Some(other) = taken {
@@ -174,31 +177,50 @@ pub(crate) fn check(secret: &SecretInfo, value: &SecretValue) -> Result<(), Prot
             "a secret's name is 1 to {MAX_NAME} letters, digits, `_`, `.` or `-`, starting with a letter or digit"
         ));
     }
-    if let Err(why) = host_ok(&secret.host) {
+    if let Err(why) = if secret.simulator {
+        typed_only(secret)
+    } else {
+        sent_ok(secret)
+    } {
         return bad(format!("{}: {why}", secret.name));
-    }
-    if let Err(why) = header_ok(&secret.header) {
-        return bad(format!("{}: {why}", secret.name));
-    }
-    if secret.prefix.len() > MAX_PREFIX || has_control(&secret.prefix) {
-        return bad(format!(
-            "{}: the prefix is at most {MAX_PREFIX} bytes, without control characters",
-            secret.name
-        ));
-    }
-    if let Some(variable) = &secret.variable
-        && !variable_ok(variable)
-    {
-        return bad(format!(
-            "{}: the variable is up to {MAX_NAME} of `A-Z 0-9 _`, ends in _TOKEN, _KEY, _SECRET or _PAT, and is not one an agent's own login reads",
-            secret.name
-        ));
     }
     let value = value.expose();
     if value.is_empty() || value.len() > MAX_VALUE || has_control(value) {
         return bad(format!(
             "{}: the value is 1 to {MAX_VALUE} bytes, without control characters or line breaks",
             secret.name
+        ));
+    }
+    Ok(())
+}
+
+/// A simulator password: Ovra only types it, so it names nowhere to send it.
+fn typed_only(secret: &SecretInfo) -> Result<(), String> {
+    let nowhere = secret.host.is_empty()
+        && secret.header.is_empty()
+        && secret.prefix.is_empty()
+        && secret.variable.is_none();
+    if nowhere {
+        Ok(())
+    } else {
+        Err("a simulator password has no host, header, prefix or variable".into())
+    }
+}
+
+/// Where the netproxy sends a secret: host, header, prefix and variable.
+fn sent_ok(secret: &SecretInfo) -> Result<(), String> {
+    host_ok(&secret.host)?;
+    header_ok(&secret.header)?;
+    if secret.prefix.len() > MAX_PREFIX || has_control(&secret.prefix) {
+        return Err(format!(
+            "the prefix is at most {MAX_PREFIX} bytes, without control characters"
+        ));
+    }
+    if let Some(variable) = &secret.variable
+        && !variable_ok(variable)
+    {
+        return Err(format!(
+            "the variable is up to {MAX_NAME} of `A-Z 0-9 _`, ends in _TOKEN, _KEY, _SECRET or _PAT, and is not one an agent's own login reads"
         ));
     }
     Ok(())

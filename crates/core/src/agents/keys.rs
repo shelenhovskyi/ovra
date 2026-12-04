@@ -48,10 +48,11 @@ pub(crate) fn consent(
 }
 
 impl AgentHost {
-    /// Whether the proxy may add `secret` to this session's request now.
+    /// Whether the proxy may add `secret` to this session's request now,
+    /// or Ovra may type a simulator password for it.
     /// Fails closed: a key removed or rebound since the proxy started, a
     /// session that is gone, an unreadable policy that cannot ask.
-    async fn use_key(&self, core: &Core, secret: &SecretInfo) -> bool {
+    pub(crate) async fn use_key(&self, core: &Core, secret: &SecretInfo) -> bool {
         let store = core.secrets_store();
         let project = self.project.clone();
         let Ok(current) = crate::secrets::blocking(move || store.list(&project)).await else {
@@ -108,7 +109,11 @@ impl AgentHost {
             key,
             gate: gate.clone(),
         };
-        let title = format!("Use your {name} key on {}", secret.host);
+        let title = if secret.simulator {
+            format!("Type your {name} password into the simulator")
+        } else {
+            format!("Use your {name} key on {}", secret.host)
+        };
         let always =
             |_: Option<&std::path::Path>, sandbox: Option<&_>| rules::always(name, sandbox).into();
         let asked = tokio::time::timeout(

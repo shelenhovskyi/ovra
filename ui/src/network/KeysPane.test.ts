@@ -88,6 +88,26 @@ describe("KeysPane", () => {
     expect($("[data-testid=key]")?.textContent).not.toContain("cannot reach");
   });
 
+  it("keeps a simulator password for a mobile app project, sent to no host", async () => {
+    expect((await open()).calls.some((c) => c.method === "simulator.status")).toBe(true);
+    expect($("[data-preset=simulator]")).toBeNull();
+    unmount(app as Record<string, unknown>);
+    const core = new FakeAccessCore();
+    core.mobile = true;
+    await open(core);
+    await preset("simulator");
+    expect($("[data-testid=simulator-risk]")?.textContent).toContain("test account");
+    expect($("[data-testid=key-host]")).toBeNull();
+    type("[data-testid=key-value]", "hunter2");
+    submit();
+    await settle();
+    expect(core.secrets).toEqual([{ name: "tester", host: "", header: "", prefix: "", simulator: true }]);
+    expect(core.values.get("tester")).toBe("hunter2");
+    expect(core.hosts).toEqual([]);
+    expect($("[data-testid=key]")?.textContent).toContain("password for the simulator");
+    expect(target.textContent).not.toContain("hunter2");
+  });
+
   it("keeps focus in the form while the keychain is checked, then moves it to the field", async () => {
     const core = new FakeAccessCore();
     let release = () => {};

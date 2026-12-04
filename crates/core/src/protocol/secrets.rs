@@ -23,6 +23,11 @@ pub struct SecretInfo {
     /// proxy replaces the header they send (`docs/specs/secrets-consent.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variable: Option<String>,
+    /// A test account's password that Ovra types into a password field of
+    /// the project's simulator (`simulator_type_password`), never sent to a
+    /// host: `host`, `header` and `prefix` are empty, `variable` is none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub simulator: bool,
 }
 
 impl SecretInfo {

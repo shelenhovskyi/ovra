@@ -161,9 +161,11 @@ impl NetProxies {
     ) -> Result<Option<(Bound, PathBuf)>> {
         let secrets: Vec<SecretInfo> = secrets
             .into_iter()
+            // A simulator password is only typed, never sent.
             .filter(|s| {
-                inject::binding(&s.host)
-                    .is_some_and(|(host, _)| !self.base.iter().any(|r| r.host == host))
+                !s.simulator
+                    && inject::binding(&s.host)
+                        .is_some_and(|(host, _)| !self.base.iter().any(|r| r.host == host))
             })
             .collect();
         if secrets.is_empty() {

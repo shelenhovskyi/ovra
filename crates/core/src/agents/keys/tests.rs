@@ -26,6 +26,7 @@ fn p1() -> ProjectId {
 
 fn gh() -> SecretInfo {
     SecretInfo {
+        simulator: false,
         name: "github".into(),
         host: "api.github.com".into(),
         header: "Authorization".into(),
@@ -259,6 +260,7 @@ async fn a_key_removed_or_rebound_since_the_start_is_refused() {
     w.rule(PolicyAction::Auto);
     let reporter = w.reporter();
     let elsewhere = SecretInfo {
+        simulator: false,
         host: "evil.example.com".into(),
         ..gh()
     };

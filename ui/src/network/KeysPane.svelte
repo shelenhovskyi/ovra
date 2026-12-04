@@ -3,6 +3,8 @@
 // without seeing them. The netproxy adds one only to requests for its host,
 // after the person allowed it for the task, or always by a UseKey rule. A
 // key's value is typed here, sent to the core once and never shown again.
+// In a mobile app project, a test account's password goes here too: Ovra
+// types it into the simulator's password field, never sends it anywhere.
 import { tick, untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import type { PolicyRule, SecretInfo } from "../lib/protocol";
@@ -26,6 +28,8 @@ let value = $state("");
 let error = $state<string | null>(null);
 let busy = $state(false);
 let root = $state<HTMLElement>();
+/** The project is a mobile app on a computer with the simulator. */
+let mobile = $state(false);
 
 const own = $derived(access.allowlist?.project.hosts ?? []);
 const base = $derived(access.allowlist?.base.hosts ?? []);
@@ -42,9 +46,20 @@ $effect(() => {
     cancel();
     void access.show(project);
     void policy.show(project);
+    mobile = false;
+    if (project) void simulatorHere(project);
     if (project) sessions.show(project).catch(() => {});
   });
 });
+
+async function simulatorHere(project: string): Promise<void> {
+  try {
+    const status = await transport.call({ method: "simulator.status", params: { project } });
+    if (workspace.project?.id === project) mobile = status.data.available && status.data.mobile;
+  } catch {
+    // No simulator here: nothing to offer.
+  }
+}
 
 function isKeyRule(rule: PolicyRule, name: string): boolean {
   return rule.tool === "UseKey" && rule.match === name;
@@ -73,8 +88,11 @@ async function setConsent(name: string, consent: Consent): Promise<void> {
   }
 }
 
-async function start(preset: KeyPreset | null): Promise<void> {
-  adding = { preset, secret: { ...(preset?.secret ?? OTHER) } };
+async function start(preset: KeyPreset | null, simulator = false): Promise<void> {
+  const secret = simulator
+    ? { name: "tester", host: "", header: "", prefix: "", simulator }
+    : (preset?.secret ?? OTHER);
+  adding = { preset, secret: { ...secret } };
   value = "";
   error = null;
   await tick();
@@ -109,24 +127,26 @@ async function save(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   if (!adding || busy) return;
   if (!value) {
-    error = "Paste the key.";
+    error = adding.secret.simulator ? "Type the password." : "Paste the key.";
     return;
   }
   const typed = adding.secret;
   const variable = typed.variable?.trim();
-  const secret: SecretInfo = {
-    name: typed.name.trim(),
-    host: typed.host.trim().toLowerCase(),
-    header: typed.header.trim(),
-    prefix: typed.prefix,
-    ...(variable ? { variable } : {}),
-  };
+  const secret: SecretInfo = typed.simulator
+    ? { name: typed.name.trim(), host: "", header: "", prefix: "", simulator: true }
+    : {
+        name: typed.name.trim(),
+        host: typed.host.trim().toLowerCase(),
+        header: typed.header.trim(),
+        prefix: typed.prefix,
+        ...(variable ? { variable } : {}),
+      };
   busy = true;
   try {
     await access.setSecret(secret, value);
     // The key goes nowhere its host is not allowed: allow it in the same step.
     const parsed = parseHost(secret.host);
-    if (!("error" in parsed) && access.allowlist && !reaches([...base, ...own], secret.host)) {
+    if (!secret.simulator && !("error" in parsed) && access.allowlist && !reaches([...base, ...own], secret.host)) {
       await access.setHosts([...own, parsed]);
     }
     cancel();
@@ -168,10 +188,14 @@ async function remove(name: string): Promise<void> {
         {#each access.secrets as secret (secret.name)}
           <li data-testid="key">
             <strong>{secret.name}</strong>
-            <span class="muted"
-              >for <code>{secret.host}</code>{#if secret.variable}, as <code>${secret.variable}</code>{/if}</span
-            >
-            {#if access.allowlist && !reaches([...base, ...own], secret.host)}
+            {#if secret.simulator}
+              <span class="muted">password for the simulator</span>
+            {:else}
+              <span class="muted"
+                >for <code>{secret.host}</code>{#if secret.variable}, as <code>${secret.variable}</code>{/if}</span
+              >
+            {/if}
+            {#if !secret.simulator && access.allowlist && !reaches([...base, ...own], secret.host)}
               <span class="warn">Agents cannot reach this host.</span>
             {/if}
             <label class="consent">
@@ -203,6 +227,11 @@ async function remove(name: string): Promise<void> {
           <button class="btn" type="button" data-preset={preset.id} onclick={() => void start(preset)}>{preset.label}</button>
         {/each}
         <button class="btn" type="button" data-preset="other" onclick={() => void start(null)}>Other API…</button>
+        {#if mobile}
+          <button class="btn" type="button" data-preset="simulator" onclick={() => void start(null, true)}
+            >Simulator password…</button
+          >
+        {/if}
       </div>
     {:else if access.store?.state === "unavailable"}
       <div class="warn" role="note" data-testid="store-unavailable">
@@ -218,8 +247,18 @@ async function remove(name: string): Promise<void> {
       </div>
     {:else}
       <form class="add" onsubmit={save} aria-label="Add a key">
-        <h3 tabindex="-1" data-testid="add-title">{adding.preset ? `${adding.preset.label} key` : "Key for another API"}</h3>
-        {#if adding.preset}
+        <h3 tabindex="-1" data-testid="add-title">
+          {adding.secret.simulator
+            ? "Simulator password"
+            : adding.preset
+              ? `${adding.preset.label} key`
+              : "Key for another API"}
+        </h3>
+        {#if adding.secret.simulator}
+          <p class="warn" data-testid="simulator-risk">
+            Use a test account: the app agents build can read what Ovra types into it.
+          </p>
+        {:else if adding.preset}
           <p class="muted">
             {adding.preset.hint}
             <a
@@ -234,7 +273,7 @@ async function remove(name: string): Promise<void> {
         <fieldset disabled={!storeReady}>
           <!-- Not type=password: browsers would offer to keep the key in their own password store. -->
           <label
-            >Key <input
+            >{adding.secret.simulator ? "Password" : "Key"} <input
               class="token"
               bind:value
               placeholder="Paste it here"
@@ -246,6 +285,9 @@ async function remove(name: string): Promise<void> {
               data-testid="key-value"
             /></label
           >
+          {#if adding.secret.simulator}
+            <label>Name <input bind:value={adding.secret.name} autocomplete="off" data-testid="key-name" /></label>
+          {:else}
           <details open={!adding.preset}>
             <summary>Advanced</summary>
             <div class="fields">
@@ -269,8 +311,9 @@ async function remove(name: string): Promise<void> {
               Agents see the variable with a stand-in, so their tools start; Ovra puts the real key in the header.
             </p>
           </details>
+          {/if}
           <div class="buttons">
-            <button type="submit" class="btn primary">Save key</button>
+            <button type="submit" class="btn primary">{adding.secret.simulator ? "Save password" : "Save key"}</button>
             <button class="btn quiet" type="button" onclick={cancel}>Cancel</button>
           </div>
         </fieldset>

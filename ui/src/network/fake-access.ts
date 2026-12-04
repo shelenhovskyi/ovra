@@ -24,6 +24,8 @@ export class FakeAccessCore implements Transport {
   store: SecretStoreStatus = { state: "available", name: "Secret Service" };
   sessions: SessionInfo[] = [];
   rules: PolicyRule[] = [];
+  /** What simulator.status says of the project. */
+  mobile = false;
   /** While set, secrets.list waits for it: the keychain is still being checked. */
   listing: Promise<void> | null = null;
   /** Errors to answer with, by method. */
@@ -35,6 +37,11 @@ export class FakeAccessCore implements Transport {
     const refused = this.refuse.get(request.method);
     if (refused) throw new Error(refused);
     switch (request.method) {
+      case "simulator.status":
+        return {
+          type: "simulator.status",
+          data: { available: this.mobile, touch: true, devices: [], mobile: this.mobile, shared: [] },
+        } as unknown as ResponseFor<R>;
       case "agents.list":
         return { type: "agents.list", data: this.sessions } as ResponseFor<R>;
       case "netproxy.get_allowlist":

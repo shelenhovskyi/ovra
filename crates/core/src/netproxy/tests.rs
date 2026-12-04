@@ -481,6 +481,7 @@ async fn the_proxy_gets_the_projects_secret_bindings_and_logs_their_use() {
     .unwrap_or_else(|e| panic!("{e}"));
     let p1 = crate::protocol::projects::ProjectId("p1".into());
     let gh = SecretInfo {
+        simulator: false,
         name: "gh".into(),
         host: "api.github.com".into(),
         header: "Authorization".into(),

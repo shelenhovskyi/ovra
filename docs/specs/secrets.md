@@ -49,6 +49,19 @@ A secret belongs to one project. It has:
   client that can reach the core cannot point an existing token at its own
   host.
 
+### Simulator passwords
+
+A secret with `simulator: true` is a test account's password for the
+project's iOS Simulator (ADR 0023). It names no `host`, `header`,
+`prefix` or `variable` (all empty), so the netproxy never sends it. A
+worker asks for it with `simulator_type_password` by name and a point of
+its latest screenshot; the person allows it once per worker session like a key
+(`UseKey` rules apply), and Ovra types the value through AXe's standard
+input only while the element at that point is a secure text field, checked
+before and after the tap. The agent never gets the value, but the app
+under test is the agent's own code and can read what is typed into it:
+the Settings form says to use a test account.
+
 ## Storage
 
 - **Values** live in the OS keychain only: Keychain Services on macOS,
