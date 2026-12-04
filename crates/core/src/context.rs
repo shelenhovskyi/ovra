@@ -600,6 +600,16 @@ pub(crate) fn may_name_secret(path: &str) -> bool {
             tail.len() > ext && crate::policy::segment(glob, name)
         }
     };
+    // A repository's `.git/config` through a glob (`.git/*`, `.gi?/config`):
+    // a bare `*` matches `config` too.
+    let git_folder = folders.last().is_some_and(|seg| {
+        if is_glob(seg) {
+            crate::policy::may_match(seg, ".git")
+        } else {
+            *seg == ".git"
+        }
+    });
+    let git_config = git_folder && crate::policy::may_match(file, "config");
     let in_secrets = folders.iter().any(|seg| {
         SECRET_FOLDERS.iter().any(|f| {
             if is_glob(seg) {
@@ -610,12 +620,12 @@ pub(crate) fn may_name_secret(path: &str) -> bool {
         })
     });
     if !is_glob(file) {
-        return in_secrets || names_secret(file) || git_config(folders, file);
+        return in_secrets || names_secret(file) || git_config;
     }
     in_secrets
         || SECRET_FOLDERS.iter().any(|f| may_be(file, f))
         || SECRET_NAMES.iter().any(|pattern| may_be(file, pattern))
-        || folders.last() == Some(&".git") && may_be(file, "config")
+        || git_config
 }
 
 /// Whether `text` holds a `[…]` (`open` `[`) or a `{…}` brace expansion,

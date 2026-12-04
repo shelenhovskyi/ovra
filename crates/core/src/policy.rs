@@ -500,9 +500,11 @@ fn short_name(path: &str) -> bool {
 /// Whether `command` makes `*` match hidden names: bash's `dotglob` (or a
 /// `GLOBIGNORE`), zsh's `globdots` or a `(D)` glob qualifier (`*(D)`).
 fn dotglob(command: &str) -> bool {
-    let qualifier = command.match_indices("*(").any(|(at, _)| {
-        let rest = &command[at + 2..];
-        rest.find(')').is_some_and(|end| {
+    // zsh's `(D)` qualifier after any glob (`*(D)`, `????(.D)`).
+    let qualifier = command.match_indices('(').any(|(at, _)| {
+        let glob = command[..at].ends_with(['*', '?', ']']);
+        let rest = &command[at + 1..];
+        glob && rest.find(')').is_some_and(|end| {
             let q = &rest[..end];
             q.contains('D')
                 && q.chars().all(|c| {
@@ -510,10 +512,36 @@ fn dotglob(command: &str) -> bool {
                 })
         })
     });
+    // Options as the shell reads them: without quotes or backslashes,
+    // and as zsh reads them, without case or `_` (`GLOB_DOTS`).
+    let plain: String = command
+        .chars()
+        .filter(|c| !matches!(c, '\'' | '"' | '\\' | '_'))
+        .collect::<String>()
+        .to_ascii_lowercase();
     qualifier
-        || ["dotglob", "globdots", "glob_dots", "GLOBIGNORE"]
+        || ["dotglob", "globdots", "globignore"]
             .iter()
-            .any(|o| command.contains(o))
+            .any(|o| plain.contains(o))
+}
+
+/// `word` with each glob segment that starts with `*` or `?` led by a
+/// dot, as `dotglob` may expand it (`config/*` to `config/.env`); `None`
+/// when it has none.
+fn dotted_glob(word: &str) -> Option<String> {
+    let mut any = false;
+    let dotted: Vec<String> = word
+        .split('/')
+        .map(|seg| {
+            if seg.starts_with(['*', '?']) {
+                any = true;
+                format!(".{seg}")
+            } else {
+                seg.to_owned()
+            }
+        })
+        .collect();
+    any.then(|| dotted.join("/"))
 }
 
 /// The names the shell may find for a command's first word: without

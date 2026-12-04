@@ -378,7 +378,12 @@ fn always_asks(
         // commands) shows no key; a change, one at home, or its settings
         // (whose `env` may hold a key) ask.
         || (agent_state(checked)
-            && (changes || inside.is_none() || own_name.to_ascii_lowercase().starts_with("settings")))
+            && (changes
+                || inside.is_none()
+                || own_name.to_ascii_lowercase().starts_with("settings")
+                || ["settings.json", "settings.local.json"]
+                    .iter()
+                    .any(|name| checked.is_glob() && checked.fits(own_name, name))))
         || guard.data_dir.is_some_and(|data| {
             // Only a task's own copy in Ovra's data frees paths inside
             // it; a folder that holds Ovra's data does not.
@@ -507,7 +512,7 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
         let lower = word.trim_start_matches('-').to_ascii_lowercase();
         let joined: String = lower.chars().filter(char::is_ascii_alphanumeric).collect();
         lower
-            .split(['-', '_', '.'])
+            .split(['-', '_', '.', ':', ' '])
             .any(|w| SECRET_PARTS.contains(&w))
             || [
                 "apikey",
@@ -516,6 +521,8 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
                 "authtoken",
                 "clientsecret",
                 "secretkey",
+                "password",
+                "passwd",
             ]
             .iter()
             .any(|s| joined.contains(s))
@@ -528,6 +535,27 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
             && (command.contains(&format!("{w}="))
                 || (w.starts_with('-') && next.is_some_and(|v| !v.starts_with('-'))))
     });
+    // A header or a field with its value in the word (`"PRIVATE-TOKEN:
+    // glpat-…"`, `"Authorization: Bearer ghp_…"`); a variable is no value.
+    let header = part.iter().any(|w| {
+        w.split_once(':').is_some_and(|(name, value)| {
+            let value = value.trim();
+            let value = value
+                .split_once(' ')
+                .filter(|(scheme, _)| {
+                    matches!(
+                        scheme.to_ascii_lowercase().as_str(),
+                        "bearer" | "basic" | "token"
+                    )
+                })
+                .map_or(value, |(_, v)| v.trim());
+            !name.is_empty()
+                && !name.contains(['/', ' '])
+                && (named(name) || name.eq_ignore_ascii_case("authorization"))
+                && !value.is_empty()
+                && !value.starts_with('$')
+        })
+    });
     let user = part.iter().enumerate().any(|(i, w)| {
         matches!(w.as_str(), "-u" | "--user" | "--proxy-user")
             && part.get(i + 1).is_some_and(|v| v.contains(':'))
@@ -539,7 +567,7 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
             && part.iter().skip(at + 1).any(|w| {
                 w.ends_with("-password") || w.starts_with("dump-keychain") || w == "export"
             });
-    valued || user || keychain
+    valued || header || user || keychain
 }
 
 /// Whether a word of `command`, its heredocs' text too, is the path of a
@@ -764,6 +792,22 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                 code_word(part, command).filter(|&i| Some(i) != script)
             };
             let patterns = search_patterns(part);
+            // A pattern that is a key's name (`grep -e. id_rsa` read wrong)
+            // is checked as the key's path.
+            let patterns: Vec<usize> = patterns
+                .into_iter()
+                .filter(|&i| !crate::context::names_key(&part[i].replace('\\', "/")))
+                .collect();
+            // What a `sed` script reads, writes or runs (`r`, `w`, `e`):
+            // checked as written.
+            let sed = programs(&part[0]).iter().any(|n| n == "sed" || n == "gsed");
+            let sed_files: Vec<(String, bool, bool, bool)> = script_word(part)
+                .filter(|_| sed && script.is_none())
+                .map(|i| sed_names(&part[i]))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|w| (w, removes, true, true))
+                .collect();
             part.iter()
                 .enumerate()
                 .filter(|(i, _)| Some(*i) != script && !patterns.contains(i))
@@ -775,13 +819,16 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                     }
                 })
                 .map(|w| (w, removes, !reads_only(part, command), !literal_args(part)))
+                .chain(sed_files)
                 .collect::<Vec<_>>()
         })
         .flat_map(|(w, removes, changes, globs)| {
             // With `dotglob` (or zsh's `globdots`) a leading `*` matches a
             // hidden name too: `.env` for `*`.
-            let hidden = dotglob && w.starts_with(['*', '?']);
-            let dotted = hidden.then(|| (format!(".{w}"), removes, changes, globs));
+            let dotted = dotglob
+                .then(|| super::dotted_glob(&w))
+                .flatten()
+                .map(|d| (d, removes, changes, globs));
             std::iter::once((w, removes, changes, globs)).chain(dotted)
         })
         .find_map(|(w, removes, changes, globs)| {
@@ -1022,6 +1069,10 @@ fn code_names(code: &str, perl: bool) -> Vec<String> {
         // A pattern with no fixed name left in it (`.*`, `{x}` as `*`)
         // names nothing the program could open without another word,
         // which is checked.
+        // A key's bare name in a string (`open('id_rsa')`) is its path.
+        if !path && crate::context::names_key(token) {
+            names.push(token.to_owned());
+        }
         if !path || index {
             continue;
         }
@@ -1350,6 +1401,74 @@ fn perl_opens(part: &[String]) -> bool {
     })
 }
 
+/// The words of a `sed` script that may be files or commands: each word
+/// of it, and what follows a command that reads, writes or runs (`1r
+/// id_rsa`, `$w out`, `e cat x`, a substitution's `w` flag), with or
+/// without a space before it.
+fn sed_names(script: &str) -> Vec<String> {
+    let mut names: Vec<String> = script
+        .split(|c: char| c.is_whitespace() || c == ';')
+        .filter(|w| !w.is_empty())
+        .map(str::to_owned)
+        .collect();
+    for command in script.split([';', '\n']) {
+        let chars: Vec<char> = command.trim_start().chars().collect();
+        let mut at = 0;
+        // The address: line numbers, `$`, ranges, `/regex/`, `!`.
+        while let Some(&c) = chars.get(at) {
+            match c {
+                '0'..='9' | '$' | ',' | '+' | '~' | '!' | ' ' | '\t' => at += 1,
+                '/' => {
+                    at += 1;
+                    while let Some(&c) = chars.get(at) {
+                        at += 1;
+                        match c {
+                            '\\' => at += 1,
+                            '/' => break,
+                            _ => {}
+                        }
+                    }
+                }
+                _ => break,
+            }
+        }
+        let rest = |from: usize| chars.get(from..).map(|r| r.iter().collect::<String>());
+        match chars.get(at) {
+            Some('r' | 'R' | 'w' | 'W' | 'e') => names.extend(rest(at + 1)),
+            Some('s') => {
+                // Past the regex and the text to the flags; a `w` there
+                // takes the rest as a file.
+                let Some(&delim) = chars.get(at + 1) else {
+                    continue;
+                };
+                let mut i = at + 2;
+                let mut fields = 0;
+                while fields < 2 {
+                    match chars.get(i) {
+                        None => break,
+                        Some('\\') => i += 1,
+                        Some(&c) if c == delim => fields += 1,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                if let Some(w) = chars
+                    .get(i..)
+                    .and_then(|f| f.iter().position(|&c| c == 'w'))
+                {
+                    names.extend(rest(i + w + 1));
+                }
+            }
+            _ => {}
+        }
+    }
+    names
+        .into_iter()
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
 /// Where the script of `part`, a `sed` or `perl` command, is: the word
 /// after `-e` (`--expression`, Perl's `-E` or an option cluster such as
 /// `-pe`), or `sed`'s first word that is no option when it has no `-e`
@@ -1392,25 +1511,39 @@ fn script_word(part: &[String]) -> Option<usize> {
 
 /// Where the patterns of a search (`grep`, `rg`, …) are in `part`: the
 /// first word that is no option, or each after `-e`/`--regexp`. They are
-/// text, not paths. None when the patterns come from a file (`-f`).
+/// text, not paths, though one that is a key's name still asks. None
+/// when the patterns come from a file (`-f`) or sit in an option's word
+/// (`-e.`), where the next word is a file.
 fn search_patterns(part: &[String]) -> Vec<usize> {
-    let searcher = part.first().is_some_and(|w| {
-        super::program(w)
-            .iter()
-            .any(|n| SEARCHERS.contains(&n.as_str()))
+    let names = part.first().map(|w| super::program(w)).unwrap_or_default();
+    let Some(program) = names.iter().find(|n| SEARCHERS.contains(&n.as_str())) else {
+        return Vec::new();
+    };
+    // A cluster of short options (`-rne`) takes the next word for its
+    // last letter only; `e` or `f` before it takes the rest of the word.
+    let short = |w: &str| w.starts_with('-') && !w.starts_with("--") && w.len() > 1;
+    let from_file = part
+        .iter()
+        .skip(1)
+        .any(|w| w == "--file" || w.starts_with("--file=") || (short(w) && w.contains('f')));
+    let attached = part.iter().skip(1).any(|w| {
+        w.starts_with("--regexp=") || (short(w) && w.find('e').is_some_and(|at| at + 1 < w.len()))
     });
-    if !searcher || part.iter().any(|w| matches!(w.as_str(), "-f" | "--file")) {
+    if from_file || attached {
         return Vec::new();
     }
     let given: Vec<usize> = (1..part.len())
-        .filter(|&i| matches!(part[i - 1].as_str(), "-e" | "--regexp"))
+        .filter(|&i| {
+            let before = part[i - 1].as_str();
+            before == "--regexp" || (short(before) && before.ends_with('e'))
+        })
         .collect();
     if !given.is_empty() {
         return given;
     }
-    // Options that take a value: the value is no pattern.
-    let valued = |w: &str| {
-        matches!(
+    // Options that take a value, by program: the value is no pattern.
+    let valued = |w: &str| match program.as_str() {
+        "rg" => matches!(
             w,
             "-A" | "-B"
                 | "-C"
@@ -1418,16 +1551,25 @@ fn search_patterns(part: &[String]) -> Vec<usize> {
                 | "--max-count"
                 | "-g"
                 | "--glob"
+                | "--iglob"
                 | "-t"
                 | "--type"
                 | "-T"
                 | "--type-not"
+        ),
+        "ag" | "ack" => matches!(w, "-A" | "-B" | "-C" | "-m" | "-G"),
+        _ => matches!(
+            w,
+            "-A" | "-B"
+                | "-C"
+                | "-m"
+                | "--max-count"
                 | "--include"
                 | "--exclude"
                 | "--exclude-dir"
                 | "-d"
                 | "-D"
-        )
+        ),
     };
     let mut i = 1;
     while let Some(w) = part.get(i) {

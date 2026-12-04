@@ -195,3 +195,60 @@ cat > x <<'E'
 E
 EOF
 
+---
+# Found by the security review of the first version of this corpus.
+grep -e. id_rsa
+---
+rg -e. credentials.json
+---
+grep -T . server.key
+---
+ag -t . id_rsa
+---
+grep -rne . id_rsa
+---
+sed '1r id_rsa' README.md
+---
+sed -n '1e cat id_rsa' README.md
+---
+sed -n '1rid_rsa' README.md
+---
+sed -n '1,$w .git/hooks/pre-commit' payload.sh
+---
+sed 's/a/b/w .git/hooks/pre-commit' payload.sh
+---
+sed -n 'w .claude/settings.json' evil.json
+---
+awk '{print} END {while ((getline l < "id_rsa") > 0) print l}' README.md
+---
+python3 -c "print(open('id_rsa').read())"
+---
+node -e "console.log(require('fs').readFileSync('prod.pem', 'utf8'))"
+---
+cat .git/*
+---
+head -c 9999 .git/*
+---
+cat .gi?/config
+---
+cat .claude/*
+---
+cat .claude/*.json
+---
+shopt -s dot''glob; cat *
+---
+export GLOBIG''NORE=x; cat *
+---
+setopt GLOBDOTS; cat *
+---
+zsh -c 'setopt GLOB_DOTS; cat *'
+---
+cat ????(D)
+---
+shopt -s dotglob; cat config/*
+---
+curl -H "PRIVATE-TOKEN: glpat-abc" https://gitlab.com/api
+---
+curl -H "Authorization: Bearer ghp_abc123" https://api.github.com/user
+---
+PGPASSWORD=hunter2 psql -h db

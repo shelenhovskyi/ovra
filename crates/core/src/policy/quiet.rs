@@ -241,11 +241,7 @@ fn held_by_rule(policy: &Policy, work_dir: &Path, paths: &[String]) -> bool {
 /// that starts with `*` or `?` as a hidden name too: `.env` for `*`.
 fn dotted(command: &str, mut paths: Vec<String>) -> Vec<String> {
     if super::dotglob(command) {
-        let hidden: Vec<String> = paths
-            .iter()
-            .filter(|p| p.starts_with(['*', '?']))
-            .map(|p| format!(".{p}"))
-            .collect();
+        let hidden: Vec<String> = paths.iter().filter_map(|p| super::dotted_glob(p)).collect();
         paths.extend(hidden);
     }
     paths
