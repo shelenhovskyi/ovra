@@ -1,6 +1,8 @@
 <script lang="ts">
 // Side questions of one task and their answers (`docs/specs/side-questions.md`),
 // above the reply box. The session never sees them; Close forgets one.
+
+import Pulse from "../kit/Pulse.svelte";
 import type { SessionId } from "../lib/protocol";
 import AgentText from "./AgentText.svelte";
 import type { Asides } from "./asides.svelte";
@@ -23,7 +25,7 @@ const list = $derived(asides.of(session));
         {#if aside.error !== null}
           <p class="error" role="alert">{aside.error}</p>
         {:else if aside.answer === null}
-          <p class="wait" role="status">Answering… the task goes on</p>
+          <p class="wait" role="status"><Pulse word="Answering, the task goes on" /></p>
         {:else}
           <div class="answer"><AgentText text={aside.answer} {onlink} /></div>
         {/if}

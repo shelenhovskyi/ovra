@@ -31,6 +31,7 @@ import Centre from "../centre/Centre.svelte";
 import { cards, factsOf } from "../home/cards";
 import { isApple } from "../keys/shortcut";
 import { rise } from "../kit/motion";
+import Pulse from "../kit/Pulse.svelte";
 import { type Word, word, wordStatus } from "../kit/status";
 import type { CoordinatorEntry } from "../lib/protocol";
 import { openContextMenu } from "../menu/context-menu.svelte";
@@ -76,6 +77,11 @@ const canUndo = $derived(
   fresh.fresh !== null && undoable !== null && fresh.fresh.id > undoable && !fresh.now.some((e) => e.kind === "you"),
 );
 const thinking = $derived(project ? threads.answering(project.id).length > 0 : false);
+/** When the oldest line it answers now was sent: the Thinking line counts from there. */
+const thinkingSince = $derived.by(() => {
+  const ids = project ? threads.answering(project.id) : [];
+  return entries.find((e) => ids.includes(e.id))?.at_ms;
+});
 const inProject = (lead: string) => sessions.byId.get(lead)?.project === project?.id;
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
 /** What answers given in the rows did, by task, until the page goes; a task that waits again drops it. */
@@ -589,7 +595,7 @@ export function focus(): void {
             <!-- Not read out: the answer that follows is (one action, one announcement). -->
             <li class="said" data-testid="coordinator-thinking" aria-hidden="true" in:rise={{ y: 0 }}>
               <p class="who">Coordinator</p>
-              <p class="thinking">Thinking…</p>
+              <Pulse word="Thinking" since={thinkingSince} />
             </li>
           {/if}
           {#if waitsBefore === null}{@render waitsNow()}{/if}
@@ -736,9 +742,6 @@ export function focus(): void {
     white-space: pre-wrap;
     background: var(--s3);
     border-radius: var(--r-lg);
-  }
-  .thinking {
-    color: var(--text-2);
   }
   .fresh-row {
     display: flex;

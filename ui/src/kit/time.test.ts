@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { aheadText, span } from "./time";
+import { aheadText, elapsed, span } from "./time";
 
 it("says a moment ahead by its time, its day and time within the week", () => {
   const now = new Date(2026, 11, 2, 15, 0).getTime();
@@ -19,4 +19,8 @@ it("says a span in one rounded-down unit", () => {
     "1 day",
     "2 days",
   ]);
+});
+
+it("says how long something runs in seconds, then minutes and seconds", () => {
+  expect([elapsed(4200), elapsed(125_000)]).toEqual(["4s", "2m 05s"]);
 });

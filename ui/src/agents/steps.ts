@@ -486,12 +486,6 @@ export function inFolder(call: ToolCall | undefined, root: string | null): ToolC
   return { ...call, paths };
 }
 
-/** `4s`, `2m 05s`. */
-export function elapsed(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-}
-
 /** What the agent did between two messages: its steps, drawn as one fold in the task sheet. */
 export type Burst = { kind: "burst"; steps: Step[] };
 

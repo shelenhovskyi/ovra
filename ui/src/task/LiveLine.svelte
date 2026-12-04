@@ -3,8 +3,9 @@
 // does now and for how long, the core's hint when it may be stuck, and Stop,
 // which ends the step and leaves the task waiting for the person (without
 // `onstop` the page has its Stop elsewhere, as the centre's header does).
-import { elapsed, nowLine } from "../agents/steps";
+import { nowLine } from "../agents/steps";
 import { stuckLine } from "../agents/stuck";
+import { elapsed } from "../kit/time";
 import type { AgentMessage, SessionInfo } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 

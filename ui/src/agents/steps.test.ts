@@ -5,7 +5,6 @@ import type { AgentMessage } from "../lib/protocol";
 import {
   burstLabel,
   bursts,
-  elapsed,
   entries,
   foldLabel,
   foldMeta,
@@ -102,7 +101,6 @@ describe("steps", () => {
     expect(liveStep({ state: "starting" }, [], false)).toBe("Starting");
     expect(liveStep({ state: "waiting_for_approval" }, [edit], false)).toBeNull();
     expect(liveStep({ state: "idle" }, [], false)).toBeNull();
-    expect([elapsed(4200), elapsed(125_000)]).toEqual(["4s", "2m 05s"]);
   });
 });
 

@@ -25,3 +25,9 @@ export function span(ms: number): string {
   const days = Math.floor(ms / DAY);
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+/** `4s`, `2m 05s`. */
+export function elapsed(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+}
