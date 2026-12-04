@@ -76,6 +76,11 @@ const info = $derived(listed ?? (last?.id === session ? last : null));
 /** The task and its parts: a part still at work keeps the task Working, as its row in the list. */
 const all = $derived(info ? [info, ...sessions.workers(session).flatMap((id) => sessions.byId.get(id) ?? [])] : []);
 const role = $derived(sessions.roles.get(session));
+/** Every review of the task decided: its plan is over, every step done (as its row's "4/4"). */
+const over = $derived.by(() => {
+  const mine = inbox.items.filter((i) => all.some((s) => s.id === i.session));
+  return mine.length > 0 && mine.every((i) => i.state === "approved" || i.state === "rejected");
+});
 /** The task a part belongs to, so the part's page can go back to it. */
 const whole = $derived(
   role?.kind === "worker" && role.coordinator ? (sessions.byId.get(role.coordinator) ?? null) : null,
@@ -316,9 +321,14 @@ function show(tab: SideTab): void {
     {/snippet}
     {#snippet body()}
       {#if role?.kind === "coordinator" && role.steps?.length}
-        <Steps steps={role.steps} working={isBusy(taskStatus(all))} />
+        <!-- The plan above the conversation, which scrolls below it on its own. -->
+        <div class="planned">
+          <Steps steps={role.steps} working={isBusy(taskStatus(all))} {over} />
+          <Conversation {task} session={info} {agent} root={folder()} {onlink} />
+        </div>
+      {:else}
+        <Conversation {task} session={info} {agent} root={folder()} {onlink} />
       {/if}
-      <Conversation {task} session={info} {agent} root={folder()} {onlink} />
     {/snippet}
     {#snippet dock()}
       <LiveLine
@@ -415,5 +425,14 @@ function show(tab: SideTab): void {
     margin: 0;
     padding: var(--sp-6) var(--centre-inset);
     color: var(--text-2);
+  }
+  .planned {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .planned > :global(.conversation) {
+    flex: 1 1 0;
   }
 </style>

@@ -245,14 +245,22 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     column,
     follows: role?.kind === "worker" ? (role.after?.first ?? null) : null,
     after: afterWords(facts, head),
-    ...(role?.kind === "coordinator" && role.steps?.length ? { steps: stepsDone(role.steps) } : {}),
+    ...(role?.kind === "coordinator" && role.steps?.length ? { steps: stepsDone(role.steps, settled(shown)) } : {}),
   };
 }
 
-/** "2/4": the step being worked on of all of them; every step done says "4/4". */
-export function stepsDone(steps: readonly Step[]): string {
-  const now = steps.findIndex((s) => s.state !== "done");
-  return `${now === -1 ? steps.length : now + 1}/${steps.length}`;
+/**
+ * "1/4": the steps done of all of them, so "4/4" only when the work is over; a task kept, discarded or ended
+ * without changes counts every step done, though its lead never said so.
+ */
+export function stepsDone(steps: readonly Step[], over = false): string {
+  const done = over ? steps.length : steps.filter((s) => s.state === "done").length;
+  return `${done}/${steps.length}`;
+}
+
+/** Whether a task with this word is over: nothing of its plan is left to do. */
+function settled(word: Word): boolean {
+  return word === "kept" || word === "discarded" || word === "no-changes";
 }
 
 /**

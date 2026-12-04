@@ -80,7 +80,7 @@ $effect.pre(() => {
       >{card.after ?? WORD[card.word]}</span
     >
   </span>
-  {#if card.steps}<span class="steps" title="Step {card.steps.replace('/', ' of ')}" data-testid="row-steps"
+  {#if card.steps}<span class="steps" title="{card.steps.replace('/', ' of ')} steps done" data-testid="row-steps"
       >{card.steps}</span
     >{/if}
 </button>

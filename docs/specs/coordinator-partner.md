@@ -92,7 +92,9 @@ the task's conversation shows them the same way.
 - `agents.session` carries `steps: [{text, state: done|now|next|waits}]`.
 - Shown: the task's card in the Coordinator conversation lists the steps
   with a state glyph (spinning = now, dashed = next, check = done, warm =
-  waits for the person); the task's row shows its glyph and "2/4"; the
+  waits for the person); the task's row shows its glyph and the steps done
+  of all ("1/4"; "4/4" only once the plan is over, and a kept or discarded
+  task counts every step done); the
   task's header says "Step 2 of 4" and the checklist leads its
   conversation. Elapsed time ("9 min so far"), never time left, never a
   percent.

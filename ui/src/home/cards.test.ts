@@ -395,15 +395,20 @@ describe("the lead's plan", () => {
     { text: "Test it all", state: "next" },
   ];
 
-  it("a task with steps says the one at hand of all; one without says nothing", () => {
+  it("a task with steps says how many are done of all; one without says nothing", () => {
     const head = session("c", { state: "working" });
     const lead = (steps?: Step[]) =>
       new Map<SessionId, SessionRole>([["c", { kind: "coordinator", task: "t1", ...(steps ? { steps } : {}) }]]);
-    expect(cards(facts({ sessions: [head], roles: lead(plan) }))[0]?.steps).toBe("2/3");
+    expect(cards(facts({ sessions: [head], roles: lead(plan) }))[0]?.steps).toBe("1/3");
     expect(cards(facts({ sessions: [head], roles: lead() }))[0]?.steps).toBeUndefined();
   });
 
-  it("every step done says all of them", () => {
+  it("every step done says all of them, and so does a task that is over", () => {
     expect(stepsDone(plan.map((s) => ({ ...s, state: "done" as const })))).toBe("3/3");
+    expect(stepsDone(plan, true)).toBe("3/3");
+    const kept = session("c", { state: "idle" });
+    const roles = new Map<SessionId, SessionRole>([["c", { kind: "coordinator", task: "t1", steps: plan }]]);
+    const reviews = new Map([["c", review("c", "approved")]]);
+    expect(cards(facts({ sessions: [kept], roles, reviews }))[0]?.steps).toBe("3/3");
   });
 });

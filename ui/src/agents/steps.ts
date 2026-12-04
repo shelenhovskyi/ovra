@@ -196,6 +196,9 @@ const looks = (step: Step): boolean =>
 const edited = (step: Step): boolean =>
   step.use !== null && kindOf(step) === "edit" && step.result !== null && !step.result.is_error && !step.use.parent;
 
+/** The lead's plan tool (ADR 0028), shown as the task's steps, not as a step of its conversation. */
+const SET_STEPS = "mcp__ovra__set_steps";
+
 /**
  * Messages in order, each tool call merged with its result (by
  * `tool_use_id`); reads and searches in a row together, and Ovra's notes in
@@ -204,7 +207,14 @@ const edited = (step: Step): boolean =>
 export function entries(messages: AgentMessage[]): Entry[] {
   const flat: ({ kind: "message"; message: AgentMessage } | { kind: "step"; step: Step })[] = [];
   const open = new Map<string, Step>();
+  // The lead's plan shows as the task's steps above the conversation: its calls say nothing more.
+  const plans = new Set<string>();
   for (const message of messages) {
+    if (message.kind === "tool_use" && message.name === SET_STEPS) {
+      plans.add(message.id);
+      continue;
+    }
+    if (message.kind === "tool_result" && plans.has(message.tool_use_id)) continue;
     if (message.kind !== "tool_use" && message.kind !== "tool_result") {
       flat.push({ kind: "message", message });
       continue;

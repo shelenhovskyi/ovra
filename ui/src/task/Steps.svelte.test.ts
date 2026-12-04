@@ -38,3 +38,9 @@ it("stills the step at hand while the task does not work", () => {
   flushSync();
   expect(target.querySelectorAll(".glyph.still")).toHaveLength(2);
 });
+
+it("reads every step as done once the task's work is kept or discarded", () => {
+  app = mount(Steps, { target, props: { steps: plan, working: false, over: true } });
+  flushSync();
+  expect([...target.querySelectorAll("li")].map((li) => li.dataset.state)).toEqual(["done", "done", "done"]);
+});

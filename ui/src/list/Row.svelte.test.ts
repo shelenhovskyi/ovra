@@ -101,5 +101,5 @@ it("says how far the task's plan is, and nothing without one", () => {
   flushSync();
   const steps = target.querySelector("[data-testid=row-steps]");
   expect(steps?.textContent).toBe("2/4");
-  expect(steps?.getAttribute("title")).toBe("Step 2 of 4");
+  expect(steps?.getAttribute("title")).toBe("2 of 4 steps done");
 });

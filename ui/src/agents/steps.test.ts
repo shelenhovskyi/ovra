@@ -38,6 +38,15 @@ const result = (id: string, is_error = false): AgentMessage => ({
 const working = { state: "working" } as const;
 
 describe("steps", () => {
+  it("leaves the lead's plan calls out: the task's steps show them", () => {
+    const shown = entries([
+      use("p1", "mcp__ovra__set_steps", { steps: ["Read", "Fix"], current: 0 }),
+      result("p1"),
+      { kind: "assistant_text", text: "Plan: one part." },
+    ]);
+    expect(shown.map((e) => e.kind)).toEqual(["message"]);
+  });
+
   it("pairs each call with its result and folds reads and searches in a row", () => {
     const shown = entries([
       { kind: "assistant_text", text: "Looking." },
