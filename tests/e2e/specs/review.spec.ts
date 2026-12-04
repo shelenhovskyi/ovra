@@ -226,9 +226,9 @@ test("a split task's parts are kept together from the task's own dock, after eac
   const review = page.getByTestId("side").getByTestId("review-tab");
   await row(page, "Write the notes").click();
   await expect(dock.getByTestId("review-show-changes")).toBeVisible();
-  // The bar stands alone; Ask for changes opens the field to the Coordinator under it, focused.
+  // The field to the Coordinator stays under the bar; Ask for changes puts the focus in it.
   const field = dock.getByRole("textbox", { name: /^Message to/ });
-  await expect(field).toHaveCount(0);
+  await expect(field).toBeVisible();
   await dock.getByRole("button", { name: "Ask for changes" }).click();
   await expect(field).toBeFocused();
   // Show changes opens the side on the next part not seen yet; its own review marks it seen.

@@ -176,8 +176,13 @@ const headingId = `centre-title-${++centres}`;
   }
   /* In a very short window (640x400, a laptop at 200% zoom) an approval in the
      dock can be taller than the centre: the dock then scrolls, so its answers
-     stay within reach instead of being cut off below the island. */
+     stay within reach instead of being cut off below the island. The body
+     keeps what it needs (the log's own minimum), so the dock gives way, not
+     the body: one scroll for the conversation, never a second around it. */
   @media (max-height: 520px) {
+    .scroll {
+      min-height: min-content;
+    }
     .dock {
       flex-shrink: 1;
       min-height: 0;

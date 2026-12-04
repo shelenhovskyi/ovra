@@ -55,8 +55,8 @@ it("asks in the footer, then puts a focused result line where Allow was", async 
 
   const card = document.querySelector("[data-testid=task-footer] .box");
   expect(card?.textContent).toContain("cargo sqlx migrate run");
-  // The composer waits until the request is answered.
-  expect(document.querySelector("#task-message")).toBeNull();
+  // The field stays under the request (owner, 2026-12-04): the person may talk to the agent first.
+  expect(document.querySelector("#task-message")).not.toBeNull();
   const allow = [...(card?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("Allow"));
   await settle(ARM_MS);
   allow?.click();
@@ -71,11 +71,10 @@ it("asks in the footer, then puts a focused result line where Allow was", async 
   // The line holds the approval's place for a moment: nothing to press lands where Allow was...
   const held = box?.querySelector<HTMLElement>(".result");
   expect(held?.style.minHeight).toBe("120px");
-  expect(document.querySelector("[data-testid=task-composer]")).toBeNull();
-  // ...then the task, still running, takes messages again: the field comes back under the line.
+  expect(document.querySelector("[data-testid=task-composer]")).not.toBeNull();
+  // ...then lets go of it.
   await settle(RESULT_MS);
   expect(held?.style.minHeight).toBe("");
-  expect(document.querySelector("[data-testid=task-composer]")).not.toBeNull();
   expect(result?.isConnected).toBe(true);
 });
 
@@ -286,14 +285,68 @@ it("says whose question an answer went to when a part asked it", async () => {
   vi.useFakeTimers();
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
   await settle();
+  document.querySelector<HTMLButtonElement>("[data-testid=task-ask-words]")?.click();
+  await settle();
   const field = document.querySelector<HTMLTextAreaElement>("#task-answer");
   if (!field) throw new Error("no answer field");
   field.value = "Done";
   field.dispatchEvent(new Event("input", { bubbles: true }));
   await settle();
-  document.querySelector<HTMLFormElement>("[data-testid=task-question]")?.requestSubmit();
+  field.form?.requestSubmit();
   await settle();
   expect(core.sent("board.answer")[0]?.params).toMatchObject({ task: "t1", question: "b47", text: "Done" });
   const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
   expect(result?.textContent).toBe("Answered manual-run: Done");
+});
+
+it("numbers each question for the person, answers one by a button or in words, and keeps the field to talk", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Run the CR flow", { state: "idle" });
+  const part = core.addSession("p1", "manual-run", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [
+      { session: part.id, name: "manual-run", branch: "ovra/manual-run", worktree: "/w/manual-run", kept: null },
+    ],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const question = (id: string, text: string, options?: string[]) => ({
+    id,
+    author: { kind: "worker" as const, name: "manual-run" },
+    body: { kind: "question" as const, to: { kind: "person" as const }, text, ...(options ? { options } : {}) },
+  });
+  core.boards.set("t1", [
+    question("b1", "Sign in on the simulator? It signs the other account out.", ["Signed in", "Skip"]),
+    question("b2", "How do you start simulators?"),
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  taskBoards(core).watch("t1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+  await settle();
+
+  const cards = [...document.querySelectorAll<HTMLElement>("[data-testid=task-ask]")];
+  expect(cards.map((c) => c.querySelector(".ask")?.textContent)).toEqual([
+    "1. Sign in on the simulator?",
+    "2. How do you start simulators?",
+  ]);
+  expect(cards[0]?.querySelector(".asker")?.textContent).toBe("manual-run");
+  // The field to talk to the agent stays under the questions.
+  expect(document.querySelector("#task-message")).not.toBeNull();
+  // Words: the card opens its own field.
+  cards[1]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-words]")?.click();
+  await settle();
+  const field = document.querySelector<HTMLTextAreaElement>("#task-answer");
+  expect(field).not.toBeNull();
+  [...(cards[0]?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+    .find((b) => b.textContent === "Signed in")
+    ?.click();
+  await settle();
+  expect(core.sent("board.answer").map((c) => [c.params.question, c.params.text])).toEqual([["b1", "Signed in"]]);
 });

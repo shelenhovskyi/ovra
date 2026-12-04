@@ -53,6 +53,7 @@ export class SheetFooter {
     const all = inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
     const parts = all.some((i) => atWork(sessions.byId.get(i.session)?.status)) ? [] : all;
     const answered = this.#answered?.session === current.id ? this.#answered : null;
+    const questions = task.board ? boards.openForPerson(task.board) : [];
     return footerBox({
       status: current.status,
       resumable: current.resumable,
@@ -64,7 +65,8 @@ export class SheetFooter {
           approvals.pending.filter((r) => r.session !== current.id && own.has(r.session)).map((r) => r.session),
         ),
       ],
-      question: task.board ? (boards.openForPerson(task.board)[0] ?? null) : null,
+      question: questions[0] ?? null,
+      questions,
       signedOut: task.signedOut,
       setupFailed: task.setupFailed,
       planReady: task.planReady,

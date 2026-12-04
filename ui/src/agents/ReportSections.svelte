@@ -27,7 +27,7 @@ let {
   report: Report;
   /** What the person's later messages quoted and said: Needs you cards they answer show as answered. */
   answered?: QuotedAnswer[];
-  /** Sends the answers written on the Needs you cards; only on the answer the agent waits on. */
+  /** Sends the answers written on the Needs you cards that still wait. */
   onsend?: (text: string) => void;
   /** Reply in chat from a Needs you card. */
   onreply?: (quote: string) => void;

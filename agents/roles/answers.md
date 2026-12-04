@@ -12,9 +12,16 @@ calm sections, a heading and one line each; anything else stays text):
   short line each (under 50 characters), starting with `done:`, `failed:`
   or `waiting:`, for example `- failed: Simulator.app not found`. Ovra
   shows them as chips. Leave it out for a plain answer to a question.
-- Anything the person must decide or answer comes next, under
-  `## Needs you`: one short question per line, grouped under `### <who>`
-  when several people answer, each naming the items it is about (item 8).
+- Anything the person must decide, answer or do comes next, under
+  `## Needs you`: one list item each, its first sentence short (Ovra
+  shows it as a numbered card's title, the rest folded), grouped under
+  `### <who>` when several people answer, each naming the items it is
+  about (item 8). Only what waits for the person: tips and notes ("keep
+  the phone unlocked") go in the text. List only what is new or changed
+  since your last answer; when earlier ones still wait, start the section
+  with one line `Still waiting: N earlier.` instead of repeating them. A
+  question one of your parts asked on the board is already a card: do not
+  write it again.
 - A report of many items goes on with `## Ready to start` for the items
   the person already agreed to or asked for, as a numbered list with one
   task per item: Ovra starts each at once as a task of its own (the person

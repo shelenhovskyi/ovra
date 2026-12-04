@@ -60,8 +60,9 @@ import { ideResult, shotIds } from "./tool-results";
  * `undone`: the turns a go-back undid, shown greyed under a divider.
  * `onlink`: a link the person clicked in what the agent said.
  * `tail`: what follows the last answer, such as its items to start as tasks.
- * `onanswer`, `onstartitems`, `onsendanswers`: what the last answer's report sections offer
- *   (Answer in reply, Start as tasks, the Needs you cards' answers); left out, they offer nothing.
+ * `onanswer`, `onstartitems`: what the last answer's report sections offer (Answer in reply,
+ *   Start as tasks); `onsendanswers`: the answers written on any answer's Needs you cards that still
+ *   wait. Left out, they offer nothing.
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
@@ -112,7 +113,7 @@ let {
   onlink?: (href: string) => void;
   tail?: Snippet;
   onanswer?: () => void;
-  /** Sends the answers written on the last answer's Needs you cards, as the person's message. */
+  /** Sends the answers written on an answer's Needs you cards, as the person's message. */
   onsendanswers?: (text: string) => void;
   onstartitems?: () => void;
   bursts?: boolean;
@@ -551,7 +552,7 @@ const LITERAL: ReadonlySet<string> = new Set([
         class:mine={message.kind === "user_text" && message.from === "person"}
       >
         {#if message.kind === "user_text"}
-          {@const brief = briefOf(message.text)}
+          {@const brief = briefOf(message.text, message.from === "coordinator" || message.from === "ovra")}
           <!-- The person's own messages are chat bubbles on the right: no visible name (owner, 2026-12-02). -->
           <span class="who" class:visually-hidden={message.from === "person"}>{FROM[message.from]}</span>
           {#if brief}
@@ -610,7 +611,7 @@ const LITERAL: ReadonlySet<string> = new Set([
             onanswer={message === lastAnswer ? onanswer : undefined}
             onstart={message === lastAnswer ? onstartitems : undefined}
             {answered}
-            onsend={message === lastAnswer ? onsendanswers : undefined}
+            onsend={sub ? undefined : onsendanswers}
             onreply={sub ? undefined : onreply}
           />
           {#if onreply && !sub}

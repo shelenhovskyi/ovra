@@ -26,7 +26,7 @@ let {
   items: NeedsItem[];
   /** What the person's later messages quoted and said. */
   answered?: QuotedAnswer[];
-  /** Sends the answers; only on the answer the agent waits on. */
+  /** Sends the answers written on the cards that still wait. */
   onsend?: (text: string) => void;
   /** Reply in chat: the card's text goes above the reply box. */
   onreply?: (quote: string) => void;

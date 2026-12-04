@@ -24,6 +24,7 @@ import type { BoardEntry } from "../lib/protocol/board";
 import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
+import Icon from "../shell/Icon.svelte";
 import { sidePick } from "../side/pick.svelte";
 import Composer from "./Composer.svelte";
 import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
@@ -80,25 +81,9 @@ $effect.pre(() => {
  * result's decision while it holds text: a message "Go back to here" put back
  * is never out of sight.
  */
-/**
- * A split task's decision bar stands alone (owner, 2026-12-04, design-leads 3A):
- * one bar, not a bar over a field. Ask for changes opens the field, which
- * writes to the Coordinator; it stays while it holds text.
- */
-let writing = $state(false);
-const barAlone = $derived(box.kind === "parts-review" && !!review?.split && !writing && task.reply.trim() === "");
-$effect.pre(() => {
-  if (box.kind !== "parts-review") writing = false;
-});
-
 const withComposer = $derived(
   // An ended task that cannot go on takes no message: no field whose Send never works.
-  (WITH_COMPOSER.has(box.kind) && !barAlone && (!ENDED.has(session.status.state) || session.resumable)) ||
-    (box.kind === "decision" && task.reply.trim() !== "") ||
-    // A result line never takes the field's place for good while the task
-    // still runs: once the line lets go of the answered box's height, the
-    // field comes back (Allow once on a part: the lead goes on).
-    (box.kind === "result" && decided === 0 && !ENDED.has(session.status.state)),
+  WITH_COMPOSER.has(box.kind) && (!ENDED.has(session.status.state) || session.resumable),
 );
 
 // The result line holds the answered box's height for RESULT_MS, so nothing
@@ -170,6 +155,21 @@ export async function focus(): Promise<void> {
   composer?.focus();
 }
 
+/** The question whose details are open, and the one being answered in words. */
+let opened = $state<string | null>(null);
+let wording = $state<string | null>(null);
+
+/** A question as a card: its first sentence on the card's line, the rest under Details. */
+function askLines(text: string): { title: string; more: string } {
+  const split = /^(.{1,160}?[.?!])\s+(\S[\s\S]*)$/.exec(text.trim());
+  return split ? { title: split[1] ?? "", more: split[2] ?? "" } : { title: text.trim(), more: "" };
+}
+
+/** Which part asks, when a part does: the task's own agent goes unnamed. */
+function askerName(entry: BoardEntry): string | null {
+  return entry.author.kind === "worker" ? entry.author.name : null;
+}
+
 async function reply(entry: BoardEntry, text: string): Promise<void> {
   const body = text.trim();
   if (!task.board || !body) return;
@@ -200,62 +200,99 @@ function copy(value: string): void {
       {@const asked = { kind: "tool" as const, request: box.request }}
       <ApprovalBox {asked} page runs={runsIn(box.request, sessions.byId.get(box.request.session)?.mode, workspace.project)} onanswer={(_, __, said) => footer.answer(said)} />
     {:else if box.kind === "question"}
-      {@const entry = box.entry}
-      {@const body = entry.body.kind === "question" ? entry.body : null}
-      <form
-        class="card waits"
-        aria-label="Asks you"
-        data-testid="task-question"
-        onsubmit={(event) => {
-          event.preventDefault();
-          void reply(entry, answer);
-        }}
-      >
-        <p class="ask">{body?.text ?? ""}</p>
-        {#if body?.options?.length}
-          <span class="buttons options">
-            {#each body.options as option, i (i)}
-              <button
-                type="button"
-                class="btn"
-                class:primary={body.recommended === i}
-                title={body.recommended === i ? body.reason : undefined}
-                disabled={task.busy}
-                onclick={() => void reply(entry, option)}>{option}</button
-              >
-            {/each}
-          </span>
-        {/if}
-        <span class="buttons">
-          <label for="task-answer" class="visually-hidden">Answer</label>
-          <textarea
-            id="task-answer"
-            class="field"
-            rows="1"
-            placeholder="Answer in your words"
-            bind:this={answerField}
-            bind:value={answer}
-            oninput={() => answerFiles?.refresh()}
-            onclick={() => answerFiles?.refresh()}
-            onkeydown={(event) => {
-              if (answerFiles?.keydown(event)) return;
-              if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
-                event.preventDefault();
-                if (answer.trim()) void reply(entry, answer);
-              }
-            }}
-          ></textarea>
-          <button type="submit" class="btn" disabled={task.busy || !answer.trim()}>Answer</button>
-        </span>
-        <ContextInput
-          bind:this={answerFiles}
-          field={answerField}
-          bind:value={answer}
-          project={session.project}
-          target="answer:{session.id}"
-          id="task-answer-context"
-        />
-      </form>
+      <!-- Each question the task's board holds for the person, numbered, answered in place (docs/specs/readable-chat.md, step 3). -->
+      <div class="asks" role="list" aria-label="Asks you" data-testid="task-question">
+        {#each box.entries as entry, i (entry.id)}
+          {@const body = entry.body.kind === "question" ? entry.body : null}
+          {@const lines = askLines(body?.text ?? "")}
+          <div class="ask-card" role="listitem" data-testid="task-ask">
+            <span class="num" aria-hidden="true">{i + 1}</span>
+            <div class="ask-main">
+              <div class="ask-head">
+                <p class="ask"><span class="visually-hidden">{`${i + 1}. `}</span>{lines.title}</p>
+                {#if askerName(entry)}<span class="asker">{askerName(entry)}</span>{/if}
+                {#if lines.more}
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    class:turned={opened === entry.id}
+                    aria-label="Details"
+                    aria-expanded={opened === entry.id}
+                    title="Details"
+                    onclick={() => (opened = opened === entry.id ? null : entry.id)}><Icon name="chevron" small /></button
+                  >
+                {/if}
+              </div>
+              {#if lines.more && opened === entry.id}<p class="ask-more">{lines.more}</p>{/if}
+              <span class="buttons options">
+                {#each body?.options ?? [] as option, o (o)}
+                  <button
+                    type="button"
+                    class="btn sm"
+                    class:primary={body?.recommended === o}
+                    title={body?.recommended === o ? body.reason : undefined}
+                    disabled={task.busy}
+                    onclick={() => void reply(entry, option)}>{option}</button
+                  >
+                {/each}
+                {#if wording !== entry.id}
+                  <button
+                    type="button"
+                    class="btn quiet sm"
+                    data-testid="task-ask-words"
+                    onclick={() => {
+                      wording = entry.id;
+                      answer = "";
+                      void tick().then(() => answerField?.focus());
+                    }}><Icon name="reply" small />{body?.options?.length ? "Other" : "Answer"}</button
+                  >
+                {/if}
+              </span>
+              {#if wording === entry.id}
+                <form
+                  class="buttons"
+                  onsubmit={(event) => {
+                    event.preventDefault();
+                    void reply(entry, answer);
+                  }}
+                >
+                  <label for="task-answer" class="visually-hidden">Answer {i + 1}</label>
+                  <textarea
+                    id="task-answer"
+                    class="field"
+                    rows="1"
+                    placeholder="Answer in your words"
+                    bind:this={answerField}
+                    bind:value={answer}
+                    oninput={() => answerFiles?.refresh()}
+                    onclick={() => answerFiles?.refresh()}
+                    onkeydown={(event) => {
+                      if (answerFiles?.keydown(event)) return;
+                      if (event.code === "Escape") {
+                        wording = null;
+                        return;
+                      }
+                      if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
+                        event.preventDefault();
+                        if (answer.trim()) void reply(entry, answer);
+                      }
+                    }}
+                  ></textarea>
+                  <button type="submit" class="btn sm" disabled={task.busy || !answer.trim()}>Answer</button>
+                </form>
+                <ContextInput
+                  bind:this={answerFiles}
+                  field={answerField}
+                  bind:value={answer}
+                  project={session.project}
+                  target="answer:{session.id}"
+                  id="task-answer-context"
+                />
+              {/if}
+            </div>
+          </div>
+        {/each}
+      </div>
     {:else if box.kind === "parts-ask"}
       <PartsAsk
         parts={box.parts}
@@ -293,10 +330,7 @@ function copy(value: string): void {
       <DecisionBar
         {review}
         {sessions}
-        onask={() => {
-          writing = true;
-          void tick().then(() => composer?.focus());
-        }}
+        onask={() => composer?.focus()}
         ondecided={(text) => footer.answer(text)}
       />
     {:else if box.kind === "parts-review"}
@@ -391,6 +425,83 @@ function copy(value: string): void {
 </div>
 
 <style>
+  .asks {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  /* A question as a quiet raised card, its number first: never a warm frame. */
+  .ask-card {
+    animation: ask-in var(--dur-3) var(--ease-out);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+    border: 1px solid var(--separator);
+    border-radius: var(--r-md);
+    background: var(--s1);
+  }
+  .num {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--warn-soft);
+    color: var(--waits);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .ask-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .ask-head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+  }
+  .ask-head .ask {
+    flex: 1;
+    font-weight: 500;
+    min-width: 0;
+    line-height: 22px;
+  }
+  .asker {
+    flex: none;
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+    line-height: 22px;
+  }
+  .ask-more {
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
+  }
+  .icon-btn {
+    all: unset;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-xs);
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .icon-btn:hover {
+    background: var(--btn);
+    color: var(--text);
+  }
+  .icon-btn:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .icon-btn.turned {
+    transform: rotate(180deg);
+  }
   .footer {
     display: flex;
     flex-direction: column;
@@ -418,19 +529,6 @@ function copy(value: string): void {
     border: 1px solid var(--separator);
     border-radius: var(--r-lg);
     background: var(--s1);
-  }
-  /* A question looks like an approval (ApprovalBox): a quiet raised box, never a warm frame. */
-  .card.waits {
-    gap: var(--sp-3);
-    padding: var(--pad-panel);
-    border: 0;
-    border-radius: var(--r-sm);
-    background: var(--s2);
-    box-shadow: inset 0 0 0 1px var(--separator);
-    animation: ask-in var(--dur-3) var(--ease-out);
-  }
-  .card.waits .ask {
-    font-weight: 500;
   }
   /* A question rises into place as an approval does (ApprovalBox). */
   @keyframes ask-in {

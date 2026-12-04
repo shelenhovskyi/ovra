@@ -22,6 +22,8 @@ export type FooterState = {
   partsAsk: string[];
   /** The first question on the task's board that waits for the person. */
   question: BoardEntry | null;
+  /** Every question on the task's board that waits for the person, the first one first. */
+  questions?: BoardEntry[];
   /** Why the task cannot go on: its account is signed out. */
   signedOut: string | null;
   /** A part's copy could not be prepared. */
@@ -48,7 +50,7 @@ export type FooterState = {
 export type FooterBox =
   | { kind: "result"; text: string }
   | { kind: "approval"; request: PermissionRequest }
-  | { kind: "question"; entry: BoardEntry }
+  | { kind: "question"; entry: BoardEntry; entries: BoardEntry[] }
   | { kind: "parts-ask"; parts: string[] }
   | { kind: "signed-out"; message: string }
   | { kind: "setup-failed" }
@@ -72,6 +74,12 @@ export const RESULT_MS = 600;
  * to the agent (change the plan, ask about the answer, say what to try).
  */
 export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set([
+  // The person may talk to the agent before they decide (owner, 2026-12-04):
+  // a request, a question or a review never takes the field's place.
+  "result",
+  "approval",
+  "question",
+  "decision",
   "plan",
   "research",
   "error",
@@ -107,7 +115,7 @@ export function footerBox(state: FooterState): FooterBox {
   if (answered && (state.now - answered.at < RESULT_MS || (!waits && !state.moved)))
     return { kind: "result", text: answered.text };
   if (state.approval) return { kind: "approval", request: state.approval };
-  if (state.question) return { kind: "question", entry: state.question };
+  if (state.question) return { kind: "question", entry: state.question, entries: state.questions ?? [state.question] };
   if (state.partsAsk.length > 0) return { kind: "parts-ask", parts: state.partsAsk };
   if (state.signedOut) return { kind: "signed-out", message: state.signedOut };
   if (state.setupFailed) return { kind: "setup-failed" };

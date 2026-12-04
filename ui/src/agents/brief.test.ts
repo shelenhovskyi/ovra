@@ -24,3 +24,12 @@ it("cuts a first sentence too long for a heading at a word", () => {
   expect(brief?.title.length).toBeLessThanOrEqual(121);
   expect(brief?.rest.startsWith("word")).toBe(true);
 });
+
+it("folds what the Coordinator sends a part sooner, without saying again who sent it", () => {
+  const text = `Coordinator: the person asks to put the build on the phone again. First check the phone is still connected, then rebuild incrementally with the same command, reinstall it and launch the app again.`;
+  expect(briefOf(text)).toBeNull();
+  expect(briefOf(text, true)).toEqual({
+    title: "The person asks to put the build on the phone again.",
+    rest: expect.stringMatching(/^First check/),
+  });
+});

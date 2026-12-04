@@ -577,7 +577,7 @@ export class OpenTask {
   readonly canAnswer = $derived(this.#scaffold !== null);
 
   /**
-   * The answers written on the last answer's Needs you cards, as the
+   * The answers written on an answer's Needs you cards, as the
    * person's message: now, after this step, or resuming the task. The draft
    * in the reply box stays where it is.
    */

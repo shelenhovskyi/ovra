@@ -167,7 +167,8 @@ it("after Go back to here, shows the message put back in the composer, also unde
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
   await settle();
   await settle();
-  expect(document.querySelector<HTMLTextAreaElement>("#task-message")).toBeNull();
+  // The field stays under the decision (owner, 2026-12-04): the person may talk before deciding.
+  expect(document.querySelector<HTMLTextAreaElement>("#task-message")?.value).toBe("");
   [...document.querySelectorAll<HTMLButtonElement>("button")]
     .find((b) => b.textContent?.includes("Go back to here"))
     ?.click();
