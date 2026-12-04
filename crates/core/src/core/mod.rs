@@ -511,17 +511,22 @@ impl Core {
     ) -> Result<Response, ProtocolError> {
         // A front end built outside a runtime starts the clock here.
         crate::schedules::start_clock(self);
+        // Each domain's future is boxed: unboxed, this future was as large
+        // as the largest of them (23 KB in a debug build), copied on every
+        // request.
         match request {
             Request::Info(InfoRequest::Get) => Ok(Response::Info(InfoResponse::Info(CoreInfo {
                 name: "ovra".to_owned(),
                 version: env!("CARGO_PKG_VERSION").to_owned(),
                 mode: self.inner.mode.clone(),
             }))),
-            Request::Projects(r) => self.projects(r, held).await,
-            Request::Fs(r) => self.fs(r).await,
+            Request::Projects(r) => Box::pin(self.projects(r, held)).await,
+            Request::Fs(r) => Box::pin(self.fs(r)).await,
             Request::Open(r) => self.open(r).map(|()| Response::Ok(OkResponse::Ok)),
-            Request::Terminals(r) => self.terminals(r).await,
-            Request::Agents(r) => agents::handle_agents(&self.agents_ctx(), r, by.clone()).await,
+            Request::Terminals(r) => Box::pin(self.terminals(r)).await,
+            Request::Agents(r) => {
+                Box::pin(agents::handle_agents(&self.agents_ctx(), r, by.clone())).await
+            }
             Request::Permissions(PermissionsRequest::Answer {
                 id,
                 answer,
@@ -531,30 +536,30 @@ impl Core {
             }) => crate::policy::answer_always(self, &id, answer, prefix, saved_answers)
                 .map(|()| Response::Ok(OkResponse::Ok)),
             Request::Permissions(r) => agents::handle_permissions(&self.agents_ctx(), r, by),
-            Request::Review(r) => orchestration::review(self, r).await,
-            Request::Orchestration(r) => orchestration::orchestration(self, r).await,
+            Request::Review(r) => Box::pin(orchestration::review(self, r)).await,
+            Request::Orchestration(r) => Box::pin(orchestration::orchestration(self, r)).await,
             Request::Board(r) => orchestration::board(self, r, &by),
             Request::Search(r) => search::handle(self, r),
             Request::Policy(r) => crate::policy::handle(self, r),
-            Request::Secrets(r) => crate::secrets::handle(self, r).await,
+            Request::Secrets(r) => Box::pin(crate::secrets::handle(self, r)).await,
             Request::Audit(r) => crate::audit::handle(self, r),
             Request::Netproxy(r) => crate::netproxy::handle(self, r),
-            Request::Git(r) => crate::git::handle(self, r).await,
-            Request::Lsp(r) => crate::lsp::handle(self, r).await,
-            Request::Servers(r) => crate::servers::handle(self, r).await,
-            Request::Browser(r) => crate::browser::handle(self, r).await,
-            Request::Pr(r) => crate::pr::handle(self, r).await,
+            Request::Git(r) => Box::pin(crate::git::handle(self, r)).await,
+            Request::Lsp(r) => Box::pin(crate::lsp::handle(self, r)).await,
+            Request::Servers(r) => Box::pin(crate::servers::handle(self, r)).await,
+            Request::Browser(r) => Box::pin(crate::browser::handle(self, r)).await,
+            Request::Pr(r) => Box::pin(crate::pr::handle(self, r)).await,
             Request::Power(r) => crate::power::handle(self, r),
-            Request::Context(r) => crate::context::handle(self, r).await,
+            Request::Context(r) => Box::pin(crate::context::handle(self, r)).await,
             Request::Remote(r) => crate::remote::handle(self, r),
-            Request::Setup(r) => crate::setup::handle(self, r).await,
-            Request::Catalog(r) => crate::catalog::handle(self, r).await,
-            Request::Ssh(r) => crate::ssh::handle(self, r).await,
-            Request::Schedules(r) => crate::schedules::handle(self, r).await,
-            Request::Shell(r) => crate::shell::handle(self, r).await,
+            Request::Setup(r) => Box::pin(crate::setup::handle(self, r)).await,
+            Request::Catalog(r) => Box::pin(crate::catalog::handle(self, r)).await,
+            Request::Ssh(r) => Box::pin(crate::ssh::handle(self, r)).await,
+            Request::Schedules(r) => Box::pin(crate::schedules::handle(self, r)).await,
+            Request::Shell(r) => Box::pin(crate::shell::handle(self, r)).await,
             Request::Coordinator(r) => crate::orchestration::coordinator(self, r),
-            Request::Stats(r) => crate::stats::handle(self, r).await,
-            Request::Simulator(r) => crate::simulator::handle(self, r).await,
+            Request::Stats(r) => Box::pin(crate::stats::handle(self, r)).await,
+            Request::Simulator(r) => Box::pin(crate::simulator::handle(self, r)).await,
         }
     }
 
