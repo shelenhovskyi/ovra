@@ -447,6 +447,8 @@ fn a_sign_in_adds_only_a_loopback_listener_and_opening_the_browser() {
     let with = root.profile_text(&plan);
     let without = root.profile_text(&session);
     assert!(with.contains(crate::sbpl::SIGN_IN));
+    // Not even the sign-in opens a program: Ovra opens its page.
+    assert!(!with.contains("lsopen") && !with.contains("launchservices"));
     assert_eq!(with.replacen(crate::sbpl::SIGN_IN, "", 1), without);
 }
 

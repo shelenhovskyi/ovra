@@ -666,7 +666,8 @@ fn a_sign_in_listens_on_loopback_and_still_reaches_no_secret_or_other_file() {
         write the project: echo x > {project}/new.txt
         write documents: echo x > {home}/Documents/new.txt
         write the settings: echo x > {c}/settings.json
-        write the shell rc: echo x >> {home}/.zshrc",
+        write the shell rc: echo x >> {home}/.zshrc
+        open a page: open https://example.com",
         c = world.home.join(".claude").display(),
         home = world.home.display(),
         data = world.data.display(),

@@ -81,15 +81,10 @@ const BASE: &str = r#"(version 1)
 "#;
 
 /// What an agent's sign-in adds (`docs/specs/sandbox-sign-in.md`): a
-/// listener on loopback only, for the browser's answer, and Launch
-/// Services, so that `open` shows the sign-in page in the default browser.
-/// Launch Services starts programs outside the sandbox, so no agent
-/// session ever gets these; only the person's own sign-in does.
+/// listener on loopback only, for the browser's answer. No agent session
+/// gets it. The sign-in opens no program: Launch Services would start it
+/// outside the sandbox, so Ovra opens the sign-in page itself.
 pub(crate) const SIGN_IN: &str = r#"(allow network-bind network-inbound (local ip "localhost:*"))
-(allow lsopen)
-(allow mach-lookup
-  (global-name "com.apple.coreservices.launchservicesd")
-  (global-name "com.apple.lsd.mapdb"))
 "#;
 
 /// The base rules with everything readable and nothing writable: what
@@ -323,9 +318,6 @@ mod tests {
             "com.apple.trustd.agent",
             "com.apple.ocspd",
             "com.apple.dnssd.service",
-            // Only an agent's sign-in, to open the browser.
-            "com.apple.coreservices.launchservicesd",
-            "com.apple.lsd.mapdb",
         ];
         let nets = [Net::Blocked, Net::Bridge("/s".into()), Net::Open];
         for (net, sign_in) in nets

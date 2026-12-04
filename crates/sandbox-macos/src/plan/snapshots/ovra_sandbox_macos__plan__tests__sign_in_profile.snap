@@ -144,8 +144,4 @@ expression: "root.profile_text(&plan).replace(&key, \"SIGN-IN-KEY\")"
 (allow network-bind network-inbound (local unix-socket (subpath "ROOT/data/sandbox-temp/SIGN-IN-KEY")))
 (allow network-outbound (remote unix-socket (subpath "ROOT/data/sandbox-temp/SIGN-IN-KEY")))
 (allow network-bind network-inbound (local ip "localhost:*"))
-(allow lsopen)
-(allow mach-lookup
-  (global-name "com.apple.coreservices.launchservicesd")
-  (global-name "com.apple.lsd.mapdb"))
 (allow network-outbound (remote ip "localhost:@OVRA_PROXY_PORT@"))
