@@ -18,6 +18,7 @@ import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import { chatLink } from "../agents/links";
 import SaveMarkdown from "../agents/SaveMarkdown.svelte";
+import SentText from "../agents/SentText.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ProjectTrust from "../agents/setup/ProjectTrust.svelte";
 import { approvalQueue } from "../approvals/queue.svelte";
@@ -440,7 +441,7 @@ export function focus(): void {
               </li>
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} tabindex="-1" in:rise>
-                <p><span class="visually-hidden">{"You: "}</span>{entry.text}</p>
+                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} />
               </li>
             {:else if entry.kind === "reply"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>

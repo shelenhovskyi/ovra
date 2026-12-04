@@ -8,6 +8,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type { ContextItem, ContextWarning, ContextWhat, ProjectId } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import type { IconName } from "../shell/icons";
+import { freeLabel, shortLabel } from "./inline";
 
 /** Something the @ menu offers. */
 export type Suggestion = { what: ContextWhat; label: string; detail: string };
@@ -23,6 +24,8 @@ export type Chip = {
   /** Why it waits for Send anyway; null when it goes as it is. */
   warning: ContextWarning | null;
   confirmed: boolean;
+  /** Its name is a pill in the message's text (`inline.ts`): taking the pill out takes the chip out. */
+  inline: boolean;
 };
 
 /** The box a chip belongs to: a project's new-task box (`new:<project>`), or a session's reply box. */
@@ -71,7 +74,7 @@ function preview(text: string): string {
 export function describeItem(what: ContextWhat): Pick<Chip, "label" | "title" | "icon"> {
   switch (what.kind) {
     case "file":
-      return { label: base(what.path), title: what.path, icon: "file" };
+      return { label: shortLabel(base(what.path)), title: what.path, icon: "file" };
     case "folder":
       return { label: `${base(what.path)}/`, title: `${what.path.replace(/\/+$/, "")}/`, icon: "files" };
     case "selection": {
@@ -109,7 +112,7 @@ export function describeItem(what: ContextWhat): Pick<Chip, "label" | "title" | 
         icon: "error",
       };
     case "image":
-      return { label: base(what.path), title: what.path, icon: "image" };
+      return { label: shortLabel(base(what.path)), title: what.path, icon: "image" };
   }
 }
 
@@ -136,24 +139,34 @@ export class ContextDrafts {
     return this.chips.get(target) ?? [];
   }
 
-  /** Adds `what` once the core checked it; rejects with the core's reason (a path outside the project). */
-  async add(project: ProjectId, target: Target, what: ContextWhat): Promise<void> {
-    if (this.of(target).some((chip) => same(chip.what, what))) return;
+  /**
+   * Adds `what` once the core checked it; rejects with the core's reason (a
+   * path outside the project). `inline`: its name goes into the text as a
+   * pill, under a name no other chip of the box has. The chip, or undefined
+   * when the box has it already.
+   */
+  async add(project: ProjectId, target: Target, what: ContextWhat, inline = false): Promise<Chip | undefined> {
+    if (this.of(target).some((chip) => same(chip.what, what))) return undefined;
     const session = target.startsWith("new:") ? undefined : target;
     const answer = await this.transport.call({
       method: "context.check",
       params: { project, items: [what], ...(session ? { session } : {}) },
     });
-    if (this.of(target).some((chip) => same(chip.what, what))) return;
+    if (this.of(target).some((chip) => same(chip.what, what))) return undefined;
     made += 1;
+    const described = describeItem(what);
+    const taken = this.of(target).map((chip) => chip.label);
     const chip: Chip = {
       key: `c${made}`,
       what,
-      ...describeItem(what),
+      ...described,
+      label: inline ? freeLabel(described.label, taken) : described.label,
       warning: answer.data.notes[0] ?? null,
       confirmed: false,
+      inline,
     };
     this.chips.set(target, [...this.of(target), chip]);
+    return chip;
   }
 
   /** The person chose Send anyway on its warning. */

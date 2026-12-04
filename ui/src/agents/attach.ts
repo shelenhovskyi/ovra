@@ -47,6 +47,29 @@ export function thumbnail(project: ProjectId, path: string): string | undefined 
   return thumbnails.get(`${project}\n${path}`);
 }
 
+/** Thumbnails by the pill name they last had (`inline.ts`), for the words of a sent message. */
+const byLabel = new SvelteMap<string, string>();
+
+/** Keeps the thumbnail of `path` under the pill name `label`. */
+export function nameThumbnail(project: ProjectId, path: string, label: string): void {
+  const url = thumbnail(project, path);
+  if (!url) return;
+  byLabel.delete(label);
+  byLabel.set(label, url);
+  for (const old of [...byLabel.keys()].slice(0, -MAX_THUMBNAILS)) byLabel.delete(old);
+}
+
+/** The thumbnail last shown on a pill named `label`. */
+export function labelThumbnail(label: string): string | undefined {
+  return byLabel.get(label);
+}
+
+/** The thumbnail of the image at `path` of any project, kept since its chip was added. */
+export function anyThumbnail(path: string): string | undefined {
+  for (const [key, url] of thumbnails) if (key.endsWith(`\n${path}`)) return url;
+  return undefined;
+}
+
 /**
  * A project path as an item: a folder when the core can list it, an image
  * when it is one a model takes (its thumbnail kept for the chip), else a file.

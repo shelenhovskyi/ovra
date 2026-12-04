@@ -1,0 +1,111 @@
+// Files in the sentence (variant A, owner 2026-12-04): a dropped, pasted or
+// @-picked item goes into the message's text where the caret is, as its
+// short name after one em space (`MARK`). The box draws each such name as a
+// pill with the item's picture or icon on the em space, and the sent
+// message shows the same pill. The em space is what tells a pill from the
+// same words typed by hand; the agent reads it as a space.
+
+/** Starts a pill's name in the text and holds the room for its picture. */
+export const MARK = " ";
+
+/** A pill in the text: where it starts (at its MARK) and ends, and its name. */
+export type Token = { start: number; end: number; label: string };
+
+/** "Screenshot 2026-12-04 at 10.33.36.png" as "Screenshot 10.33"; other names as they are. */
+export function shortLabel(name: string): string {
+  const shot =
+    /^(Screenshot|Screen Shot|Screen Recording)\s.*?(\d{1,2})[.:](\d{2})[.:]\d{2}(?:\s?[AP]M)?(?:\s.*?)?(?:-\d+)?\.\w+$/i.exec(
+      name,
+    );
+  return shot ? `${shot[1]} ${shot[2]}.${shot[3]}` : name;
+}
+
+/** `label`, or `label 2`, `label 3`... when another pill has it already. */
+export function freeLabel(label: string, taken: readonly string[]): string {
+  if (!taken.includes(label)) return label;
+  let n = 2;
+  while (taken.includes(`${label} ${n}`)) n += 1;
+  return `${label} ${n}`;
+}
+
+/** The pills of `labels` in `text`, in order; the longest name wins where two start alike. */
+export function tokensIn(text: string, labels: readonly string[]): Token[] {
+  const sorted = [...new Set(labels)].filter(Boolean).sort((a, b) => b.length - a.length);
+  const found: Token[] = [];
+  for (let at = text.indexOf(MARK); at >= 0; at = text.indexOf(MARK, at + 1)) {
+    const label = sorted.find((l) => text.startsWith(l, at + MARK.length));
+    if (label) {
+      found.push({ start: at, end: at + MARK.length + label.length, label });
+      at += label.length;
+    }
+  }
+  return found;
+}
+
+/**
+ * The pills of a text whose items are not known (the Coordinator
+ * conversation keeps only the words): a screenshot's short name, or the
+ * name up to the next space.
+ */
+export function guessTokens(text: string): Token[] {
+  const found: Token[] = [];
+  for (const m of text.matchAll(
+    /\u2003((?:Screenshot|Screen Shot|Screen Recording) \d{1,2}\.\d{2}(?: \d+(?=\s|$))?|[^\s\u2003]+)/g,
+  )) {
+    const label = m[1] ?? "";
+    found.push({ start: m.index, end: m.index + MARK.length + label.length, label });
+  }
+  return found;
+}
+
+/** `text` as plain runs and pills, for drawing it; `labels` names the pills, or `tokens` are they. */
+export function partsOf(text: string, labels: readonly string[] | Token[]): ({ text: string } | { token: Token })[] {
+  const parts: ({ text: string } | { token: Token })[] = [];
+  let at = 0;
+  const found = labels.every((l) => typeof l === "string") ? tokensIn(text, labels as string[]) : (labels as Token[]);
+  for (const token of found) {
+    if (token.start > at) parts.push({ text: text.slice(at, token.start) });
+    parts.push({ token });
+    at = token.end;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at) });
+  return parts;
+}
+
+/** Puts `label`'s pill at `caret`, a space on either side where a word would touch it; the new text and caret. */
+export function insertToken(text: string, caret: number, label: string): { text: string; caret: number } {
+  const before = text.slice(0, caret);
+  const after = text.slice(caret);
+  const lead = before === "" || /\s$/.test(before) ? "" : " ";
+  const pill = `${lead}${MARK}${label} `;
+  const rest = after.startsWith(" ") ? after.slice(1) : after;
+  return { text: before + pill + rest, caret: caret + pill.length };
+}
+
+/** The pill a Backspace at `caret` (or a Delete, `forward`) takes out whole: one it ends at or is inside. */
+export function tokenAt(tokens: readonly Token[], caret: number, forward: boolean): Token | undefined {
+  return tokens.find((t) => (forward ? caret >= t.start && caret < t.end : caret > t.start && caret <= t.end));
+}
+
+/** `text` without `token`, and a doubled space it leaves closed up; the new text and caret. */
+export function removeToken(text: string, token: Token): { text: string; caret: number } {
+  let end = token.end;
+  if (text[end] === " " && (token.start === 0 || text[token.start - 1] === " ")) end += 1;
+  return { text: text.slice(0, token.start) + text.slice(end), caret: token.start };
+}
+
+/** What the core's context note names ("Image: `a.png`", "File: `b.rs`"), as the paths and kinds. */
+export function notedItems(note: string): { path: string; image: boolean }[] {
+  const items: { path: string; image: boolean }[] = [];
+  for (const line of note.split("\n")) {
+    const found = /^(Image|File|Folder): `([^`]+)`/.exec(line);
+    if (found?.[2]) items.push({ path: found[2], image: found[1] === "Image" });
+  }
+  return items;
+}
+
+/** A path's last part, without a folder's slash. */
+export function baseOf(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  return trimmed.slice(trimmed.lastIndexOf("/") + 1);
+}

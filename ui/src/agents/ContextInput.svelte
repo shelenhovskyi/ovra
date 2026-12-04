@@ -20,6 +20,7 @@ import {
   insidePaths,
   isImageName,
   itemFor,
+  nameThumbnail,
   pastedFiles,
   secretLooking,
   thumbnail,
@@ -35,6 +36,7 @@ import {
 } from "./context.svelte";
 import { type GitHubList, githubKey, githubRows, loadGitHub, offersGitHub } from "./github-context";
 import { hints } from "./hints.svelte";
+import { baseOf, freeLabel, insertToken, MARK, partsOf, removeToken, type Token, tokenAt, tokensIn } from "./inline";
 
 let {
   field,
@@ -57,6 +59,12 @@ let {
 const { transport, workspace } = useOvra();
 const drafts = contextDrafts(transport);
 const chips = $derived(drafts.of(target));
+/** The names of the chips that are pills in the text. */
+const inlineLabels = $derived(chips.filter((chip) => chip.inline).map((chip) => chip.label));
+/** The pills in the text now. */
+const tokens = $derived(tokensIn(value, inlineLabels));
+/** Chips shown under the field: those not in the text, and pills that wait for Send anyway. */
+const listed = $derived(chips.filter((chip) => !chip.inline || (chip.warning !== null && !chip.confirmed)));
 
 const MAX_ROWS = 8;
 
@@ -257,6 +265,170 @@ $effect(() => {
   };
 });
 
+/** The layer under the field that draws the pills (`inline.ts`); the field's own text stays on top. */
+let mirror = $state<HTMLDivElement>();
+
+// The layer lies exactly under the field, with its font, padding and
+// wrapping, so each pill's name lands under the same words of the field.
+$effect(() => {
+  const box = field;
+  if (!box) return;
+  const layer = document.createElement("div");
+  layer.className = "ctx-mirror";
+  layer.setAttribute("aria-hidden", "true");
+  layer.dataset.testid = "context-pills";
+  box.before(layer);
+  box.classList.add("ctx-over");
+  const place = () => {
+    const style = getComputedStyle(box);
+    for (const key of COPIED) layer.style.setProperty(key, style.getPropertyValue(key));
+    const sides = Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.borderRightWidth);
+    const bar = Math.max(0, box.offsetWidth - box.clientWidth - sides);
+    layer.style.paddingRight = `${Number.parseFloat(style.paddingRight) + bar}px`;
+    // Where the field is, measured: the layer's containing block may not be the field's offset parent.
+    layer.style.left = "0px";
+    layer.style.top = "0px";
+    const [from, to] = [layer.getBoundingClientRect(), box.getBoundingClientRect()];
+    layer.style.left = `${to.left - from.left}px`;
+    layer.style.top = `${to.top - from.top}px`;
+    layer.style.width = `${box.offsetWidth}px`;
+    layer.style.height = `${box.offsetHeight}px`;
+    layer.scrollTop = box.scrollTop;
+  };
+  const scroll = () => {
+    layer.scrollTop = box.scrollTop;
+  };
+  place();
+  // Tests' DOM has no ResizeObserver.
+  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+  sizes?.observe(box);
+  // Lines added around the field (a note, a chip) move it inside its parent.
+  if (box.parentElement) sizes?.observe(box.parentElement);
+  box.addEventListener("scroll", scroll);
+  placeLayer = place;
+  mirror = layer;
+  return () => {
+    sizes?.disconnect();
+    box.removeEventListener("scroll", scroll);
+    box.classList.remove("ctx-over");
+    layer.remove();
+    placeLayer = () => {};
+    mirror = undefined;
+  };
+});
+
+/** Lines the layer up with the field again. */
+let placeLayer = () => {};
+
+/** What the layer copies from the field, so their text lines up. */
+const COPIED = [
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "line-height",
+  "letter-spacing",
+  "word-spacing",
+  "tab-size",
+  "text-indent",
+  "text-transform",
+  "padding-top",
+  "padding-bottom",
+  "padding-left",
+  "border-top-width",
+  "border-bottom-width",
+  "border-left-width",
+  "border-right-width",
+  "box-sizing",
+];
+
+// Draws the text again, transparent, with each pill's name on a tinted
+// ground and its picture or icon on the em space before it.
+$effect(() => {
+  const layer = mirror;
+  if (!layer) return;
+  const parts = partsOf(value, inlineLabels);
+  const nodes: Node[] = [];
+  for (const part of parts) {
+    if ("text" in part) {
+      nodes.push(document.createTextNode(part.text));
+      continue;
+    }
+    const chip = chips.find((c) => c.inline && c.label === part.token.label);
+    const pill = document.createElement("span");
+    pill.className = "pill";
+    pill.dataset.label = part.token.label;
+    const slot = document.createElement("span");
+    slot.className = "slot";
+    slot.textContent = MARK;
+    const thumb = chip?.what.kind === "image" ? thumbnail(project, chip.what.path) : undefined;
+    if (thumb) {
+      const img = document.createElement("img");
+      img.src = thumb;
+      img.alt = "";
+      slot.append(img);
+    } else {
+      slot.dataset.icon = chip?.what.kind === "folder" ? "folder" : "file";
+    }
+    pill.append(slot, part.token.label);
+    nodes.push(pill);
+  }
+  // A last line break shows as a line only with something after it, as in the field.
+  nodes.push(document.createTextNode("\u200b"));
+  layer.replaceChildren(...nodes);
+  // After the DOM's update: the chips and notes around the field may have moved it.
+  void listed.length;
+  void error;
+  void copiedNote;
+  queueMicrotask(placeLayer);
+  // A pill that moved or went is no longer under the pointer.
+  peek = null;
+});
+
+/** The pill under the pointer, shown large above the field. */
+let peek = $state<{ label: string; title: string; thumb: string | undefined; left: number; bottom: number } | null>(
+  null,
+);
+
+// The field lies over the pills, so the pointer's place says which one it is on.
+$effect(() => {
+  const box = field;
+  const layer = mirror;
+  if (!box || !layer) return;
+  const move = (event: PointerEvent) => {
+    const hit = [...layer.querySelectorAll<HTMLElement>(".pill")].find((pill) =>
+      [...pill.getClientRects()].some(
+        (r) =>
+          event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom,
+      ),
+    );
+    const chip = hit ? chips.find((c) => c.inline && c.label === hit.dataset.label) : undefined;
+    if (!hit || !chip) {
+      if (peek) peek = null;
+      return;
+    }
+    if (peek?.label === chip.label) return;
+    const rect = hit.getBoundingClientRect();
+    peek = {
+      label: chip.label,
+      // A copy in the attachments folder by its own name; a project file by its path.
+      title: chip.title.startsWith(".ovra-attachments/") ? baseOf(chip.title) : chip.title,
+      thumb: chip.what.kind === "image" ? thumbnail(project, chip.what.path) : undefined,
+      left: rect.left,
+      bottom: window.innerHeight - rect.top + 6,
+    };
+  };
+  const leave = () => {
+    peek = null;
+  };
+  box.addEventListener("pointermove", move);
+  box.addEventListener("pointerleave", leave);
+  return () => {
+    box.removeEventListener("pointermove", move);
+    box.removeEventListener("pointerleave", leave);
+  };
+});
+
 /** Files are dragged over the box. */
 let fileOver = $state(false);
 
@@ -384,12 +556,33 @@ function askNames(ask: { names: string[]; others: number }): string {
   return ask.names.length === 1 && ask.others === 0 ? (ask.names[0] ?? "") : "them";
 }
 
-/** Adds the project paths `get` resolves to as chips; says what failed. */
+/** Where a new pill goes: the caret while the field has focus, else the end of the text. */
+function insertionPoint(): number {
+  const box = field;
+  return box && document.activeElement === box ? (box.selectionStart ?? value.length) : value.length;
+}
+
+/** Puts `label`'s pill into the text at `caret`; where the caret is after it. */
+function putToken(caret: number, label: string): number {
+  const next = insertToken(value, Math.min(caret, value.length), label);
+  value = next.text;
+  queueMicrotask(() => field?.setSelectionRange(next.caret, next.caret));
+  return next.caret;
+}
+
+/** Adds the project paths `get` resolves to as chips, each a pill at the caret; says what failed. */
 async function addPaths(get: () => Promise<string[]>): Promise<void> {
   error = null;
+  let caret = insertionPoint();
   try {
     const paths = await get();
-    for (const path of paths) await drafts.add(project, target, await itemFor(transport, project, path));
+    for (const path of paths) {
+      const chip = await drafts.add(project, target, await itemFor(transport, project, path), true);
+      if (chip) {
+        caret = putToken(caret, chip.label);
+        if (chip.what.kind === "image") nameThumbnail(project, chip.what.path, chip.label);
+      }
+    }
     if (paths.length > 0) said = `Added ${paths.map((p) => p.slice(p.lastIndexOf("/") + 1)).join(", ")}`;
   } catch (err) {
     error = message(err);
@@ -399,6 +592,10 @@ async function addPaths(get: () => Promise<string[]>): Promise<void> {
 
 /** Reads the `@query` at the caret; the parent calls it on input and caret moves. */
 export function refresh(): void {
+  // A pill whose name was typed over or cut out takes its chip with it.
+  for (const chip of chips) {
+    if (chip.inline && !tokens.some((token) => token.label === chip.label)) drafts.remove(target, chip.key);
+  }
   const box = field;
   const found = box ? atQuery(value, box.selectionStart ?? value.length) : null;
   if (found && found.start === dismissed?.start && found.query === dismissed.query) {
@@ -463,18 +660,49 @@ export function keydown(event: KeyboardEvent): boolean {
         return take();
     }
   }
-  if (event.code === "Backspace" && value === "" && chips.length > 0) {
+  if (
+    (event.code === "Backspace" || event.code === "Delete") &&
+    field &&
+    !event.altKey &&
+    !event.metaKey &&
+    !event.ctrlKey
+  ) {
+    // A pill goes out whole, with its chip.
+    const [from, to] = [field.selectionStart, field.selectionEnd];
+    const token = from === to ? tokenAt(tokens, from, event.code === "Delete") : undefined;
+    if (token) {
+      event.preventDefault();
+      dropToken(token);
+      return true;
+    }
+  }
+  if (event.code === "Backspace" && value === "" && listed.length > 0) {
     // A held Backspace stops at the chips: one press takes one out.
     event.preventDefault();
     if (event.repeat) return true;
-    const last = chips.at(-1);
+    const last = listed.at(-1);
     if (last) removeChip(last.key, last.label);
     return true;
   }
   return false;
 }
 
+/** Takes `token` out of the text and its chip out of the box. */
+function dropToken(token: Token): void {
+  const next = removeToken(value, token);
+  value = next.text;
+  queueMicrotask(() => field?.setSelectionRange(next.caret, next.caret));
+  const chip = chips.find((c) => c.inline && c.label === token.label);
+  if (chip) removeChip(chip.key, chip.label);
+}
+
 function removeChip(key: string, label: string): void {
+  const chip = chips.find((c) => c.key === key);
+  const token = chip?.inline ? tokens.find((t) => t.label === chip.label) : undefined;
+  if (token) {
+    const next = removeToken(value, token);
+    value = next.text;
+  }
   drafts.remove(target, key);
   said = `Removed ${label}`;
   field?.focus();
@@ -500,15 +728,22 @@ function choose(option: Row): void {
     });
     return;
   }
-  const name = /^\s/.test(rest) ? option.label : `${option.label} `;
-  value = value.slice(0, typed.start) + name + rest;
+  const picked = option.what;
+  const load = option.load;
+  // An item goes in as a pill; an issue or log read when chosen stays words.
+  const label = picked
+    ? freeLabel(
+        describeItem(picked).label,
+        chips.map((chip) => chip.label),
+      )
+    : option.label;
+  const name = picked ? `${MARK}${label} ` : /^\s/.test(rest) ? option.label : `${option.label} `;
+  value = value.slice(0, typed.start) + name + (picked && rest.startsWith(" ") ? rest.slice(1) : rest);
   at = null;
   error = null;
   const box = field;
   const caret = typed.start + name.length;
   queueMicrotask(() => box?.setSelectionRange(caret, caret));
-  const picked = option.what;
-  const load = option.load;
   if (load) said = `Reading ${option.label}…`;
   // A picked image goes as one when it is small enough, like a dropped one.
   const what =
@@ -516,7 +751,7 @@ function choose(option: Row): void {
       ? itemFor(transport, project, picked.path)
       : picked && Promise.resolve(picked);
   const added = what
-    ? what.then((item) => drafts.add(project, target, item))
+    ? what.then((item) => drafts.add(project, target, item, true))
     : load
       ? load().then((read) => drafts.add(project, target, read))
       : null;
@@ -573,6 +808,18 @@ function choose(option: Row): void {
     {/each}
   </ul>
 {/if}
+{#if peek}
+  <div
+    class="ctx-peek"
+    class:image={peek.thumb !== undefined}
+    data-testid="context-peek"
+    style:left="{peek.left}px"
+    style:bottom="{peek.bottom}px"
+  >
+    {#if peek.thumb}<img src={peek.thumb} alt="" />{/if}
+    <span>{peek.title}</span>
+  </div>
+{/if}
 {#if fileOver}
   <p class="ctx-drop" data-testid="context-drop">Drop to add to the message</p>
 {/if}
@@ -589,9 +836,9 @@ function choose(option: Row): void {
     <button type="button" onclick={() => (pendingCopy = null)}>Skip {them}</button>
   </p>
 {/if}
-{#if chips.length > 0}
+{#if listed.length > 0}
   <ul class="ctx-chips" aria-label="Context sent with the message">
-    {#each chips as chip (chip.key)}
+    {#each listed as chip (chip.key)}
       {@const waits = chip.warning !== null && !chip.confirmed}
       {@const included = chip.warning !== null && chip.confirmed}
       {@const thumb = chip.what.kind === "image" ? thumbnail(project, chip.what.path) : undefined}
@@ -682,6 +929,82 @@ function choose(option: Row): void {
     direction: rtl;
     text-align: left;
     opacity: 0.7;
+  }
+  /* The pills' layer under the field (made in the script, so global). */
+  :global(.ctx-mirror) {
+    position: absolute;
+    z-index: 0;
+    overflow: hidden;
+    margin: 0;
+    color: transparent;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    border-style: solid;
+    border-color: transparent;
+    pointer-events: none;
+  }
+  :global(textarea.ctx-over) {
+    position: relative;
+    z-index: 1;
+  }
+  /* A tint of the text's own colour reads as a pill on every field and theme. */
+  :global(.ctx-mirror .pill) {
+    --pill: color-mix(in srgb, var(--text) 11%, transparent);
+    background: var(--pill);
+    border-radius: 5px;
+    box-shadow: 0 0 0 2px var(--pill);
+  }
+  :global(.ctx-mirror .slot) {
+    position: relative;
+  }
+  :global(.ctx-mirror .slot img),
+  :global(.ctx-mirror .slot[data-icon])::after {
+    position: absolute;
+    top: 50%;
+    left: 0.1em;
+    width: 0.85em;
+    height: 0.85em;
+    transform: translateY(-50%);
+    border-radius: 3px;
+  }
+  :global(.ctx-mirror .slot img) {
+    object-fit: cover;
+  }
+  /* A file's or folder's pill: a quiet square where the picture would be. */
+  :global(.ctx-mirror .slot[data-icon])::after {
+    content: "";
+    background: var(--text-2);
+    opacity: 0.35;
+  }
+  :global(.ctx-mirror .slot[data-icon="folder"])::after {
+    border-radius: 1px 4px 3px 3px;
+  }
+  .ctx-peek {
+    position: fixed;
+    z-index: 21;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    max-width: 320px;
+    padding: var(--sp-1) var(--sp-2);
+    font-size: var(--fs-ui-sm);
+    color: var(--text-2);
+    background: var(--s4);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--card-shadow);
+    pointer-events: none;
+    overflow-wrap: anywhere;
+  }
+  .ctx-peek.image {
+    width: 260px;
+    padding: var(--sp-1);
+  }
+  .ctx-peek img {
+    width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+    border-radius: var(--radius);
+    background: var(--s3);
   }
   .ctx-chips {
     display: flex;

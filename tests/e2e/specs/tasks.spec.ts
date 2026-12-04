@@ -317,13 +317,15 @@ test("a file and an issue added with @ go with the task, and always allow adds a
   const menu = page.getByTestId("context-menu");
   await expect(menu.getByRole("option", { name: /README\.md/ }).first()).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(field).toHaveValue("Sandboxed: run the tests for README.md ");
-  await expect(page.getByTestId("context-chip")).toHaveText(/README\.md/);
+  // The file goes into the sentence as a pill: its name after an em space, drawn under the field.
+  await expect(field).toHaveValue("Sandboxed: run the tests for \u2003README.md ");
+  await expect(page.getByTestId("context-pills").locator(".pill")).toHaveText(/README\.md/);
   // `@#` lists GitHub issues through the fake forge; the chosen one goes too.
   await page.keyboard.insertText("and @#login");
   await expect(menu.getByRole("option", { name: /#12/ })).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("context-chip")).toHaveText([/README\.md/, /#12/]);
+  // An issue read when chosen stays a chip under the field.
+  await expect(page.getByTestId("context-chip")).toHaveText([/#12/]);
   await page.keyboard.press("ControlOrMeta+Enter");
   await page
     .getByRole("navigation", { name: "Tasks" })
@@ -335,6 +337,7 @@ test("a file and an issue added with @ go with the task, and always allow adds a
   await sent.locator("summary").click();
   await expect(sent).toContainText("File: `README.md`");
   await expect(sent).toContainText("GitHub issue #12");
+  await expect(task.getByTestId("sent-pill")).toHaveText("README.md");
 
   const run = approval(page, "Wants to run a command");
   await expect(run.locator("pre")).toHaveText("npm test");

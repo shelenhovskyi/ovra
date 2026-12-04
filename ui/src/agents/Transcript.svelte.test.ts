@@ -534,3 +534,24 @@ it("shows every screenshot of browser_sizes under its one step", async () => {
     "data:image/png;base64,2",
   ]);
 });
+
+it("shows the files the person put in a message as pills, by the context note after it", () => {
+  app = mount(Transcript, {
+    target: document.body,
+    props: {
+      messages: [
+        { kind: "user_text", text: "Look at  Screenshot 10.33 and fix", from: "person" },
+        {
+          kind: "user_text",
+          text: "The person added this context to the message. Read them.\n\nImage: `.ovra-attachments/Screenshot 2026-12-04 at 10.33.36.png`, attached to this message",
+          from: "ovra",
+        },
+      ],
+    },
+  });
+  flushSync();
+  const pill = document.querySelector("[data-testid=sent-pill]");
+  expect(pill?.textContent).toBe("Screenshot 10.33");
+  expect(pill?.getAttribute("title")).toBe(".ovra-attachments/Screenshot 2026-12-04 at 10.33.36.png");
+  expect(pill?.closest("p")?.textContent).toBe("Look at Screenshot 10.33 and fix");
+});

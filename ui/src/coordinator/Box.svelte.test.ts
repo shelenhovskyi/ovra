@@ -177,3 +177,34 @@ it("sends Settings' ceiling with a task, and a model picked for it instead", asy
   expect(picked).toMatchObject({ model: "opus" });
   expect(picked).not.toHaveProperty("levels");
 });
+
+it("puts a pasted screenshot into the sentence as a pill, and Backspace takes the pill and its file out", async () => {
+  const core = new FakeAgentCore();
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const field = target.querySelector("textarea");
+  if (!field) throw new Error("no field");
+  field.focus();
+  field.value = "Look at ";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.setSelectionRange(8, 8);
+  const shot = new File(["png"], "Screenshot 2026-12-04 at 10.33.36.png", { type: "image/png" });
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { files: [shot], getData: () => "" } });
+  field.dispatchEvent(paste);
+  for (let i = 0; i < 4; i++) await settle();
+  expect(field.value).toBe("Look at  Screenshot 10.33 ");
+  expect(target.querySelector("[data-testid=context-pills] .pill")?.textContent).toBe(" Screenshot 10.33");
+  // The pill is in the text: no chip under the field says it again.
+  expect(target.querySelector("[data-testid=context-chip]")).toBeNull();
+
+  field.setSelectionRange(field.value.length - 1, field.value.length - 1);
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { code: "Backspace", key: "Backspace", bubbles: true, cancelable: true }),
+  );
+  await settle();
+  expect(field.value).toBe("Look at ");
+  expect(target.querySelector("[data-testid=context-pills] .pill")).toBeNull();
+});

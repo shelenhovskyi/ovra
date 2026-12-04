@@ -19,6 +19,7 @@ import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { agentPrefs } from "./prefs.svelte";
+import SentText from "./SentText.svelte";
 import { usageText } from "./sessions.svelte";
 import { isBusy } from "./status";
 import {
@@ -194,6 +195,13 @@ const from = $derived(
   Math.min(Math.max(0, base - FIRST - (older.head === head ? older.count : 0)), Math.max(0, shown.length - FIRST)),
 );
 const drawn = $derived(from > 0 ? shown.slice(from) : shown);
+
+/** The items Ovra sent with the person's message at `i`: its context note, just after it. */
+function contextNote(i: number): string | undefined {
+  const next = shown[i + 1];
+  if (next?.kind !== "notes") return undefined;
+  return next.notes.find((note) => note.line === "Context sent")?.rest;
+}
 
 /** Draws every older entry, for find in the conversation (`find.svelte.ts`). */
 export async function showAll(): Promise<void> {
@@ -541,6 +549,8 @@ const LITERAL: ReadonlySet<string> = new Set([
               onclick={() => (opened.has(message) ? opened.delete(message) : opened.add(message))}
               >{opened.has(message) ? "Show less" : "Show all"}</button
             >
+          {:else if message.from === "person"}
+            <SentText text={message.text} note={contextNote(i)} />
           {:else}
             <p>{message.text}</p>
           {/if}

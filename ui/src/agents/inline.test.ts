@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import {
+  freeLabel,
+  insertToken,
+  MARK,
+  notedItems,
+  partsOf,
+  removeToken,
+  shortLabel,
+  tokenAt,
+  tokensIn,
+} from "./inline";
+
+describe("pills in the message's text", () => {
+  it("names a macOS or Windows screenshot by its time, other files as they are", () => {
+    expect(shortLabel("Screenshot 2026-12-04 at 10.33.36.png")).toBe("Screenshot 10.33");
+    expect(shortLabel("Screen Shot 2026-12-04 at 9.05.01 PM.png")).toBe("Screen Shot 9.05");
+    expect(shortLabel("Screenshot 2026-12-04 at 10.33.36 copy.png")).toBe("Screenshot 10.33");
+    // The attachments folder numbers a second copy of one name.
+    expect(shortLabel("Screenshot 2026-12-04 at 10.33.36-2.png")).toBe("Screenshot 10.33");
+    expect(shortLabel("pasted.png")).toBe("pasted.png");
+    expect(shortLabel("Screenshot notes.md")).toBe("Screenshot notes.md");
+  });
+
+  it("numbers a name another pill has", () => {
+    expect(freeLabel("a.png", [])).toBe("a.png");
+    expect(freeLabel("a.png", ["a.png", "a.png 2"])).toBe("a.png 3");
+  });
+
+  it("puts a pill at the caret with a space on either side, and finds it again", () => {
+    const put = insertToken("look atand fix", 7, "Screenshot 10.33");
+    expect(put.text).toBe(`look at ${MARK}Screenshot 10.33 and fix`);
+    expect(put.caret).toBe(`look at ${MARK}Screenshot 10.33 `.length);
+    expect(tokensIn(put.text, ["Screenshot 10.33"])).toEqual([
+      { start: 8, end: 8 + 1 + "Screenshot 10.33".length, label: "Screenshot 10.33" },
+    ]);
+    // The same words typed by hand are no pill.
+    expect(tokensIn("look at Screenshot 10.33", ["Screenshot 10.33"])).toEqual([]);
+  });
+
+  it("takes the longer of two names that start alike", () => {
+    const text = `${MARK}a.png 2 and ${MARK}a.png`;
+    expect(tokensIn(text, ["a.png", "a.png 2"]).map((t) => t.label)).toEqual(["a.png 2", "a.png"]);
+  });
+
+  it("takes a pill out whole on Backspace after it or Delete before it, closing the space", () => {
+    const text = `see ${MARK}b.rs now`;
+    const [token] = tokensIn(text, ["b.rs"]);
+    if (!token) throw new Error("no pill");
+    expect(tokenAt([token], token.end, false)).toBe(token);
+    expect(tokenAt([token], token.start, false)).toBeUndefined();
+    expect(tokenAt([token], token.start, true)).toBe(token);
+    expect(removeToken(text, token)).toEqual({ text: "see now", caret: 4 });
+  });
+
+  it("splits the text into words and pills for drawing", () => {
+    expect(partsOf(`a ${MARK}x.png b`, ["x.png"])).toEqual([
+      { text: "a " },
+      { token: { start: 2, end: 8, label: "x.png" } },
+      { text: " b" },
+    ]);
+  });
+
+  it("reads the items a context note names", () => {
+    const note =
+      "Image: `.ovra-attachments/Screenshot.png`, attached to this message\n\nFile: `README.md`\n\nFolder: `src/`";
+    expect(notedItems(note)).toEqual([
+      { path: ".ovra-attachments/Screenshot.png", image: true },
+      { path: "README.md", image: false },
+      { path: "src/", image: false },
+    ]);
+  });
+});
+
+it("tells pills by their marks alone where the items are not known", async () => {
+  const { guessTokens } = await import("./inline");
+  const text = `see ${MARK}Screenshot 10.33 2 and ${MARK}attach.ts now`;
+  expect(guessTokens(text).map((t) => t.label)).toEqual(["Screenshot 10.33 2", "attach.ts"]);
+});
