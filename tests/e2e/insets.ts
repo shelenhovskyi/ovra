@@ -42,7 +42,7 @@ export function crampedButtons(within: string | null = null): Cramped[] {
     const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const holder = n.parentElement;
-      if (!(n.textContent ?? "").trim() || !holder || !holder.checkVisibility()) continue;
+      if (!(n.textContent ?? "").trim() || !holder?.checkVisibility()) continue;
       // Text kept for screen readers only is clipped to nothing.
       if (getComputedStyle(holder).clipPath !== "none" || holder.closest(".visually-hidden, .sr-only")) continue;
       const range = document.createRange();
