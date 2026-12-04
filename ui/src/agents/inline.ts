@@ -72,14 +72,25 @@ export function partsOf(text: string, labels: readonly string[] | Token[]): ({ t
   return parts;
 }
 
-/** Puts `label`'s pill at `caret`, a space on either side where a word would touch it; the new text and caret. */
-export function insertToken(text: string, caret: number, label: string): { text: string; caret: number } {
+/**
+ * Puts `label`'s pill at `caret`, a space on either side where a word would
+ * touch it and two between it and another of the pills `tokens`, so pills
+ * side by side stand apart; the new text and caret.
+ */
+export function insertToken(
+  text: string,
+  caret: number,
+  label: string,
+  tokens: readonly Token[] = [],
+): { text: string; caret: number } {
   const before = text.slice(0, caret);
   const after = text.slice(caret);
-  const lead = before === "" || /\s$/.test(before) ? "" : " ";
-  const pill = `${lead}${MARK}${label} `;
+  const pillBefore = tokens.some((t) => t.end === caret || (t.end === caret - 1 && before.endsWith(" ")));
+  const lead = pillBefore ? (before.endsWith(" ") ? " " : "  ") : before === "" || /\s$/.test(before) ? "" : " ";
   const rest = after.startsWith(" ") ? after.slice(1) : after;
-  return { text: before + pill + rest, caret: caret + pill.length };
+  const trail = rest.startsWith(MARK) ? "  " : " ";
+  const pill = `${lead}${MARK}${label}${trail}`;
+  return { text: before + pill + rest, caret: caret + lead.length + MARK.length + label.length + 1 };
 }
 
 /** The pill a Backspace at `caret` (or a Delete, `forward`) takes out whole: one it ends at or is inside. */

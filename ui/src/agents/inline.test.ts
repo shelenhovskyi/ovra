@@ -38,6 +38,15 @@ describe("pills in the message's text", () => {
     expect(tokensIn("look at Screenshot 10.33", ["Screenshot 10.33"])).toEqual([]);
   });
 
+  it("keeps two spaces between pills side by side, so they stand apart", () => {
+    const one = insertToken("", 0, "a.png");
+    const two = insertToken(one.text, one.caret, "b.png", tokensIn(one.text, ["a.png"]));
+    expect(two.text).toBe(`${MARK}a.png  ${MARK}b.png `);
+    expect(two.caret).toBe(two.text.length);
+    // Put before a pill, it leaves two spaces after it.
+    expect(insertToken(two.text, 0, "c.png").text).toBe(`${MARK}c.png  ${MARK}a.png  ${MARK}b.png `);
+  });
+
   it("takes the longer of two names that start alike", () => {
     const text = `${MARK}a.png 2 and ${MARK}a.png`;
     expect(tokensIn(text, ["a.png", "a.png 2"]).map((t) => t.label)).toEqual(["a.png 2", "a.png"]);

@@ -571,7 +571,7 @@ function insertionPoint(): number {
 
 /** Puts `label`'s pill into the text at `caret`; where the caret is after it. */
 function putToken(caret: number, label: string): number {
-  const next = insertToken(value, Math.min(caret, value.length), label);
+  const next = insertToken(value, Math.min(caret, value.length), label, tokens);
   value = next.text;
   queueMicrotask(() => field?.setSelectionRange(next.caret, next.caret));
   return next.caret;
@@ -971,18 +971,20 @@ function choose(option: Row): void {
     --pill: color-mix(in srgb, var(--text) 11%, transparent);
     background: var(--pill);
     border-radius: 5px;
-    box-shadow: 0 0 0 2px var(--pill);
+    /* 2px around, 3px after the name: the em space already gives room before the picture. */
+    box-shadow: 1px 0 0 2px var(--pill);
   }
   :global(.ctx-mirror .slot) {
     position: relative;
   }
+  /* The picture keeps a quarter of the em space before the name. */
   :global(.ctx-mirror .slot img),
   :global(.ctx-mirror .slot[data-icon])::after {
     position: absolute;
     top: 50%;
-    left: 0.1em;
-    width: 0.85em;
-    height: 0.85em;
+    left: 0.08em;
+    width: 0.66em;
+    height: 0.66em;
     transform: translateY(-50%);
     border-radius: 3px;
   }
