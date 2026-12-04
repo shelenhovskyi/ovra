@@ -19,7 +19,6 @@ import {
   stepIcon,
   stepLabel,
   stepMeta,
-  turnCost,
 } from "./steps";
 
 const use = (id: string, name: string, input: unknown): AgentMessage => ({
@@ -72,10 +71,6 @@ describe("steps", () => {
     const [fold, edit] = looks;
     expect(fold?.kind === "steps" && foldLabel(fold.steps)).toBe("Read 2 files, searched once");
     expect(edit?.kind === "steps" && edit.steps[0] && stepMeta(edit.steps[0])).toBe("+2 −1");
-    // Tokens on a plan, dollars on an API key.
-    const usage = { input_tokens: 1200, output_tokens: 300, cost_micro_usd: 84_000 };
-    expect(turnCost(usage, { kind: "subscription" })).toBe("1.5k tokens");
-    expect(turnCost(usage, { kind: "api_key" })).toBe("$0.08");
     const labels = shown.flatMap((e) =>
       e.kind === "steps"
         ? e.steps.map((s) =>

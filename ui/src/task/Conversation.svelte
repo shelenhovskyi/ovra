@@ -93,7 +93,6 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     bind:this={transcript}
     messages={task.messages ?? []}
     {agent}
-    billing={session.billing}
     {root}
     workerName={(id) => task.workerName(id)}
     status={session.status}

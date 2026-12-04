@@ -9,7 +9,7 @@ import { type Snippet, tick, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { describeTool } from "../approvals/describe";
 import { aheadText } from "../kit/time";
-import type { AgentMessage, AgentStatus, Billing, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
+import type { AgentMessage, AgentStatus, MessageFrom, Stuck, ToolCall } from "../lib/protocol";
 import Icon from "../shell/Icon.svelte";
 import AgentText from "./AgentText.svelte";
 import { briefOf } from "./brief";
@@ -18,11 +18,9 @@ import { isAuthFailure, isInterrupt, withoutEchoes } from "./errors";
 import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
-import { agentPrefs } from "./prefs.svelte";
 import { findQuoted, quotedAnswers, showQuoted } from "./quote";
 import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
-import { usageText } from "./sessions.svelte";
 import { isBusy } from "./status";
 import {
   type Burst,
@@ -43,14 +41,12 @@ import {
   stepIcon,
   stepLabel,
   stepMeta,
-  turnCost,
   verbAndObject,
 } from "./steps";
 import { ideResult, shotIds } from "./tool-results";
 
 /**
  * `agent`: the provider's display name, such as `Claude`, for the speaker label.
- * `billing`: who pays for the session, which says what its cost means.
  * `workerName`: a task's worker by its session id, so tool lines name
  * workers as the person knows them instead of by id.
  * `status` and `partial` (the text Claude is writing) show at the end what
@@ -75,7 +71,6 @@ import { ideResult, shotIds } from "./tool-results";
 let {
   messages,
   agent = "Agent",
-  billing = null,
   root = null,
   workerName = () => undefined,
   status = null,
@@ -99,7 +94,6 @@ let {
 }: {
   messages: AgentMessage[];
   agent?: string;
-  billing?: Billing | null;
   root?: string | null;
   workerName?: (session: string) => string | undefined;
   status?: AgentStatus | null;
@@ -173,20 +167,15 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** The entries last shown: their rows need no update when a message comes. */
 let previous: ReturnType<typeof entries> = [];
 /**
- * A turn's end line shows only with usage on in Settings, where it carries
- * the turn's tokens: otherwise the next message already says the turn ended,
- * and a stopped or failed turn says so in its own row (owner, 2026-12-04).
- * Without usage (a fake agent, say) it would say nothing; Claude's copy of the error its turn ended with would say it twice.
+ * A turn's end draws nothing: the next message already says the turn ended,
+ * and a stopped or failed turn says so in its own row (owner, 2026-12-04:
+ * a line between every two replies was noise).
  * Entries that did not change stay the same objects (`keepSame`).
  */
 const shown = $derived.by(() => {
   const next = entries(
     // The passport shows under the task's Details, when the person turned it on.
-    withoutEchoes(messages).filter(
-      (m) =>
-        m.kind !== "started" &&
-        (m.kind !== "turn_end" || (agentPrefs.showResources && m.usage.input_tokens + m.usage.output_tokens > 0)),
-    ),
+    withoutEchoes(messages).filter((m) => m.kind !== "started" && m.kind !== "turn_end"),
   );
   previous = keepSame(previous, next);
   return bursts ? joinBursts(previous) : previous;
@@ -374,10 +363,6 @@ $effect(() => {
   return () => observer.disconnect();
 });
 
-/**
- * The error that ended the last turn: it gets Retry. Only the turn's end
- * line (with its usage, from the real driver) may follow it.
- */
 /** The agent's last answer, after the person's last message: its report sections offer what to do next. */
 const lastAnswer = $derived.by(() => {
   for (let n = messages.length - 1; n >= 0; n--) {
@@ -391,15 +376,10 @@ const lastAnswer = $derived.by(() => {
 /** Every passage the person's messages quoted, with what they said to it: Needs you cards show these as answered. */
 const answered = $derived(messages.flatMap((m) => (m.kind === "user_text" ? quotedAnswers(m.text) : [])));
 
+/** The error that ended the last turn: it gets Retry (the turn's end after it is not shown). */
 const lastError = $derived.by(() => {
-  for (let i = shown.length - 1; i >= 0; i--) {
-    const entry = shown[i];
-    if (entry?.kind === "message" && entry.message.kind === "turn_end") continue;
-    return entry?.kind === "message" && entry.message.kind === "error" && !isInterrupt(entry.message)
-      ? entry
-      : undefined;
-  }
-  return undefined;
+  const entry = shown.at(-1);
+  return entry?.kind === "message" && entry.message.kind === "error" && !isInterrupt(entry.message) ? entry : undefined;
 });
 
 /** Details that are literal text (commands, paths, edited strings): shown in mono, as in the request box. */
@@ -663,11 +643,6 @@ const LITERAL: ReadonlySet<string> = new Set([
               onclick={() => onreply(plainChat(message.text))}><Icon name="reply" small />Reply</button
             >
           {/if}
-        {:else if message.kind === "turn_end"}
-          <!-- A thin divider, not a row, only with usage on in Settings: tokens on the line, full numbers on hover. -->
-          <span class="divider" title={usageText(message.usage, billing)}
-            >Turn ended&nbsp;· {turnCost(message.usage, billing)}</span
-          >
         {:else if message.kind === "compacted"}
           {@const text = compactedText(message, agent)}
           <span class="divider" title={text.title} data-testid="context-compacted">{text.line}</span>
@@ -923,7 +898,6 @@ const LITERAL: ReadonlySet<string> = new Set([
   .steps,
   .notes,
   .interrupted,
-  .turn_end,
   .compacted,
   .cleared {
     font-size: var(--fs-ui);

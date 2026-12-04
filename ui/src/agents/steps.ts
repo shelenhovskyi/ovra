@@ -5,7 +5,7 @@
 // always keep a line of their own.
 
 import { describeTool } from "../approvals/describe";
-import type { Activity, AgentMessage, AgentStatus, Billing, ToolCall, ToolKind, TurnUsage } from "../lib/protocol";
+import type { Activity, AgentMessage, AgentStatus, ToolCall, ToolKind } from "../lib/protocol";
 import type { IconName } from "../shell/icons";
 
 type ToolUse = Extract<AgentMessage, { kind: "tool_use" }>;
@@ -347,21 +347,6 @@ export function foldMeta(steps: Step[]): string {
     removed += Number(match?.[2] ?? 0);
   }
   return added + removed > 0 ? `+${added} −${removed}` : "";
-}
-
-/**
- * What a turn cost, in a few words for its end line: tokens on a Claude
- * plan (where dollars are only an estimate), dollars on an API key or a
- * cloud account.
- */
-export function turnCost(usage: TurnUsage, billing: Billing | null): string {
-  const paid = billing !== null && billing.kind !== "subscription" && usage.cost_micro_usd !== null;
-  if (paid) {
-    const dollars = (usage.cost_micro_usd ?? 0) / 1_000_000;
-    return dollars < 0.01 ? "under $0.01" : `$${dollars.toFixed(2)}`;
-  }
-  const tokens = usage.input_tokens + usage.output_tokens;
-  return tokens < 1000 ? `${tokens} tokens` : `${(tokens / 1000).toFixed(1)}k tokens`;
 }
 
 /** The first word of a tool's summary (`describeTool`), as done and while it runs. */
