@@ -2,12 +2,14 @@
 // The task's state in its sheet's header: the glyph and word its card shows,
 // and how long it waits or has worked (the repositories it changes are in
 // More > Details). The minute count moves on by itself, on the same clock as the cards.
+// While the footer acts on what waits (an approval, a question, the decision bar), the
+// word is said there: the header keeps it for screen readers only, unless it waited an hour.
 import { clock, tickClock } from "../kit/clock.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD_GLYPH } from "../kit/status";
 import { type HeaderInput, headerState } from "./header";
 
-let { info }: { info: Omit<HeaderInput, "now"> } = $props();
+let { info, said = false }: { info: Omit<HeaderInput, "now">; said?: boolean } = $props();
 
 $effect(tickClock);
 const shown = $derived(headerState({ ...info, now: clock.now }));
@@ -17,7 +19,7 @@ const word = $derived(shown.line.split(" · ")[0] ?? shown.line);
 const time = $derived(shown.line.slice(word.length));
 </script>
 
-<span class="state" data-testid="task-state" title={shown.line}>
+<span class="state" class:visually-hidden={said && !time} data-testid="task-state" title={shown.line}>
   <span class="word" data-word={shown.word}
     ><StatusGlyph kind={glyph.kind} still={glyph.still} /><span>{word}{#if time}<span class="time">{time}</span>{/if}</span></span
   >

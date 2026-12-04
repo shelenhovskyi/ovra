@@ -228,6 +228,26 @@ it("says where a request runs: the person's own folder, or the task's copy", asy
   expect(runs()).toBe("in your folder demo, reading only");
 });
 
+it("leaves what waits to the box that answers it: the header says it to screen readers only", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the export", { state: "working" });
+  core.transcripts.set("s1", [{ kind: "user_text", text: "Fix the export", from: "person" }]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  workspace.openTask("s1");
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const state = () => document.querySelector("[data-testid=task-state]");
+  expect(state()?.classList.contains("visually-hidden")).toBe(false);
+  core.ask({ id: "perm1", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+  await settle();
+  expect(document.querySelector("[data-testid=approval-box]")).not.toBeNull();
+  expect(state()?.classList.contains("visually-hidden")).toBe(true);
+  expect(state()?.textContent).toContain("Wants approval");
+});
+
 it("starts the next request cut again in the same box, after the last was shown whole", async () => {
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the export", { state: "working" });

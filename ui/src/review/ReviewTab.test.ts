@@ -320,6 +320,20 @@ describe("a task's Review tab", () => {
     expect(workspace.selected).toBe("s2");
   });
 
+  it("puts the count on Show changes for a split task, with no line above that says it again", async () => {
+    const core = new FakeReviewCore();
+    core.items = [review("r2", { session: "s2", mode: "isolated", files: [change("a.md"), change("b.md")] })];
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "lead", () => [], new ReviewReads());
+    task.parts = () => [{ session: "s2", name: "docs", working: false }];
+    app = mount(TestHost, { target, props: { transport: core, review: task, workspace: new Workspace(), tab: false } });
+    await settle();
+    const show = target.querySelector("[data-testid=review-show-changes]");
+    expect(show?.textContent?.replace(/\s+/g, " ").trim()).toBe("Show changes · 2");
+    expect(text("review-decision")).not.toContain("files changed");
+  });
+
   it("keeps a part of a split task whose files the project changed too without Bring in: the core merges", async () => {
     const { core } = await setup(
       review("r1", {

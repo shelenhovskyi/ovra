@@ -439,6 +439,8 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             >
           {:else if held}
             <span class="say" title={held}>{held}</span>
+          {:else if showsInPlace}
+            <!-- Show changes stands beside it with the count: no line says it again. -->
           {:else if !shown}
             {@const first = showFirstLine(review.list)}
             <span class="say" title={first}>{first}</span>
@@ -478,7 +480,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
             >{/if}
           {#if showsInPlace}
             <button type="button" class="btn lg primary" data-testid="review-show-changes" data-need={needKey} onclick={showChanges}
-              >Show changes</button
+              >Show changes{#if review.list.files.length > 0}&nbsp;· {review.list.files.length}{/if}</button
             >
           {:else}
           <button
