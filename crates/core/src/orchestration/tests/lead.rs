@@ -846,3 +846,54 @@ async fn the_coordinator_sees_a_task_whose_copy_holds_work_not_kept() {
         "{prompt}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_task_that_wants_one_approval_after_another_says_so_once() {
+    let bash = |command: &str| Step::Use {
+        tool: "Bash",
+        input: json!({"command": command}),
+    };
+    let (core, _) = core_with(vec![(
+        vec!["Build"],
+        // Each command runs a while: the task works between the two asks.
+        vec![vec![
+            bash("make"),
+            Step::Wait(5_000),
+            bash("make test"),
+            Step::Wait(5_000),
+            Step::Say("Built."),
+        ]],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    start(&core, "Build it").await;
+    for _ in 0..2 {
+        let asked = loop {
+            match Core::next_event(&mut rx).await {
+                Some(Event::Permissions(PermissionsEvent::Requested(r))) => break r.id.clone(),
+                Some(_) => {}
+                None => panic!("core closed"),
+            }
+        };
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let allow =
+            json!({"method": "permissions.answer", "params": {"id": asked, "decision": "allow"}});
+        ok(&core, allow).await;
+    }
+    let (items, _) = loop {
+        let (items, working) = next_report(&mut rx).await;
+        if !matches!(items[0].outcome, Outcome::Approval) {
+            break (items, working);
+        }
+    };
+    assert!(matches!(items[0].outcome, Outcome::Done { .. }));
+    let said: Vec<Outcome> =
+        crate::orchestration::coordinator::entries(&core, &ProjectId("p1".into()))
+            .into_iter()
+            .filter_map(|e| match e.said {
+                Said::Report { items, .. } => Some(items[0].outcome.clone()),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(said, [Outcome::Approval, Outcome::Done { decided: None }]);
+}

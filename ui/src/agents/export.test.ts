@@ -104,3 +104,46 @@ it("names the file after the title, in letters and digits joined by dashes", () 
   expect(markdownFileName("???")).toBe("conversation.md");
   expect(markdownFileName("x".repeat(80))).toBe(`${"x".repeat(60)}.md`);
 });
+
+it("writes the Coordinator's reports as the page shows them: no rows of what waits, each task once", () => {
+  const title = (session: string) => ({ s1: "Fix the export" })[session] ?? "the task";
+  const asks = (id: number) => ({
+    id,
+    at_ms: 0,
+    kind: "report" as const,
+    items: [{ task: "t1", session: "s1", outcome: { state: "approval" as const } }],
+  });
+  const done = (id: number, text: string) => ({
+    id,
+    at_ms: 0,
+    kind: "report" as const,
+    items: [
+      {
+        task: "t1",
+        session: "s1",
+        outcome: { state: "done" as const, decided: "approved" as const },
+        text,
+        kept: ["a.rs", "b.rs"],
+      },
+    ],
+  });
+  const blocks = coordinatorBlocks(
+    [
+      { id: 1, at_ms: 0, kind: "you", text: "Fix the export" },
+      { id: 2, at_ms: 0, kind: "started", reply_to: 1, task: "t1", session: "s1" },
+      { id: 3, at_ms: 0, kind: "reply", reply_to: 1, text: "On it." },
+      asks(4),
+      asks(5),
+      done(6, "First pass."),
+      asks(7),
+      done(8, "Export fixed."),
+    ],
+    title,
+  );
+  expect(blocks).toEqual([
+    { who: "You", text: "Fix the export" },
+    { who: "Coordinator", text: 'Started "Fix the export".' },
+    { who: "Coordinator", text: "On it." },
+    { who: "Coordinator", text: '- Kept: "Fix the export". Export fixed. 2 files now in the project.' },
+  ]);
+});

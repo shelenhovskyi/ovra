@@ -84,11 +84,11 @@ it("shows each task once, in its latest report, and leaves what needs the person
   expect(shownReports([report(1, [item("s1", { state: "question" })])]).size).toBe(0);
 });
 
-it("a kept task names what went into the project, a few files at most", () => {
+it("a kept task counts what went into the project, never lists it", () => {
   expect(keptWords(undefined)).toBeNull();
   expect(keptWords([])).toBeNull();
-  expect(keptWords(["docs/adr/0140.md"])).toBe("Now in the project: docs/adr/0140.md.");
-  expect(keptWords(["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"])).toBe("Now in the project: a.rs, b.rs, c.rs and 2 more.");
+  expect(keptWords(["docs/adr/0140.md"])).toBe("1 file now in the project.");
+  expect(keptWords(["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"])).toBe("5 files now in the project.");
 });
 
 it("leaves out a task whose Started line is right above, as one task", () => {

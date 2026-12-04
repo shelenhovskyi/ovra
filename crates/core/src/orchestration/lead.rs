@@ -68,7 +68,8 @@ struct Inner {
     /// The hold running for a project, by its number.
     timers: BTreeMap<ProjectId, u64>,
     timers_made: u64,
-    /// What each task was last reported as, until it works again.
+    /// What each task was last reported as, until it works again; an
+    /// approval or a question until it settles another way.
     reported: BTreeMap<TaskId, Outcome>,
     /// Tasks whose lead Ovra resumed after a failure.
     retried: BTreeSet<TaskId>,
@@ -251,9 +252,16 @@ async fn settle(core: &Core, task: &TaskId) {
 async fn look(core: &Core, task: &Followed) {
     let lead = &core.orchestration_state().lead;
     if working(core, task) {
-        // Its earlier result no longer holds.
+        // Its earlier result no longer holds. What needs the person is
+        // remembered: a task that wants one approval after another says so
+        // once, not after each one (the rows of what waits show it now).
         lead.with(|i| {
-            i.reported.remove(&task.id);
+            if !matches!(
+                i.reported.get(&task.id),
+                Some(Outcome::Approval | Outcome::Question)
+            ) {
+                i.reported.remove(&task.id);
+            }
             if let Some(held) = i.held.get_mut(&task.project) {
                 held.retain(|item| item.task != task.id);
             }

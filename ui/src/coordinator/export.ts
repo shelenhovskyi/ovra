@@ -1,17 +1,23 @@
 // The Coordinator conversation as Markdown blocks (agents/export.ts makes the
 // document): the person's messages, its answers, the tasks it started and
-// its reports on them, as the page shows them.
+// its reports on them, as the page shows them: a report keeps only the rows
+// the page shows (`shownReports`), and one left with none is not written.
 
 import type { Said } from "../agents/export";
 import { WORD } from "../kit/status";
-import type { CoordinatorEntry, SessionId } from "../lib/protocol";
-import { keptWords, reportView } from "./report";
+import type { CoordinatorEntry, ReportItem, SessionId } from "../lib/protocol";
+import { keptWords, reportView, shownReports } from "./report";
 
 export function coordinatorBlocks(entries: readonly CoordinatorEntry[], title: (session: SessionId) => string): Said[] {
-  return entries.map((entry) => blockOf(entry, title));
+  const shown = shownReports(entries);
+  return entries.flatMap((entry) => {
+    if (entry.kind !== "report") return [blockOf(entry, title, [])];
+    const items = shown.get(entry.id);
+    return items ? [blockOf(entry, title, items)] : [];
+  });
 }
 
-function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string): Said {
+function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string, items: ReportItem[]): Said {
   switch (entry.kind) {
     case "fresh":
       return { who: "You", text: "_Started a new conversation._" };
@@ -41,7 +47,7 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string)
     case "not_started":
       return { who: "Coordinator", text: `Could not start it: ${entry.message}` };
     case "report": {
-      const view = reportView(entry.items, entry.working ?? [], title);
+      const view = reportView(items, entry.working ?? [], title);
       const rows = view.rows.map(({ item, key }) => {
         const text = item.text ?? (item.outcome.state === "failed" ? item.outcome.message : "");
         const kept = keptWords(item.kept);
@@ -49,7 +55,9 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string)
       });
       const working =
         view.working.length > 0 ? `\n\nStill working: ${view.working.map((s) => `"${title(s)}"`).join(", ")}.` : "";
-      return { who: "Coordinator", text: `${view.lead}\n\n${rows.join("\n")}${working}` };
+      // One row is its own lead, as on the page.
+      const lead = view.rows.length > 1 ? `${view.lead}\n\n` : "";
+      return { who: "Coordinator", text: `${lead}${rows.join("\n")}${working}` };
     }
   }
 }
