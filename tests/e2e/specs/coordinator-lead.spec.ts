@@ -25,10 +25,12 @@ test("a task goes on when its part's report is in, and the Coordinator reports i
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(coordinator.getByTestId("coordinator-task").first()).toContainText("Triage the feedback");
 
-  // Parent, part, report, parent again: the task went on by itself.
-  const report = coordinator.getByTestId("coordinator-report");
+  // Parent, part, report, parent again: the task went on by itself. Its report folds into the
+  // Started line right above it (one task, one row), which says its word now.
+  const line = coordinator.getByTestId("coordinator-task").first();
   // Three agent turns end before it: on a loaded machine that takes longer than one step.
-  await expect(report).toContainText("Triage the feedback", { timeout: 6_000 });
-  await report.getByRole("button", { name: /Triage the feedback/ }).click();
+  await expect(line).toContainText("No changes", { timeout: 6_000 });
+  await expect(coordinator.getByTestId("coordinator-report")).toHaveCount(0);
+  await line.getByRole("button", { name: /Triage the feedback/ }).click();
   await expect(page.getByTestId("transcript").getByText("Its report is in: 33 items in 6 areas.")).toBeVisible();
 });
