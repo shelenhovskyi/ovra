@@ -119,7 +119,8 @@ impl Setup {
 /// What the macOS sandbox does not cover, as sessions report it
 /// (`docs/specs/sandbox-macos.md`, "Known gaps"). Keep it in step with
 /// that list.
-const GAPS: [&str; 7] = [
+const GAPS: [&str; 8] = [
+    "apps an agent runs in a simulator (outside the sandbox, with your files and network)",
     "other apps' preferences (read)",
     "whether a file exists, and its size, anywhere on the Mac",
     "the session's proxy and its token, for the person's other programs that read the agent's environment",

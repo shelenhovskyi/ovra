@@ -440,7 +440,9 @@ fn a_sign_in_adds_only_a_loopback_listener() {
         project: None,
         work_env: None,
     };
-    let mut agent = Plan::agent(&setup, &profile, &line).unwrap();
+    // Nor Xcode's tools.
+    assert!(!plan.developer_tools);
+    let mut agent = Plan::agent_with(&setup, &profile, &line, false).unwrap();
     agent.write.retain(|dir| !dir.starts_with(&caches));
     agent
         .set
@@ -452,6 +454,38 @@ fn a_sign_in_adds_only_a_loopback_listener() {
     // Not even the sign-in opens a program: Ovra opens its page.
     assert!(!with.contains("lsopen") && !with.contains("launchservices"));
     assert_eq!(with.replacen(crate::sbpl::SIGN_IN, "", 1), without);
+}
+
+#[test]
+fn only_an_agent_session_gets_xcode_and_never_the_persons_builds() {
+    let root = Root::new("xcode");
+    let setup = root.setup();
+    let plan = Plan::agent(&setup, &root.profile(), &root.line()).unwrap();
+    assert!(plan.developer_tools);
+    assert!(root.profile_text(&plan).contains("CoreSimulatorService"));
+    let home = real(&setup.home).unwrap();
+    // Not the builds, packages and modules the person's own tools trust.
+    for name in [
+        "Library/Developer",
+        ".swiftpm",
+        "Library/org.swift.swiftpm",
+        "Library/Caches",
+    ] {
+        assert!(
+            !plan
+                .write
+                .iter()
+                .any(|dir| dir.starts_with(home.join(name))),
+            "{name}"
+        );
+    }
+    let modules = plan
+        .set
+        .iter()
+        .find(|(name, _)| name == "CLANG_MODULE_CACHE_PATH")
+        .and_then(|(_, value)| value.clone())
+        .unwrap();
+    assert!(Path::new(&modules).starts_with(real(&setup.caches).unwrap()));
 }
 
 #[test]

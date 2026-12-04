@@ -35,7 +35,7 @@ const KEYCHAIN_HELPER: &str = r#"(regex #"/[gG][iI][tT]-[cC][rR][eE][dD][eE][nN]
 /// settings, use `/dev/null` and the ptys it opens itself (no `/dev/tty`:
 /// the helper leaves the person's terminal with `setsid`), and look up the
 /// few system services that resolve users, read preferences, log, and
-/// check certificates. Not the keychain (`com.apple.SecurityServer`): it
+/// check certificates (agents add Xcode's, `DEVELOPER`). Not the keychain (`com.apple.SecurityServer`): it
 /// would answer for any item `/usr/bin/security` may read, the person's
 /// `gh` login among them, so `claude` in the sandbox keeps its login in
 /// its file instead. No service that starts programs outside the sandbox
@@ -125,6 +125,23 @@ pub(crate) fn chrome(app: &str) -> Result<String> {
 "#
     ))
 }
+
+/// What Xcode's tools and the simulator add for agents
+/// (`Plan::developer_tools`): certificate checks and the network settings
+/// (`curl` over HTTPS), file events, Core Services, and the simulator. The
+/// simulator's service starts, erases and installs on any of the person's
+/// simulators, and what it launches there runs outside the sandbox, with
+/// the person's files and an open network: the owner accepted that for
+/// Xcode and simulators inside a task's boundary (2026-12-04). Core
+/// Services opens nothing: Launch Services still refuses `lsopen`.
+const DEVELOPER: &str = r#"(allow mach-lookup
+  (global-name "com.apple.TrustEvaluationAgent")
+  (global-name "com.apple.SystemConfiguration.configd")
+  (global-name "com.apple.FSEvents")
+  (global-name "com.apple.CoreServices.coreservicesd")
+  (global-name "com.apple.CoreSimulator.CoreSimulatorService")
+  (global-name-prefix "com.apple.CoreSimulator.SimLaunchHost"))
+"#;
 
 /// The base rules, for tests that check what a profile drops of them.
 #[cfg(test)]
@@ -221,6 +238,9 @@ pub(crate) fn profile(plan: &Plan) -> Result<String> {
     }
     if let Some(app) = &plan.browser {
         text.push_str(&chrome(app)?);
+    }
+    if plan.developer_tools {
+        text.push_str(DEVELOPER);
     }
     match &plan.net {
         Net::Blocked => {}
@@ -374,6 +394,12 @@ mod tests {
             "com.apple.trustd.agent",
             "com.apple.ocspd",
             "com.apple.dnssd.service",
+            "com.apple.TrustEvaluationAgent",
+            "com.apple.SystemConfiguration.configd",
+            "com.apple.FSEvents",
+            "com.apple.CoreServices.coreservicesd",
+            "com.apple.CoreSimulator.CoreSimulatorService",
+            "com.apple.CoreSimulator.SimLaunchHost",
         ];
         let nets = [Net::Blocked, Net::Bridge("/s".into()), Net::Open];
         for (net, sign_in) in nets
@@ -382,9 +408,14 @@ mod tests {
         {
             let mut plan = Plan::for_tests(net);
             plan.sign_in = sign_in;
+            plan.developer_tools = true;
             let text = profile(&plan).ok().unwrap_or_default();
             assert!(text.contains("(deny default)"));
-            for part in text.split("(global-name \"").skip(1) {
+            let names = text
+                .split("(global-name \"")
+                .skip(1)
+                .chain(text.split("(global-name-prefix \"").skip(1));
+            for part in names {
                 let name = part.split('"').next().unwrap_or_default();
                 assert!(allowed.contains(&name), "{name}");
             }

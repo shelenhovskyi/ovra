@@ -79,7 +79,10 @@ must do) and ADR 0011 (`ProviderLists`).
 - **System services** (`mach-lookup`): user and group lookups,
   preferences (read only), logging, notifications and certificate checks.
   No Launch Services and no `launchd` jobs, which would start programs
-  outside the sandbox. No keychain (`com.apple.SecurityServer`, and
+  outside the sandbox. Agents also get Xcode's and the simulator's
+  services (`docs/specs/task-boundary.md`, Platform notes): what a
+  simulator runs is outside the sandbox, which the owner accepted
+  (2026-12-04). No keychain (`com.apple.SecurityServer`, and
   `~/Library/Keychains` is never readable): Seatbelt cannot tell which
   item `/usr/bin/security` asks for, so allowing `claude`'s own login
   would allow every item it may read, the person's `gh` login among them.

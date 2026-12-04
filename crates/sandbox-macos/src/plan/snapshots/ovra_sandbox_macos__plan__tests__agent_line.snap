@@ -43,6 +43,7 @@ expression: root.show(&line)
 --env GIT_CONFIG_KEY_0
 --env GIT_CONFIG_VALUE_0
 --env PATH
+--env CLANG_MODULE_CACHE_PATH
 --env npm_config_cache
 --env PIP_CACHE_DIR
 --env npm_config_store_dir
@@ -68,6 +69,7 @@ env:
   GIT_CONFIG_VALUE_0=
   PATH=ROOT/home/.cargo/bin:ROOT/home/.docker/bin:ROOT/usr/bin
   CARGO_HOME=ROOT/data/sandbox-caches/p-f5f849dca255a577b897e3534bd4462d/cargo
+  CLANG_MODULE_CACHE_PATH=ROOT/data/sandbox-caches/p-f5f849dca255a577b897e3534bd4462d/clang-modules
   npm_config_cache=ROOT/data/sandbox-caches/p-f5f849dca255a577b897e3534bd4462d/npm
   PIP_CACHE_DIR=ROOT/data/sandbox-caches/p-f5f849dca255a577b897e3534bd4462d/pip
   npm_config_store_dir=ROOT/data/sandbox-caches/p-f5f849dca255a577b897e3534bd4462d/pnpm

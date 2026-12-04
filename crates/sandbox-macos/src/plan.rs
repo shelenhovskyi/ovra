@@ -72,8 +72,11 @@ const CA_BUNDLE_VARS: [&str; 5] = [
 /// folder of the project's own copy. Without bind mounts the tools are
 /// pointed at the copy, as on Windows; the person's own caches stay
 /// unreadable to agents. `cargo` itself is still found on `PATH`.
-const CACHES: [(&str, &str); 4] = [
+const CACHES: [(&str, &str); 5] = [
     ("CARGO_HOME", "cargo"),
+    // clang's and swiftc's compiled modules: not the person's own cache,
+    // which their builds outside the sandbox trust.
+    ("CLANG_MODULE_CACHE_PATH", "clang-modules"),
     ("npm_config_cache", "npm"),
     ("PIP_CACHE_DIR", "pip"),
     ("npm_config_store_dir", "pnpm"),
@@ -88,6 +91,11 @@ const USER_CACHES: [&str; 5] = [
     ".cache/pip",
     "Library/Caches/pip",
 ];
+
+/// What the simulator writes in the home folder. Not Xcode's
+/// `DerivedData` nor SwiftPM's folders: the person's own builds run what
+/// is there, so a task writes there only when given them.
+const XCODE_HOME: [&str; 1] = ["Library/Logs/CoreSimulator"];
 
 /// Files that stay readable from the home folder. Not all of
 /// `~/.config/git`: git's credential store keeps `credentials` there.
@@ -223,6 +231,9 @@ pub(crate) struct Plan {
     /// bundle id of its app: the system services Chromium needs headless,
     /// and its processes' rendezvous by that id.
     pub(crate) browser: Option<String>,
+    /// Xcode's tools and the simulator: the system services they need
+    /// beyond the base rules (`crate::sbpl`).
+    pub(crate) developer_tools: bool,
     /// Variables the plan sets or removes.
     pub(crate) set: Vec<(OsString, Option<OsString>)>,
     /// Variables kept from Ovra's environment.
@@ -260,6 +271,7 @@ impl Plan {
             net: Net::Blocked,
             sign_in: false,
             browser: None,
+            developer_tools: false,
             set: Vec::new(),
             kept: Vec::new(),
             line_env_last: false,
@@ -381,6 +393,16 @@ impl Plan {
         profile: &SandboxProfile,
         line: &CommandLine,
     ) -> Result<Self> {
+        Self::agent_with(setup, profile, line, true)
+    }
+
+    /// [`Plan::agent`], with Xcode's tools and the simulator or without.
+    fn agent_with(
+        setup: &Setup,
+        profile: &SandboxProfile,
+        line: &CommandLine,
+        developer_tools: bool,
+    ) -> Result<Self> {
         let home = real(&setup.home)?;
         let data = real(&setup.data_dir).unwrap_or_else(|_| setup.data_dir.clone());
         let work_dir = real(&profile.work_dir)?;
@@ -469,6 +491,11 @@ impl Plan {
             plan.set.push((name.into(), Some(value.into())));
         }
         plan.home_tools(setup, &home, &program);
+        if developer_tools {
+            plan.developer_tools = true;
+            plan.write
+                .extend(XCODE_HOME.iter().map(|name| home.join(name)));
+        }
         let caches = cache_key(profile.project.as_ref(), &work_dir);
         let temp = plan.private(setup, &caches, &cache_key(None, &work_dir))?;
         plan.sockets = Some(temp);
@@ -529,7 +556,8 @@ impl Plan {
             project: None,
             work_env: None,
         };
-        let mut plan = Self::agent(setup, &profile, line)?;
+        // Nor Xcode's tools.
+        let mut plan = Self::agent_with(setup, &profile, line, false)?;
         plan.sign_in = true;
         // No package caches: signing in builds nothing.
         let caches = real(&setup.caches).unwrap_or_else(|_| setup.caches.clone());

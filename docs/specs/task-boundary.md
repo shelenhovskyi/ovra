@@ -57,8 +57,10 @@ grants, never from a command:
   part writes only its own copy, reads the others'); the task's own
   temporary folder (`TMPDIR`, a fresh folder per task under Ovra's data,
   not `/tmp`); build caches (`~/.cache`, `~/.npm`, `~/.cargo/registry`,
-  `~/.gradle`, `~/Library/Caches`, `~/Library/Developer/Xcode/DerivedData`,
-  and the others the platform sandbox already lists for toolchains).
+  `~/.gradle`, `~/Library/Caches`, and the others the platform sandbox
+  already lists for toolchains). Not Xcode's `DerivedData`, SwiftPM's
+  folders or the person's module cache: their own builds run what is
+  there, so a task writes there only through a grant.
 - **Read only:** the project's main folder (not its `.ovra-copies` of
   other tasks), toolchains and `PATH` folders, the agent's own skills,
   commands and `bin` (not its settings or login), git's own settings.
@@ -121,16 +123,20 @@ full: `/mnt/project-files/ovra/permissions-rethink/spike-seatbelt.md`.
 
 - HTTPS needs `com.apple.TrustEvaluationAgent` and
   `SystemConfiguration.configd`.
-- Xcode tools write to the per-user temporary folder
-  (`DARWIN_USER_TEMP_DIR`), not `TMPDIR`, and to the per-user cache
-  folder: both are inside (the temporary one whole; name patterns there
-  break with each tool version). Also `~/.swiftpm`,
-  `~/Library/org.swift.swiftpm`, `~/Library/Logs/CoreSimulator`, and the
-  simulator's services (`CoreSimulator.*`, `diskarbitrationd`,
-  `coreservicesd`, FSEvents, `system-fsctl`).
-- Simulators are inside: `CoreSimulatorService` controls every simulator
-  and cannot be narrowed per device. Assumption: simulators are test
-  devices of the person's own, so this is accepted.
+- Xcode and simulators are inside (owner, 2026-12-04, after a security
+  review): the simulator's services (`CoreSimulatorService`, its launch
+  hosts), Core Services, FSEvents, certificate checks, and
+  `~/Library/Logs/CoreSimulator`. What a simulator runs is outside the
+  sandbox, with the person's files and an open network, and
+  `CoreSimulatorService` controls every simulator; the owner accepted
+  both, and the sandbox lists it among its gaps. clang's and swiftc's
+  module cache is the task's own (`CLANG_MODULE_CACHE_PATH`).
+- Left out until the deny log on a Mac shows a tool needs them, each then
+  as narrow as it names: names in the per-user temporary and cache
+  folders (`DARWIN_USER_TEMP_DIR`, which tools use whatever `TMPDIR`
+  says, holds every app's files while they are saved), `system-fsctl`,
+  `diskarbitrationd` and `simdiskimaged` (a runtime the person's own
+  simulators would boot later).
 - SwiftPM's own sandbox cannot start inside Seatbelt: the task note tells
   agents to run `swift build --disable-sandbox` (the outer sandbox holds).
 
