@@ -17,14 +17,17 @@ does not see what waits in the others until they open the menu.
 1. **The list holds every open project as a block.** One block per open
    project, then the foot ("Open a folder…", Earlier tasks). Each project
    keeps its own Coordinator (owner, 2026-12-04: "Coordinators must be
-   separate"): its row is the first row of its block. With one project open
-   there are no blocks and the Coordinator row is pinned on top, as before.
-2. **A block** has a head: the project's mark (two letters in the project's
-   own colour), its name cut with "…" when long (full name on hover), a
-   chevron that folds it, and a ⋯ menu with Fold or Unfold and Close
-   project. Under the head, the project's tasks as rows, exactly as the
-   list draws them today (Needs you first, stable order, same row, same
-   menu, same motion).
+   separate"): a block's head is its Coordinator (owner picked variant 3 of
+   the head on 2026-12-04). With one project open there are no blocks and
+   the Coordinator row is pinned on top, as before.
+2. **A block** has a head that opens the project's Coordinator: the
+   project's mark (two letters in the project's own colour) with the
+   Coordinator's icon on it, its name cut with "…" when long, and under it
+   "Coordinator", followed by what is new there (" · 2 new replies"). Beside
+   it a ⋯ menu with Fold or Unfold and Close project, and a chevron that
+   alone folds the block. Under the head, the project's tasks as rows,
+   exactly as the list draws them today (Needs you first, stable order,
+   same row, same menu, same motion).
 3. **A folded block** is its head alone, with one glyph for the most urgent
    state of its tasks (needs you, ready for review, working). No count, no
    word; the glyph's tooltip says it. Blocks fold only when the person folds
@@ -67,7 +70,7 @@ Each step lands on `main` on its own, with tests.
   The lead's conversation does not repeat a part's approval; it says "N
   parts want approval" with a link that opens the Parts tab.
 - **S4. Dropped** (owner, 2026-12-04): there is no Coordinator for all open
-  projects. Each block has its own Coordinator row (point 1).
+  projects. Each block's head is its Coordinator (points 1 and 2).
 
 ## Not in this
 

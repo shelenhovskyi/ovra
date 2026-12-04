@@ -448,8 +448,8 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   }
   .rail :global(.group),
   .rail :global(.empty),
-  .rail :global(.head .name),
-  .rail :global(.head .chevron),
+  .rail :global(.head .two),
+  .rail :global(.head .fold),
   .rail :global(.head .more) {
     display: none;
   }

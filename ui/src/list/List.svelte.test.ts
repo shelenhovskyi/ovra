@@ -197,14 +197,16 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(text(".pmark")).toEqual(["SH", "SI"]);
   // Several blocks: the warm rows say it in each block, no heading.
   expect(text(".group")).toEqual([]);
-  // Each project keeps its own Coordinator: one row first in each block, none pinned above them.
-  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Coordinator", "Add share sheet"]);
+  // Each project keeps its own Coordinator: its block's head, none pinned above them.
+  expect(text("[data-row] .title")).toEqual(["Fix the login form", "Add share sheet"]);
+  // The window's project's Coordinator says what is new there.
+  expect(text(".head .sub")).toEqual(["Coordinator · 2 new replies", "Coordinator"]);
   expect(target.querySelector('[data-row="coordinator"]')).toBeNull();
 
   // Folded: the head alone, with the glyph of what waits there.
   target.querySelectorAll<HTMLElement>(".fold")[1]?.click();
   await settle();
-  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form"]);
+  expect(text("[data-row] .title")).toEqual(["Fix the login form"]);
   expect(target.querySelector('[data-project="p2"] .fold')?.getAttribute("aria-expanded")).toBe("false");
   expect(target.querySelector('[data-project="p2"] .visually-hidden')?.textContent).toBe("Wants approval");
   target.querySelectorAll<HTMLElement>(".fold")[1]?.click();

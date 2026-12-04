@@ -185,48 +185,48 @@ $effect(() => {
 <section class="block" class:boxed={head} aria-label={head ? project.name : undefined} data-project={project.id}>
   {#if head}
     <div class="head">
+      <!-- The head is the project's Coordinator (owner, 2026-12-04, variant 3): its name, "Coordinator" under it. -->
       <button
         type="button"
-        class="fold"
-        aria-expanded={!folded}
-        title={project.name}
-        onclick={onfold}
+        class="who"
+        data-row="coordinator:{project.id}"
+        aria-current={coordinator?.open ? "page" : undefined}
+        tabindex={coordinator?.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
+        title="Open the {project.name} Coordinator"
+        onclick={() => oncoordinator?.()}
         oncontextmenu={(event) => onheadmenu(event)}
       >
-        <ProjectMark {project} />
-        <span class="name">{project.name}</span>
+        <span class="badge"
+          ><ProjectMark {project} /><span class="mini" aria-hidden="true"><Icon name="network" small /></span></span
+        >
+        <span class="two">
+          <span class="name">{project.name}</span>
+          <span class="sub" class:fresh={coordinator?.fresh}
+            >Coordinator{#if coordinator?.text}<span class="status">{` · ${coordinator.text}`}</span>{/if}</span
+          >
+        </span>
         {#if folded && top}
           {@const g = WORD_GLYPH[top]}
           <span class="glyph" title={WORD[top]}><StatusGlyph kind={g.kind} still={g.still} /></span>
           <span class="visually-hidden">{WORD[top]}</span>
         {/if}
-        <span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span>
       </button>
       <button type="button" class="more" aria-label="More for {project.name}" title="More" onclick={(event) => onheadmenu(event)}
         ><Icon name="more" small /></button
+      >
+      <button
+        type="button"
+        class="fold"
+        aria-expanded={!folded}
+        aria-label="{folded ? 'Unfold' : 'Fold'} {project.name}"
+        title={folded ? "Unfold" : "Fold"}
+        onclick={onfold}><span class="chevron" aria-hidden="true"><Icon name="chevron" small /></span></button
       >
     </div>
   {/if}
   {#if !folded || !head}
     <div class="rows" class:sliding bind:this={body}>
       <span class="ghost" bind:this={ghost} aria-hidden="true"></span>
-      {#if head && coordinator}
-        <button
-          type="button"
-          class="row co"
-          data-row="coordinator:{project.id}"
-          aria-current={coordinator.open ? "page" : undefined}
-          tabindex={coordinator.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
-          title={coordinator.title}
-          onclick={() => oncoordinator?.()}
-        >
-          <span class="co-icon" aria-hidden="true"><Icon name="network" small /></span>
-          <span class="text">
-            <span class="title">Coordinator</span>
-            {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
-          </span>
-        </button>
-      {/if}
       {#if needs.length > 0}
         <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
         <!-- With several projects the warm rows say it in each block; the heading stays for one project. -->
@@ -263,71 +263,6 @@ $effect(() => {
 </section>
 
 <style>
-  /* A block's Coordinator row: a row like a task's, its icon where a task's glyph stands. */
-  .co {
-    position: relative;
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--sp-3);
-    width: 100%;
-    min-height: var(--row);
-    padding: var(--sp-1) var(--sp-3);
-    color: var(--text);
-    font: var(--t-small);
-    text-align: start;
-    background: transparent;
-    border: 0;
-    border-radius: var(--r-sm);
-    cursor: pointer;
-  }
-  .co:hover {
-    background: var(--s3);
-  }
-  .co[aria-current="page"],
-  .co[aria-current="page"]:hover {
-    background: var(--sel);
-  }
-  .co-icon {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 14px;
-    color: var(--accent);
-  }
-  .co .text {
-    display: flex;
-    flex: 1;
-    gap: var(--sp-2);
-    align-items: baseline;
-    min-width: 0;
-  }
-  .co .title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    font: var(--t-body);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .co .status {
-    flex: none;
-    max-width: 50%;
-    overflow: hidden;
-    color: var(--text-2);
-    font: var(--t-caption);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .co .status.fresh {
-    color: var(--accent);
-  }
-  @media (forced-colors: active) {
-    .co[aria-current="page"]:not(:focus-visible) {
-      outline: 1px solid Highlight;
-      outline-offset: -1px;
-    }
-  }
   .block {
     display: flex;
     flex: none;
@@ -347,37 +282,91 @@ $effect(() => {
     align-items: center;
     gap: 2px;
   }
-  .fold {
+  /* The head opens the project's Coordinator: a row of its own, two lines. */
+  .who {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
     min-width: 0;
-    min-height: var(--row);
-    padding: 0 var(--sp-2);
+    padding: var(--sp-1) var(--sp-2);
     color: var(--text);
-    font: var(--t-small);
-    font-weight: 600;
     text-align: start;
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
     cursor: pointer;
   }
-  .fold:hover,
-  .more:hover {
+  .who:hover,
+  .more:hover,
+  .fold:hover {
     background: var(--s3);
   }
-  .name {
+  .who[aria-current="page"],
+  .who[aria-current="page"]:hover {
+    background: var(--sel);
+  }
+  .badge {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+  }
+  /* The Coordinator's icon on the project's mark says what the head opens. */
+  .mini {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    color: var(--accent);
+    background: var(--s2);
+    border-radius: var(--r-pill);
+    box-shadow: 0 0 0 1px var(--separator);
+  }
+  .mini :global(svg) {
+    width: 10px;
+    height: 10px;
+  }
+  .two {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
+  }
+  .name {
     overflow: hidden;
+    font: var(--t-small);
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .sub {
+    overflow: hidden;
+    color: var(--text-2);
+    font: var(--t-caption);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sub.fresh {
+    color: var(--accent);
   }
   .glyph {
     display: inline-flex;
     flex: none;
+  }
+  .fold {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--row);
+    height: var(--row);
+    color: var(--text-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
   }
   .chevron {
     display: inline-flex;
