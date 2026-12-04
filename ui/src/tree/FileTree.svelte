@@ -30,7 +30,6 @@ registerContextKeys(
 // ones on screen reload.
 import { untrack } from "svelte";
 import { secretLooking } from "../agents/attach";
-import { tabs, unsavedText } from "../editor/open-files.svelte";
 import { listCommands, registerCommand } from "../keys/commands";
 import type { GitStatus, ProjectId } from "../lib/protocol";
 import { PATHS_DRAG_TYPE } from "../lib/drag";
@@ -51,7 +50,6 @@ import { keyAction, moveTarget, stemRange } from "./ops";
 import FileIcon from "../shell/file-icons/FileIcon.svelte";
 import { ExpandedSaver, loadExpanded } from "./persist";
 import { clickKind, rangeOf, toggled, topLevel } from "./selection";
-import TrashConfirm from "./TrashConfirm.svelte";
 import WatchLimitNotice from "./WatchLimitNotice.svelte";
 
 let {
@@ -145,10 +143,6 @@ const actions = new FileActions({
   open: (path) => onopen(path, "edit"),
   moved: (from, to) => onmoved?.(from, to),
   trashed: (paths) => ontrashed?.(paths),
-  unsaved: (paths) =>
-    [...new Set(tabs.groups.flatMap((g) => g.files))].filter(
-      (f) => paths.some((p) => f === p || f.startsWith(`${p}/`)) && unsavedText(project, f) !== null,
-    ),
 });
 
 /** Takes new rows, keeping the selection and the rows under the user's eyes in place. */
@@ -258,27 +252,6 @@ $effect(() => {
     window.removeEventListener("pagehide", flush);
     flush();
   };
-});
-
-/** The row the trash question is about: the active one if it is asked about, else the first. */
-let trashIndex = $derived.by(() => {
-  const paths = actions.confirming;
-  if (!paths) return -1;
-  return current !== null && paths.includes(current) ? activeIndex : rows.findIndex((r) => r.path === paths[0]);
-});
-let trashCard = $state(0);
-/** The question sits below its row, or above it when there is no room below. */
-let trashTop = $derived.by(() => {
-  const base = viewport?.offsetTop ?? 0;
-  if (trashIndex < 0) return base;
-  const rowTop = trashIndex * ROW_HEIGHT - scrollTop;
-  const below = rowTop + ROW_HEIGHT;
-  return base + (below + trashCard > height && rowTop >= trashCard ? rowTop - trashCard : below);
-});
-
-// Keep the row being asked about in view.
-$effect(() => {
-  if (trashIndex >= 0) untrack(() => scrollTo(trashIndex));
 });
 
 let range = $derived(visibleRange(scrollTop, height, ROW_HEIGHT, rows.length, OVERSCAN));
@@ -676,7 +649,7 @@ function onkeydown(e: KeyboardEvent): void {
   if (acts && real && onDisk.length === 0) actions.tell("Deleted. Restore it in Git.");
   // Rename works on one row only.
   else if (action === "rename" && real && picked.length <= 1) actions.startRename(real.path);
-  else if (action === "trash" && real) actions.askTrash(onDisk);
+  else if (action === "trash" && real) void actions.trash(onDisk);
   else if (action === "cut" && real) actions.cut(onDisk);
   else if (action === "copy" && real) void actions.copy(onDisk);
   else if (action === "paste") void actions.paste(folderFor(real));
@@ -796,16 +769,6 @@ function onkeydown(e: KeyboardEvent): void {
     </button>
   </div>
   <WatchLimitNotice {unwatched} />
-  {#if actions.confirming !== null}
-    <TrashConfirm
-      question={actions.question}
-      warning={actions.warning}
-      top={trashTop}
-      oncard={(h) => (trashCard = h)}
-      onconfirm={() => void actions.confirmTrash()}
-      oncancel={(refocus) => actions.cancelTrash(refocus)}
-    />
-  {/if}
   {#if importer.asking}
     <DropQuestion
       kind={importer.asking.kind}

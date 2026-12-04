@@ -34,7 +34,7 @@ describe("rowMenu", () => {
       "Duplicate",
       "Rename…",
       "-",
-      "Move to Trash…",
+      "Move to Trash",
     ]);
     expect(layout(rowMenu(actions, { path: "a.ts", kind: "file" }))).not.toContain("Paste");
   });

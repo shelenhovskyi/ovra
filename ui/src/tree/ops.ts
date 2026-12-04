@@ -34,14 +34,6 @@ export function nameProblem(
   return same.kind === "dir" ? null : `“${same.name}” is a file`;
 }
 
-/** The one question before `paths` go to the trash; `items` is what a lone folder holds, when known. */
-export function trashQuestion(paths: string[], items?: number): string {
-  if (paths.length !== 1) return `Move ${paths.length} items to Trash?`;
-  const name = `“${baseName(paths[0] as string)}”`;
-  if (!items) return `Move ${name} to Trash?`;
-  return `Move ${name} and the ${items === 1 ? "item" : `${items} items`} in it to Trash?`;
-}
-
 /** The part of `name` a rename selects first: all but the extension of a file. */
 export function stemRange(name: string, isDir: boolean): [number, number] {
   const dot = name.lastIndexOf(".");

@@ -57,7 +57,7 @@ export function registerFileCommands(
       id: "tree.trash",
       title: "Move file to Trash",
       keywords: ["delete", "remove"],
-      run: all((paths) => actions.askTrash(paths)),
+      run: all((paths) => actions.trash(paths)),
     }),
     registerCommand({ id: "tree.cut", title: "Cut files", run: all((paths) => actions.cut(paths)) }),
     registerCommand({ id: "tree.copy", title: "Copy files", run: all((paths) => actions.copy(paths)) }),

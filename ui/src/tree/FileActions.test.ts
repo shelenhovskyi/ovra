@@ -108,7 +108,8 @@ describe("file actions in the tree", () => {
     await settle();
     expect(t.core.calls.find((c) => c.method === "fs.copy")?.params).toMatchObject({ from: "b.ts", to: "src/b.ts" });
     await run("tree.trash");
-    expect(t.target.querySelector("[role=alertdialog]")?.textContent).toContain("Move “b.ts” to Trash?");
+    await settle();
+    expect(t.core.calls.find((c) => c.method === "fs.trash")?.params).toEqual({ project: "p1", paths: ["src/b.ts"] });
     expect(listCommands().find((c) => c.id === "tree.trash")?.keywords).toContain("delete");
   });
 
@@ -130,7 +131,7 @@ describe("file actions in the tree", () => {
       "Duplicate",
       "Rename…",
       "-",
-      "Move to Trash…!",
+      "Move to Trash!",
     ]);
     const duplicate = contextMenu.open?.entries.find((e) => e !== "separator" && e.label === "Duplicate");
     closeContextMenu(false);
@@ -190,31 +191,11 @@ describe("file actions in the tree", () => {
     drag("dragend", "a.ts");
   });
 
-  it("asks before Delete moves a file to the trash", async () => {
+  it("moves a file to the trash on Delete at once, without a question", async () => {
     const t = await mountTree(["a.ts", "b.ts"]);
     t.press(t.tree, "ArrowDown");
     t.press(t.tree, "Delete");
-    const dialog = () => t.target.querySelector("[role=alertdialog]");
-    expect(dialog()?.textContent).toContain("Move “a.ts” to Trash?");
-    expect(document.activeElement?.textContent).toBe("Move to Trash");
-    t.press(document.activeElement, "Escape");
-    expect(dialog()).toBeNull();
-
-    // Tab stays on its two buttons; focus going elsewhere drops the question.
-    t.press(t.tree, "Delete");
-    t.press(document.activeElement, "Tab");
-    expect(document.activeElement?.textContent).toBe("Cancel");
-    t.press(document.activeElement, "Tab");
-    expect(document.activeElement?.textContent).toBe("Move to Trash");
-    const elsewhere = document.body.appendChild(document.createElement("button"));
-    elsewhere.focus();
-    flushSync();
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(elsewhere);
-
-    t.tree.focus();
-    t.press(t.tree, "Delete");
-    (document.activeElement as HTMLButtonElement).click();
+    expect(t.target.querySelector("[role=alertdialog]")).toBeNull();
     await settle();
     expect(t.row("a.ts")).toBeNull();
     expect(t.core.calls.find((c) => c.method === "fs.trash")?.params).toEqual({ project: "p1", paths: ["a.ts"] });
@@ -265,7 +246,7 @@ describe("file actions in the tree", () => {
     expect(selectedPaths()).toEqual(["lib", "a.ts", "b.ts"]);
     t.row("a.ts")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
     const labels = (contextMenu.open?.entries ?? []).map((e) => (e === "separator" ? "-" : e.label));
-    expect(labels).toEqual(["Add to task", "-", "Cut", "Copy", "Copy paths", "-", "Move to Trash…"]);
+    expect(labels).toEqual(["Add to task", "-", "Cut", "Copy", "Copy paths", "-", "Move to Trash"]);
     closeContextMenu(false);
 
     // Mod+X dims what is cut, and what is in a cut folder, until Escape.
@@ -294,6 +275,10 @@ describe("file actions in the tree", () => {
     click("lib/a.ts");
     click("c.ts", { shiftKey: true });
     t.press(t.tree, "Delete");
-    expect(t.target.querySelector("[role=alertdialog]")?.textContent).toContain("Move 4 items to Trash?");
+    await settle();
+    expect(t.core.calls.filter((c) => c.method === "fs.trash").at(-1)?.params).toEqual({
+      project: "p1",
+      paths: ["lib/a.ts", "lib/b.ts", "lib/x.ts", "c.ts"],
+    });
   });
 });

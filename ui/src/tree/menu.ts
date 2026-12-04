@@ -58,7 +58,7 @@ function terminalItem(dir: string): MenuItem {
 }
 
 function trashItem(actions: FileActions, paths: string[]): MenuItem {
-  return { label: "Move to Trash…", keys: trashKeys(), danger: true, run: () => actions.askTrash(paths) };
+  return { label: "Move to Trash", keys: trashKeys(), danger: true, run: () => void actions.trash(paths) };
 }
 
 /** The menu of a file or folder row; New file…, New folder… and Find in folder… on folders only. */

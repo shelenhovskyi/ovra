@@ -1,6 +1,6 @@
 // What the person does to files in the tree: new file or folder, rename,
 // duplicate, trash, move, cut / copy / paste, copy path, reveal. Holds the
-// inline name edit, the trash question and Ovra's own file clipboard; every
+// inline name edit and Ovra's own file clipboard; every
 // change goes to the core (`fs.*`), and the tree reloads the folders it
 // touched instead of waiting for the watcher.
 
@@ -8,7 +8,7 @@ import { absolutePath } from "../editor/context-menu";
 import type { EntryKind, ProjectId } from "../lib/protocol";
 import { CoreError, type Transport } from "../lib/transport";
 import { draftPath, joinPath, parentOf, type TreeModel } from "./model";
-import { baseName, copyName, moveTarget, nameProblem, trashQuestion } from "./ops";
+import { baseName, copyName, moveTarget, nameProblem } from "./ops";
 import { topLevel } from "./selection";
 
 const NOTICE_MS = 5000;
@@ -45,8 +45,6 @@ export type ActionsHost = {
   open: (path: string) => void;
   moved?: (from: string, to: string) => void;
   trashed?: (paths: string[]) => void;
-  /** The open files under `paths` with unsaved changes. */
-  unsaved?: (paths: string[]) => string[];
   copy?: (text: string) => Promise<void>;
 };
 
@@ -54,11 +52,6 @@ export class FileActions {
   edit = $state<Edit | null>(null);
   /** Why the typed name cannot be used, shown under the input. */
   problem = $state<string | null>(null);
-  /** The paths waiting for a Move to Trash answer. */
-  confirming = $state<string[] | null>(null);
-  /** The Move to Trash question, and what would be lost with it. */
-  question = $state("");
-  warning = $state<string | null>(null);
   clip = $state<Clip | null>(null);
   /** A failed action, shown briefly. */
   notice = $state<string | null>(null);
@@ -193,49 +186,30 @@ export class FileActions {
     }
   }
 
-  /** Asks before moving `paths` to the trash; a folder takes what is selected in it along. */
-  askTrash(paths: string[]): void {
+  /**
+   * Moves `paths` to the trash at once, without a question: the person can
+   * restore them from there. Open tabs with unsaved text stay and say so.
+   * A folder takes what is selected in it along.
+   */
+  async trash(paths: string[]): Promise<void> {
     this.dismiss();
     this.cancel(false);
     const top = topLevel(paths);
-    const only = top.length === 1 && this.kindOf(top[0] as string) === "dir" ? (top[0] as string) : null;
-    // Only a loaded folder can say what is in it without asking the core.
-    const items = only === null ? undefined : this.host.model.entries(only)?.filter((e) => e.git !== "deleted").length;
-    const unsaved = this.host.unsaved?.(top) ?? [];
-    this.question = trashQuestion(top, items);
-    this.warning =
-      unsaved.length === 0
-        ? null
-        : unsaved.length === 1
-          ? `“${baseName(unsaved[0] as string)}” has unsaved changes.`
-          : `${unsaved.length} files have unsaved changes.`;
-    this.confirming = top;
-  }
-
-  async confirmTrash(): Promise<void> {
-    const paths = this.confirming;
-    this.confirming = null;
-    if (paths === null) return;
+    if (top.length === 0) return;
     const { transport, project, model } = this.host;
     try {
-      await transport.call({ method: "fs.trash", params: { project, paths } });
-      this.record({ kind: "trash", paths });
-      model.removed(paths);
-      for (const dir of new Set(paths.map(parentOf))) await model.reload(dir);
-      this.host.trashed?.(paths);
-      // Ovra cannot take a trash back yet; say where the files are.
-      this.tell(`Moved to Trash. Restore ${paths.length === 1 ? "it" : "them"} from the Trash.`);
+      await transport.call({ method: "fs.trash", params: { project, paths: top } });
+      this.record({ kind: "trash", paths: top });
+      model.removed(top);
+      for (const dir of new Set(top.map(parentOf))) await model.reload(dir);
+      this.host.trashed?.(top);
+      // Ovra cannot take a trash back yet; say what went and where.
+      const what = top.length === 1 ? `“${baseName(top[0] as string)}”` : `${top.length} items`;
+      this.tell(`Moved ${what} to the Trash, where you can restore ${top.length === 1 ? "it" : "them"}.`);
     } catch (err) {
       this.fail(err);
     }
     this.host.select(this.host.selected());
-  }
-
-  /** Drops the question; `refocus` puts focus back on its row, unless focus went elsewhere. */
-  cancelTrash(refocus = true): void {
-    const paths = this.confirming;
-    this.confirming = null;
-    if (paths && refocus) this.host.select(paths[0] ?? null);
   }
 
   /** Moves `paths` into the folder `dir` (`""` is the project folder); one already there stays. */

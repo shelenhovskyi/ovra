@@ -17,7 +17,6 @@ async function setup(paths: string[]) {
     trashed: [] as string[],
   };
   const copied: string[] = [];
-  const unsaved: string[] = [];
   const actions = new FileActions({
     transport: core,
     project: "p1",
@@ -30,13 +29,12 @@ async function setup(paths: string[]) {
     open: (path) => log.opened.push(path),
     moved: (from, to) => log.moved.push(`${from} -> ${to}`),
     trashed: (paths) => log.trashed.push(...paths),
-    unsaved: (paths) => unsaved.filter((f) => paths.some((p) => f === p || f.startsWith(`${p}/`))),
     copy: async (text) => {
       copied.push(text);
     },
   });
   const paths_ = () => model.rows.map((r) => r.path);
-  return { core, model, actions, log, copied, unsaved, paths: paths_ };
+  return { core, model, actions, log, copied, paths: paths_ };
 }
 
 describe("FileActions", () => {
@@ -98,20 +96,14 @@ describe("FileActions", () => {
     expect(t.actions.edit).toEqual({ kind: "rename", path: "a copy 2.ts", entry: "file" });
   });
 
-  it("trashes only after the answer, and shows a failure briefly", async () => {
+  it("trashes at once, without a question, and shows a failure briefly", async () => {
     const t = await setup(["src/a.ts", "b.ts"]);
-    t.actions.askTrash(["src"]);
-    expect(t.actions.confirming).toEqual(["src"]);
-    t.actions.cancelTrash();
-    expect(t.paths()).toEqual(["src", "b.ts"]);
-
-    t.actions.askTrash(["src"]);
-    await t.actions.confirmTrash();
+    await t.actions.trash(["src"]);
     expect(t.paths()).toEqual(["b.ts"]);
     expect(t.log.trashed).toEqual(["src"]);
+    expect(t.actions.info).toBe("Moved “src” to the Trash, where you can restore it.");
 
-    t.actions.askTrash(["gone.ts"]);
-    await t.actions.confirmTrash();
+    await t.actions.trash(["gone.ts"]);
     expect(t.actions.notice).toBe("gone.ts not found");
   });
 
@@ -131,9 +123,8 @@ describe("FileActions", () => {
 
   it("trashes several at once and moves several, skipping what is inside another or already there", async () => {
     const t = await setup(["src/a.ts", "lib/b.ts", "c.ts", "d.ts"]);
-    t.actions.askTrash(["src/a.ts", "src", "c.ts"]);
-    expect(t.actions.confirming).toEqual(["src", "c.ts"]);
-    await t.actions.confirmTrash();
+    await t.actions.trash(["src/a.ts", "src", "c.ts"]);
+    expect(t.actions.info).toBe("Moved 2 items to the Trash, where you can restore them.");
     expect(t.paths()).toEqual(["lib", "d.ts"]);
     expect(t.log.trashed).toEqual(["src", "c.ts"]);
 
@@ -212,9 +203,8 @@ describe("FileActions", () => {
     expect(t.actions.notice).toBe("Could not undo: a.ts exists");
     expect(t.paths()).toContain("b.ts");
 
-    t.actions.askTrash(["b.ts"]);
-    await t.actions.confirmTrash();
-    expect(t.actions.info).toBe("Moved to Trash. Restore it from the Trash.");
+    await t.actions.trash(["b.ts"]);
+    expect(t.actions.info).toBe("Moved “b.ts” to the Trash, where you can restore it.");
   });
 
   it("stops undo at a trash instead of reaching past it, and says what each step did", async () => {
@@ -222,8 +212,7 @@ describe("FileActions", () => {
     await t.model.expand("src");
     await t.actions.duplicate("src/lib.rs");
     t.actions.cancel();
-    t.actions.askTrash(["changes.patch"]);
-    await t.actions.confirmTrash();
+    await t.actions.trash(["changes.patch"]);
     await t.actions.undo();
     await t.actions.undo();
     expect(t.actions.info).toBe("Can't undo Move to Trash. Restore it from the Trash.");
@@ -241,25 +230,16 @@ describe("FileActions", () => {
     expect(t.actions.info).toBe("Undid move of 2 items");
   });
 
-  it("says what a trash takes along, and clears its note after 5 s or on the next action", async () => {
+  it("clears a trash's note after 5 s or on the next action", async () => {
     vi.useFakeTimers();
     try {
-      const t = await setup(["ui/a.ts", "ui/b.ts", "c.ts"]);
-      t.actions.askTrash(["ui"]);
-      expect(t.actions.question).toBe("Move “ui” to Trash?"); // not loaded: no count
-      await t.model.expand("ui");
-      t.unsaved.push("ui/b.ts");
-      t.actions.askTrash(["ui"]);
-      expect(t.actions.question).toBe("Move “ui” and the 2 items in it to Trash?");
-      expect(t.actions.warning).toBe("“b.ts” has unsaved changes.");
-      await t.actions.confirmTrash();
-      expect(t.actions.info).toBe("Moved to Trash. Restore it from the Trash.");
+      const t = await setup(["ui/a.ts", "c.ts"]);
+      await t.actions.trash(["ui"]);
+      expect(t.actions.info).toBe("Moved “ui” to the Trash, where you can restore it.");
       vi.advanceTimersByTime(5000);
       expect(t.actions.info).toBeNull();
 
-      t.actions.askTrash(["c.ts"]);
-      expect(t.actions.warning).toBeNull();
-      await t.actions.confirmTrash();
+      await t.actions.trash(["c.ts"]);
       t.actions.startRename("c.ts");
       expect(t.actions.info).toBeNull();
     } finally {

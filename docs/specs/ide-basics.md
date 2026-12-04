@@ -26,8 +26,9 @@ marketplace (phase 6), and debugging (agents run code in the sandbox).
   by `RelPath::parse`. Services refuse a path whose parent resolves outside
   the project through a symlink. Nothing in `.git` is created, moved or
   trashed from the UI; the project root cannot be renamed or trashed.
-- Delete moves to the system trash (`fs.trash`), never `rm`. The person can
-  restore from the trash; the UI says "Move to Trash".
+- Delete moves to the system trash (`fs.trash`), never `rm`, at once and
+  without a question: the person can restore from the trash, and a short
+  line says so. The UI says "Move to Trash".
 - Changes the person makes count as the person's in direct-mode review,
   like a save does (`person_saved`).
 - Menus follow `docs/specs/quiet-style.md`: short labels, shortcut on the
