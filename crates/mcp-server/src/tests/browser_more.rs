@@ -528,10 +528,11 @@ async fn browser_record_starts_and_stops_a_recording_for_the_person() {
         json!({"page_id": "pg1", "on": false}),
     )
     .await;
-    assert_eq!(
-        parsed(&off),
-        json!({"recording": false, "frames": 0, "ms": 0})
-    );
+    // The real clock runs here: a slow machine may take a millisecond.
+    let off = parsed(&off);
+    assert_eq!(off["recording"], json!(false));
+    assert_eq!(off["frames"], json!(0));
+    assert!(off["ms"].as_u64().is_some_and(|ms| ms < 1_000), "{off}");
     let (text, error) = tool(
         &core,
         caller(ToolRole::Worker),

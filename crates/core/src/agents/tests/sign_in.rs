@@ -60,6 +60,13 @@ fn core(runtime: &Arc<SignIns>, net: &Arc<FakeNetProxy>) -> Core {
         .build()
 }
 
+/// A full path on this OS: the core refuses any other.
+const WORK_DIR: &str = if cfg!(windows) {
+    r"C:\Users\p\.claude-work"
+} else {
+    "/home/p/.claude-work"
+};
+
 fn sign_in(account: &str) -> serde_json::Value {
     json!({"method": "agents.sign_in", "params": {"account": account}})
 }
@@ -72,7 +79,7 @@ async fn a_sign_in_reaches_only_claudes_hosts_and_answers_the_accounts() {
     ok(
         &core,
         json!({"method": "agents.save_account", "params": {"account": {
-            "id": "", "name": "Work", "config_dir": "/home/p/.claude-work"}}}),
+            "id": "", "name": "Work", "config_dir": WORK_DIR}}}),
     )
     .await;
     let answer = ok(&core, sign_in("account-1")).await;
@@ -82,7 +89,7 @@ async fn a_sign_in_reaches_only_claudes_hosts_and_answers_the_accounts() {
     ));
     let calls = runtime.calls.lock().map(|c| c.clone()).unwrap_or_default();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, Some(PathBuf::from("/home/p/.claude-work")));
+    assert_eq!(calls[0].0, Some(PathBuf::from(WORK_DIR)));
     assert!(matches!(
         &calls[0].1,
         ProfileNetwork::Proxy { variables, .. } if variables.is_empty()
