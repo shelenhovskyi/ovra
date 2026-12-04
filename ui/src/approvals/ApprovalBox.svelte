@@ -131,13 +131,13 @@ $effect(() => {
 /** The second press is not the first one repeated (a double click, a held key). */
 let confirmArmed = $state(false);
 let confirmButton = $state<HTMLButtonElement>();
-/** The reserved line: what Always allow means, why it is not offered, or why the agent's rules ask. */
+/** The reserved line: what Always allow means, why Ovra asks (Full access's list, before why Always allow is not offered). */
 const slot = $derived.by(() => {
   if (answered) return "";
   if (confirming) return optInLine(computer.here.computer, where);
   if (uncontained) return uncontained;
   if (offer?.note) return offer.note;
-  return refused ?? (text.why ? `Why it asks: ${text.why}` : "");
+  return text.why ? `Why it asks: ${text.why}` : (refused ?? "");
 });
 /** The rule an "Always allow" saved: `prefix` for the prefix rule. */
 let saved = $state<{ prefix: boolean } | null>(null);

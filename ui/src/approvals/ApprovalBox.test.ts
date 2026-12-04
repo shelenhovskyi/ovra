@@ -387,3 +387,24 @@ it("the open task's request takes its keys from the page, but not from a field, 
     { id: "q1", decision: "allow" },
   ]);
 });
+
+it("says why Full access asks before why Always allow is not offered", async () => {
+  const core = new FakeAgentCore();
+  app = mount(BoxHost, { target, props: { transport: core } });
+  await settle();
+  const ask = { session: "s1", project: "p1", tool: "Bash", title: null, always_refused: "interpreter" as const };
+  core.ask({ ...ask, id: "q1", input: { command: "python3 - <<'E'" } });
+  core.ask({
+    ...ask,
+    id: "q2",
+    input: { command: "cd .. && python3 x.py" },
+    reason: { text: "Full access still asks when a command leaves the task's folder first." },
+  });
+  await settle();
+  const [plain, full] = [...target.querySelectorAll<HTMLElement>("[data-testid=approval-box]")];
+  expect(plain?.textContent).toContain("Always allow is not offered for commands that run a script or an interpreter.");
+  expect(full?.textContent).toContain(
+    "Why it asks: Full access still asks when a command leaves the task's folder first.",
+  );
+  expect(full?.textContent).not.toContain("Always allow is not offered");
+});
