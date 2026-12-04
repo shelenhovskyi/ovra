@@ -158,11 +158,25 @@ export function stepFrom(review: TaskReview, key: string | null, by: 1 | -1): Re
 }
 
 /**
- * A file that only moved: renamed with nothing inside changed. It has
- * nothing to read, so it counts as read by itself.
+ * A file that only moved: renamed with nothing inside changed and the same
+ * ending, so a test turned off by renaming it (`a.test.ts` to `a.test.ts.bak`)
+ * still waits to be read. It has nothing to read, so it counts as read by itself.
  */
 export function onlyMoved(file: FileChange): boolean {
-  return file.kind === "renamed" && file.additions === 0 && file.deletions === 0;
+  return (
+    file.kind === "renamed" &&
+    file.additions === 0 &&
+    file.deletions === 0 &&
+    file.from !== null &&
+    ending(file.from) === ending(file.path)
+  );
+}
+
+/** A path's file name from its first dot on: `.test.ts` for `src/a.test.ts`. */
+function ending(path: string): string {
+  const name = path.split("/").pop() ?? path;
+  const dot = name.indexOf(".", 1);
+  return dot < 0 ? "" : name.slice(dot);
 }
 
 /** "4 of 30 read"; null for a review without files. */

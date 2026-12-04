@@ -114,6 +114,8 @@ describe("read marks and the place last seen", () => {
     const edited = change("docs/c.md", { kind: "renamed", from: "c.md", additions: 2, deletions: 1 });
     const list = taskReview([review("r1", { files: [moved, edited, change("x.ts")] })], name);
     expect([moved, edited, change("x.ts")].map(onlyMoved)).toEqual([true, false, false]);
+    const disabled = change("a.test.ts.bak", { kind: "renamed", from: "a.test.ts", additions: 0, deletions: 0 });
+    expect(onlyMoved(disabled)).toBe(false);
     const read = reads.readIn("s1", list.files);
     expect(readLine(list, read)).toBe("1 of 3 read");
     // Taking a mark off does not unread it.
