@@ -18,6 +18,7 @@ import type { FrameMetadata, InputEvent, MouseButton, PageInfo } from "../lib/pr
 import { useOvra } from "../shell/context";
 import { sessionBrowsers } from "./browser.svelte";
 import { fitFrame, modifiers, toPage } from "./geometry";
+import ConsoleStrip from "./ConsoleStrip.svelte";
 import PickList from "./PickList.svelte";
 import PickOverlay from "./PickOverlay.svelte";
 import { Picker } from "./picker.svelte";
@@ -401,6 +402,7 @@ $effect(() => {
     {/if}
   </div>
   <PickList {page} onEmptied={() => pickButton?.focus()} />
+  <ConsoleStrip {page} visible={intersecting && tabVisible} />
 </div>
 
 <style>

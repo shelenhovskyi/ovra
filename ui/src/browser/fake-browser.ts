@@ -5,7 +5,9 @@
 import type {
   BrowserAvailability,
   BrowserRequest,
+  ConsoleLine,
   CoreEvent,
+  PageId,
   PageInfo,
   Pick,
   ProtocolError,
@@ -41,6 +43,8 @@ export class FakeBrowserCore implements Transport {
   refuse = new Map<string, ProtocolError>();
   /** What `browser.status` answers, by session; available when unset. */
   status = new Map<SessionId, BrowserAvailability>();
+  /** What each page logged, for `browser.console`. */
+  console = new Map<PageId, ConsoleLine[]>();
   /** What `browser.pick` answers. */
   element: (x: number, y: number, up: number) => Pick = (_x, _y, up) =>
     fakePick(up === 0 ? "button" : `div${up}`, { x: 10 * up, y: 10 * up, width: 100, height: 40 });
@@ -68,6 +72,11 @@ export class FakeBrowserCore implements Transport {
       case "browser.pick": {
         const { x, y, up } = request.params;
         return { type: "browser.picked", data: this.element(x, y, up ?? 0) } as ResponseFor<R>;
+      }
+      case "browser.console": {
+        const { page, since } = request.params;
+        const lines = (this.console.get(page) ?? []).filter((l) => l.n > (since ?? 0));
+        return { type: "browser.console", data: { lines } } as ResponseFor<R>;
       }
       case "browser.close":
       case "browser.screencast":

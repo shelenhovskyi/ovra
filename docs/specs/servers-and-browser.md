@@ -339,6 +339,21 @@ attaches it. What the agent gets for each element:
 - the person's note for it;
 - a cropped screenshot through `browser_inspect` on demand.
 
+Sent picks stay on the page as dotted, numbered pins and in a short list
+under it, for the person to check once the agent changed the page: a
+check mark drops one, the circle arrow picks it again for the next message.
+
+**Console.** Under the page, a quiet line counts the errors and warnings
+the page logged (`browser.console { page, since }`, the latest 50, read
+every 3 s while the page can be seen); nothing shows while there are none.
+"Ask the agent to fix" puts a line in the reply box for the person to send;
+Clear hides what was logged so far.
+
+**Recordings.** `browser_record` records a page's screencast, a few frames
+a second, for at most a minute, 300 frames or 16 MiB; a session keeps its
+last two, all sessions 64 MiB. Reviews play them under the screenshots
+(`browser.recordings { session }`, `browser.recording { session, id }`).
+
 ### IDE tools
 
 Refs come from `browser_snapshot`: an accessibility tree, one line per

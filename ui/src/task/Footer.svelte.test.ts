@@ -3,6 +3,7 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
+import { browserPicks } from "../browser/picks.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { Workspace } from "../shell/workspace.svelte";
@@ -174,4 +175,25 @@ it("sends under 'N parts wait for review' to a lead that stopped, and offers no 
     app = null;
     document.body.replaceChildren();
   }
+});
+
+it("takes a line the Preview asks for into the field, after what is there", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Fix the header", { state: "idle" });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle();
+  const field = document.querySelector<HTMLTextAreaElement>("#task-message");
+  if (!field) throw new Error("no field");
+  field.value = "Also the footer";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  browserPicks(core).ask("s1", "Fix the errors the page pg1 logged in its console (browser_console).");
+  await settle();
+  expect(field.value).toBe("Also the footer\n\nFix the errors the page pg1 logged in its console (browser_console).");
+  expect(document.activeElement).toBe(field);
+  expect(browserPicks(core).asks.size).toBe(0);
 });

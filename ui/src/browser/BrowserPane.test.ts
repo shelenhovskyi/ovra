@@ -408,6 +408,36 @@ describe("the agent browser", () => {
     expect(target.querySelector("[data-testid=browser-sent-item]")).toBeNull();
   });
 
+  it("shows what the page logged only when it logged errors, and asks the agent through the reply box", async () => {
+    const core = new FakeBrowserCore();
+    const strip = () => $("[data-testid=browser-console]");
+    await setup(core);
+    expect(strip()).toBeNull();
+    core.console.set("pg1", [
+      { n: 2, level: "error", text: "x is not defined" },
+      { n: 5, level: "warning", text: "slow image" },
+    ]);
+    // Read again every few seconds while the page shows.
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+    button("1 error, 1 warning")?.click();
+    await settle();
+    expect(strip()?.querySelector("ol")?.textContent).toContain("x is not defined");
+    button("Ask the agent to fix")?.click();
+    await settle();
+    expect(browserPicks(core).takeAsk("s1")).toBe(
+      "Fix the errors the page pg1 logged in its console (browser_console).",
+    );
+    expect(strip()).toBeNull();
+    expect(core.sent("browser.console").at(-1)).toEqual({ page: "pg1", since: 5 });
+    // Hidden, it is not read.
+    const reads = core.sent("browser.console").length;
+    seen?.([{ isIntersecting: false }]);
+    await settle();
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(core.sent("browser.console")).toHaveLength(reads);
+  });
+
   it("stops hit tests when the pane hides in pick mode", async () => {
     const core = await setup();
     button("Pick")?.click();

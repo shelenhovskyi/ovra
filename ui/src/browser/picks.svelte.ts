@@ -14,6 +14,8 @@ export type PendingPick = { page: PageId; pick: Pick; scroll: { x: number; y: nu
 
 export class BrowserPicks {
   readonly bySession = new SvelteMap<SessionId, PendingPick[]>();
+  /** Text a browser panel asks the session's reply box to take, once. */
+  readonly asks = new SvelteMap<SessionId, string>();
   /** Picks sent to the agent and not checked yet. */
   readonly sentBy = new SvelteMap<SessionId, PendingPick[]>();
 
@@ -28,6 +30,18 @@ export class BrowserPicks {
     const known = this.of(session);
     if (known.some((p) => p.page === page && p.pick.selector === pick.selector)) return;
     this.bySession.set(session, [...known, { page, pick: { ...pick, note: pick.note ?? "" }, scroll }]);
+  }
+
+  /** Puts `text` into the session's reply box, for the person to send. */
+  ask(session: SessionId, text: string): void {
+    this.asks.set(session, text);
+  }
+
+  /** The text asked for the session's reply box, taken once. */
+  takeAsk(session: SessionId): string | null {
+    const text = this.asks.get(session) ?? null;
+    this.asks.delete(session);
+    return text;
   }
 
   sent(session: SessionId): PendingPick[] {

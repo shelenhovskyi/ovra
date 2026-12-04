@@ -38,6 +38,16 @@ let field = $state<HTMLTextAreaElement>();
 let slash = $state<SlashMenu>();
 let context = $state<ContextInput>();
 
+// A browser panel's "Ask the agent" lands in the field, after what is there.
+$effect(() => {
+  if (!picks.asks.has(session.id)) return;
+  const text = picks.takeAsk(session.id);
+  if (!text) return;
+  const draft = task.reply.trimEnd();
+  task.reply = draft ? `${draft}\n\n${text}` : text;
+  field?.focus();
+});
+
 /** Elements picked in the session's browser, sent with the next message. */
 const chips = $derived(picks.of(session.id));
 /** The session's browser pages, offered as screenshots in the `@` menu. */
