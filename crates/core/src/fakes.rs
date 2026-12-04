@@ -39,7 +39,7 @@ pub use lsp::{FakeLanguageServers, FakeServer, HostRecord};
 pub use power::FakeKeepAwake;
 pub use remote::FakeRemote;
 pub use servers::{FakeDevServer, FakeDevServers};
-pub use simulator::{FAKE_SCREEN, FakeSimulators};
+pub use simulator::{FAKE_SCREEN, FakeSimulators, Typed};
 pub use ssh::MemoryRemoteHosts;
 #[cfg(test)]
 pub(crate) use tools::before_hook;

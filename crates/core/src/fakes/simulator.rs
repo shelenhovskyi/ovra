@@ -11,6 +11,9 @@ use super::lock;
 /// A 9 by 19 grey PNG, base64: the fake simulator's screen.
 pub const FAKE_SCREEN: &str = "iVBORw0KGgoAAAANSUhEUgAAAAkAAAATCAIAAADNvrC6AAAAE0lEQVR4nGPQ0DHBhRhG5UakHABkAlrZylmbUgAAAABJRU5ErkJggg==";
 
+/// A password typed: where, at which point, what.
+pub type Typed = (DeviceId, (u16, u16), String);
+
 /// What it finds is `found`; booting marks the device booted, inputs are
 /// recorded, so are windows shown. The screen is [`FAKE_SCREEN`] for a booted device.
 #[derive(Debug, Default)]
@@ -22,7 +25,7 @@ pub struct FakeSimulators {
     pub apps: Mutex<Vec<(DeviceId, String)>>,
     /// Passwords typed, with where: the fake's screen is a password field
     /// everywhere unless `no_password_field`.
-    pub passwords: Mutex<Vec<(DeviceId, (u16, u16), String)>>,
+    pub passwords: Mutex<Vec<Typed>>,
     pub no_password_field: Mutex<bool>,
 }
 
