@@ -1,8 +1,8 @@
 <script lang="ts">
-// One task in the list, on one line: a glyph, the title and, when the task
-// waits for the person, its word; every other state is the glyph's (its word
-// is read to screen readers, the time is in the tooltip). Then all its parts.
-// Only a word that waits for the person is shown: warm, or the accent for Ready.
+// One task in the list, on one line: a glyph and the whole title. The state
+// is the glyph's (its shape says which ask: a dot, a "?", a check); its word
+// shows only on the open row, and is read to screen readers and in the
+// tooltip with its time (owner, 2026-12-04, design-leads 1A). Then all its parts.
 import { untrack } from "svelte";
 import { type Card, sinceText } from "../home/cards";
 import Cut from "../kit/Cut.svelte";
@@ -76,7 +76,7 @@ $effect.pre(() => {
   <StatusGlyph kind={glyph.kind} still={glyph.still} {enter} />
   <span class="text">
     <span class="title">{card.title}</span>
-    <span class="state" class:visually-hidden={!warm && card.after === null}
+    <span class="state" class:visually-hidden={selected !== card.id || (!warm && card.after === null)}
       >{card.after ?? WORD[card.word]}</span
     >
   </span>
@@ -91,13 +91,13 @@ $effect.pre(() => {
       data-row={part.id}
       aria-current={selected === part.id ? "page" : undefined}
       tabindex={stop === part.id ? 0 : -1}
-      title={part.name}
+      title="{part.name} · {part.word === "ready-for-review" ? "Ready" : WORD[part.word]}"
       onclick={() => onopen(part.id)}
     >
       <StatusGlyph kind={g.kind} still={g.still} />
       <span class="name"><Cut text={part.name} /></span>
       <!-- A part says its state only when it differs from its task's (docs/glossary.md). -->
-      {#if part.needs || part.word !== card.word}<span class="word">{part.word === "ready-for-review" ? "Ready" : WORD[part.word]}</span>{/if}
+      {#if part.needs || part.word !== card.word}<span class="word" class:visually-hidden={selected !== part.id}>{part.word === "ready-for-review" ? "Ready" : WORD[part.word]}</span>{/if}
     </button>
 {/each}
 

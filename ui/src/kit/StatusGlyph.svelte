@@ -37,9 +37,19 @@ let {
     border: 2px dashed var(--text-3);
     animation: none;
   }
-  .needs-you {
+  .needs-you,
+  .asks {
     background: var(--warn);
     box-shadow: 0 0 0 3px var(--warn-soft);
+  }
+  /* A question: the same dot with a "?", so a row without its word still says which ask it is. */
+  .asks::after {
+    content: "?";
+    position: absolute;
+    inset: 0;
+    color: var(--s0);
+    font: 700 10px / 14px var(--font);
+    text-align: center;
   }
   .ready {
     background: var(--accent);
@@ -110,8 +120,12 @@ let {
       border-color: CanvasText;
     }
     .needs-you,
+    .asks,
     .ready {
       background: CanvasText;
+    }
+    .asks::after {
+      color: Canvas;
     }
   }
 </style>

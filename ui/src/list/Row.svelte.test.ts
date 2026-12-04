@@ -27,7 +27,7 @@ function card(word: Card["word"], since: number | null): Card {
   };
 }
 
-function show(props: { card: Card }) {
+function show(props: { card: Card; selected?: string }) {
   const state = $state(props);
   app = mount(Row, {
     target,
@@ -35,7 +35,9 @@ function show(props: { card: Card }) {
       get card() {
         return state.card;
       },
-      selected: "coordinator",
+      get selected() {
+        return state.selected ?? "coordinator";
+      },
       now: Date.now(),
       stop: null,
       onopen: () => {},
@@ -84,13 +86,18 @@ it("names a part's state when it needs the person or differs from its task's", (
   expect(words).toEqual(["Wants approval", "Ready"]);
 });
 
-it("shows a task's word on its one line only while it waits for the person", () => {
+it("shows a task's word only on the open row while it waits, and a question's own glyph", () => {
   const shown = show({ card: card("kept", null) });
   const state = () => target.querySelector(".row.task .state");
+  const hidden = () => state()?.classList.contains("visually-hidden");
   expect(state()?.textContent).toBe("Kept");
-  expect(state()?.classList.contains("visually-hidden")).toBe(true);
+  expect(hidden()).toBe(true);
   shown.card = card("asks-you", null);
   flushSync();
   expect(state()?.textContent).toBe("Asks you");
-  expect(state()?.classList.contains("visually-hidden")).toBe(false);
+  expect(hidden()).toBe(true);
+  expect(target.querySelector(".row.task [data-status]")?.getAttribute("data-status")).toBe("asks");
+  shown.selected = shown.card.id;
+  flushSync();
+  expect(hidden()).toBe(false);
 });

@@ -76,12 +76,13 @@ export const WORD: Record<Word, string> = {
 };
 
 /** A shape `StatusGlyph` draws: the five kinds, and two more that only the board's words use. */
-export type GlyphKind = StatusKind | "discarded" | "stopped";
+/** `asks`: a question to the person, the needs-you dot with a "?" so it differs from an approval by shape. */
+export type GlyphKind = StatusKind | "discarded" | "stopped" | "asks";
 
 /** Each word's glyph. Queued is the working ring standing still. */
 export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   working: { kind: "working" },
-  "asks-you": { kind: "needs-you" },
+  "asks-you": { kind: "asks" },
   "wants-approval": { kind: "needs-you" },
   "ready-for-review": { kind: "ready" },
   "check-failed": { kind: "failed" },
