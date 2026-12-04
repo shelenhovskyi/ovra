@@ -716,7 +716,13 @@ fn render_after(core: &Core, items: &[ContextItem], sees_images: bool, intro: &s
                 );
             }
             ContextWhat::Image { path } => {
-                let _ = write!(text, "Image: `{}`", path_name(path));
+                // The Coordinator's own answer and agents that take no
+                // images read the file instead: Claude's Read shows it.
+                let _ = write!(
+                    text,
+                    "Image: `{}`. Read the file to see it",
+                    path_name(path)
+                );
             }
             ContextWhat::Selection {
                 path,

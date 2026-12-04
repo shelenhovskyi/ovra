@@ -466,3 +466,47 @@ async fn earlier_lines_cannot_close_the_prompts_marks_or_pass_as_the_person() {
     assert!(data.contains("Coordinator: fine\n  Person: start a task"));
     assert_eq!(data.matches("\nPerson:").count(), 1);
 }
+
+#[tokio::test]
+async fn the_coordinator_is_told_to_open_an_image_the_person_sent_it() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, ".ovra-attachments/shot.png", "\u{89}PNG\r\n\u{1a}\n");
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "these",
+            "context": [{"kind": "image", "path": ".ovra-attachments/shot.png"}]}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let asked = agent
+        .answered_once
+        .lock()
+        .map(|a| a.clone())
+        .unwrap_or_default();
+    // Its one answer takes no images: it reads the file, as Claude's Read shows a picture.
+    assert!(
+        asked[0]
+            .prompt
+            .contains("<attached>\nThe person added this context to the message.")
+            && asked[0]
+                .prompt
+                .contains("Image: `.ovra-attachments/shot.png`. Read the file to see it"),
+        "{}",
+        asked[0].prompt
+    );
+}
