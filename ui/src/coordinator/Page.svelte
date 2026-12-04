@@ -379,7 +379,7 @@ export function focus(): void {
 <svelte:document onvisibilitychange={visibility} />
 
 {#if project}
-  <Centre label="Coordinator" place="coordinator">
+  <Centre label="Coordinator" heard place="coordinator">
     {#snippet actions()}
       <span class="more">
         <button
@@ -671,20 +671,14 @@ export function focus(): void {
     margin: 0;
     font: var(--t-body);
   }
-  /* Who speaks shows once a run: the next line of the same speaker only reads it out. */
-  .said + .said > .who {
+  /* On its own page every line that is not the person's is the Coordinator's: its name is only read out. */
+  .said > .who {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  .who {
-    margin-bottom: var(--sp-2) !important;
-    color: var(--text-2);
-    font: var(--t-caption) !important;
-    font-weight: 600 !important;
   }
   .you {
     align-self: flex-end;

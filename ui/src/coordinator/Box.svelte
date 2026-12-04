@@ -5,7 +5,8 @@
 // Shift+Enter is a new line. A text that starts with a Claude command runs
 // as one agent: the Coordinator would read it as words. Under the field,
 // one chip per question about how the task runs (owner's pick, Menus B,
-// 2026-12-02); a chip shows only when it is a choice. Why a task cannot
+// 2026-12-02); a chip shows only when it is a choice. The way it runs names
+// itself only when it is not the default, the Coordinator (whose page this is). Why a task cannot
 // start is one line with one button, before the press. After Start the box is empty and keeps the focus.
 import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
@@ -271,7 +272,9 @@ export function focus(): void {
             aria-haspopup="dialog"
             aria-expanded={menu === "how"}
             aria-label="How it runs: {way.label}"
-            onclick={() => toggle("how")}><Icon name={way.icon} small />{way.label}<Icon name="chevron" small /></button
+            title={way.id === "coordinator" ? "How it runs: Coordinator" : undefined}
+            onclick={() => toggle("how")}
+            ><Icon name={way.icon} small />{#if way.id !== "coordinator"}{way.label}{/if}<Icon name="chevron" small /></button
           >
           {#if menu === "how"}
             <div class="up">

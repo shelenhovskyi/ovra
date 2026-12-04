@@ -255,9 +255,7 @@ $effect(() => {
             {onmenu}
           />{/each}
       {/if}
-      {#if all.length === 0}
-        <p class="empty">No tasks yet.</p>
-      {/if}
+      <!-- No tasks: nothing under the Coordinator row says so; the empty list does. -->
     </div>
   {/if}
 </section>
@@ -441,11 +439,6 @@ $effect(() => {
   .gap {
     flex: none;
     height: var(--sp-3);
-  }
-  .empty {
-    margin: var(--sp-3);
-    color: var(--text-2);
-    font: var(--t-small);
   }
   @media (forced-colors: active) {
     .ghost {

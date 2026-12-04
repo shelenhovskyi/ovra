@@ -19,6 +19,7 @@ import { keepPlace } from "./scroll";
 
 let {
   label,
+  heard = false,
   place,
   title,
   actions,
@@ -29,6 +30,8 @@ let {
 }: {
   /** The page's name, for screen readers and for the header when there is no `title`. */
   label: string;
+  /** The title is only read out: the selected row already shows it (the Coordinator's page). */
+  heard?: boolean;
   /** Whose scroll the body keeps: "coordinator" or a session id. */
   place: string;
   title?: Snippet;
@@ -49,7 +52,7 @@ const headingId = `centre-title-${++centres}`;
   <div class="head">
     <div class="col">
       <div class="r1">
-        <h2 id={headingId} class="title" title={label} tabindex="-1">
+        <h2 id={headingId} class="title" class:visually-hidden={heard} title={label} tabindex="-1">
           {#if title}{@render title()}{:else}{label}{/if}
         </h2>
         {#if actions}<span class="actions">{@render actions()}</span>{/if}
@@ -148,6 +151,10 @@ const headingId = `centre-title-${++centres}`;
   }
   .title:focus:not(:focus-visible) {
     outline: 0;
+  }
+  /* With the title only read out, the actions keep to the right. */
+  .title.visually-hidden + .actions {
+    margin-left: auto;
   }
   .actions {
     display: flex;

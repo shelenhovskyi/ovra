@@ -37,6 +37,7 @@ it("asks one question per chip, and a picked answer closes its menu and names it
   expect(target.textContent).not.toContain("Options");
   expect(target.textContent).not.toContain("Turn on in Settings");
   expect(chips().map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["How it runs: Coordinator"]);
+  expect(chip(/^How it runs/)?.textContent?.trim()).toBe("");
 
   chip(/^How it runs/)?.click();
   await settle();
@@ -53,6 +54,8 @@ it("asks one question per chip, and a picked answer closes its menu and names it
   await settle();
   expect(target.querySelector('[role="menuitemradio"]')).toBeNull();
   expect(chip(/^How it runs/)?.getAttribute("aria-label")).toBe("How it runs: In my folder");
+  // Changed from the default, the chip says its way; as the Coordinator it shows only its icon.
+  expect(chip(/^How it runs/)?.textContent?.trim()).toBe("In my folder");
 
   // Plan first, on in Extras, fits one agent's task: a chip that toggles in place.
   const plan = chip(/^Plan first$/);
