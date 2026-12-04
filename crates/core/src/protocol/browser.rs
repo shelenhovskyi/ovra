@@ -243,6 +243,24 @@ pub enum BrowserRequest {
     /// One of them, frame by frame. Answers `browser.recording`.
     #[serde(rename = "browser.recording")]
     Recording { session: SessionId, id: u64 },
+    /// The errors and warnings a page logged after line `since`, the
+    /// latest 50, for the strip under Preview. Answers `browser.console`.
+    #[serde(rename = "browser.console")]
+    Console {
+        page: PageId,
+        #[serde(default)]
+        since: u64,
+    },
+}
+
+/// A line a page logged; `text` comes from the page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConsoleLine {
+    /// Numbered from 1 per page.
+    pub n: u64,
+    /// `error` or `warning`.
+    pub level: String,
+    pub text: String,
 }
 
 /// A recording an agent made of a page of its browser.
@@ -291,6 +309,8 @@ pub enum BrowserResponse {
     Recordings(Vec<RecordingInfo>),
     #[serde(rename = "browser.recording")]
     Recording { frames: Vec<RecordedFrame> },
+    #[serde(rename = "browser.console")]
+    Console { lines: Vec<ConsoleLine> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -399,6 +419,9 @@ mod tests {
                 }])),
                 Response::Browser(BrowserResponse::Recording {
                     frames: vec![RecordedFrame { ms: 0, jpeg: "/9j/4A==".into() }],
+                }),
+                Response::Browser(BrowserResponse::Console {
+                    lines: vec![ConsoleLine { n: 3, level: "error".into(), text: "x is not defined".into() }],
                 }),
             ],
             "events": [

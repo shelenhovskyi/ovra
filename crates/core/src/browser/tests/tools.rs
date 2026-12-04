@@ -227,6 +227,50 @@ async fn a_recording_ends_as_its_page_or_session_does_and_keeps_the_persons_view
     assert_eq!(frames, [1, 0]);
 }
 
+#[tokio::test]
+async fn the_person_reads_the_errors_and_warnings_a_page_logged() {
+    let f = fx(true).await;
+    ready_web(&f).await;
+    let page = open(&f.core, "http://localhost:5173/").await;
+    let page = page.unwrap_or_else(|e| panic!("{e}")).id;
+    f.browser.with_page(&page, |p| {
+        for (n, level) in [(1, "log"), (2, "error"), (3, "warning"), (4, "info")] {
+            p.console.push(crate::services::ConsoleEntry {
+                n,
+                level: level.into(),
+                text: format!("line {n}"),
+            });
+        }
+    });
+    let read = |since: u64| {
+        let page = page.clone();
+        let core = &f.core;
+        async move {
+            let answer = ok(
+                core,
+                json!({"method": "browser.console", "params": {"page": page, "since": since}}),
+            )
+            .await;
+            serde_json::to_value(answer).unwrap_or_default()["data"]["lines"].clone()
+        }
+    };
+    assert_eq!(
+        read(0).await,
+        json!([{"n": 2, "level": "error", "text": "line 2"},
+            {"n": 3, "level": "warning", "text": "line 3"}])
+    );
+    assert_eq!(
+        read(2).await,
+        json!([{"n": 3, "level": "warning", "text": "line 3"}])
+    );
+    let gone = super::call(
+        &f.core,
+        json!({"method": "browser.console", "params": {"page": "pg9"}}),
+    )
+    .await;
+    assert_eq!(gone.err().map(|e| e.code), Some(ErrorCode::NotFound));
+}
+
 fn script_asked(event: crate::protocol::Event) -> Option<String> {
     match event {
         crate::protocol::Event::Browser(

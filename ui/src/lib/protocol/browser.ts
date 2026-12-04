@@ -80,7 +80,9 @@ export type BrowserRequest =
   | { method: "browser.shot"; params: { session: SessionId; id: number } }
   /** The recordings the session's agent made with `browser_record`, the last few, oldest first, without frames. */
   | { method: "browser.recordings"; params: { session: SessionId } }
-  | { method: "browser.recording"; params: { session: SessionId; id: number } };
+  | { method: "browser.recording"; params: { session: SessionId; id: number } }
+  /** The errors and warnings a page logged after line `since`, the latest 50. */
+  | { method: "browser.console"; params: { page: PageId; since?: number } };
 
 /** A screenshot an agent took of a page of its browser; `url` and `title` come from the page. */
 export interface ShotInfo {
@@ -104,6 +106,13 @@ export interface RecordedFrame {
   jpeg: string;
 }
 
+/** A line a page logged; `text` comes from the page. */
+export interface ConsoleLine {
+  n: number;
+  level: "error" | "warning";
+  text: string;
+}
+
 export type BrowserResponse =
   | { type: "browser.page"; data: PageInfo }
   | { type: "browser.picked"; data: Pick }
@@ -112,7 +121,8 @@ export type BrowserResponse =
   /** `png` is base64. */
   | { type: "browser.shot"; data: { png: string } }
   | { type: "browser.recordings"; data: RecordingInfo[] }
-  | { type: "browser.recording"; data: { frames: RecordedFrame[] } };
+  | { type: "browser.recording"; data: { frames: RecordedFrame[] } }
+  | { type: "browser.console"; data: { lines: ConsoleLine[] } };
 
 export type BrowserEvent =
   /** `jpeg` is base64. */
@@ -139,4 +149,6 @@ export type BrowserResponseFor<M extends BrowserRequest["method"]> = M extends "
             ? Extract<BrowserResponse, { type: "browser.recordings" }>
             : M extends "browser.recording"
               ? Extract<BrowserResponse, { type: "browser.recording" }>
-              : { type: "ok" };
+              : M extends "browser.console"
+                ? Extract<BrowserResponse, { type: "browser.console" }>
+                : { type: "ok" };

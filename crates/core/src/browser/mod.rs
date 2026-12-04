@@ -240,6 +240,12 @@ pub(crate) async fn handle(core: &Core, request: BrowserRequest) -> Result<Respo
             let png = core.browser_state().lock().shots.png(&session, id)?;
             BrowserResponse::Shot { png }
         }
+        BrowserRequest::Console { page, since } => {
+            owner(core, &page)?;
+            BrowserResponse::Console {
+                lines: tools::problems(browser.as_ref(), &page, since)?,
+            }
+        }
         BrowserRequest::Recordings { session } => {
             BrowserResponse::Recordings(core.browser_state().lock().recordings.of(&session))
         }

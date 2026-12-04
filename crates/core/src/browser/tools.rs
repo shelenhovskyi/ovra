@@ -4,7 +4,7 @@
 
 use super::{Result, navigation, page_not_found, pages, picks};
 use crate::Core;
-use crate::protocol::browser::RecordingInfo;
+use crate::protocol::browser::{ConsoleLine, RecordingInfo};
 use crate::protocol::browser::{PageId, PageInfo};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{
@@ -16,6 +16,28 @@ use crate::services::{
 const NEW_ERRORS: usize = 5;
 /// Console messages read at once for them: as many as a page keeps.
 const CONSOLE_KEPT: usize = 1000;
+/// The errors and warnings the strip under Preview gets at most.
+const PROBLEMS_SHOWN: usize = 50;
+
+/// The errors and warnings `page` logged after line `since`, the latest
+/// [`PROBLEMS_SHOWN`], for the person (`browser.console`).
+pub(super) fn problems(
+    browser: &dyn crate::services::Browser,
+    page: &PageId,
+    since: u64,
+) -> Result<Vec<ConsoleLine>> {
+    let logged = browser.console(page, since, CONSOLE_KEPT)?;
+    let lines: Vec<ConsoleLine> = logged
+        .into_iter()
+        .filter(|e| e.level == "error" || e.level == "warning")
+        .map(|e| ConsoleLine {
+            n: e.n,
+            level: e.level,
+            text: e.text,
+        })
+        .collect();
+    Ok(lines[lines.len().saturating_sub(PROBLEMS_SHOWN)..].to_vec())
+}
 
 impl Core {
     /// `browser_open`: a new page of the caller's browser.
