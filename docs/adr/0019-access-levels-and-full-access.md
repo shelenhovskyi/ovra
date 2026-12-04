@@ -62,25 +62,36 @@ three, and the owner approved them with its decisions D1, D2 and D10.
 - **Loosened by the owner, 2026-12-04** (the "Always asks" list asked
   about everyday work). At Full access:
   1. A session without a sandbox gets a temporary folder of its own
-     (`TMPDIR`, removed when it exits). A `cd` (or `-C`, `pushd`) to it, to
-     `/tmp`, `/private/tmp` or the per-user `/var/folders/…/T` no longer
-     asks, while nothing in the command may climb out again (`..`, a
-     hidden glob), the target names no hidden folder, variable or wildcard
-     after it, and Ovra's data and the project's copies lie in no
-     temporary folder.
-  2. Running a program from `~/.claude/bin` (as the command's program,
-     written as `~`, `$HOME` or a full path, no `..`, variable or
-     wildcard) no longer asks. Reading or changing it, and the rest of
-     `~/.claude`, still ask.
+     (`TMPDIR`, removed when it exits). A `cd` (or `-C`, `pushd`) to
+     `/tmp`, `/private/tmp` or the per-user `/var/folders/…/T` (where that
+     folder is), written out, no longer asks: no `$TMPDIR` (a command may
+     set or unset it), and no hidden folder, variable or wildcard after
+     it. Once there, nothing in the command may climb out (`..`, a hidden
+     glob, an escape) and every further move names a temporary folder or
+     a plain folder below; `cd old new` always asks. Never while Ovra's
+     data, the project's copies or a stricter folder rule lie in a
+     temporary folder or hold one.
+  2. Running a program from `~/.claude/bin` (the command's program, not
+     a redirect, written as `~`, `$HOME` or `/Users/<name>`, `/home/<name>`,
+     `/root`, then exactly `.claude/bin/<name>`) no longer asks. Reading
+     or changing it, and the rest of `~/.claude`, still ask.
   3. Reading skills, commands and agents' descriptions
      (`.claude/skills`, `commands`, `agents`, in any project or at home)
      and listing names in an agent folder (`Glob`, `LS`, `ls`) no longer
-     ask. Settings, hooks, logins and any change there still ask.
-     A file a command writes through a heredoc and then runs is checked for
-     keys and agents' settings as a command is. The checks stay lexical: a
-     link someone else made earlier (in `/tmp`, or in a cloned project's
-     `skills/`) is followed unseen, as in the task's own folder. The command
-     corpus (`policy/full/corpus/`) holds each case and its bypasses.
+     ask. Settings files, hooks, logins and any change there still ask,
+     and so does an extended glob (`!(x)`) in a command that names
+     `.claude`.
+
+  Tightened with it: a file a command writes through a heredoc and then
+  runs (`sh`, an interpreter, `make`, `npm` and the like) is checked for
+  keys, agents' settings, pushes and forge tools as a command is; a link
+  or bind (`ln -s`, `cp -s`, `mount --bind`) of a folder that holds the
+  home folder, Ovra's data, the project's copies or an agent's folder
+  asks; a `cd` with an escape or two operands asks. The checks stay
+  lexical: a link someone else made earlier (in `/tmp`, or in a cloned
+  project's `skills/`) is followed unseen, as in the task's own folder.
+  The command corpus (`policy/full/corpus/`) holds each case and its
+  bypasses.
 - **Folder rules survive full access.** A rule the person made stricter
   (Read only; Read, ask before writing) still holds; the full-access box
   lists them, each with Lift. Full access opens only the implicit last row,

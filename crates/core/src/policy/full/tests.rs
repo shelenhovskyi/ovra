@@ -1002,6 +1002,15 @@ fn agents_skills_are_read_and_their_folders_listed_unasked() {
             "Write",
             json!({"file_path": format!("{other}/commands/review.md")}),
         ),
+        // Settings files keep asking inside skills and commands too.
+        (
+            "Read",
+            json!({"file_path": "/Users/me/.claude/commands/settings.local.json"}),
+        ),
+        (
+            "Read",
+            json!({"file_path": format!("{other}/skills/x/settings.json")}),
+        ),
         // A Glob whose own pattern names a login is still a key.
         (
             "Glob",
@@ -1032,4 +1041,26 @@ fn a_temporary_folder_that_may_hold_ovras_data_is_left_asked_about() {
     };
     assert_eq!(asks("cd /tmp && ls"), Some(super::Asks::LeavesFolder));
     assert_eq!(asks("cd $TMPDIR && ls"), Some(super::Asks::LeavesFolder));
+}
+
+/// A folder rule in a temporary folder holds after a `cd` there: relative
+/// paths would be checked against the task's folder.
+#[cfg(unix)]
+#[test]
+fn a_cd_to_a_temporary_folder_with_a_stricter_folder_rule_asks() {
+    let policy: Policy = serde_json::from_value(json!({"rules": [
+        {"tool": super::super::folders::READ_FOLDER, "action": "auto", "match": "/tmp/ro"},
+        {"tool": super::super::folders::WRITE_FOLDER, "action": "deny", "match": "/tmp/ro"},
+    ]}))
+    .unwrap_or_else(|e| panic!("{e}"));
+    let guard = Guard {
+        policy: &policy,
+        data_dir: None,
+        project_copies: None,
+        copies: &[],
+    };
+    let call = crate::fakes::tool("Bash", bash("cd /tmp && rm -rf ro")).call;
+    assert!(super::asks(&guard, "Bash", &call, Path::new(WORK)).is_some());
+    let call = crate::fakes::tool("Bash", bash("cd /private/tmp && ls")).call;
+    assert!(super::asks(&guard, "Bash", &call, Path::new(WORK)).is_some());
 }

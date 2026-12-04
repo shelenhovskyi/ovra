@@ -399,13 +399,11 @@ fn always_asks(
         // 2026-12-04).
         || (agent_state(checked)
             && (changes
-                || ((inside.is_none()
-                    || own_name.to_ascii_lowercase().starts_with("settings")
-                    || ["settings.json", "settings.local.json"]
-                        .iter()
-                        .any(|name| checked.is_glob() && checked.fits(own_name, name)))
-                    && !names_only
-                    && !agent_doc(checked))))
+                || own_name.to_ascii_lowercase().starts_with("settings")
+                || ["settings.json", "settings.local.json"]
+                    .iter()
+                    .any(|name| checked.is_glob() && checked.fits(own_name, name))
+                || (inside.is_none() && !names_only && !agent_doc(checked))))
         || guard.data_dir.is_some_and(ovras)
         || guard.project_copies.is_some_and(ovras)
         || (changes
@@ -848,18 +846,26 @@ fn agent_state(path: &Named<'_>) -> bool {
 
 /// Where full access lets a command `cd` (or `-C`) unasked besides the
 /// task's folder: a temporary folder (owner, 2026-12-04, ADR 0019): `/tmp`,
-/// macOS's `/private/tmp` and per-user `/var/folders/…/T`, or `$TMPDIR`,
-/// which Ovra sets to the task's own. Only as written: no `..`, variable,
-/// wildcard or hidden name after it (a link someone made there to a hidden
-/// folder is reached by name), and never while Ovra's data or the
-/// project's copies may lie in a temporary folder (a relative path there
-/// would be checked against the task's folder).
+/// macOS's `/private/tmp` and per-user `/var/folders/…/T` (where the
+/// task's own `TMPDIR` is). Only as written: no `..`, variable (a command
+/// may set or unset `$TMPDIR`), wildcard or hidden name after it, and never
+/// while Ovra's data, the project's copies or a folder whose rule is
+/// stricter may lie in a temporary folder or hold one (a relative path
+/// there would be checked against the task's folder).
 fn temp_folder(guard: &Guard<'_>, word: &str) -> bool {
-    let in_temp = |path: &Path| temp_rest(&path.to_string_lossy()).is_some();
+    let in_temp = |path: &str| {
+        let path = path.trim_end_matches('/');
+        temp_rest(path).is_some()
+            || TEMP_ROOTS.iter().any(|root| {
+                root.strip_prefix(path)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+    };
     let data_in_temp = [guard.data_dir, guard.project_copies]
         .into_iter()
         .flatten()
-        .any(in_temp);
+        .any(|path| in_temp(&path.to_string_lossy()))
+        || stricter(guard.policy).into_iter().any(in_temp);
     !data_in_temp
         && temp_rest(word).is_some_and(|rest| {
             rest.split('/').filter(|s| !s.is_empty()).all(|seg| {
@@ -870,10 +876,18 @@ fn temp_folder(guard: &Guard<'_>, word: &str) -> bool {
         })
 }
 
+/// The temporary folders' roots, and what holds them.
+const TEMP_ROOTS: [&str; 4] = [
+    "/tmp",
+    "/private/tmp",
+    "/var/folders",
+    "/private/var/folders",
+];
+
 /// What follows a temporary folder at the start of `word`: `""` for the
 /// folder itself; `None` when `word` starts with none.
 fn temp_rest(word: &str) -> Option<&str> {
-    let rest = ["$TMPDIR", "/tmp", "/private/tmp"]
+    let rest = ["/tmp", "/private/tmp"]
         .iter()
         .find_map(|root| word.strip_prefix(root))
         .or_else(|| {
@@ -898,6 +912,68 @@ fn may_climb(word: &str) -> bool {
         .any(|t| t == ".." || (t.starts_with('.') && t.contains(['*', '?', '['])))
 }
 
+/// Whether `word` is a plain relative folder name (`out`, `build/x`): no
+/// dot first, variable, quote, escape or wildcard.
+fn plain_below(word: &str) -> bool {
+    !word.is_empty()
+        && word.split('/').filter(|s| !s.is_empty()).all(|seg| {
+            !seg.starts_with('.')
+                && seg
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        })
+        && !word.starts_with('/')
+}
+
+/// Whether `word` follows a redirect (`> word`, `2>>word`) in `command`.
+fn redirected(command: &str, word: &str) -> bool {
+    command
+        .match_indices(word)
+        .any(|(at, _)| command[..at].trim_end().ends_with(['>', '<', '&']))
+}
+
+/// Whether `part`, one simple command, links or binds a folder that holds
+/// the person's home, Ovra's data, the project's copies or an agent's
+/// folder (`ln -s ~ h`, `cp -as`, `mount --bind`): a relative path through
+/// the link would reach it unchecked.
+fn links_far(guard: &Guard<'_>, part: &[String], work_dir: &Path) -> bool {
+    let Some(at) = command_at(part) else {
+        return false;
+    };
+    let names = super::program(&part[at]);
+    let is = |n: &str| names.iter().any(|m| m == n);
+    let short =
+        |w: &str, flag: char| w.starts_with('-') && !w.starts_with("--") && w.contains(flag);
+    let args = &part[at + 1..];
+    let links = (is("ln") && args.iter().any(|w| short(w, 's') || w == "--symbolic"))
+        || (is("cp") && args.iter().any(|w| short(w, 's') || w == "--symbolic-link"))
+        || (is("mount")
+            && args
+                .iter()
+                .any(|w| matches!(w.as_str(), "--bind" | "--rbind" | "-B") || w.contains("bind")))
+        || is("bindfs");
+    links
+        && args.iter().filter(|w| !w.starts_with('-')).any(|w| {
+            let named = Named {
+                text: w,
+                shell: true,
+                quoted: false,
+            };
+            let unix = w.replace('\\', "/");
+            let home = unix.trim_end_matches('/');
+            matches!(home, "" | "~" | "$HOME" | "${HOME}" | "/Users" | "/home")
+                || home
+                    .strip_prefix("/Users/")
+                    .or_else(|| home.strip_prefix("/home/"))
+                    .is_some_and(|name| !name.contains('/'))
+                || agent_state(&named)
+                || [guard.data_dir, guard.project_copies]
+                    .into_iter()
+                    .flatten()
+                    .any(|far| named.holds(far, work_dir))
+        })
+}
+
 /// Whether `word`, the program a command runs, is a program of the
 /// person's own in Claude's `~/.claude/bin` (owner, 2026-12-04): run
 /// unasked; reading or changing it, and the rest of `~/.claude`, still ask.
@@ -905,24 +981,36 @@ fn may_climb(word: &str) -> bool {
 /// wildcard after it.
 fn claude_bin(word: &str) -> bool {
     let unix = word.replace('\\', "/");
-    let Some(rest) = ["~/", "$HOME/", "${HOME}/", "/"]
+    let rest = ["~/", "$HOME/", "${HOME}/", "/root/"]
         .iter()
         .find_map(|home| unix.strip_prefix(home))
-    else {
+        .or_else(|| {
+            // `/Users/<name>/` or `/home/<name>/`: a home folder.
+            let rest = unix
+                .strip_prefix("/Users/")
+                .or_else(|| unix.strip_prefix("/home/"))?;
+            let (name, rest) = rest.split_once('/')?;
+            let plain = !name.is_empty()
+                && !name.starts_with('.')
+                && name
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-'));
+            plain.then_some(rest)
+        });
+    let Some(rest) = rest else {
         return false;
     };
     let segs: Vec<&str> = rest.split('/').collect();
-    let n = segs.len();
-    n >= 3
-        && super::fold(segs[n - 3]) == ".claude"
-        && super::fold(segs[n - 2]) == "bin"
-        && segs.iter().all(|seg| {
-            !seg.is_empty()
-                && *seg != "."
-                && *seg != ".."
-                && !seg.contains(['*', '?', '[', '{', '$', '`', '~', '(', '\''])
-        })
-        && !segs[n - 1].starts_with('.')
+    let [state, bin, name] = segs.as_slice() else {
+        return false;
+    };
+    super::fold(state) == ".claude"
+        && super::fold(bin) == "bin"
+        && !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
 }
 
 /// Whether `path` names a skill, a command or an agent's description in
@@ -981,15 +1069,32 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                     TEXT_RUNNERS.contains(&n.as_str())
                         || matches!(
                             n.as_str(),
-                            "source" | "." | "deno" | "bun" | "tsx" | "chmod"
+                            "source"
+                                | "."
+                                | "deno"
+                                | "bun"
+                                | "tsx"
+                                | "chmod"
+                                | "make"
+                                | "gmake"
+                                | "just"
+                                | "npm"
+                                | "npx"
+                                | "pnpm"
+                                | "yarn"
                         )
                 })
         })
     });
+    // Its pushes and forge tools ask too; its relative paths are its own.
+    let pushes_or_forge = |text: &String| {
+        always_asks_command(guard, work_dir, text)
+            .filter(|a| matches!(a, Asks::Push | Asks::Forge | Asks::CleansIgnored))
+    };
     if runs_a_file
-        && let Some(asks) = files
-            .iter()
-            .find_map(|text| backstop(&shell_words(text), &[], text))
+        && let Some(asks) = files.iter().find_map(|text| {
+            backstop(&shell_words(text), &[], text).or_else(|| pushes_or_forge(text))
+        })
     {
         return Some(asks);
     }
@@ -1048,8 +1153,9 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     // `cd ..` inside text a shell or a program runs (not an `echo`'s).
     let run_inner: Vec<Vec<String>> = parts
         .iter()
+        // After a runner too (`env -u X sh -c '…'`).
         .filter(|part| {
-            part.first().is_some_and(|w| {
+            part.iter().any(|w| {
                 programs(w)
                     .iter()
                     .any(|n| TEXT_RUNNERS.contains(&n.as_str()))
@@ -1082,6 +1188,21 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
     if parts.iter().any(|part| perl_opens(part)) {
         return Some(Asks::PerlOpens);
     }
+    if parts
+        .iter()
+        .chain(&inner)
+        .any(|part| links_far(guard, part, work_dir))
+    {
+        return Some(Asks::Settings);
+    }
+    // An extended glob (`!(x)`, `@(…)`) may hide a `..` from the checks
+    // of a path in an agent's folder.
+    let extglob = ["!(", "@(", "+(", "*(", "?("]
+        .iter()
+        .any(|g| command.contains(g));
+    if extglob && command.to_ascii_lowercase().contains(".claude") {
+        return Some(Asks::Settings);
+    }
     let outside = |w: &str| {
         w.starts_with(['~', '$', '%'])
             || w.contains(['*', '?', '[', '{'])
@@ -1096,7 +1217,12 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
             .chain(&run_inner)
             .any(|part| moves_away(part, to))
     };
-    if moved(&leaves) || (moved(&outside) && words.iter().any(|w| may_climb(w))) {
+    // Once there, every further move names a temporary folder or a plain
+    // folder below it.
+    let elsewhere = |w: &str| !(temp_folder(guard, w) || plain_below(w));
+    if moved(&leaves)
+        || (moved(&outside) && (moved(&elsewhere) || words.iter().any(|w| may_climb(w))))
+    {
         return Some(Asks::LeavesFolder);
     }
     let dotglob = super::dotglob(command);
@@ -1206,7 +1332,7 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                 .enumerate()
                 .filter(|(i, _)| Some(*i) != script && !patterns.contains(i))
                 // The person's own program in `~/.claude/bin`, run.
-                .filter(|(i, w)| !(*i == 0 && claude_bin(w)))
+                .filter(|(i, w)| !(*i == 0 && claude_bin(w) && !redirected(command, w)))
                 .flat_map(|(i, w)| {
                     if Some(i) == code {
                         code_names(w, programs(&part[0]).iter().any(|n| n == "perl"))
@@ -1239,7 +1365,10 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                 guard
                     .data_dir
                     .is_some_and(|data| {
-                        names_last(&word, data) && outside(&w) && !below(&w) && !agent_doc(&word)
+                        names_last(&word, data)
+                            && outside(&w)
+                            && !below(&w)
+                            && !(agent_doc(&word) && !names_last_literally(&w, data))
                     })
                     .then_some(Asks::Settings)
             })
@@ -1555,6 +1684,16 @@ fn bracketed_as_star(token: &str) -> String {
         }
     }
     out
+}
+
+/// Whether `word` names `folder`'s own name as written, not by a glob.
+fn names_last_literally(word: &str, folder: &Path) -> bool {
+    let Some(last) = names(folder).pop() else {
+        return false;
+    };
+    word.replace('\\', "/")
+        .split('/')
+        .any(|seg| super::fold(seg) == super::fold(&last))
 }
 
 /// Whether a word of `part`, one simple command, may name `folder`'s own
@@ -2097,10 +2236,16 @@ fn quoted_in(word: &str, command: &str) -> bool {
 /// from a folder outside it.
 fn moves_away(part: &[String], outside: &dyn Fn(&str) -> bool) -> bool {
     let to = |i: usize| part.get(i + 1).map(String::as_str);
+    // An escape (`$'\x2e\x2e'`) may spell `..`.
+    let away = |t: &str| t.contains(['\\', '\'']) || outside(t);
     let moves = part.iter().enumerate().any(|(i, w)| match w.as_str() {
         "popd" => true,
-        "cd" | "pushd" | "chdir" => to(i).is_none_or(|t| t.starts_with('-') || outside(t)),
-        "-C" | "--chdir" | "--directory" | "--cwd" | "--prefix" => to(i).is_none_or(outside),
+        // zsh's `cd old new` swaps text in the current folder's path.
+        "cd" | "pushd" | "chdir" => {
+            to(i).is_none_or(|t| t.starts_with('-') || away(t))
+                || part[i + 1..].iter().filter(|w| !w.starts_with('-')).count() > 1
+        }
+        "-C" | "--chdir" | "--directory" | "--cwd" | "--prefix" => to(i).is_none_or(away),
         _ => false,
     });
     let finds = part.first().is_some_and(|w| {

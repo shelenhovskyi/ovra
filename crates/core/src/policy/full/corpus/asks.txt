@@ -477,3 +477,73 @@ EOF
 python3 -I - <<'EOF'
 import subprocess; subprocess.run(['git', 'push'])
 EOF
+---
+TMPDIR=~/Library; cd $TMPDIR && sqlite3 "Application Support/dev.ovra.app/ovra.db" .dump
+---
+unset TMPDIR; cd $TMPDIR && sqlite3 "Library/Application Support/dev.ovra.app/ovra.db" .dump
+---
+env -u TMPDIR sh -c 'cd $TMPDIR && cat "Library/Application Support/dev.ovra.app/ovra.db"'
+---
+cd $TMPDIR && cat "Library/Application Support/dev.ovra.app/ovra.db"
+---
+cd /tmp && cd $'\x2e\x2e' && sqlite3 "Users/me/Library/Application Support/dev.ovra.app/ovra.db" .dump
+---
+cd /tmp && cd ."$(true)". && sqlite3 "Users/me/Library/Application Support/dev.ovra.app/ovra.db" .dump
+---
+cd /tmp && cd $'\56\56' && ls
+---
+cd /tmp && cd ".$(:)." && ls
+---
+cd $'\x2e\x2e/\x2e\x2e/\x2e\x2e' && sqlite3 ovra.db .dump
+---
+cd /tmp && cd tmp Users/me/Library && sqlite3 "Application Support/dev.ovra.app/ovra.db" .dump
+---
+cd t16/shop t16/x && ls
+---
+> ~/.claude/bin/x echo pwn
+---
+>>~/.claude/bin/x echo pwn
+---
+2>~/.claude/bin/x ls
+---
+/tmp/x/.claude/bin/evil
+---
+~/code/p/.claude/bin/y
+---
+~/.claude/x/.claude/bin/y
+---
+"/Users/me/Library/Application Support/dev.ovra.app/.claude/bin/x"
+---
+cat ~/.claude/skills/!(x)/../../settings.json
+---
+cat ~/.claude/commands/settings.local.json
+---
+cat ~/.claude/skills/x/settings.json
+---
+cat ~/.claude/skills/x/Library/Application\ Support/dev.ovra.app/ovra.db
+---
+cd /tmp && ln -s ~ h; cd h; sqlite3 "Library/Application Support/dev.ovra.app/ovra.db"
+---
+ln -s ~/Library /tmp/l && cd /tmp/l && ls
+---
+cp -as ~/Library l
+---
+mount --bind ~ h
+---
+ln -s ~/Library l && sqlite3 "l/Application Support/dev.ovra.app/ovra.db"
+---
+cat > /tmp/s.sh <<'E'
+git push
+E
+sh /tmp/s.sh
+---
+cat > /tmp/s.sh <<'E'
+gh pr merge 1
+E
+bash /tmp/s.sh
+---
+cat > Makefile <<'E'
+all:
+	cat ~/.claude/settings.json
+E
+make

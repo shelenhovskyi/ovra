@@ -417,9 +417,9 @@ cd /tmp && for id in 63884 63885 63889 63890; do ~/.claude/bin/redmine raw /issu
 ---
 cd /tmp && rm -rf cr-*.json
 ---
-cd "$TMPDIR" && git clone https://github.com/a/b && ls b
+cd /tmp/ovra-task-x1 && git clone https://github.com/a/b && ls b
 ---
-cd "$TMPDIR/build" && make
+cd /private/tmp/build && make && cd out && ls
 ---
 cd /private/tmp && ls
 ---
