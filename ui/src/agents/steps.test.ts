@@ -371,6 +371,9 @@ it("names tools of no shared kind in a step and in a burst, and counts them when
   expect(
     burstLabel([board, step("r1", "mcp__redmine__get_issue"), step("p2", "mcp__ovra__post", { text: "hi" })]),
   ).toBe("Used 3 tools");
+  // A part's session id is never shown; its name is, where the lead gave one.
+  const output = step("o1", "mcp__ovra__read_output", { agent_id: "s9" });
+  expect(burstLabel([board, output])).toBe("Read the board, read the output of a part");
 });
 
 it("folds each run of a command and a read of its screenshot into one line", () => {

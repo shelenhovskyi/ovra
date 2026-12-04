@@ -518,12 +518,19 @@ const DID: [ToolKind, (n: number, steps: Step[]) => string][] = [
   ["other", (n, steps) => toolsUsed(n, steps)],
 ];
 
+/** `input` without a session id as `agent_id` ("s9"): a summary has no names to put in its place, and the person never sees ids. */
+function withoutSession(input: unknown): unknown {
+  if (typeof input !== "object" || input === null) return input;
+  const { agent_id, ...rest } = input as Record<string, unknown>;
+  return typeof agent_id === "string" && /^s\d+$/.test(agent_id) ? rest : input;
+}
+
 /** Tools of no shared kind by what they did ("read the board twice"), or "used 4 tools" when that is more than two things. */
 function toolsUsed(n: number, steps: Step[]): string {
   const said = new Map<string, number>();
   for (const step of steps) {
     const use = step.use;
-    const label = use ? stepLabel(step, describeTool(use.name, use.input, use.call).action) : "";
+    const label = use ? stepLabel(step, describeTool(use.name, withoutSession(use.input), use.call).action) : "";
     said.set(label, (said.get(label) ?? 0) + 1);
   }
   if (said.size > 2 || said.has("")) return count(n, "used", "tool");
