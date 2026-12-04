@@ -48,13 +48,14 @@ does not see what waits in the others until they open the menu.
 Each step lands on `main` on its own, with tests.
 
 - **S1. Blocks.** Points 1 to 7. The Coordinator row opens the Coordinator
-  of the window's project (until S4). The top bar's "Needs you" stays the
+  of the window's project (until S4). With one project open the block has
+  no head (the top bar names the project) and the list looks as before. The top bar's "Needs you" stays the
   window's project's (ADR 0022) until S2.
 - **S2. Needs you across open projects.** The one count and its list cover
-  every open project; a row of another project opens it as in 5. Rows in
-  the Needs you menu carry the project's mark when more than one project is
-  open. (Coordinate with the "don't mix tasks of different projects" work:
-  a notice must open its own project's task.)
+  every open project (they read every loaded project's sessions, and the
+  blocks load each open project); a row of another project opens it as in 5
+  (`needs/project.ts`). Rows in the Needs you menu carry the project's mark
+  when more than one project is open.
 - **S3. Parts in the side.** Part rows leave the list: a task is one row,
   and its glyph is the most urgent of its own state and its parts'. The
   side gets a **Parts** tab, first, for a task with parts: a row of part

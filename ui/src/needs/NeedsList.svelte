@@ -9,8 +9,9 @@ import { sessionBrowsers } from "../browser/browser.svelte";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
-import type { PermissionRequest, SessionId } from "../lib/protocol";
+import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import ProjectMark from "../shell/ProjectMark.svelte";
 import type { Need, Row } from "./queue";
 import { askLine, rowText, waited } from "./rows";
 
@@ -21,6 +22,7 @@ let {
   openTask = null,
   mark = () => null,
   away = () => "",
+  project = () => null,
   onopen,
 }: {
   rows: Row[];
@@ -34,6 +36,8 @@ let {
   mark?: (session: SessionId) => string | null;
   /** Where a request runs when that is not its usual place (`runsAway`), said in its row. */
   away?: (request: PermissionRequest) => string;
+  /** The project a row belongs to, marked while several are open (docs/specs/several-projects.md). */
+  project?: (need: Need) => Project | null;
   onopen: (need: Need) => void;
 } = $props();
 
@@ -85,6 +89,7 @@ function name(need: Need): string {
       {@const risk = need.kind === "approval" ? mark(need.session) : null}
       {@const elsewhere = asks && need.what === "tool" ? away(need.request) : ""}
       {@const since = waited(need.since, now)}
+      {@const of = project(need)}
       <li class="row" data-testid="needs-row">
         <button
           type="button"
@@ -93,6 +98,7 @@ function name(need: Need): string {
           aria-current={openTask === need.lead ? "true" : undefined}
           onclick={() => onopen(need)}
         >
+          {#if of}<ProjectMark project={of} small /><span class="visually-hidden">{of.name}:</span>{/if}
           <StatusGlyph kind={glyph.kind} still={glyph.still} />
           {#if !asks}<span class="word">{WORD[text.word]}</span>{/if}
           <span class="what"

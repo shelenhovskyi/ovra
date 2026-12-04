@@ -5,6 +5,7 @@ import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS } from "../approvals/queue.svelte";
 import { announced, spoke } from "../kit/announce.svelte";
 import type { ReviewItem } from "../lib/protocol";
+import { openProjects, resetOpenProjects } from "../shell/open-projects.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import TestHost from "./TestHost.svelte";
 
@@ -24,6 +25,7 @@ afterEach(() => {
   app = null;
   target.remove();
   vi.useRealTimers();
+  resetOpenProjects();
 });
 
 async function settle(ms = 0) {
@@ -119,6 +121,36 @@ it("names the part beside its task, so a split task's rows tell its parts apart"
   target.querySelector<HTMLButtonElement>("[data-testid=needs-button]")?.click();
   await settle(ARM_MS);
   expect(words(target.querySelector("[data-testid=needs-row] button"))).toContain("Write the notes · docs");
+});
+
+it("marks each row with its project while several are open, and not with one", async () => {
+  const core = new FakeAgentCore();
+  const shop = { id: "p1", name: "shop", root: "/shop", last_opened_ms: null, trusted: false };
+  const ios = { id: "p2", name: "spark-ios", root: "/ios", last_opened_ms: null, trusted: false };
+  core.addSession("p1", "Fix the typo", { state: "waiting_for_approval" });
+  core.addSession("p2", "Add share sheet", { state: "waiting_for_approval" });
+  for (const [id, session, project] of [
+    ["q1", "s1", "p1"],
+    ["q2", "s2", "p2"],
+  ] as const)
+    core.pending.push({ id, session, project, tool: "Bash", input: { command: "ls" }, title: null });
+  openProjects().join(shop);
+  app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+  void agentSessions(core).show("p1");
+  void agentSessions(core).show("p2");
+  await settle();
+  const button = () => target.querySelector<HTMLButtonElement>("[data-testid=needs-button]");
+  button()?.click();
+  await settle(ARM_MS);
+  expect(target.querySelectorAll("[data-testid=needs-row] .pmark")).toHaveLength(0);
+  button()?.click();
+  openProjects().join(ios);
+  button()?.click();
+  await settle(ARM_MS);
+  expect([...target.querySelectorAll("[data-testid=needs-row] .pmark")].map((m) => m.textContent)).toEqual([
+    "SH",
+    "SI",
+  ]);
 });
 
 it("rolls the count and warms the button once something new waits, never while the project loads", async () => {

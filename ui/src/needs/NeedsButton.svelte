@@ -11,10 +11,12 @@ import { registerBoardCommand } from "../keys/board-commands";
 import { announce } from "../kit/announce.svelte";
 import { inside } from "../kit/inside";
 import Popover from "../kit/Popover.svelte";
-import type { PermissionRequest, SessionId } from "../lib/protocol";
+import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
 import { useOvra } from "../shell/context";
+import { openProjects } from "../shell/open-projects.svelte";
 import { liveNeeds } from "./live.svelte";
 import NeedsList from "./NeedsList.svelte";
+import { projectOfNeed } from "./project";
 import { frozen, type Need } from "./queue";
 import { needsWalk, openNeed } from "./walk.svelte";
 
@@ -106,6 +108,14 @@ function away(request: PermissionRequest): string {
   return runsAway(request, sessions.byId.get(request.session)?.mode, workspace.project);
 }
 
+/** A row's project, while more than one is open: each row then says which. */
+function projectOf(need: Need): Project | null {
+  const open = openProjects().list;
+  if (open.length < 2) return null;
+  const id = projectOfNeed(transport, need);
+  return open.find((p) => p.id === id) ?? null;
+}
+
 function open(need: Need): void {
   close();
   void openNeed(transport, workspace, need);
@@ -141,7 +151,7 @@ $effect(() =>
     <div class="place" {@attach inside}>
       <Popover label="Needs you" onclose={close}>
         <div class="list" data-testid="needs-list">
-          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} onopen={open} />
+          <NeedsList rows={frozen(opened, live.list)} {now} {title} {openTask} {mark} {away} project={projectOf} onopen={open} />
         </div>
       </Popover>
     </div>

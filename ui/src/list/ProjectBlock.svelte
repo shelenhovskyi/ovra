@@ -18,7 +18,7 @@ import type { Project, SessionId } from "../lib/protocol";
 import type { MenuAnchor } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { projectMark } from "../shell/open-projects.svelte";
+import ProjectMark from "../shell/ProjectMark.svelte";
 import { type Arrangement, arrange, nest, type Place, placeOf, toEarlier } from "./groups";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
@@ -31,7 +31,6 @@ let {
   now,
   stop,
   head,
-  hue,
   folded,
   onopen,
   onmenu,
@@ -48,8 +47,6 @@ let {
   stop: SessionId | null;
   /** Several projects are open: the block shows its head. */
   head: boolean;
-  /** Its mark's hue. */
-  hue: number;
   folded: boolean;
   onopen: (id: SessionId) => void;
   onmenu: (at: MenuAnchor, id: SessionId) => void;
@@ -82,7 +79,6 @@ const nested = $derived(nest(shown, followsOf));
 const under = $derived(nested.under);
 const needs = $derived(nested.needs.flatMap((id) => byId.get(id) ?? []));
 const other = $derived(nested.other.flatMap((id) => byId.get(id) ?? []));
-const mark = $derived(projectMark(project.name));
 /** The folded block's one glyph: its most urgent task's. */
 const top = $derived(urgent(all));
 
@@ -188,7 +184,7 @@ $effect(() => {
         onclick={onfold}
         oncontextmenu={(event) => onheadmenu(event)}
       >
-        <span class="pmark" style:--hue={hue} aria-hidden="true">{mark}</span>
+        <ProjectMark {project} />
         <span class="name">{project.name}</span>
         {#if folded && top}
           {@const g = WORD_GLYPH[top]}
@@ -280,26 +276,6 @@ $effect(() => {
   .fold:hover,
   .more:hover {
     background: var(--s3);
-  }
-  /* The project's mark: two letters in its own colour, the only place the colour shows. */
-  .pmark {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    color: oklch(0.8 0.11 var(--hue));
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    background: oklch(0.8 0.11 var(--hue) / 0.16);
-    border-radius: var(--r-xs);
-  }
-  @media (prefers-color-scheme: light) {
-    .pmark {
-      color: oklch(0.45 0.13 var(--hue));
-      background: oklch(0.6 0.13 var(--hue) / 0.16);
-    }
   }
   .name {
     flex: 1;
