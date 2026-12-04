@@ -7,7 +7,7 @@ import ApprovalBox from "../approvals/ApprovalBox.svelte";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
-import type { SessionId } from "../lib/protocol";
+import type { PermissionRequest, SessionId } from "../lib/protocol";
 import type { Need, Row } from "./queue";
 import { rowText, waited } from "./rows";
 
@@ -17,6 +17,7 @@ let {
   title,
   openTask = null,
   mark = () => null,
+  away = () => "",
   onopen,
 }: {
   rows: Row[];
@@ -28,6 +29,8 @@ let {
   openTask?: SessionId | null;
   /** How the session's agent runs when that is a risk ("No sandbox"), beside its approvals. */
   mark?: (session: SessionId) => string | null;
+  /** Where a request runs when that is not its usual place (`runsAway`), said on its box. */
+  away?: (request: PermissionRequest) => string;
   onopen: (need: Need) => void;
 } = $props();
 </script>
@@ -64,7 +67,7 @@ let {
         </button>
         {#if openTask !== row.need.lead}
           {#if row.need.what === "tool"}
-            <ApprovalBox asked={{ kind: "tool", request: row.need.request }} compact />
+            <ApprovalBox asked={{ kind: "tool", request: row.need.request }} runs={away(row.need.request)} compact />
           {:else if row.need.what === "site"}
             <ApprovalBox asked={{ kind: "site", ask: row.need.ask }} compact />
           {/if}

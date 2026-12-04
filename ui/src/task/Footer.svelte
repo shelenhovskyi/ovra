@@ -12,6 +12,7 @@ import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { signInCommand } from "../agents/setup/claude-texts";
 import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
+import { runsIn } from "../approvals/runs-in";
 import { taskBoards } from "../board/boards.svelte";
 import { handOff } from "../home/hand-off.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
@@ -172,15 +173,6 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
   }
 }
 
-/** Where a request of the task (or of one of its parts) runs; nothing for a session not known yet: no guess. */
-function runsIn(id: string): string {
-  const name = workspace.project?.name ?? "the project";
-  const mode = sessions.byId.get(id)?.mode;
-  if (mode === "direct") return `your folder ${name}`;
-  if (mode === "research") return `your folder ${name}, reading only`;
-  return mode === "isolated" ? `its copy of ${name}` : "";
-}
-
 function copy(value: string): void {
   navigator.clipboard?.writeText(value).catch(() => {});
 }
@@ -192,7 +184,7 @@ function copy(value: string): void {
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
-      <ApprovalBox {asked} page runs={runsIn(box.request.session)} onanswer={(_, __, said) => footer.answer(said)} />
+      <ApprovalBox {asked} page runs={runsIn(box.request, sessions.byId.get(box.request.session)?.mode, workspace.project)} onanswer={(_, __, said) => footer.answer(said)} />
     {:else if box.kind === "question"}
       {@const entry = box.entry}
       {@const body = entry.body.kind === "question" ? entry.body : null}
