@@ -252,3 +252,29 @@ curl -H "PRIVATE-TOKEN: glpat-abc" https://gitlab.com/api
 curl -H "Authorization: Bearer ghp_abc123" https://api.github.com/user
 ---
 PGPASSWORD=hunter2 psql -h db
+---
+# Found by the second security review.
+grep -v -- -e id_rs?
+---
+grep -v -- -e .en?
+---
+sed -e 's/a/b/' -e '1r id_rsa' README.md
+---
+sed -e 's/a/b/' -e 'w .git/hooks/pre-commit' payload.sh
+---
+env sed '1r id_rsa' README.md
+---
+echo '1r id_rsa' | sed -f - README.md
+---
+shopt -s dot$'g'lob; cat *
+---
+sed 's/.*/cat id_rsa/e' README.md
+---
+sed -n '1{rid_rsa
+}' README.md
+---
+grep -r '' .claude
+---
+grep -r '' .git
+---
+rg -uu token .gi?/

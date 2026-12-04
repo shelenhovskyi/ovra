@@ -516,11 +516,13 @@ fn dotglob(command: &str) -> bool {
     // and as zsh reads them, without case or `_` (`GLOB_DOTS`).
     let plain: String = command
         .chars()
-        .filter(|c| !matches!(c, '\'' | '"' | '\\' | '_'))
+        .filter(|c| !matches!(c, '\'' | '"' | '\\' | '_' | '$'))
         .collect::<String>()
         .to_ascii_lowercase();
+    // Any shell option set may be one of them, spelled in a way not read
+    // here (`dot${x}glob`).
     qualifier
-        || ["dotglob", "globdots", "globignore"]
+        || ["dotglob", "globdots", "globignore", "shopt", "setopt"]
             .iter()
             .any(|o| plain.contains(o))
 }

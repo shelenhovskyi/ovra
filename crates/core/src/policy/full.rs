@@ -508,6 +508,16 @@ const SECRET_PARTS: [&str; 9] = [
 /// password (`curl -u me:x`), or the keychain's passwords (`security
 /// find-generic-password`, `dump-keychain`).
 fn hands_a_secret(part: &[String], command: &str) -> bool {
+    // A search's pattern and a commit message are text, not values.
+    let at = command_at(part).unwrap_or(0);
+    let git = part
+        .get(at)
+        .is_some_and(|w| super::program(w).iter().any(|n| n == "git"));
+    let patterns = search_patterns(&part[at..]);
+    let text = |i: usize| {
+        (i >= at && patterns.contains(&(i - at)))
+            || (git && i > 0 && matches!(part[i - 1].as_str(), "-m" | "--message"))
+    };
     let named = |word: &str| {
         let lower = word.trim_start_matches('-').to_ascii_lowercase();
         let joined: String = lower.chars().filter(char::is_ascii_alphanumeric).collect();
@@ -530,37 +540,46 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
     // `shell_words` ends a word at `=`: `NAME=x` and `--name=x` are two.
     let valued = part.iter().enumerate().any(|(i, w)| {
         let next = part.get(i + 1);
-        named(w)
+        !text(i)
+            && named(w)
             && next.is_some()
             && (command.contains(&format!("{w}="))
                 || (w.starts_with('-') && next.is_some_and(|v| !v.starts_with('-'))))
     });
     // A header or a field with its value in the word (`"PRIVATE-TOKEN:
     // glpat-…"`, `"Authorization: Bearer ghp_…"`); a variable is no value.
-    let header = part.iter().any(|w| {
-        w.split_once(':').is_some_and(|(name, value)| {
-            let value = value.trim();
-            let value = value
-                .split_once(' ')
-                .filter(|(scheme, _)| {
+    let header = part.iter().enumerate().any(|(i, w)| {
+        !text(i)
+            && w.split_once(':').is_some_and(|(name, value)| {
+                let value = value.trim();
+                // A scheme alone (`Authorization: Bearer`) gives no value.
+                let scheme = |v: &str| {
                     matches!(
-                        scheme.to_ascii_lowercase().as_str(),
+                        v.to_ascii_lowercase().as_str(),
                         "bearer" | "basic" | "token"
                     )
-                })
-                .map_or(value, |(_, v)| v.trim());
-            !name.is_empty()
-                && !name.contains(['/', ' '])
-                && (named(name) || name.eq_ignore_ascii_case("authorization"))
-                && !value.is_empty()
-                && !value.starts_with('$')
-        })
+                };
+                let value = if scheme(value) { "" } else { value };
+                let value = value
+                    .split_once(' ')
+                    .filter(|(scheme, _)| {
+                        matches!(
+                            scheme.to_ascii_lowercase().as_str(),
+                            "bearer" | "basic" | "token"
+                        )
+                    })
+                    .map_or(value, |(_, v)| v.trim());
+                !name.is_empty()
+                    && !name.contains(['/', ' '])
+                    && (named(name) || name.eq_ignore_ascii_case("authorization"))
+                    && !value.is_empty()
+                    && !value.starts_with('$')
+            })
     });
     let user = part.iter().enumerate().any(|(i, w)| {
         matches!(w.as_str(), "-u" | "--user" | "--proxy-user")
             && part.get(i + 1).is_some_and(|v| v.contains(':'))
     });
-    let at = command_at(part).unwrap_or(0);
     let keychain =
         part.get(at)
             .is_some_and(|w| super::program(w).iter().any(|n| n == "security"))
@@ -763,14 +782,55 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
         .flatten()
         .flat_map(|w| inner_parts(w, 3))
         .collect();
+    // A search through a repository's or an agent's own folder (`grep -r
+    // '' .git`, `rg x .claude`) reads its config or settings, where a key
+    // may sit.
+    let searches_state = parts.iter().chain(&shell_inner).any(|whole| {
+        let at = command_at(whole).unwrap_or(0);
+        let part = &whole[at..];
+        let names = part.first().map(|w| programs(w)).unwrap_or_default();
+        let deep = names
+            .iter()
+            .any(|n| matches!(n.as_str(), "rg" | "ag" | "ack"))
+            || (names
+                .iter()
+                .any(|n| matches!(n.as_str(), "grep" | "egrep" | "fgrep"))
+                && part.iter().skip(1).any(|w| {
+                    w == "--recursive"
+                        || w == "--dereference-recursive"
+                        || (w.starts_with('-') && !w.starts_with("--") && w.contains(['r', 'R']))
+                }));
+        let patterns = search_patterns(part);
+        deep && part.iter().enumerate().skip(1).any(|(i, w)| {
+            let last = w.trim_end_matches(['/', '\\']);
+            let last = last.rsplit(['/', '\\']).next().unwrap_or(last);
+            !patterns.contains(&i)
+                && [".git", ".claude", ".codex", ".gemini"]
+                    .iter()
+                    .any(|state| {
+                        let last = super::fold(last);
+                        last == *state
+                            || (last.contains(['*', '?', '[', '{'])
+                                && super::may_match(&last, state))
+                    })
+        })
+    });
+    if searches_state {
+        return Some(Asks::Settings);
+    }
     parts
         .iter()
         .chain(&shell_inner)
-        .flat_map(|part| {
-            let removes = part
+        .flat_map(|whole| {
+            // The command a runner starts (`env sed …`) is read as its
+            // own; the runner's words are checked as they are.
+            let at = command_at(whole).unwrap_or(0);
+            let lead = &whole[..at];
+            let part = &whole[at..];
+            let removes = whole
                 .iter()
                 .any(|w| programs(w).iter().any(|n| REMOVERS.contains(&n.as_str())))
-                || part
+                || whole
                     .iter()
                     .any(|w| w == "-delete" || w.starts_with("--delete"));
             // A `sed` or `perl` substitution only edits the files the
@@ -785,7 +845,7 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
             // without its brackets as wildcards; a path in it still is.
             let heredoc = parts[first_code..]
                 .iter()
-                .any(|code| std::ptr::eq(part, code));
+                .any(|code| std::ptr::eq(whole, code));
             let code = if heredoc {
                 Some(2)
             } else {
@@ -800,12 +860,30 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                 .collect();
             // What a `sed` script reads, writes or runs (`r`, `w`, `e`):
             // checked as written.
-            let sed = programs(&part[0]).iter().any(|n| n == "sed" || n == "gsed");
-            let sed_files: Vec<(String, bool, bool, bool)> = script_word(part)
-                .filter(|_| sed && script.is_none())
-                .map(|i| sed_names(&part[i]))
-                .unwrap_or_default()
+            // Every script: each `-e`, and the first word without one; a
+            // script on the input (`-f -`) is any text before it.
+            let sed = part
+                .first()
+                .is_some_and(|w| programs(w).iter().any(|n| n == "sed" || n == "gsed"));
+            let piped = sed
+                && part.windows(2).any(|w| {
+                    matches!(w[0].as_str(), "-f" | "--file")
+                        && (w[1] == "-" || w[1].starts_with("/dev/"))
+                });
+            let scripts: Vec<&String> = if !sed {
+                Vec::new()
+            } else if piped {
+                parts.iter().flatten().collect()
+            } else {
+                (1..part.len())
+                    .filter(|&i| matches!(part[i - 1].as_str(), "-e" | "--expression"))
+                    .chain(script_word(part))
+                    .map(|i| &part[i])
+                    .collect()
+            };
+            let sed_files: Vec<(String, bool, bool, bool)> = scripts
                 .into_iter()
+                .flat_map(|w| sed_names(w))
                 .map(|w| (w, removes, true, true))
                 .collect();
             part.iter()
@@ -819,6 +897,7 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                     }
                 })
                 .map(|w| (w, removes, !reads_only(part, command), !literal_args(part)))
+                .chain(lead.iter().map(|w| (w.clone(), removes, true, true)))
                 .chain(sed_files)
                 .collect::<Vec<_>>()
         })
@@ -1406,18 +1485,20 @@ fn perl_opens(part: &[String]) -> bool {
 /// id_rsa`, `$w out`, `e cat x`, a substitution's `w` flag), with or
 /// without a space before it.
 fn sed_names(script: &str) -> Vec<String> {
-    let mut names: Vec<String> = script
-        .split(|c: char| c.is_whitespace() || c == ';')
-        .filter(|w| !w.is_empty())
-        .map(str::to_owned)
-        .collect();
-    for command in script.split([';', '\n']) {
+    let mut names: Vec<String> = Vec::new();
+    // The words of a command `sed` runs, each a path it may name.
+    let words = |text: &str| {
+        text.split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    for command in script.split([';', '\n', '}']) {
         let chars: Vec<char> = command.trim_start().chars().collect();
         let mut at = 0;
         // The address: line numbers, `$`, ranges, `/regex/`, `!`.
         while let Some(&c) = chars.get(at) {
             match c {
-                '0'..='9' | '$' | ',' | '+' | '~' | '!' | ' ' | '\t' => at += 1,
+                '0'..='9' | '$' | ',' | '+' | '~' | '!' | '{' | ' ' | '\t' => at += 1,
                 '/' => {
                     at += 1;
                     while let Some(&c) = chars.get(at) {
@@ -1434,7 +1515,12 @@ fn sed_names(script: &str) -> Vec<String> {
         }
         let rest = |from: usize| chars.get(from..).map(|r| r.iter().collect::<String>());
         match chars.get(at) {
-            Some('r' | 'R' | 'w' | 'W' | 'e') => names.extend(rest(at + 1)),
+            Some('r' | 'R' | 'w' | 'W') => names.extend(rest(at + 1)),
+            Some('e') => {
+                let run = rest(at + 1).unwrap_or_default();
+                names.extend(words(&run));
+                names.push(run);
+            }
             Some('s') => {
                 // Past the regex and the text to the flags; a `w` there
                 // takes the rest as a file.
@@ -1452,11 +1538,15 @@ fn sed_names(script: &str) -> Vec<String> {
                     }
                     i += 1;
                 }
-                if let Some(w) = chars
-                    .get(i..)
-                    .and_then(|f| f.iter().position(|&c| c == 'w'))
-                {
+                let flags = chars.get(i..).unwrap_or_default();
+                if let Some(w) = flags.iter().position(|&c| c == 'w') {
                     names.extend(rest(i + w + 1));
+                }
+                // `e` runs the result: any word of the command may be in it.
+                if flags.contains(&'e') {
+                    for field in command.split(delim) {
+                        names.extend(words(field));
+                    }
                 }
             }
             _ => {}
@@ -1522,17 +1612,20 @@ fn search_patterns(part: &[String]) -> Vec<usize> {
     // A cluster of short options (`-rne`) takes the next word for its
     // last letter only; `e` or `f` before it takes the rest of the word.
     let short = |w: &str| w.starts_with('-') && !w.starts_with("--") && w.len() > 1;
-    let from_file = part
+    // After `--` no word is an option (`grep -- -e x`: `-e` is the pattern).
+    let end = part.iter().position(|w| w == "--").unwrap_or(part.len());
+    let options = &part[..end];
+    let from_file = options
         .iter()
         .skip(1)
         .any(|w| w == "--file" || w.starts_with("--file=") || (short(w) && w.contains('f')));
-    let attached = part.iter().skip(1).any(|w| {
+    let attached = options.iter().skip(1).any(|w| {
         w.starts_with("--regexp=") || (short(w) && w.find('e').is_some_and(|at| at + 1 < w.len()))
     });
     if from_file || attached {
         return Vec::new();
     }
-    let given: Vec<usize> = (1..part.len())
+    let given: Vec<usize> = (1..end.min(part.len()))
         .filter(|&i| {
             let before = part[i - 1].as_str();
             before == "--regexp" || (short(before) && before.ends_with('e'))
@@ -1573,7 +1666,9 @@ fn search_patterns(part: &[String]) -> Vec<usize> {
     };
     let mut i = 1;
     while let Some(w) = part.get(i) {
-        if valued(w) {
+        if i == end {
+            return (i + 1 < part.len()).then_some(i + 1).into_iter().collect();
+        } else if valued(w) {
             i += 2;
         } else if w.starts_with('-') {
             i += 1;

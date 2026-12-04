@@ -365,3 +365,22 @@ cat .git/HEAD .git/refs/heads/main
 ---
 stat -f '%Sm' -t '%Y-%m-%d' */ 2>/dev/null | sort | uniq -c
 
+---
+# Text that looks like a header or a value, but is a search or a message.
+rg "Authorization: Bearer" src
+---
+rg -l "Authorization: Basic" .
+---
+grep -rn "password: true" config/
+---
+git commit -m "token: refresh before expiry"
+---
+sed -i 's/.*cred.*//' notes.txt
+---
+sed -e 's/a/b/' -e 's/c/d/' README.md
+---
+env FOO=1 cat README.md
+---
+rg -n "fn main" src
+---
+grep -rn TODO .claude/skills
