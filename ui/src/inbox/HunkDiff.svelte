@@ -147,7 +147,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
       This diff is too long to keep or discard by part; keep or discard the whole review.
     </p>
   {/if}
-  <PatchView text={patch} />
+  <PatchView text={patch} alone />
 {:else}
   <div class="hunks" data-testid="hunk-diff" bind:this={diff}>
     {#if discard !== true}
@@ -190,6 +190,11 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
             }}>Comment</button
           >
         </header>
+        {:else}
+          <!-- A lone part says only where it starts, quietly, as a task's Files tab does. -->
+          <p class="lone" data-testid="hunk-place">
+            {place.charAt(0).toUpperCase()}{place.slice(1)}{part.hunk.header ? ` · ${part.hunk.header}` : ""}
+          </p>
         {/if}
         <!-- A lone part's step is named only when the agent said what it did. -->
         {#if step && (hunks.length > 1 || step.said)}
@@ -215,8 +220,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
                     onkeydown={onLineKeydown}
                     onclick={() => at && open(part.key, at)}
                   >
-                    <span>{"old" in line ? line.old : ""}</span>
-                    <span>{"new" in line ? line.new : ""}</span>
+                    <span>{at?.line}</span>
                   </button>
                   <span class="sign" aria-hidden="true">{SIGN[line.kind]}</span>
                   <span class="visually-hidden">{LABEL[line.kind]} line {at?.line}:</span>
@@ -348,12 +352,33 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     font-family: var(--mono);
     font-size: var(--fs-ui-sm);
   }
+  /* One number (the agent's version; the old one on a removed line), the sign, then the code, wrapped under itself. */
   .row {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto 2ch minmax(0, 1fr);
     align-items: baseline;
     min-height: 20px;
     border-left: 3px solid transparent;
-    white-space: pre;
+    white-space: pre-wrap;
+  }
+  .lone {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    margin: 0;
+    padding: var(--sp-2) var(--sp-2) var(--sp-1);
+    overflow: hidden;
+    font-size: var(--fs-ui-sm);
+    color: var(--text-2);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .lone::after {
+    content: "";
+    flex: 1;
+    min-width: var(--sp-4);
+    height: 1px;
+    background: var(--separator);
   }
   .added {
     background: var(--ok-soft);
@@ -364,8 +389,9 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     border-left-color: var(--danger);
   }
   .note-line {
+    display: block;
     color: var(--text-2);
-    padding-left: 12ch;
+    padding-left: 7ch;
   }
   .no {
     all: unset;
@@ -392,8 +418,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     user-select: none;
   }
   .code {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .said,
   .write {
@@ -401,7 +426,7 @@ const LABEL = { context: "unchanged", added: "added", removed: "removed" } as co
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2) var(--sp-2);
-    margin: 2px var(--sp-2) var(--sp-2) 12ch;
+    margin: 2px var(--sp-2) var(--sp-2) 7ch;
     padding: var(--sp-2) var(--sp-2);
     border-left: 3px solid var(--accent);
     background: var(--accent-soft);

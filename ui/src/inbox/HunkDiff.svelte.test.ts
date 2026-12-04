@@ -30,7 +30,10 @@ it("reaches a line from the keyboard, and gives the focus back to it once the co
     },
   });
   flushSync();
+  // A lone part says where it starts, quietly; each line carries one number.
+  expect(document.querySelector("[data-testid=hunk-place]")?.textContent?.trim()).toBe("Lines 1–3");
   const numbers = [...document.querySelectorAll<HTMLButtonElement>("[data-line-no]")];
+  expect(numbers.map((b) => b.textContent?.trim())).toEqual(["1", "2", "2", "3"]);
   // One Tab stop per part: its first changed line.
   expect(numbers.map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1]);
   numbers[1]?.focus();

@@ -159,7 +159,7 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
         stepOf={(part) => stepOf(part, steps)}
       />
     {:else}
-      <PatchView text={shown.patch} />
+      <PatchView text={shown.patch} alone />
     {/if}
   </div>
 </article>
