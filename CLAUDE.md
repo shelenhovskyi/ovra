@@ -5,6 +5,19 @@ Svelte 5 UI. People set tasks and approve results; agents do the work.
 Read `docs/architecture.md` (one page) and `docs/glossary.md` before changing
 code, and the ADRs in `docs/adr/` that touch the area you change.
 
+## Main goal
+
+The person sets the task; agents do the rest (`docs/vision.md`). An agent
+asks only what it cannot decide itself (the goal, an irreversible step, a
+permission, something only the person's hands can do). Parts of a task
+never talk to the person: they ask the task's coordinator, which answers,
+decides, retries and merges, and asks the person one gathered question
+only when it must. Agents never hand the person a command, prompt or click
+they could do themselves. **Every place where the person must do something
+by hand is a bug**: fix it, or make it one press where they already look.
+Walk each feature you build as the person and justify each step left to
+them.
+
 Always write repository content in English, even when the user writes in
 another language. The UI is English only: no translations, locale files or
 i18n layer until the owner asks for one. CI fails on Cyrillic anywhere in the
