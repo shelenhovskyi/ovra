@@ -23,7 +23,7 @@ import PatchView from "../viewers/PatchView.svelte";
 import { movedFrom } from "../viewers/patch";
 import CopyFile from "./CopyFile.svelte";
 import { shapeOf } from "./copy-file";
-import type { ReviewFile } from "./model";
+import { onlyMoved, type ReviewFile } from "./model";
 import type { OpenReview } from "./open-review.svelte";
 
 let { review, file, stream = false }: { review: OpenReview; file: ReviewFile; stream?: boolean } = $props();
@@ -114,9 +114,12 @@ const shape = $derived(deciding && !lastStep ? shapeOf(file.file.path, file.file
         ><Icon name="chevron-right" /></button
       >
     {/if}
-    <button type="button" class="btn mark" aria-pressed={read} data-testid="review-mark-read" onclick={() => review.toggleRead(file)}>
-      <span class:shown={!read}>Mark as read</span><span class:shown={read}><Icon name="check" small />Read</span>
-    </button>
+    {#if !onlyMoved(file.file)}
+      <!-- A file that only moved counts as read by itself: nothing to mark. -->
+      <button type="button" class="btn mark" aria-pressed={read} data-testid="review-mark-read" onclick={() => review.toggleRead(file)}>
+        <span class:shown={!read}>Mark as read</span><span class:shown={read}><Icon name="check" small />Read</span>
+      </button>
+    {/if}
   </header>
   {#if why || item.last_step}
     <div class="about">

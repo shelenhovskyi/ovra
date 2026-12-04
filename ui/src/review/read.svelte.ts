@@ -5,11 +5,12 @@
 // only (the core keeps none yet, plan item L5).
 //
 // A mark holds the file's size of change when it was read: when the agent
-// changes the file again, the mark no longer counts.
+// changes the file again, the mark no longer counts. A file that only moved
+// needs no mark.
 
 import { SvelteMap } from "svelte/reactivity";
 import type { FileChange, SessionId } from "../lib/protocol";
-import type { ReviewFile } from "./model";
+import { onlyMoved, type ReviewFile } from "./model";
 
 /** Where the person was in a task's review: a file (by `ReviewFile.key`), or the summary. */
 export type Seen = { file: string | null; scroll: number };
@@ -41,11 +42,10 @@ export class ReviewReads {
     return files.length === 0 || this.onScreen.get(task) === signature(files);
   }
 
-  /** The keys of `task`'s files that are read, as they are now. */
+  /** The keys of `task`'s files that are read, as they are now; a file that only moved always is. */
   readIn(task: SessionId, files: readonly ReviewFile[]): Set<string> {
     const marks = this.marks.get(task);
-    if (!marks) return new Set();
-    return new Set(files.filter((f) => marks.get(f.key) === stamp(f.file)).map((f) => f.key));
+    return new Set(files.filter((f) => onlyMoved(f.file) || marks?.get(f.key) === stamp(f.file)).map((f) => f.key));
   }
 
   /** Marks `file` of `task` read, or not read. */

@@ -157,6 +157,14 @@ export function stepFrom(review: TaskReview, key: string | null, by: 1 | -1): Re
   return files[at + by] ?? null;
 }
 
+/**
+ * A file that only moved: renamed with nothing inside changed. It has
+ * nothing to read, so it counts as read by itself.
+ */
+export function onlyMoved(file: FileChange): boolean {
+  return file.kind === "renamed" && file.additions === 0 && file.deletions === 0;
+}
+
 /** "4 of 30 read"; null for a review without files. */
 export function readLine(review: TaskReview, read: ReadonlySet<string>): string | null {
   const total = review.files.length;

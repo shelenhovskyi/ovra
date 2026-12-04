@@ -147,6 +147,20 @@ describe("a task's Review tab", () => {
     ]);
   });
 
+  it("counts a file that only moved as read, with no Mark as read", async () => {
+    const moved = change("docs/plan.md", { kind: "renamed", from: "plan.md", additions: 0, deletions: 0 });
+    await setup(review("r1", { mode: "isolated", files: [moved, change("README.md")] }));
+    expect(named("Summary")?.textContent).toContain("1 of 2 read");
+    const marks = new Map<string, boolean>();
+    for (let i = 0; i < 2; i++) {
+      press("ArrowDown", { key: "ArrowDown", altKey: true });
+      await settle();
+      const name = target.querySelector("[data-testid=review-file] h3")?.textContent ?? "";
+      marks.set(name, target.querySelector("[data-testid=review-mark-read]") !== null);
+    }
+    expect(Object.fromEntries(marks)).toEqual({ "plan.md": false, "README.md": true });
+  });
+
   it("opens on the summary, walks the files with Alt+Down, marks one read, keeps with the keys once and undoes", async () => {
     const { core, task, workspace } = await setup(
       review("r1", {

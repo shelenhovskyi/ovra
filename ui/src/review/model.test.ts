@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { change, review } from "../inbox/fake-review";
 import { decidedLine, failedCheck, heldLine, keepLine, keepWaits, protectedTick } from "./decision";
-import { isGenerated, readLine, sizeLine, stepFrom, taskItems, taskReview } from "./model";
+import { isGenerated, onlyMoved, readLine, sizeLine, stepFrom, taskItems, taskReview } from "./model";
 import { ReviewReads } from "./read.svelte";
 
 const names: Record<string, string> = { p1: "spark-api", p2: "spark-web" };
@@ -106,6 +106,21 @@ describe("read marks and the place last seen", () => {
     expect(reads.readIn("s1", again).size).toBe(0);
     reads.mark("s1", file, false);
     expect(reads.readIn("s1", first).size).toBe(0);
+  });
+
+  it("counts a file that only moved as read, with no mark", () => {
+    const reads = new ReviewReads();
+    const moved = change("docs/b.md", { kind: "renamed", from: "a.md", additions: 0, deletions: 0 });
+    const edited = change("docs/c.md", { kind: "renamed", from: "c.md", additions: 2, deletions: 1 });
+    const list = taskReview([review("r1", { files: [moved, edited, change("x.ts")] })], name);
+    expect([moved, edited, change("x.ts")].map(onlyMoved)).toEqual([true, false, false]);
+    const read = reads.readIn("s1", list.files);
+    expect(readLine(list, read)).toBe("1 of 3 read");
+    // Taking a mark off does not unread it.
+    const file = list.files.find((f) => f.file === moved);
+    if (!file) throw new Error("no file");
+    reads.mark("s1", file, false);
+    expect(reads.readIn("s1", list.files)).toEqual(read);
   });
 
   it("remembers the file and scroll per task; a new file starts at its top", () => {
