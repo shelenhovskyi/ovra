@@ -24,7 +24,9 @@ test("clones a repository from its address into a new project, and Stop leaves n
   await url.fill("https://example.com/hold/big.git");
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("big");
   await form.getByRole("button", { name: "Clone", exact: true }).click();
-  await expect(form.getByTestId("clone-progress")).toHaveText("Downloading · 42%");
+  // On CI the answer to the click came late only while another worker started claude-driver's
+  // own daemon and its sandboxed fake-claude: a step of its own, not the 2.4 s default.
+  await expect(form.getByTestId("clone-progress")).toHaveText("Downloading · 42%", { timeout: 6_000 });
   await expect(form.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "42");
   await form.getByRole("button", { name: "Stop" }).click();
   await expect(form.getByTestId("clone-progress")).toHaveCount(0);
