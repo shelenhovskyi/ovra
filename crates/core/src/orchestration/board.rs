@@ -18,7 +18,7 @@ use super::{Result, State, conflict, forbidden, not_found, tasks};
 use crate::Core;
 use crate::agents;
 use crate::path::RelPath;
-use crate::protocol::agents::{AgentStatus, SessionId, ToolCall, ToolKind};
+use crate::protocol::agents::{AgentStatus, BoundaryGrant, SessionId, ToolCall, ToolKind};
 use crate::protocol::audit::{AuditEvent, BoardEntryKind, DecidedBy};
 use crate::protocol::board::{
     Author, BoardEntry, BoardEvent, BoardRequest, BoardResponse, Choices, EntryBody, EntryId,
@@ -26,6 +26,7 @@ use crate::protocol::board::{
 };
 use crate::protocol::coordinator::Decides;
 use crate::protocol::orchestration::TaskId;
+use crate::protocol::projects::ProjectId;
 use crate::protocol::review::ReviewState;
 use crate::protocol::{ErrorCode, ProtocolError, Response};
 use crate::provenance::escaped;
@@ -239,21 +240,7 @@ impl Core {
         let seat = seat(self, caller)?;
         check_text(reason, false)?;
         check_settings(&changes)?;
-        let choices = Choices {
-            must_answer: true,
-            settings: changes,
-            ..Choices::default()
-        };
-        add(
-            self,
-            &seat,
-            EntryBody::Question {
-                to: Recipient::Person,
-                text: reason.to_owned(),
-                choices: Box::new(choices),
-            },
-            true,
-        )
+        settings_question(self, &seat, changes, reason)
     }
 
     /// `answer`: answers a question asked of the caller.
@@ -1158,6 +1145,58 @@ const UNREQUESTABLE_TOOLS: [&str; 5] = [
     crate::policy::start::START_TASK_TOOL,
 ];
 
+/// A question to the person that only the changes they apply answer.
+fn settings_question(
+    core: &Core,
+    seat: &Seat,
+    changes: Vec<SettingsChange>,
+    reason: &str,
+) -> Result<BoardEntry> {
+    let choices = Choices {
+        must_answer: true,
+        settings: changes,
+        ..Choices::default()
+    };
+    add(
+        core,
+        seat,
+        EntryBody::Question {
+            to: Recipient::Person,
+            text: reason.to_owned(),
+            choices: Box::new(choices),
+        },
+        true,
+    )
+}
+
+/// Ovra's question for a folder the sandbox kept `session`'s command out
+/// of (`docs/specs/task-boundary.md`, "Crossing"), asked as the session so
+/// the person's answer reaches it; `None` for a session without a task.
+/// The core checked the folder (`agents::grants::checked`).
+pub(crate) fn ask_for_folder(
+    core: &Core,
+    (session, project): (&SessionId, &ProjectId),
+    folder: BoundaryGrant,
+    reason: &str,
+) -> Option<Result<BoardEntry>> {
+    let role = if tasks::of_worker(core, session).is_some() {
+        ToolRole::Worker
+    } else {
+        tasks::of_coordinator(core, session).ok()?;
+        ToolRole::Coordinator
+    };
+    let caller = ToolCaller {
+        session: session.clone(),
+        project: project.clone(),
+        role,
+    };
+    let change = SettingsChange::Folder {
+        path: folder.path,
+        write: folder.write,
+    };
+    Some(seat(core, &caller).and_then(|seat| settings_question(core, &seat, vec![change], reason)))
+}
+
 /// Refuses a settings request Settings itself could not make, or one that
 /// asks for more than one press should give: none or too many changes,
 /// Full access or Bypass as the project's default, a rule the core would
@@ -1165,6 +1204,7 @@ const UNREQUESTABLE_TOOLS: [&str; 5] = [
 /// without a match, a host the network list would refuse or one where
 /// anyone can receive data, an agent limit out of range. No text the card
 /// shows may carry a character that hides or reorders what the person reads.
+/// A folder is Ovra's to ask for.
 fn check_settings(changes: &[SettingsChange]) -> Result<()> {
     if changes.is_empty() || changes.len() > MAX_SETTINGS {
         return Err(bad(format!("give 1 to {MAX_SETTINGS} changes")));
@@ -1237,6 +1277,11 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
                 if !texts.chain([&server.name]).all(|t| plain(t)) {
                     return Err(bad("a server is plain text"));
                 }
+            }
+            SettingsChange::Folder { .. } => {
+                return Err(bad(
+                    "Ovra asks for a folder itself when the sandbox keeps a command out of it",
+                ));
             }
             SettingsChange::AgentLimit { limit: n } if !limit.contains(n) => {
                 return Err(bad(format!(

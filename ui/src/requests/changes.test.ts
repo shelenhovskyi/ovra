@@ -29,6 +29,8 @@ group("a settings request", () => {
         { key: "effort", effort: "low" },
         { key: "agent_limit", limit: 4 },
         { key: "server", server: { name: "web", command: ["pnpm", "dev"], cwd: "ui", port: 5173 } },
+        { key: "folder", path: "/data/sets" },
+        { key: "folder", path: "/data/out", write: true },
       ] as SettingsChange[]
     ).map((c) => describe(c, now));
     expect(lines.map((l) => `${l.text}${l.risk ? " [red]" : ""}`)).toEqual([
@@ -42,6 +44,8 @@ group("a settings request", () => {
       "This task's effort: Low",
       "Agents at once: 4",
       "Dev server web: pnpm dev in ui, port 5173 [red]",
+      "Let this task read /data/sets",
+      "Let this task change /data/out [red]",
     ]);
     // Without a sandbox, a looser level says what its menu says.
     const bare = describe(
@@ -85,20 +89,24 @@ group("a settings request", () => {
       { key: "rule", rule: { tool: "Bash", match: "npm test", action: "auto" } },
       { key: "site", site: { host: "registry.npmjs.org" } },
       { key: "model", model: "sonnet" },
+      { key: "folder", path: "/data/sets" },
       { key: "agent_limit", limit: 4 },
       { key: "effort", effort: "low" },
     ];
     const refused = await apply(transport, session, changes).catch((err: unknown) => err);
     expect(refused).toBeInstanceOf(AppliedSome);
-    expect((refused as AppliedSome).made).toBe(4);
+    expect((refused as AppliedSome).made).toBe(5);
     expect((refused as AppliedSome).message).toBe("out of range");
     expect(sent.map((r) => r.method)).toEqual([
       "agents.set_access",
       "netproxy.get_allowlist",
       "netproxy.set_allowlist",
       "agents.set_level",
+      "agents.grant",
       "agents.set_limit",
     ]);
+    const grant = sent.find((r) => r.method === "agents.grant");
+    expect(grant?.params).toEqual({ session: "s1", path: "/data/sets", write: false });
     expect(policy.rules.get("p1")).toEqual([{ tool: "Bash", match: "npm test", action: "auto" }]);
     expect(hosts).toEqual([{ host: "docs.rs" }, { host: "registry.npmjs.org" }]);
     // The model changes; the task's effort stays.

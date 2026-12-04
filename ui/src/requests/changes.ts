@@ -60,6 +60,10 @@ export function describe(change: SettingsChange, now: Now): ChangeLine {
         risk: "Ovra runs this command each time the server starts.",
       };
     }
+    case "folder":
+      return change.write
+        ? { text: `Let this task change ${change.path}`, risk: "Its commands can then change and delete files there." }
+        : { text: `Let this task read ${change.path}`, risk: null };
   }
 }
 
@@ -148,6 +152,12 @@ async function applyOne(
       // Into the project's own file, as the Servers form adds one; the
       // project's workers see it too (`docs/specs/settings-requests.md`).
       await addServer(transport, session.project, change.server);
+      return;
+    case "folder":
+      await transport.call({
+        method: "agents.grant",
+        params: { session: session.id, path: change.path, write: change.write ?? false },
+      });
       return;
   }
 }

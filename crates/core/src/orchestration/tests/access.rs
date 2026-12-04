@@ -237,3 +237,113 @@ async fn a_grant_on_a_part_holds_for_the_whole_task_and_later_parts() {
     assert!(f.core.spawn_agent(&boss, "v", "y", false).await.is_ok());
     assert_eq!(grants_of(&f.core).await[2], ("s3".to_owned(), 1));
 }
+
+/// The folder settings on `core`'s task board, as Ovra asked them, and by
+/// whom.
+fn folders_asked(core: &Core) -> Vec<(String, String, bool)> {
+    use crate::protocol::board::{Author, EntryBody, SettingsChange};
+    let boss = caller("s1", ToolRole::Coordinator);
+    let (all, _) = core.board_read(&boss, 0).unwrap_or_else(|e| panic!("{e}"));
+    all.iter()
+        .filter_map(|e| match (&e.body, &e.author) {
+            (EntryBody::Question { choices, .. }, Author::Worker { name }) => {
+                Some((name, &choices.settings))
+            }
+            _ => None,
+        })
+        .flat_map(|(name, settings)| {
+            settings.iter().filter_map(move |s| match s {
+                SettingsChange::Folder { path, write } => {
+                    Some((name.clone(), path.clone(), *write))
+                }
+                _ => None,
+            })
+        })
+        .collect()
+}
+
+/// A host for session `id` of p1, as its runtime reports.
+fn part(core: &Core, id: &str) -> crate::agents::AgentHost {
+    crate::agents::AgentHost::new(
+        SessionId(id.into()),
+        crate::protocol::projects::ProjectId("p1".into()),
+        core.inner_sessions(),
+        core.sink(),
+    )
+}
+
+fn wanted(path: &str, write: bool) -> crate::protocol::agents::BoundaryGrant {
+    crate::protocol::agents::BoundaryGrant {
+        path: path.into(),
+        write,
+    }
+}
+
+#[tokio::test]
+async fn a_folder_the_sandbox_kept_a_part_out_of_is_asked_of_the_person_once() {
+    let f = fx_in_sandbox(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    let part = part(&f.core, "s2");
+    let sdk = crate::test_path!("/opt/sdk");
+    let note = part.after_contained(vec![wanted(sdk, false)]);
+    assert!(
+        note.as_deref().is_some_and(|n| n.contains("Applied:")),
+        "{note:?}"
+    );
+    assert_eq!(folders_asked(&f.core), [("w".into(), sdk.into(), false)]);
+    // Asked once; the agent hears the same words.
+    assert_eq!(part.after_contained(vec![wanted(sdk, false)]), note);
+    assert_eq!(folders_asked(&f.core).len(), 1);
+    // What a task never gets is never asked, and the agent hears the same:
+    // keys, the project to write, other tasks' copies, a hiding character.
+    let never = [
+        wanted(crate::test_path!("/home/me/.ssh"), false),
+        wanted(crate::test_path!("/work/a/src"), true),
+        wanted(crate::test_path!("/work/b/.ovra-copies/t9"), false),
+    ];
+    assert_eq!(part.after_contained(never.to_vec()), note);
+    let hidden = format!("{sdk}2\u{202e}x");
+    assert_eq!(part.after_contained(vec![wanted(&hidden, false)]), note);
+    assert_eq!(folders_asked(&f.core).len(), 1);
+    // Refused again once it may read it: the command writes there.
+    let grant = json!({"method": "agents.grant", "params": {"session": "s2", "path": sdk}});
+    ok(&f.core, grant).await;
+    let _ = part.after_contained(vec![wanted(sdk, false)]);
+    assert_eq!(folders_asked(&f.core)[1], ("w".into(), sdk.into(), true));
+    // An agent asks for no folder itself.
+    let folder = crate::protocol::board::SettingsChange::Folder {
+        path: sdk.into(),
+        write: true,
+    };
+    assert!(
+        f.core
+            .board_request_settings(&caller("s2", ToolRole::Worker), vec![folder], "need it")
+            .is_err()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_folder_question_the_board_refused_is_asked_again_later() {
+    let f = fx_in_sandbox(say()).await;
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "split the work"}});
+    ok(&f.core, start).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    assert!(f.core.spawn_agent(&boss, "w", "x", false).await.is_ok());
+    let part = part(&f.core, "s2");
+    let folders: Vec<String> = (0..12)
+        .map(|n| format!("{}{n}", crate::test_path!("/opt/f")))
+        .collect();
+    for three in folders.chunks(3) {
+        let _ = part.after_contained(three.iter().map(|p| wanted(p, false)).collect());
+    }
+    let asked = folders_asked(&f.core).len();
+    assert!(asked < folders.len(), "{asked}");
+    tokio::time::advance(std::time::Duration::from_secs(61)).await;
+    let _ = part.after_contained(vec![wanted(&folders[11], false)]);
+    assert_eq!(folders_asked(&f.core).len(), asked + 1);
+}

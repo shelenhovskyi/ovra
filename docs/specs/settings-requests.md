@@ -34,7 +34,11 @@ IDE, extension and MCP keys (step C) build on this card later.
      each time the server starts. Apply appends it to the main checkout's
      file as the Servers form does; a worker's worktree also has the
      definitions of the main checkout that its own file does not name
-     (by name or port), so the asking part can start it at once.
+     (by name or port), so the asking part can start it at once;
+   - `folder {path, write}`: a folder beyond the task's boundary
+     (`agents.grant`). Only Ovra asks for one, when the sandbox kept a
+     command out of it (`task-boundary.md`, "Crossing the boundary"); the
+     tool refuses it. A written folder is said in red.
      Anything else does not parse, and the tool says so. Keys and secrets,
      deleting data and pairing a phone are never keys. No text the card
      shows may carry a character that hides or reorders what the person

@@ -91,7 +91,7 @@ pub(super) fn change(
 
 /// `path` without `.`, a doubled or last separator; refused when not
 /// absolute, with `..`, or the whole disk.
-fn clean(path: &str) -> Result<PathBuf, ProtocolError> {
+pub(super) fn clean(path: &str) -> Result<PathBuf, ProtocolError> {
     let given = Path::new(path);
     if !given.is_absolute() || given.components().any(|c| c == Component::ParentDir) {
         return Err(bad(format!("{path} is not an absolute path")));
@@ -106,7 +106,7 @@ fn clean(path: &str) -> Result<PathBuf, ProtocolError> {
 /// Refuses what the path alone shows a grant must not reach: keys and
 /// logins anywhere, a repository's git folder, Ovra's data `data`, and,
 /// to write, what runs as the person, task copies, and the project `root`.
-fn checked(
+pub(super) fn checked(
     path: &Path,
     write: bool,
     data: Option<&Path>,

@@ -139,6 +139,14 @@ pub enum SettingsChange {
     /// A server added to the project's `.ovra/servers.json`, which only the
     /// person changes; never with `env`.
     Server { server: ServerDef },
+    /// A folder beyond the asking task's boundary (`agents.grant`), written
+    /// with `write`. Only Ovra asks for one, when the sandbox refused a
+    /// command a path there (`docs/specs/task-boundary.md`, "Crossing").
+    Folder {
+        path: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        write: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

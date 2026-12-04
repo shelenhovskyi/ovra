@@ -7,6 +7,7 @@ pub(crate) mod accounts;
 mod answer;
 mod aside;
 pub(crate) mod background;
+mod crossing;
 pub(crate) mod edit;
 mod from_terminal;
 mod grants;
@@ -178,6 +179,9 @@ struct Session {
     /// Why Ovra stopped a program of the running tool call
     /// (`resources::prompting`), for the agent once the call ends.
     stopped_note: Option<String>,
+    /// Folders Ovra asked the person to let this session's task use, in
+    /// this run of Ovra (`crossing`): each is asked once.
+    asked_folders: Vec<crate::protocol::agents::BoundaryGrant>,
     /// Its turn ended while work it left in the background ran: what a
     /// finished turn sets off (the coordinator hears, the review opens) waits
     /// until that work ends too (`background`).
@@ -298,6 +302,7 @@ impl Sessions {
                 screen: screen::Screen::default(),
                 partial: String::new(),
                 stopped_note: None,
+                asked_folders: Vec::new(),
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -393,6 +398,7 @@ impl Sessions {
             screen: screen::Screen::default(),
             partial: String::new(),
             stopped_note: None,
+            asked_folders: Vec::new(),
         };
         let _ = self.store.save(&session.stored());
         list.push(session);

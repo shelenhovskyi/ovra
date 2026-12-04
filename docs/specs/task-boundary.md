@@ -115,50 +115,33 @@ grants, never from a command:
 A grant can never cover the "never inside" list; asking for one of those
 says that the person must do it themselves (or use Bypass).
 
-## Platform notes (Mac spike, 2026-12-04)
-
-Per-command Seatbelt works on the owner's Mac (macOS 27.2, Xcode 27.2):
-about 7 ms per command, builds and network in the noise. Findings in
-full: `/mnt/project-files/ovra/permissions-rethink/spike-seatbelt.md`.
-
-- HTTPS needs `com.apple.TrustEvaluationAgent` and
-  `SystemConfiguration.configd`.
-- Xcode and simulators are inside (owner, 2026-12-04, after a security
-  review): the simulator's services (`CoreSimulatorService`, its launch
-  hosts), Core Services, FSEvents, certificate checks, and
-  `~/Library/Logs/CoreSimulator`. What a simulator runs is outside the
-  sandbox, with the person's files and an open network, and
-  `CoreSimulatorService` controls every simulator; the owner accepted
-  both, and the sandbox lists it among its gaps. clang's and swiftc's
-  module cache is the task's own (`CLANG_MODULE_CACHE_PATH`).
-- Left out until the deny log on a Mac shows a tool needs them, each then
-  as narrow as it names: names in the per-user temporary and cache
-  folders (`DARWIN_USER_TEMP_DIR`, which tools use whatever `TMPDIR`
-  says, holds every app's files while they are saved), `system-fsctl`,
-  `diskarbitrationd` and `simdiskimaged` (a runtime the person's own
-  simulators would boot later).
-- SwiftPM's own sandbox cannot start inside Seatbelt: the task note tells
-  agents to run `swift build --disable-sandbox` (the outer sandbox holds).
-
-## Step 1 as built, and what it leaves open
-
-Full access only, where the core's sandbox holds shell commands
-(`Sandbox::contains_shell_commands`: bubblewrap and Seatbelt, not Windows
-yet) and works now; not for a worker across repositories. Only the hook's
-answer contains a command: a command that reaches the CLI's own
-permission flow (`can_use_tool`) is decided by full access's checks, as
-before.
-
-- Claude's Bash tool starts the person's shell outside the sandbox before
-  the wrapped command, so the shell's startup files run as the person. Full
-  access asks before the agent's file tools change them (`.zshenv`,
-  `.zshrc`, `.bashrc`, `.profile`, fish's folder and others). A wrap of the
-  shell itself (a shell prefix setting of the CLI) would close this
-  without a list; to check.
-- That the CLI honours `updatedInput` from a hook is not yet recorded from
-  a real CLI: one fixture from the owner's Mac.
-- The activity log says "allowed by task boundary" when the core decides,
-  before the runtime wraps; a wrap that fails refuses the command after.
+As built (step 3b): the runtime keeps the tool use ids of contained calls
+(until the turn ends); when one ends, it reads the command's own words (its
+result, or the failure's `error`) for "Operation not permitted",
+"Permission denied", "Read-only file system" and, since Linux hides what
+is outside the boundary, "No such file or directory" for a path that is
+there on the computer (`crates/agent-runtime/src/crossing.rs`). The agent
+writes those words, so they only propose:
+- each path becomes its real folder (links followed; a path not made yet,
+  its parent), never the whole disk, a folder holding the home folder, the
+  session's folder, one in it or one holding it, nor what the profile
+  already writes, or for reading already reads;
+- write only inside the home folder and away from the profile's read-only
+  folders (toolchains); a refused write elsewhere asks to read;
+- the agent hears one fixed note whenever a refused path outside its
+  folder is named, whatever the lookup found, so it learns nothing about
+  the computer from it.
+The core (`AgentHost::after_contained`) takes three per command; skips one
+a written grant covers (the sandbox's own line inside it), a path with a
+hiding or control character or over 200 characters, any task copies, and
+what `agents::grants::checked` refuses; asks to write one refused again
+under a read grant. The rest is a settings request with a `folder`
+change, asked once per session (kept only once posted, so a question the
+board's limits refused is asked again) as the session that hit it, so the
+person's "Applied:" answer reaches it; Apply calls `agents.grant`. Agents
+cannot ask for a folder themselves (`request_settings_change` refuses it).
+Not built yet: the sandbox's own refusal log (step 2 above), several paths
+in one question, and Allow for the project.
 
 ## Grants
 

@@ -55,7 +55,9 @@ export type SettingsChange =
   | { key: "model"; model: AgentModel }
   | { key: "effort"; effort: AgentEffort }
   | { key: "agent_limit"; limit: number }
-  | { key: "server"; server: ServerDef };
+  | { key: "server"; server: ServerDef }
+  /** A folder beyond the task's boundary; only Ovra asks for one, when the sandbox refused a command it. */
+  | { key: "folder"; path: string; write?: boolean };
 
 export type EntryBody =
   /** A worker takes these paths (relative, globs allowed). */
