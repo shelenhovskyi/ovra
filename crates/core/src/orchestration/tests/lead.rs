@@ -946,7 +946,7 @@ async fn asked_to_take_it_on_the_coordinator_goes_on_once_with_what_failed() {
         .unwrap_or_default();
     let note = said.iter().find_map(|m| match m {
         AgentMessage::UserText { text, from } if text.starts_with("The Coordinator goes on") => {
-            Some(from.clone())
+            Some(*from)
         }
         _ => None,
     });

@@ -219,6 +219,7 @@ async fn answer(core: &Core, message: Message) {
             coordinator::say(core, &project, said);
         }
         Ok(Answer::Say(asked)) => {
+            let asked = *asked;
             let sent = board::answer_in_words(core, &asked.task, &asked.id, &text);
             let answer = QuestionAnswer {
                 task: asked.task,
@@ -341,7 +342,7 @@ enum Answer {
     /// Open questions with the option (from 0) the person picked in words.
     Questions(Vec<(board::OpenQuestion, usize)>),
     /// The open question the person's message answers in their own words.
-    Say(board::OpenQuestion),
+    Say(Box<board::OpenQuestion>),
 }
 
 /// The Coordinator's own answer, or why the message becomes a task.
@@ -413,7 +414,7 @@ async fn answered(
             .flatten()
             .filter(|q| lead::pass_target(core, &q.task).is_some());
         return asked
-            .map(Answer::Say)
+            .map(|q| Answer::Say(Box::new(q)))
             .ok_or_else(|| "the Coordinator named no open question".into());
     }
     if let Some(label) = pass_label(&answer) {
