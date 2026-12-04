@@ -14,9 +14,11 @@ does not see what waits in the others until they open the menu.
 
 ## What A is
 
-1. **The list holds every open project as a block.** One Coordinator row on
-   top, then one block per open project, then the foot ("Open a folder…",
-   Earlier tasks).
+1. **The list holds every open project as a block.** One block per open
+   project, then the foot ("Open a folder…", Earlier tasks). Each project
+   keeps its own Coordinator (owner, 2026-12-04: "Coordinators must be
+   separate"): its row is the first row of its block. With one project open
+   there are no blocks and the Coordinator row is pinned on top, as before.
 2. **A block** has a head: the project's mark (two letters in the project's
    own colour), its name cut with "…" when long (full name on hover), a
    chevron that folds it, and a ⋯ menu with Fold or Unfold and Close
@@ -32,7 +34,8 @@ does not see what waits in the others until they open the menu.
 5. **The window's project is the project of what is open.** Opening a task in
    another block makes that project the window's project (top bar name and
    branch, Files, Terminal, Search, Git all follow), with the task open,
-   not the Coordinator. Opening the Coordinator keeps the window's project.
+   not the Coordinator. Opening a block's Coordinator makes its project the
+   window's too.
 6. **Open projects.** A project joins the list when it is opened (Open a
    folder…, the project menu, the start screen, a reload restores the
    list). Close project in a block's ⋯ menu takes it out of the list; when
@@ -47,8 +50,7 @@ does not see what waits in the others until they open the menu.
 
 Each step lands on `main` on its own, with tests.
 
-- **S1. Blocks.** Points 1 to 7. The Coordinator row opens the Coordinator
-  of the window's project (until S4). With one project open the block has
+- **S1. Blocks.** Points 1 to 7. With one project open the block has
   no head (the top bar names the project) and the list looks as before. The top bar's "Needs you" stays the
   window's project's (ADR 0022) until S2.
 - **S2. Needs you across open projects.** The one count and its list cover
@@ -64,16 +66,12 @@ Each step lands on `main` on its own, with tests.
   Changes, Files and Terminal then show the chosen part, and say whose.
   The lead's conversation does not repeat a part's approval; it says "N
   parts want approval" with a link that opens the Parts tab.
-- **S4. One Coordinator for all open projects.** A core change (the
-  Coordinator's conversation is per project today): the conversation
-  belongs to the window, it knows every open project, and a task starts in
-  the project the person names or else the window's project. The composer
-  shows a project chip only while more than one project is open. Needs an
-  ADR amendment before code.
+- **S4. Dropped** (owner, 2026-12-04): there is no Coordinator for all open
+  projects. Each block has its own Coordinator row (point 1).
 
 ## Not in this
 
-Several windows, a project in two windows, dragging blocks to reorder,
+One Coordinator for several projects, several windows, a project in two windows, dragging blocks to reorder,
 blocks folding on their own, colours anywhere but the project mark.
 
 ## Tests

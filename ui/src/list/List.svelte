@@ -1,8 +1,8 @@
 <script lang="ts">
 // The list (docs/specs/redesign-list.md, track L; several projects:
-// docs/specs/several-projects.md): the pinned Coordinator row, then each open
-// project's tasks (one block each, ProjectBlock.svelte; with one project, no
-// head), and "Open a folder…" and Earlier tasks at the foot. While the
+// docs/specs/several-projects.md): the pinned Coordinator row, then the
+// project's tasks; with several projects open, one block each
+// (ProjectBlock.svelte), each with its own Coordinator row first, and "Open a folder…" and Earlier tasks at the foot. While the
 // pointer is over the list or the keyboard is in it, no row moves.
 // Keys: Up and Down walk the rows, Home and End jump, Enter opens.
 import { agentSessions } from "../agents/sessions.svelte";
@@ -18,7 +18,7 @@ import { clock, tickClock } from "../kit/clock.svelte";
 import type { Project, ProjectId, SessionId } from "../lib/protocol";
 import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
-import { intoProjectOf } from "../needs/project";
+import { intoProject, intoProjectOf } from "../needs/project";
 import { provideSearchExtras } from "../palette/extras";
 import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
@@ -122,6 +122,17 @@ function onkeydown(event: KeyboardEvent): void {
         : Math.max(0, Math.min(rows.length - 1, at + (event.code === "ArrowDown" ? 1 : -1)));
   event.preventDefault();
   rows[to]?.focus();
+}
+
+/** Opens a block's Coordinator: each project keeps its own (owner, 2026-12-04); another block's first opens its project. */
+async function openCoordinatorOf(project: ProjectId): Promise<void> {
+  try {
+    await intoProject(transport, workspace, project);
+  } catch (err) {
+    announce(`Could not open the project: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  workspace.openCoordinator();
 }
 
 /** Opens a task; one of another block first makes its project the window's. */
@@ -256,7 +267,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
   {onkeydown}
 >
-  <div class="head">
+  {#if !several}<div class="head">
     <button
       type="button"
       class="coordinator"
@@ -272,7 +283,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
       </span>
     </button>
-  </div>
+  </div>{/if}
   <div class="body">
     {#each projects as project (project.id)}<ProjectBlock
         {project}
@@ -287,6 +298,12 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         onmenu={menu}
         onfold={() => blocks.fold(project.id)}
         onheadmenu={(at) => headMenu(at, project)}
+        coordinator={{
+          open: selected === "coordinator" && workspace.project?.id === project.id,
+          ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false }),
+          title: `${project.name}'s Coordinator: tell it what to do`,
+        }}
+        oncoordinator={() => void openCoordinatorOf(project.id)}
       />{/each}
   </div>
   <div class="foot" data-toasts-above>

@@ -197,7 +197,9 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   expect(text(".pmark")).toEqual(["SH", "SI"]);
   // Several blocks: the warm rows say it in each block, no heading.
   expect(text(".group")).toEqual([]);
-  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Add share sheet"]);
+  // Each project keeps its own Coordinator: one row first in each block, none pinned above them.
+  expect(text("[data-row] .title")).toEqual(["Coordinator", "Fix the login form", "Coordinator", "Add share sheet"]);
+  expect(target.querySelector('[data-row="coordinator"]')).toBeNull();
 
   // Folded: the head alone, with the glyph of what waits there.
   target.querySelectorAll<HTMLElement>(".fold")[1]?.click();
@@ -213,6 +215,14 @@ it("shows each open project as a block, folds one to its glyph, and opens anothe
   await settle();
   expect(workspace.project?.id).toBe("p2");
   expect(workspace.selected).toBe("s2");
+
+  // The other block's Coordinator opens that project's own Coordinator.
+  target.querySelector<HTMLElement>('[data-row="coordinator:p1"]')?.click();
+  await settle();
+  expect(workspace.project?.id).toBe("p1");
+  expect(workspace.selected).toBe("coordinator");
+  expect(target.querySelector('[data-row="coordinator:p1"]')?.getAttribute("aria-current")).toBe("page");
+  expect(target.querySelector('[data-row="coordinator:p2"]')?.getAttribute("aria-current")).toBeNull();
 });
 
 it("shows no block head while one project is open", async () => {

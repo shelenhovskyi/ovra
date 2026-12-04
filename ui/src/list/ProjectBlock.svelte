@@ -36,6 +36,8 @@ let {
   onmenu,
   onfold,
   onheadmenu,
+  coordinator = null,
+  oncoordinator,
 }: {
   project: Project;
   /** The project's tasks, as the list draws them. */
@@ -52,6 +54,13 @@ let {
   onmenu: (at: MenuAnchor, id: SessionId) => void;
   onfold: () => void;
   onheadmenu: (at: MenuAnchor) => void;
+  /**
+   * With several projects open, each block has its own Coordinator row, first
+   * (owner, 2026-12-04: Coordinators stay one per project). `open`: it is the
+   * page in the centre; `text`: its status line, for the window's project.
+   */
+  coordinator?: { open: boolean; text: string; fresh: boolean; title: string } | null;
+  oncoordinator?: () => void;
 } = $props();
 
 const { transport, workspace } = useOvra();
@@ -201,6 +210,23 @@ $effect(() => {
   {#if !folded || !head}
     <div class="rows" class:sliding bind:this={body}>
       <span class="ghost" bind:this={ghost} aria-hidden="true"></span>
+      {#if head && coordinator}
+        <button
+          type="button"
+          class="row co"
+          data-row="coordinator:{project.id}"
+          aria-current={coordinator.open ? "page" : undefined}
+          tabindex={coordinator.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
+          title={coordinator.title}
+          onclick={() => oncoordinator?.()}
+        >
+          <span class="co-icon" aria-hidden="true"><Icon name="network" small /></span>
+          <span class="text">
+            <span class="title">Coordinator</span>
+            {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
+          </span>
+        </button>
+      {/if}
       {#if needs.length > 0}
         <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
         <!-- With several projects the warm rows say it in each block; the heading stays for one project. -->
@@ -237,6 +263,71 @@ $effect(() => {
 </section>
 
 <style>
+  /* A block's Coordinator row: a row like a task's, its icon where a task's glyph stands. */
+  .co {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-3);
+    width: 100%;
+    min-height: var(--row);
+    padding: var(--sp-1) var(--sp-3);
+    color: var(--text);
+    font: var(--t-small);
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .co:hover {
+    background: var(--s3);
+  }
+  .co[aria-current="page"],
+  .co[aria-current="page"]:hover {
+    background: var(--sel);
+  }
+  .co-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 14px;
+    color: var(--accent);
+  }
+  .co .text {
+    display: flex;
+    flex: 1;
+    gap: var(--sp-2);
+    align-items: baseline;
+    min-width: 0;
+  }
+  .co .title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font: var(--t-body);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .co .status {
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+    color: var(--text-2);
+    font: var(--t-caption);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .co .status.fresh {
+    color: var(--accent);
+  }
+  @media (forced-colors: active) {
+    .co[aria-current="page"]:not(:focus-visible) {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
+  }
   .block {
     display: flex;
     flex: none;
