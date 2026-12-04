@@ -3,6 +3,7 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
 import { browserPicks } from "../browser/picks.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
@@ -257,4 +258,42 @@ it("takes a line the Preview asks for into the field, after what is there", asyn
   expect(field.value).toBe("Also the footer\n\nFix the errors the page pg1 logged in its console (browser_console).");
   expect(document.activeElement).toBe(field);
   expect(browserPicks(core).asks.size).toBe(0);
+});
+
+it("says whose question an answer went to when a part asked it", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Check CR tasks", { state: "idle" });
+  const part = core.addSession("p1", "Manual run", { state: "idle" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [{ session: part.id, name: "manual-run", branch: "ovra/t1/m", worktree: "/wt/t1/m", kept: null }],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  core.boards.set("t1", [
+    {
+      id: "b47",
+      author: { kind: "worker", name: "manual-run" },
+      body: { kind: "question", to: { kind: "person" }, text: "Set the amount to 3 and answer Done." },
+    },
+  ]);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  taskBoards(core).watch("t1");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
+  await settle();
+  const field = document.querySelector<HTMLTextAreaElement>("#task-answer");
+  if (!field) throw new Error("no answer field");
+  field.value = "Done";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  document.querySelector<HTMLFormElement>("[data-testid=task-question]")?.requestSubmit();
+  await settle();
+  expect(core.sent("board.answer")[0]?.params).toMatchObject({ task: "t1", question: "b47", text: "Done" });
+  const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
+  expect(result?.textContent).toBe("Answered manual-run: Done");
 });

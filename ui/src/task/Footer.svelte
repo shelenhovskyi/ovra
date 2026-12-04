@@ -181,7 +181,9 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
   });
   if (!task.error) {
     answer = "";
-    footer.answer(withFiles ? "Answered" : `Answered: ${body}`);
+    // A part's question says whose it was: the line stays under the lead's conversation, where the part is not.
+    const to = entry.author.kind === "worker" ? ` ${entry.author.name}` : "";
+    footer.answer(withFiles ? `Answered${to}` : `Answered${to}: ${body}`);
   }
 }
 

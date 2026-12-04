@@ -20,7 +20,7 @@ import type {
 } from "../lib/protocol";
 
 /** What the list reads of a task: who leads it and its parts' setup. */
-type TaskShape = Pick<Task, "id" | "coordinator"> & { workers: Pick<Worker, "session" | "setup">[] };
+type TaskShape = Pick<Task, "id" | "coordinator"> & { workers: Pick<Worker, "session" | "setup" | "name">[] };
 
 /** What one entry is, inside its kind. */
 type What =
@@ -28,8 +28,12 @@ type What =
   | { what: "tool"; request: PermissionRequest }
   /** The agent's browser wants to open another site. */
   | { what: "site"; ask: NavigationAsk }
-  /** A part's (or the coordinator's) question to the person, on the task's board. */
-  | { what: "question"; entry: BoardEntry }
+  /**
+   * A part's (or the coordinator's) question to the person, on the task's board. It is answered in
+   * the task's own footer, so `session` is the lead; `asker` is the part that asked and stands still
+   * until the answer comes, for its own word.
+   */
+  | { what: "question"; entry: BoardEntry; asker?: SessionId }
   /** A plan first session finished its plan: it waits for Approve plan. */
   | { what: "plan" }
   /** The account the agent runs with is signed out. */
@@ -110,8 +114,15 @@ export function needs(source: NeedsSource): Need[] {
   for (const task of source.tasks) {
     const lead = task.coordinator ?? task.workers[0]?.session;
     if (!lead) continue;
-    for (const entry of source.questions?.get(task.id) ?? [])
-      add("question", `question:${task.id}:${entry.id}`, lead, entry.at_ms, { what: "question", entry });
+    for (const entry of source.questions?.get(task.id) ?? []) {
+      const by = entry.author;
+      const asker = by.kind === "worker" ? task.workers.find((w) => w.name === by.name)?.session : undefined;
+      add("question", `question:${task.id}:${entry.id}`, lead, entry.at_ms, {
+        what: "question",
+        entry,
+        ...(asker ? { asker } : {}),
+      });
+    }
   }
   for (const session of source.sessions)
     if (session.planning && session.status.state === "idle")
@@ -188,10 +199,12 @@ export function perTask(rows: readonly Row[]): TaskRow[] {
 /**
  * The first kind of `lead`'s task that waits, for its word (`kit/status.ts`
  * `word`); null when nothing of it does. A part's id gives what waits of that
- * part alone.
+ * part alone, its question to the person too.
  */
 export function needsOf(list: readonly Need[], lead: SessionId): Needs | null {
-  return list.find((n) => n.lead === lead || n.session === lead)?.kind ?? null;
+  return (
+    list.find((n) => n.lead === lead || n.session === lead || (n.what === "question" && n.asker === lead))?.kind ?? null
+  );
 }
 
 /**

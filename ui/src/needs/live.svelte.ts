@@ -31,7 +31,7 @@ export class LiveNeeds {
     };
     for (const [session, role] of this.#sessions.roles) {
       if (role.kind === "coordinator") of(role.task).coordinator = session;
-      else of(role.task).workers.push({ session, setup: role.setup });
+      else of(role.task).workers.push({ session, setup: role.setup, name: role.name });
     }
     return [...byTask.values()];
   });

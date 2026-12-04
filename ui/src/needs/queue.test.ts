@@ -101,6 +101,20 @@ describe("needs", () => {
     expect([needsOf(list, "w2"), needsOf(list, "c")]).toEqual(["failed", "approval"]);
   });
 
+  it("gives a part's question to the person to that part, answered in its task's footer", () => {
+    const asked: BoardEntry = { ...question("b47", 5), author: { kind: "worker", name: "worker w2" } };
+    const list = needs(
+      source({
+        sessions: [session("c", "idle"), session("w1", "idle"), session("w2", "idle")],
+        tasks: [task("t", "c", ["w1", "w2"])],
+        questions: new Map([["t", [asked]]]),
+      }),
+    );
+    expect(list).toMatchObject([{ key: "question:t:b47", lead: "c", session: "c", asker: "w2" }]);
+    // The part that asked stands still for the person: its word is the question, not done.
+    expect([needsOf(list, "w2"), needsOf(list, "w1"), needsOf(list, "c")]).toEqual(["question", null, "question"]);
+  });
+
   it("leaves out what the person does not see and what does not wait", () => {
     const list = needs(
       source({
