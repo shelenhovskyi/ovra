@@ -10,6 +10,8 @@ const { transport, project }: { transport: Transport; project: ProjectId } = $pr
 
 let copies = $state<Copies | null>(null);
 let busy = $state(false);
+/** Clean up ran: what it left is work that waits for the person. */
+let cleaned = $state(false);
 
 $effect(() => {
   copies = null;
@@ -28,6 +30,7 @@ async function cleanUp(): Promise<void> {
   try {
     const { data } = await transport.call({ method: "orchestration.clean_up", params: { project } });
     copies = data;
+    cleaned = true;
   } catch {
     // The line shows what the core last said.
   } finally {
@@ -39,7 +42,12 @@ async function cleanUp(): Promise<void> {
 {#if copies?.disk && copies.disk.bytes > 0}
   <div class="xrow" data-testid="copies-disk">
     <span class="text">Task copies use {diskLabel(copies.disk)}</span>
-    {#if copies.stopped > 0}
+    {#if copies.stopped > 0 && cleaned}
+      <span class="hint" data-testid="copies-waiting"
+        >{copies.stopped === 1 ? "1 stopped task keeps its copy" : `${copies.stopped} stopped tasks keep their copies`} until
+        you keep or discard the work.</span
+      >
+    {:else if copies.stopped > 0}
       <button
         type="button"
         class="btn sm"

@@ -61,3 +61,17 @@ it("shows nothing without copies", async () => {
   await settle();
   expect(target.querySelector("[data-testid=copies-disk]")).toBeNull();
 });
+
+it("says which stopped tasks keep their copies after Clean up, as their work waits", async () => {
+  const gb = 1024 ** 3;
+  const target = show(
+    { disk: { bytes: gb, complete: true }, stopped: 2 },
+    { disk: { bytes: gb, complete: true }, stopped: 1 },
+    [],
+  );
+  await settle();
+  target.querySelector<HTMLButtonElement>("button")?.click();
+  await settle();
+  expect(target.querySelector("[data-testid=copies-waiting]")?.textContent).toContain("1 stopped task keeps its copy");
+  expect(target.querySelector("button")).toBeNull();
+});
