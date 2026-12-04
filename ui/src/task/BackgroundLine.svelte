@@ -3,7 +3,7 @@
 // run_in_background, a subagent): one line each above the composer, with how
 // long it has run, its output's end one press away, and Stop. The agent goes
 // on by itself once the work ends, so the task stays Working until then.
-import { elapsed } from "../agents/steps";
+import { elapsed } from "../kit/time";
 import type { BackgroundJob, SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
