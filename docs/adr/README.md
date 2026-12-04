@@ -22,3 +22,7 @@ layout of `docs/specs/redesign-board.md`):
   words reach a part through the Coordinator, unchanged (accepted).
 - [0026](0026-task-boundary.md) The task boundary: the sandbox decides,
   not the command's text (accepted).
+- [0027](0027-parts-ask-through-the-coordinator.md) Parts ask the person
+  through their task's coordinator (accepted).
+- [0028](0028-the-coordinator-as-a-partner.md) The Coordinator as a
+  partner: one conversation, a journal, how much it decides (accepted).
