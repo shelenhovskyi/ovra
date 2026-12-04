@@ -7,6 +7,8 @@
 import { type ListItem, listItems, plain } from "./items";
 
 /** Sections whose name marks an answer as such a report. */
+/** A Needs you section that says nothing waits. */
+const NOTHING = /^(?:nothing|no (?:decision|action|question)s?\b|none\b)/i;
 const MARKS = /^(needs you|ready to start|status)$/i;
 const STATUS = /^status$/i;
 /** A `## Status` line: what it says it is, then the words. */
@@ -79,6 +81,11 @@ export function reportSections(text: string): Report | null {
       }
     }
     const needs = /^needs you$/i.test(head.title);
+    // "Nothing needs a decision. Two things to be aware…": no ask, so no Needs you; its words join the result.
+    if (needs && NOTHING.test(body)) {
+      intro = [intro, body].filter(Boolean).join("\n\n");
+      return;
+    }
     sections.push({ title: head.title, ...lineOf(body, needs ? "question" : "item"), text: body, needs });
   });
   return { intro, status, sections };

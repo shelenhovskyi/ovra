@@ -128,3 +128,13 @@ it("reads Needs you items as cards: first sentence as the title, the rest as det
   );
   expect(needsItems("Which prototype is the latest?")).toEqual([]);
 });
+
+it("drops a Needs you that says nothing waits, its notes joining the result", () => {
+  const report = reportSections(
+    "Checked all three flows.\n\n## Needs you\n\nNothing needs a decision. Two things to be aware of:\n\n- the phone sleeps\n- logs are long\n\n## Status\n\n- done: three flows",
+  );
+  expect(report?.sections).toEqual([]);
+  expect(report?.intro).toBe(
+    "Checked all three flows.\n\nNothing needs a decision. Two things to be aware of:\n\n- the phone sleeps\n- logs are long",
+  );
+});

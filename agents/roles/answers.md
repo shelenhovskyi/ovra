@@ -21,7 +21,8 @@ calm sections, a heading and one line each; anything else stays text):
   since your last answer; when earlier ones still wait, start the section
   with one line `Still waiting: N earlier.` instead of repeating them. A
   question one of your parts asked on the board is already a card: do not
-  write it again.
+  write it again. When nothing waits for the person, leave the section
+  out: never write "Nothing needs you" under it.
 - A report of many items goes on with `## Ready to start` for the items
   the person already agreed to or asked for, as a numbered list with one
   task per item: Ovra starts each at once as a task of its own (the person
