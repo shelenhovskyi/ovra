@@ -1,17 +1,24 @@
 <script lang="ts">
-// Test-only host: a task's model and effort word, or without a task the
-// plan's usage line of Settings > Agents, with the shell's context.
+// Test-only host: a task's model and effort word, the new-task box's run
+// settings, or else the plan's usage line of Settings > Agents, with the shell's context.
+import type { Composer } from "../home/new-task.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
 import LevelChip from "./LevelChip.svelte";
 import PlanUsage from "./PlanUsage.svelte";
+import RunSettings from "./RunSettings.svelte";
 
-let { transport, workspace, session }: { transport: Transport; workspace: Workspace; session?: SessionInfo } = $props();
+let {
+  transport,
+  workspace,
+  session,
+  composer,
+}: { transport: Transport; workspace: Workspace; session?: SessionInfo; composer?: Composer } = $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-{#if session}<LevelChip {session} />{:else}<PlanUsage />{/if}
+{#if session}<LevelChip {session} />{:else if composer}<RunSettings {composer} />{:else}<PlanUsage />{/if}

@@ -9,7 +9,7 @@ import { Composer } from "./new-task.svelte";
 function setup() {
   const core = new FakeAgentCore();
   const accounts = new Accounts(core);
-  const prefs = { planFirst: true, attempts: true, pickModel: true, multiRepo: true };
+  const prefs = { planFirst: true, attempts: true, multiRepo: true };
   const extras = { prefs, startable: () => ["gemini" as const] };
   const sessions = new AgentSessions(core);
   const composer = new Composer(sessions, accounts, new ContextDrafts(core), () => "p1", extras);
@@ -187,8 +187,8 @@ describe("the Coordinator field", () => {
   });
 
   it("offers the Extras only where they apply, and sends what was chosen", async () => {
-    const { core, composer, prefs } = setup();
-    expect([composer.offersPlan, composer.offersAttempts, composer.offersModel]).toEqual([false, false, true]);
+    const { core, composer } = setup();
+    expect([composer.offersPlan, composer.offersAttempts]).toEqual([false, false]);
     composer.how = "solo";
     composer.tries = 2;
     composer.plan = true;
@@ -201,8 +201,20 @@ describe("the Coordinator field", () => {
       ["claude", true, "haiku"],
       ["gemini", true, undefined],
     ]);
-    prefs.pickModel = false;
-    expect(composer.offersModel).toBe(false);
+    // The run settings' choice stays for the next task.
+    expect(composer.model).toBe("haiku");
+  });
+
+  it("sends a chosen effort with the model as the task's fixed level", async () => {
+    const { core, composer } = setup();
+    composer.model = "opus";
+    composer.effort = "high";
+    composer.text = "Think hard";
+    await composer.start();
+    const params = core.sent("orchestration.start")[0]?.params;
+    expect([params?.model, params?.levels]).toEqual([undefined, { fixed: { model: "opus", effort: "high" } }]);
+    composer.agent = "gemini";
+    expect(composer.level).toBeNull();
   });
 
   it("gives other repositories to one agent in its own copy, never to a Coordinator", async () => {

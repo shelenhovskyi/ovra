@@ -593,7 +593,7 @@ it("lists the extras that were on first, and a switch flipped now stays in its r
     }));
   expect(groups().slice(0, 2)).toEqual([
     { name: "On", rows: ["offer-second-opinion"] },
-    { name: "Starting tasks", rows: ["offer-plan-first", "offer-attempts", "offer-model", "offer-multi-repo"] },
+    { name: "Starting tasks", rows: ["offer-plan-first", "offer-attempts", "offer-multi-repo"] },
   ]);
   // Each switch is named by its short label, with its one line as the description.
   const plan = target.querySelector<HTMLInputElement>("[data-testid=offer-plan-first]");

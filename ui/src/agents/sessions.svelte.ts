@@ -18,6 +18,7 @@ import type {
   FailedWorker,
   FileChange,
   Leftover,
+  Level,
   NotResumed,
   Pressure,
   ProjectId,
@@ -73,13 +74,18 @@ export type SessionRole =
       after: { first: SessionId | null; start: After["start"]; state: AfterState | null } | null;
     };
 
+/** What the person chose for a start: a model, or a model and effort from the run settings. */
+export type Chosen = AgentModel | Level | null;
+
 /**
- * The `model` and `levels` params for a start: only Claude takes them. A model the person picked wins; otherwise
+ * The `model` and `levels` params for a start: only Claude takes them. What the person picked wins; otherwise
  * Settings' rule for models and effort (docs/specs/model-effort.md), and none means the account's own.
  */
-function modelFor(agent: AgentKind, model: AgentModel | null): { model?: AgentModel; levels?: TaskLevels } {
+function modelFor(agent: AgentKind, chosen: Chosen): { model?: AgentModel; levels?: TaskLevels } {
   if (agent !== "claude") return {};
-  if (model) return { model };
+  if (typeof chosen === "string") return { model: chosen };
+  if (chosen?.effort) return { levels: { fixed: chosen } };
+  if (chosen?.model) return { model: chosen.model };
   const levels = startLevels(agentPrefs.levelRule);
   return levels ? { levels } : {};
 }
@@ -544,7 +550,7 @@ export class AgentSessions {
     prompt: string,
     context: ContextItem[] = [],
     agent: AgentKind = "claude",
-    model: AgentModel | null = null,
+    model: Chosen = null,
     fromCoordinator = false,
   ): Promise<SessionId> {
     const { data } = await this.transport.call({
@@ -573,7 +579,7 @@ export class AgentSessions {
     text: string,
     context: ContextItem[] = [],
     agent: AgentKind = "claude",
-    model: AgentModel | null = null,
+    model: Chosen = null,
     account: string | null = null,
   ): Promise<void> {
     await this.transport.call({
@@ -597,7 +603,7 @@ export class AgentSessions {
     prompt: string,
     agent: AgentKind = "claude",
     context: ContextItem[] = [],
-    model: AgentModel | null = null,
+    model: Chosen = null,
   ): Promise<SessionId> {
     return this.startAttempts(project, prompt, [agent], context, model);
   }
@@ -651,7 +657,7 @@ export class AgentSessions {
     prompt: string,
     agents: AgentKind[],
     context: ContextItem[] = [],
-    model: AgentModel | null = null,
+    model: Chosen = null,
     planFirst = false,
     repos: ProjectId[] = [],
     fromCoordinator = false,
@@ -725,7 +731,7 @@ export class AgentSessions {
     mode: "direct" | "research" = "direct",
     context: ContextItem[] = [],
     agent: AgentKind = "claude",
-    model: AgentModel | null = null,
+    model: Chosen = null,
     planFirst = false,
   ): Promise<SessionInfo> {
     // Messages may arrive before the reply: collect them from the start.
