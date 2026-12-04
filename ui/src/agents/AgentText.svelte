@@ -171,11 +171,13 @@ function onclick(event: MouseEvent): void {
     color: var(--accent);
   }
   /* Inline code: a faint tint, no edge and no padding above or below, so it
-     is no taller than the text around it and a line full of names stays calm. */
+     is no taller than the text around it and a line full of names stays calm.
+     The tint is the text's colour, not a surface's, so it shows on whatever it
+     sits on: the message, a table cell, the table's header, a card. */
   .md :global(code) {
     font-family: var(--mono);
     font-size: 0.88em;
-    background: color-mix(in srgb, var(--s3) 70%, transparent);
+    background: color-mix(in srgb, var(--text) 11%, transparent);
     padding: 0 var(--sp-1);
     /* --r-xs (8 px) would make a pill of a code span; 4 px is the smallest radius allowed. */
     border-radius: 4px;
@@ -274,7 +276,8 @@ function onclick(event: MouseEvent): void {
   .md :global(.file) {
     color: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--s4);
+    /* Text-tinted, so the line shows on a table's rows and header too. */
+    text-decoration-color: color-mix(in srgb, var(--text) 30%, transparent);
     text-underline-offset: 3px;
     white-space: nowrap;
   }

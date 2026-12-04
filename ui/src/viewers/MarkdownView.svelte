@@ -90,7 +90,8 @@ async function openWeb(url: string) {
   .markdown :global(code) {
     font-family: var(--mono);
     font-size: var(--fs-ui);
-    background: var(--s3);
+    /* The text's colour as a tint: it shows on any surface, a table cell too. */
+    background: color-mix(in srgb, var(--text) 11%, transparent);
     padding: 1px var(--sp-1);
     border-radius: var(--radius-xs);
   }

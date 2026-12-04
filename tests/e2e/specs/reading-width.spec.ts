@@ -59,6 +59,46 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     // A table never leaves the text's column: its cells wrap instead.
     expect(at.table).toEqual(at.text);
 
+    // Inline code shows on every surface it sits on: the text, a table's
+    // rows and its header (the tint is the text's colour, not a surface's).
+    for (const scheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const ratios = await centre.evaluate((el) => {
+        const rgba = (c: string) => {
+          const v = (c.match(/[\d.]+/g) ?? []).map(Number);
+          // "color(srgb r g b / a)" is 0..1, "rgb(r, g, b)" is 0..255.
+          const k = c.startsWith("color(") ? 255 : 1;
+          return { r: v[0] * k, g: v[1] * k, b: v[2] * k, a: v[3] ?? 1 };
+        };
+        const lum = (c: { r: number; g: number; b: number }) => {
+          const ch = (x: number) => {
+            const v = x / 255;
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+        };
+        const codes = [...el.querySelectorAll<HTMLElement>(".md p code, .md th code, .md td code")];
+        return codes.map((code) => {
+          // The first opaque surface under the code: its cell, its row, the table, the page.
+          let under = code.parentElement ?? code;
+          while (rgba(getComputedStyle(under).backgroundColor).a < 1 && under.parentElement)
+            under = under.parentElement;
+          const s = rgba(getComputedStyle(under).backgroundColor);
+          const c = rgba(getComputedStyle(code).backgroundColor);
+          const mix = {
+            r: c.r * c.a + s.r * (1 - c.a),
+            g: c.g * c.a + s.g * (1 - c.a),
+            b: c.b * c.a + s.b * (1 - c.a),
+          };
+          const [hi, lo] = [lum(mix), lum(s)].sort((a, b) => b - a);
+          return { in: code.parentElement?.tagName, ratio: (hi + 0.05) / (lo + 0.05) };
+        });
+      });
+      expect(new Set(ratios.map((r) => r.in))).toEqual(new Set(["P", "TH", "TD"]));
+      for (const r of ratios) expect(r.ratio, `${scheme} ${r.in}`).toBeGreaterThan(1.2);
+    }
+    await page.emulateMedia({ colorScheme: null });
+
     // A wide window keeps the whole reading width with the side open too.
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.keyboard.press("Escape");

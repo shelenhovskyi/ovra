@@ -1173,11 +1173,11 @@ const HARSH_MESSAGE: &str = concat!(
     "target/release-candidate/x86_64-unknown-linux-gnu/ovra-daemon-with-a-very-long-name-and-more  4 821 337 bytes  sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\n",
     "target/release-candidate/aarch64-apple-darwin/ovra-daemon-with-a-very-long-name-and-even-more  4 790 112 bytes  sha256:60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752\n",
     "```\n\n",
-    "| Platform | Size | Before | After | Change | Time | Cache | Notes |\n",
+    "| Platform | Size | Before | After | Change | Time | Cache | Notes on `cfg` |\n",
     "| --- | --- | --- | --- | --- | --- | --- | --- |\n",
-    "| x86_64-unknown-linux-gnu | 4.8 MB | 4.7 MB | 4.8 MB | +2.1% | 41 s | warm | new feature flags for the sandbox helper |\n",
+    "| x86_64-unknown-linux-gnu | 4.8 MB | 4.7 MB | 4.8 MB | +2.1% | 41 s | warm | new `sandbox` flags for the helper |\n",
     "| aarch64-apple-darwin | 4.7 MB | 4.7 MB | 4.7 MB | 0.0% | 39 s | cold | nothing changed |\n\n",
-    "Next I run the command below.",
+    "Next I run `just perf`.",
 );
 
 /// The parts of a task that starts with "Split": names as long
