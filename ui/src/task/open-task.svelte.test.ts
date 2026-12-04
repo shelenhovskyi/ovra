@@ -592,3 +592,44 @@ it("says when a task whose plan hit its limit goes on, and cancels that on reque
   expect(core.sent("agents.cancel_plan_wait").map((c) => c.params)).toEqual([{ session: "s1" }]);
   expect(task.planWait).toBe(null);
 });
+
+it("starts a fresh report's Ready to start items by itself, once, and Undo stops them and offers them again", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Fix it", { state: "idle" });
+  info.status_since_ms = Date.now();
+  core.transcripts.set(info.id, [
+    { kind: "user_text", text: "Fix the pins", from: "person" },
+    {
+      kind: "assistant_text",
+      text: "Done with the first.\n\n## Ready to start\n1. Fix the baseline pin\n2. Fix the lock pin",
+    },
+  ]);
+  const { task } = await openTask(core);
+  const by = { agent: "claude" as const, account: null, model: null };
+  await task.autoStartReady(by);
+  expect(core.sent("orchestration.start")).toHaveLength(2);
+  expect([task.itemsStarted, task.itemsAuto, task.canUndoItems]).toEqual([[1, 2], true, true]);
+  // Asked again (the sheet's effect runs again), nothing more starts.
+  await task.autoStartReady(by);
+  expect(core.sent("orchestration.start")).toHaveLength(2);
+  await task.undoItems();
+  expect(core.sent("agents.stop")).toHaveLength(2);
+  expect([task.itemsStarted, task.items.length]).toEqual([null, 2]);
+  await task.autoStartReady(by);
+  expect(core.sent("orchestration.start")).toHaveLength(2);
+});
+
+it("leaves an old report's Ready to start to the person's press", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Fix it", { state: "idle" });
+  info.status_since_ms = Date.now() - 31 * 60_000;
+  core.transcripts.set(info.id, [
+    { kind: "user_text", text: "Fix the pins", from: "person" },
+    { kind: "assistant_text", text: "Done.\n\n## Ready to start\n1. Fix the baseline pin" },
+  ]);
+  const { task } = await openTask(core);
+  await task.autoStartReady({ agent: "claude", account: null, model: null });
+  expect([core.sent("orchestration.start").length, task.itemsStarted]).toEqual([0, null]);
+});

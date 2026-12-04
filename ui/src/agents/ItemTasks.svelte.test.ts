@@ -83,3 +83,15 @@ it("says what started instead of the list", () => {
   expect(line()).toContain("Started items 1, 2 and 3");
   expect(button()).toBeNull();
 });
+
+it("says what started by itself in one line, with Undo", () => {
+  const onundo = vi.fn();
+  app = mount(ItemTasks, {
+    target: document.body,
+    props: { items: items.slice(0, 1), free: 2, why: null, started: [1], auto: true, onstart: () => undefined, onundo },
+  });
+  expect(line()).toBe("Started “Race in watch.rs” as its own task.");
+  expect(document.querySelector("h4")).toBeNull();
+  document.querySelector<HTMLButtonElement>("[data-testid=agent-items-undo]")?.click();
+  expect(onundo).toHaveBeenCalled();
+});

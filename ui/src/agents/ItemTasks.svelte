@@ -12,7 +12,9 @@ let {
   free,
   why,
   started,
+  auto = false,
   onstart,
+  onundo,
   onask,
 }: {
   items: ListItem[];
@@ -22,7 +24,11 @@ let {
   why: string | null;
   /** The numbers already started from this answer, or null. */
   started: number[] | null;
+  /** The started items started by themselves (Ready to start the person agreed to). */
+  auto?: boolean;
   onstart: (ns: number[]) => void;
+  /** Stops what started from this answer and offers the items again; absent once it cannot. */
+  onundo?: () => void;
   /** Puts the items in the reply box, so a question about them reaches the agent with them. */
   onask?: (quote: string) => void;
 } = $props();
@@ -54,6 +60,19 @@ function quote(): string {
   const list = lines.map(({ item, head }) => `${item.n}. ${head}`).join("\n");
   return `About the items of your last answer that I can start as separate tasks:\n${list}\n\n`;
 }
+/** `text` cut to about `max` characters: at a comma when there is one, else at a word, with "…". */
+function clip(text: string, max = 60): string {
+  if (text.length <= max) return text;
+  const comma = text.lastIndexOf(", ", max);
+  if (comma >= max / 2) return text.slice(0, comma);
+  const space = text.lastIndexOf(" ", max);
+  return `${text.slice(0, space > 0 ? space : max)}…`;
+}
+/** "Started “Fix the pin” as its own task." for what the person had agreed to already. */
+function startedByItself(ns: number[]): string {
+  const one = ns.length === 1 ? lines.find((l) => l.item.n === ns[0]) : undefined;
+  return one ? `Started “${clip(one.head)}” as its own task.` : `Started items ${numbersText(ns)} as separate tasks.`;
+}
 function fold(n: number): void {
   open = open.includes(n) ? open.filter((p) => p !== n) : [...open, n];
 }
@@ -61,7 +80,9 @@ function fold(n: number): void {
 const waits = $derived(free === undefined ? 0 : Math.max(0, chosen.length - free));
 const line = $derived(
   started
-    ? `Started ${started.length === 1 ? "item" : "items"} ${numbersText(started)}, each with its own agent. Their changes come to Reviews.`
+    ? auto
+      ? startedByItself(started)
+      : `Started ${started.length === 1 ? "item" : "items"} ${numbersText(started)}, each with its own agent. Their changes come to Reviews.`
     : (why ??
         (waits > 0
           ? `${chosen.length - waits} start now, ${waits} ${waits === 1 ? "waits" : "wait"} for a free agent.`
@@ -69,8 +90,15 @@ const line = $derived(
 );
 </script>
 
-<section bind:this={box} class="items" aria-labelledby="agent-items-heading" data-testid="agent-items">
-  <h4 id="agent-items-heading">Start items as separate tasks</h4>
+<section
+  bind:this={box}
+  class="items"
+  class:done={started !== null}
+  aria-labelledby={started ? undefined : "agent-items-heading"}
+  aria-label={started ? "Started items" : undefined}
+  data-testid="agent-items"
+>
+  {#if !started}<h4 id="agent-items-heading">Start items as separate tasks</h4>{/if}
   {#if !started}
     <ul aria-labelledby="agent-items-heading">
       {#each lines as { item, head, more } (item.n)}
@@ -99,6 +127,9 @@ const line = $derived(
   {/if}
   <div class="row">
     <span class="line" data-testid="agent-items-line">{line}</span>
+    {#if started && onundo}
+      <button class="btn quiet sm" type="button" data-testid="agent-items-undo" onclick={onundo}>Undo</button>
+    {/if}
     {#if !started && onask}
       <button class="btn quiet sm" type="button" data-testid="agent-items-ask" onclick={() => onask(quote())}>Ask about these</button>
     {/if}
@@ -124,6 +155,11 @@ const line = $derived(
     gap: var(--sp-2);
     background: var(--s2);
     border-radius: var(--r-lg);
+  }
+  /* What started is one line under the answer, not a card. */
+  .items.done {
+    padding: 0;
+    background: none;
   }
   h4 {
     margin: 0;

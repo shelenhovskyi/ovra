@@ -44,6 +44,9 @@ const commands = taskCommands(transport);
 $effect(() => void commands.load(session.id).catch(() => {}));
 const runs = $derived(commands.shown(session.id));
 let picker = $state<ItemTasks>();
+const starter = $derived({ agent: session.agent, account: null, model: session.model ?? null });
+// A fresh report's Ready to start: the person agreed to those already, so they start with Undo, not a press.
+$effect(() => void task.autoStartReady(starter));
 let transcript = $state<Transcript>();
 let frame = $state<HTMLElement>();
 const find = new ConversationFind(
@@ -122,7 +125,9 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
         {free}
         why={null}
         started={task.itemsStarted}
-        onstart={(ns) => void task.startItems(ns, { agent: session.agent, account: null, model: session.model ?? null })}
+        auto={task.itemsAuto}
+        onstart={(ns) => void task.startItems(ns, starter)}
+        onundo={task.canUndoItems ? () => void task.undoItems() : undefined}
         onask={!ENDED.has(session.status.state) || session.resumable ? (text) => void task.askAbout(text) : undefined}
       />
     {/key}

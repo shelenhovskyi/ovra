@@ -16,6 +16,7 @@ import { answerScaffold, readyItems } from "../agents/sections";
 import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
 import { type Accounts, claudeAccounts, DEFAULT_ACCOUNT } from "../agents/setup/claude-accounts.svelte";
 import { asideQuestion } from "../agents/slash";
+import { rememberStarted, startedFrom } from "../agents/started-items";
 import { isBusy, isEnded } from "../agents/status";
 import { secretLooking } from "../agents/worktrees";
 import { type TaskBoards, taskBoards } from "../board/boards.svelte";
@@ -553,19 +554,30 @@ export class OpenTask {
     if (!draft.includes(scaffold.trim())) this.reply = draft ? `${draft}\n\n${scaffold}` : scaffold;
     return this.#d.focusReply();
   }
-  /** The items already started from the open session's answer, while it is the one shown. */
-  #startedItems = $state<{ session: SessionId; answer: string; ns: number[] } | null>(null);
-  readonly itemsStarted = $derived.by(() => {
-    const started = this.#startedItems;
-    return started && started.session === this.current?.id && started.answer === this.#lastAnswer ? started.ns : null;
+  /** What became of the open session's answer's items (kept across reloads), re-read after each start or Undo. */
+  #startedTick = $state(0);
+  readonly #started = $derived.by(() => {
+    void this.#startedTick;
+    const id = this.current?.id;
+    const from = this.#lastAnswer;
+    return id && from ? startedFrom(id, from) : null;
   });
+  /** The numbers started from the open session's answer; null while none are (or Undo took them back). */
+  readonly itemsStarted = $derived(this.#started && !this.#started.undone ? this.#started.ns : null);
+  /** They started by themselves, as the answer's Ready to start. */
+  readonly itemsAuto = $derived(this.#started?.auto === true && !this.#started.undone);
+  /** The sessions started from the shown answer in this sitting, which Undo stops. */
+  #startedIds = $state<{ answer: string; ids: SessionId[] } | null>(null);
+  readonly canUndoItems = $derived(
+    this.itemsStarted !== null && this.#startedIds !== null && this.#startedIds.answer === this.#lastAnswer,
+  );
 
   /**
    * Do 1, 3 and 5: each picked item starts its own agent in its own copy, with
    * the agent and account the task form has picked. Beyond the agent limit
    * the core queues them; the open session stays open.
    */
-  startItems(ns: number[], by: ItemStarter): Promise<void> {
+  startItems(ns: number[], by: ItemStarter, auto = false): Promise<void> {
     const current = this.current;
     const from = this.#lastAnswer;
     const asked = this.question;
@@ -577,17 +589,65 @@ export class OpenTask {
       const use = by.agent === "claude" ? by.account : null;
       if (use && !accounts.isProjects(at, use)) await accounts.setProject(at, use);
       const done: number[] = [];
+      const ids: SessionId[] = [];
       try {
         for (const item of picked) {
-          await sessions.startSolo(at, itemPrompt(asked, item, picked.length - 1), by.agent, [], by.model);
+          ids.push(await sessions.startSolo(at, itemPrompt(asked, item, picked.length - 1), by.agent, [], by.model));
           done.push(item.n);
         }
       } finally {
-        if (done.length > 0) this.#startedItems = { session: current.id, answer: from, ns: done };
+        if (done.length > 0) {
+          rememberStarted(current.id, from, { ns: done, auto, undone: false });
+          this.#startedIds = { answer: from, ids };
+          this.#startedTick++;
+        }
       }
     });
   }
+
+  /** The answers whose Ready to start items were tried by themselves in this sitting. */
+  readonly #autoTried = new Set<string>();
+  /**
+   * The person already agreed to what a report lists under Ready to start
+   * (agents/roles/answers.md): a fresh report's items start by themselves,
+   * once, with Undo. An old report, one already started or taken back, or a
+   * session that did not just go idle starts nothing.
+   */
+  autoStartReady(by: ItemStarter, now = Date.now()): Promise<void> {
+    const current = this.current;
+    const from = this.#lastAnswer;
+    if (!current || !from || this.#started || this.busy || current.status.state !== "idle") return Promise.resolve();
+    if (now - (current.status_since_ms ?? 0) > FRESH_REPORT_MS) return Promise.resolve();
+    const ready = readyItems(from);
+    // One try per answer: a start that failed says so and leaves the card.
+    const key = `${current.id}\n${from}`;
+    if (ready.length === 0 || this.#autoTried.has(key)) return Promise.resolve();
+    this.#autoTried.add(key);
+    return this.startItems(
+      ready.map((i) => i.n),
+      by,
+      true,
+    );
+  }
+
+  /** Undo: the items started from the shown answer stop and leave the list; the card offers them again. */
+  undoItems(): Promise<void> {
+    const current = this.current;
+    const from = this.#lastAnswer;
+    const started = this.#startedIds;
+    if (!current || !from || !started || started.answer !== from) return Promise.resolve();
+    const { sessions } = this.#d;
+    return this.run(async () => {
+      for (const id of started.ids) await sessions.cancel(id);
+      rememberStarted(current.id, from, { ns: [], auto: false, undone: true });
+      this.#startedIds = null;
+      this.#startedTick++;
+    });
+  }
 }
+
+/** A report this recent (since its session went idle) still starts its Ready to start items by itself. */
+export const FRESH_REPORT_MS = 30 * 60_000;
 
 /** The model of an open task over `transport`'s shared stores, as a sheet makes it. */
 export function openTask(
