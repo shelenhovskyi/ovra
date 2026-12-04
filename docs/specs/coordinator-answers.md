@@ -41,9 +41,13 @@ Claude once whether it can answer:
    with no keys. No Bash, no writes, no web.
 2. The prompt (`agents/roles/coordinator-answer.md`) carries what Ovra knows:
    the project, its git state (branch, upstream, ahead/behind, changed files),
-   its latest tasks and their states, the conversation's last 12 lines, what
-   the person attached with `@`, and the message. Everything but the message
-   is marked as data.
+   its latest tasks and their states, what each agent said in its latest
+   turn and the summary it asked for review with (newest first; 4,000
+   characters an agent and 24,000 in all, cut in the middle), the latest 10
+   entries of the boards of the 5 latest tasks, the conversation's last 12
+   lines, what the person attached with `@`, and the message. Everything but
+   the message is marked as data. So "what are the tickets about?" is
+   answered from the part that fetched them, not with "open that part".
 3. Claude answers in the person's language, or replies `START_TASK`. An
    answer becomes a `reply` line (Markdown); `START_TASK`, an error, a
    timeout, another agent than Claude, or Claude in a terminal all start the

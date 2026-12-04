@@ -4,7 +4,7 @@
 //! reads ([`crate::agents::answer_once`]); whatever goes wrong, the message
 //! starts a task as it did before.
 
-use super::{board, coordinator, lead, tasks};
+use super::{board, coordinator, lead, results, tasks};
 use crate::Core;
 use crate::protocol::agents::{AgentKind, AgentStatus, SessionId};
 use crate::protocol::audit::AuditEvent;
@@ -600,6 +600,14 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
         }
     }
     out.push_str(&questions(core, project, &mut labels));
+    let agents: Vec<(usize, SessionId)> = labels
+        .agents
+        .iter()
+        .enumerate()
+        .map(|(n, s)| (n + 1, s.clone()))
+        .collect();
+    out.push_str(&results::said(core, &agents));
+    out.push_str(&results::boards(core, project));
     (out, labels)
 }
 
