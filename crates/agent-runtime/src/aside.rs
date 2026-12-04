@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{AgentSpec, Partial, Result, Sandbox};
+use ovra_core::services::{AgentSpec, Conversed, Partial, Result, Sandbox};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdout};
 
@@ -130,6 +130,57 @@ pub(crate) async fn run_streaming(
     args: Vec<OsString>,
     partial: Partial,
 ) -> Result<String> {
+    let (result, success, err) = stream(executable, sandbox, spec, args, partial).await?;
+    parse(result.unwrap_or_default().as_bytes(), success, &err)
+}
+
+/// [`run_streaming`] in a conversation that is kept (ADR 0028): answers
+/// with the conversation's id and the context the turn read, from the
+/// result line.
+pub(crate) async fn run_kept(
+    executable: Option<PathBuf>,
+    sandbox: Arc<dyn Sandbox>,
+    spec: AgentSpec,
+    args: Vec<OsString>,
+    partial: Partial,
+) -> Result<Conversed> {
+    let (result, success, err) = stream(executable, sandbox, spec, args, partial).await?;
+    let result = result.unwrap_or_default();
+    let text = parse(result.as_bytes(), success, &err)?;
+    Ok(kept(&result, text))
+}
+
+/// The conversation's id and the context the turn read, from the result
+/// line of `claude -p`.
+fn kept(result: &str, text: String) -> Conversed {
+    let conversation = serde_json::from_str::<serde_json::Value>(result)
+        .ok()
+        .and_then(|v| v.get("session_id")?.as_str().map(str::to_owned));
+    let context_tokens = match crate::wire::parse(result) {
+        // Without the last call's usage, the turn's whole input: more than
+        // the context when it used tools, so a new conversation comes early.
+        crate::wire::Incoming::TurnEnd { usage, .. } => usage
+            .context_tokens
+            .unwrap_or(usage.input_tokens + usage.output_tokens),
+        _ => 0,
+    };
+    Conversed {
+        text,
+        conversation,
+        context_tokens,
+    }
+}
+
+/// Runs `claude` with `args` and reads its `stream-json`, telling
+/// `partial` the text so far: the result line, whether it exited well and
+/// what it wrote on stderr.
+async fn stream(
+    executable: Option<PathBuf>,
+    sandbox: Arc<dyn Sandbox>,
+    spec: AgentSpec,
+    args: Vec<OsString>,
+    partial: Partial,
+) -> Result<(Option<String>, bool, String)> {
     let run = async {
         let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args).await?;
         let mut err = String::new();
@@ -164,7 +215,7 @@ pub(crate) async fn run_streaming(
             .wait()
             .await
             .map_err(|e| failed(format!("claude did not exit cleanly: {e}")))?;
-        parse(result.unwrap_or_default().as_bytes(), exit.success(), &err)
+        Ok((result, exit.success(), err))
     };
     tokio::time::timeout(TIMEOUT, run)
         .await
@@ -249,6 +300,22 @@ pub(crate) fn streaming_lookup_args(level: Level) -> Vec<OsString> {
     args
 }
 
+/// [`streaming_lookup_args`] in a conversation that is kept (ADR 0028):
+/// without `--no-session-persistence`, going on with `resume` when set.
+/// The tools stay the ones that read.
+pub(crate) fn kept_args(level: Level, resume: Option<&str>) -> Vec<OsString> {
+    let mut args = streaming_lookup_args(level);
+    args.retain(|a| a != "--no-session-persistence");
+    if let Some(id) = resume {
+        let at = args
+            .iter()
+            .position(|a| a == "--tools")
+            .unwrap_or(args.len());
+        args.splice(at..at, ["--resume", id].map(OsString::from));
+    }
+    args
+}
+
 /// The answer in `claude -p --output-format json`'s result, or why there
 /// is none.
 pub(crate) fn parse(out: &[u8], success: bool, stderr: &str) -> Result<String> {
@@ -278,6 +345,35 @@ pub(crate) fn parse(out: &[u8], success: bool, stderr: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_coordinator_s_conversation_is_kept_and_goes_on_reading_only() {
+        let text = |args: Vec<OsString>| -> Vec<String> {
+            args.into_iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        let new = text(kept_args(Level::default(), None));
+        assert!(
+            !new.iter()
+                .any(|a| a == "--no-session-persistence" || a == "--resume")
+        );
+        assert_eq!(new[new.len() - 2..], ["--tools", "Read,Grep,Glob"]);
+        let next = text(kept_args(Level::default(), Some("c1")));
+        let at = next.iter().position(|a| a == "--resume");
+        assert_eq!(
+            at.and_then(|at| next.get(at + 1)).map(String::as_str),
+            Some("c1")
+        );
+        assert!(!next.iter().any(|a| a == "--fork-session" || a == "--bare"));
+        assert_eq!(next[next.len() - 2..], ["--tools", "Read,Grep,Glob"]);
+
+        // The result line names the conversation and what the turn read.
+        let result = r#"{"type":"result","subtype":"success","is_error":false,"result":"Hi","session_id":"c2","usage":{"input_tokens":4,"cache_read_input_tokens":20000,"cache_creation_input_tokens":6}}"#;
+        let got = kept(result, "Hi".into());
+        assert_eq!(got.conversation.as_deref(), Some("c2"));
+        assert!(got.context_tokens >= 20_000, "{got:?}");
+    }
 
     #[test]
     fn a_side_question_branches_without_tools_or_a_saved_session() {

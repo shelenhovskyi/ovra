@@ -1220,6 +1220,13 @@ pub struct ScriptedAgent {
     pub answered_once: Mutex<Vec<AgentSpec>>,
     /// Set, `answer_once` fails with it.
     pub answer_error: Mutex<Option<String>>,
+    /// `converse` (the Coordinator's kept conversation): the conversation
+    /// each turn went on with (`None` for a new one), in order.
+    pub conversed: Mutex<Vec<Option<String>>>,
+    /// The context each `converse` turn says it read; 1000 when unset.
+    pub context_tokens: Mutex<Option<u64>>,
+    /// Set, `converse` fails with it when it goes on with a conversation.
+    pub resume_error: Mutex<Option<String>>,
     /// The images sent with messages after a start, in order.
     pub images: Arc<Mutex<Vec<AgentImage>>>,
     /// Every level a running session was asked for, in order.
@@ -1645,6 +1652,34 @@ impl AgentRuntime for ScriptedAgent {
                 partial(&so_far);
             }
             Ok(answer)
+        })
+    }
+
+    fn converse(
+        &self,
+        spec: AgentSpec,
+        partial: crate::services::Partial,
+    ) -> BoxFuture<'_, Result<crate::services::Conversed>> {
+        let went_on = spec.resume.clone();
+        let failed = went_on
+            .as_ref()
+            .and_then(|_| lock(&self.resume_error).clone());
+        let made = {
+            let mut conversed = lock(&self.conversed);
+            conversed.push(went_on.clone());
+            conversed.len()
+        };
+        let context_tokens = lock(&self.context_tokens).unwrap_or(1000);
+        let answer = self.answer_streaming(spec, partial);
+        Box::pin(async move {
+            if let Some(error) = failed {
+                return Err(ProtocolError::new(ErrorCode::Internal, error));
+            }
+            Ok(crate::services::Conversed {
+                text: answer.await?,
+                conversation: Some(went_on.unwrap_or_else(|| format!("conv-{made}"))),
+                context_tokens,
+            })
         })
     }
 

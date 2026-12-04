@@ -370,6 +370,22 @@ impl AgentRuntime for ClaudeCli {
         ))
     }
 
+    fn converse(
+        &self,
+        spec: AgentSpec,
+        partial: ovra_core::services::Partial,
+    ) -> BoxFuture<'_, Result<ovra_core::services::Conversed>> {
+        let executable = spec.executable.clone().or_else(|| self.executable.clone());
+        let args = aside::kept_args(spec.level, spec.resume.as_deref());
+        Box::pin(aside::run_kept(
+            executable,
+            self.sandbox.clone(),
+            spec,
+            args,
+            partial,
+        ))
+    }
+
     fn plugins(&self, config_dir: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
         Box::pin(async move {
             let Some(account) = market::account(config_dir) else {

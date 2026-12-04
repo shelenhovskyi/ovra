@@ -58,6 +58,16 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Told an answer's text so far, each time it grows
 /// ([`AgentRuntime::answer_streaming`]).
 pub type Partial = Box<dyn Fn(&str) + Send + Sync>;
+
+/// An answer in a kept conversation ([`AgentRuntime::converse`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conversed {
+    pub text: String,
+    /// The conversation to go on with; `None` when it was not kept.
+    pub conversation: Option<String>,
+    /// How many tokens of context the turn read, cached or not.
+    pub context_tokens: u64,
+}
 pub type Result<T> = std::result::Result<T, ProtocolError>;
 
 /// Lets services push events to every connected front end.
@@ -1709,6 +1719,22 @@ pub trait AgentRuntime: Send + Sync + Debug {
     fn answer_streaming(&self, spec: AgentSpec, partial: Partial) -> BoxFuture<'_, Result<String>> {
         let _ = partial;
         self.answer_once(spec)
+    }
+    /// [`Self::answer_streaming`] in a conversation that is kept: the
+    /// Coordinator's one conversation per project (ADR 0028). It goes on
+    /// with `spec.resume` when set, else starts one, and answers with the
+    /// conversation's id to go on with next time and how many tokens of
+    /// context the turn read. Runtimes that cannot keep one answer once,
+    /// with no id.
+    fn converse(&self, spec: AgentSpec, partial: Partial) -> BoxFuture<'_, Result<Conversed>> {
+        let answer = self.answer_streaming(spec, partial);
+        Box::pin(async move {
+            Ok(Conversed {
+                text: answer.await?,
+                conversation: None,
+                context_tokens: 0,
+            })
+        })
     }
     /// Asks `spec.prompt` once, in a new conversation with no tools that
     /// is not kept, and returns the answer: Ovra names tasks with it.

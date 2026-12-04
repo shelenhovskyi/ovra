@@ -190,6 +190,17 @@ impl AgentRuntime for AgentRuntimes {
         }
     }
 
+    fn converse(
+        &self,
+        spec: AgentSpec,
+        partial: crate::services::Partial,
+    ) -> BoxFuture<'_, Result<crate::services::Conversed>> {
+        match self.of(spec.agent) {
+            Some(runtime) => runtime.converse(spec, partial),
+            None => Box::pin(async move { Err(unknown(spec.agent)) }),
+        }
+    }
+
     fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
         match self.of(spec.agent) {
             Some(runtime) => runtime.ask_once(spec),
