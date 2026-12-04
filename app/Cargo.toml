@@ -58,12 +58,15 @@ tokio = { workspace = true, features = ["sync", "time"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Turns WebKit's 60 fps cap off on ProMotion displays (`src/frame_rate.rs`).
 objc2 = "0.6"
-# System notifications with Allow once / Deny (`src/notices/mac.rs`).
+# System notifications with Allow once / Deny (`src/notices/mac.rs`) and the
+# file promise a dropped screenshot hands only to Ovra (`src/drop_promise.rs`).
 block2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSSet", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSFilePromiseReceiver", "NSPasteboard"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSOperation", "NSSet", "NSString", "NSURL"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
-# The workspace forbids `unsafe`; only `src/frame_rate.rs` and `src/notices/mac.rs` allow it.
+# The workspace forbids `unsafe`; only `src/frame_rate.rs`, `src/notices/mac.rs`
+# and `src/drop_promise.rs` (macOS APIs) allow it.
 [lints.rust]
 unreachable_pub = "warn"
 unsafe_code = "deny"

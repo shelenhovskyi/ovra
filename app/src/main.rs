@@ -4,6 +4,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(target_os = "macos")]
+mod drop_promise;
+#[cfg(target_os = "macos")]
 mod frame_rate;
 mod glyph;
 mod mailbox;
@@ -297,10 +299,28 @@ enum ImportReply {
 }
 
 /// Keeps a drop onto the main window under a new id and tells the window.
+/// On macOS a file Ovra may not open (a screenshot's thumbnail) is read
+/// into Ovra's own drops folder first (`drop_promise`).
 fn on_drop(window: &tauri::Window, paths: &[std::path::PathBuf], at: tauri::PhysicalPosition<f64>) {
     if window.label() != "main" {
         return;
     }
+    #[cfg(target_os = "macos")]
+    if let Ok(cache) = window.app_handle().path().app_cache_dir() {
+        let later = window.clone();
+        let done = move |paths: Vec<std::path::PathBuf>| keep_drop(&later, &paths, at);
+        if drop_promise::rescue(paths, &cache.join("drops"), done) {
+            return;
+        }
+    }
+    keep_drop(window, paths, at);
+}
+
+fn keep_drop(
+    window: &tauri::Window,
+    paths: &[std::path::PathBuf],
+    at: tauri::PhysicalPosition<f64>,
+) {
     let Some(importer) = window.try_state::<Importer>() else {
         return;
     };
