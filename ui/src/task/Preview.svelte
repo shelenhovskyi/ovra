@@ -105,8 +105,8 @@ async function show(server: ServerInfo): Promise<void> {
     <p class="line">No page open yet. Show opens a server's page here.</p>
   {:else}
     <div class="none" data-testid="preview-none">
-      <h3>No dev server yet</h3>
-      {#if onsetup}<button type="button" class="btn primary" onclick={onsetup}>Set up a dev server</button>{/if}
+      {#if onsetup}<button type="button" class="btn primary" onclick={onsetup}>Set up a dev server</button>
+      {:else}<h3>No dev server yet</h3>{/if}
     </div>
   {/if}
 </div>

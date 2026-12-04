@@ -33,7 +33,9 @@ $effect(() => untrack(() => power.follow()));
         {label}
       </label>
     {/each}
-    <p class="hint" data-testid="keep-awake-state">{describe(power.state)}.</p>
+    {#if power.state.mode !== "off" || power.state.problem}<p class="hint" data-testid="keep-awake-state">
+        {describe(power.state)}.
+      </p>{/if}
     {#if power.error}<p class="error" role="alert">{power.error}</p>{/if}
   </fieldset>
 {/if}

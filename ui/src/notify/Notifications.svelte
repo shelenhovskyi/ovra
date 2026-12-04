@@ -107,9 +107,10 @@ function cardInSight(): boolean {
     const line = document.querySelector<HTMLElement>("[data-testid=approvals-elsewhere]");
     return line !== null && inSight(line);
   }
-  // The board's approval boxes too: in a task's footer and in the Needs you list.
+  // The board's approval boxes too: in a task's footer and in the Needs you list,
+  // and the Needs you menu's rows with Deny and Allow.
   for (const card of document.querySelectorAll<HTMLElement>(
-    "[data-testid=approvals] [data-request], [data-testid=approval-box]",
+    "[data-testid=approvals] [data-request], [data-testid=approval-box], [data-testid=needs-row][data-asks]",
   )) {
     if (inSight(card)) return true;
   }
@@ -274,11 +275,11 @@ function place(): void {
 
 // A card that comes on the page later than its request (a task opened after it
 // asked, a box that waits for its transcript) puts the toast aside at once:
-// looked at again whenever an approval box comes or goes, while the toast waits.
+// looked at again whenever an approval box (or a Needs you row that answers) comes or goes, while the toast waits.
 const asking = $derived(notifier.toasts.some((t) => t.key === APPROVALS_KEY));
 $effect(() => {
   if (!asking || typeof MutationObserver === "undefined") return;
-  const box = "[data-testid=approval-box]";
+  const box = "[data-testid=approval-box], [data-testid=needs-row][data-asks]";
   const has = (nodes: NodeList) =>
     [...nodes].some((n) => n instanceof Element && (n.matches(box) || n.querySelector(box) !== null));
   const watch = new MutationObserver((records) => {

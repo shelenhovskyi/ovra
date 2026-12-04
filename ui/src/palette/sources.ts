@@ -165,7 +165,8 @@ export function source(mode: PaletteMode, transport: Transport, workspace: Targe
         idle: (entries) => [
           ...entries
             .filter((e) => e.group === "Tasks" && e.detail === "Needs you")
-            .map((e) => ({ ...e, group: "Needs you" })),
+            // Under the Needs you heading, the row does not say it again.
+            .map(({ detail: _said, ...e }) => ({ ...e, group: "Needs you" })),
           ...idleRows(entries, recentIds(), project ? SUGGESTED.map((id) => `command:${id}`) : null).filter(
             (e) => !(e.group === "Recent" && e.detail === "Needs you" && e.id.startsWith("task:")),
           ),

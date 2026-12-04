@@ -90,7 +90,7 @@ function name(need: Need): string {
       {@const elsewhere = asks && need.what === "tool" ? away(need.request) : ""}
       {@const since = waited(need.since, now)}
       {@const of = project(need)}
-      <li class="row" data-testid="needs-row">
+      <li class="row" data-testid="needs-row" data-asks={asks || undefined}>
         <button
           type="button"
           class="open"

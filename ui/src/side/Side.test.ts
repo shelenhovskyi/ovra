@@ -288,7 +288,9 @@ it("says how to get a task's preview when the project has no dev server, and tak
   flushSync();
 
   const none = target.querySelector("[data-testid=preview-none]");
-  expect(none?.querySelector("h3")?.textContent).toBe("No dev server yet");
+  // The button says it; no heading above it says it again.
+  expect(none?.querySelector("h3")).toBeNull();
+  expect(none?.querySelector("button")?.textContent).toBe("Set up a dev server");
   none?.querySelector<HTMLButtonElement>("button")?.click();
   flushSync();
   expect(workspace.side.scope).toBe("project");

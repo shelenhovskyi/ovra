@@ -131,6 +131,31 @@ describe("Notifications", () => {
     expect(toasts()).toBe(1);
   });
 
+  it("steps aside while the Needs you menu shows the request with Deny and Allow", async () => {
+    vi.useFakeTimers();
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace() } });
+    await settle();
+    core.status("s1", { state: "working" });
+    core.ask(bash("perm1"));
+    await vi.runAllTimersAsync();
+    await settle();
+    const toasts = () => target.querySelectorAll("[data-testid=toast]").length;
+    expect(toasts()).toBe(1);
+    // The menu opens: its row answers the request, the toast would say it twice.
+    const row = document.createElement("li");
+    row.dataset.testid = "needs-row";
+    row.dataset.asks = "true";
+    row.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 40, width: 300, height: 40 });
+    target.append(row);
+    await settle();
+    expect(toasts()).toBe(0);
+    row.remove();
+    await settle();
+    expect(toasts()).toBe(1);
+  });
+
   it("says what a new request asks, once and politely, while an approval card is in sight", async () => {
     vi.useFakeTimers();
     const core = new FakeAgentCore();

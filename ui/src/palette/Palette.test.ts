@@ -441,8 +441,8 @@ describe("Palette", async () => {
     const project = { id: "extras-1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
     const { target, input } = await open("search", core, project);
     const rows = () => [...target.querySelectorAll("li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
-    // An empty query leads with what needs the person.
-    expect(rows()).toEqual(["Needs you", "Pick the icons Needs you"]);
+    // An empty query leads with what needs the person; the heading says it once.
+    expect(rows()).toEqual(["Needs you", "Pick the icons"]);
 
     await type(input, "login");
     expect(rows()).toEqual(["Tasks", "Fix login Working", "Files", "login.ts", "Ask agent", "New task login"]);
