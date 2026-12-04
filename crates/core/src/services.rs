@@ -367,7 +367,23 @@ pub trait TerminalService: Send + Sync + Debug {
     }
 }
 
-/// What a runtime needs to start one session.
+/// What a long run calls once it ends, with its exit code.
+pub type LongRunEnded = Box<dyn FnOnce(Option<i32>) + Send>;
+
+/// Commands Ovra runs for agents outside their process, each with its
+/// output in a log file (`docs/specs/long-runs.md`; implemented by
+/// `ovra-pty`). The core decides and wraps the command; this only runs it.
+pub trait LongRuns: Send + Sync + Debug {
+    /// Starts `line` as it is (already in the sandbox when it must be),
+    /// its output to the file `log`, made anew with its folder. `ended`
+    /// gets the exit code once it ends (`None`: killed, or not known).
+    fn start(&self, id: &str, line: CommandLine, log: PathBuf, ended: LongRunEnded) -> Result<()>;
+    /// The last `max` bytes of `log` as text, and whether there was more.
+    fn tail(&self, log: &Path, max: usize) -> Result<(String, bool)>;
+    /// Stops the run `id` with what it started; its `ended` follows.
+    fn stop(&self, id: &str);
+}
+
 #[derive(Debug, Clone)]
 pub struct AgentSpec {
     pub session: SessionId,
@@ -2809,6 +2825,16 @@ impl RemoteHosts for Unavailable {
     fn rename(&self, _: &HostId, _: &MachineName) -> Result<RemoteHost> {
         self.err()
     }
+}
+
+impl LongRuns for Unavailable {
+    fn start(&self, _: &str, _: CommandLine, _: PathBuf, _: LongRunEnded) -> Result<()> {
+        self.err()
+    }
+    fn tail(&self, _: &Path, _: usize) -> Result<(String, bool)> {
+        self.err()
+    }
+    fn stop(&self, _: &str) {}
 }
 
 impl KeepAwake for Unavailable {

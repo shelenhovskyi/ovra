@@ -986,6 +986,64 @@ impl Opener for RecordingOpener {
     }
 }
 
+/// Long runs that run nothing: each waits until a test ends it with
+/// [`FakeLongRuns::end`], and its log holds what the test said it wrote.
+#[derive(Default)]
+pub struct FakeLongRuns {
+    /// Each run started: its id, line and log.
+    pub started: Mutex<Vec<(String, CommandLine, PathBuf)>>,
+    ended: Mutex<BTreeMap<String, crate::services::LongRunEnded>>,
+    logs: Mutex<BTreeMap<PathBuf, String>>,
+}
+
+impl std::fmt::Debug for FakeLongRuns {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FakeLongRuns").finish_non_exhaustive()
+    }
+}
+
+impl FakeLongRuns {
+    /// Ends run `id` with `code`, its log holding `output`.
+    pub fn end(&self, id: &str, code: Option<i32>, output: &str) {
+        let log = lock(&self.started)
+            .iter()
+            .find(|(run, _, _)| run == id)
+            .map(|(_, _, log)| log.clone());
+        if let Some(log) = log {
+            lock(&self.logs).insert(log, output.to_owned());
+        }
+        let ended = lock(&self.ended).remove(id);
+        if let Some(ended) = ended {
+            ended(code);
+        }
+    }
+}
+
+impl crate::services::LongRuns for FakeLongRuns {
+    fn start(
+        &self,
+        id: &str,
+        line: CommandLine,
+        log: PathBuf,
+        ended: crate::services::LongRunEnded,
+    ) -> Result<()> {
+        lock(&self.started).push((id.to_owned(), line, log));
+        lock(&self.ended).insert(id.to_owned(), ended);
+        Ok(())
+    }
+
+    fn tail(&self, log: &Path, _: usize) -> Result<(String, bool)> {
+        Ok((
+            lock(&self.logs).get(log).cloned().unwrap_or_default(),
+            false,
+        ))
+    }
+
+    fn stop(&self, id: &str) {
+        self.end(id, None, "");
+    }
+}
+
 /// Terminals that echo their input back as output; ids are `t1`, `t2`, ...
 /// The scrollback is everything echoed so far.
 #[derive(Debug, Default)]
