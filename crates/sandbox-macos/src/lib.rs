@@ -21,8 +21,8 @@ use std::time::SystemTime;
 
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
-    AgentState, CommandLine, ProfileNetwork, Result, Sandbox, SandboxProfile, SandboxStatus,
-    ServerProfile,
+    AgentState, CommandLine, ProfileKind, ProfileNetwork, Result, Sandbox, SandboxProfile,
+    SandboxStatus, ServerProfile,
 };
 
 #[cfg(unix)]
@@ -129,9 +129,6 @@ const GAPS: [&str; 7] = [
     "the session's own folders in the agent's settings (todos, logs, ...)",
 ];
 
-/// Why the agent browser does not run on a Mac yet.
-const BROWSER_NOT_YET: &str = "the macOS sandbox cannot run the agent browser yet";
-
 /// The macOS sandbox: Seatbelt through `sandbox-exec`.
 #[derive(Debug)]
 pub struct Seatbelt {
@@ -175,10 +172,17 @@ impl Seatbelt {
     /// Whether sessions run in it: off is unavailable, and so is a Mac
     /// whose probe fails.
     fn current(&self) -> SandboxStatus {
+        self.current_as(false)
+    }
+
+    /// [`Seatbelt::current`], or with `browser` whether it holds the agent
+    /// browser, which runs only in it and so whatever the switch says
+    /// (`docs/specs/browser-in-sandbox.md`).
+    fn current_as(&self, browser: bool) -> SandboxStatus {
         let file = std::fs::metadata(self.switch_file())
             .ok()
             .filter(|m| m.is_file());
-        if !self.forced && file.is_none() {
+        if !self.forced && !browser && file.is_none() {
             return SandboxStatus::Unavailable { reason: OFF.into() };
         }
         let written = file.and_then(|m| m.modified().ok());
@@ -201,8 +205,8 @@ impl Seatbelt {
 
     /// The line may run only in the sandbox: off, it refuses, so that a
     /// caller that read "on" a moment before runs nothing unsandboxed.
-    fn refuse_unless_on(&self) -> Result<()> {
-        match self.current() {
+    fn refuse_unless_on(&self, browser: bool) -> Result<()> {
+        match self.current_as(browser) {
             SandboxStatus::Available { .. } => Ok(()),
             SandboxStatus::Unavailable { reason } => {
                 Err(ProtocolError::new(ErrorCode::Unavailable, reason))
@@ -220,23 +224,25 @@ impl Sandbox for Seatbelt {
         self.current()
     }
 
-    /// Not yet: its plan has no browser profile (`docs/specs/sandbox-macos.md`,
-    /// `docs/specs/browser-in-sandbox.md`).
     fn browser_status(&self) -> SandboxStatus {
-        SandboxStatus::Unavailable {
-            reason: BROWSER_NOT_YET.into(),
-        }
+        self.current_as(true)
     }
 
-    fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
-        self.refuse_unless_on()?;
-        let plan = plan::Plan::agent(&self.setup, profile, &line)?;
+    fn wrap(&self, profile: &SandboxProfile, mut line: CommandLine) -> Result<CommandLine> {
+        let browser = profile.kind == ProfileKind::Browser;
+        self.refuse_unless_on(browser)?;
+        let plan = if browser {
+            line.args = plan::Plan::browser_args(line.args);
+            plan::Plan::browser(&self.setup, profile, &line)?
+        } else {
+            plan::Plan::agent(&self.setup, profile, &line)?
+        };
         let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
         plan.line(&self.setup, line, &outer)
     }
 
     fn wrap_server(&self, profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
-        self.refuse_unless_on()?;
+        self.refuse_unless_on(false)?;
         let plan = plan::Plan::server(&self.setup, profile, &line)?;
         let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
         plan.line(&self.setup, line, &outer)
@@ -363,8 +369,6 @@ fn invalid(what: impl std::fmt::Display) -> ProtocolError {
 
 #[cfg(test)]
 mod tests {
-    use ovra_core::services::ProfileKind;
-
     use super::*;
 
     fn setup(data_dir: &Path) -> Setup {
@@ -415,20 +419,22 @@ mod tests {
         assert!(sandbox.wrap(&profile, line.clone()).is_err());
         // Never probed while off.
         assert!(sandbox.probed.lock().is_ok_and(|p| p.is_none()));
-        // The agent browser is not run by it yet: said without a probe,
-        // and a browser profile is refused while off all the same.
-        assert_eq!(
-            sandbox.browser_status(),
-            SandboxStatus::Unavailable {
-                reason: BROWSER_NOT_YET.into()
-            }
-        );
-        let browser = SandboxProfile {
-            kind: ProfileKind::Browser,
-            ..profile
-        };
-        assert!(sandbox.wrap(&browser, line).is_err());
-        assert!(sandbox.probed.lock().is_ok_and(|p| p.is_none()));
+        // The agent browser runs only in it, so the switch does not hold
+        // it back: only the probe can (outside macOS it fails, which is
+        // all a test may run).
+        #[cfg(not(target_os = "macos"))]
+        {
+            let browser = SandboxProfile {
+                kind: ProfileKind::Browser,
+                ..profile
+            };
+            let probed = sandbox.browser_status();
+            assert_ne!(probed, SandboxStatus::Unavailable { reason: OFF.into() });
+            let refused = sandbox.wrap(&browser, line).err().map(|e| e.message);
+            assert!(refused.is_some_and(|m| m != OFF), "the probe refuses it");
+        }
+        #[cfg(target_os = "macos")]
+        let _ = (profile, line);
         // Agents still do not run in it.
         assert_eq!(
             sandbox.status(),

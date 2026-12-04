@@ -465,3 +465,148 @@ fn no_agent_session_listens_on_loopback_or_opens_anything() {
         assert!(!text.contains("lsopen") && !text.contains("launchservices"));
     }
 }
+
+impl Root {
+    fn browser(&self) -> (SandboxProfile, CommandLine) {
+        let work_dir = self.dir("tmp/ovra-browser-1");
+        let program = self.file("home/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+        let profile = SandboxProfile {
+            more_work_dirs: Vec::new(),
+            kind: ProfileKind::Browser,
+            agent_state: None,
+            project: None,
+            work_env: None,
+            work_dir: work_dir.clone(),
+            work_dir_read_only: false,
+            read: Vec::new(),
+            write: Vec::new(),
+            expose: Vec::new(),
+            forward: Vec::new(),
+            network: ProfileNetwork::Proxy {
+                address: self
+                    .file("tmp/proxy.sock")
+                    .into_os_string()
+                    .into_string()
+                    .unwrap(),
+                ca_bundle: None,
+                variables: Vec::new(),
+            },
+        };
+        let line = CommandLine {
+            program,
+            args: Plan::browser_args(vec![
+                "--headless=new".into(),
+                format!("--proxy-server={BROWSER_PROXY}").into(),
+                "--proxy-server=http://elsewhere:1".into(),
+            ]),
+            env: vec![("OVRA_PROXY_TOKEN".into(), Some("0".repeat(32).into()))],
+            cwd: work_dir,
+        };
+        (profile, line)
+    }
+}
+
+#[test]
+fn the_browser_writes_only_its_profile_and_reaches_only_the_bridge() {
+    let root = Root::new("browser");
+    let setup = root.setup();
+    let (profile, line) = root.browser();
+    assert_eq!(
+        line.args[1],
+        OsString::from(crate::helper::browser_proxy_arg())
+    );
+    assert_eq!(
+        line.args[2],
+        OsString::from("--proxy-server=http://elsewhere:1")
+    );
+    let plan = Plan::browser(&setup, &profile, &line).unwrap();
+    let work_dir = real(&profile.work_dir).unwrap();
+    assert_eq!(plan.write, vec![work_dir.clone()]);
+    assert!(plan.write_files.is_empty() && plan.protected.is_empty());
+    // The app in the hidden home folder is readable, nothing else there.
+    assert_eq!(
+        plan.read,
+        vec![root.0.join("home/Applications/Google Chrome.app")]
+    );
+    assert!(plan.hidden.contains(&setup.home));
+    assert_eq!(plan.browser.as_deref(), Some("com.google.Chrome"));
+    assert!(!plan.sign_in);
+    assert!(matches!(plan.net, Net::Bridge(_)));
+    assert!(plan.set.contains(&("HOME".into(), Some(work_dir.into()))));
+    let text = root.profile_text(&plan);
+    let chrome = crate::sbpl::chrome("com.google.Chrome").unwrap();
+    assert!(text.contains(&chrome), "{text}");
+    assert!(text.contains(r#"#"^com[.]google[.]Chrome[.]MachPortRendezvousServer[.][0-9]+$""#));
+    assert!(text.contains(&format!("localhost:{}", crate::sbpl::PORT_MARK)));
+    // Nothing by prefix, no shared memory, no registry, no preferences
+    // but its own and the global ones.
+    for never in [
+        "global-name-prefix",
+        "ipc-posix-shm-write",
+        "iokit-get-properties",
+        "coreservicesd",
+        "(allow user-preference-read)\n",
+    ] {
+        assert!(!text.contains(never), "{never}");
+    }
+    assert!(crate::sbpl::chrome("com.evil\")]").is_err());
+    let agent = Plan::agent(&setup, &root.profile(), &root.line()).unwrap();
+    assert!(!root.profile_text(&agent).contains("mach-register"));
+    insta::assert_snapshot!(root.show(&plan.line(&setup, line, &[]).unwrap()));
+}
+
+#[test]
+fn the_browser_gets_nothing_but_its_profile_folder() {
+    let root = Root::new("browser-more");
+    let setup = root.setup();
+    let (profile, line) = root.browser();
+    let refused = |profile: SandboxProfile| Plan::browser(&setup, &profile, &line).is_err();
+    assert!(refused(SandboxProfile {
+        write: vec![root.dir("projects/app")],
+        ..profile.clone()
+    }));
+    assert!(refused(SandboxProfile {
+        read: vec![root.dir("projects/app")],
+        ..profile.clone()
+    }));
+    assert!(refused(SandboxProfile {
+        agent_state: claude_state(None),
+        ..profile.clone()
+    }));
+    assert!(refused(SandboxProfile {
+        network: ProfileNetwork::Open,
+        ..profile.clone()
+    }));
+    // Only a fresh folder of its own, never in the home folder or
+    // Ovra's data.
+    for dir in [
+        "tmp/profile",
+        "tmp/ovra-browser-",
+        "home/ovra-browser-2",
+        "data/ovra-browser-2",
+    ] {
+        assert!(
+            refused(SandboxProfile {
+                work_dir: root.dir(dir),
+                ..profile.clone()
+            }),
+            "{dir}"
+        );
+    }
+    // Only Chrome or Chromium, whose processes' names it knows.
+    let other = CommandLine {
+        program: root.file("Applications/Other.app/Contents/MacOS/Other"),
+        ..line.clone()
+    };
+    assert!(Plan::browser(&setup, &profile, &other).is_err());
+    assert!(refused(SandboxProfile {
+        kind: ProfileKind::Agent,
+        ..profile.clone()
+    }));
+    assert!(Plan::browser(&setup, &profile, &line).is_ok());
+}
+
+#[test]
+fn the_browser_profile_drops_the_agents_preference_rule() {
+    assert!(crate::sbpl::base_for_tests().contains("(allow user-preference-read)\n"));
+}

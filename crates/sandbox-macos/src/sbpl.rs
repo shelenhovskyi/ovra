@@ -87,6 +87,46 @@ const BASE: &str = r#"(version 1)
 pub(crate) const SIGN_IN: &str = r#"(allow network-bind network-inbound (local ip "localhost:*"))
 "#;
 
+/// What the agent browser adds (`docs/specs/browser-in-sandbox.md`), for
+/// the base bundle id `app` of the app it runs from: its processes find
+/// each other by one Mach name each (`<app>.MachPortRendezvousServer.<pid>`,
+/// no other name of the person's own Chrome), fonts, the read-only map of
+/// installed apps and the network settings, and IOSurface for its frames.
+/// It runs headless with `--use-mock-keychain`, so never the keychain;
+/// nothing that starts programs; no DNS: the netproxy resolves names.
+/// Preferences only its own and the global ones (agents read all, see
+/// `BASE`). First guesses until a Mac's deny log confirms each.
+pub(crate) fn chrome(app: &str) -> Result<String> {
+    if app.is_empty() || !app.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.') {
+        return Err(invalid(format!("{app} is not a bundle id")));
+    }
+    let name = app.replace('.', "[.]");
+    Ok(format!(
+        r#"(allow user-preference-read
+  (preference-domain "kCFPreferencesAnyApplication")
+  (preference-domain "{app}"))
+(allow mach-register mach-lookup
+  (global-name-regex #"^{name}[.]MachPortRendezvousServer[.][0-9]+$"))
+(allow mach-lookup
+  (global-name "com.apple.FontServer")
+  (global-name "com.apple.fonts")
+  (global-name "com.apple.lsd.mapdb")
+  (global-name "com.apple.SystemConfiguration.configd"))
+(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient"))
+"#
+    ))
+}
+
+/// The base rules, for tests that check what a profile drops of them.
+#[cfg(test)]
+pub(crate) fn base_for_tests() -> &'static str {
+    BASE
+}
+
+/// Reading every app's preferences, which agents keep and the browser
+/// does not.
+const ANY_PREFERENCE: &str = "(allow user-preference-read)\n";
+
 /// The base rules with everything readable and nothing writable: what
 /// [`crate::Seatbelt::detect`] tries once.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -97,6 +137,10 @@ pub(crate) fn probe() -> String {
 /// The profile of `plan`.
 pub(crate) fn profile(plan: &Plan) -> Result<String> {
     let mut text = String::from(BASE);
+    if plan.browser.is_some() {
+        // Its own preferences only (`chrome`).
+        text = text.replace(ANY_PREFERENCE, "");
+    }
     // Reading: anywhere outside the hidden folders, and the folders and
     // files the plan gives back; never what it keeps out.
     let mut shown = Vec::new();
@@ -165,6 +209,9 @@ pub(crate) fn profile(plan: &Plan) -> Result<String> {
     }
     if plan.sign_in {
         text.push_str(SIGN_IN);
+    }
+    if let Some(app) = &plan.browser {
+        text.push_str(&chrome(app)?);
     }
     match &plan.net {
         Net::Blocked => {}

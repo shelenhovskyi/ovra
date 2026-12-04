@@ -105,10 +105,21 @@ must do) and ADR 0011 (`ProviderLists`).
   server's cache folder (inside `<data>/lsp`) the only writable folder,
   the person's package caches read-only, no agent state, no network, no
   Unix sockets.
+- **The agent browser** (`docs/specs/browser-in-sandbox.md`): Google
+  Chrome or Chromium only. Its fresh `ovra-browser-*` profile folder is
+  the only one it writes, and its `HOME` and `TMPDIR`; the app bundle it
+  runs from is readable (also in `~/Applications`), nothing else of the
+  home folder or Ovra's data; the network only through the bridge, whose
+  token it answers over CDP. Preferences: only its own domain and the
+  global ones, not every app's as agents. Mach: one name per Chromium
+  process, `<bundle id>.MachPortRendezvousServer.<pid>` (registered and
+  looked up), so none of the person's own Chrome's other names; the font
+  server, `lsd.mapdb` (the map of installed apps, read-only) and
+  `configd` (network settings); IOSurface. These are first guesses until
+  a Mac's deny log confirms each. It runs whatever the switch says.
 - **Refused for now:** server pods (macOS has no network namespace, so a
-  pod's servers would listen on the Mac's loopback), the agent browser,
-  and `forward` ports are left out (an agent cannot reach its work dir's
-  servers).
+  pod's servers would listen on the Mac's loopback), and `forward` ports
+  are left out (an agent cannot reach its work dir's servers).
 
 ## Known gaps
 

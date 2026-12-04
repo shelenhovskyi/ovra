@@ -1,0 +1,44 @@
+---
+source: crates/sandbox-macos/src/plan/tests.rs
+expression: "root.show(&plan.line(&setup, line, &[]).unwrap())"
+---
+--ovra-sandbox-helper
+--bridge ROOT/tmp/proxy.sock
+--env HOME
+--env USER
+--env LOGNAME
+--env SHELL
+--env LANG
+--env LANGUAGE
+--env LC_ALL
+--env LC_CTYPE
+--env TZ
+--env TERM
+--env COLORTERM
+--env NO_COLOR
+--env SSL_CERT_FILE
+--env SSL_CERT_DIR
+--env NODE_EXTRA_CA_CERTS
+--env CARGO_HOME
+--env RUSTUP_HOME
+--env NVM_DIR
+--env GOPATH
+--env OVRA_PROXY_TOKEN
+--env TMPDIR
+--env xcrun_db
+--env CLAUDE_CODE_TMPDIR
+--env TMPPREFIX
+--profile <profile>
+--
+ROOT/home/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+--headless=new
+--proxy-server=http://127.0.0.1:@OVRA_PROXY_PORT@
+--proxy-server=http://elsewhere:1
+env:
+  OVRA_PROXY_TOKEN=00000000000000000000000000000000
+  TMPDIR=ROOT/tmp/ovra-browser-1/tmp
+  xcrun_db=ROOT/tmp/ovra-browser-1/tmp/xcrun_db
+  CLAUDE_CODE_TMPDIR=ROOT/tmp/ovra-browser-1/tmp
+  TMPPREFIX=ROOT/tmp/ovra-browser-1/tmp/zsh
+  HOME=ROOT/tmp/ovra-browser-1
+cwd: ROOT/tmp/ovra-browser-1

@@ -44,13 +44,13 @@ same box.
   the browser go through `Required`, so a switch there can only make them
   refuse; its setup check keeps the machine's own state.
 - The switch does not decide the agent browser, which runs only in the
-  sandbox for every task; on a Mac it does not run yet
-  (`browser-in-sandbox.md`).
+  sandbox, for every task (`browser-in-sandbox.md`).
 
 ## Tests
 
 - `sandbox-macos`: off by default; the file turns it on for every
-  instance; the variable forces it; the probe runs only when on.
+  instance; the variable forces it; the probe runs only when on, or for
+  the agent browser.
 - core: `setup.sandbox` switches a fake sandbox and reports it; a sandbox
   without a switch refuses; the phone is refused.
 - UI: the row appears only with a switch and calls `setup.sandbox`; Full

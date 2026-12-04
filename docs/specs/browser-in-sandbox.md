@@ -31,33 +31,44 @@ own, nothing needs to ask.
 ## How
 
 - `Sandbox::browser_status()` (default `status()`): whether it can hold the
-  agent browser. Seatbelt will answer from its probe alone, ignoring the
-  switch, and wrap a `ProfileKind::Browser` profile while off; until its
-  browser profile lands it answers "not yet" without a probe. A system without a sandbox refuses to wrap the browser.
+  agent browser. Seatbelt answers from its probe alone, ignoring the
+  switch, and wraps a `ProfileKind::Browser` profile while off. A system
+  without a sandbox refuses to wrap the browser.
 - `ChromiumBrowser` judges `browser_status()` at every call.
 - The core gives the browser profile to any live session whose network is
   its netproxy; the agent need not run in the sandbox.
 
-## macOS (next)
+## macOS
 
-Seatbelt does not run the agent browser yet (`sandbox-macos.md`), so on a
-Mac it gets `no_sandbox` ("the macOS sandbox cannot run the agent browser
-yet") until these land and pass on a Mac:
+Built 2026-12-04; it waits for a check on a Mac.
 
-- Finding Chrome or Chromium in `/Applications` and `~/Applications`
-  (done).
-- A browser profile: its profile folder writable, the app readable, the
-  services Chrome needs headless, and the network only through the bridge.
-- The bridge on a Mac asks for a token, which Chrome cannot put in
-  `--proxy-server`: the browser answers the proxy's challenge over CDP
-  (`Fetch.authRequired`) with a token it chose for that browser.
+- Chrome or Chromium is found on `PATH`, then in `/Applications` and
+  `~/Applications`.
+- Seatbelt's browser plan (`sandbox-macos.md`, "The agent browser"): its
+  profile folder writable, the app readable, the services Chromium needs
+  headless (`--use-mock-keychain`, no crash reporter), and the network
+  only through the bridge. Only Google Chrome and Chromium: the profile
+  names their processes' rendezvous by the app's bundle id.
+- The bridge on a Mac listens on the shared loopback and asks for a
+  token, which Chromium cannot put in `--proxy-server`. Each browser makes
+  its own token and passes it in `OVRA_PROXY_TOKEN`; the helper takes it
+  only for the browser's line (the one whose `--proxy-server` carries the
+  port mark), never passes it on, and puts the bridge's port in that one
+  argument. The browser's pages answer a challenge from a proxy on
+  `127.0.0.1` with it over CDP (`Fetch.authRequired`, documents held
+  anyway; Chromium keeps the password for the proxy's other requests). A
+  site's own challenge, or any other proxy's, is refused, as before.
 
 ## Tests
 
-- `sandbox-macos`: switched off, `browser_status` says "not yet" without a
-  probe; agents stay off.
+- `sandbox-macos`: switched off, the browser is held back only by the
+  probe while agents stay off; the browser plan writes only its profile
+  folder, reads the app, reaches only the bridge, and refuses a profile
+  that gives more; the helper takes only a token shaped as Ovra makes
+  them.
 - `sandbox`: `Unsandboxed` never wraps the browser.
 - browser: it follows `browser_status`, not `status`, and starts nothing
-  while that is unavailable, whatever `wrap` would do.
+  while that is unavailable, whatever `wrap` would do; the bridge gets the
+  token, a site never does.
 - core: an agent outside the sandbox gets its browser, in a browser
   profile behind its netproxy; a session without a netproxy does not.

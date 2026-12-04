@@ -26,6 +26,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use ovra_core::services::BROWSER_PROXY_TOKEN;
+
 use crate::sbpl::PORT_MARK;
 use crate::{HELPER_FLAG, SANDBOX_EXEC};
 
@@ -127,8 +129,11 @@ fn run(args: Vec<OsString>) -> String {
         .iter()
         .filter_map(|name| std::env::var_os(name).map(|value| (name.clone(), value)))
         .collect();
+    // Never passed on: only the helper uses it.
+    env.retain(|(name, _)| name != BROWSER_PROXY_TOKEN);
     if let Some(socket) = &args.bridge {
-        let token = match token() {
+        let given = std::env::var(BROWSER_PROXY_TOKEN).ok();
+        let token = match chosen_token(given, &args.line).map_or_else(token, Ok) {
             Ok(token) => token,
             Err(e) => return format!("no token for the network bridge: {e}"),
         };
@@ -137,6 +142,7 @@ fn run(args: Vec<OsString>) -> String {
             Err(e) => return format!("the network bridge did not start: {e}"),
         };
         args.profile = args.profile.replace(PORT_MARK, &port.to_string());
+        args.line = with_port(std::mem::take(&mut args.line), port);
         env.extend(proxy_env(port, &token));
     }
     let [program, rest @ ..] = args.line.as_slice() else {
@@ -163,6 +169,38 @@ fn leave_terminal() -> std::io::Result<()> {
         Err(_) if getsid(None).is_ok_and(|sid| sid == getpid()) => Ok(()),
         Err(e) => Err(e.into()),
     }
+}
+
+/// The agent browser's `--proxy-server`, which names the bridge's port by
+/// the mark (`Plan::browser_args`).
+pub(crate) fn browser_proxy_arg() -> String {
+    format!("--proxy-server=http://127.0.0.1:{PORT_MARK}")
+}
+
+/// The token the agent browser brought, which it answers the bridge's
+/// challenge with (`docs/specs/browser-in-sandbox.md`): only for the
+/// browser's line, and only one shaped as Ovra makes them (32 hex digits,
+/// as [`token`] and the browser make them). `None`: make a fresh one.
+fn chosen_token(given: Option<String>, line: &[OsString]) -> Option<String> {
+    let browser = line.iter().any(|arg| *arg == *browser_proxy_arg());
+    given.filter(|token| {
+        browser && token.len() == 32 && token.bytes().all(|b| b.is_ascii_hexdigit())
+    })
+}
+
+/// `line` with the bridge's `port` in the browser's `--proxy-server`; no
+/// other argument changes.
+fn with_port(line: Vec<OsString>, port: u16) -> Vec<OsString> {
+    let marked = browser_proxy_arg();
+    line.into_iter()
+        .map(|arg| {
+            if arg == *marked {
+                format!("--proxy-server=http://127.0.0.1:{port}").into()
+            } else {
+                arg
+            }
+        })
+        .collect()
 }
 
 /// A random token, as hex.
@@ -428,6 +466,43 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn only_the_browsers_line_brings_its_token_shaped_as_ovra_makes_them() {
+        let browser = args(&["chrome", &browser_proxy_arg()]);
+        let agent = args(&["claude", "-p", &browser_proxy_arg().to_uppercase()]);
+        let made = token().unwrap_or_default();
+        assert_eq!(
+            chosen_token(Some(made.clone()), &browser),
+            Some(made.clone())
+        );
+        assert_eq!(chosen_token(Some(made), &agent), None);
+        assert_eq!(chosen_token(None, &browser), None);
+        let max = format!("{:032x}", u128::MAX);
+        assert_eq!(chosen_token(Some(max.clone()), &browser), Some(max));
+        for bad in ["", "t0k", &"a".repeat(31), &"g".repeat(32), &"a".repeat(33)] {
+            assert_eq!(chosen_token(Some(bad.into()), &browser), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_the_browsers_proxy_argument_gets_the_port() {
+        let line = args(&[
+            "chrome",
+            &browser_proxy_arg(),
+            &format!("say {PORT_MARK}"),
+            &format!("{}/", browser_proxy_arg()),
+        ]);
+        assert_eq!(
+            with_port(line, 4711),
+            args(&[
+                "chrome",
+                "--proxy-server=http://127.0.0.1:4711",
+                &format!("say {PORT_MARK}"),
+                &format!("{}/", browser_proxy_arg()),
+            ])
+        );
     }
 
     #[test]

@@ -18,8 +18,8 @@ use std::process::{Command, Stdio};
 use ovra_core::protected::AGENT_STATE_IN_HOME;
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::services::{
-    AgentState, CommandLine, ProfileKind, ProfileNetwork, ProviderLists, Result, SandboxProfile,
-    ServerProfile,
+    AgentState, BROWSER_PROXY, CommandLine, ProfileKind, ProfileNetwork, ProviderLists, Result,
+    SandboxProfile, ServerProfile,
 };
 use sha2::{Digest as _, Sha256};
 
@@ -96,6 +96,19 @@ const HOME_READ: [&str; 4] = [
     ".config/git/config",
     ".config/git/ignore",
     ".config/git/attributes",
+];
+
+/// The start of the agent browser's fresh profile folder's name
+/// (`ovra-browser`).
+const BROWSER_DIR: &str = "ovra-browser-";
+
+/// The apps the agent browser runs from on a Mac, by name, with the base
+/// bundle id its processes rendezvous by
+/// (`<id>.MachPortRendezvousServer.<pid>`).
+const BROWSER_APPS: [(&str, &str); 3] = [
+    ("Google Chrome", "com.google.Chrome"),
+    ("Google Chrome for Testing", "com.google.chrome.for.testing"),
+    ("Chromium", "org.chromium.Chromium"),
 ];
 
 /// Login files an agent writes in its configuration folder when the
@@ -206,6 +219,10 @@ pub(crate) struct Plan {
     /// An agent's sign-in (`docs/specs/sandbox-sign-in.md`): it may also
     /// listen on loopback for the browser's answer and open the browser.
     pub(crate) sign_in: bool,
+    /// The agent browser (`docs/specs/browser-in-sandbox.md`), by the base
+    /// bundle id of its app: the system services Chromium needs headless,
+    /// and its processes' rendezvous by that id.
+    pub(crate) browser: Option<String>,
     /// Variables the plan sets or removes.
     pub(crate) set: Vec<(OsString, Option<OsString>)>,
     /// Variables kept from Ovra's environment.
@@ -242,12 +259,117 @@ impl Plan {
             sockets: None,
             net: Net::Blocked,
             sign_in: false,
+            browser: None,
             set: Vec::new(),
             kept: Vec::new(),
             line_env_last: false,
             program,
             cwd,
         }
+    }
+
+    /// The sandbox of the agent browser (ADR 0009,
+    /// `docs/specs/browser-in-sandbox.md`): its fresh profile folder the
+    /// only one it writes and its home, the app it runs from readable,
+    /// nothing of the person's, and the network only through the bridge,
+    /// whose port its `--proxy-server` names by the port mark.
+    pub(crate) fn browser(
+        setup: &Setup,
+        profile: &SandboxProfile,
+        line: &CommandLine,
+    ) -> Result<Self> {
+        if profile.kind != ProfileKind::Browser {
+            return Err(invalid("not the agent browser's profile"));
+        }
+        let gives_more = profile.work_dir_read_only
+            || !profile.read.is_empty()
+            || !profile.write.is_empty()
+            || !profile.more_work_dirs.is_empty()
+            || !profile.expose.is_empty()
+            || !profile.forward.is_empty()
+            || profile.agent_state.is_some();
+        if gives_more {
+            return Err(invalid(
+                "the agent browser gets its own profile folder and nothing else",
+            ));
+        }
+        let ProfileNetwork::Proxy { address, .. } = &profile.network else {
+            return Err(invalid("the agent browser needs the session's netproxy"));
+        };
+        let home = real(&setup.home)?;
+        let data = real(&setup.data_dir).unwrap_or_else(|_| setup.data_dir.clone());
+        let work_dir = real(&profile.work_dir)?;
+        if !work_dir.is_dir() {
+            return Err(invalid(format!("{} is not a folder", work_dir.display())));
+        }
+        // A fresh folder of its own, as `ovra-browser` makes them: never one
+        // that holds or is inside the home folder or Ovra's data.
+        let fresh = work_dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with(BROWSER_DIR) && name.len() > BROWSER_DIR.len());
+        let overlaps = |dir: &Path| work_dir.starts_with(dir) || dir.starts_with(&work_dir);
+        if !fresh || overlaps(&home) || overlaps(&data) {
+            return Err(invalid(format!(
+                "the agent browser's profile folder cannot be {}",
+                work_dir.display()
+            )));
+        }
+        let program = real(&line.program)?;
+        // The outermost app around the program (an app in `~/Applications`
+        // is in the hidden home folder), and the id its processes
+        // rendezvous by.
+        let app = program
+            .ancestors()
+            .filter(|dir| {
+                dir.extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("app"))
+            })
+            .last()
+            .map(Path::to_path_buf);
+        let bundle = app
+            .as_deref()
+            .and_then(|app| app.file_stem())
+            .and_then(|name| name.to_str())
+            .and_then(|name| BROWSER_APPS.iter().find(|(app, _)| *app == name))
+            .map(|(_, id)| (*id).to_owned())
+            .ok_or_else(|| {
+                invalid(format!(
+                    "the agent browser on a Mac is Google Chrome or Chromium, not {}",
+                    program.display()
+                ))
+            })?;
+        let mut plan = Self::empty(program.clone(), real(&line.cwd)?);
+        plan.hide(setup, &home, &data);
+        plan.write.push(work_dir.clone());
+        plan.read.extend(app);
+        let temp = work_dir.join("tmp");
+        fs::create_dir_all(&temp)
+            .map_err(|e| invalid(format!("cannot make {}: {e}", temp.display())))?;
+        let temp = real(&temp)?;
+        plan.temp_vars(&temp);
+        plan.sockets = Some(temp);
+        plan.set.push(("HOME".into(), Some(work_dir.into())));
+        plan.kept = env_kept(None);
+        plan.net = Net::Bridge(real(Path::new(address))?);
+        plan.browser = Some(bundle);
+        plan.finish();
+        Ok(plan)
+    }
+
+    /// The browser's arguments with its proxy at the bridge's port, which
+    /// the helper fills in.
+    pub(crate) fn browser_args(args: Vec<OsString>) -> Vec<OsString> {
+        let inside = format!("--proxy-server={BROWSER_PROXY}");
+        args.into_iter()
+            .map(|arg| {
+                if arg == inside.as_str() {
+                    crate::helper::browser_proxy_arg().into()
+                } else {
+                    arg
+                }
+            })
+            .collect()
     }
 
     /// The sandbox of an agent's session.
@@ -270,9 +392,7 @@ impl Plan {
                 return Err(invalid("the macOS sandbox cannot run server pods yet"));
             }
             ProfileKind::Browser => {
-                return Err(invalid(
-                    "the macOS sandbox cannot run the agent browser yet",
-                ));
+                return Err(invalid("not an agent's profile"));
             }
         }
         if !profile.expose.is_empty() {
