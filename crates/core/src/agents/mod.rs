@@ -14,6 +14,7 @@ mod grants;
 mod history;
 mod keys;
 mod level;
+pub(crate) mod long_runs;
 mod naming;
 mod net;
 mod permissions;
@@ -38,8 +39,8 @@ use crate::orchestration::direct::Direct;
 use crate::policy::offer::Offer;
 use crate::protocol::agents::SandboxReport;
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentStatus, AgentsEvent, Billing, MessageFrom, SessionId,
-    SessionInfo, SessionMode, ToolCall, ToolKind,
+    AgentKind, AgentMessage, AgentStatus, AgentsEvent, BackgroundJob, Billing, MessageFrom,
+    SessionId, SessionInfo, SessionMode, ToolCall, ToolKind,
 };
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::levels::{Level, LevelPick};
@@ -194,6 +195,8 @@ struct Session {
     turn_error: bool,
     /// Background work its last process took with it, for the next run.
     cut: background::Cut,
+    /// Ovra's long runs for it that have not ended (`long_runs`).
+    long_runs: Vec<BackgroundJob>,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -307,6 +310,7 @@ impl Sessions {
                 error_retries: 0,
                 turn_error: false,
                 cut: background::Cut::default(),
+                long_runs: Vec::new(),
                 spec: None,
                 aside: None,
                 asked_name: false,
@@ -411,6 +415,7 @@ impl Sessions {
             error_retries: 0,
             turn_error: false,
             cut: background::Cut::default(),
+            long_runs: Vec::new(),
             spec: None,
             aside: None,
             asked_name: false,
@@ -1003,10 +1008,8 @@ impl SessionView<'_> {
             self.session.process = None;
             self.session.pid = None;
             // A person's stop ends that work on purpose.
-            let background = std::mem::take(&mut self.session.info.background);
-            if !self.session.stopping {
-                self.session.cut.ended(background);
-            }
+            let cut = !self.session.stopping;
+            self.process_ended(cut);
         }
         if status != AgentStatus::Idle {
             self.session.idle_deferred = false;
@@ -1748,10 +1751,12 @@ impl AgentHost {
                 s.stuck_changed(),
                 changed && s.defer_idle(),
                 changed.then(|| s.resume_cut()).flatten(),
+                changed && status.is_ended() && s.stopping(),
             )
         });
         // The run that ended: a resume may have started the next one since.
-        let (told, run, stuck, deferred, cut) = changed.unwrap_or((None, 0, None, false, None));
+        let (told, run, stuck, deferred, cut, stopped) =
+            changed.unwrap_or((None, 0, None, false, None, false));
         let changed = told.is_some();
         if let Some(told) = told {
             self.sink.emit(told);
@@ -1775,6 +1780,9 @@ impl AgentHost {
                 if status.is_ended() {
                     crate::servers::session_ended(&core, &self.session, run);
                     crate::browser::session_ended(&core, &self.session);
+                }
+                if stopped {
+                    long_runs::session_stopped(&core, &self.session);
                 }
                 if let Some(jobs) = cut {
                     background::resume_cut(core, self.session.clone(), jobs);

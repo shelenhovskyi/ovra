@@ -85,19 +85,23 @@ impl SessionView<'_> {
         defer
     }
 
-    /// Replaces the list with `tasks`, each keeping when it was first seen.
-    /// The new list if it changed, and whether a turn waited for the work
-    /// that is now all gone.
+    /// Replaces the runtime's part of the list with `tasks`, each keeping
+    /// when it was first seen; Ovra's long runs follow them. The new list
+    /// if it changed, and whether a turn waited for the work that is now
+    /// all gone.
     fn set_background(
         &mut self,
         tasks: Vec<BackgroundTask>,
         now: u64,
     ) -> Option<(Vec<BackgroundJob>, bool)> {
         let info = &mut self.session.info;
-        if info.status.is_ended() {
-            return None;
-        }
-        let jobs: Vec<BackgroundJob> = tasks
+        // An ended session's agent runs nothing; Ovra's runs go on.
+        let tasks = if info.status.is_ended() {
+            Vec::new()
+        } else {
+            tasks
+        };
+        let mut jobs: Vec<BackgroundJob> = tasks
             .into_iter()
             .map(|t| BackgroundJob {
                 started_ms: info
@@ -110,6 +114,7 @@ impl SessionView<'_> {
                 kind: t.kind,
             })
             .collect();
+        jobs.extend(self.session.long_runs.iter().cloned());
         if jobs == info.background {
             return None;
         }
@@ -118,6 +123,42 @@ impl SessionView<'_> {
         // Kept, so the next run of Ovra knows what its quit cut.
         self.save();
         Some((jobs, settle))
+    }
+
+    /// The list again after Ovra's long runs changed; `gone`: the run that
+    /// just ended.
+    pub(super) fn refresh_background(
+        &mut self,
+        gone: Option<&str>,
+    ) -> Option<(Vec<BackgroundJob>, bool)> {
+        let tasks = self
+            .session
+            .info
+            .background
+            .iter()
+            .filter(|j| Some(j.id.as_str()) != gone)
+            .filter(|j| !self.session.long_runs.iter().any(|l| l.id == j.id))
+            .map(|j| BackgroundTask {
+                id: j.id.clone(),
+                description: j.description.clone(),
+                kind: j.kind,
+            })
+            .collect();
+        self.set_background(tasks, now_ms())
+    }
+
+    /// The process ended: what it ran in the background ends with it, but
+    /// Ovra's long runs go on. `cut`: not by the person's stop.
+    pub(super) fn process_ended(&mut self, cut: bool) {
+        let session = &mut *self.session;
+        let background = std::mem::replace(&mut session.info.background, session.long_runs.clone());
+        if cut {
+            let own = background
+                .into_iter()
+                .filter(|j| !session.long_runs.iter().any(|l| l.id == j.id))
+                .collect();
+            session.cut.ended(own);
+        }
     }
 
     /// The note about cut work for this run's first message, once.
@@ -161,9 +202,14 @@ impl AgentHost {
         let changed = self
             .sessions
             .find(&self.session, |s| s.set_background(tasks, now_ms()));
-        let Ok(Some((jobs, settle))) = changed else {
-            return;
-        };
+        if let Ok(Some(changed)) = changed {
+            self.background_changed(changed);
+        }
+    }
+
+    /// Tells clients the session's new background list; a turn that
+    /// waited for the work that is all gone counts after a moment.
+    pub(super) fn background_changed(&self, (jobs, settle): (Vec<BackgroundJob>, bool)) {
         self.sink.emit(AgentsEvent::Background {
             session: self.session.clone(),
             jobs,
@@ -237,10 +283,18 @@ pub(super) async fn output(
     session: &SessionId,
     job: &str,
 ) -> Result<BackgroundOutput> {
+    let core = ctx.sessions.core();
+    if let Some(output) = core.and_then(|c| super::long_runs::output(&c, session, job)) {
+        return output;
+    }
     running(ctx, session)?.background_output(job).await
 }
 
 /// `agents.stop_background`.
 pub(super) fn stop(ctx: &Ctx<'_>, session: &SessionId, job: &str) -> Result<()> {
+    let core = ctx.sessions.core();
+    if core.is_some_and(|c| super::long_runs::stop(&c, session, job)) {
+        return Ok(());
+    }
     running(ctx, session)?.stop_background(job)
 }

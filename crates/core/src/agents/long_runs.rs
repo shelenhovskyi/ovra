@@ -1,0 +1,351 @@
+//! Long runs Ovra owns for agents (`docs/specs/long-runs.md`, ADR 0029):
+//! `run_long` runs a command outside the agent's process, so it outlives
+//! that process restarting. The command is decided as the session's own
+//! shell call would be and wrapped by the same sandbox where the session's
+//! commands are; it never gets more. It shows in the session's background
+//! list, and its end wakes the agent with an Ovra note.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use super::{AgentHost, BeforeTool, SessionView, ToolRequest, now_ms, requests};
+use crate::Core;
+use crate::protocol::agents::{
+    BackgroundJob, BackgroundKind, BackgroundOutput, MessageFrom, SessionId, ToolCall, ToolKind,
+};
+use crate::protocol::permissions::{Decision, PermissionReason};
+use crate::protocol::{ErrorCode, ProtocolError};
+use crate::services::{CommandLine, SandboxProfile, ToolCaller};
+
+type Result<T> = std::result::Result<T, ProtocolError>;
+
+/// The longest command and description, as `tools.json` says.
+const MAX_COMMAND: usize = 20_000;
+const MAX_DESCRIPTION: usize = 200;
+/// How much of a log's end the agent's note and the background line get.
+const TAIL_BYTES: usize = 8_000;
+/// The shell a run's command goes through, as the agent's own Bash.
+const SHELL: &str = "/bin/sh";
+
+/// The runs that have not ended, by id.
+#[derive(Debug, Default)]
+pub(crate) struct State(Mutex<Inner>);
+
+#[derive(Debug, Default)]
+struct Inner {
+    last: u64,
+    runs: BTreeMap<String, Run>,
+}
+
+#[derive(Debug)]
+struct Run {
+    session: SessionId,
+    description: String,
+    log: PathBuf,
+    /// Its session was stopped by the person: nobody is told it ended.
+    quiet: bool,
+}
+
+impl State {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+type Changed = Option<(Vec<BackgroundJob>, bool)>;
+
+impl SessionView<'_> {
+    fn add_long_run(&mut self, job: BackgroundJob) -> Changed {
+        self.session.long_runs.push(job);
+        self.refresh_background(None)
+    }
+
+    fn end_long_run(&mut self, id: &str) -> Changed {
+        self.session.long_runs.retain(|j| j.id != id);
+        self.refresh_background(Some(id))
+    }
+}
+
+impl Core {
+    /// `run_long`: runs `command` for the caller's session in its folder,
+    /// as its own shell call would run (decided and contained the same
+    /// way), with its output to a log in Ovra's data. Answers at once;
+    /// the agent hears of the end in an Ovra note.
+    pub async fn run_long(
+        &self,
+        caller: &ToolCaller,
+        command: &str,
+        description: &str,
+    ) -> Result<String> {
+        let (command, description) = (command.trim(), description.trim());
+        if command.is_empty() || command.len() > MAX_COMMAND {
+            return Err(bad("the command is empty or too long"));
+        }
+        if description.is_empty() || description.len() > MAX_DESCRIPTION {
+            return Err(bad("the description is empty or too long"));
+        }
+        let session = &caller.session;
+        let sessions = self.sessions();
+        let (cwd, reported, spec) = sessions
+            .find(session, |s| {
+                let live = !s.stopping() && !s.status().is_ended();
+                live.then(|| (s.launch().map(|l| l.cwd), s.info().sandbox, s.spec()))
+            })?
+            .ok_or_else(|| conflict("the session is not running"))?;
+        let cwd = cwd.ok_or_else(|| conflict("the session's folder is not known"))?;
+        let host = AgentHost::new(
+            session.clone(),
+            caller.project.clone(),
+            sessions.clone(),
+            self.sink(),
+        );
+        let contained = decide(&host, command, description).await?;
+        let line = CommandLine {
+            program: PathBuf::from(SHELL),
+            args: vec!["-c".into(), command.into()],
+            env: Vec::new(),
+            cwd,
+        };
+        // Where the session's commands run in the sandbox, so does this:
+        // the agent itself runs in it, or each of its commands is put there.
+        let line = if reported.is_some() || contained {
+            let profile = spec
+                .map(|spec| SandboxProfile {
+                    agent_state: None,
+                    ..spec.sandbox
+                })
+                .ok_or_else(|| conflict("the session's sandbox is not known"))?;
+            let sandbox = self
+                .sandbox()
+                .ok_or_else(|| unavailable("this computer has no sandbox for the command"))?;
+            sandbox.wrap(&profile, line).map_err(|e| {
+                unavailable(&format!(
+                    "Ovra could not run this command in the sandbox: {}",
+                    e.message
+                ))
+            })?
+        } else {
+            line
+        };
+        let data = self
+            .data_dir()
+            .ok_or_else(|| unavailable("Ovra keeps no data here for a log"))?;
+        let id = {
+            let mut state = self.long_run_state().lock();
+            state.last += 1;
+            format!("ovra-run-{}", state.last)
+        };
+        let log = data
+            .join("long-runs")
+            .join(&session.0)
+            .join(format!("{id}.log"));
+        self.long_run_state().lock().runs.insert(
+            id.clone(),
+            Run {
+                session: session.clone(),
+                description: description.to_owned(),
+                log: log.clone(),
+                quiet: false,
+            },
+        );
+        let job = BackgroundJob {
+            id: id.clone(),
+            description: description.to_owned(),
+            kind: BackgroundKind::Command,
+            started_ms: now_ms(),
+        };
+        if let Some(changed) = sessions.find(session, |s| s.add_long_run(job))? {
+            host.background_changed(changed);
+        }
+        let weak = self.downgrade();
+        let ended_id = id.clone();
+        let runtime = tokio::runtime::Handle::current();
+        let ended = Box::new(move |code: Option<i32>| {
+            if let Some(core) = weak.upgrade() {
+                runtime.spawn(async move { ended(&core, &ended_id, code).await });
+            }
+        });
+        if let Err(err) = self.long_runs().start(&id, line, log.clone(), ended) {
+            self.long_run_state().lock().runs.remove(&id);
+            if let Some(changed) = sessions.find(session, |s| s.end_long_run(&id))? {
+                host.background_changed(changed);
+            }
+            return Err(err);
+        }
+        Ok(format!(
+            "Started \"{description}\" as {id}, outside your process: it keeps running if \
+             your process restarts. Ovra sends you its exit code and the end of its output \
+             when it ends; go on with other work or end your turn meanwhile. Log: {}",
+            log.display()
+        ))
+    }
+}
+
+/// Decides the command as the session's own shell call: refused, asked or
+/// allowed by the same rules. Whether it runs in the sandbox unread.
+async fn decide(host: &AgentHost, command: &str, description: &str) -> Result<bool> {
+    let tool = ToolRequest {
+        name: "Bash".to_owned(),
+        input: serde_json::json!({"command": command, "description": description}),
+        call: ToolCall {
+            kind: ToolKind::Execute,
+            command: Some(command.to_owned()),
+            ..ToolCall::default()
+        },
+        written: None,
+    };
+    let reason = match host.before_tool(None, &tool).await {
+        BeforeTool::Deny(why) => return Err(forbidden(&why)),
+        BeforeTool::Contain => return Ok(true),
+        BeforeTool::Ask(text) => Some(PermissionReason { text, kind: None }),
+        BeforeTool::Proceed => None,
+    };
+    // Where the agent's own settings might let a command run unasked, this
+    // follows only Ovra's rules: never less asked than the agent's call.
+    let answer = host.ask(tool, None, reason).await;
+    match answer.decision {
+        Decision::Allow => Ok(false),
+        Decision::Deny => {
+            Err(forbidden(&answer.message.unwrap_or_else(|| {
+                "The command was not allowed.".to_owned()
+            })))
+        }
+    }
+}
+
+/// The run `id` ended with `code`: it leaves the list, and its agent hears
+/// of it unless the person stopped the session.
+async fn ended(core: &Core, id: &str, code: Option<i32>) {
+    let Some(run) = core.long_run_state().lock().runs.remove(id) else {
+        return;
+    };
+    let sessions = core.sessions();
+    let Ok((changed, project)) =
+        sessions.find(&run.session, |s| (s.end_long_run(id), s.info().project))
+    else {
+        return;
+    };
+    let host = AgentHost::new(run.session.clone(), project, sessions.clone(), core.sink());
+    if let Some(changed) = changed {
+        host.background_changed(changed);
+    }
+    if run.quiet {
+        return;
+    }
+    let tail = core.long_runs().tail(&run.log, TAIL_BYTES);
+    let note = note(&run, code, tail.ok());
+    let ctx = core.agents_ctx();
+    let parts = vec![(note, MessageFrom::Ovra)];
+    let ended = sessions
+        .find(&run.session, |s| s.status().is_ended())
+        .unwrap_or(true);
+    // Best effort: a session that cannot take it now shows the run's end
+    // in its background line no more, and its log stays.
+    let _ = if ended {
+        requests::resume(&ctx, run.session.clone(), parts)
+            .await
+            .map(drop)
+    } else {
+        requests::send(&ctx, run.session.clone(), parts)
+    };
+}
+
+/// What the agent is told when a run ended. The first line is the one the
+/// person reads in the transcript.
+fn note(run: &Run, code: Option<i32>, tail: Option<(String, bool)>) -> String {
+    let how = match code {
+        Some(code) => format!("ended with exit code {code}"),
+        None => "was stopped".to_owned(),
+    };
+    let mut note = format!(
+        "Your long run \"{}\" {how}.\nLog: {}\n",
+        run.description,
+        run.log.display()
+    );
+    match tail {
+        Some((text, more)) => {
+            let what = if more {
+                "The end of its output"
+            } else {
+                "Its output"
+            };
+            note.push_str(&format!(
+                "{what}:\n{}",
+                crate::untrusted::untrusted("long run", &text)
+            ));
+        }
+        None => note.push_str("Ovra could not read its log."),
+    }
+    note
+}
+
+/// The person stopped `session`: its runs stop with it, and nobody is
+/// told.
+pub(super) fn session_stopped(core: &Core, session: &SessionId) {
+    let ids: Vec<String> = {
+        let mut state = core.long_run_state().lock();
+        state
+            .runs
+            .iter_mut()
+            .filter(|(_, run)| &run.session == session)
+            .map(|(id, run)| {
+                run.quiet = true;
+                id.clone()
+            })
+            .collect()
+    };
+    for id in ids {
+        core.long_runs().stop(&id);
+    }
+}
+
+/// `agents.background_output` for a run of `session`; `None` when `job` is
+/// none of its runs.
+pub(super) fn output(
+    core: &Core,
+    session: &SessionId,
+    job: &str,
+) -> Option<Result<BackgroundOutput>> {
+    let log = {
+        let state = core.long_run_state().lock();
+        let run = state.runs.get(job).filter(|r| &r.session == session)?;
+        run.log.clone()
+    };
+    Some(
+        core.long_runs()
+            .tail(&log, TAIL_BYTES)
+            .map(|(output, truncated)| BackgroundOutput { output, truncated }),
+    )
+}
+
+/// `agents.stop_background` for a run of `session`; `false` when `job` is
+/// none of its runs.
+pub(super) fn stop(core: &Core, session: &SessionId, job: &str) -> bool {
+    let known = core
+        .long_run_state()
+        .lock()
+        .runs
+        .get(job)
+        .is_some_and(|r| &r.session == session);
+    if known {
+        core.long_runs().stop(job);
+    }
+    known
+}
+
+fn bad(message: &str) -> ProtocolError {
+    ProtocolError::new(ErrorCode::BadRequest, message)
+}
+
+fn conflict(message: &str) -> ProtocolError {
+    ProtocolError::new(ErrorCode::Conflict, message)
+}
+
+fn forbidden(message: &str) -> ProtocolError {
+    ProtocolError::new(ErrorCode::Forbidden, message)
+}
+
+fn unavailable(message: &str) -> ProtocolError {
+    ProtocolError::new(ErrorCode::Unavailable, message)
+}

@@ -22,9 +22,9 @@ use crate::search::{self, Searches};
 use crate::servers::DevServerState;
 use crate::services::{
     AgentRuntime, AuditLog, Browser, DevServers, EventSink, Forge, FsService, GitService, IdeTools,
-    KeepAwake, LanguageServers, NetProxy, Opener, ProjectStore, RemoteAccess, RemoteHosts,
-    ResourceMonitor, Sandbox, SandboxStatus, Secrets, SessionStore, Simulators, TerminalService,
-    Unavailable, Worktrees,
+    KeepAwake, LanguageServers, LongRuns, NetProxy, Opener, ProjectStore, RemoteAccess,
+    RemoteHosts, ResourceMonitor, Sandbox, SandboxStatus, Secrets, SessionStore, Simulators,
+    TerminalService, Unavailable, Worktrees,
 };
 
 const EVENT_CAPACITY: usize = 1024;
@@ -57,6 +57,7 @@ pub struct CoreBuilder {
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
+    long_runs: Arc<dyn LongRuns>,
 }
 
 impl CoreBuilder {
@@ -186,6 +187,12 @@ impl CoreBuilder {
         self
     }
 
+    /// Agents' long runs (`docs/specs/long-runs.md`).
+    pub fn long_runs(mut self, long_runs: Arc<dyn LongRuns>) -> Self {
+        self.long_runs = long_runs;
+        self
+    }
+
     /// Phone access over the LAN (ADR 0014).
     pub fn remote(mut self, remote: Arc<dyn RemoteAccess>) -> Self {
         self.remote = remote;
@@ -248,6 +255,8 @@ impl CoreBuilder {
                 remote: self.remote,
                 ssh: self.ssh,
                 sandbox: self.sandbox,
+                long_runs: self.long_runs,
+                long_run: crate::agents::long_runs::State::default(),
                 schedules: crate::schedules::State::default(),
                 shell: crate::shell::State::default(),
             }),
@@ -310,6 +319,8 @@ struct Inner {
     remote: Arc<dyn RemoteAccess>,
     ssh: Arc<dyn RemoteHosts>,
     sandbox: Option<Arc<dyn Sandbox>>,
+    long_runs: Arc<dyn LongRuns>,
+    long_run: crate::agents::long_runs::State,
     schedules: crate::schedules::State,
     shell: crate::shell::State,
 }
@@ -422,6 +433,7 @@ impl Core {
             remote: Arc::new(Unavailable("phone access")),
             ssh: Arc::new(Unavailable("remote machines")),
             sandbox: None,
+            long_runs: Arc::new(Unavailable("long runs")),
         }
     }
 
@@ -669,6 +681,18 @@ impl Core {
 
     /// Whether this core is a remote machine's side (ADR 0016), where full
     /// access is never given (ADR 0019).
+    pub(crate) fn long_runs(&self) -> &dyn LongRuns {
+        self.inner.long_runs.as_ref()
+    }
+
+    pub(crate) fn long_run_state(&self) -> &crate::agents::long_runs::State {
+        &self.inner.long_run
+    }
+
+    pub(crate) fn sandbox(&self) -> Option<&Arc<dyn Sandbox>> {
+        self.inner.sandbox.as_ref()
+    }
+
     pub(crate) fn data_dir(&self) -> Option<&Path> {
         self.inner.data_dir.as_deref()
     }
