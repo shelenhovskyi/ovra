@@ -204,7 +204,7 @@ function copy(value: string): void {
       <div class="asks" role="list" aria-label="Asks you" data-testid="task-question">
         {#each box.entries as entry, i (entry.id)}
           {@const body = entry.body.kind === "question" ? entry.body : null}
-          {@const lines = askLines(body?.text ?? "")}
+          {@const lines = body?.title ? { title: body.title, more: body.text.trim() } : askLines(body?.text ?? "")}
           <div class="ask-card" role="listitem" data-testid="task-ask">
             <span class="num" aria-hidden="true">{i + 1}</span>
             <div class="ask-main">
@@ -235,6 +235,21 @@ function copy(value: string): void {
                     onclick={() => void reply(entry, option)}>{option}</button
                   >
                 {/each}
+                {#if body?.done}
+                  <!-- Something the person does (sign in, plug in a device): Done once it is. -->
+                  <button
+                    type="button"
+                    class="btn sm primary"
+                    data-testid="task-ask-done"
+                    disabled={task.busy}
+                    onclick={() => void reply(entry, body.done ?? "")}><Icon name="check" small />{body.done}</button
+                  >
+                  {#if body.fallback}
+                    <button type="button" class="btn sm" disabled={task.busy} onclick={() => void reply(entry, body.fallback ?? "")}
+                      >{body.fallback}</button
+                    >
+                  {/if}
+                {/if}
                 {#if wording !== entry.id}
                   <button
                     type="button"
@@ -244,7 +259,7 @@ function copy(value: string): void {
                       wording = entry.id;
                       answer = "";
                       void tick().then(() => answerField?.focus());
-                    }}><Icon name="reply" small />{body?.options?.length ? "Other" : "Answer"}</button
+                    }}><Icon name="reply" small />{body?.options?.length || body?.done ? "Other" : "Answer"}</button
                   >
                 {/if}
               </span>

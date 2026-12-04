@@ -93,6 +93,16 @@ pub struct Choices {
     /// answers it, never a rule.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub must_answer: bool,
+    /// The request in one short line, for its card; the text holds the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// An action for the person (sign in, plug in a device): the label of
+    /// the button they press once it is done. No options with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<String>,
+    /// With `done`: what the person presses when they cannot do it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,7 +157,7 @@ pub enum BoardResponse {
         open_for_person: Vec<EntryId>,
     },
     #[serde(rename = "board.entry")]
-    Entry(BoardEntry),
+    Entry(Box<BoardEntry>),
     #[serde(rename = "board.take_recommended")]
     TakeRecommended { on: bool },
 }
@@ -218,6 +228,9 @@ mod tests {
                 meanwhile: Some("Writing docs".into()),
                 waits_on: Some("The release".into()),
                 must_answer: false,
+                title: Some("Keep the old flag?".into()),
+                done: None,
+                fallback: None,
             },
         };
         insta::assert_json_snapshot!(body, @r#"
@@ -238,7 +251,8 @@ mod tests {
             "Less to test"
           ],
           "meanwhile": "Writing docs",
-          "waits_on": "The release"
+          "waits_on": "The release",
+          "title": "Keep the old flag?"
         }
         "#);
         let old: Result<EntryBody, _> =

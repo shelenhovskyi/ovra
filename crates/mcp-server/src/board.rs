@@ -42,6 +42,9 @@ struct Ask {
     waits_on: Option<String>,
     #[serde(default)]
     must_answer: bool,
+    title: Option<String>,
+    done: Option<String>,
+    fallback: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +101,9 @@ pub(crate) fn call(
                 meanwhile: a.meanwhile,
                 waits_on: a.waits_on,
                 must_answer: a.must_answer,
+                title: a.title,
+                done: a.done,
+                fallback: a.fallback,
             };
             let (entry, later) = core
                 .board_ask_choosing(caller, &a.to, &a.question, choices)

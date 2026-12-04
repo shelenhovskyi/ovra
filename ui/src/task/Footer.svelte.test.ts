@@ -313,14 +313,22 @@ it("numbers each question for the person, answers one by a button or in words, a
     limits: { max_workers: 3, budget_micro_usd: null },
     spent_micro_usd: 0,
   });
-  const question = (id: string, text: string, options?: string[]) => ({
+  const question = (id: string, text: string, more: Record<string, unknown> = {}) => ({
     id,
     author: { kind: "worker" as const, name: "manual-run" },
-    body: { kind: "question" as const, to: { kind: "person" as const }, text, ...(options ? { options } : {}) },
+    body: { kind: "question" as const, to: { kind: "person" as const }, text, ...more },
   });
   core.boards.set("t1", [
-    question("b1", "Sign in on the simulator? It signs the other account out.", ["Signed in", "Skip"]),
-    question("b2", "How do you start simulators?"),
+    // An action: its own title, Done and what to press when it cannot be done.
+    question("b1", "Sign in as test2 on the simulator. It signs the other account out.", {
+      title: "Sign in on the simulator",
+      done: "Signed in",
+      fallback: "Skip",
+    }),
+    question("b2", "How do you start simulators? Xcode or the command line?", {
+      options: ["Xcode", "Command line"],
+      recommended: 0,
+    }),
   ]);
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
@@ -333,8 +341,19 @@ it("numbers each question for the person, answers one by a button or in words, a
 
   const cards = [...document.querySelectorAll<HTMLElement>("[data-testid=task-ask]")];
   expect(cards.map((c) => c.querySelector(".ask")?.textContent)).toEqual([
-    "1. Sign in on the simulator?",
+    "1. Sign in on the simulator",
     "2. How do you start simulators?",
+  ]);
+  expect([...(cards[0]?.querySelectorAll(".options button") ?? [])].map((b) => b.textContent)).toEqual([
+    "Signed in",
+    "Skip",
+    "Other",
+  ]);
+  const options = [...(cards[1]?.querySelectorAll(".options button") ?? [])];
+  expect(options.map((b) => [b.textContent, b.classList.contains("primary")])).toEqual([
+    ["Xcode", true],
+    ["Command line", false],
+    ["Other", false],
   ]);
   expect(cards[0]?.querySelector(".asker")?.textContent).toBe("manual-run");
   // The field to talk to the agent stays under the questions.
@@ -344,9 +363,17 @@ it("numbers each question for the person, answers one by a button or in words, a
   await settle();
   const field = document.querySelector<HTMLTextAreaElement>("#task-answer");
   expect(field).not.toBeNull();
-  [...(cards[0]?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
-    .find((b) => b.textContent === "Signed in")
+  cards[0]?.querySelector<HTMLButtonElement>("[data-testid=task-ask-done]")?.click();
+  await settle();
+  // The answer's line shows a moment; then the next card answers with its option.
+  vi.advanceTimersByTime(RESULT_MS);
+  await settle();
+  [...document.querySelectorAll<HTMLButtonElement>("[data-testid=task-ask] .options button")]
+    .find((b) => b.textContent === "Command line")
     ?.click();
   await settle();
-  expect(core.sent("board.answer").map((c) => [c.params.question, c.params.text])).toEqual([["b1", "Signed in"]]);
+  expect(core.sent("board.answer").map((c) => [c.params.question, c.params.text])).toEqual([
+    ["b1", "Signed in"],
+    ["b2", "Command line"],
+  ]);
 });

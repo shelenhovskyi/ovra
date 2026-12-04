@@ -621,6 +621,24 @@ async fn workers_use_the_board_through_the_tools() {
             json!(true)
         )
     );
+    // An action for the person: a title, Done and its fallback, read back as given.
+    let action = json!({"to": "person", "question": "Sign in as test2 on the simulator.",
+        "title": "Sign in", "done": "Signed in", "fallback": "I can't"});
+    let (asked, error) = tool(&core, me.clone(), "ask", action).await;
+    assert!(!error, "{asked}");
+    let (read, _) = tool(&core, me.clone(), "read_board", json!({"since": 4})).await;
+    let body = &parsed(&read)["entries"][0]["body"];
+    assert_eq!(
+        (
+            body["title"].clone(),
+            body["done"].clone(),
+            body["fallback"].clone()
+        ),
+        (json!("Sign in"), json!("Signed in"), json!("I can't"))
+    );
+    let done = json!({"to": "coordinator", "question": "Split?", "done": "Done"});
+    let (refused, error) = tool(&core, me.clone(), "ask", done).await;
+    assert!(error && refused.contains("the person does"), "{refused}");
     let only = json!({"to": "coordinator", "question": "Split?", "must_answer": true});
     let (refused, error) = tool(&core, me.clone(), "ask", only).await;
     assert!(error && refused.contains("to the person"), "{refused}");

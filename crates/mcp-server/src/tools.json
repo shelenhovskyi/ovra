@@ -308,6 +308,24 @@
         "must_answer": {
           "type": "boolean",
           "description": "Only with to: person. True when the choice changes the goal or cannot be undone: only the person answers it, never a rule that takes the recommendation."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The request in one short line, for its card; the question holds the rest."
+        },
+        "done": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Only with to: person, without options. For something the person must do (sign in, plug in a device): the label of the button they press once it is done, such as Signed in."
+        },
+        "fallback": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "With done: what the person presses when they cannot do it, such as I can't sign in."
         }
       },
       "required": ["to", "question"],

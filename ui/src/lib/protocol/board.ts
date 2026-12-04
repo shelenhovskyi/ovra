@@ -27,6 +27,12 @@ export type Choices = {
   waits_on?: string;
   /** Changes the goal or cannot be undone: only the person answers it. */
   must_answer?: boolean;
+  /** The request in one short line, for its card. */
+  title?: string;
+  /** An action for the person: the label of the button they press once it is done. No options with it. */
+  done?: string;
+  /** With `done`: what the person presses when they cannot do it. */
+  fallback?: string;
 };
 
 export type EntryBody =

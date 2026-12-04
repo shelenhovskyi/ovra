@@ -178,6 +178,9 @@ impl Core {
         if choices.must_answer && to != Recipient::Person {
             return Err(bad("must_answer is for questions to the person"));
         }
+        if choices.done.is_some() && to != Recipient::Person {
+            return Err(bad("done is for actions the person does"));
+        }
         if author_of(&to) == seat.author {
             return Err(bad("ask someone else than yourself"));
         }
@@ -291,7 +294,7 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
             let seat = person(core, &task, by)?;
             check_text(&text, false)?;
             let entry = add(core, &seat, EntryBody::Note { text }, false)?;
-            Ok(Response::Board(BoardResponse::Entry(entry)))
+            Ok(Response::Board(BoardResponse::Entry(Box::new(entry))))
         }
         BoardRequest::Answer {
             task,
@@ -300,7 +303,7 @@ pub(super) fn handle(core: &Core, request: BoardRequest, by: &DecidedBy) -> Resu
         } => {
             let seat = person(core, &task, by)?;
             let entry = answer(core, &seat, &question, &text)?;
-            Ok(Response::Board(BoardResponse::Entry(entry)))
+            Ok(Response::Board(BoardResponse::Entry(Box::new(entry))))
         }
         BoardRequest::TakeRecommended => Ok(Response::Board(BoardResponse::TakeRecommended {
             on: core.project_store().agent_settings()?.take_recommended,
@@ -1053,6 +1056,10 @@ fn entry_size(entry: &BoardEntry) -> usize {
 
 /// Longest option, in characters.
 const MAX_OPTION: usize = 80;
+/// A request's title: one short line on its card.
+const MAX_TITLE: usize = 80;
+/// An action's button: a few words ("Signed in").
+const MAX_DONE: usize = 40;
 /// Longest reason for a recommendation, in characters.
 const MAX_REASON: usize = 200;
 /// Longest consequence of an option, in characters.
@@ -1084,7 +1091,34 @@ fn check_choices(choices: &Choices) -> Result<()> {
         meanwhile,
         waits_on,
         must_answer: _,
+        title,
+        done,
+        fallback,
     } = choices;
+    if title.as_deref().is_some_and(|t| !line(t, MAX_TITLE)) {
+        return Err(bad(format!(
+            "the title is one line of at most {MAX_TITLE} characters"
+        )));
+    }
+    if done.as_deref().is_some_and(|d| !line(d, MAX_DONE)) {
+        return Err(bad(format!(
+            "done is one line of at most {MAX_DONE} characters"
+        )));
+    }
+    if fallback.is_some() && done.is_none() {
+        return Err(bad("a fallback goes with done"));
+    }
+    if fallback.as_deref().is_some_and(|f| !line(f, MAX_OPTION)) {
+        return Err(bad(format!(
+            "the fallback is one line of at most {MAX_OPTION} characters"
+        )));
+    }
+    if fallback.is_some() && fallback == done {
+        return Err(bad("done and the fallback are different"));
+    }
+    if done.is_some() && !options.is_empty() {
+        return Err(bad("an action has done, not options"));
+    }
     for (name, aside) in [("meanwhile", meanwhile), ("waits_on", waits_on)] {
         if aside.as_deref().is_some_and(|a| !line(a, MAX_ASIDE)) {
             return Err(bad(format!(
@@ -1140,7 +1174,21 @@ fn check_choices(choices: &Choices) -> Result<()> {
 
 /// A question's text with its options, as an agent reads it.
 fn with_choices(text: &str, choices: &Choices) -> String {
-    let mut out = text.trim_end().to_owned();
+    // The card's line is the title: the log and other agents read what the person saw.
+    let mut out = match &choices.title {
+        Some(title) => format!("Title: {title}\n{}", text.trim_end()),
+        None => text.trim_end().to_owned(),
+    };
+    if let Some(done) = &choices.done {
+        let _ = write!(
+            out,
+            "\nAn action: the person presses \"{done}\" once it is done"
+        );
+        if let Some(fallback) = &choices.fallback {
+            let _ = write!(out, ", or \"{fallback}\"");
+        }
+        out.push('.');
+    }
     for (i, option) in choices.options.iter().enumerate() {
         let mark = if choices.recommended == Some(i) {
             " (recommended)"
@@ -1789,6 +1837,7 @@ mod tests {
             meanwhile: meanwhile.map(str::to_owned),
             waits_on: Some("The upload".into()),
             must_answer: true,
+            ..Choices::default()
         };
         assert!(check_choices(&with(&["Ready now"], None)).is_err());
         assert!(check_choices(&with(&["Ready now", "a\nb"], None)).is_err());
@@ -1825,6 +1874,33 @@ mod tests {
         Waits on it: The upload
         Only the person answers this.
         ");
+    }
+
+    #[test]
+    fn an_action_has_a_done_button_and_no_options() {
+        let action = |done: Option<&str>, fallback: Option<&str>| Choices {
+            title: Some("Sign in on the phone".into()),
+            done: done.map(str::to_owned),
+            fallback: fallback.map(str::to_owned),
+            ..Choices::default()
+        };
+        let signed = action(Some("Signed in"), Some("I can't sign in"));
+        assert!(check_choices(&signed).is_ok());
+        assert!(check_choices(&action(None, Some("I can't"))).is_err());
+        assert!(check_choices(&action(Some(&"x".repeat(41)), None)).is_err());
+        assert!(check_choices(&action(Some("Done\nnow"), None)).is_err());
+        assert!(check_choices(&action(Some("Done"), Some("Done"))).is_err());
+        let mut both = action(Some("Done"), None);
+        both.options = vec!["a".into(), "b".into()];
+        assert!(check_choices(&both).is_err());
+        let mut long = action(None, None);
+        long.title = Some("x".repeat(81));
+        assert!(check_choices(&long).is_err());
+        insta::assert_snapshot!(with_choices("Sign in to the test account on the phone.", &signed), @r#"
+        Title: Sign in on the phone
+        Sign in to the test account on the phone.
+        An action: the person presses "Signed in" once it is done, or "I can't sign in".
+        "#);
     }
 
     #[test]

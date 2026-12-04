@@ -338,6 +338,18 @@ expression: tools
           "minItems": 2,
           "type": "array"
         },
+        "done": {
+          "description": "Only with to: person, without options. For something the person must do (sign in, plug in a device): the label of the button they press once it is done, such as Signed in.",
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        },
+        "fallback": {
+          "description": "With done: what the person presses when they cannot do it, such as I can't sign in.",
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
         "meanwhile": {
           "description": "One line: what you work on while the question waits.",
           "maxLength": 200,
@@ -375,6 +387,12 @@ expression: tools
           "maximum": 3,
           "minimum": 0,
           "type": "integer"
+        },
+        "title": {
+          "description": "The request in one short line, for its card; the question holds the rest.",
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
         },
         "to": {
           "description": "coordinator, person, or a worker's name.",
