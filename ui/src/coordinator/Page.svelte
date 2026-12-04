@@ -401,10 +401,36 @@ async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
 
 /** The positions of "Decides", with what each means for the person. */
 const DECIDES: readonly [Decides, string, string][] = [
-  ["asks", "Asks you", "Asks before it starts a task; you answer the tasks' questions and keep their work"],
-  ["balanced", "Balanced", "Starts tasks, answers what your rules settle, keeps work as Settings say"],
-  ["alone", "On its own", "Also takes its recommendation after 30 minutes and keeps work that passed its check"],
+  [
+    "asks",
+    "Asks you",
+    "Asks before it starts a task; you answer the tasks' questions and keep their work. Access does not change.",
+  ],
+  [
+    "balanced",
+    "Balanced",
+    "Starts tasks, answers what your rules settle, keeps work as Settings say. Access does not change.",
+  ],
+  [
+    "alone",
+    "On its own",
+    "Also takes its recommendation after 30 minutes and keeps work that passed its check. Access does not change.",
+  ],
 ];
+
+/** Arrow keys move the pick along "Decides", as in any radio group. */
+function decidesKey(event: KeyboardEvent): void {
+  if (!project) return;
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.code];
+  if (step === undefined) return;
+  event.preventDefault();
+  const at = DECIDES.findIndex(([value]) => value === threads.decides(project.id));
+  const next = DECIDES[(at + step + DECIDES.length) % DECIDES.length];
+  if (!next) return;
+  void decide(next[0]);
+  const group = event.currentTarget as HTMLElement;
+  void tick().then(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
+}
 
 async function decide(decides: Decides): Promise<void> {
   if (!project) return;
@@ -436,13 +462,15 @@ export function focus(): void {
   <Centre label="Coordinator" heard place="coordinator">
     {#snippet actions()}
       <!-- How much it decides alone (ADR 0028): never the access level, which More > Access sets. -->
-      <div class="chips" role="radiogroup" aria-label="Decides" data-testid="coordinator-decides">
+      <!-- svelte-ignore a11y_interactive_supports_focus -->
+      <div class="chips" role="radiogroup" aria-label="Decides" data-testid="coordinator-decides" onkeydown={decidesKey}>
         {#each DECIDES as [value, label, tip] (value)}
           <button
             type="button"
             role="radio"
             class="btn quiet sm"
             aria-checked={threads.decides(project.id) === value}
+            tabindex={threads.decides(project.id) === value ? 0 : -1}
             title={tip}
             onclick={() => void decide(value)}>{label}</button
           >

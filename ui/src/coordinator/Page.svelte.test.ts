@@ -590,9 +590,15 @@ it("says how much the Coordinator decides alone, and set to ask first starts a t
   ]);
   // Its tooltip says what it means: never the access level.
   expect(positions()[2]?.title).toContain("keeps work that passed its check");
+  expect(positions().every((b) => b.title.endsWith("Access does not change."))).toBe(true);
+  // One stop in the tab order, arrow keys move the pick.
+  expect(positions().map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
+  positions()[1]?.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight", bubbles: true }));
+  await settle();
+  expect(core.sent("coordinator.set_decides")[0]?.params).toEqual({ project: "p1", decides: "alone" });
   positions()[0]?.click();
   await settle();
-  expect(core.sent("coordinator.set_decides")[0]?.params).toEqual({ project: "p1", decides: "asks" });
+  expect(core.sent("coordinator.set_decides")[1]?.params).toEqual({ project: "p1", decides: "asks" });
   expect(positions()[0]?.getAttribute("aria-checked")).toBe("true");
 
   type(target.querySelector<HTMLTextAreaElement>("#coordinator-dock"), "Add a health check endpoint");
