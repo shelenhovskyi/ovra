@@ -248,5 +248,4 @@ export function sandboxLine({ switch: on, reason }: { switch: boolean | null; re
 }
 
 /** Full access's box, where the sandbox is off and can be turned on (docs/specs/sandbox-switch.md). */
-export const SANDBOX_OFFER =
-  "With the sandbox on, Work alone runs commands without asking and keeps them in their folders.";
+export const SANDBOX_OFFER = "With the sandbox on, agents' commands stay in their folders.";

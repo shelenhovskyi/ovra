@@ -16,7 +16,8 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
+use std::time::SystemTime;
 
 use ovra_core::protocol::{ErrorCode, ProtocolError};
 use ovra_core::services::{
@@ -135,8 +136,10 @@ pub struct Seatbelt {
     /// [`TRY_VAR`] keeps it on, whatever the switch says.
     forced: bool,
     /// Whether this Mac can sandbox agents: `sandbox-exec` is there and a
-    /// probe through it holds. Made the first time it is on.
-    probed: OnceLock<SandboxStatus>,
+    /// probe through it holds. Made the first time it is on, with the
+    /// switch file's time then: a failure is tried again once the file is
+    /// written anew (the person turned it off and on).
+    probed: Mutex<Option<(Option<SystemTime>, SandboxStatus)>>,
 }
 
 impl Seatbelt {
@@ -152,7 +155,7 @@ impl Seatbelt {
         Self {
             setup,
             forced: tried,
-            probed: OnceLock::new(),
+            probed: Mutex::default(),
         }
     }
 
@@ -169,18 +172,39 @@ impl Seatbelt {
     /// Whether sessions run in it: off is unavailable, and so is a Mac
     /// whose probe fails.
     fn current(&self) -> SandboxStatus {
-        if !self.on() {
+        let file = std::fs::metadata(self.switch_file())
+            .ok()
+            .filter(|m| m.is_file());
+        if !self.forced && file.is_none() {
             return SandboxStatus::Unavailable { reason: OFF.into() };
         }
-        self.probed
-            .get_or_init(|| match probe(&self.setup) {
-                Ok(()) => SandboxStatus::Available {
-                    name: "Seatbelt".into(),
-                    gaps: GAPS.map(String::from).to_vec(),
-                },
-                Err(reason) => SandboxStatus::Unavailable { reason },
-            })
-            .clone()
+        let written = file.and_then(|m| m.modified().ok());
+        let mut probed = self.probed.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, status)) = &*probed
+            && (*at == written || matches!(status, SandboxStatus::Available { .. }))
+        {
+            return status.clone();
+        }
+        let status = match probe(&self.setup) {
+            Ok(()) => SandboxStatus::Available {
+                name: "Seatbelt".into(),
+                gaps: GAPS.map(String::from).to_vec(),
+            },
+            Err(reason) => SandboxStatus::Unavailable { reason },
+        };
+        *probed = Some((written, status.clone()));
+        status
+    }
+
+    /// The line may run only in the sandbox: off, it refuses, so that a
+    /// caller that read "on" a moment before runs nothing unsandboxed.
+    fn refuse_unless_on(&self) -> Result<()> {
+        match self.current() {
+            SandboxStatus::Available { .. } => Ok(()),
+            SandboxStatus::Unavailable { reason } => {
+                Err(ProtocolError::new(ErrorCode::Unavailable, reason))
+            }
+        }
     }
 
     fn available(&self) -> bool {
@@ -194,18 +218,14 @@ impl Sandbox for Seatbelt {
     }
 
     fn wrap(&self, profile: &SandboxProfile, line: CommandLine) -> Result<CommandLine> {
-        if !self.available() {
-            return Ok(line);
-        }
+        self.refuse_unless_on()?;
         let plan = plan::Plan::agent(&self.setup, profile, &line)?;
         let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
         plan.line(&self.setup, line, &outer)
     }
 
     fn wrap_server(&self, profile: &ServerProfile, line: CommandLine) -> Result<CommandLine> {
-        if !self.available() {
-            return Ok(line);
-        }
+        self.refuse_unless_on()?;
         let plan = plan::Plan::server(&self.setup, profile, &line)?;
         let outer: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
         plan.line(&self.setup, line, &outer)
@@ -267,7 +287,9 @@ impl Sandbox for Seatbelt {
                 ErrorCode::Internal,
                 format!("cannot change {}: {e}", file.display()),
             )
-        })
+        })?;
+        tracing::info!(on, "the person switched the macOS sandbox");
+        Ok(())
     }
 }
 
@@ -378,9 +400,10 @@ mod tests {
             forward: Vec::new(),
             network: ProfileNetwork::Blocked,
         };
-        assert_eq!(sandbox.wrap(&profile, line.clone()).ok(), Some(line));
+        // Off, nothing runs through it: not even unsandboxed.
+        assert!(sandbox.wrap(&profile, line.clone()).is_err());
         // Never probed while off.
-        assert!(sandbox.probed.get().is_none());
+        assert!(sandbox.probed.lock().is_ok_and(|p| p.is_none()));
     }
 
     #[test]
@@ -390,14 +413,30 @@ mod tests {
         let other = Seatbelt::detect_as(setup(data.path()), false);
         assert!(one.set_on(true).is_ok());
         assert_eq!(other.switch(), Some(true));
-        // On, it is what the probe says: outside macOS, never available.
-        assert_ne!(
-            other.status(),
-            SandboxStatus::Unavailable { reason: OFF.into() }
-        );
+        // On, it is what the probe says: outside macOS, never available,
+        // and the failure is kept until the switch is written again.
+        #[cfg(not(target_os = "macos"))]
+        {
+            let failed = other.status();
+            assert_ne!(failed, SandboxStatus::Unavailable { reason: OFF.into() });
+            let kept = other.probed.lock().ok().and_then(|p| p.clone());
+            assert!(kept.is_some_and(|(_, status)| status == failed));
+        }
         assert!(other.set_on(false).is_ok());
         assert_eq!(one.switch(), Some(false));
         assert!(one.set_on(false).is_ok());
+    }
+
+    #[test]
+    fn a_switch_it_cannot_keep_is_refused() {
+        let data = tempfile::TempDir::new().unwrap_or_else(|e| panic!("{e}"));
+        let taken = data.path().join("taken");
+        std::fs::write(&taken, "").unwrap_or_else(|e| panic!("{e}"));
+        // Ovra's data folder is a file: nothing can be written in it.
+        let sandbox = Seatbelt::detect_as(setup(&taken), false);
+        let refused = sandbox.set_on(true).err();
+        assert_eq!(refused.map(|e| e.code), Some(ErrorCode::Internal));
+        assert_eq!(sandbox.switch(), Some(false));
     }
 
     #[test]

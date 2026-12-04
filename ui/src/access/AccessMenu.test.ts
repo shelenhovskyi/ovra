@@ -228,7 +228,7 @@ it("offers the sandbox in Full access's box where it is off, and turning it on c
   flushSync();
   $("access-level-full_access")?.click();
   flushSync();
-  expect($("access-sandbox-offer")?.textContent).toContain("Work alone runs commands without asking");
+  expect($("access-sandbox-offer")?.textContent).toContain("commands stay in their folders");
   $("access-sandbox-on")?.click();
   await tick();
   await tick();

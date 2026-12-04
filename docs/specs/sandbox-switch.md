@@ -18,10 +18,11 @@ same box.
   Turning it on makes Claude accounts without a login file show **Sign in**
   (`sandbox-sign-in.md`); turning it off brings back the keychain login.
 - Full access's box, when the sandbox is off and can be switched: one more
-  line, "With the sandbox on, Work alone runs commands without asking and
-  keeps them in their folders.", and a button **Turn on the sandbox** next
-  to Cancel. It turns the sandbox on and closes the box without changing
-  the level, so the person can pick Work alone.
+  line, "With the sandbox on, agents' commands stay in their folders.", and
+  a button **Turn on the sandbox** next to Cancel. It turns the sandbox on
+  and closes the box without changing the level. (It does not say that
+  Work alone stops asking: quiet mode trusts only bubblewrap, ADR 0015;
+  trusting Seatbelt there is the owner's call.)
 - Only the person at the computer switches it, in the desktop UI: never an
   agent, never the phone (setup requests are refused there already).
 
@@ -33,12 +34,17 @@ same box.
 - Seatbelt keeps the switch as a file in Ovra's data folder
   (`macos-sandbox`), which agents never see, so every service's instance
   reads the same state. `status()` is `unavailable` ("turned off in
-  Settings > Access") while it is off; the probe runs once, the first time
-  it is on. `OVRA_MACOS_SANDBOX=try` still forces it on (the attack tests
+  Settings > Access") while it is off, and `wrap` refuses then, so a
+  caller that read "on" a moment before runs nothing unsandboxed. The probe
+  runs the first time it is on and again whenever the switch file is
+  written anew, so turning it off and on retries a failed probe. `OVRA_MACOS_SANDBOX=try` still forces it on (the attack tests
   and the checklist), and the switch cannot turn it off then. `VERIFIED`
   goes: the switch is the opt-in.
 - `setup.sandbox { on }` sets it and answers `setup.report`, which carries
-  `sandbox_switch: bool | null`.
+  `sandbox_switch: bool | null`. A remote machine's core gets `Required`,
+  so it reports no switch.
+- The agent browser reads the sandbox once at start: after turning the
+  sandbox on, it waits for a restart of Ovra (it runs only on Linux now).
 
 ## Tests
 

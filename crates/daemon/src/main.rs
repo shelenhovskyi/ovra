@@ -287,7 +287,8 @@ fn services(
         .browser(agent_browser(args))
         .forge(forge(args))
         .resources(resources(args))
-        .sandbox(ovra_sandbox::for_this_os(&args.data_dir)))
+        // A remote machine's sandbox has no switch: it must be on.
+        .sandbox(services_sandbox(args)))
 }
 
 /// `--stdio`: one client, the laptop's Ovra over the person's `ssh`
@@ -1649,6 +1650,7 @@ mod tests {
         };
         let remote = super::services_sandbox_from(none.clone(), true);
         assert!(matches!(remote.status(), SandboxStatus::Available { .. }));
+        assert_eq!(remote.switch(), None);
         assert!(remote.wrap(&profile, line.clone()).is_err());
         // Headless mode on the person's own computer keeps today's rule.
         let local = super::services_sandbox_from(none, false);
