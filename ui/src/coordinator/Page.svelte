@@ -794,6 +794,11 @@ export function focus(): void {
     padding-block: var(--sp-5);
     list-style: none;
   }
+  /* Lines out of sight skip layout and paint: a long conversation was laid out whole at each streamed word. */
+  .talk > li[data-entry] {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 80px;
+  }
   .talk p {
     margin: 0;
     font: var(--t-body);

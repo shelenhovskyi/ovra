@@ -109,6 +109,13 @@ export class CoordinatorThreads {
   readonly #watched = new Set<ProjectId>();
   /** The answer each project's Coordinator is writing now (`coordinator.partial`). */
   readonly #partials = new SvelteMap<ProjectId, { reply_to: number; text: string }>();
+  /**
+   * The newest streamed text not shown yet, by project. The core sends the
+   * whole answer so far at each delta, dozens a second; the page draws it at
+   * most every `PARTIAL_MS`, as each draw lays the page out again.
+   */
+  readonly #later = new Map<ProjectId, { reply_to: number; text: string }>();
+  #timer: ReturnType<typeof setTimeout> | null = null;
   /** The line the page should bring into view and focus next, until it has. */
   shown = $state<number | null>(null);
   /** Whether the Coordinator page is on screen: lines that arrive then are read at once. */
@@ -226,6 +233,15 @@ export class CoordinatorThreads {
     }
   }
 
+  #drawLater(): void {
+    this.#timer = null;
+    for (const [project, partial] of this.#later) {
+      // An answer that came meanwhile ended it, or a newer line streams now.
+      if (this.#partials.get(project)?.reply_to === partial.reply_to) this.#partials.set(project, partial);
+    }
+    this.#later.clear();
+  }
+
   private apply(event: CoreEvent): void {
     if (event.type === "info.resync") {
       for (const project of this.#watched) void this.load(project);
@@ -233,7 +249,13 @@ export class CoordinatorThreads {
     }
     if (event.type === "coordinator.partial") {
       const { project, reply_to, text } = event.data;
-      if (this.#watched.has(project)) this.#partials.set(project, { reply_to, text });
+      if (!this.#watched.has(project)) return;
+      // The first words show at once; what follows, at the next draw.
+      if (this.#partials.get(project)?.reply_to !== reply_to) this.#partials.set(project, { reply_to, text });
+      else {
+        this.#later.set(project, { reply_to, text });
+        this.#timer ??= setTimeout(() => this.#drawLater(), PARTIAL_MS);
+      }
       return;
     }
     if (event.type !== "coordinator.message") return;
@@ -246,9 +268,13 @@ export class CoordinatorThreads {
     // The line that answers ends what streamed for it.
     const answered = entry && "reply_to" in entry ? entry.reply_to : undefined;
     if (answered !== undefined && this.#partials.get(project)?.reply_to === answered) this.#partials.delete(project);
+    if (answered !== undefined && this.#later.get(project)?.reply_to === answered) this.#later.delete(project);
     if (entry && unread > 0 && this.onScreen === project) void this.read(project);
   }
 }
+
+/** How often a streamed answer is drawn again, at most. */
+const PARTIAL_MS = 100;
 
 const instances = new WeakMap<Transport, CoordinatorThreads>();
 

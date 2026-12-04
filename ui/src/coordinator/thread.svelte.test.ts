@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FakeAgentCore } from "../agents/fake-core";
 import type { CoordinatorEntry } from "../lib/protocol";
 import type { Need } from "../needs/queue";
@@ -47,6 +47,35 @@ describe("the Coordinator conversation", () => {
     expect([threads.entries("p1").length, threads.unread("p1"), core.sent("coordinator.read").length]).toEqual([
       3, 0, 2,
     ]);
+  });
+
+  it("shows a streamed answer's first words at once and the rest at most every 100 ms, until its line comes", async () => {
+    const core = new FakeAgentCore();
+    const you = core.say("p1", { kind: "you", text: "Which branch?" });
+    const log = core.coordinator.get("p1");
+    if (log) log.answering = [you.id];
+    const threads = new CoordinatorThreads(core);
+    threads.watch("p1");
+    await settle();
+    vi.useFakeTimers();
+    try {
+      const partial = (text: string) =>
+        core.emit({ type: "coordinator.partial", data: { project: "p1", reply_to: you.id, text } });
+      partial("On");
+      expect(threads.partial("p1")?.text).toBe("On");
+      partial("On ma");
+      partial("On main");
+      expect(threads.partial("p1")?.text).toBe("On");
+      vi.advanceTimersByTime(100);
+      expect(threads.partial("p1")?.text).toBe("On main");
+      // The answer ends it: a delta still waiting never brings it back.
+      partial("On main, 2");
+      core.say("p1", { kind: "reply", reply_to: you.id, text: "On main, 2 ahead." });
+      vi.advanceTimersByTime(100);
+      expect(threads.partial("p1")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lists each waiting task once, with the word of what waits first", () => {
