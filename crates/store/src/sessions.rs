@@ -191,6 +191,7 @@ mod tests {
                 terminal: false,
                 stuck: None,
                 plan_wait_ms: None,
+                wait_retry: false,
                 schedule: None,
             },
             agent_session: None,

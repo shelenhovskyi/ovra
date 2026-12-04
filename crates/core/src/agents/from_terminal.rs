@@ -127,6 +127,7 @@ pub(super) async fn take(ctx: &Ctx<'_>, project: &ProjectId, id: &str) -> Result
         background: Vec::new(),
         grants: Vec::new(),
         plan_wait_ms: None,
+        wait_retry: false,
     };
     let launch = Launch {
         cwd: PathBuf::from(target.root),

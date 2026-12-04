@@ -260,6 +260,11 @@ pub struct SessionInfo {
     /// changes). Not kept across restarts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_wait_ms: Option<u64>,
+    /// `plan_wait_ms` waits for a passing failure of the service (busy,
+    /// timed out, cut off) instead of the plan's limit: Ovra tries the turn
+    /// again then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wait_retry: bool,
     /// The name of the schedule that started it (ADR 0017); `None` for a
     /// person's start. A boxed `str`: `SessionInfo` is near clippy's
     /// size limit for the responses that carry it.
@@ -1604,6 +1609,9 @@ pub enum AgentsEvent {
         session: SessionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until_ms: Option<u64>,
+        /// `SessionInfo::wait_retry`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        retry: bool,
     },
     /// A working session may be stuck, or no longer looks so (`None`).
     #[serde(rename = "agents.stuck")]

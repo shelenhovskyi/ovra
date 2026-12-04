@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::agents::now_ms;
-use crate::agents::plan_wait::{MARGIN_MS, NOTE};
+use crate::agents::plan_wait::{MARGIN_MS, NOTE, RETRY_AFTER_MS, RETRY_NOTE};
 
 const HOUR_MS: u64 = 3_600_000;
 
@@ -127,4 +127,115 @@ async fn a_wait_left_when_ovra_quit_is_offered_to_continue() {
     let after = sessions(&second).await;
     assert!(after[0].interrupted);
     assert_eq!(after[0].plan_wait_ms, None);
+}
+
+async fn retry_event(rx: &mut broadcast::Receiver<Event>) -> (Option<u64>, bool) {
+    loop {
+        match Core::next_event(rx).await {
+            Some(Event::Agents(AgentsEvent::PlanWait {
+                until_ms, retry, ..
+            })) => return (until_ms, retry),
+            Some(_) => {}
+            None => panic!("core closed"),
+        }
+    }
+}
+
+/// The idle session's turn ends in `error`, as the CLI reports one.
+fn failed_turn(core: &Core, error: &str) {
+    let host = host(core);
+    host.message(AgentMessage::Error {
+        message: error.into(),
+    });
+    host.message(AgentMessage::TurnEnd {
+        usage: Default::default(),
+    });
+}
+
+const BUSY: &str = "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}";
+
+#[tokio::test(start_paused = true)]
+async fn a_turn_the_busy_service_failed_is_tried_again_by_itself() {
+    let core = core_with(ScriptedAgent::new(vec![vec![], vec![Step::Say("back")]]));
+    let mut rx = core.subscribe();
+    project(&core).await;
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+
+    let before = now_ms();
+    failed_turn(&core, BUSY);
+    let (until_ms, retry) = retry_event(&mut rx).await;
+    assert!(retry);
+    assert_eq!(until_ms, Some(before + RETRY_AFTER_MS[0]));
+    assert!(sessions(&core).await[0].wait_retry);
+
+    tokio::time::advance(std::time::Duration::from_millis(RETRY_AFTER_MS[0])).await;
+    assert_eq!(retry_event(&mut rx).await, (None, false));
+    until(&mut rx, AgentStatus::Idle).await;
+    let said = transcript(&core).await;
+    assert!(said.contains(&AgentMessage::UserText {
+        text: RETRY_NOTE.into(),
+        from: MessageFrom::Ovra,
+    }));
+    assert!(!sessions(&core).await[0].wait_retry);
+}
+
+#[tokio::test(start_paused = true)]
+async fn tries_wait_longer_each_time_and_stop_after_the_last() {
+    let core = core_with(ScriptedAgent::new(vec![vec![]]));
+    let mut rx = core.subscribe();
+    project(&core).await;
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+
+    for wait in RETRY_AFTER_MS {
+        let before = now_ms();
+        failed_turn(&core, BUSY);
+        assert_eq!(retry_event(&mut rx).await, (Some(before + wait), true));
+        // The person's Don't retry ends this wait; the next failure counts on.
+        ok(
+            &core,
+            json!({"method": "agents.cancel_plan_wait", "params": {"session": "s1"}}),
+        )
+        .await;
+        assert_eq!(retry_event(&mut rx).await, (None, false));
+    }
+    failed_turn(&core, BUSY);
+    tokio::task::yield_now().await;
+    assert_eq!(sessions(&core).await[0].plan_wait_ms, None);
+
+    // A turn that ends well starts the count over.
+    host(&core).message(AgentMessage::TurnEnd {
+        usage: Default::default(),
+    });
+    failed_turn(&core, BUSY);
+    assert!(retry_event(&mut rx).await.1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_the_person_must_act_on_is_not_tried_again() {
+    let core = core_with(ScriptedAgent::new(vec![vec![]]));
+    let mut rx = core.subscribe();
+    project(&core).await;
+    ok(&core, start("go")).await;
+    until(&mut rx, AgentStatus::Idle).await;
+
+    failed_turn(
+        &core,
+        "API Error: 401 authentication_error: Invalid bearer token",
+    );
+    failed_turn(&core, "Prompt is too long");
+    tokio::task::yield_now().await;
+    assert_eq!(sessions(&core).await[0].plan_wait_ms, None);
+}
+
+#[test]
+fn only_failures_that_pass_by_themselves_count() {
+    use crate::agents::plan_wait::passing_failure;
+    assert!(passing_failure("API Error: 529 Overloaded"));
+    assert!(passing_failure("Request timed out"));
+    assert!(passing_failure("API Error: Connection error."));
+    assert!(!passing_failure("You've hit your usage limit"));
+    assert!(!passing_failure("Not logged in · Please run /login"));
+    assert!(!passing_failure("API Error: 500 billing"));
 }

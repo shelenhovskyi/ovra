@@ -905,6 +905,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         terminal: target.terminal,
         stuck: None,
         plan_wait_ms: None,
+        wait_retry: false,
         schedule: new.schedule.as_deref().map(Into::into),
         activity: None,
         access: Some(access),
