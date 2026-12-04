@@ -9,6 +9,7 @@ import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { RESULT_MS } from "./footer";
+import { SheetFooter } from "./sheet-footer.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -382,4 +383,35 @@ it("numbers each question for the person, answers one by a button or in words, a
     ["b1", "Signed in"],
     ["b2", "Command line"],
   ]);
+});
+
+it("shows no result line once its task has closed before the answer came back", async () => {
+  const core = new FakeAgentCore();
+  core.addSession("p1", "Upgrade sqlx", { state: "waiting_for_approval" });
+  core.ask({ id: "q1", session: "s1", project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  await agentSessions(core).show("p1");
+  await approvalQueue(core).load();
+  let release = () => {};
+  const call = core.call.bind(core);
+  core.call = (async (request) => {
+    if (request.method === "permissions.answer") await new Promise<void>((done) => (release = done));
+    return call(request);
+  }) as typeof core.call;
+  const answered = vi.spyOn(SheetFooter.prototype, "answer");
+  vi.useFakeTimers();
+  app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: "s1" } });
+  await settle(ARM_MS);
+  const box = document.querySelector("[data-testid=task-footer] .box");
+  [...(box?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("Allow"))?.click();
+  await settle();
+  if (app) unmount(app);
+  app = null;
+  release();
+  await settle();
+  // The footer's stores belong to the closed task: reading them now would be stale (Svelte's derived_inert).
+  expect(core.sent("permissions.answer")).toHaveLength(1);
+  expect(answered).not.toHaveBeenCalled();
+  answered.mockRestore();
 });

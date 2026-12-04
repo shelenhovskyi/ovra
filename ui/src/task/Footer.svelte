@@ -67,6 +67,14 @@ let boxEl = $state<HTMLDivElement>();
 let drawn: FooterKind | null = null;
 
 const box = $derived(footer.box);
+/** The footer went (its task closed) before a decision landed: no line is left to show. */
+let gone = false;
+$effect(() => () => {
+  gone = true;
+});
+function resultLine(text: string): void {
+  if (!gone) footer.answer(text);
+}
 $effect.pre(() => {
   const kind = box.kind;
   if (boxEl && drawn !== null && drawn !== kind) {
@@ -178,7 +186,7 @@ async function reply(entry: BoardEntry, text: string): Promise<void> {
     answer = "";
     // A part's question says whose it was: the line stays under the lead's conversation, where the part is not.
     const to = entry.author.kind === "worker" ? ` ${entry.author.name}` : "";
-    footer.answer(withFiles ? `Answered${to}` : `Answered${to}: ${body}`);
+    resultLine(withFiles ? `Answered${to}` : `Answered${to}: ${body}`);
   }
 }
 
@@ -193,7 +201,7 @@ function copy(value: string): void {
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
-      <ApprovalBox {asked} page runs={runsIn(box.request, sessions.byId.get(box.request.session)?.mode, workspace.project)} onanswer={(_, __, said) => footer.answer(said)} />
+      <ApprovalBox {asked} page runs={runsIn(box.request, sessions.byId.get(box.request.session)?.mode, workspace.project)} onanswer={(_, __, said) => resultLine(said)} />
     {:else if box.kind === "question"}
       <!-- Each question the task's board holds for the person, numbered, answered in place (docs/specs/readable-chat.md, step 3). -->
       <div class="asks" role="list" aria-label="Asks you" data-testid="task-question">
@@ -311,7 +319,7 @@ function copy(value: string): void {
           sidePick.part = part;
           workspace.setSide({ open: true, tab: "parts", scope: "task" });
         }}
-        onanswer={(said) => footer.answer(said)}
+        onanswer={resultLine}
       />
     {:else if box.kind === "signed-out"}
       {@const command = signInCommand(accounts.state(session.account)?.account.config_dir ?? null)}
@@ -334,14 +342,14 @@ function copy(value: string): void {
     {:else if box.kind === "setup-failed" && failedSetup}
       <WorkerSetup session={failedSetup.id} setup={failedSetup.setup} />
     {:else if box.kind === "decision" && review}
-      <DecisionBar {review} {sessions} ondecided={(text) => footer.answer(text)} />
+      <DecisionBar {review} {sessions} ondecided={resultLine} />
     {:else if box.kind === "parts-review" && review?.split}
       <!-- One bar for every part (docs/specs/keep-all-parts.md); Ask for changes writes to the Coordinator below. -->
       <DecisionBar
         {review}
         {sessions}
         onask={() => composer?.focus()}
-        ondecided={(text) => footer.answer(text)}
+        ondecided={resultLine}
       />
     {:else if box.kind === "parts-review"}
       {@const first = box.reviews[0]?.session ?? ""}
