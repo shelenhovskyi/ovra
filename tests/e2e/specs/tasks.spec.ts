@@ -376,3 +376,31 @@ test("a file and an issue added with @ go with the task, and always allow adds a
   await expect(rule).toContainText(/Bash\(npm test\)\s*exactly\s*Auto\s*From an approval/);
   await expect(rule.getByRole("button", { name: "Remove Bash(npm test) exactly auto" })).toBeVisible();
 });
+
+test("a reply to one item of an earlier answer quotes it, and the quote finds the item again", async ({ page }) => {
+  await openProject(page, "ovra-tasks-reply-", { git: true });
+  await startInFolder(page, "Find bugs");
+  const task = page.getByRole("main", { name: "Task" });
+  await expect(page.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
+  // Ready to start is folded: open it, and reply to its first item from the arrow at the item's end.
+  await task.getByRole("button", { name: /^Ready to start/ }).click();
+  const item = task.getByTestId("agent-text").locator("li", { hasText: "Race in watch.rs" });
+  await item.hover();
+  await page.getByTestId("reply-item").click();
+  const field = page.getByRole("textbox", { name: "Message to Claude" });
+  await expect(field).toBeFocused();
+  await expect(page.getByTestId("reply-quote")).toHaveText("Race in watch.rs");
+  await field.fill("Is the race real?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("reply-quote")).toHaveCount(0);
+  const sent = task.getByTestId("sent-quote");
+  await expect(sent).toHaveText("Race in watch.rs");
+  await expect(sent.locator("xpath=following-sibling::p")).toHaveText("Is the race real?");
+
+  // Folded again, the quote opens the section and marks the item.
+  await task.getByRole("button", { name: /^Ready to start/ }).click();
+  await expect(item).toBeHidden();
+  await sent.click();
+  await expect(item).toBeVisible();
+  await expect(item).toHaveClass(/quoted-flash/);
+});

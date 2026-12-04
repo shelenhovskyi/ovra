@@ -11,6 +11,7 @@ import { type ContextDrafts, contextDrafts } from "../agents/context.svelte";
 import { signedOutError, turnError } from "../agents/errors";
 import { itemPrompt } from "../agents/items";
 import { type Providers, providers } from "../agents/providers.svelte";
+import { clipQuote, splitQuote, withQuote } from "../agents/quote";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
 import { answerScaffold, readyItems } from "../agents/sections";
 import { type AgentSessions, agentSessions } from "../agents/sessions.svelte";
@@ -87,6 +88,28 @@ export class OpenTask {
   set reply(text: string) {
     const id = this.current?.id;
     if (id) this.#replies.set(id, text);
+  }
+  /** Each task's passage the next reply answers (`agents/quote.ts`). */
+  readonly #quotes = new SvelteMap<SessionId, string>();
+  /** The passage the open task's next reply answers, or null. */
+  get quote(): string | null {
+    const id = this.current?.id;
+    return id ? (this.#quotes.get(id) ?? null) : null;
+  }
+  set quote(text: string | null) {
+    const id = this.current?.id;
+    if (!id) return;
+    if (text === null) this.#quotes.delete(id);
+    else this.#quotes.set(id, clipQuote(text));
+  }
+  /** The next reply answers `text`: it shows above the reply box, which takes the focus. */
+  replyTo(text: string): Promise<void> {
+    this.quote = text;
+    return this.#d.focusReply();
+  }
+  /** `body` as the agent gets it: after the quoted passage, unless it is one of Claude's `/` commands. */
+  #quoted(body: string): string {
+    return body.startsWith("/") ? body : withQuote(this.quote, body);
   }
   /** An action runs: the controls that start another wait. */
   busy = $state(false);
@@ -245,15 +268,17 @@ export class OpenTask {
       return this.resume();
     }
     return this.run(async () => {
+      const text = this.#quoted(body);
       if (queue) {
         // It waits for the turn to end; picks go with the next message sent.
-        await sessions.queue(id, body, drafts.items(id));
+        await sessions.queue(id, text, drafts.items(id));
       } else {
         // The session's next message carries the picks.
         await picks.attach(id);
-        await sessions.send(id, body, drafts.items(id));
+        await sessions.send(id, text, drafts.items(id));
       }
       this.#replies.delete(id);
+      if (text !== body) this.#quotes.delete(id);
       drafts.clear(id);
       taskCommands(this.#d.transport).sent(id);
     });
@@ -272,8 +297,12 @@ export class OpenTask {
     if (!id) return Promise.resolve();
     return this.run(async () => {
       await this.#d.sessions.unqueue(id, message.id);
+      // Its quote goes back above the box, unless another waits there.
+      const { quote, rest } = splitQuote(message.text);
+      if (quote !== null && !this.#quotes.has(id)) this.#quotes.set(id, quote);
+      const back = quote !== null && this.#quotes.get(id) === quote ? rest : message.text;
       const draft = this.#replies.get(id)?.trim() ? (this.#replies.get(id) ?? "").trimEnd() : "";
-      this.#replies.set(id, draft ? `${draft}\n\n${message.text}` : message.text);
+      this.#replies.set(id, draft ? `${draft}\n\n${back}` : back);
       await this.#d.focusReply();
     });
   }
@@ -324,8 +353,10 @@ export class OpenTask {
     const body = this.reply.trim();
     if (!id || !body) return Promise.resolve();
     return this.run(async () => {
-      await this.#d.sessions.resume(id, body);
+      const text = this.#quoted(body);
+      await this.#d.sessions.resume(id, text);
       this.#replies.delete(id);
+      if (text !== body) this.#quotes.delete(id);
       taskCommands(this.#d.transport).sent(id);
     });
   }

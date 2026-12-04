@@ -643,3 +643,35 @@ it("offers no items from a numbered list that is not a report's Ready to start",
   const { task } = await openTask(core);
   expect(task.items).toEqual([]);
 });
+
+it("sends a reply to an earlier passage with the passage quoted first, and keeps it off commands", async () => {
+  const core = session({ state: "idle" });
+  const { task, focusReply } = await openTask(core);
+  await task.replyTo("  Run the full suite\n before verify?  ");
+  expect(task.quote).toBe("Run the full suite before verify?");
+  expect(focusReply).toHaveBeenCalledOnce();
+
+  // A `/` command goes as typed; the quote waits for the next message.
+  task.reply = "/compact";
+  await task.send();
+  await settle();
+  task.reply = "yes, run it";
+  await task.send();
+  await settle();
+  expect(core.sent("agents.send").map((c) => c.params.text)).toEqual([
+    "/compact",
+    "> Run the full suite before verify?\n\nyes, run it",
+  ]);
+  expect(task.quote).toBeNull();
+
+  // A queued reply edited again: its quote goes back above the box.
+  core.status("s1", { state: "working" });
+  await task.replyTo("Add the string");
+  task.reply = "done";
+  await task.send();
+  await settle();
+  expect(task.quote).toBeNull();
+  await task.editQueued(task.current?.queue?.[0] ?? { id: 0, text: "" });
+  expect(task.quote).toBe("Add the string");
+  expect(task.reply).toBe("done");
+});

@@ -18,6 +18,9 @@ import { markdownFileName, markdownOf } from "../agents/export";
 import FindBar from "../agents/FindBar.svelte";
 import { ConversationFind, findHere, listenForFind } from "../agents/find.svelte";
 import { chatLink } from "../agents/links";
+import { plainChat } from "../agents/markdown";
+import { findQuoted, showQuoted } from "../agents/quote";
+import ReplyPoint from "../agents/ReplyPoint.svelte";
 import SaveMarkdown from "../agents/SaveMarkdown.svelte";
 import SentText from "../agents/SentText.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -370,6 +373,24 @@ function more(): void {
   ]);
 }
 
+/** The next message answers `quote` (agents/quote.ts): it shows above the box, which takes the focus. */
+function replyTo(quote: string): void {
+  box.composer.quote = quote;
+  field?.focus();
+}
+
+/** Shows the passage a sent message quoted, opening the earlier conversation when it is there. */
+async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
+  if (!talk) return;
+  let found = findQuoted(talk, quote, sentAt);
+  if (!found && fresh.fresh && !earlier) {
+    earlier = true;
+    await tick();
+    found = findQuoted(talk, quote, sentAt);
+  }
+  if (found) showQuoted(found);
+}
+
 /** Puts the focus in the dock (`Mod+N` on this page). */
 export function focus(): void {
   field?.focus();
@@ -451,12 +472,21 @@ export function focus(): void {
               </li>
             {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} tabindex="-1" in:rise>
-                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} />
+                <span class="visually-hidden">{"You: "}</span><SentText text={entry.text} onquote={showQuote} />
               </li>
             {:else if entry.kind === "reply"}
               <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-reply" in:rise>
                 <p class="who">Coordinator</p>
                 <AgentText text={entry.text} onlink={openLink} />
+                <!-- After the answer, so it reads in order; drawn over its first line's end, shown on hover or focus. -->
+                <button
+                  type="button"
+                  class="btn quiet sm reply-to"
+                  data-find-skip
+                  data-testid="reply-message"
+                  title="Reply to this message"
+                  onclick={() => replyTo(plainChat(entry.text))}><Icon name="reply" small />Reply</button
+                >
               </li>
             {:else if entry.kind === "started"}
               {@const session = entry.session}
@@ -569,6 +599,7 @@ export function focus(): void {
     <!-- No announce on a start: the conversation is a log and reads its Started line itself (A11Y-3). -->
     {#snippet dock()}<Box bind:this={field} {project} id="coordinator-dock" />{/snippet}
   </Centre>
+  <ReplyPoint root={talk} onreply={replyTo} />
 {/if}
 
 <!-- A task named in a line: its title opens it, no button of its own beside every line. -->
@@ -670,6 +701,24 @@ export function focus(): void {
   .talk p {
     margin: 0;
     font: var(--t-body);
+  }
+  /* Reply to an answer: over its first line's end, shown while the answer is hovered. */
+  li:has(> .reply-to) {
+    position: relative;
+  }
+  .reply-to {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    gap: var(--sp-1);
+    background: var(--s2);
+    box-shadow: 0 0 0 1px var(--separator);
+    opacity: 0;
+  }
+  li:hover > .reply-to,
+  .reply-to:focus-visible {
+    opacity: 1;
   }
   /* On its own page every line that is not the person's is the Coordinator's: its name is only read out. */
   .said > .who {

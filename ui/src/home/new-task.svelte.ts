@@ -5,6 +5,7 @@
 
 import type { ContextDrafts } from "../agents/context.svelte";
 import type { AgentPrefs } from "../agents/prefs.svelte";
+import { clipQuote, withQuote } from "../agents/quote";
 import type { AgentSessions } from "../agents/sessions.svelte";
 import type { Accounts } from "../agents/setup/claude-accounts.svelte";
 import { leadingCommand } from "../agents/slash";
@@ -37,6 +38,14 @@ export type Started = { id: SessionId; title: string };
 
 export class Composer {
   text = $state("");
+  /** The passage of the Coordinator's conversation the next message answers (`agents/quote.ts`). */
+  #quote = $state<string | null>(null);
+  get quote(): string | null {
+    return this.#quote;
+  }
+  set quote(text: string | null) {
+    this.#quote = text === null ? null : clipQuote(text);
+  }
   /** Open upward from the field, with its options. */
   open = $state(false);
   busy = $state(false);
@@ -268,6 +277,7 @@ export class Composer {
       if (this.agent === "claude" && this.account && !this.accounts.isProjects(project, this.account))
         await this.accounts.setProject(project, this.account);
       const id = await this.begin(project, body, context, level, task);
+      this.quote = null;
       this.started = id ? { id, title: body.split("\n")[0] ?? body } : null;
       // Working in the person's own folder (or reading only) is chosen for one task: the next goes to a copy again.
       if (this.how === "folder" || this.how === "research") this.how = "coordinator";
@@ -299,8 +309,17 @@ export class Composer {
     switch (this.runs) {
       case "coordinator":
         if (this.fromCoordinator && !task)
+          // A reply to a passage of its conversation: the quote goes first. A task started from the box
+          // goes without it, so its name stays the person's own words.
           return this.sessions
-            .tellCoordinator(project, body, context, this.agent, level, this.agent === "claude" ? this.account : null)
+            .tellCoordinator(
+              project,
+              body.startsWith("/") ? body : withQuote(this.quote, body),
+              context,
+              this.agent,
+              level,
+              this.agent === "claude" ? this.account : null,
+            )
             .then(() => "");
         return this.sessions.startTask(project, body, context, this.agent, level, this.fromCoordinator);
       case "solo":

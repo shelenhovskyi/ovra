@@ -12,6 +12,7 @@ import ContextInput from "../agents/ContextInput.svelte";
 import type { Suggestion } from "../agents/context.svelte";
 import { latestPassport } from "../agents/passport";
 import QueuedMessages from "../agents/QueuedMessages.svelte";
+import QuoteChip from "../agents/QuoteChip.svelte";
 import SideAnswers from "../agents/SideAnswers.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
 import { sessionBrowsers } from "../browser/browser.svelte";
@@ -106,6 +107,7 @@ function onkeydown(event: KeyboardEvent): void {
     }}
   >
     <label for="task-message" class="visually-hidden">{command ? "Command to run in the task's folder" : `Message to ${agent}`}</label>
+    {#if task.quote && !command}<QuoteChip quote={task.quote} oncancel={() => (task.quote = null)} />{/if}
     {#if command}<span class="mode" data-testid="command-chip"><Icon name="terminal" small />Command</span>{/if}
     <textarea id="task-message" rows="1" {placeholder} spellcheck={!command} bind:this={field} bind:value={task.reply} oninput={refresh} onclick={refresh} {onkeydown}
     ></textarea>

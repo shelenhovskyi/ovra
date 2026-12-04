@@ -424,6 +424,25 @@ textarea:focus-visible {
   color: var(--s1);
   background-color: var(--warn);
 }
+/* The passage a reply quoted (agents/quote.ts), marked a moment after a press on its quote. */
+.quoted-flash {
+  animation: quoted-flash 1.6s ease-out;
+  border-radius: var(--r-control);
+}
+@keyframes quoted-flash {
+  0%,
+  40% {
+    background-color: var(--accent-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quoted-flash {
+    animation-timing-function: steps(1, end);
+  }
+}
 /* Selects look like the inputs: a --s3 field with a chevron. Panels restyle
    their selects' background and padding, so the chevron and its room are
    kept with !important (scoped panel styles outrank any plain selector). */

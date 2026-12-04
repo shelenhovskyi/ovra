@@ -12,6 +12,7 @@
 import ContextInput from "../agents/ContextInput.svelte";
 import LinkedRepos from "../agents/LinkedRepos.svelte";
 import { providers } from "../agents/providers.svelte";
+import QuoteChip from "../agents/QuoteChip.svelte";
 import SlashMenu from "../agents/SlashMenu.svelte";
 import type { How } from "../home/new-task.svelte";
 import Popover from "../kit/Popover.svelte";
@@ -163,6 +164,7 @@ export function focus(): void {
     void start();
   }}
 >
+  {#if composer.quote}<QuoteChip quote={composer.quote} oncancel={() => (composer.quote = null)} />{/if}
   <textarea
     {id}
     aria-label="Tell the Coordinator what to do"

@@ -112,6 +112,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
     bursts
     live={false}
     {shot}
+    onreply={(quote) => void task.replyTo(quote)}
   />
   {#snippet after()}
     {#if task.items.length > 0}{@render items()}{/if}

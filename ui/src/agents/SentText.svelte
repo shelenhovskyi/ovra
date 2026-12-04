@@ -1,12 +1,25 @@
 <script lang="ts">
 // The person's sent message with the pills it had in the box (`inline.ts`):
 // the names of the items its context note lists, each with its picture
-// while this window still has it, else its kind's square.
+// while this window still has it, else its kind's square. A reply to an
+// earlier passage (quote.ts) shows that passage first; a press on it shows
+// the passage where it was.
 import { anyThumbnail, labelThumbnail } from "./attach";
 import { baseOf, freeLabel, guessTokens, notedItems, partsOf, shortLabel } from "./inline";
+import { splitQuote } from "./quote";
 
-/** `note`: the context note sent with it; without one, the pills are told by their marks alone. */
-let { text, note }: { text: string; note?: string | undefined } = $props();
+/**
+ * `note`: the context note sent with it; without one, the pills are told by their marks alone.
+ * `onquote`: finds the quoted passage, from the quote's own button.
+ */
+let {
+  text: sent,
+  note,
+  onquote,
+}: { text: string; note?: string | undefined; onquote?: (quote: string, from: HTMLElement) => void } = $props();
+const split = $derived(splitQuote(sent));
+const text = $derived(split.rest);
+// The template has no space between its parts: a bubble keeps its white space, so a space would be a blank line.
 
 /** The pills' names as the box gave them, in the note's order, with their items. */
 const items = $derived.by(() => {
@@ -28,7 +41,14 @@ const parts = $derived(
 );
 </script>
 
-<p>
+{#if split.quote !== null}{@const quote = split.quote}{#if onquote}<button
+      type="button"
+      class="quote"
+      title="Show what this answers"
+      data-testid="sent-quote"
+      data-find-skip
+      onclick={(event) => onquote(quote, event.currentTarget)}>{quote}</button
+    >{:else}<span class="quote" data-testid="sent-quote">{quote}</span>{/if}{/if}<p>
   {#each parts as part, n (n)}
     {#if "text" in part}{part.text}{:else}
       {@const item = items.find((i) => i.label === part.token.label)}
@@ -42,6 +62,28 @@ const parts = $derived(
 </p>
 
 <style>
+  .quote {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 2px 0 var(--sp-1);
+    padding: 0 0 0 var(--sp-2);
+    font: var(--t-small);
+    color: var(--text-2);
+    text-align: start;
+    background: none;
+    border: none;
+    border-left: 2px solid var(--text-3);
+    border-radius: 0;
+  }
+  button.quote {
+    cursor: pointer;
+  }
+  button.quote:hover {
+    color: var(--text);
+  }
   p {
     margin: 2px 0 0;
     white-space: pre-wrap;

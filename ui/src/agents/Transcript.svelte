@@ -19,6 +19,8 @@ import LiveActivity from "./LiveActivity.svelte";
 import { plainChat } from "./markdown";
 import { compactedText } from "./passport";
 import { agentPrefs } from "./prefs.svelte";
+import { findQuoted, showQuoted } from "./quote";
+import ReplyPoint from "./ReplyPoint.svelte";
 import SentText from "./SentText.svelte";
 import { usageText } from "./sessions.svelte";
 import { isBusy } from "./status";
@@ -63,6 +65,8 @@ import { ideResult, shotIds } from "./tool-results";
  * `bursts`: every run of steps between two messages folds into one line (the task sheet).
  * `live`: what a working session does now shows at the end; the task sheet shows it above its composer instead.
  * `shot`: a screenshot the agent took, by its id, as a `data:` URL; given, each one shows under its step.
+ * `onreply`: the person replies to a passage of what the agent said (quote.ts): Reply on each
+ *   answer, on a list item under the pointer and over selected words; left out, none of them shows.
  */
 let {
   messages,
@@ -86,6 +90,7 @@ let {
   bursts = false,
   live = true,
   shot,
+  onreply,
 }: {
   messages: AgentMessage[];
   agent?: string;
@@ -110,6 +115,7 @@ let {
   bursts?: boolean;
   live?: boolean;
   shot?: (id: number) => Promise<string>;
+  onreply?: (quote: string) => void;
 } = $props();
 
 /** Who wrote what an agent was sent: never "You" for text the person did not write. */
@@ -217,6 +223,17 @@ export async function showAll(): Promise<void> {
 /** The element that holds the conversation's text, for find. */
 export function textRoot(): HTMLElement | null {
   return box ?? null;
+}
+
+/** Shows the passage a sent reply quoted, drawing older entries when it is not drawn yet. */
+async function showQuote(quote: string, sentAt: HTMLElement): Promise<void> {
+  if (!box) return;
+  let found = findQuoted(box, quote, sentAt);
+  if (!found && from > 0) {
+    await showAll();
+    found = findQuoted(box, quote, sentAt);
+  }
+  if (found) showQuoted(found);
 }
 
 /** Draws `MORE` older entries above, and keeps what the person reads where it was. */
@@ -554,7 +571,7 @@ const LITERAL: ReadonlySet<string> = new Set([
               >{opened.has(message) ? "Show less" : "Show all"}</button
             >
           {:else if message.from === "person"}
-            <SentText text={message.text} note={contextNote(i)} />
+            <SentText text={message.text} note={contextNote(i)} onquote={(quote, el) => void showQuote(quote, el)} />
           {:else}
             <p>{message.text}</p>
           {/if}
@@ -587,6 +604,17 @@ const LITERAL: ReadonlySet<string> = new Set([
             onanswer={message === lastAnswer ? onanswer : undefined}
             onstart={message === lastAnswer ? onstartitems : undefined}
           />
+          {#if onreply && !sub}
+            <!-- After the answer, so it reads in order; drawn at the answer's top right, shown on hover or focus. -->
+            <button
+              type="button"
+              class="btn quiet sm reply"
+              data-find-skip
+              data-testid="reply-message"
+              title="Reply to this message"
+              onclick={() => onreply(plainChat(message.text))}><Icon name="reply" small />Reply</button
+            >
+          {/if}
         {:else if message.kind === "turn_end"}
           <!-- A thin divider, not a row, only with usage on in Settings: tokens on the line, full numbers on hover. -->
           <span class="divider" title={usageText(message.usage, billing)}
@@ -627,6 +655,7 @@ const LITERAL: ReadonlySet<string> = new Set([
   {#if tail}<li class="tail">{@render tail()}</li>{/if}
 </ol>
 </div>
+{#if onreply}<ReplyPoint root={box} {onreply} />{/if}
 {#if detached}
   <!-- A small round button floating over the log's corner, with no strip
        behind it: the text stays in sight around it. After the log in the DOM,
@@ -696,6 +725,20 @@ const LITERAL: ReadonlySet<string> = new Set([
   .back {
     margin-top: var(--sp-1);
     opacity: 0;
+  }
+  .assistant_text {
+    position: relative;
+  }
+  .reply {
+    position: absolute;
+    top: 0;
+    right: 0;
+    gap: var(--sp-1);
+    opacity: 0;
+  }
+  .assistant_text:hover > .reply,
+  .reply:focus-visible {
+    opacity: 1;
   }
   .user_text:hover .back,
   .back:focus-visible,
