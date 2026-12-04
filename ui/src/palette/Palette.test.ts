@@ -425,6 +425,7 @@ describe("Palette", async () => {
               opened = "s1";
             },
           },
+          { id: "task:s2", label: "Pick the icons", detail: "Needs you", group: "Tasks", run: () => {} },
         ],
         forText: (text) => [
           { id: "ask:new", label: text, category: "New task", group: "Ask agent", run: () => void asked.push(text) },
@@ -440,6 +441,8 @@ describe("Palette", async () => {
     const project = { id: "extras-1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
     const { target, input } = await open("search", core, project);
     const rows = () => [...target.querySelectorAll("li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+    // An empty query leads with what needs the person.
+    expect(rows()).toEqual(["Needs you", "Pick the icons Needs you"]);
 
     await type(input, "login");
     expect(rows()).toEqual(["Tasks", "Fix login Working", "Files", "login.ts", "Ask agent", "New task login"]);

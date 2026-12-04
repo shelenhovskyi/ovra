@@ -17,12 +17,15 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   const ids = Object.keys(BOARD_COMMANDS) as BoardCommandId[];
   for (const id of ids) cleanups.push(registerBoardCommand(id, () => ran(id)));
   expect(listCommands().map((c) => [c.id, c.keys])).toEqual([
+    ["review.ask", undefined],
     ["sheet.close", undefined],
+    ["review.discard", undefined],
     ["side.expand", "Mod+Shift+Enter"],
     ["review.keep", "Mod+Shift+K"],
     ["review.next_file", "Alt+ArrowDown"],
     ["needs.next", "Mod+J"],
     ["review.prev_file", "Alt+ArrowUp"],
+    ["review.show_changes", "Mod+Shift+D"],
     ["side.toggle", undefined],
   ]);
 
@@ -30,12 +33,19 @@ it("binds the board's commands by physical key, with stand-ins in a browser tab"
   const uninstall = installKeybindings(window, true, false);
   keydown({ key: "\u043e", code: "KeyJ", metaKey: true });
   keydown({ key: "\u041b", code: "KeyK", metaKey: true, shiftKey: true });
+  keydown({ key: "\u0412", code: "KeyD", metaKey: true, shiftKey: true });
   keydown({ key: "ArrowDown", code: "ArrowDown", altKey: true });
   keydown({ key: "ArrowUp", code: "ArrowUp", altKey: true });
   // Not Keep: no bare letters, and Mod+K is the palette's.
   keydown({ key: "k", code: "KeyK" });
   keydown({ key: "k", code: "KeyK", metaKey: true });
-  expect(ran.mock.calls.flat()).toEqual(["needs.next", "review.keep", "review.next_file", "review.prev_file"]);
+  expect(ran.mock.calls.flat()).toEqual([
+    "needs.next",
+    "review.keep",
+    "review.show_changes",
+    "review.next_file",
+    "review.prev_file",
+  ]);
   uninstall();
 
   // A browser tab keeps Ctrl+J; on a Mac, Option+J types a character and Option+N is a dead key.

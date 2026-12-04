@@ -326,6 +326,15 @@ $effect(() =>
     : undefined,
 );
 
+// The bar's other answers, from the palette (Show changes also by key): the open task's verbs (design-leads 6A).
+$effect(() =>
+  keys && !shown
+    ? registerBoardCommand("review.show_changes", () => (typing() ? undefined : showChanges()))
+    : undefined,
+);
+$effect(() => (keys ? registerBoardCommand("review.ask", () => void ask()) : undefined));
+$effect(() => (keys ? registerBoardCommand("review.discard", () => void discard()) : undefined));
+
 // Words put in the box from elsewhere (a second opinion's problem) open it, for the person to send.
 $effect(() => {
   const text = review.toAsk;

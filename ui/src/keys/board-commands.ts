@@ -14,6 +14,9 @@ import { type Command, registerCommand } from "./commands";
 export const BOARD_COMMANDS = {
   "needs.next": { title: "Next thing that needs you", keys: "Mod+J", category: "Go" },
   "review.keep": { title: "Keep changes", keys: "Mod+Shift+K", where: "Review", category: "Review" },
+  "review.show_changes": { title: "Show changes", keys: "Mod+Shift+D", where: "Review", category: "Review" },
+  "review.ask": { title: "Ask for changes", where: "Review", category: "Review" },
+  "review.discard": { title: "Discard changes", where: "Review", category: "Review" },
   "review.next_file": { title: "Next file", keys: "Alt+ArrowDown", where: "Review", category: "Review" },
   "review.prev_file": { title: "Previous file", keys: "Alt+ArrowUp", where: "Review", category: "Review" },
   "sheet.close": { title: "Close task or view", category: "View" },

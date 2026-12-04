@@ -55,8 +55,11 @@ type Target = Pick<
   "project" | "openPath" | "mode" | "openFile" | "paletteOpen" | "sidebar" | "place" | "openSheet"
 >;
 
-/** What an empty "Search or run" suggests while a project is open, when registered. */
-const SUGGESTED = ["needs.next", "agents.new_session"];
+/**
+ * What an empty "Search or run" suggests while a project is open, when
+ * registered: the open task's decision first, while its bar is up.
+ */
+const SUGGESTED = ["review.keep", "review.show_changes", "review.ask", "needs.next", "agents.new_session"];
 
 /** The category of a command that names none, by its id's area. */
 const AREAS: Record<string, string> = {
@@ -158,7 +161,15 @@ export function source(mode: PaletteMode, transport: Transport, workspace: Targe
             : await projects(transport, workspace, "Projects")),
           ...commands(undefined, "Commands"),
         ],
-        idle: (entries) => idleRows(entries, recentIds(), project ? SUGGESTED.map((id) => `command:${id}`) : null),
+        // The tasks that need the person lead an empty query: the palette is where to go next (design-leads 6A).
+        idle: (entries) => [
+          ...entries
+            .filter((e) => e.group === "Tasks" && e.detail === "Needs you")
+            .map((e) => ({ ...e, group: "Needs you" })),
+          ...idleRows(entries, recentIds(), project ? SUGGESTED.map((id) => `command:${id}`) : null).filter(
+            (e) => !(e.group === "Recent" && e.detail === "Needs you" && e.id.startsWith("task:")),
+          ),
+        ],
       };
     }
     case "commands":
