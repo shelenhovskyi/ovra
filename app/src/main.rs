@@ -10,6 +10,7 @@ mod menu;
 mod outside;
 mod preview;
 mod remote;
+mod window_state;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -432,6 +433,9 @@ fn main() {
         // (`ovra_global_shortcut`).
         .plugin(outside::shortcut_plugin())
         .plugin(window_chrome())
+        // Windows open at their last size and place, inside the screen.
+        .plugin(window_state::plugin())
+        .plugin(window_state::fit_plugin())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;

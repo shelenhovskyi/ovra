@@ -49,6 +49,8 @@ tauri-plugin-dialog = "2"
 # The shortcut that brings Ovra up from any app (`src/outside.rs`).
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
+# Remembers each window's size, place and maximized state between runs.
+tauri-plugin-window-state = "2"
 tokio = { workspace = true, features = ["sync", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
