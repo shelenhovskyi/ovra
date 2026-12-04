@@ -13,6 +13,8 @@ export function coordinatorBlocks(entries: readonly CoordinatorEntry[], title: (
 
 function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string): Said {
   switch (entry.kind) {
+    case "fresh":
+      return { who: "You", text: "_Started a new conversation._" };
     case "you":
       return { who: "You", text: entry.text };
     case "reply":

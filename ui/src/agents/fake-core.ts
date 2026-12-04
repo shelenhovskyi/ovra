@@ -176,7 +176,7 @@ export class FakeAgentCore implements Transport {
   say(project: ProjectId, said: Said): CoordinatorEntry {
     const log = this.coordinator.get(project) ?? { entries: [], read: 0 };
     this.coordinator.set(project, log);
-    const entry = { id: log.entries.length + 1, at_ms: 0, ...said } as CoordinatorEntry;
+    const entry = { id: (log.entries.at(-1)?.id ?? 0) + 1, at_ms: 0, ...said } as CoordinatorEntry;
     log.entries.push(entry);
     const answering = (log.answering ?? []).filter((id) => !("reply_to" in said) || id !== said.reply_to);
     log.answering = answering;
@@ -189,7 +189,7 @@ export class FakeAgentCore implements Transport {
 
   private unread(project: ProjectId): number {
     const log = this.coordinator.get(project);
-    return log ? log.entries.filter((e) => e.id > log.read && e.kind !== "you").length : 0;
+    return log ? log.entries.filter((e) => e.id > log.read && e.kind !== "you" && e.kind !== "fresh").length : 0;
   }
 
   /** Ends run `id` with `end`, after it printed `lines`. */
@@ -273,6 +273,20 @@ export class FakeAgentCore implements Transport {
         const log = this.coordinator.get(project);
         if (log) log.read = log.entries.at(-1)?.id ?? 0;
         this.emit({ type: "coordinator.message", data: { project, unread: 0 } });
+        return { type: "ok" };
+      }
+      case "coordinator.start_over": {
+        const { project } = request.params;
+        const last = this.coordinator.get(project)?.entries.at(-1);
+        if (last && last.kind !== "fresh") this.say(project, { kind: "fresh" });
+        return { type: "ok" };
+      }
+      case "coordinator.undo_start_over": {
+        const { project, id } = request.params;
+        const log = this.coordinator.get(project);
+        if (!log?.entries.some((e) => e.id === id && e.kind === "fresh")) return { type: "ok" };
+        log.entries = log.entries.filter((e) => e.id !== id);
+        this.emit({ type: "coordinator.message", data: { project, removed: id, unread: this.unread(project) } });
         return { type: "ok" };
       }
       case "coordinator.send": {

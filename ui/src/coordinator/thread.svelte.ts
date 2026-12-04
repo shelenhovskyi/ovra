@@ -34,6 +34,16 @@ export function startedAgain(entries: readonly CoordinatorEntry[]): SessionId[] 
   return entries.flatMap((e) => (e.kind === "started" && e.again ? [e.again] : []));
 }
 
+/** Where the conversation goes on now: the lines after the last start over, and the line that started it (null for none). */
+export function sinceFresh(entries: readonly CoordinatorEntry[]): {
+  fresh: CoordinatorEntry | null;
+  now: CoordinatorEntry[];
+} {
+  let at = entries.length - 1;
+  while (at >= 0 && entries[at]?.kind !== "fresh") at--;
+  return { fresh: entries[at] ?? null, now: entries.slice(at + 1) };
+}
+
 /** Adds `entry` unless it is there already (a reload and its event can both bring it), oldest first. */
 function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): CoordinatorEntry[] {
   if (entries.some((e) => e.id === entry.id)) return [...entries];
@@ -138,6 +148,18 @@ export class CoordinatorThreads {
     });
   }
 
+  /** Starts `project`'s conversation over; the earlier lines stay, folded away. */
+  async startOver(project: ProjectId): Promise<void> {
+    await this.transport.call({ method: "coordinator.start_over", params: { project } });
+  }
+
+  /** Takes back the start over at line `id`: the earlier lines show and count again. */
+  async undoStartOver(project: ProjectId, id: number): Promise<void> {
+    const log = this.#logs.get(project);
+    if (log) this.#logs.set(project, { ...log, entries: log.entries.filter((e) => e.id !== id) });
+    await this.transport.call({ method: "coordinator.undo_start_over", params: { project, id } });
+  }
+
   /** Shows the Coordinator page at line `id` (a task's "Your message"). */
   show(workspace: Workspace, id: number): void {
     this.shown = id;
@@ -166,10 +188,12 @@ export class CoordinatorThreads {
       return;
     }
     if (event.type !== "coordinator.message") return;
-    const { project, entry, unread, answering = [] } = event.data;
+    const { project, entry, removed, unread, answering = [] } = event.data;
     if (!this.#watched.has(project)) return;
     const log = this.#logs.get(project) ?? { entries: [], unread: 0, answering: [] };
-    this.#logs.set(project, { entries: entry ? added(log.entries, entry) : log.entries, unread, answering });
+    let entries = entry ? added(log.entries, entry) : log.entries;
+    if (removed !== undefined) entries = entries.filter((e) => e.id !== removed);
+    this.#logs.set(project, { entries, unread, answering });
     if (entry && unread > 0 && this.onScreen === project) void this.read(project);
   }
 }

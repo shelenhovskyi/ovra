@@ -394,6 +394,53 @@ it("finds words in the Coordinator conversation with Mod+F and copies it as Mark
   }
 });
 
+it("starts the conversation over from More at once: Undo or Show earlier brings the lines back", async () => {
+  const core = new FakeAgentCore();
+  core.coordinator.set("p1", {
+    entries: [
+      { id: 1, at_ms: 1, kind: "you", text: "Which branch?" },
+      { id: 2, at_ms: 2, kind: "reply", reply_to: 1, text: "On `main`." },
+    ],
+    read: 2,
+  });
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
+  app = mount(TestHost, { target, props: { transport: core, workspace } });
+  await settle();
+  const item = () => {
+    target.querySelector<HTMLButtonElement>("[data-testid=coordinator-more]")?.click();
+    flushSync();
+    const found = contextMenu.open?.entries.find(
+      (e): e is MenuItem => !!e && e !== "separator" && e.label === "New conversation",
+    );
+    closeContextMenu();
+    return found;
+  };
+  const lines = () => target.querySelectorAll("[data-entry]").length;
+  const button = (text: string) =>
+    [...target.querySelectorAll<HTMLButtonElement>("[data-testid=coordinator-fresh] button")].find(
+      (b) => b.textContent === text,
+    );
+  await item()?.run();
+  await settle();
+  expect(core.sent("coordinator.start_over")).toHaveLength(1);
+  expect(lines()).toBe(0);
+  // Nothing new to start over from.
+  expect(item()?.disabled).toBe(true);
+  button("Undo")?.click();
+  await settle();
+  expect(core.sent("coordinator.undo_start_over")[0]?.params).toEqual({ project: "p1", id: 3 });
+  expect([lines(), button("Show earlier conversation")]).toEqual([2, undefined]);
+
+  // Started over again, the earlier lines show above a divider when asked.
+  await item()?.run();
+  await settle();
+  button("Show earlier conversation")?.click();
+  flushSync();
+  expect(lines()).toBe(3);
+  expect(target.querySelector("[data-testid=coordinator-divider]")?.textContent?.trim()).toBe("New conversation");
+});
+
 it("offers another Claude account on this computer when this project's is signed out", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();

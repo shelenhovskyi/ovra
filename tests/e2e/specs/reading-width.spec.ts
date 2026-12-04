@@ -36,7 +36,7 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
         text: rect(".md > p"),
         dock: rect(".dock .col > *"),
         code: rect(".md > pre"),
-        table: rect(".md > table"),
+        table: rect(".md > .md-table"),
         frame: rect(":scope > .scroll"),
       };
     });

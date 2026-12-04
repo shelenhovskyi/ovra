@@ -116,7 +116,7 @@ function onclick(event: MouseEvent): void {
   .md :global(ol),
   .md :global(pre),
   .md :global(blockquote),
-  .md :global(table) {
+  .md :global(.md-table) {
     margin: 0 0 var(--sp-3);
   }
   .md :global(ul),
@@ -223,18 +223,23 @@ function onclick(event: MouseEvent): void {
     color: var(--text-2);
   }
   /* A table is a box of its own: rows apart by hairlines and a faint
-     stripe, the header stays on top while a long one scrolls inside it. */
-  .md :global(table) {
-    display: block;
+     stripe, the header stays on top while a long one scrolls inside it.
+     The frame (markdown.ts) scrolls; the table fills it, so its header and
+     stripes reach the box's edge. */
+  .md :global(.md-table) {
     /* About 14 rows: a longer table scrolls inside its box, as code blocks do at 360 px. */
     max-height: 420px;
     overflow: auto;
+    background: var(--s2);
+    /* A border, not an inset shadow: the rows' backgrounds would paint over a shadow. */
+    border: 1px solid var(--s3);
+    border-radius: var(--r-sm);
+  }
+  .md :global(table) {
+    width: 100%;
     border-collapse: collapse;
     font-size: var(--fs-ui-sm);
     line-height: 1.45;
-    background: var(--s2);
-    box-shadow: inset 0 0 0 1px var(--s3);
-    border-radius: var(--r-sm);
   }
   /* Cells break between words only; a table wider than the column scrolls sideways
      instead of splitting "Before" into "Befo re". */

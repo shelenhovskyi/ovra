@@ -41,7 +41,7 @@ import { decided } from "./questions";
 import { reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import TaskLine from "./TaskLine.svelte";
-import { coordinatorThread } from "./thread.svelte";
+import { coordinatorThread, sinceFresh } from "./thread.svelte";
 import WaitRow from "./WaitRow.svelte";
 import { awayWords, type Said, waits } from "./waits";
 
@@ -52,7 +52,16 @@ const sessions = agentSessions(transport);
 const needs = liveNeeds(transport);
 
 const project = $derived(workspace.project);
-const entries = $derived(project ? threads.entries(project.id) : []);
+const all = $derived(project ? threads.entries(project.id) : []);
+/** The person started over: the lines before stay, folded, until they ask for them. */
+const fresh = $derived(sinceFresh(all));
+let earlier = $state(false);
+/** The last line when the person started over in this window: Undo takes back the start over after it, until they write again. */
+let undoable = $state<number | null>(null);
+const entries = $derived(earlier ? all : fresh.now);
+const canUndo = $derived(
+  fresh.fresh !== null && undoable !== null && fresh.fresh.id > undoable && !fresh.now.some((e) => e.kind === "you"),
+);
 const thinking = $derived(project ? threads.answering(project.id).length > 0 : false);
 const inProject = (lead: string) => sessions.byId.get(lead)?.project === project?.id;
 const waiting = $derived(project ? waits(needs.list, inProject) : []);
@@ -146,6 +155,8 @@ $effect(() => {
     answered.clear();
     opened.clear();
     firstAt.clear();
+    earlier = false;
+    undoable = null;
   });
   return () => {
     if (threads.onScreen === id) threads.onScreen = null;
@@ -302,9 +313,36 @@ async function copy(): Promise<void> {
   }
 }
 
+/** Starts the conversation over at once: nothing is deleted, and Undo or Show earlier brings it back. */
+async function startOver(): Promise<void> {
+  if (!project) return;
+  const id = project.id;
+  error = null;
+  earlier = false;
+  // Its line may come after the answer: Undo waits for any start over after the last line now.
+  undoable = all.at(-1)?.id ?? null;
+  try {
+    await threads.startOver(id);
+  } catch (err) {
+    undoable = null;
+    error = err instanceof Error ? err.message : String(err);
+  }
+  field?.focus();
+}
+
+async function undo(): Promise<void> {
+  const id = fresh.fresh?.id;
+  if (!project || id === undefined) return;
+  undoable = null;
+  await threads.undoStartOver(project.id, id).catch((err: unknown) => {
+    error = err instanceof Error ? err.message : String(err);
+  });
+}
+
 function more(): void {
   const box = moreButton?.getBoundingClientRect();
   openContextMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, returnFocus: moreButton ?? null }, [
+    { label: "New conversation", disabled: fresh.now.length === 0, run: () => void startOver() },
     {
       label: "Access for new tasks…",
       run: () => {
@@ -388,9 +426,19 @@ export function focus(): void {
             <!-- The page is the Coordinator's: its greeting needs no name above it, but a screen reader hears who speaks. -->
             <p class="visually-hidden">Coordinator</p>
             <p>Say what you want done. I answer quick questions and start a task, in a separate copy, for real work.</p>
+            {#if fresh.fresh && !earlier}
+              <p class="fresh-row" data-testid="coordinator-fresh">
+                <button type="button" class="btn quiet sm" onclick={() => (earlier = true)}>Show earlier conversation</button>
+                {#if canUndo}<button type="button" class="btn quiet sm" onclick={() => void undo()}>Undo</button>{/if}
+              </p>
+            {/if}
           </li>
           {#each entries as entry (entry.id)}
-            {#if entry.kind === "you"}
+            {#if entry.kind === "fresh"}
+              <li class="divider" data-entry={entry.id} tabindex="-1" data-testid="coordinator-divider">
+                <p>New conversation</p>
+              </li>
+            {:else if entry.kind === "you"}
               <li class="you" data-entry={entry.id} tabindex="-1" in:rise>
                 <p><span class="visually-hidden">{"You: "}</span>{entry.text}</p>
               </li>
@@ -610,6 +658,28 @@ export function focus(): void {
   }
   .thinking {
     color: var(--text-2);
+  }
+  .fresh-row {
+    display: flex;
+    gap: var(--btn-gap);
+    margin-top: var(--sp-2) !important;
+  }
+  /* Where the person started over, once the earlier lines show: a hairline with its name. */
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    color: var(--text-2);
+  }
+  .divider::before,
+  .divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--s3);
+  }
+  .divider p {
+    font: var(--t-caption) !important;
   }
   [tabindex="-1"]:focus-visible {
     outline: 2px solid var(--accent);

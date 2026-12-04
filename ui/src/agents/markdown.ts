@@ -115,6 +115,7 @@ export function renderChat(text: string): string {
   clean(doc.body);
   nestHeadings(doc.body);
   fileChips(doc.body);
+  frameTables(doc.body);
   return doc.body.innerHTML;
 }
 
@@ -159,6 +160,20 @@ function nestHeadings(body: HTMLElement): void {
     heading.className = `md-h${level}`;
     heading.append(...old.childNodes);
     old.replaceWith(heading);
+  }
+}
+
+/**
+ * Each table sits in a frame of its own that scrolls a wide or long one,
+ * so the table itself stays a table and fills the frame's width: its
+ * header and stripes reach the frame's edge.
+ */
+function frameTables(body: HTMLElement): void {
+  for (const table of body.querySelectorAll("table")) {
+    const frame = table.ownerDocument.createElement("div");
+    frame.className = "md-table";
+    table.replaceWith(frame);
+    frame.append(table);
   }
 }
 

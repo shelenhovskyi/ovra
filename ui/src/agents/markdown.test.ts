@@ -126,3 +126,7 @@ it("leaves code that is no path as code", () => {
     '<a href="https://example.com" title="https://example.com"><strong><code>x.ts</code></strong></a>',
   );
 });
+
+it("puts a table in a frame of its own, so the table fills it", () => {
+  expect(renderChat("| a | b |\n| - | - |\n| 1 | 2 |")).toMatch(/^<div class="md-table"><table>\s*<thead>/);
+});
