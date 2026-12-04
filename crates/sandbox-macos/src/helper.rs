@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use ovra_core::services::BROWSER_PROXY_TOKEN;
 
-use crate::sbpl::PORT_MARK;
+use crate::sbpl::{PORT_MARK, browser_proxy_arg};
 use crate::{HELPER_FLAG, SANDBOX_EXEC};
 
 /// Runs the netproxy bridge instead of an agent.
@@ -169,12 +169,6 @@ fn leave_terminal() -> std::io::Result<()> {
         Err(_) if getsid(None).is_ok_and(|sid| sid == getpid()) => Ok(()),
         Err(e) => Err(e.into()),
     }
-}
-
-/// The agent browser's `--proxy-server`, which names the bridge's port by
-/// the mark (`Plan::browser_args`).
-pub(crate) fn browser_proxy_arg() -> String {
-    format!("--proxy-server=http://127.0.0.1:{PORT_MARK}")
 }
 
 /// The token the agent browser brought, which it answers the bridge's

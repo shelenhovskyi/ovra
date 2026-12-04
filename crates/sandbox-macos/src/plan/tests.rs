@@ -553,7 +553,7 @@ fn the_browser_writes_only_its_profile_and_reaches_only_the_bridge() {
     let (profile, line) = root.browser();
     assert_eq!(
         line.args[1],
-        OsString::from(crate::helper::browser_proxy_arg())
+        OsString::from(crate::sbpl::browser_proxy_arg())
     );
     assert_eq!(
         line.args[2],

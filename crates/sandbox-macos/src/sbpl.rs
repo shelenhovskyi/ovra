@@ -25,6 +25,12 @@ use crate::plan::{Net, Pattern, Plan};
 /// Where the helper puts the bridge's port, once it has one.
 pub(crate) const PORT_MARK: &str = "@OVRA_PROXY_PORT@";
 
+/// The agent browser's `--proxy-server`, which names the bridge's port by
+/// the mark (`Plan::browser_args`).
+pub(crate) fn browser_proxy_arg() -> String {
+    format!("--proxy-server=http://127.0.0.1:{PORT_MARK}")
+}
+
 /// The keychain's git credential helper, by name anywhere and in any
 /// case: it may neither run nor be read, so it cannot be copied and run
 /// from elsewhere (the keychain trusts its signature, not its path).

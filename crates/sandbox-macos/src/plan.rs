@@ -379,7 +379,7 @@ impl Plan {
         args.into_iter()
             .map(|arg| {
                 if arg == inside.as_str() {
-                    crate::helper::browser_proxy_arg().into()
+                    crate::sbpl::browser_proxy_arg().into()
                 } else {
                     arg
                 }
