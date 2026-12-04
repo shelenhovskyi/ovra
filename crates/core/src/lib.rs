@@ -47,5 +47,5 @@ mod stats;
 pub mod untrusted;
 
 pub use crate::core::{Client, Core, CoreBuilder};
-pub use crate::orchestration::{Output, PushArgs, Pushed, WorkerState};
+pub use crate::orchestration::{Output, PushArgs, Pushed, Started, WorkerState};
 pub use crate::simulator::AgentInput;

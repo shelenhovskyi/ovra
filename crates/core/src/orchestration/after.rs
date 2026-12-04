@@ -393,6 +393,7 @@ async fn again(core: &Core, entry: &tasks::Entry) -> Result<Task> {
     })?;
     let solo = tasks::Solo {
         agent,
+        from: MessageFrom::Person,
         attempt_of: None,
         levels: TaskLevels::default(),
         plan_first: false,

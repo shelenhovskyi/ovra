@@ -6,7 +6,7 @@
 
 use super::{board, coordinator, lead, results, tasks};
 use crate::Core;
-use crate::protocol::agents::{AgentKind, AgentStatus, SessionId};
+use crate::protocol::agents::{AgentKind, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{Entry, QuestionAnswer, Said};
@@ -163,6 +163,7 @@ async fn answer(core: &Core, message: Message) {
                 tracing::info!(session = %again.session.0, "the Coordinator starts a stopped task again");
                 let solo = tasks::Solo {
                     agent: again.agent,
+                    from: MessageFrom::Person,
                     attempt_of: None,
                     levels: again.levels,
                     plan_first: false,

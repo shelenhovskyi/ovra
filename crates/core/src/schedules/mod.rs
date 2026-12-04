@@ -481,6 +481,7 @@ async fn run(core: &Core, schedule: &Schedule, context: Option<crate::context::C
         ScheduleKind::OwnCopy => {
             let solo = Solo {
                 agent: draft.agent,
+                from: MessageFrom::Person,
                 attempt_of: None,
                 levels: Default::default(),
                 plan_first: false,

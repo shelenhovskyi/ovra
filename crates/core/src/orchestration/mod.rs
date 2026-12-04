@@ -18,6 +18,7 @@ mod check;
 mod coordinator;
 mod copies;
 pub(crate) mod direct;
+mod elsewhere;
 mod hunks;
 mod ide;
 mod lead;
@@ -45,6 +46,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub(crate) use board::{claimed_write, take_recommended};
+pub use elsewhere::Started;
 pub use ide::{Output, WorkerState};
 pub(crate) use policy::{IDE_TOOL_PREFIX, decide};
 pub use push::{PushArgs, Pushed};
@@ -122,6 +124,10 @@ struct State {
     /// (changer, claimer) pairs [`overlap`] told of a change to a claimed
     /// file; not saved.
     claim_overlaps: BTreeSet<(SessionId, SessionId)>,
+    /// Tasks each session started in other projects by a `StartTask`
+    /// rule, and the sessions such starts made ([`elsewhere`]); not saved.
+    by_rule: BTreeMap<SessionId, u32>,
+    started_elsewhere: BTreeSet<SessionId>,
     /// Places a person's starts took while their sessions are set up
     /// ([`slots::reserve`]); not saved.
     reserved: BTreeMap<ProjectId, usize>,

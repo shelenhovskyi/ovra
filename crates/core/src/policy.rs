@@ -306,6 +306,12 @@ fn check(rule: &PolicyRule) -> Result<(), ProtocolError> {
             None => Ok(()),
         };
     }
+    if rule.tool == start::START_TASK_TOOL {
+        return match start::refused(rule) {
+            Some(why) => bad(why),
+            None => Ok(()),
+        };
+    }
     if rule.tool == folders::READ_FOLDER || rule.tool == folders::WRITE_FOLDER {
         return match folders::refused(rule) {
             Some(why) => bad(why),
@@ -712,6 +718,12 @@ fn added(
             })?;
             keys::decide(&policy, name, None)
         }
+        start::START_TASK_TOOL => {
+            let root = request.input["root"].as_str().ok_or_else(|| {
+                ProtocolError::new(ErrorCode::BadRequest, "this task request is unreadable")
+            })?;
+            start::decide(&policy, root)
+        }
         // An auto rule that now matches (the person may have turned on
         // "Also without a sandbox") allows the call as the new one would.
         tool => decide(&policy, tool, &request.call, cwd, None)
@@ -828,9 +840,9 @@ pub(crate) fn decide(
     work_dir: &Path,
     sandbox: Option<&SandboxReport>,
 ) -> Option<(PolicyAction, String)> {
-    // Push and UseKey rules decide Ovra's own pushes and keys, never an
-    // agent's tool that happens to have the name.
-    if tool == PUSH_TOOL || tool == keys::KEY_TOOL {
+    // Push, UseKey and StartTask rules decide Ovra's own pushes, keys and
+    // tasks elsewhere, never an agent's tool that happens to have the name.
+    if tool == PUSH_TOOL || tool == keys::KEY_TOOL || tool == start::START_TASK_TOOL {
         return None;
     }
     let matching = |action: PolicyAction| {
@@ -898,7 +910,7 @@ pub(crate) fn decide_across(
     call: &ToolCall,
     sandbox: Option<&SandboxReport>,
 ) -> Option<(PolicyAction, String)> {
-    if tool == PUSH_TOOL || tool == keys::KEY_TOOL {
+    if tool == PUSH_TOOL || tool == keys::KEY_TOOL || tool == start::START_TASK_TOOL {
         return None;
     }
     let absolute = ToolCall {
@@ -1152,6 +1164,7 @@ pub(crate) mod keys;
 pub(crate) mod offer;
 pub(crate) mod quiet;
 pub(crate) mod reads;
+pub(crate) mod start;
 #[cfg(test)]
 mod tests;
 

@@ -626,6 +626,12 @@ rules for each project:
   session (above) whose network is not `Open`. Ovra skips the question only
   when the sandbox would contain a mistake. Otherwise `auto` counts as
   `ask`.
+  One exception: a `StartTask(<project folder>)` `auto` rule
+  (`docs/specs/tasks-in-other-projects.md`) counts without a sandbox. It
+  only lets an agent start a task in that project, which runs in its own
+  copy and waits for the person's Keep; a session uses it for at most two
+  starts, and a task started that way never starts another on a rule
+  (both kept in memory until Ovra restarts).
 - Everything else asks the person, as now. That includes calls no rule
   matches.
 - If the policy cannot be read (a store error), the hook refuses every

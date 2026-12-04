@@ -200,6 +200,7 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
                 if solo {
                     let solo = Solo {
                         agent,
+                        from: MessageFrom::Person,
                         attempt_of,
                         levels,
                         plan_first,
@@ -460,6 +461,9 @@ struct Coordinator {
 /// How a solo task's agent works.
 pub(crate) struct Solo {
     pub(crate) agent: AgentKind,
+    /// Who wrote its prompt: the person, or for a task an agent of
+    /// another project started, that agent (`MessageFrom::Coordinator`).
+    pub(crate) from: MessageFrom,
     pub(crate) attempt_of: Option<TaskId>,
     /// With the request's model in `fixed`.
     pub(crate) levels: TaskLevels,
@@ -486,6 +490,7 @@ pub(crate) async fn start_solo(
 ) -> Result<Task> {
     let Solo {
         agent,
+        from,
         attempt_of,
         levels,
         plan_first,
@@ -574,7 +579,7 @@ pub(crate) async fn start_solo(
         level,
         pick,
         access,
-        from: MessageFrom::Person,
+        from,
         queued,
         low,
         port,
