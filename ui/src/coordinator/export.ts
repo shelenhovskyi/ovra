@@ -31,6 +31,11 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string)
       const left = (entry.left ?? []).map((a) => `Left "${a.question}" for you: ${a.answer}.`);
       return { who: "Coordinator", text: [...sent, ...left].join("\n\n") };
     }
+    case "decided":
+      return {
+        who: "Coordinator",
+        text: `Answered "${entry.question}" in "${title(entry.session)}": ${entry.answer}. By your rule: "${entry.rule}"`,
+      };
     case "forwarded":
       return { who: "Coordinator", text: `Passed on to "${title(entry.session)}".` };
     case "not_started":

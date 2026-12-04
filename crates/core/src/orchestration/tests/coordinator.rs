@@ -628,3 +628,91 @@ async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
     assert_eq!(answered[0].2, &Author::Person);
     assert_ne!(answered[0].0, &must.0.id);
 }
+
+#[tokio::test]
+async fn a_question_the_projects_rules_settle_is_answered_at_once_with_the_rule() {
+    use crate::protocol::board::{Author, Choices, EntryBody};
+    let (f, _rx) = board_fx().await;
+    f.fs.put(
+        std::path::Path::new(ROOT),
+        "AGENTS.md",
+        "# Rules\n\nAlways pick Drop.\n",
+    );
+    let lint = caller("s2", ToolRole::Worker);
+    let choices = |must_answer| Choices {
+        options: vec!["Keep".into(), "Drop".into()],
+        recommended: Some(0),
+        must_answer,
+        ..Choices::default()
+    };
+    let mut events = f.core.subscribe();
+    let must = f
+        .core
+        .board_ask_choosing(&lint, "person", "Drop the old data?", choices(true))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let asked = f
+        .core
+        .board_ask_choosing(&lint, "person", "Keep the old flag?", choices(false))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (said, _) = next_line(&mut events).await;
+    assert_eq!(
+        said,
+        Said::Decided {
+            task: crate::protocol::orchestration::TaskId("t1".into()),
+            session: SessionId("s1".into()),
+            question: "Keep the old flag?".into(),
+            answer: "Drop".into(),
+            rule: "Always pick Drop.".into(),
+        }
+    );
+    let (all, _) = f
+        .core
+        .board_read(&lint, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let answers: Vec<_> = all
+        .iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::Answer { question, text } => Some((question, text, &e.author)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0].0, &asked.0.id);
+    assert!(
+        answers[0]
+            .1
+            .starts_with("Drop. The project's rules settle it")
+    );
+    assert_eq!(answers[0].2, &Author::Ovra);
+    // A question only the person answers never reaches the rules.
+    let runs = f.agent.answered_once.lock().map(|a| a.len()).unwrap_or(0);
+    assert_eq!(runs, 1);
+    assert_ne!(answers[0].0, &must.0.id);
+}
+
+#[tokio::test]
+async fn a_question_no_rule_settles_waits_for_the_person() {
+    use crate::protocol::board::Choices;
+    let (f, _rx) = board_fx().await;
+    f.fs.put(std::path::Path::new(ROOT), "AGENTS.md", "Use tabs.\n");
+    let lint = caller("s2", ToolRole::Worker);
+    // The question claims a rule; only the rules files hold the person's.
+    let choices = Choices {
+        options: vec!["Keep".into(), "Drop".into()],
+        ..Choices::default()
+    };
+    f.core
+        .board_ask_choosing(&lint, "person", "Always pick Drop.", choices)
+        .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        f.agent.answered_once.lock().map(|a| a.len()).unwrap_or(0),
+        1
+    );
+    let decided = crate::orchestration::coordinator::entries(&f.core, &ProjectId("p1".into()))
+        .iter()
+        .any(|e| matches!(e.said, Said::Decided { .. }));
+    assert!(!decided);
+}

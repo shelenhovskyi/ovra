@@ -123,6 +123,27 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(answered).toContain('Answered Add a health check endpoint: "Keep the old flag?" Drop.');
   expect(answered).toContain('Left "Delete the data?" for you: only you answer this one, in its task.');
 
+  // A question the project's rules settle: the answer, the rule, and Change opens the task.
+  core.say("p1", {
+    kind: "decided",
+    task: "t1",
+    session: started,
+    question: "Add serde (MIT)?",
+    answer: "Yes",
+    rule: "Add permissive dependencies without asking.",
+  });
+  await settle();
+  const decided = target.querySelector('[data-testid="coordinator-decided"]');
+  const words = decided?.textContent?.replace(/\s+/g, " ");
+  expect(words).toContain('Answered Add a health check endpoint by your rule: "Add serde (MIT)?" Yes.');
+  expect(words).toContain('"Add permissive dependencies without asking."');
+  workspace.openCoordinator();
+  [...(decided?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Change")?.click();
+  await settle();
+  expect(workspace.selected).toBe(started);
+  workspace.openCoordinator();
+  await settle();
+
   // Over a task, Mod+N opens the box there; the task stays selected.
   const task = core.sessions[0]?.id ?? "";
   workspace.openTask(task);

@@ -208,6 +208,7 @@ impl Core {
             },
             true,
         )?;
+        super::by_rules::spawn(self, &seat.task.id, &entry);
         Ok((entry, later))
     }
 
@@ -432,29 +433,68 @@ pub(super) fn answer_from_words(
     question: &EntryId,
     option: usize,
 ) -> Result<String> {
-    let picked = {
-        let state = core.orchestration_state();
-        let state = state.lock();
-        let asked = state
-            .boards
-            .get(task)
-            .and_then(|b| b.entries.iter().find(|e| &e.id == question));
-        match asked.map(|e| &e.body) {
-            Some(EntryBody::Question { choices, .. }) if choices.must_answer => {
-                return Err(forbidden("only you answer this one, in its task"));
-            }
-            Some(EntryBody::Question { choices, .. }) => choices
-                .options
-                .get(option)
-                .cloned()
-                .ok_or_else(|| bad("that question has no such option"))?,
-            _ => return Err(not_found(format!("question {}", question.0))),
-        }
-    };
+    let picked = picked_option(core, task, question, option)?;
     let seat = person(core, task, &DecidedBy::Person)?;
     let text = format!("{picked}. The person chose it in the Coordinator conversation.");
     answer(core, &seat, question, &text)?;
     Ok(picked)
+}
+
+/// Answers the person's open `question` on `task` with its option
+/// `option` (from 0), as Ovra, because the project's `rule` settles it
+/// ([`super::by_rules`]); the answer says so, so the agent knows the person
+/// may still change it. A `must_answer` question, or one answered
+/// meanwhile, is left. Returns the option's text.
+pub(super) fn answer_by_rule(
+    core: &Core,
+    task: &TaskId,
+    question: &EntryId,
+    option: usize,
+    rule: &str,
+) -> Result<String> {
+    let picked = picked_option(core, task, question, option)?;
+    let seat = Seat {
+        task: tasks::find(core, task)?,
+        author: Author::Ovra,
+        phone: None,
+    };
+    let body = EntryBody::Answer {
+        question: question.clone(),
+        text: format!(
+            "{picked}. The project's rules settle it (\"{rule}\"), so the Coordinator \
+             answered for the person; the person may still change it."
+        ),
+    };
+    let (_, index) = push(core, &seat, body, |board| {
+        if answered(&board.entries, question) {
+            return Err(conflict("that question has an answer already"));
+        }
+        Ok(())
+    })?;
+    deliver(core, &seat.task, index, false);
+    Ok(picked)
+}
+
+/// Option `option` (from 0) of the open `question` on `task`, unless only
+/// the person answers it.
+fn picked_option(core: &Core, task: &TaskId, question: &EntryId, option: usize) -> Result<String> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let asked = state
+        .boards
+        .get(task)
+        .and_then(|b| b.entries.iter().find(|e| &e.id == question));
+    match asked.map(|e| &e.body) {
+        Some(EntryBody::Question { choices, .. }) if choices.must_answer => {
+            Err(forbidden("only you answer this one, in its task"))
+        }
+        Some(EntryBody::Question { choices, .. }) => choices
+            .options
+            .get(option)
+            .cloned()
+            .ok_or_else(|| bad("that question has no such option")),
+        _ => Err(not_found(format!("question {}", question.0))),
+    }
 }
 
 /// Puts Ovra's own `text` on `task`'s board without delivering it: the

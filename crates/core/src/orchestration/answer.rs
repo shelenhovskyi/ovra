@@ -627,7 +627,12 @@ fn questions(core: &Core, project: &ProjectId, labels: &mut Labels) -> String {
 /// The project's rules files, each in a `<rules>` mark, cut to
 /// [`MAX_RULES`]; nothing for a file that is missing or not text.
 async fn rules(core: &Core, root: &str) -> String {
-    let mut out = String::new();
+    marked(&rules_files(core, root).await)
+}
+
+/// The project's rules files that are text, each cut to [`MAX_RULES`].
+pub(super) async fn rules_files(core: &Core, root: &str) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
     for file in RULES {
         let Ok(path) = crate::path::RelPath::parse(file) else {
             continue;
@@ -646,12 +651,24 @@ async fn rules(core: &Core, root: &str) -> String {
             Some((at, _)) => format!("{}\n[cut]", &text[..at]),
             None => text,
         };
-        out.push_str(&format!(
-            "<rules file=\"{file}\">\n{}\n</rules>\n",
-            escaped(text.trim())
-        ));
+        if !text.trim().is_empty() {
+            out.push((file, text));
+        }
     }
     out
+}
+
+/// `files` each in a `<rules>` mark that its text cannot close.
+pub(super) fn marked(files: &[(&'static str, String)]) -> String {
+    files
+        .iter()
+        .map(|(file, text)| {
+            format!(
+                "<rules file=\"{file}\">\n{}\n</rules>\n",
+                escaped(text.trim())
+            )
+        })
+        .collect()
 }
 
 /// The title of `task`: its lead's name.
@@ -751,6 +768,16 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                 }
                 said
             }
+            Said::Decided {
+                question,
+                answer,
+                rule,
+                ..
+            } => format!(
+                "Coordinator: answered {} with {} for the person, by the project's rule \"{rule}\"",
+                untrusted("agent", question),
+                untrusted("agent", answer),
+            ),
             Said::Fresh => continue,
         };
         // Lines after the first are indented: no text but the person's

@@ -87,6 +87,19 @@ pub enum Said {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         left: Vec<QuestionAnswer>,
     },
+    /// A task asked the person a question that the project's rules settle:
+    /// the Coordinator sent `answer` for them at once, relying on `rule`,
+    /// copied from the rules files. The person may still change it in the
+    /// task.
+    Decided {
+        task: TaskId,
+        /// The session its task's page opens on.
+        session: SessionId,
+        /// The question, as an agent wrote it.
+        question: String,
+        answer: String,
+        rule: String,
+    },
     /// The person started the conversation over (`coordinator.start_over`):
     /// the lines before this one stay, but the page shows them only when
     /// asked and the Coordinator no longer reads them.
@@ -150,7 +163,7 @@ impl Said {
     /// The person's line this one answers.
     pub(crate) fn reply_to(&self) -> Option<u64> {
         match self {
-            Self::You { .. } | Self::Report { .. } | Self::Fresh => None,
+            Self::You { .. } | Self::Report { .. } | Self::Decided { .. } | Self::Fresh => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
@@ -350,6 +363,17 @@ mod tests {
                 }],
             },
         };
+        let decided = Entry {
+            id: 12,
+            at_ms: 2_200,
+            said: Said::Decided {
+                task: TaskId("t1".into()),
+                session: SessionId("s1".into()),
+                question: "Add serde (MIT)?".into(),
+                answer: "Yes".into(),
+                rule: "Add permissive dependencies without asking.".into(),
+            },
+        };
         let fresh = Entry {
             id: 10,
             at_ms: 2_000,
@@ -373,7 +397,7 @@ mod tests {
                 }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {
-                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed, answered, fresh],
+                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed, answered, decided, fresh],
                 unread: 3,
                 answering: vec![5],
             }))],

@@ -487,6 +487,16 @@ export function focus(): void {
                   <p class="said-text">Left "{miss.question}" for you: {miss.answer}.</p>
                 {/each}
               </li>
+            {:else if entry.kind === "decided"}
+              {@const session = entry.session}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-decided" in:rise>
+                <p class="who">Coordinator</p>
+                <p>Answered {@render name(session)} by your rule: "{entry.question}" {entry.answer}.</p>
+                <p class="said-text">
+                  "{entry.rule}"
+                  <button type="button" class="name" onclick={() => workspace.openTask(session)}>Change</button>
+                </p>
+              </li>
             {:else if entry.kind === "resumed"}
               {@const went = entry.sessions ?? []}
               {@const left = entry.not_resumed ?? []}

@@ -1544,6 +1544,22 @@ impl AgentRuntime for ScriptedAgent {
                 (matches!(kind, "A" | "T") && ended).then(|| format!("{kind}{n}"))
             })
             .collect();
+        // A question the rules settle: a rules line "Always pick X." and
+        // the option X.
+        let by_rule = spec
+            .prompt
+            .split_once("<question>\n")
+            .and_then(|(rules, question)| {
+                rules.lines().find_map(|line| {
+                    let pick = line.strip_prefix("Always pick ")?.strip_suffix('.')?;
+                    let n = question.lines().find_map(|l| {
+                        let (n, rest) = l.split_once(". ")?;
+                        rest.contains(&format!(">{pick}<")).then_some(n)
+                    })?;
+                    Some(format!("OPTION {n}\nRULE {line}"))
+                })
+            });
+        let settles = spec.prompt.contains("<question>\n");
         // Each open question the facts list, with its recommended option.
         let recommended: Vec<String> = spec
             .prompt
@@ -1560,7 +1576,9 @@ impl AgentRuntime for ScriptedAgent {
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
         }
-        let answer = if message.ends_with('?') {
+        let answer = if settles {
+            by_rule.unwrap_or_else(|| "NONE".to_owned())
+        } else if message.ends_with('?') {
             format!("Answer: {message}{branch}")
         } else if let (true, Some(label)) = (message.starts_with("Also"), label) {
             format!("TASK T{label}")

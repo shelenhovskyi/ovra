@@ -13,6 +13,7 @@ mod answer;
 mod auto_keep;
 mod behind;
 mod board;
+mod by_rules;
 mod check;
 mod coordinator;
 mod copies;

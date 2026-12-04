@@ -70,6 +70,28 @@ taken and **Change** (other options; picking one posts the person's note
 "Changed my answer to b3 (…): …" on the task's board), and **Got it**, which
 puts the list away for this window.
 
+### Settled by the project's rules
+
+Owner's choice, 2026-12-04 (variant C): when a task asks the person a
+question with options that is not `must_answer`, the Coordinator reads the
+project's rules files (`AGENTS.md`, `CLAUDE.md`; "Remember this" writes the
+first) in a read-only run (`agents/roles/coordinator-rules.md`). When one
+rule plainly settles it, Ovra answers at once, as Ovra, with the option and
+the rule, so the task goes on. The rule must be found word for word in a
+rules file (whatever its line breaks), so a question cannot make one up.
+The Coordinator conversation gets a `decided` line: the question, the
+answer, the rule, and **Change**, which opens the task, where the person
+tells it otherwise. Approvals, Keep or Discard and `must_answer` questions
+always wait for the person; a project without rules files runs nothing.
+
+### Answering from the Coordinator conversation
+
+The Coordinator's facts list every open question for the person (`Q1`, ...)
+with its options. When the person answers in words ("yes, as you
+recommend"), it replies `ANSWER Q1=2` and Ovra sends the option as the
+person (`answered` line); `must_answer` questions are left for the
+person's own press.
+
 ### Phone companion
 
 A task with open questions for the person is listed under Needs you
