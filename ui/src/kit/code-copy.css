@@ -1,0 +1,28 @@
+/* A code block in rendered Markdown (viewers/code-copy.ts): its Copy button
+   sits in the top right corner and stays there while the code scrolls. It
+   shows while the pointer is over the block, on keyboard focus and while it
+   says "Copied"; on a touch screen it always shows. A drawn diagram has none. */
+.md-code {
+  position: relative;
+}
+.md-code > .code-copy {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  opacity: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.md-code:hover > .code-copy,
+.md-code > .code-copy:focus-visible,
+.md-code > .code-copy[data-copied] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .md-code > .code-copy {
+    opacity: 1;
+  }
+}
+.md-code:has(> pre.diagram) > .code-copy {
+  display: none;
+}

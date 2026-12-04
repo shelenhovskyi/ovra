@@ -7,7 +7,7 @@ import { expect, loadProject, stopAgents, test } from "../test";
 // The new window's centre keeps a task's conversation to one reading column
 // (docs/design/tokens.md, "Reading width"): the title, the text and the dock
 // start and end on one line, a wide code block grows to the right only, and a
-// wide table wraps inside the column.
+// wide table wraps inside the column. A code block's Copy button copies it whole.
 test("a task's conversation keeps to the reading column; wide code grows to the right", async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), "ovra-reading-"));
   writeFileSync(join(dir, "README.md"), "teh readme\n");
@@ -25,7 +25,7 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     await box.press("Enter");
     await page.locator("[data-row]", { hasText: "Harsh layout check" }).first().click();
     const centre = page.getByTestId("centre");
-    await expect(centre.locator(".md > pre").first()).toBeVisible();
+    await expect(centre.locator(".md > .md-code > pre").first()).toBeVisible();
     const at = await centre.evaluate((el) => {
       const rect = (s: string) => {
         const r = (el.querySelector(s) as HTMLElement).getBoundingClientRect();
@@ -35,7 +35,7 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
         title: rect(".head .col .r1"),
         text: rect(".md > p"),
         dock: rect(".dock .col > *"),
-        code: rect(".md > pre"),
+        code: rect(".md > .md-code > pre"),
         table: rect(".md > .md-table"),
         frame: rect(":scope > .scroll"),
       };
@@ -58,6 +58,19 @@ test("a task's conversation keeps to the reading column; wide code grows to the 
     expect(at.code.right).toBeLessThan(at.frame.right);
     // A table never leaves the text's column: its cells wrap instead.
     expect(at.table).toEqual(at.text);
+
+    // Copy sits in the code block's corner, shows while the pointer is over
+    // the block, and copies all of it, the lines past the edge too.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const block = centre.locator(".md > .md-code").first();
+    const copy = block.getByRole("button", { name: "Copy" });
+    await expect(copy).toHaveCSS("opacity", "0");
+    await block.hover();
+    await expect(copy).toHaveCSS("opacity", "1");
+    await copy.click();
+    await expect(block.getByRole("button", { name: "Copied" })).toBeVisible();
+    const whole = await block.locator("pre").evaluate((pre) => (pre.textContent ?? "").replace(/\n$/, ""));
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(whole);
 
     // Inline code shows on every surface it sits on: the text, a table's
     // rows and its header (the tint is the text's colour, not a surface's).

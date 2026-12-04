@@ -5,6 +5,7 @@
 
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
+import { frameCodeBlocks } from "../viewers/code-copy";
 
 const TAGS = new Set([
   "p",
@@ -116,6 +117,7 @@ export function renderChat(text: string): string {
   nestHeadings(doc.body);
   fileChips(doc.body);
   frameTables(doc.body);
+  frameCodeBlocks(doc.body);
   return doc.body.innerHTML;
 }
 

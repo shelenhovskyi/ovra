@@ -1,4 +1,5 @@
 @import "../kit/buttons.css";
+@import "../kit/code-copy.css";
 
 /* Ovra's look ("Quiet", chosen by the owner 2026-11-25). Every area takes its
    colours from these tokens, never from hex values of its own.

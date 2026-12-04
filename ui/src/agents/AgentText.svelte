@@ -3,6 +3,7 @@
 // `renderChat` sanitizes the agent's text; links never navigate the window,
 // a click hands the link to `onlink`. `streaming` skips code colours while
 // the text still grows.
+import { addCopyButtons } from "../viewers/code-copy";
 import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { renderChat, renderChatKept } from "./markdown";
@@ -76,6 +77,7 @@ $effect(() => {
   void report;
   if (!root || streaming) return;
   paintCodeBlocks(root);
+  addCopyButtons(root);
   drawDiagrams(root);
 });
 
@@ -124,10 +126,14 @@ function onclick(event: MouseEvent): void {
   .md :global(p),
   .md :global(ul),
   .md :global(ol),
-  .md :global(pre),
+  .md :global(.md-code),
   .md :global(blockquote),
   .md :global(.md-table) {
     margin: 0 0 var(--sp-3);
+  }
+  /* The frame (viewers/code-copy.ts) keeps the block's distance; the block itself has none. */
+  .md :global(pre) {
+    margin: 0;
   }
   .md :global(ul),
   .md :global(ol) {

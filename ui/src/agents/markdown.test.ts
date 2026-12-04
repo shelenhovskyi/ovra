@@ -8,7 +8,7 @@ it("shows lists, emphasis, code and headings", () => {
   expect(renderChat("# A\n\n### B")).toBe('<h4 class="md-h1">A</h4>\n<h6 class="md-h3">B</h6>');
   expect(html).toContain("<li><strong>one</strong> and <code>two</code></li>");
   expect(html).toContain("<em>three</em>");
-  expect(html).toContain('<pre><code class="language-rust">fn main() {}\n</code></pre>');
+  expect(html).toContain('<div class="md-code"><pre><code class="language-rust">fn main() {}\n</code></pre></div>');
 });
 
 it("never lets an agent's text add markup, scripts or remote images", () => {

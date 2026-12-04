@@ -1,5 +1,6 @@
 <script lang="ts">
 import { useOvra } from "../shell/context";
+import { addCopyButtons } from "./code-copy";
 import { resolveLink } from "./links";
 import { exists, loadView } from "./load";
 import { renderMarkdown } from "./markdown";
@@ -39,6 +40,7 @@ $effect(() => {
   void html;
   if (!root) return;
   paintCodeBlocks(root);
+  addCopyButtons(root);
   drawDiagrams(root);
 });
 

@@ -168,7 +168,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
      before they scroll. Short ones stay the text's width. Tables keep to the
      text's width: their cells wrap, and only a table that still does not fit
      scrolls inside its box (AgentText). */
-  .conversation :global(.md > pre),
+  .conversation :global(.md > .md-code),
   .conversation :global(.step pre) {
     width: max-content;
     min-width: 100%;

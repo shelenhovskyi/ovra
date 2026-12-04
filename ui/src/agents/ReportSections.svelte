@@ -9,6 +9,7 @@
 // at the row's end, the only buttons a report has.
 import { SvelteSet } from "svelte/reactivity";
 import Icon from "../shell/Icon.svelte";
+import { addCopyButtons } from "../viewers/code-copy";
 import { drawDiagrams } from "../viewers/mermaid";
 import { paintCodeBlocks } from "../viewers/paint-code";
 import { plainChat, renderChatKept } from "./markdown";
@@ -139,6 +140,7 @@ const toggle = (n: number) => (toggled.has(n) ? toggled.delete(n) : toggled.add(
           hidden={!isOpen(n)}
           data-find-reveal
           {@attach paintCodeBlocks}
+          {@attach addCopyButtons}
           {@attach drawDiagrams}
           {@attach (el) => {
             const open = () => {

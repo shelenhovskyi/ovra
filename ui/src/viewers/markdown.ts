@@ -3,12 +3,14 @@
 
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
+import { frameCodeBlocks } from "./code-copy";
 import { slug } from "./links";
 
 /**
  * Renders `text` and post-processes the result: headings get anchor ids, and
  * image sources move to `data-src` so the browser never fetches them; the
- * viewer loads project images through the core instead.
+ * viewer loads project images through the core instead. Code blocks sit in
+ * frames that take a Copy button (`code-copy.ts`).
  */
 export function renderMarkdown(text: string): string {
   const html = micromark(text, { extensions: [gfm()], htmlExtensions: [gfmHtml()] });
@@ -29,5 +31,6 @@ export function renderMarkdown(text: string): string {
     img.setAttribute("data-src", img.getAttribute("src") ?? "");
     img.removeAttribute("src");
   }
+  frameCodeBlocks(doc.body);
   return doc.body.innerHTML;
 }
