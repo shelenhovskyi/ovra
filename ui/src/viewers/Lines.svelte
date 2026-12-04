@@ -3,6 +3,8 @@
 // screen (see lines.ts); rows must not wrap. Every rendered row carries its
 // position (aria-rowindex of aria-rowcount), and keyboard scrolling announces
 // which lines are on screen, so screen readers know how much there is.
+// With `wrap`, a list short enough to draw whole (WRAP_MAX rows) wraps long
+// rows instead; a longer one stays one line per row.
 import type { Snippet } from "svelte";
 import { shownWindow, visibleRange } from "./lines";
 
@@ -13,6 +15,7 @@ let {
   rowHeight = 22,
   testid,
   onkeydown,
+  wrap = false,
 }: {
   items: readonly T[];
   row: Snippet<[T, number]>;
@@ -20,7 +23,12 @@ let {
   rowHeight?: number;
   testid?: string;
   onkeydown?: (event: KeyboardEvent) => void;
+  wrap?: boolean;
 } = $props();
+
+const WRAP_MAX = 3000;
+/** Every row drawn, each as tall as its text: no fixed heights to window by. */
+const whole = $derived(wrap && items.length <= WRAP_MAX);
 
 let viewport = $state<HTMLElement | null>(null);
 let scrollTop = $state(0);
@@ -62,14 +70,16 @@ $effect(() => {
     window.removeEventListener("resize", place);
   };
 });
-const shown = $derived(items.slice(range.start, range.end));
+const from = $derived(whole ? 0 : range.start);
+const shown = $derived(whole ? items : items.slice(range.start, range.end));
 
 const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"]);
 
 /** Scrolls so that row `index` is at the top. */
 export function scrollToIndex(index: number): void {
   if (!viewport) return;
-  viewport.scrollTop = index * rowHeight;
+  const drawn = whole ? viewport.querySelector<HTMLElement>(`[aria-rowindex="${index + 1}"]`) : null;
+  viewport.scrollTop = drawn ? drawn.offsetTop : index * rowHeight;
   scrollTop = viewport.scrollTop;
 }
 
@@ -99,6 +109,7 @@ function onscroll() {
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     class="viewport"
+    class:whole
     role="table"
     aria-label={label}
     aria-rowcount={items.length}
@@ -114,13 +125,13 @@ function onscroll() {
   >
     <div
       class="sizer"
-      style:height="{items.length * rowHeight}px"
-      style:padding-top="{range.start * rowHeight}px"
+      style:height={whole ? null : `${items.length * rowHeight}px`}
+      style:padding-top={whole ? null : `${range.start * rowHeight}px`}
       style:--row="{rowHeight}px"
     >
-      {#each shown as item, i (range.start + i)}
-        <div class="row" role="row" aria-rowindex={range.start + i + 1}>
-          <div role="cell">{@render row(item, range.start + i)}</div>
+      {#each shown as item, i (from + i)}
+        <div class="row" role="row" aria-rowindex={from + i + 1}>
+          <div role="cell">{@render row(item, from + i)}</div>
         </div>
       {/each}
     </div>
@@ -153,6 +164,19 @@ function onscroll() {
     line-height: var(--row);
     white-space: pre;
     overflow: hidden;
+  }
+  .whole {
+    /* Rows measure their place from the list itself. */
+    position: relative;
+  }
+  .whole .sizer {
+    width: 100%;
+  }
+  .whole .row {
+    height: auto;
+    min-height: var(--row);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .visually-hidden {
     position: absolute;

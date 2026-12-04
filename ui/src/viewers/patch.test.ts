@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeStarts, fileName, fileStats, parsePatch, patchRows } from "./patch";
+import { changeStarts, fileName, fileStats, hunkPlace, parsePatch, patchRows } from "./patch";
 
 describe("parsePatch", () => {
   it("numbers lines on both sides of a git diff", () => {
@@ -109,5 +109,14 @@ describe("patch rows", () => {
       { kind: "hunk", text: "@@ -1 +0,0 @@" },
       { kind: "removed", text: "q", old: 1 },
     ]);
+  });
+
+  it("says where a hunk starts in words and leaves file rows out for one file under its own heading", () => {
+    expect(hunkPlace("@@ -652,6 +652,15 @@ struct SubscriptionButtonStyle: ButtonStyle {")).toBe(
+      "Line 652 · struct SubscriptionButtonStyle: ButtonStyle {",
+    );
+    expect(hunkPlace("@@ -1 +3 @@")).toBe("Line 3");
+    const files = parsePatch("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n");
+    expect(patchRows(files, new Set(), false).map((row) => row.kind)).toEqual(["hunk", "removed", "added"]);
   });
 });

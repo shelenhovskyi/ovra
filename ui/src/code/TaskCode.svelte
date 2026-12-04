@@ -2,10 +2,13 @@
 // A task's Code tab (docs/specs/redesign-board.md, K2 and D8): the task's
 // changes, read-only, one file at a time. On the left the changed files of
 // one repository (a tab per repository for a task across several); on the
-// right the chosen file's diff. No git here: the changes reach the project
+// right the chosen file's diff under one heading: its name, its folder, its
+// counts and the previous and next file. In a narrow place (the side panel)
+// a clicked file takes the list's place, and Back or Esc returns to it. No git here: the changes reach the project
 // only through Keep, from the review. Files and Search of the task's copy
 // wait for the core to list and search a copy (O2); "Open the whole project"
 // opens the project's Code sheet over the task.
+import { tick } from "svelte";
 import { message, reviewInbox } from "../inbox/reviews.svelte";
 import Cut from "../kit/Cut.svelte";
 import type { ProjectId, SessionId } from "../lib/protocol";
@@ -32,6 +35,12 @@ const repo = $derived(repos.find((r) => r.project === wantedRepo) ?? repos[0]);
 const inFolder = $derived(repo?.item.mode === "direct");
 // The chosen file is kept per task, so a link in an answer can choose it and the tab finds it again.
 const file = $derived(shownFile(repo, taskFiles.get(session) ?? null));
+/** A file was clicked (or linked): in a narrow place it is shown instead of the list. */
+const opened = $derived(file !== null && taskFiles.get(session) === file.path);
+const at = $derived(repo && file ? repo.files.indexOf(file) : -1);
+const before = $derived(repo && at > 0 ? repo.files[at - 1] : undefined);
+const after = $derived(repo && at >= 0 ? repo.files[at + 1] : undefined);
+const folder = $derived(file?.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "");
 
 /** Names of the task's other repositories, asked for once there is more than one. */
 let names = $state<Record<ProjectId, string>>({});
@@ -81,13 +90,38 @@ $effect(() => {
   };
 });
 
+let root = $state<HTMLElement | null>(null);
+
+/** Shows `path`; when it took the list's place, focus moves to Back so the keyboard is not lost. */
+async function open(path: string): Promise<void> {
+  taskFiles.set(session, path);
+  await tick();
+  const backButton = root?.querySelector<HTMLElement>(".back");
+  if (backButton && backButton.offsetParent !== null) backButton.focus();
+}
+
+/** Back to the list, focus on the file's row. */
+async function back(): Promise<void> {
+  const path = file?.path;
+  taskFiles.delete(session);
+  await tick();
+  [...(root?.querySelectorAll<HTMLElement>(".files .row") ?? [])].find((row) => row.title === path)?.focus();
+}
+
+function onkeydown(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || !opened || event.defaultPrevented) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void back();
+}
+
 function chooseRepo(project: ProjectId): void {
   wantedRepo = project;
   taskFiles.delete(session);
 }
 </script>
 
-<div class="task-code" data-testid="task-code">
+<div class="task-code" data-testid="task-code" bind:this={root} data-opened={opened ? "" : undefined}>
   <section class="side" aria-label="Changed files">
     {#if repos.length > 1}
       <div class="repos" role="tablist" aria-label="Repository">
@@ -116,7 +150,7 @@ function chooseRepo(project: ProjectId): void {
               class="row"
               aria-current={f.path === file?.path ? "true" : undefined}
               title={f.path}
-              onclick={() => taskFiles.set(session, f.path)}
+              onclick={() => void open(f.path)}
             >
               <Icon name="file" small />
               <span class="name"><Cut text={baseName(f.path)} /></span>
@@ -129,37 +163,62 @@ function chooseRepo(project: ProjectId): void {
       <p class="empty">This task has not changed any files yet.</p>
     {/if}
   </section>
-  <section class="file" aria-label={file ? `Changes in ${file.path}` : "Changes"}>
-    <div class="file-head">
-      <Icon name="file" small />
-      <span class="path">{#if file}<Cut text={file.path} middle />{/if}</span>
-      <button
-        type="button"
-        class="btn quiet sm"
-        title="Opens the project as it is on your disk. Closing it brings you back here."
-        onclick={() => showCode(workspace)}><Icon name="external" small />Open the whole project</button
-      >
-    </div>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <section class="file" aria-label={file ? `Changes in ${file.path}` : "Changes"} {onkeydown}>
+    {#if file}
+      <div class="file-head">
+        <button type="button" class="btn quiet sm icon back" aria-label="Back to the list" title="Back to the list (Esc)" onclick={() => void back()}
+          ><Icon name="chevron-left" small /></button
+        >
+        <div class="title" title={file.path}>
+          <span class="name"><Cut text={baseName(file.path)} /></span>
+          {#if folder}<span class="folder"><Cut text={folder} middle /></span>{/if}
+        </div>
+        <span class="word">{changeWord(file)}</span>
+        <button
+          type="button"
+          class="btn quiet sm icon"
+          aria-label={before ? `Previous file: ${baseName(before.path)}` : "Previous file"}
+          title={before ? `Previous file: ${baseName(before.path)}` : "No previous file"}
+          disabled={!before}
+          onclick={() => before && taskFiles.set(session, before.path)}><Icon name="chevron-up" small /></button
+        >
+        <button
+          type="button"
+          class="btn quiet sm icon"
+          aria-label={after ? `Next file: ${baseName(after.path)}` : "Next file"}
+          title={after ? `Next file: ${baseName(after.path)}` : "No next file"}
+          disabled={!after}
+          onclick={() => after && taskFiles.set(session, after.path)}><Icon name="chevron" small /></button
+        >
+      </div>
+    {/if}
     <div class="diff" tabindex="-1">
       {#if shape && repo && file}
         <CopyFile {transport} id={repo.item.id} path={file.path} {shape} version={inbox.changes} />
       {:else if failed}
         <p class="empty" role="alert">{failed}</p>
       {:else if patch !== null}
-        <PatchView text={patch} />
+        <PatchView text={patch} alone />
       {/if}
     </div>
   </section>
-  <!-- A task in the person's folder has nothing to keep: its heading says where the changes are. -->
-  {#if !inFolder}
-    <div class="foot">
+  <div class="foot">
+    <button
+      type="button"
+      class="btn quiet sm"
+      title="Opens the project as it is on your disk. Closing it brings you back here."
+      onclick={() => showCode(workspace)}><Icon name="external" small />Open the whole project</button
+    >
+    <!-- A task in the person's folder has nothing to keep: its heading says where the changes are. -->
+    {#if !inFolder}
       <button
         type="button"
         class="btn sm"
         onclick={() => workspace.openSheet({ kind: "task", session, tab: "review" })}>Open review</button
       >
-    </div>
-  {/if}
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -266,16 +325,28 @@ function chooseRepo(project: ProjectId): void {
     flex: none;
     gap: var(--gap-ctl);
     align-items: center;
-    height: var(--ctl-lg);
-    padding: 0 var(--sp-2) 0 var(--pad-panel);
+    min-height: var(--ctl-lg);
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--pad-panel);
     border-bottom: 1px solid var(--separator);
   }
-  .path {
+  .back {
+    display: none;
+  }
+  .title {
     display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
-    font-family: var(--mono);
-    font-size: var(--fs-ui);
+    line-height: 1.25;
+  }
+  .title .name {
+    font-weight: 600;
+  }
+  .folder {
+    display: flex;
+    min-width: 0;
+    font: var(--t-caption);
+    color: var(--text-2);
   }
   .diff {
     flex: 1;
@@ -295,7 +366,7 @@ function chooseRepo(project: ProjectId): void {
     display: flex;
     gap: var(--gap-ctl);
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     min-width: 0;
     min-height: var(--ctl-lg);
     padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--pad-panel);
@@ -315,6 +386,27 @@ function chooseRepo(project: ProjectId): void {
     .side {
       border-right: 0;
       border-bottom: 1px solid var(--separator);
+    }
+    /* Nothing clicked: the list alone. A clicked file: the file alone, with Back. */
+    .task-code:not([data-opened]) {
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .task-code:not([data-opened]) .file,
+    .task-code[data-opened] .side {
+      display: none;
+    }
+    .task-code[data-opened] {
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    /* With the list alone no file is shown, so none looks chosen. */
+    .task-code:not([data-opened]) .row[aria-current="true"]:not(:hover) {
+      background: none;
+    }
+    .file-head {
+      padding-left: var(--sp-1);
+    }
+    .back {
+      display: inline-flex;
     }
   }
 </style>

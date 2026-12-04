@@ -97,11 +97,11 @@ export function fileStats(file: PatchFile): FileStats {
 /** One row of the virtualized patch view. */
 export type PatchRow = { kind: "file"; file: number } | { kind: "hunk"; text: string } | PatchLine;
 
-/** Flattens files into rows; collapsed files keep only their header row. */
-export function patchRows(files: PatchFile[], collapsed: ReadonlySet<number>): PatchRow[] {
+/** Flattens files into rows; collapsed files keep only their header row. Without `headers` (one file under a heading of its own) no file rows. */
+export function patchRows(files: PatchFile[], collapsed: ReadonlySet<number>, headers = true): PatchRow[] {
   const rows: PatchRow[] = [];
   files.forEach((file, index) => {
-    rows.push({ kind: "file", file: index });
+    if (headers) rows.push({ kind: "file", file: index });
     if (collapsed.has(index)) return;
     for (const hunk of file.hunks) {
       rows.push({ kind: "hunk", text: hunk.header });
@@ -109,6 +109,18 @@ export function patchRows(files: PatchFile[], collapsed: ReadonlySet<number>): P
     }
   });
   return rows;
+}
+
+/**
+ * Where a hunk starts, in words: "Line 652", plus the code git names after
+ * the second "@@" (the function or type around it) when there is one.
+ */
+export function hunkPlace(header: string): string {
+  const start = HUNK.exec(header);
+  if (!start) return header;
+  const around = header.slice(start[0].length).trim();
+  const line = `Line ${start[3]}`;
+  return around ? `${line} · ${around}` : line;
 }
 
 /** Indices of rows that start a run of added or removed lines. */

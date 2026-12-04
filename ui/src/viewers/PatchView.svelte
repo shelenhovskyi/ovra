@@ -16,9 +16,14 @@ import { highlightLines, type Segment } from "../editor/highlight/static";
 import { languageFor } from "../editor/languages";
 import Icon from "../shell/Icon.svelte";
 import Lines from "./Lines.svelte";
-import { changeStarts, fileName, fileStats, type PatchLine, parsePatch, patchRows } from "./patch";
+import { changeStarts, fileName, fileStats, hunkPlace, type PatchLine, parsePatch, patchRows } from "./patch";
 
-let { text }: { text: string } = $props();
+/**
+ * `alone`: one file's diff under a heading of its own (a task's changed
+ * file), so no summary or file row; each part starts with a quiet "Line N",
+ * lines carry one number (the new one, the old one when removed) and wrap.
+ */
+let { text, alone = false }: { text: string; alone?: boolean } = $props();
 
 // The highlighter answers after a tick; by then the parent may have dropped
 // the patch (null) while this view is torn down, so read it defensively.
@@ -57,7 +62,7 @@ $effect(() => {
   };
 });
 let collapsed = $state(new Set<number>());
-const rows = $derived(patchRows(files, collapsed));
+const rows = $derived(patchRows(files, collapsed, !alone));
 const rawLines = $derived(source.split(/\r?\n/));
 
 const changes = $derived(changeStarts(rows));
@@ -122,7 +127,8 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
     {/snippet}
   </Lines>
 {:else}
-  <div class="patch">
+  <div class="patch" class:alone>
+    {#if !alone}
     <div class="summary">
       <span data-testid="patch-summary">
         {files.length}
@@ -160,7 +166,8 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
         onclick={() => move(1)}><Icon name="chevron" small /></button
       >
     </div>
-    <Lines bind:this={list} items={rows} label="Changes" testid="patch-view" {onkeydown}>
+    {/if}
+    <Lines bind:this={list} items={rows} label="Changes" testid="patch-view" {onkeydown} wrap={alone}>
       {#snippet row(item, index)}
         {#if item.kind === "file"}
           {@const file = files[item.file]}
@@ -180,10 +187,19 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
               <span class="minus">−{stats[item.file]?.removed}</span>
             </button>
           </div>
+        {:else if item.kind === "hunk" && alone}
+          <div class="place">{hunkPlace(item.text)}</div>
         {:else if item.kind === "hunk"}
           <div class="hunk">{item.text}</div>
         {:else if item.kind === "note"}
           <div class="note">{item.text}</div>
+        {:else if alone}
+          <div class="line {item.kind}" class:current={changes[current] === index}>
+            <span class="no">{"new" in item ? item.new : item.old}</span>
+            <span class="sign" aria-hidden="true">{SIGN[item.kind]}</span>
+            <span class="visually-hidden">{LABEL[item.kind]} line {"new" in item ? item.new : item.old}:</span>
+            <span class="code"><Code text={item.text} segments={painted.get(item)} /></span>
+          </div>
         {:else}
           <div class="line {item.kind}" class:current={changes[current] === index}>
             <span class="no">{"old" in item ? item.old : ""}</span>
@@ -261,6 +277,34 @@ const SIGN = { context: " ", added: "+", removed: "-" } as const;
     color: var(--text-2);
     background: var(--accent-soft);
     padding: 0 var(--sp-2);
+  }
+  /* Where a part of the file starts: a quiet rule, not the raw "@@" line. */
+  .place {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    padding: var(--sp-2) var(--sp-2) var(--sp-1);
+    font-family: var(--font);
+    font-size: var(--fs-ui-sm);
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .place::after {
+    content: "";
+    flex: 1;
+    min-width: var(--sp-4);
+    height: 1px;
+    background: var(--separator);
+  }
+  /* One number, the sign, then the code, which wraps under itself. */
+  .alone .line {
+    display: grid;
+    grid-template-columns: 5ch 2ch minmax(0, 1fr);
+  }
+  .alone .no {
+    width: auto;
   }
   .note {
     color: var(--text-2);
