@@ -4776,15 +4776,23 @@ async fn ovra_takes_the_recommendation_after_30_minutes_only_when_the_person_tur
             .filter(|e| matches!(e.body, EntryBody::Answer { .. }))
             .collect()
     };
-    // Off by default: nothing is taken.
+    // Off by default: nothing is taken; set to ask first, not even when on.
     take_recommended(&f.core, at + 31 * 60 * 1000);
     assert!(answers(&f.core).is_empty());
+    let decides = |d: &str| json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": d}});
+    ok(&f.core, decides("asks")).await;
     let on = call(
         &f.core,
         json!({"method": "board.set_take_recommended", "params": {"on": true}}),
     )
     .await;
     assert!(on.is_ok(), "{on:?}");
+    take_recommended(&f.core, at + 31 * 60 * 1000);
+    assert!(answers(&f.core).is_empty());
+    // On its own takes it whatever the setting says (ADR 0028).
+    ok(&f.core, decides("alone")).await;
+    let off = json!({"method": "board.set_take_recommended", "params": {"on": false}});
+    assert!(call(&f.core, off).await.is_ok());
     // Not yet 30 minutes.
     take_recommended(&f.core, at + 29 * 60 * 1000);
     assert!(answers(&f.core).is_empty());

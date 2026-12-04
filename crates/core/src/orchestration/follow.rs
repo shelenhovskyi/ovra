@@ -13,6 +13,10 @@ use crate::protocol::projects::ProjectId;
 /// What the Coordinator is told before the facts and the conversation.
 const PROMPT: &str = include_str!("../../../../agents/roles/coordinator-follow.md");
 
+/// What the Coordinator is told when the person set it to decide on its own.
+const ALONE: &str = "The person set you to decide on your own in this project: \
+     treat that as their ask to take the work on and see it through.";
+
 /// The answer that says nothing.
 const QUIET: &str = "QUIET";
 
@@ -57,7 +61,15 @@ async fn follow(core: &Core, project: &ProjectId) {
     else {
         return;
     };
-    let Some((prompt, labels)) = answer::follow_prompt(core, project, PROMPT).await else {
+    // On its own (ADR 0028): the person's setting is their ask to see the
+    // work through.
+    let alone = coordinator::decides(core, project) == crate::protocol::coordinator::Decides::Alone;
+    let instructions = if alone {
+        format!("{PROMPT}\n{ALONE}\n")
+    } else {
+        PROMPT.to_owned()
+    };
+    let Some((prompt, labels)) = answer::follow_prompt(core, project, &instructions).await else {
         return;
     };
     let ctx = core.agents_ctx();

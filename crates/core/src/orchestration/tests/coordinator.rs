@@ -767,6 +767,42 @@ async fn a_question_the_projects_rules_settle_is_answered_at_once_with_the_rule(
 }
 
 #[tokio::test]
+async fn set_to_ask_first_the_rules_answer_nothing_for_the_person() {
+    use crate::protocol::board::Choices;
+    let (f, _rx) = board_fx().await;
+    f.fs.put(
+        std::path::Path::new(ROOT),
+        "AGENTS.md",
+        "Always pick Drop.\n",
+    );
+    ok(
+        &f.core,
+        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "asks"}}),
+    )
+    .await;
+    let choices = Choices {
+        options: vec!["Keep".into(), "Drop".into()],
+        ..Choices::default()
+    };
+    f.core
+        .board_ask_choosing(
+            &caller("s1", ToolRole::Coordinator),
+            "person",
+            "Keep the old flag?",
+            choices,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    // The rules were never asked: the person answers.
+    assert_eq!(
+        f.agent.answered_once.lock().map(|a| a.len()).unwrap_or(0),
+        0
+    );
+}
+
+#[tokio::test]
 async fn a_question_no_rule_settles_waits_for_the_person() {
     use crate::protocol::board::Choices;
     let (f, _rx) = board_fx().await;
@@ -1092,4 +1128,90 @@ async fn a_reply_streams_as_it_is_written_and_a_start_never_shows() {
     assert!(seen.len() > 1, "{seen:?}");
     ok(&f.core, send("Add a dark theme")).await;
     assert!(partials(&mut events, 3).await.is_empty());
+}
+
+#[tokio::test]
+async fn set_to_ask_first_the_coordinator_proposes_a_task_and_starts_it_on_the_person_s_yes() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::new(say())))
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    use crate::protocol::coordinator::Decides;
+    assert_eq!(history(&core).await.decides, Decides::Balanced);
+    ok(
+        &core,
+        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "asks"}}),
+    )
+    .await;
+    assert_eq!(history(&core).await.decides, Decides::Asks);
+    let mut events = core.subscribe();
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+
+    // Work waits for the person's yes instead of starting.
+    ok(&core, send("Add a dark theme")).await;
+    next_line(&mut events).await;
+    assert_eq!(
+        next_line(&mut events).await,
+        (Said::Proposed { reply_to: 1 }, Vec::new())
+    );
+    assert!(core.orchestration_state().lock().tasks.is_empty());
+    // A short yes starts what waits, once.
+    ok(&core, send("yes")).await;
+    next_line(&mut events).await;
+    let mut lines = vec![
+        next_line(&mut events).await.0,
+        next_line(&mut events).await.0,
+    ];
+    lines.sort_by_key(|s| matches!(s, Said::Started { .. }));
+    assert_eq!(
+        lines[0],
+        Said::Reply {
+            reply_to: 3,
+            text: "Starting it.".into()
+        }
+    );
+    assert!(
+        matches!(lines[1], Said::Started { reply_to: 1, .. }),
+        "{lines:?}"
+    );
+    let again = json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": 1}});
+    assert_eq!(code(call(&core, again).await), ErrorCode::Conflict);
+
+    // The Start button does the same for the next one.
+    ok(&core, send("Add a light theme")).await;
+    next_line(&mut events).await;
+    let (proposed, _) = next_line(&mut events).await;
+    let Said::Proposed { reply_to } = proposed else {
+        panic!("{proposed:?}")
+    };
+    ok(
+        &core,
+        json!({"method": "coordinator.start", "params": {"project": "p1", "reply_to": reply_to}}),
+    )
+    .await;
+    assert!(matches!(
+        next_line(&mut events).await.0,
+        Said::Started { reply_to: r, .. } if r == reply_to
+    ));
+
+    // Balanced again: the default is not stored.
+    ok(
+        &core,
+        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "balanced"}}),
+    )
+    .await;
+    assert!(
+        core.project_store()
+            .agent_settings()
+            .is_ok_and(|s| s.decides.is_empty())
+    );
 }

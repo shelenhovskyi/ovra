@@ -117,6 +117,27 @@ async fn with_review_each_task_the_changes_wait() {
 }
 
 #[tokio::test]
+async fn how_much_the_coordinator_decides_goes_over_the_setting() {
+    let decides = |d: &str| json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": d}});
+    // Asks you: the person keeps it, though Settings would keep it.
+    let f = fx(say()).await;
+    set_auto_keep(&f.core, true).await;
+    ok(&f.core, decides("asks")).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    ask_for_review(&f).await;
+    auto_keep::run(&f.core, &sid("s2")).await;
+    assert_eq!(first(&f.core).await.state, ReviewState::Open);
+
+    // On its own: kept once ready, though Settings leave it to the person.
+    let f = fx(say()).await;
+    ok(&f.core, decides("alone")).await;
+    worker(&f, &[("b.rs", "new\n")]).await;
+    let mut rx = f.core.subscribe();
+    ask_for_review(&f).await;
+    assert_eq!(decided(&f.core, &mut rx).await.state, ReviewState::Approved);
+}
+
+#[tokio::test]
 async fn what_needs_the_persons_eyes_waits_for_them() {
     // A protected file; a file the person changed too; a weakened test.
     // The bar names what held it.

@@ -28,8 +28,17 @@ export type Said =
   | { kind: "answered"; reply_to: number; answers?: QuestionAnswer[]; left?: QuestionAnswer[] }
   /** A task asked the person a question the project's rules settle: the Coordinator sent `answer` for them at once, relying on `rule` (copied from the rules files); the person may still change it in the task. */
   | { kind: "decided"; task: TaskId; session: SessionId; question: string; answer: string; rule: string }
+  /** Set to ask first (`decides: "asks"`): the task for the person's line `reply_to` waits for their `coordinator.start`. */
+  | { kind: "proposed"; reply_to: number }
   /** The person started the conversation over: earlier lines stay, shown only when asked; the Coordinator no longer reads them. */
   | { kind: "fresh" };
+
+/**
+ * How much a project's Coordinator decides alone (ADR 0028); never the access level. `asks`: it asks before a task
+ * and leaves the tasks' questions and Keep to the person; `balanced`: as Settings say; `alone`: it also takes a
+ * question's recommendation after 30 minutes and keeps work whose check passed.
+ */
+export type Decides = "asks" | "balanced" | "alone";
 
 /** A question in an `answered` line: the option sent, or why none was. */
 export type QuestionAnswer = {
@@ -76,6 +85,8 @@ export type CoordinatorThread = {
   unread: number;
   /** The person's lines the Coordinator is working out an answer to now; absent for none. */
   answering?: number[];
+  /** How much it decides alone in this project. */
+  decides?: Decides;
 };
 
 export type CoordinatorRequest =
@@ -105,7 +116,11 @@ export type CoordinatorRequest =
   /** Starts the conversation over with a `fresh` line, unless the last line is one. Nothing is deleted. */
   | { method: "coordinator.start_over"; params: { project: ProjectId } }
   /** Undo of a start over: the `fresh` line `id` goes, and the lines before it count again. */
-  | { method: "coordinator.undo_start_over"; params: { project: ProjectId; id: number } };
+  | { method: "coordinator.undo_start_over"; params: { project: ProjectId; id: number } }
+  /** How much the Coordinator decides alone in `project`. */
+  | { method: "coordinator.set_decides"; params: { project: ProjectId; decides: Decides } }
+  /** Starts the task proposed for the person's line `reply_to`; the conversation says `started` or `not_started`. */
+  | { method: "coordinator.start"; params: { project: ProjectId; reply_to: number } };
 
 export type CoordinatorResponse = { type: "coordinator.history"; data: CoordinatorThread };
 

@@ -9,7 +9,7 @@ use crate::Core;
 use crate::protocol::agents::{AgentKind, AgentStatus, MessageFrom, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
-use crate::protocol::coordinator::{Entry, QuestionAnswer, Said};
+use crate::protocol::coordinator::{Decides, Entry, QuestionAnswer, Said};
 use crate::protocol::levels::TaskLevels;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
@@ -254,6 +254,34 @@ async fn answer(core: &Core, message: Message) {
                 },
             };
             coordinator::say(core, &project, said);
+        }
+        Err(_) if coordinator::decides(core, &project) == Decides::Asks => {
+            // The person set it to ask first. A short yes starts what waits;
+            // anything else waits for their `coordinator.start`.
+            let waiting = coordinator::proposed(core, &project);
+            match waiting {
+                Some(waiting) if too_short(&text, &context) => {
+                    let said = match coordinator::start(core, &project, waiting) {
+                        Ok(()) => Said::Reply {
+                            reply_to,
+                            text: "Starting it.".into(),
+                        },
+                        Err(error) => Said::NotStarted {
+                            reply_to,
+                            message: error.message,
+                        },
+                    };
+                    coordinator::say(core, &project, said);
+                }
+                // One word tells a task nothing: ask back, as in Balanced.
+                _ if too_short(&text, &context) => {
+                    let text = ASK_BACK.into();
+                    coordinator::say(core, &project, Said::Reply { reply_to, text });
+                }
+                _ => {
+                    coordinator::say(core, &project, Said::Proposed { reply_to });
+                }
+            }
         }
         Err(_) if too_short(&text, &context) => {
             // A task gets only the message: one word ("these", "yes")
@@ -920,6 +948,10 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
             }
             Said::NotStarted { message, .. } => {
                 format!("Coordinator: could not start a task: {message}")
+            }
+            Said::Proposed { .. } => {
+                "Coordinator: offered to start a task for it; it waits for the person's yes"
+                    .to_owned()
             }
             Said::Report { items, working } => {
                 let mut said = "Coordinator: reported".to_owned();

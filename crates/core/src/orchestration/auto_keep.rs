@@ -11,6 +11,7 @@
 use super::{State, behind, board, check, review};
 use crate::Core;
 use crate::protocol::agents::{SessionId, SessionMode};
+use crate::protocol::coordinator::Decides;
 use crate::protocol::review::{ChangedBy, Held, ReviewId, ReviewState};
 
 /// Looks whether `session`'s item can be kept now, in the background.
@@ -41,16 +42,22 @@ pub(super) fn all(core: &Core) {
 }
 
 pub(super) async fn run(core: &Core, session: &SessionId) {
-    let on = core
-        .project_store()
-        .agent_settings()
-        .is_ok_and(|s| !s.review_each);
-    if !on {
-        return;
-    }
     let Some(entry) = review::of_session(core, session) else {
         return;
     };
+    // How much the project's Coordinator decides (ADR 0028): Asks you
+    // leaves every Keep to the person, On its own keeps what passes.
+    let on = match super::coordinator::decides(core, &entry.project) {
+        Decides::Asks => false,
+        Decides::Alone => true,
+        Decides::Balanced => core
+            .project_store()
+            .agent_settings()
+            .is_ok_and(|s| !s.review_each),
+    };
+    if !on {
+        return;
+    }
     // A turn's end and its check's end may both ask: Keep itself lets one
     // through ([`review::keep`]).
     let id = entry.id.clone();

@@ -845,6 +845,9 @@ pub struct AgentSettings {
     /// when Ovra keeps them once they are ready and pass
     /// (`docs/specs/auto-keep.md`).
     pub review_each: bool,
+    /// How much each project's Coordinator decides alone (ADR 0028); a
+    /// project not listed is [`super::coordinator::Decides::Balanced`].
+    pub decides: std::collections::BTreeMap<ProjectId, super::coordinator::Decides>,
 }
 
 /// The entries of a list that can be read.

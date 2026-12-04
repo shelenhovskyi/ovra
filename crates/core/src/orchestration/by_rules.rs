@@ -34,6 +34,12 @@ pub(super) fn spawn(core: &Core, task: &TaskId, entry: &BoardEntry) {
     if choices.must_answer || choices.options.is_empty() {
         return;
     }
+    // Asks you (ADR 0028): the person answers the tasks' questions.
+    if tasks::find(core, task).is_ok_and(|t| {
+        coordinator::decides(core, &t.project) == crate::protocol::coordinator::Decides::Asks
+    }) {
+        return;
+    }
     let (core, task, id) = (core.downgrade(), task.clone(), entry.id.clone());
     tokio::spawn(async move {
         if let Some(core) = core.upgrade() {

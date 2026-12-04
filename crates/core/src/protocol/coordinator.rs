@@ -100,6 +100,10 @@ pub enum Said {
         answer: String,
         rule: String,
     },
+    /// The person set the Coordinator to ask before it starts a task
+    /// ([`Decides::Asks`]): the task for the person's line `reply_to`
+    /// waits for their `coordinator.start`.
+    Proposed { reply_to: u64 },
     /// The person started the conversation over (`coordinator.start_over`):
     /// the lines before this one stay, but the page shows them only when
     /// asked and the Coordinator no longer reads them.
@@ -173,7 +177,8 @@ impl Said {
             | Self::NotStarted { reply_to, .. }
             | Self::Forwarded { reply_to, .. }
             | Self::Resumed { reply_to, .. }
-            | Self::Answered { reply_to, .. } => Some(*reply_to),
+            | Self::Answered { reply_to, .. }
+            | Self::Proposed { reply_to } => Some(*reply_to),
         }
     }
 }
@@ -188,6 +193,28 @@ pub struct Thread {
     /// not kept across restarts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answering: Vec<u64>,
+    /// How much the Coordinator decides alone in this project.
+    #[serde(default)]
+    pub decides: Decides,
+}
+
+/// How much a project's Coordinator decides alone (ADR 0028,
+/// `docs/specs/coordinator-partner.md`). It never changes the access
+/// level: a change of the goal, a step that cannot be undone, a loosening
+/// of security and every approval stay the person's at each.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Decides {
+    /// It asks before it starts a task; the person answers the tasks'
+    /// questions and keeps their work.
+    Asks,
+    /// As before ADR 0028: it starts tasks, the rules settle what they
+    /// can, and Settings decide the rest.
+    #[default]
+    Balanced,
+    /// It also takes a question's recommendation after 30 minutes and
+    /// keeps finished work whose check passed.
+    Alone,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,6 +260,17 @@ pub enum CoordinatorRequest {
     /// lines before it count again. Answers `ok`, also when it is gone.
     #[serde(rename = "coordinator.undo_start_over")]
     UndoStartOver { project: ProjectId, id: u64 },
+    /// How much the Coordinator decides alone in `project`. Answers `ok`.
+    #[serde(rename = "coordinator.set_decides")]
+    SetDecides {
+        project: ProjectId,
+        decides: Decides,
+    },
+    /// Starts the task the Coordinator proposed for the person's line
+    /// `reply_to` ([`Said::Proposed`]). Answers `ok`; the conversation
+    /// says `started` or `not_started`.
+    #[serde(rename = "coordinator.start")]
+    Start { project: ProjectId, reply_to: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -389,6 +427,11 @@ mod tests {
                 rule: "Add permissive dependencies without asking.".into(),
             },
         };
+        let proposed = Entry {
+            id: 13,
+            at_ms: 2_300,
+            said: Said::Proposed { reply_to: 8 },
+        };
         let fresh = Entry {
             id: 10,
             at_ms: 2_000,
@@ -400,6 +443,8 @@ mod tests {
                 Request::Coordinator(CoordinatorRequest::Read { project: project.clone() }),
                 Request::Coordinator(CoordinatorRequest::StartOver { project: project.clone() }),
                 Request::Coordinator(CoordinatorRequest::UndoStartOver { project: project.clone(), id: 10 }),
+                Request::Coordinator(CoordinatorRequest::SetDecides { project: project.clone(), decides: Decides::Asks }),
+                Request::Coordinator(CoordinatorRequest::Start { project: project.clone(), reply_to: 8 }),
                 Request::Coordinator(CoordinatorRequest::Send {
                     project: project.clone(),
                     text: "Which branch are we on?".into(),
@@ -412,9 +457,10 @@ mod tests {
                 }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {
-                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed, answered, decided, fresh],
+                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed, answered, decided, proposed, fresh],
                 unread: 3,
                 answering: vec![5],
+                decides: Decides::Alone,
             }))],
             "events": [
                 Event::from(CoordinatorEvent::Message {

@@ -24,6 +24,7 @@ use crate::protocol::board::{
     Author, BoardEntry, BoardEvent, BoardRequest, BoardResponse, Choices, EntryBody, EntryId,
     Recipient, SettingsChange,
 };
+use crate::protocol::coordinator::Decides;
 use crate::protocol::orchestration::TaskId;
 use crate::protocol::review::ReviewState;
 use crate::protocol::{ErrorCode, ProtocolError, Response};
@@ -366,13 +367,22 @@ const TAKE_AFTER_MS: u64 = 30 * 60 * 1000;
 /// `now`, when the person turned that on. The answer says so, so the
 /// agent knows the person may still change it.
 pub(crate) fn take_recommended(core: &Core, now: u64) {
-    if !core
+    let on = core
         .project_store()
         .agent_settings()
-        .is_ok_and(|s| s.take_recommended)
-    {
-        return;
-    }
+        .is_ok_and(|s| s.take_recommended);
+    // How much each project's Coordinator decides (ADR 0028) goes over the
+    // setting: On its own takes them, Asks you never does.
+    let takes = |task: &TaskId| {
+        let Ok(entry) = tasks::find(core, task) else {
+            return false;
+        };
+        match super::coordinator::decides(core, &entry.project) {
+            Decides::Asks => false,
+            Decides::Alone => true,
+            Decides::Balanced => on,
+        }
+    };
     let due: Vec<(TaskId, EntryId, String)> = {
         let state = core.orchestration_state();
         let state = state.lock();
@@ -397,6 +407,7 @@ pub(crate) fn take_recommended(core: &Core, now: u64) {
             })
             .collect()
     };
+    let due = due.into_iter().filter(|(task, _, _)| takes(task));
     for (task, question, option) in due {
         let Ok(task) = tasks::find(core, &task) else {
             continue;

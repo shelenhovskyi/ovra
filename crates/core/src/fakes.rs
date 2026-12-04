@@ -1598,12 +1598,14 @@ impl AgentRuntime for ScriptedAgent {
             .find_map(|l| l.strip_prefix("Person: "))
             .unwrap_or_default()
             .to_owned();
+        let spec_alone = spec.prompt.contains("set you to decide on your own");
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
         }
         let answer = if follow {
-            if person.contains("Take it on") {
+            // The person asked, or set it to decide on its own (ADR 0028).
+            if person.contains("Take it on") || spec_alone {
                 format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
             } else if person.contains("Keep me posted") {
                 "The login fix moved on.".to_owned()

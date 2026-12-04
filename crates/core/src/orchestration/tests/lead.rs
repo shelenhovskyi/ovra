@@ -954,6 +954,34 @@ async fn asked_to_take_it_on_the_coordinator_goes_on_once_with_what_failed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn set_to_decide_on_its_own_the_coordinator_goes_on_with_what_failed_unasked() {
+    let (core, _) = core_with(vec![(
+        vec!["Crash"],
+        vec![
+            vec![Step::Fail("Tests crashed")],
+            vec![Step::Fail("Tests crashed again")],
+        ],
+    )])
+    .await;
+    ok(
+        &core,
+        json!({"method": "coordinator.set_decides", "params": {"project": "p1", "decides": "alone"}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    tell(&core, "Fix the Crash in the tests").await;
+    next_report(&mut rx).await;
+    for _ in 0..3 {
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    }
+    let resumed = lines(&core, |s| match s {
+        Said::Resumed { sessions, .. } => Some(sessions),
+        _ => None,
+    });
+    assert_eq!(resumed.len(), 1, "{:?}", lines(&core, Some));
+}
+
+#[tokio::test(start_paused = true)]
 async fn asked_to_keep_them_posted_the_coordinator_writes_a_note_and_is_quiet_otherwise() {
     let (core, _) = core_with(Vec::new()).await;
     let mut rx = core.subscribe();

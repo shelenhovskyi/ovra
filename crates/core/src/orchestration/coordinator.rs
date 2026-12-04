@@ -9,7 +9,7 @@ use crate::agents::now_ms;
 use crate::protocol::agents::SessionId;
 use crate::protocol::context::ContextItem;
 use crate::protocol::coordinator::{
-    CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Entry, Said, Thread,
+    CoordinatorEvent, CoordinatorRequest, CoordinatorResponse, Decides, Entry, Said, Thread,
 };
 use crate::protocol::orchestration::{Task, TaskId};
 use crate::protocol::projects::ProjectId;
@@ -140,6 +140,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
                     entries: log.map(|l| l.entries.clone()).unwrap_or_default(),
                     unread: log.map_or(0, Log::unread),
                     answering: log.map(|l| l.answering.clone()).unwrap_or_default(),
+                    decides: decides(core, &project),
                 },
             )))
         }
@@ -211,6 +212,22 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             }
             Ok(Response::Ok(OkResponse::Ok))
         }
+        CoordinatorRequest::SetDecides { project, decides } => {
+            core.project_store().get(&project)?;
+            crate::agents::change_settings(core.project_store(), |s| {
+                match decides {
+                    Decides::Balanced => s.decides.remove(&project),
+                    other => s.decides.insert(project.clone(), other),
+                };
+                Ok(())
+            })?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        CoordinatorRequest::Start { project, reply_to } => {
+            core.project_store().get(&project)?;
+            start(core, &project, reply_to)?;
+            Ok(Response::Ok(OkResponse::Ok))
+        }
         CoordinatorRequest::UndoStartOver { project, id } => {
             core.project_store().get(&project)?;
             let orchestration = core.orchestration_state();
@@ -269,6 +286,69 @@ pub(super) fn entries(core: &Core, project: &ProjectId) -> Vec<Entry> {
         .coordinator
         .get(project)
         .map(|l| l.entries.clone())
+        .unwrap_or_default()
+}
+
+/// The person's latest line whose task the Coordinator proposed and that
+/// has not started yet ([`Said::Proposed`]).
+pub(super) fn proposed(core: &Core, project: &ProjectId) -> Option<u64> {
+    let entries = entries(core, project);
+    since_fresh(&entries)
+        .iter()
+        .rev()
+        .find_map(|e| match e.said {
+            Said::Proposed { reply_to } if !started_for(&entries, reply_to) => Some(reply_to),
+            _ => None,
+        })
+}
+
+fn started_for(entries: &[Entry], reply_to: u64) -> bool {
+    entries
+        .iter()
+        .any(|e| matches!(e.said, Said::Started { reply_to: r, .. } if r == reply_to))
+}
+
+/// Starts, in the background, the task proposed for the person's line
+/// `reply_to`: once, and only one that was proposed.
+pub(super) fn start(core: &Core, project: &ProjectId, reply_to: u64) -> Result<()> {
+    let entries = entries(core, project);
+    let proposed = entries
+        .iter()
+        .any(|e| matches!(e.said, Said::Proposed { reply_to: r } if r == reply_to));
+    let asked = entries.iter().find_map(|e| match &e.said {
+        Said::You { text, context } if e.id == reply_to => Some((text.clone(), context.clone())),
+        _ => None,
+    });
+    let Some((text, context)) = asked.filter(|_| proposed && !started_for(&entries, reply_to))
+    else {
+        return Err(crate::protocol::ProtocolError::new(
+            ErrorCode::Conflict,
+            "nothing waits to start for that line",
+        ));
+    };
+    let (core, project) = (core.downgrade(), project.clone());
+    tokio::spawn(async move {
+        let Some(core) = core.upgrade() else { return };
+        // Assumption: the box's choices of that message are not kept; the
+        // task starts with the project's defaults.
+        let with = super::tasks::Split {
+            agent: Default::default(),
+            levels: Default::default(),
+            access: None,
+            account: None,
+        };
+        let task = super::tasks::start_split(&core, project.clone(), text, &context, with).await;
+        started(&core, &project, reply_to, &task, None);
+    });
+    Ok(())
+}
+
+/// How much `project`'s Coordinator decides alone (ADR 0028).
+pub(crate) fn decides(core: &Core, project: &ProjectId) -> Decides {
+    core.project_store()
+        .agent_settings()
+        .ok()
+        .and_then(|s| s.decides.get(project).copied())
         .unwrap_or_default()
 }
 
