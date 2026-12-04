@@ -6,6 +6,7 @@
   "schedule": ["before 9am on monday"],
   "updateNotScheduled": false,
   "rebaseWhen": "conflicted",
+  "commitBody": "Signed-off-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": ["before 9am on the first day of the month"]
