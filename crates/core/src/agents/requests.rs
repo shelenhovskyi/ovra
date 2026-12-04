@@ -879,7 +879,19 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
             }
         }
     };
-    let named = new.title.as_deref().map(title).filter(|t| !t.is_empty());
+    // An agent wrote it and the person reads it: characters that reverse or
+    // hide text are dropped, as for other agent text shown to the person.
+    let named = new
+        .title
+        .as_deref()
+        .map(|t| {
+            title(
+                &t.chars()
+                    .filter(|c| !crate::untrusted::hides_text(*c))
+                    .collect::<String>(),
+            )
+        })
+        .filter(|t| !t.is_empty());
     let info = SessionInfo {
         id: id.clone(),
         project: new.project.clone(),

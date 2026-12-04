@@ -705,7 +705,7 @@ async fn a_parts_title_names_it_for_the_person_and_its_name_stays_the_id() {
     let core = task().await;
     let boss = caller(ToolRole::Coordinator);
     let spawn = json!({"task": "x", "name": "figma-check",
-        "title": "  Check the paywall against Figma\nand more"});
+        "title": "  Check the pay\u{202e}wall against Fig\u{200b}ma\nand more"});
     let (text, error) = tool(&core, boss, "spawn_agent", spawn).await;
     assert!(!error, "{text}");
     let request: Request =
