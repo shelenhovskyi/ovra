@@ -1,0 +1,86 @@
+<script lang="ts">
+// One part's conversation in the side's Parts tab (docs/specs/several-projects.md,
+// S3): what the part says, what it waits on (its approval, its question, its
+// changes to decide on) and its reply box, as the centre shows a task, without
+// the task's header: the task stays open in the centre beside it.
+
+import { providers } from "../agents/providers.svelte";
+import { agentSessions } from "../agents/sessions.svelte";
+import { approvalQueue } from "../approvals/queue.svelte";
+import { taskBoards } from "../board/boards.svelte";
+import { reviewInbox } from "../inbox/reviews.svelte";
+import type { SessionInfo } from "../lib/protocol";
+import { openReview } from "../review/open-review.svelte";
+import { useOvra } from "../shell/context";
+import Conversation from "../task/Conversation.svelte";
+import Footer from "../task/Footer.svelte";
+import LiveLine from "../task/LiveLine.svelte";
+import { openTask } from "../task/open-task.svelte";
+import { SheetFooter } from "../task/sheet-footer.svelte";
+
+let { session }: { session: SessionInfo } = $props();
+
+const { transport, workspace } = useOvra();
+const sessions = agentSessions(transport);
+const inbox = reviewInbox(transport);
+const names = providers(transport);
+const role = $derived(sessions.roles.get(session.id));
+const agent = $derived(names.name(session.agent));
+const root = $derived(role?.kind === "worker" ? role.worktree : (workspace.project?.root ?? null));
+const messages = $derived(sessions.transcripts.get(session.id) ?? []);
+
+let footerBox = $state<Footer>();
+// svelte-ignore state_referenced_locally
+const task = openTask(transport, {
+  session: () => session,
+  focusReply: async () => footerBox?.focus(),
+  openFile: (path) => workspace.openFile(path, "edit"),
+});
+// svelte-ignore state_referenced_locally
+const waits = new SheetFooter(task, {
+  sessions,
+  approvals: approvalQueue(transport),
+  boards: taskBoards(transport),
+  inbox,
+});
+const review = $derived(openReview(inbox, session.id, (s) => sessions.transcriptOf(s)));
+$effect(() => {
+  const open = review;
+  return () => open.close();
+});
+$effect(() => {
+  const id = session.id;
+  if (!sessions.transcripts.has(id)) void sessions.loadTranscript(id).catch(() => {});
+});
+</script>
+
+<div class="chat" data-testid="part-chat">
+  <div class="log"><Conversation {task} {session} {agent} {root} /></div>
+  <div class="dock">
+    <LiveLine {session} {messages} writing={!!sessions.partial.get(session.id)} {root} disabled={task.busy} />
+    <Footer bind:this={footerBox} {task} footer={waits} {session} {agent} {review} />
+  </div>
+</div>
+
+<style>
+  .chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .log {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+  .dock {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--pad-panel);
+  }
+</style>

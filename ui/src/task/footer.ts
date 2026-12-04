@@ -16,8 +16,10 @@ export type FooterState = {
   resumable: boolean;
   /** Ovra's quit cut its turn off. */
   interrupted: boolean;
-  /** The first request of the task (or one of its parts) that waits for the person. */
+  /** The first request of the open session that waits for the person. */
   approval: PermissionRequest | null;
+  /** Parts whose requests wait: they are answered on the side's Parts tab (docs/specs/several-projects.md, S3). */
+  partsAsk: string[];
   /** The first question on the task's board that waits for the person. */
   question: BoardEntry | null;
   /** Why the task cannot go on: its account is signed out. */
@@ -47,6 +49,7 @@ export type FooterBox =
   | { kind: "result"; text: string }
   | { kind: "approval"; request: PermissionRequest }
   | { kind: "question"; entry: BoardEntry }
+  | { kind: "parts-ask"; parts: string[] }
   | { kind: "signed-out"; message: string }
   | { kind: "setup-failed" }
   | { kind: "decision"; review: ReviewItem }
@@ -73,6 +76,7 @@ export const WITH_COMPOSER: ReadonlySet<FooterKind> = new Set([
   "research",
   "error",
   "plan-wait",
+  "parts-ask",
   "parts-review",
   "composer",
 ]);
@@ -97,12 +101,13 @@ export const ENDED: ReadonlySet<AgentStatus["state"]> = new Set(["stopped", "fai
 /** The one box the footer shows for `state`. */
 export function footerBox(state: FooterState): FooterBox {
   // The result line stays until the task moves on or something else waits, and at least RESULT_MS.
-  const waits = state.approval ?? state.question ?? state.decision ?? state.partsReview[0];
+  const waits = state.approval ?? state.question ?? state.partsAsk[0] ?? state.decision ?? state.partsReview[0];
   const { answered } = state;
   if (answered && (state.now - answered.at < RESULT_MS || (!waits && !state.moved)))
     return { kind: "result", text: answered.text };
   if (state.approval) return { kind: "approval", request: state.approval };
   if (state.question) return { kind: "question", entry: state.question };
+  if (state.partsAsk.length > 0) return { kind: "parts-ask", parts: state.partsAsk };
   if (state.signedOut) return { kind: "signed-out", message: state.signedOut };
   if (state.setupFailed) return { kind: "setup-failed" };
   if (state.decision) return { kind: "decision", review: state.decision };

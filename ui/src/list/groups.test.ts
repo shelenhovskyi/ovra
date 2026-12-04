@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Card } from "../home/cards";
-import { arrange, keepSame, nest, partRows, placeOf, toEarlier, waits } from "./groups";
+import { arrange, keepSame, nest, placeOf, toEarlier, waits } from "./groups";
 
 const HOUR = 3_600_000;
 
@@ -63,17 +63,7 @@ it("leaves the open task where it was drawn once decided, until the person leave
   expect(arrange([card("a")], null, open)).toEqual({ needs: [], other: ["a"] });
 });
 
-it("shows every part, in order, marking the ones that wait", () => {
-  const parts = [
-    { id: "p1", name: "API", word: "ready-for-review" as const },
-    { id: "p2", name: "Web", word: "working" as const },
-    { id: "p3", name: "Site", word: "setup-failed" as const },
-  ];
-  expect(partRows(card("t", { parts }))).toEqual([
-    { id: "p1", name: "API", word: "ready-for-review", needs: true },
-    { id: "p2", name: "Web", word: "working", needs: false },
-    { id: "p3", name: "Site", word: "setup-failed", needs: true },
-  ]);
+it("warms a task whose own word waits for the person", () => {
   expect(waits(card("w", { word: "asks-you" }))).toBe(true);
   expect(waits(card("w", { word: "kept" }))).toBe(false);
 });

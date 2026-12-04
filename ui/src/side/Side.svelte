@@ -30,8 +30,12 @@ import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
 import { appear, type Box, reveal } from "../kit/motion";
+import StatusGlyph from "../kit/StatusGlyph.svelte";
+import { WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import type { SimulatorStatus } from "../lib/protocol/simulator";
+import { liveNeeds } from "../needs/live.svelte";
+import { needsOf } from "../needs/queue";
 import { openReview } from "../review/open-review.svelte";
 import ReviewTab from "../review/ReviewTab.svelte";
 import ServersPanel from "../servers/ServersPanel.svelte";
@@ -47,6 +51,7 @@ import { ownServers } from "../task/tabs";
 import AgentCommands from "./AgentCommands.svelte";
 import { keepChangesWidth } from "./changes-width";
 import { changeCount, changedSessions, loadSide, saveSide, showsTerminal, sideTabs } from "./model";
+import PartChat from "./PartChat.svelte";
 import { sidePick } from "./pick.svelte";
 
 let { dock }: { dock?: Snippet } = $props();
@@ -56,6 +61,7 @@ const sessions = agentSessions(transport);
 const inbox = reviewInbox(transport);
 const names = providers(transport);
 const servers = new ProjectServers(transport);
+const needs = liveNeeds(transport);
 
 // The side kept from an earlier sitting, unless this sitting changed it already.
 const kept = loadSide();
@@ -94,8 +100,20 @@ $effect(() => {
   const timer = setInterval(() => void findSimulators(of), SIMULATORS_EVERY_MS);
   return () => clearInterval(timer);
 });
-const tabs = $derived(sideTabs(selected, showsTab(simulator)));
+/** The task's parts, for its Parts tab: each one's conversation beside the task (docs/specs/several-projects.md, S3). */
+const parts = $derived(info ? sessions.workers(info.id) : []);
+const tabs = $derived(sideTabs(selected, showsTab(simulator), parts.length > 0));
 const tab = $derived<SideTab>(tabs.some((t) => t.id === side.tab) ? side.tab : "changes");
+/** The part the Parts tab shows: the one picked, else the first that waits for the person, else the first. */
+const talking = $derived.by(() => {
+  if (parts.length === 0) return null;
+  const picked = sidePick.part;
+  if (picked && parts.includes(picked)) return picked;
+  return parts.find((p) => needsOf(needs.list, p) !== null) ?? parts[0] ?? null;
+});
+const talkingInfo = $derived(talking ? (sessions.byId.get(talking) ?? null) : null);
+/** A part waits for the person: the Parts tab carries a warm dot. */
+const partWaits = $derived(parts.some((p) => needsOf(needs.list, p) !== null));
 const scope = $derived(info ? side.scope : "project");
 /** The task and its parts; a split task's changes are its parts'. */
 const task = $derived(info ? [info.id, ...sessions.workers(info.id)] : []);
@@ -163,6 +181,13 @@ $effect(() => {
       if (codeHost.terminalOpen) codeHost.hideTerminal?.();
     });
 });
+
+/** A part's word, for its chip: what waits for the person first, else its state. */
+function partWord(id: SessionId): Word {
+  const info = sessions.byId.get(id);
+  if (!info) return "stopped";
+  return word(wordStatus(info), sessions.reviews.get(id)?.state ?? null, needsOf(needs.list, id));
+}
 
 /** A part by its own name (its task is the one open beside it); the full name shows on hover. */
 function partName(id: SessionId): string {
@@ -268,14 +293,22 @@ const ids = $derived(`side-${selected}`);
  */
 let over = $state<HTMLElement>();
 let opener: HTMLElement | null = null;
-let was = untrack(() => ({ selected, open: side.open, width: side.width }));
+let was = untrack(() => ({ selected, open: side.open, width: side.width, tab }));
 $effect.pre(() => {
-  const now = { selected, open: side.open, width: side.width };
+  const now = { selected, open: side.open, width: side.width, tab };
   const before = was;
   was = now;
-  if (now.selected !== before.selected || (now.open === before.open && now.width === before.width)) return;
+  if (now.selected !== before.selected) return;
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const inside = !!focus && (!!slot?.contains(focus) || !!over?.contains(focus));
+  // The open side turned to another tab from outside it (Show changes beside Parts): the focus goes with it.
+  if (now.open && before.open && now.tab !== before.tab && now.width === before.width) {
+    if (inside || !focus || focus === document.body) return;
+    opener = focus;
+    void tick().then(() => tabButtons[now.tab]?.focus());
+    return;
+  }
+  if (now.open === before.open && now.width === before.width) return;
   if (now.open && !before.open && quiet) {
     quiet = false;
     return;
@@ -367,7 +400,8 @@ $effect(() => {
         title={each.label}
         onclick={() => set(pick(each.id))}
         ><Icon name={each.icon} small /><span class="visually-hidden">{each.label}</span
-        >{#if each.id === "changes" && scope === "task" && count > 0}<span class="n">{count}</span>{/if}</button
+        >{#if each.id === "parts" && partWaits}<span class="warm-dot"></span
+          ><span class="visually-hidden">, a part waits for you</span>{/if}{#if each.id === "changes" && scope === "task" && count > 0}<span class="n">{count}</span>{/if}</button
       >
     {/each}
   </div>
@@ -424,7 +458,24 @@ $effect(() => {
   >
 {/snippet}
 
-{#snippet parts()}
+{#snippet partChips()}
+  <div class="parts" role="group" aria-label="Parts">
+    {#each parts as each (each)}
+      {@const word = partWord(each)}
+      {@const g = WORD_GLYPH[word]}
+      <button
+        type="button"
+        class="btn sm part"
+        aria-pressed={each === talking}
+        title="{sessions.name(each)} · {WORD[word]}"
+        onclick={() => (sidePick.part = each)}
+        ><StatusGlyph kind={g.kind} still={g.still} /><span class="name">{partName(each)}</span></button
+      >
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet changesOf()}
   {#if changed.length > 1}
     <div class="parts" role="group" aria-label="Changes of">
       {#each changed as each (each)}
@@ -444,15 +495,18 @@ $effect(() => {
 
 {#snippet body()}
   <div class="body" role="tabpanel" id="{ids}-panel" aria-labelledby="{ids}-{tab}" data-testid="side-body" data-scroll-fallback>
-    {#if tab === "changes"}
-      {#if scope === "task" && review}{@render parts()}<div class="fill"><ReviewTab {review} /></div>{:else}<div
+    {#if tab === "parts" && talkingInfo}
+      {@render partChips()}
+      {#key talkingInfo.id}<PartChat session={talkingInfo} />{/key}
+    {:else if tab === "changes"}
+      {#if scope === "task" && review}{@render changesOf()}<div class="fill"><ReviewTab {review} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
           data-bleed
           {@attach codeHost.node ? codeSlot : undefined}
         ></div>{/if}
     {:else if tab === "files"}
-      {#if scope === "task" && shown}{@render parts()}<div class="fill task-code-place" data-bleed><TaskCode session={shown} /></div>{:else}<div
+      {#if scope === "task" && shown}{@render changesOf()}<div class="fill task-code-place" data-bleed><TaskCode session={shown} /></div>{:else}<div
           class="fill"
           data-testid="side-code"
           data-bleed
@@ -647,12 +701,23 @@ $effect(() => {
   .part {
     max-width: 100%;
     min-width: 0;
+    /* A part on Parts starts with its glyph: the row is laid from the start, not centred on its name. */
+    justify-content: flex-start;
+    text-align: start;
   }
   .name {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  /* Something of a part waits for the person: a warm dot on the Parts tab, its word read out beside it. */
+  .warm-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    background: var(--warn);
+    border-radius: var(--r-pill);
   }
   .n {
     flex: none;

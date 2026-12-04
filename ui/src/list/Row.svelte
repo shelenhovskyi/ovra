@@ -2,15 +2,16 @@
 // One task in the list, on one line: a glyph and the whole title. The state
 // is the glyph's (its shape says which ask: a dot, a "?", a check); its word
 // shows only on the open row, and is read to screen readers and in the
-// tooltip with its time (owner, 2026-12-04, design-leads 1A). Then all its parts.
+// tooltip with its time (owner, 2026-12-04, design-leads 1A). Its parts are in
+// the side's Parts tab (docs/specs/several-projects.md, S3); the glyph says the
+// most urgent of the task and its parts.
 import { untrack } from "svelte";
 import { type Card, sinceText } from "../home/cards";
-import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
 import type { SessionId } from "../lib/protocol";
 import { isMenuKey } from "../menu/context-menu.svelte";
-import { partRows, waits } from "./groups";
+import { waits } from "./groups";
 
 let {
   card,
@@ -36,7 +37,6 @@ let {
 const glyph = $derived(WORD_GLYPH[card.word]);
 const time = $derived(sinceText(card, now));
 const line = $derived(card.after ?? `${WORD[card.word]}${time ? ` · ${time}` : ""}`);
-const parts = $derived(partRows(card));
 const warm = $derived(waits(card));
 /**
  * The glyph pops in when the task became ready or done a moment ago: while
@@ -81,25 +81,6 @@ $effect.pre(() => {
     >
   </span>
 </button>
-{#each parts as part (part.id)}
-    {@const g = WORD_GLYPH[part.word]}
-    <button
-      type="button"
-      class="row part"
-      class:warm={part.needs}
-      class:ready={part.word === "ready-for-review"}
-      data-row={part.id}
-      aria-current={selected === part.id ? "page" : undefined}
-      tabindex={stop === part.id ? 0 : -1}
-      title="{part.name} · {part.word === "ready-for-review" ? "Ready" : WORD[part.word]}"
-      onclick={() => onopen(part.id)}
-    >
-      <StatusGlyph kind={g.kind} still={g.still} />
-      <span class="name"><Cut text={part.name} /></span>
-      <!-- A part says its state only when it differs from its task's (docs/glossary.md). -->
-      {#if part.needs || part.word !== card.word}<span class="word" class:visually-hidden={selected !== part.id}>{part.word === "ready-for-review" ? "Ready" : WORD[part.word]}</span>{/if}
-    </button>
-{/each}
 
 <style>
   .row {
@@ -165,30 +146,17 @@ $effect.pre(() => {
     color: var(--text-2);
     font: var(--t-caption);
   }
-  .warm .state,
-  .part.warm .word {
+  .warm .state {
     color: var(--warn);
   }
   /* Ready is good news: its word takes its glyph's colour, not the warning's. */
-  .ready .state,
-  .part.ready .word {
+  .ready .state {
     color: var(--accent);
   }
-  /* Parts, and a task that follows the one above it, sit a step in: their
-     glyph stands under the text of the row above (padding, glyph, gap). */
-  .part,
+  /* A task that follows the one above it sits a step in: its glyph stands
+     under the text of the row above (padding, glyph, gap). */
   .task.under {
     padding-left: calc(var(--sp-3) + var(--glyph) + var(--sp-3));
-  }
-  .name {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-  }
-  .word {
-    flex: none;
-    color: var(--text-2);
-    font: var(--t-caption);
   }
   /* Forced colours drop the fill and the bar: the open row keeps an outline and a bar in Highlight. */
   @media (forced-colors: active) {

@@ -71,3 +71,35 @@ it("keeps the composer while the agent still works on its changes, and shows the
   core.status("s1", { state: "idle" });
   expect(footer.box.kind).toBe("decision");
 });
+
+it("says which parts want approval instead of repeating their request in the task's footer", async () => {
+  const core = new FakeAgentCore();
+  const lead = core.addSession("p1", "Split the parser", { state: "working" });
+  const part = core.addSession("p1", "Tests", { state: "waiting_for_approval" });
+  core.tasks.push({
+    id: "t1",
+    project: "p1",
+    coordinator: lead.id,
+    workers: [{ session: part.id, name: "tests", branch: "ovra/t1/tests", worktree: "/wt/t1/tests", kept: null }],
+    limits: { max_workers: 3, budget_micro_usd: null },
+    spent_micro_usd: 0,
+  });
+  const sessions = agentSessions(core);
+  await sessions.show("p1");
+  core.ask({ id: "q1", session: part.id, project: "p1", tool: "Bash", input: { command: "ls" }, title: null });
+  const footerOf = (id: string) =>
+    new SheetFooter(
+      openTask(core, {
+        session: () => sessions.byId.get(id) ?? null,
+        focusReply: async () => undefined,
+        openFile: () => undefined,
+      }),
+      { sessions, approvals: approvalQueue(core), boards: taskBoards(core), inbox: reviewInbox(core) },
+    );
+  const task = footerOf(lead.id);
+  const own = footerOf(part.id);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(task.box).toEqual({ kind: "parts-ask", parts: [part.id] });
+  // The part's own conversation, on the side's Parts tab, holds the request.
+  expect(own.box.kind === "approval" && own.box.request.id).toBe("q1");
+});

@@ -22,6 +22,7 @@ import type { BoardEntry } from "../lib/protocol/board";
 import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
+import { sidePick } from "../side/pick.svelte";
 import Composer from "./Composer.svelte";
 import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
@@ -218,6 +219,23 @@ function copy(value: string): void {
           <button type="submit" class="btn" disabled={task.busy || !answer.trim()}>Answer</button>
         </span>
       </form>
+    {:else if box.kind === "parts-ask"}
+      {@const first = box.parts[0] ?? ""}
+      <div class="card" data-testid="task-parts-ask">
+        <span class="buttons spread">
+          <p class="line">
+            {box.parts.length === 1 ? `${partName(first)} wants approval.` : `${box.parts.length} parts want approval.`}
+          </p>
+          <button
+            type="button"
+            class="btn primary sm"
+            onclick={() => {
+              sidePick.part = first;
+              workspace.setSide({ open: true, tab: "parts", scope: "task" });
+            }}>Open Parts</button
+          >
+        </span>
+      </div>
     {:else if box.kind === "signed-out"}
       {@const command = signInCommand(accounts.state(session.account)?.account.config_dir ?? null)}
       <div class="card" role="alert" data-testid="task-signed-out">

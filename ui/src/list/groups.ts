@@ -22,9 +22,6 @@ const NEED_WORDS: ReadonlySet<Word> = new Set([
 /** Which group each task is drawn in, and the order within it. */
 export type Arrangement = { needs: SessionId[]; other: SessionId[] };
 
-/** One row under a task: a part; `needs` when it waits for the person. */
-export type PartRow = { id: SessionId; name: string; word: Word; needs: boolean };
-
 /**
  * Where each task goes. Fresh (`held` null): tasks that wait for the person
  * in the order of the "needs you" list, the rest in the order they came.
@@ -112,11 +109,6 @@ function same(a: Card, b: Card): boolean {
       return q !== undefined && p.id === q.id && p.name === q.name && p.word === q.word;
     })
   );
-}
-
-/** The part rows under `card`: every part, always (the owner asked not to fold them). */
-export function partRows(card: Card): PartRow[] {
-  return card.parts.map((p) => ({ ...p, needs: NEED_WORDS.has(p.word) }));
 }
 
 /** Whether a task's own word waits for the person: its row is warm. */

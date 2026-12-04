@@ -9,6 +9,7 @@ import type { Selected, Side, SideTab } from "../shell/workspace.svelte";
 
 /** The side's tabs: an icon each; the open one also shows its name. */
 export const TABS: { id: SideTab; label: string; icon: IconName }[] = [
+  { id: "parts", label: "Parts", icon: "agent" },
   { id: "changes", label: "Changes", icon: "changes" },
   { id: "files", label: "Files", icon: "files" },
   { id: "terminal", label: "Terminal", icon: "terminal" },
@@ -18,11 +19,17 @@ export const TABS: { id: SideTab; label: string; icon: IconName }[] = [
 ];
 
 /**
- * The Coordinator page has no task of its own: its side shows the project, without Activity. Simulator only
- * where `simulator` says (simulator/model.ts, `showsTab`).
+ * The Coordinator page has no task of its own: its side shows the project, without Activity. Parts only for a
+ * task that has parts (docs/specs/several-projects.md, S3); Simulator only where `simulator` says
+ * (simulator/model.ts, `showsTab`).
  */
-export function sideTabs(selected: Selected, simulator = false): typeof TABS {
-  return TABS.filter((t) => (t.id !== "activity" || selected !== "coordinator") && (t.id !== "simulator" || simulator));
+export function sideTabs(selected: Selected, simulator = false, parts = false): typeof TABS {
+  return TABS.filter(
+    (t) =>
+      (t.id !== "activity" || selected !== "coordinator") &&
+      (t.id !== "simulator" || simulator) &&
+      (t.id !== "parts" || (parts && selected !== "coordinator")),
+  );
 }
 
 /** Whether the side shows the project's terminals (its Terminal tab, on the project): their one place. */

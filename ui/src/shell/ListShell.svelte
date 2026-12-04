@@ -46,6 +46,7 @@ import { settingsWindow } from "../settings/window.svelte";
 import SheetHost from "../sheet/SheetHost.svelte";
 import { registerViewSheets } from "../sheet/views";
 import { showsTerminal } from "../side/model";
+import { sidePick } from "../side/pick.svelte";
 import Side from "../side/Side.svelte";
 import { registerStatsCommands } from "../stats/commands";
 import { Connection } from "./connection.svelte";
@@ -142,6 +143,22 @@ $effect(() => {
   });
 });
 
+// A part opens beside its task (docs/specs/several-projects.md, S3): the task
+// in the centre, the part's conversation on the side's Parts tab. A toast, a
+// Needs you row, Next or a link that opens a part comes here.
+$effect(() => {
+  const open = workspace.selected;
+  if (open === "coordinator") return;
+  const role = sessions.roles.get(open);
+  const lead = role?.kind === "worker" ? role.coordinator : null;
+  if (!lead || !sessions.byId.has(lead)) return;
+  untrack(() => {
+    sidePick.part = open;
+    workspace.openTask(lead);
+    workspace.setSide({ open: true, tab: "parts", scope: "task" });
+  });
+});
+
 // The areas shared with the board still open sheets (a task on a tab, the
 // project's Code); this window has none of those, so it shows the same thing
 // in its own places: the task in the centre with its side on that tab, the
@@ -165,8 +182,13 @@ $effect(() => {
       workspace.setSide({ open: true, tab, scope: "project" });
       return;
     }
-    workspace.openTask(sheet.part ?? sheet.session);
-    const side = SIDE_TAB[sheet.tab];
+    // A part shows beside its task (docs/specs/several-projects.md, S3): its conversation on Parts, else the tab.
+    if (sheet.part && sheet.part !== sheet.session) sidePick.part = sheet.part;
+    workspace.openTask(sheet.session);
+    // A part's conversation and its decision are both on Parts.
+    const onParts =
+      !!sheet.part && sheet.part !== sheet.session && (sheet.tab === "review" || sheet.tab === "conversation");
+    const side = onParts ? { tab: "parts" as const, scope: "task" as const } : SIDE_TAB[sheet.tab];
     if (side) workspace.setSide({ open: true, ...side });
   });
 });

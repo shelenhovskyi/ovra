@@ -57,7 +57,13 @@ export class SheetFooter {
       status: current.status,
       resumable: current.resumable,
       interrupted: current.interrupted ?? false,
-      approval: approvals.pending.find((r) => own.has(r.session)) ?? null,
+      approval: approvals.pending.find((r) => r.session === current.id) ?? null,
+      // A part's request is answered in its conversation on the side's Parts tab: the task's footer says which wait.
+      partsAsk: [
+        ...new Set(
+          approvals.pending.filter((r) => r.session !== current.id && own.has(r.session)).map((r) => r.session),
+        ),
+      ],
       question: task.board ? (boards.openForPerson(task.board)[0] ?? null) : null,
       signedOut: task.signedOut,
       setupFailed: task.setupFailed,

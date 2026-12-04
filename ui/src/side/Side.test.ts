@@ -1,6 +1,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, expect, it } from "vitest";
 import { agentSessions } from "../agents/sessions.svelte";
+import { approvalQueue } from "../approvals/queue.svelte";
 import { change, review } from "../inbox/fake-review";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { listCommands } from "../keys/commands";
@@ -10,6 +11,7 @@ import { openReview } from "../review/open-review.svelte";
 import { Workspace } from "../shell/workspace.svelte";
 import { changesWidth } from "./changes-width";
 import { changeCount, changedSessions, loadSide, saveSide, sideTabs } from "./model";
+import { sidePick } from "./pick.svelte";
 import TestHost from "./TestHost.svelte";
 
 let app: Record<string, unknown> | null = null;
@@ -17,6 +19,7 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   localStorage.clear();
+  sidePick.part = null;
 });
 
 it("counts a task's changed files, hides Activity on the Coordinator page and keeps the window's side", () => {
@@ -215,6 +218,53 @@ it("shows a split task's parts by their own names, without a count of nothing, a
   parts()[1]?.click();
   flushSync();
   expect(parts().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  target.remove();
+});
+
+it("puts a task's parts first on the Parts tab, on the part that waits, with a warm dot while one does", () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const sessions = agentSessions(transport);
+  sessions.byId.set("t1", {
+    id: "t1",
+    project: "p1",
+    title: "Split the parser",
+    status: { state: "working" },
+  } as never);
+  for (const [id, name] of [
+    ["w1", "lexer"],
+    ["w2", "tests"],
+  ] as const) {
+    sessions.byId.set(id, { id, project: "p1", title: name, status: { state: "working" } } as never);
+    sessions.roles.set(id, { kind: "worker", name, coordinator: "t1", task: "k1" } as never);
+  }
+  sessions.roles.set("t1", { kind: "coordinator", task: "k1" } as never);
+  approvalQueue(transport).pending = [
+    { id: "q1", session: "w2", project: "p1", tool: "Bash", input: { command: "ls" }, title: null },
+  ];
+  const workspace = new Workspace();
+  workspace.openTask("t1");
+  workspace.setSide({ open: true, tab: "parts", scope: "task" });
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+
+  const tabs = [...target.querySelectorAll("[role=tab]")].map((t) => t.getAttribute("data-testid"));
+  expect(tabs[0]).toBe("side-tab-parts");
+  expect(target.querySelector("[data-testid=side-tab-parts] .warm-dot")).not.toBeNull();
+  const chips = () => [...target.querySelectorAll<HTMLButtonElement>("[aria-label=Parts] button")];
+  expect(chips().map((b) => b.textContent)).toEqual(["lexer", "tests"]);
+  // The part that waits for the person is the one shown first.
+  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  expect(target.querySelector("[data-testid=part-chat]")).not.toBeNull();
+  chips()[0]?.click();
+  flushSync();
+  expect(chips().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+  // The Coordinator page has no parts of its own.
+  expect(sideTabs("coordinator", false, true).map((t) => t.id)).not.toContain("parts");
   target.remove();
 });
 
