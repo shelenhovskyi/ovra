@@ -296,6 +296,9 @@ it("offers no going back in a task's coordinator, and asks for no checkpoints th
   });
   const { task } = await openTask(core);
   expect(task.goesBack).toBe(false);
+  // It only reads: `!` is plain text there, and its field does not offer it.
+  task.reply = "!ls";
+  expect([task.canCommand, task.command]).toEqual([false, null]);
   task.watchCheckpoints();
   expect(core.sent("agents.checkpoints")).toHaveLength(0);
   expect(task.checkpoints).toBeUndefined();
@@ -536,6 +539,7 @@ it("runs a reply that starts with ! as a command, and hides what was left out on
   const core = session({ state: "idle" });
   const { task } = await openTask(core);
   const commands = taskCommands(core);
+  expect(task.canCommand).toBe(true);
   task.reply = "!  pnpm test ";
   expect([task.command, task.sendLabel, task.canSend]).toEqual(["pnpm test", "Run", true]);
   await task.send();
@@ -567,7 +571,7 @@ it("keeps ! as plain text in a research task", async () => {
   info.mode = "research";
   const { task } = await openTask(core);
   task.reply = "!ls";
-  expect([task.command, task.sendLabel]).toEqual([null, "Send"]);
+  expect([task.canCommand, task.command, task.sendLabel]).toEqual([false, null, "Send"]);
 });
 
 it("keeps the last 400 lines of a long command, counting the rest", async () => {

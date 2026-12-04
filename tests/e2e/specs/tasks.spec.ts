@@ -151,6 +151,12 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(write).toBeFocused();
   await expect(write).toContainText("NOTES.md");
   await expect(side.getByRole("tab", { name: /^Parts/ })).toHaveAttribute("aria-selected", "true");
+  // The task's dock and the part's end on one line, whatever stands above them.
+  const bottom = async (dock: Locator) => {
+    const b = await dock.getByTestId("task-footer").boundingBox();
+    return b ? Math.round(b.y + b.height) : null;
+  };
+  expect(await bottom(side.getByTestId("part-chat"))).toBe(await bottom(page.getByTestId("centre-dock")));
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
   // Several parts' requests: the task's dock says how many, and Open Parts goes there.
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");

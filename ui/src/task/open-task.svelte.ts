@@ -160,18 +160,17 @@ export class OpenTask {
   });
   /** The reply is a side question (`/btw …`), answered without stopping the agent. */
   readonly sideQuestion = $derived(this.canAside && asideQuestion(this.reply) !== null);
+  /** `!` makes a command here: a task's coordinator only reads, as a research task does. */
+  readonly canCommand = $derived.by(() => {
+    const current = this.current;
+    return !!current && current.mode !== "research" && this.#d.sessions.roles.get(current.id)?.kind !== "coordinator";
+  });
   /**
    * The reply is a command (`!` first) for the task's sandbox
    * (docs/specs/person-commands.md); a research task and a task's
    * coordinator change nothing, so there `!` is plain text.
    */
-  readonly command = $derived.by(() => {
-    const current = this.current;
-    // A task's coordinator only reads, as a research task does.
-    if (!current || current.mode === "research" || this.#d.sessions.roles.get(current.id)?.kind === "coordinator")
-      return null;
-    return commandOf(this.reply);
-  });
+  readonly command = $derived(this.canCommand ? commandOf(this.reply) : null);
   /** A command of the open task runs: the next one waits for it. */
   readonly commandRuns = $derived.by(() => {
     const id = this.current?.id;

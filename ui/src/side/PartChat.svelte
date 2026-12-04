@@ -81,6 +81,7 @@ $effect(() => {
     flex: none;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--pad-panel);
+    /* As the centre's dock (Centre.svelte): the two fields side by side sit on one line. */
+    padding: var(--sp-3) var(--pad-panel) var(--pad-panel);
   }
 </style>
