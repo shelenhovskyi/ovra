@@ -161,6 +161,7 @@ async fn keep_if_ready(core: &Core, entry: &review::Entry) -> super::Result<Opti
         fingerprint,
         include_protected: false,
         auto: true,
+        words: None,
     };
     review::keep(core, &entry.id, choice).await?;
     Ok(None)

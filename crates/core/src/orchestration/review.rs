@@ -302,7 +302,8 @@ fn audit(core: &Core, item: &ReviewItem, action: ReviewAction) {
 
 /// The entry of a decision on `item`; `note`: the person's words, redacted.
 fn decision(item: &ReviewItem, action: ReviewAction, note: Option<String>) -> AuditEvent {
-    let partly = action == ReviewAction::PartlyApproved;
+    let partly = action == ReviewAction::PartlyApproved
+        || (action == ReviewAction::CoordinatorKept && item.state == ReviewState::PartlyApproved);
     let files: Vec<String> = item
         .files
         .iter()
@@ -516,26 +517,11 @@ pub(super) async fn handle(core: &Core, request: ReviewRequest) -> Result<Respon
                 fingerprint,
                 include_protected,
                 auto: false,
+                words: None,
             };
             Ok(done(keep(core, &id, choice).await?))
         }
-        ReviewRequest::Reject { id } => {
-            let entry = find(core, &id)?;
-            if main_item(core, &entry) {
-                super::check::forget(core, &entry.session);
-            }
-            let outcome = reject(core, &id).await?;
-            audit(core, &outcome.0, ReviewAction::Rejected);
-            super::after::decided(core, &outcome.0.session);
-            prune(core, &outcome.0.project).await;
-            clean_up(core, outcome.0.project.clone(), outcome.0.session.clone()).await;
-            super::tasks::tell_coordinator(
-                core,
-                &outcome.0.session,
-                "had its work rejected by the person; its changes were discarded",
-            );
-            Ok(done(outcome))
-        }
+        ReviewRequest::Reject { id } => Ok(done(discard(core, &id, None).await?)),
         ReviewRequest::Resolve { id } => {
             let entry = find(core, &id)?;
             if entry.state != ReviewState::PartlyApproved && entry.taken.is_none() {
@@ -1273,13 +1259,15 @@ fn rel_paths(files: &[FileChange]) -> Result<Vec<RelPath>> {
     paths.into_iter().map(RelPath::parse).collect()
 }
 
-/// A Keep: the person's `review.approve`, or Ovra's for them
-/// (`auto`, `docs/specs/auto-keep.md`).
+/// A Keep: the person's `review.approve`, Ovra's for them (`auto`,
+/// `docs/specs/auto-keep.md`), or the task's coordinator's on the person's
+/// own `words` (`super::settle`).
 pub(super) struct Keep {
     pub(super) commit: Option<String>,
     pub(super) fingerprint: Option<String>,
     pub(super) include_protected: bool,
     pub(super) auto: bool,
+    pub(super) words: Option<String>,
 }
 
 /// Keeps item `id`'s changes as `choice` says, records it and tells the
@@ -1294,6 +1282,7 @@ pub(super) async fn keep(
         fingerprint,
         include_protected,
         auto,
+        words,
     } = choice;
     // One keep of an item at a time, the person's or Ovra's: both would
     // copy the files, and Undo would not take back the first.
@@ -1345,14 +1334,22 @@ pub(super) async fn keep(
         (true, false) => ReviewAction::AutoKept,
         (false, false) => ReviewAction::Approved,
     };
-    audit(core, &item, action);
+    let by = match &words {
+        Some(words) => {
+            on_words(core, &item, ReviewAction::CoordinatorKept, words).await;
+            "kept by you on the person's words (the person can undo it)"
+        }
+        None => {
+            audit(core, &item, action);
+            if auto {
+                "kept by Ovra, as the person's setting keeps work that is ready and passes its check (the person can undo it)"
+            } else {
+                "approved by the person"
+            }
+        }
+    };
     prune(core, &item.project).await;
     clean_up(core, item.project.clone(), item.session.clone()).await;
-    let by = if auto {
-        "kept by Ovra, as the person's setting keeps work that is ready and passes its check (the person can undo it)"
-    } else {
-        "approved by the person"
-    };
     let copied = files_line(
         item.files
             .iter()
@@ -2099,6 +2096,50 @@ async fn end_keep_undo(core: &Core, entry: &Entry) {
     if entry.mode == SessionMode::Direct {
         core.sessions().direct.end_keep_undo(&entry.session).await;
     }
+}
+
+/// Discards item `id`'s changes, records it and tells the task's
+/// coordinator: the person's `review.reject`, or the coordinator's on the
+/// person's own `words` (`super::settle`).
+pub(super) async fn discard(
+    core: &Core,
+    id: &ReviewId,
+    words: Option<String>,
+) -> Result<(ReviewItem, Vec<String>, Vec<String>)> {
+    let entry = find(core, id)?;
+    if main_item(core, &entry) {
+        super::check::forget(core, &entry.session);
+    }
+    let outcome = reject(core, id).await?;
+    let what = match &words {
+        Some(words) => {
+            on_words(core, &outcome.0, ReviewAction::CoordinatorDiscarded, words).await;
+            "had its work discarded by you on the person's words"
+        }
+        None => {
+            audit(core, &outcome.0, ReviewAction::Rejected);
+            "had its work rejected by the person; its changes were discarded"
+        }
+    };
+    super::after::decided(core, &outcome.0.session);
+    prune(core, &outcome.0.project).await;
+    clean_up(core, outcome.0.project.clone(), outcome.0.session.clone()).await;
+    super::tasks::tell_coordinator(core, &outcome.0.session, what);
+    Ok(outcome)
+}
+
+/// Records that the task's coordinator decided `item` on the person's
+/// `words`, kept with the entry as they are redacted.
+async fn on_words(core: &Core, item: &ReviewItem, action: ReviewAction, words: &str) {
+    let (project, session) = (item.project.clone(), item.session.clone());
+    crate::audit::agent_text(
+        core.clone(),
+        project,
+        Some(session),
+        words.to_owned(),
+        |text| decision(item, action, Some(text)),
+    )
+    .await;
 }
 
 /// Puts a worker's worktree back to where it started, keeping the diff for
