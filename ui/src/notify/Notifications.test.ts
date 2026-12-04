@@ -384,7 +384,7 @@ describe("Notifications", () => {
     expect(announced.count).toBe(said + 1);
   });
 
-  it("shows one toast in one line, the most pressing, and counts the rest", async () => {
+  it("shows one toast, the most pressing, and counts the rest", async () => {
     const core = new FakeAgentCore();
     core.addSession("p1", "Fix the typo", { state: "working" });
     core.addSession("p1", "Write the notes", { state: "working" });

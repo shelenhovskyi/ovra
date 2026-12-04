@@ -8,7 +8,7 @@
 // it says what waits, what is done and what to review: a toast about tasks
 // whose rows are in sight, or that are open, is only said, and a system
 // notification still comes while Ovra is behind. One toast shows at a time,
-// in one line, with "+N" for the rest. The visible toast is not a live
+// in up to two lines, with "+N" for the rest. The visible toast is not a live
 // region: what it says is read without its buttons, and never about the
 // task open in the centre, whose own lines say it.
 import { tick, untrack } from "svelte";
@@ -363,22 +363,20 @@ $effect(() => {
       {#if subject}<b class="subject">{subject}</b>{/if}<span class="rest">{item.text.slice(subject.length)}</span>
     </p>
     {#if more > 0}<span class="more" title="{more} more">+{more}</span>{/if}
-    <div class="actions">
-      {#if item.action}
-        {@const action = item.action}
-        <button
-          type="button"
-          class="act"
-          onclick={() => {
-            notifier.dismiss(item.id);
-            action.run();
-          }}>{action.label}</button
-        >
-      {/if}
-      <button type="button" aria-label="Dismiss notification" onclick={() => notifier.dismiss(item.id)}
-        ><Icon name="close" small /></button
+    {#if item.action}
+      {@const action = item.action}
+      <button
+        type="button"
+        class="act"
+        onclick={() => {
+          notifier.dismiss(item.id);
+          action.run();
+        }}>{action.label}</button
       >
-    </div>
+    {/if}
+    <button type="button" class="close" aria-label="Dismiss notification" onclick={() => notifier.dismiss(item.id)}
+      ><Icon name="close" small /></button
+    >
   </div>
 {/snippet}
 
@@ -452,7 +450,6 @@ $effect(() => {
   }
   .toast {
     pointer-events: auto;
-    display: flex;
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
@@ -481,37 +478,63 @@ $effect(() => {
   .error .dot {
     background: var(--danger);
   }
-  /* One line: the task's name is cut short first, then the rest. */
+  /* Up to two lines (three in a narrow list), cut at the end. The words take the room first: in a
+     narrow list the action moves under them, and only Dismiss stays beside them. */
+  .notifications {
+    container: toasts / inline-size;
+  }
+  .toast {
+    display: grid;
+    column-gap: var(--sp-2);
+    grid-template-areas: "dot text more act close";
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  }
+  @container toasts (width < 320px) {
+    .toast {
+      grid-template-areas:
+        "dot text more close"
+        ". act act act";
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+    }
+    .toast p {
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+    }
+    .toast .act {
+      justify-self: start;
+      margin-left: calc(-1 * var(--sp-2));
+    }
+  }
+  .dot {
+    grid-area: dot;
+  }
+  .more {
+    grid-area: more;
+  }
+  .act {
+    grid-area: act;
+  }
+  .close {
+    grid-area: close;
+  }
   p {
-    display: flex;
-    flex: 1;
+    display: -webkit-box;
+    grid-area: text;
     min-width: 0;
     margin: 0;
-    white-space: nowrap;
-  }
-  .subject,
-  .rest {
-    min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .subject {
-    flex: 0 1000 auto;
-    min-width: 4ch;
     font-weight: 600;
-  }
-  .rest {
-    flex: 0 1 auto;
   }
   .more {
     flex: none;
     color: var(--text-2);
     font: var(--t-small);
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
   }
   button {
     display: grid;
