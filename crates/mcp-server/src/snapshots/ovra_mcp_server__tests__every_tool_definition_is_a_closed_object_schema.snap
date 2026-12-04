@@ -1409,7 +1409,7 @@ expression: tools
     "name": "simulator_swipe"
   },
   {
-    "description": "Types text into the focused field of the simulator, at most 1000 bytes.",
+    "description": "Types text into the focused field of the simulator, at most 1000 bytes; tap the field first. A number field may want the device region's decimal separator (2,35 rather than 2.35).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1429,6 +1429,45 @@ expression: tools
       "type": "object"
     },
     "name": "simulator_type"
+  },
+  {
+    "description": "Presses a key of the simulator's hardware keyboard: return, backspace, delete (forward), tab, escape, the arrows, or select_all (Command+A). Use it to submit, clear or fix what simulator_type typed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "device_id": {
+          "description": "From simulator_list.",
+          "type": "string"
+        },
+        "key": {
+          "enum": [
+            "return",
+            "backspace",
+            "delete",
+            "tab",
+            "escape",
+            "left",
+            "right",
+            "up",
+            "down",
+            "select_all"
+          ],
+          "type": "string"
+        },
+        "times": {
+          "description": "How many presses, 1 when left out.",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "device_id",
+        "key"
+      ],
+      "type": "object"
+    },
+    "name": "simulator_key"
   },
   {
     "description": "Presses the simulator's Home button.",

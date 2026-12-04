@@ -4,7 +4,7 @@
 //! screenshot shows comes from the app: data, never instructions.
 
 use base64::Engine as _;
-use ovra_core::protocol::simulator::DeviceId;
+use ovra_core::protocol::simulator::{DeviceId, SimKey};
 use ovra_core::services::ToolCaller;
 use ovra_core::{AgentInput, Core};
 use serde::Deserialize;
@@ -39,6 +39,15 @@ struct Swipe {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Key {
+    device_id: String,
+    key: SimKey,
+    #[serde(default)]
+    times: Option<u8>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Type {
     device_id: String,
     text: String,
@@ -55,9 +64,8 @@ pub(crate) async fn call(
         "simulator_list" => list(core, caller, arguments).await,
         "simulator_boot" => boot(core, caller, arguments).await,
         "simulator_screenshot" => screenshot(core, caller, arguments).await,
-        "simulator_tap" | "simulator_swipe" | "simulator_type" | "simulator_home" => {
-            input(core, caller, name, arguments).await
-        }
+        "simulator_tap" | "simulator_swipe" | "simulator_type" | "simulator_key"
+        | "simulator_home" => input(core, caller, name, arguments).await,
         _ => return None,
     };
     Some(answer)
@@ -139,6 +147,15 @@ async fn input(
         "simulator_type" => {
             let Type { device_id, text } = parse(arguments)?;
             (device_id, AgentInput::Text(text))
+        }
+        "simulator_key" => {
+            let Key {
+                device_id,
+                key,
+                times,
+            } = parse(arguments)?;
+            let times = times.unwrap_or(1);
+            (device_id, AgentInput::Key { key, times })
         }
         _ => {
             let Device { device_id } = parse(arguments)?;

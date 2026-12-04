@@ -70,13 +70,14 @@ const SHARED_TOOLS: [&str; 41] = [
 
 /// The iOS Simulator's tools (ADR 0023): workers only, a coordinator hands
 /// such work out. `Core::simulator_*` checks the project and device.
-const SIMULATOR_TOOLS: [&str; 7] = [
+const SIMULATOR_TOOLS: [&str; 8] = [
     "simulator_list",
     "simulator_boot",
     "simulator_screenshot",
     "simulator_tap",
     "simulator_swipe",
     "simulator_type",
+    "simulator_key",
     "simulator_home",
 ];
 

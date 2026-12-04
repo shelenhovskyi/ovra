@@ -13,9 +13,10 @@ use crate::protocol::agents::{SessionId, SessionMode};
 use crate::protocol::fs::{DirEntry, EntryKind};
 use crate::protocol::projects::ProjectId;
 use crate::protocol::simulator::{
-    DeviceId, SCREEN_SPAN, SimFound, SimInput, SimScreen, SimulatorRequest, SimulatorResponse,
-    SimulatorStatus,
+    DeviceId, SCREEN_SPAN, SimFound, SimInput, SimKey, SimScreen, SimulatorRequest,
+    SimulatorResponse, SimulatorStatus,
 };
+use crate::protocol::terminals::TerminalsResponse;
 use crate::protocol::{ErrorCode, OkResponse, ProtocolError, Response};
 use crate::services::ToolCaller;
 
@@ -82,6 +83,7 @@ pub enum AgentInput {
     Tap { x: u32, y: u32 },
     Swipe { from: (u32, u32), to: (u32, u32) },
     Text(String),
+    Key { key: SimKey, times: u8 },
     Home,
 }
 
@@ -132,6 +134,14 @@ pub(crate) async fn handle(
         SimulatorRequest::Window { device } => {
             service.window(&device).await?;
             Ok(Response::Ok(OkResponse::Ok))
+        }
+        SimulatorRequest::InstallAxe { project, size } => {
+            let root = core.root(&project)?;
+            let command = service.install_axe(root)?;
+            let id = core
+                .terminal_service()
+                .open_command(command, size, core.sink())?;
+            Ok(Response::Terminals(TerminalsResponse::Opened { id }))
         }
         SimulatorRequest::Input { device, input } => {
             input.check()?;
@@ -264,8 +274,8 @@ impl Core {
         Ok(screen)
     }
 
-    /// `simulator_tap`, `simulator_swipe`, `simulator_type` and
-    /// `simulator_home`.
+    /// `simulator_tap`, `simulator_swipe`, `simulator_type`,
+    /// `simulator_key` and `simulator_home`.
     pub async fn simulator_input(
         &self,
         caller: &ToolCaller,
@@ -276,6 +286,7 @@ impl Core {
         self.shared_with_caller(caller, device)?;
         let input = match input {
             AgentInput::Text(text) => SimInput::Text { text },
+            AgentInput::Key { key, times } => SimInput::Key { key, times },
             AgentInput::Home => SimInput::Home,
             AgentInput::Tap { x, y } => {
                 let (x, y) = self.on_screen(caller, device, (x, y))?;

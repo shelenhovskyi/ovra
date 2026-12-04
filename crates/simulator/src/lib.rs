@@ -12,12 +12,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use ovra_core::protocol::simulator::{DeviceId, SimFound, SimInput, SimScreen};
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{BoxFuture, Result, Simulators};
+use ovra_core::services::{BoxFuture, CommandLine, Result, Simulators};
 use tokio::process::Command;
 
 /// Xcode's own launcher, at its fixed place.
@@ -30,12 +30,19 @@ const OPEN: &str = "/usr/bin/open";
 const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Everything else is quick: a hung screenshot must not stall the tab.
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// How long whether AXe works is believed: the tab asks every 3 s, and an
+/// AXe installed meanwhile is found within this.
+const AXE_RECHECK: Duration = Duration::from_secs(30);
 
 /// The real [`Simulators`].
 #[derive(Debug, Default)]
 pub struct XcodeSimulators {
     /// Each running device's screen in points, from AXe, for taps.
     points: Mutex<HashMap<DeviceId, (f64, f64)>>,
+    /// The AXe that last answered `--version`, and when that was asked.
+    axe: Mutex<Option<(Instant, Option<PathBuf>)>>,
+    /// Held while AXe is looked for, so calls at once look once.
+    probing: tokio::sync::Mutex<()>,
 }
 
 impl XcodeSimulators {
@@ -48,13 +55,32 @@ impl XcodeSimulators {
     }
 
     async fn axe(&self, args: Vec<String>) -> Result<Vec<u8>> {
-        let axe = find_axe().ok_or_else(|| {
+        let axe = self.working_axe().await.ok_or_else(|| {
             ProtocolError::new(
                 ErrorCode::Unavailable,
-                "taps need AXe: brew install cameroncooke/axe/axe",
+                "taps and typing need AXe, and it is not installed or does not start: brew install cameroncooke/axe/axe",
             )
         })?;
         run(&axe, args, TIMEOUT).await
+    }
+
+    /// The first AXe found that starts, rechecked after [`AXE_RECHECK`].
+    async fn working_axe(&self) -> Option<PathBuf> {
+        let _one = self.probing.lock().await;
+        let cached = self
+            .axe
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some((asked, axe)) = cached
+            && asked.elapsed() < AXE_RECHECK
+        {
+            return axe;
+        }
+        let axe = first_working(axe_candidates()).await;
+        *self.axe.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((Instant::now(), axe.clone()));
+        axe
     }
 
     /// The device's screen in points, asked of AXe once per device.
@@ -89,7 +115,7 @@ impl Simulators for XcodeSimulators {
             let devices = parse::devices(&out);
             Ok(SimFound {
                 available: true,
-                touch: find_axe().is_some(),
+                touch: self.working_axe().await.is_some(),
                 devices,
             })
         })
@@ -166,9 +192,28 @@ impl Simulators for XcodeSimulators {
             input.check()?;
             let size = match input {
                 SimInput::Tap { .. } | SimInput::Swipe { .. } => self.points(device).await?,
-                SimInput::Text { .. } | SimInput::Home => (0.0, 0.0),
+                SimInput::Text { .. } | SimInput::Key { .. } | SimInput::Home => (0.0, 0.0),
             };
             self.axe(args::input(device, input, size)).await.map(drop)
+        })
+    }
+
+    fn install_axe(&self, cwd: PathBuf) -> Result<CommandLine> {
+        let brew = BREWS
+            .iter()
+            .map(PathBuf::from)
+            .find(|b| b.is_file())
+            .ok_or_else(|| {
+                ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "installing AXe needs Homebrew (brew.sh)",
+                )
+            })?;
+        Ok(CommandLine {
+            program: brew,
+            args: vec!["install".into(), AXE_FORMULA.into()],
+            env: Vec::new(),
+            cwd,
         })
     }
 }
@@ -209,8 +254,15 @@ fn shot_file() -> PathBuf {
     std::env::temp_dir().join(format!("ovra-simulator-{}-{n}.png", std::process::id()))
 }
 
-/// AXe on the login shell's `PATH`, else where Homebrew puts it.
-fn find_axe() -> Option<PathBuf> {
+/// Where Homebrew puts itself on Apple silicon and on Intel Macs.
+const BREWS: [&str; 2] = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"];
+
+/// The AXe formula (GPL-3.0-only): Ovra runs the person's install of it and
+/// never ships or downloads it itself.
+const AXE_FORMULA: &str = "cameroncooke/axe/axe";
+
+/// Every `axe` on the login shell's `PATH`, then where Homebrew puts it.
+fn axe_candidates() -> Vec<PathBuf> {
     let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
     let mut dirs: Vec<PathBuf> = path
         .map(|p| {
@@ -220,9 +272,27 @@ fn find_axe() -> Option<PathBuf> {
         })
         .unwrap_or_default();
     dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-    dirs.into_iter()
-        .map(|d| d.join("axe"))
-        .find(|p| p.is_file())
+    let mut found: Vec<PathBuf> = Vec::new();
+    for axe in dirs.into_iter().map(|d| d.join("axe")) {
+        if axe.is_file() && !found.contains(&axe) {
+            found.push(axe);
+        }
+    }
+    found
+}
+
+/// The first of `candidates` that answers `--version`: a version manager's
+/// shim (mise, asdf) with no version set is on `PATH` but fails.
+async fn first_working(candidates: Vec<PathBuf>) -> Option<PathBuf> {
+    for axe in candidates {
+        if run(&axe, vec!["--version".into()], Duration::from_secs(2))
+            .await
+            .is_ok()
+        {
+            return Some(axe);
+        }
+    }
+    None
 }
 
 /// Runs `program` without a shell and with only absolute `PATH` entries;

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::AgentInput;
-use crate::fakes::{FakeSimulators, MemoryFs, MemoryProjects, ScriptedAgent, Step};
+use crate::fakes::{EchoTerminals, FakeSimulators, MemoryFs, MemoryProjects, ScriptedAgent, Step};
 use crate::protocol::agents::SessionId;
 use crate::protocol::projects::{ProjectId, ProjectsRequest, ProjectsResponse};
 use crate::protocol::simulator::DeviceId;
@@ -19,6 +19,15 @@ const OTHER: &str = test_path!("/work/other");
 const IPHONE: &str = "A1B2C3D4-0000-4000-8000-000000000001";
 
 async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<FakeSimulators>) {
+    let (core, project, sims, _) = fixture_with_terminals(files, sims).await;
+    (core, project, sims)
+}
+
+async fn fixture_with_terminals(
+    files: &[&str],
+    sims: FakeSimulators,
+) -> (Core, ProjectId, Arc<FakeSimulators>, Arc<EchoTerminals>) {
+    let terminals = Arc::new(EchoTerminals::default());
     let fs = Arc::new(MemoryFs::default());
     for path in files {
         fs.put(Path::new(ROOT), path, "");
@@ -33,6 +42,7 @@ async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<
             4
         ])))
         .simulators(sims.clone())
+        .terminals(terminals.clone())
         .build();
     let added = core
         .handle(Request::Projects(ProjectsRequest::Add {
@@ -47,7 +57,7 @@ async fn fixture(files: &[&str], sims: FakeSimulators) -> (Core, ProjectId, Arc<
     let Ok(Response::Projects(ProjectsResponse::Project(project))) = added else {
         panic!("{added:?}");
     };
-    (core, project.id, sims)
+    (core, project.id, sims, terminals)
 }
 
 async fn call(core: &Core, value: serde_json::Value) -> Result<Response, ErrorCode> {
@@ -366,4 +376,30 @@ async fn a_planning_session_cannot_act() {
         code(core.simulator_boot(&me, &iphone()).await),
         Err(ErrorCode::Forbidden)
     );
+}
+
+/// The tab's Install AXe runs the person's Homebrew in a terminal they see.
+#[tokio::test]
+async fn install_axe_runs_brew_in_a_terminal_of_the_project() {
+    let (core, project, _, terminals) = fixture_with_terminals(&[], FakeSimulators::mac()).await;
+    let size = json!({"cols": 80, "rows": 24});
+    let opened = call(
+        &core,
+        json!({"method": "simulator.install_axe", "params": {"project": project, "size": size}}),
+    )
+    .await;
+    assert!(matches!(opened, Ok(Response::Terminals(_))), "{opened:?}");
+    let commands = terminals
+        .commands
+        .lock()
+        .map(|c| c.clone())
+        .unwrap_or_default();
+    let [(_, command)] = commands.as_slice() else {
+        panic!("{commands:?}");
+    };
+    assert_eq!(command.args, ["install", "cameroncooke/axe/axe"]);
+    assert_eq!(command.cwd, Path::new(ROOT));
+    let unknown =
+        json!({"method": "simulator.install_axe", "params": {"project": "nope", "size": size}});
+    assert_eq!(call(&core, unknown).await.err(), Some(ErrorCode::NotFound));
 }

@@ -29,6 +29,14 @@ pub enum SimulatorRequest {
     /// Shuts a simulator down. Answers `ok`.
     #[serde(rename = "simulator.shutdown")]
     Shutdown { device: DeviceId },
+    /// Installs AXe (taps and typing) with the person's Homebrew in a new
+    /// terminal of `project`, which the person watches. Answers
+    /// `terminals.opened`.
+    #[serde(rename = "simulator.install_axe")]
+    InstallAxe {
+        project: ProjectId,
+        size: super::terminals::TermSize,
+    },
     /// The running simulator's screen now. Answers `simulator.screen`.
     #[serde(rename = "simulator.screen")]
     Screen { device: DeviceId },
@@ -152,7 +160,38 @@ pub enum SimInput {
     Text {
         text: String,
     },
+    /// A key of the hardware keyboard, pressed `times` times (1 to
+    /// [`MAX_PRESSES`]).
+    Key {
+        key: SimKey,
+        #[serde(default = "one")]
+        times: u8,
+    },
     Home,
+}
+
+/// The most presses of one key in one input.
+pub const MAX_PRESSES: u8 = 50;
+
+fn one() -> u8 {
+    1
+}
+
+/// The keys an input may press: editing and moving around a form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimKey {
+    Return,
+    Backspace,
+    Delete,
+    Tab,
+    Escape,
+    Left,
+    Right,
+    Up,
+    Down,
+    /// Command+A.
+    SelectAll,
 }
 
 impl SimInput {
@@ -168,6 +207,7 @@ impl SimInput {
                 to_y,
             } => [from_x, from_y, to_x, to_y].into_iter().all(on),
             Self::Text { text } => !text.is_empty() && text.len() <= 1000,
+            Self::Key { times, .. } => (1..=MAX_PRESSES).contains(times),
             Self::Home => true,
         };
         if ok {
@@ -175,7 +215,7 @@ impl SimInput {
         } else {
             Err(ProtocolError::new(
                 ErrorCode::BadRequest,
-                "the input is off the screen or its text is empty or too long",
+                "the input is off the screen, its text is empty or too long, or its key is pressed 0 or over 50 times",
             ))
         }
     }
@@ -198,9 +238,11 @@ mod tests {
                 Request::Simulator(SimulatorRequest::Shutdown { device: device() }),
                 Request::Simulator(SimulatorRequest::Screen { device: device() }),
                 Request::Simulator(SimulatorRequest::Window { device: device() }),
+                Request::Simulator(SimulatorRequest::InstallAxe { project: ProjectId("p".into()), size: crate::protocol::terminals::TermSize { cols: 80, rows: 24 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Tap { x: 5000, y: 10_000 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Swipe { from_x: 1, from_y: 2, to_x: 3, to_y: 4 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Text { text: "hi".into() } }),
+                Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Key { key: SimKey::SelectAll, times: 1 } }),
                 Request::Simulator(SimulatorRequest::Input { device: device(), input: SimInput::Home }),
             ],
             "responses": [
@@ -265,6 +307,12 @@ mod tests {
             .check()
             .is_err()
         );
+        let key = |times| SimInput::Key {
+            key: SimKey::Backspace,
+            times,
+        };
+        assert!(key(1).check().is_ok() && key(MAX_PRESSES).check().is_ok());
+        assert!(key(0).check().is_err() && key(MAX_PRESSES + 1).check().is_err());
         assert!(SimInput::Home.check().is_ok());
     }
 }

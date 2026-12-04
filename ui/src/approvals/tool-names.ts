@@ -53,6 +53,7 @@ const OVRA: Record<string, string> = {
   simulator_tap: "Tap on the simulator",
   simulator_swipe: "Swipe on the simulator",
   simulator_type: "Type in the simulator",
+  simulator_key: "Press a key on the simulator",
   simulator_home: "Press Home on the simulator",
 };
 

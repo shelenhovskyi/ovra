@@ -16,7 +16,8 @@ the app running in Apple's iOS Simulator beside the conversation. Options
 - `xcrun simctl` (part of Xcode) lists, boots and screenshots simulators
   without a window: `simctl io <udid> screenshot --type=png -` writes a PNG
   to standard output. `simctl` cannot tap or swipe.
-- AXe (MIT, `brew install cameroncooke/axe/axe`) taps, swipes, types and
+- AXe (GPL-3.0-only, `brew install cameroncooke/axe/axe`; the README said
+  MIT when this was written) taps, swipes, types and
   presses hardware buttons in a simulator by its id, without a window or
   extra permissions. Meta's `idb` does the same but needs a companion
   daemon and Python.
@@ -28,8 +29,13 @@ the app running in Apple's iOS Simulator beside the conversation. Options
 - A new service trait `Simulators` in `ovra-core` with a fake, and a new
   crate `crates/simulator` (`ovra-simulator`) that implements it on macOS
   with the person's installed `xcrun` and, when it is on `PATH`, `axe`.
-  Ovra never bundles, downloads or installs either; other systems answer
-  "not available".
+  Ovra never bundles or downloads either; other systems answer "not
+  available". Amended 2026-12-04 (owner's choice): the tab's Install AXe
+  button runs the person's own Homebrew (`brew install
+  cameroncooke/axe/axe`, fixed arguments) in a terminal of the project the
+  person sees, so AXe comes from Homebrew, not from Ovra. An `axe` on
+  `PATH` counts only when `axe --version` succeeds, so a version manager's
+  shim with no version set (mise) does not hide a working one.
 - The tools run as the person, outside the sandbox, like `gh` in
   `crates/forge`: started by the core for the person's Simulator tab or an
   agent's checked `simulator_*` call, with fixed arguments and a device id
@@ -40,7 +46,7 @@ the app running in Apple's iOS Simulator beside the conversation. Options
   that looks like a mobile app (`*.xcodeproj`, `*.xcworkspace`, `ios/`,
   `pubspec.yaml`) or while a simulator runs.
 - Workers get `simulator_*` IDE tools (list, boot, screenshot, tap, swipe,
-  type, Home): more reach for agents, which the owner chose on
+  type, keys, Home): more reach for agents, which the owner chose on
   2026-12-03. Limits:
   - only a worker (not a coordinator) of a project that looks like a
     mobile app, checked on every call;

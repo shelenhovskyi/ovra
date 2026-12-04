@@ -676,6 +676,10 @@ impl Core {
         &self.inner.power
     }
 
+    pub(crate) fn terminal_service(&self) -> &dyn TerminalService {
+        self.inner.terminals.as_ref()
+    }
+
     pub(crate) fn simulators(&self) -> &dyn Simulators {
         self.inner.simulators.as_ref()
     }

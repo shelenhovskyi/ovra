@@ -1,8 +1,9 @@
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::protocol::simulator::{DeviceId, SimDevice, SimFound, SimInput, SimScreen};
 use crate::protocol::{ErrorCode, ProtocolError};
-use crate::services::{BoxFuture, Result, Simulators};
+use crate::services::{BoxFuture, CommandLine, Result, Simulators};
 
 use super::lock;
 
@@ -100,5 +101,14 @@ impl Simulators for FakeSimulators {
             lock(&self.inputs).push((device.clone(), input.clone()));
         });
         Box::pin(async move { result })
+    }
+
+    fn install_axe(&self, cwd: PathBuf) -> Result<CommandLine> {
+        Ok(CommandLine {
+            program: PathBuf::from("/opt/homebrew/bin/brew"),
+            args: vec!["install".into(), "cameroncooke/axe/axe".into()],
+            env: Vec::new(),
+            cwd,
+        })
     }
 }

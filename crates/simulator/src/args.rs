@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ovra_core::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput};
+use ovra_core::protocol::simulator::{DeviceId, SCREEN_SPAN, SimInput, SimKey};
 
 fn strings(args: &[&str]) -> Vec<String> {
     args.iter().map(|&a| a.to_owned()).collect()
@@ -80,6 +80,16 @@ pub(crate) fn input(device: &DeviceId, input: &SimInput, size: (f64, f64)) -> Ve
             at(*to_y, h),
         ],
         SimInput::Home => vec!["button".into(), "home".into()],
+        // Command (227) + A (4).
+        SimInput::Key {
+            key: SimKey::SelectAll,
+            ..
+        } => strings(&["key-combo", "--modifiers", "227", "--key", "4"]),
+        SimInput::Key { key, times } => {
+            let code = hid(*key).to_string();
+            let codes = vec![code; usize::from(*times)].join(",");
+            vec!["key-sequence".into(), "--keycodes".into(), codes]
+        }
         SimInput::Text { text } => {
             let mut args = vec!["type".into()];
             args.extend(udid.clone());
@@ -89,4 +99,21 @@ pub(crate) fn input(device: &DeviceId, input: &SimInput, size: (f64, f64)) -> Ve
     };
     args.extend(udid);
     args
+}
+
+/// The USB HID usage of a key. Select all is sent as Command + A by
+/// `input`, so its arm (A) is here only to keep the match whole.
+fn hid(key: SimKey) -> u8 {
+    match key {
+        SimKey::Return => 40,
+        SimKey::Escape => 41,
+        SimKey::Backspace => 42,
+        SimKey::Tab => 43,
+        SimKey::Delete => 76,
+        SimKey::Right => 79,
+        SimKey::Left => 80,
+        SimKey::Down => 81,
+        SimKey::Up => 82,
+        SimKey::SelectAll => 4,
+    }
 }

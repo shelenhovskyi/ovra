@@ -124,6 +124,7 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "simulator.boot", "params": {"device": "A1B2C3D4-0000-4000-8000-000000000001"}}),
         json!({"method": "simulator.input", "params": {"device": "A1B2C3D4-0000-4000-8000-000000000001",
             "input": {"kind": "home"}}}),
+        json!({"method": "simulator.install_axe", "params": {"project": "p1", "size": {"cols": 80, "rows": 24}}}),
     ];
     for value in refused {
         assert!(

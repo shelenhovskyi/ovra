@@ -1,5 +1,7 @@
 // Mirrors crates/core/src/protocol/simulator.rs.
 
+import type { TerminalId, TermSize } from "./terminals";
+
 /** A simulator's UDID. */
 export type DeviceId = string;
 
@@ -32,9 +34,30 @@ export const SCREEN_SPAN = 10_000;
 
 export type SimInput =
   | { kind: "tap"; x: number; y: number }
-  | { kind: "swipe"; from_x: number; from_y: number; to_x: number; to_y: number }
+  | {
+      kind: "swipe";
+      from_x: number;
+      from_y: number;
+      to_x: number;
+      to_y: number;
+    }
   | { kind: "text"; text: string }
+  /** `times` is 1 to 50, 1 when left out. */
+  | { kind: "key"; key: SimKey; times?: number }
   | { kind: "home" };
+
+/** Hardware keys for editing and moving around a form. */
+export type SimKey =
+  | "return"
+  | "backspace"
+  | "delete"
+  | "tab"
+  | "escape"
+  | "left"
+  | "right"
+  | "up"
+  | "down"
+  | "select_all";
 
 export type SimulatorRequest =
   | { method: "simulator.status"; params: { project?: string } }
@@ -44,6 +67,8 @@ export type SimulatorRequest =
   | { method: "simulator.screen"; params: { device: DeviceId } }
   /** Shows it in Xcode's Simulator window too. */
   | { method: "simulator.window"; params: { device: DeviceId } }
+  /** Installs AXe with the person's Homebrew in a new terminal of `project`; answers `terminals.opened`. */
+  | { method: "simulator.install_axe"; params: { project: string; size: TermSize } }
   | { method: "simulator.input"; params: { device: DeviceId; input: SimInput } };
 
 export type SimulatorResponse =
@@ -54,4 +79,6 @@ export type SimulatorResponseFor<M extends SimulatorRequest["method"]> = M exten
   ? Extract<SimulatorResponse, { type: "simulator.status" }>
   : M extends "simulator.screen"
     ? Extract<SimulatorResponse, { type: "simulator.screen" }>
-    : { type: "ok" };
+    : M extends "simulator.install_axe"
+      ? { type: "terminals.opened"; data: { id: TerminalId } }
+      : { type: "ok" };

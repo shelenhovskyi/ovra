@@ -286,6 +286,9 @@ pub trait Simulators: Send + Sync + Debug {
     fn window<'a>(&'a self, device: &'a DeviceId) -> BoxFuture<'a, Result<()>>;
     /// A checked [`SimInput`] (`SimInput::check`); fails when AXe is missing.
     fn input<'a>(&'a self, device: &'a DeviceId, input: &'a SimInput) -> BoxFuture<'a, Result<()>>;
+    /// The command that installs AXe with the person's Homebrew, to run in
+    /// `cwd` in a terminal the person sees; fails without Homebrew.
+    fn install_axe(&self, cwd: PathBuf) -> Result<CommandLine>;
 }
 
 /// Shells in pseudo-terminals (implemented by `ovra-pty`).
@@ -2724,6 +2727,9 @@ impl Simulators for Unavailable {
     }
     fn input<'a>(&'a self, _: &'a DeviceId, _: &'a SimInput) -> BoxFuture<'a, Result<()>> {
         self.later()
+    }
+    fn install_axe(&self, _: PathBuf) -> Result<CommandLine> {
+        self.err()
     }
 }
 

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use ovra_core::fakes::{FakeSimulators, MemoryFs, MemoryProjects, ScriptedAgent, Step};
 use ovra_core::protocol::Request;
-use ovra_core::protocol::simulator::SimInput;
+use ovra_core::protocol::simulator::{SimInput, SimKey};
 use ovra_core::services::{IdeTools, ToolRole};
 use serde_json::json;
 
@@ -62,6 +62,14 @@ async fn an_agent_boots_looks_and_taps() {
     assert!(!error);
     let typed = json!({"device_id": IPHONE, "text": "hi"});
     assert!(!tool(&core, me(), "simulator_type", typed).await.1);
+    let key = json!({"device_id": IPHONE, "key": "backspace", "times": 2});
+    assert!(!tool(&core, me(), "simulator_key", key).await.1);
+    let enter = json!({"device_id": IPHONE, "key": "return"});
+    assert!(!tool(&core, me(), "simulator_key", enter).await.1);
+    let many = json!({"device_id": IPHONE, "key": "backspace", "times": 51});
+    assert!(tool(&core, me(), "simulator_key", many).await.1);
+    let unknown = json!({"device_id": IPHONE, "key": "power"});
+    assert!(tool(&core, me(), "simulator_key", unknown).await.1);
     let inputs: Vec<SimInput> = sims
         .inputs
         .lock()
@@ -71,7 +79,15 @@ async fn an_agent_boots_looks_and_taps() {
         inputs,
         [
             SimInput::Tap { x: 0, y: 10_000 },
-            SimInput::Text { text: "hi".into() }
+            SimInput::Text { text: "hi".into() },
+            SimInput::Key {
+                key: SimKey::Backspace,
+                times: 2
+            },
+            SimInput::Key {
+                key: SimKey::Return,
+                times: 1
+            },
         ]
     );
 }

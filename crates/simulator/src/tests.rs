@@ -1,4 +1,4 @@
-use ovra_core::protocol::simulator::{DeviceId, SimInput};
+use ovra_core::protocol::simulator::{DeviceId, SimInput, SimKey};
 use ovra_core::services::Simulators as _;
 
 use super::{XcodeSimulators, args, parse};
@@ -128,6 +128,27 @@ fn command_lines() {
         ),
         ["type", "--udid", ID, "--", "--udid x"]
     );
+    let key = |key, times| SimInput::Key { key, times };
+    assert_eq!(
+        args::input(&id(), &key(SimKey::Backspace, 3), size),
+        ["key-sequence", "--keycodes", "42,42,42", "--udid", ID]
+    );
+    assert_eq!(
+        args::input(&id(), &key(SimKey::Return, 1), size),
+        ["key-sequence", "--keycodes", "40", "--udid", ID]
+    );
+    assert_eq!(
+        args::input(&id(), &key(SimKey::SelectAll, 1), size),
+        [
+            "key-combo",
+            "--modifiers",
+            "227",
+            "--key",
+            "4",
+            "--udid",
+            ID
+        ]
+    );
     assert_eq!(
         args::input(&id(), &SimInput::Home, size),
         ["button", "home", "--udid", ID]
@@ -199,4 +220,26 @@ fn finds_simulator_app_in_the_xcode_in_use_else_in_applications() {
     );
     std::fs::remove_dir_all(&tmp).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(super::simulator_app(None, &tmp), None);
+}
+
+/// A shim with no version set (mise, asdf) fails; the next AXe is used.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_axe_that_does_not_start_is_skipped() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    let script = |name: &str, body: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("{e}"));
+        path
+    };
+    let shim = script("shim", "echo 'No version is set for shim: axe' >&2; exit 1");
+    let real = script("real", "echo 1.8.0");
+    assert_eq!(
+        super::first_working(vec![shim.clone(), real.clone()]).await,
+        Some(real)
+    );
+    assert_eq!(super::first_working(vec![shim]).await, None);
 }
