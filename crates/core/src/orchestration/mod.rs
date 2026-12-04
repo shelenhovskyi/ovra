@@ -19,6 +19,7 @@ mod coordinator;
 mod copies;
 pub(crate) mod direct;
 mod elsewhere;
+mod follow;
 mod hunks;
 mod ide;
 mod lead;

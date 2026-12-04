@@ -79,7 +79,7 @@ pub(super) struct Queue(
 );
 
 impl Queue {
-    fn of(&self, project: &ProjectId) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    pub(super) fn of(&self, project: &ProjectId) -> std::sync::Arc<tokio::sync::Mutex<()>> {
         let mut map = self
             .0
             .lock()
@@ -141,7 +141,9 @@ async fn answer(core: &Core, message: Message) {
                     .map(|p| crate::policy::access::level(&p)),
             };
             let gone_on = match ceiling {
-                Some(ceiling) => lead::resume_asked(core, &asked, &text, ceiling).await,
+                Some(ceiling) => {
+                    lead::resume_asked(core, &asked, &text, ceiling, lead::GO_ON_NOTE).await
+                }
                 None => lead::GoneOn::default(),
             };
             if gone_on.resumed.is_empty() && gone_on.left.is_empty() && gone_on.anew.is_empty() {
@@ -377,17 +379,7 @@ async fn answered(
         }
         // Only the person's own words ask for it: a message with `@` items
         // starts a task of its own, as for `TASK Tn`.
-        let sessions: Vec<SessionId> = asked
-            .iter()
-            .filter_map(|label| match label {
-                Label::Task(n) => labels
-                    .tasks
-                    .get(n.wrapping_sub(1))
-                    .and_then(|task| lead::lead_of(core, task))
-                    .map(|(_, lead)| lead),
-                Label::Agent(n) => labels.agents.get(n.wrapping_sub(1)).cloned(),
-            })
-            .collect();
+        let sessions = named(core, &labels, &asked);
         // Labels that name nothing leave nothing to go on with: said so,
         // never a task with "go on" as its prompt.
         return Ok(Answer::Resume(sessions));
@@ -488,6 +480,51 @@ fn shown_partial(text: &str) -> Option<String> {
     })
 }
 
+/// The sessions `asked` names by the facts' `labels`.
+fn named(core: &Core, labels: &Labels, asked: &[Label]) -> Vec<SessionId> {
+    asked
+        .iter()
+        .filter_map(|label| match label {
+            Label::Task(n) => labels
+                .tasks
+                .get(n.wrapping_sub(1))
+                .and_then(|task| lead::lead_of(core, task))
+                .map(|(_, lead)| lead),
+            Label::Agent(n) => labels.agents.get(n.wrapping_sub(1)).cloned(),
+        })
+        .collect()
+}
+
+/// The sessions a `RESUME T1 A3` answer names; `None` for any other answer.
+pub(super) fn resume_named(core: &Core, labels: &Labels, answer: &str) -> Option<Vec<SessionId>> {
+    resume_labels(answer).map(|asked| named(core, labels, &asked))
+}
+
+/// Whether `first`, an answer's first line, is one of the words that
+/// start, pass on, go on or answer, not a reply.
+pub(super) fn is_control(first: &str) -> bool {
+    [START, PASS, RESUME, ANSWER, SAY]
+        .iter()
+        .any(|w| first.starts_with(w))
+}
+
+/// The prompt of the Coordinator's look after a report: `instructions`,
+/// what Ovra knows and the conversation so far, with what its labels name.
+pub(super) async fn follow_prompt(
+    core: &Core,
+    project: &ProjectId,
+    instructions: &str,
+) -> Option<(String, Labels)> {
+    let (facts, labels) = facts(core, project).await;
+    let conversation = conversation(core, project, u64::MAX);
+    Some((
+        format!(
+            "{instructions}\n<ovra-facts>\n{facts}</ovra-facts>\n\n<conversation>\n{conversation}</conversation>\n"
+        ),
+        labels,
+    ))
+}
+
 /// The label of a `TASK T2` or `TASK A5` answer.
 fn pass_label(answer: &str) -> Option<Label> {
     let first = answer.trim().lines().next()?.trim().trim_matches('`');
@@ -579,7 +616,7 @@ fn cut(text: &str) -> String {
 
 /// The reply to show, or `None` when the Coordinator asked for a task or
 /// said nothing.
-fn parsed(answer: &str) -> Option<String> {
+pub(super) fn parsed(answer: &str) -> Option<String> {
     let answer = answer.trim();
     let first = answer.lines().next().unwrap_or("").trim().trim_matches('`');
     if answer.is_empty() || first.starts_with(START) {
@@ -594,7 +631,7 @@ fn parsed(answer: &str) -> Option<String> {
 /// What the facts' labels name: `T1`, `T2`, ... the tasks started from
 /// the conversation, `A1`, `A2`, ... the project's sessions.
 #[derive(Default)]
-struct Labels {
+pub(super) struct Labels {
     tasks: Vec<crate::protocol::orchestration::TaskId>,
     agents: Vec<SessionId>,
     /// `Some` until an answer takes it.

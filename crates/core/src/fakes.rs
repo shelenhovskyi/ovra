@@ -1214,7 +1214,9 @@ pub struct ScriptedAgent {
     /// starts with "Resume" goes on with every stopped or failed line the
     /// facts label (`RESUME T1 A1 A3`); one that starts with a word in
     /// brackets (`[TASK A2] ...`) answers that word; any other asks for a
-    /// task.
+    /// task. The Coordinator's look after a report (no `<message>`) goes
+    /// on with every failed line when the person's last line says "Take it
+    /// on", writes a note for "Keep me posted", and is quiet otherwise.
     pub answered_once: Mutex<Vec<AgentSpec>>,
     /// Set, `answer_once` fails with it.
     pub answer_error: Mutex<Option<String>>,
@@ -1587,11 +1589,28 @@ impl AgentRuntime for ScriptedAgent {
                 Some(format!("Q{n}={option}"))
             })
             .collect();
+        // The Coordinator's own look after a report: by the person's last line.
+        let follow = !spec.prompt.contains("<message>\n") && spec.prompt.contains("<conversation>");
+        let person = spec
+            .prompt
+            .lines()
+            .rev()
+            .find_map(|l| l.strip_prefix("Person: "))
+            .unwrap_or_default()
+            .to_owned();
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
         }
-        let answer = if settles {
+        let answer = if follow {
+            if person.contains("Take it on") {
+                format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
+            } else if person.contains("Keep me posted") {
+                "The login fix moved on.".to_owned()
+            } else {
+                "QUIET".to_owned()
+            }
+        } else if settles {
             by_rule.unwrap_or_else(|| "NONE".to_owned())
         } else if message.ends_with('?') {
             format!("Answer: {message}{branch}")

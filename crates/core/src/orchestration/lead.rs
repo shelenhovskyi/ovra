@@ -82,6 +82,8 @@ struct Inner {
     /// Parts the person's answer to their question woke: their turn's end
     /// tells the coordinator, although only Ovra's delivery started it.
     answered: BTreeSet<SessionId>,
+    /// Sessions the Coordinator went on with by itself after a report.
+    followed: BTreeSet<SessionId>,
     /// Looks not taken yet, per task: a task that just changed may still
     /// be about to work (or be retried), so others' results wait for it.
     pending: BTreeMap<TaskId, u32>,
@@ -507,7 +509,21 @@ fn flush(core: &Core, project: &ProjectId, working: Vec<SessionId>) {
     if items.is_empty() {
         return;
     }
+    // A task that came to something other than a wait may be news to act
+    // on: the Coordinator decides whether to go on or say a word.
+    let settled = items
+        .iter()
+        .any(|i| !matches!(i.outcome, Outcome::Approval | Outcome::Question));
     coordinator::say(core, project, Said::Report { items, working });
+    if settled {
+        super::follow::after_report(core, project);
+    }
+}
+
+/// Whether the Coordinator may go on with the failed `session` by itself:
+/// once per session, so a task that keeps failing waits for the person.
+pub(super) fn went_on_by_itself(lead: &Lead, session: &SessionId) -> bool {
+    lead.with(|i| i.followed.insert(session.clone()))
 }
 
 /// What the lead said last in its latest turn, as the outcome: the
@@ -753,7 +769,7 @@ pub(super) fn pass_on(core: &Core, lead: &SessionId, text: String) -> super::Res
 
 /// What a session the person asks to go on with is told, in Ovra's words:
 /// the first line is the one the person reads in the transcript.
-const GO_ON_NOTE: &str = "The person asked the Coordinator to go on with this work.\n\
+pub(super) const GO_ON_NOTE: &str = "The person asked the Coordinator to go on with this work.\n\
      Continue the task where it stopped: check what is already done first, and do not redo it.";
 
 /// What came of the person's ask to go on with stopped work.
@@ -793,6 +809,7 @@ pub(super) async fn resume_asked(
     asked: &[SessionId],
     text: &str,
     ceiling: AccessLevel,
+    note: &str,
 ) -> GoneOn {
     let mut leads = Vec::new();
     let mut parts = Vec::new();
@@ -922,7 +939,7 @@ pub(super) async fn resume_asked(
             continue;
         }
         let note = vec![
-            (GO_ON_NOTE.to_owned(), MessageFrom::Ovra),
+            (note.to_owned(), MessageFrom::Ovra),
             (text.to_owned(), MessageFrom::Person),
         ];
         match review::continue_session(core, &session, note).await {

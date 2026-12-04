@@ -362,8 +362,10 @@ async fn a_stopped_task_is_not_passed_on_and_agent_words_stay_data() {
         .lock()
         .map(|a| a.clone())
         .unwrap_or_default();
-    let facts = asked[0]
-        .prompt
+    // The answer to the message, not the Coordinator's own look after a report.
+    let answered = asked.iter().rfind(|a| a.prompt.contains("<message>"));
+    let facts = answered
+        .map_or("", |a| a.prompt.as_str())
         .split("\n<ovra-facts>\n")
         .nth(1)
         .unwrap_or("");
@@ -896,4 +898,84 @@ async fn a_task_that_wants_one_approval_after_another_says_so_once() {
             })
             .collect();
     assert_eq!(said, [Outcome::Approval, Outcome::Done { decided: None }]);
+}
+
+/// Sends the person's `text` in the Coordinator conversation.
+async fn tell(core: &Core, text: &str) {
+    ok(
+        core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}}),
+    )
+    .await;
+}
+
+/// The conversation's lines of one kind, by `pick`.
+fn lines<T>(core: &Core, pick: impl Fn(Said) -> Option<T>) -> Vec<T> {
+    crate::orchestration::coordinator::entries(core, &ProjectId("p1".into()))
+        .into_iter()
+        .filter_map(|e| pick(e.said))
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn asked_to_take_it_on_the_coordinator_goes_on_once_with_what_failed() {
+    let (core, _) = core_with(vec![(
+        vec!["Crash"],
+        vec![
+            vec![Step::Fail("Tests crashed")],
+            vec![Step::Fail("Tests crashed again")],
+        ],
+    )])
+    .await;
+    let mut rx = core.subscribe();
+    tell(&core, "Take it on: fix the Crash in the tests").await;
+    next_report(&mut rx).await;
+    // It went on by itself, as the person's ask: once.
+    for _ in 0..3 {
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    }
+    let resumed = lines(&core, |s| match s {
+        Said::Resumed { sessions, .. } => Some(sessions),
+        _ => None,
+    });
+    assert_eq!(resumed.len(), 1, "{:?}", lines(&core, Some));
+    assert_eq!(resumed[0].len(), 1);
+    let said = core
+        .sessions()
+        .find(&resumed[0][0], |s| s.transcript())
+        .unwrap_or_default();
+    let note = said.iter().find_map(|m| match m {
+        AgentMessage::UserText { text, from } if text.starts_with("The Coordinator goes on") => {
+            Some(from.clone())
+        }
+        _ => None,
+    });
+    assert_eq!(note, Some(MessageFrom::Ovra));
+}
+
+#[tokio::test(start_paused = true)]
+async fn asked_to_keep_them_posted_the_coordinator_writes_a_note_and_is_quiet_otherwise() {
+    let (core, _) = core_with(Vec::new()).await;
+    let mut rx = core.subscribe();
+    tell(&core, "Fix the login and Keep me posted").await;
+    next_report(&mut rx).await;
+    let note = loop {
+        if let Some(Event::Coordinator(CoordinatorEvent::Message {
+            entry: Some(entry), ..
+        })) = Core::next_event(&mut rx).await
+            && let Said::Reply { text, reply_to } = entry.said
+        {
+            break (reply_to, text);
+        }
+    };
+    assert_eq!(note, (1, "The login fix moved on.".to_owned()));
+
+    tell(&core, "Fix the signup form").await;
+    next_report(&mut rx).await;
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    let replies = lines(&core, |s| match s {
+        Said::Reply { reply_to, .. } => Some(reply_to),
+        _ => None,
+    });
+    assert_eq!(replies, [1], "quiet when nobody asked");
 }

@@ -80,6 +80,16 @@ before.
    "While you were away" line also counts the reports written meanwhile
    ("2 done, 1 failed") above the live list of what waits.
 
+8. **On its own.** After a report in which a task came to something other
+   than a wait, the Coordinator looks once more, read-only
+   (`orchestration/follow.rs`, `agents/roles/coordinator-follow.md`): when
+   the person's own lines asked it to take the work on, it goes on with
+   what failed (`RESUME`, never what the person stopped, never Full access,
+   Bypass or above the box's level, once per session, the person's latest
+   line passed on as theirs after Ovra's note); when they asked to be kept
+   informed, it writes a short note in their language; otherwise it says
+   nothing. The owner asked for this on 2026-12-04.
+
 The Coordinator stays read-only: the answer run keeps `Read`, `Grep` and
 `Glob` only; reports, retries and passing a message on are Ovra's own code,
 not the model's tools. The model can only pick a label from the facts, and
