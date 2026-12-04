@@ -484,13 +484,28 @@ fn find(db: &Connection, id: &ProjectId) -> Result<Project> {
 }
 
 fn project_from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
+    let root: String = row.get(2)?;
     Ok(Project {
         id: ProjectId(row.get(0)?),
         name: row.get(1)?,
-        root: row.get(2)?,
+        parent: enclosing_repo(Path::new(&root), std::env::home_dir().as_deref()),
+        root,
         last_opened_ms: row.get(3)?,
         trusted: row.get(4)?,
     })
+}
+
+/// The folder name of the nearest git repository above `root`, if `root` lies
+/// inside one: `tgym` for a project opened at `tgym/ios`. The home folder and
+/// what is above it are not looked at, so a dotfiles repository in the home
+/// folder does not name every project.
+fn enclosing_repo(root: &Path, home: Option<&Path>) -> Option<String> {
+    root.ancestors()
+        .skip(1)
+        .take_while(|dir| home.is_none_or(|home| *dir != home && !home.starts_with(dir)))
+        .find(|dir| dir.join(".git").exists())
+        .and_then(|dir| dir.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
 }
 
 /// Resolves symlinks and `..` so one folder is one project.

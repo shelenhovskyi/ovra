@@ -14,6 +14,11 @@ pub struct Project {
     pub name: String,
     /// Absolute path of the project root.
     pub root: String,
+    /// The git repository the project's folder sits inside, by its folder
+    /// name, when the folder is a part of a bigger repository (`tgym` for
+    /// `tgym/ios`). Shown before the name, as the name alone is ambiguous.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     /// Unix time in milliseconds when the project was last opened.
     pub last_opened_ms: Option<u64>,
     /// Whether the user trusts the project's own agent configuration (its

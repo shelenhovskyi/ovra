@@ -6,6 +6,8 @@ export type Project = {
   id: ProjectId;
   name: string;
   root: string;
+  /** The git repository the folder sits inside (`tgym` for `tgym/ios`), shown before the name. */
+  parent?: string;
   last_opened_ms: number | null;
   /** Whether the user trusts the project's own agent configuration; it loads only while unchanged. */
   trusted: boolean;

@@ -3,13 +3,13 @@
 // project's own colour, the only place that colour shows. Its name is in the
 // tooltip; the text beside it, or the label of what holds it, says it to screen readers.
 import type { Project } from "../lib/protocol";
-import { openProjects, projectMark } from "./open-projects.svelte";
+import { openProjects, projectMark, projectTitle } from "./open-projects.svelte";
 
 let { project, small = false }: { project: Project; small?: boolean } = $props();
 const hue = $derived(openProjects().hue(project.id));
 </script>
 
-<span class="pmark" class:small style:--hue={hue} title={project.name} aria-hidden="true">{projectMark(project.name)}</span>
+<span class="pmark" class:small style:--hue={hue} title={projectTitle(project)} aria-hidden="true">{projectMark(project.name)}</span>
 
 <style>
   .pmark {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "../lib/protocol";
 import { FakeCore } from "../tree/fake-core";
-import { OpenProjects, projectMark } from "./open-projects.svelte";
+import { OpenProjects, projectMark, projectTitle } from "./open-projects.svelte";
 
 const project = (id: string, name = id): Project => ({
   id,
@@ -84,5 +84,12 @@ describe("project mark", () => {
     expect(projectMark("ai-dev-process-template")).toBe("AD");
     expect(projectMark("x")).toBe("X");
     expect(projectMark("")).toBe("?");
+  });
+});
+
+describe("project title", () => {
+  it("names the repository a project sits in before it, when there is one", () => {
+    expect(projectTitle({ name: "ios", parent: "tgym" })).toBe("tgym / ios");
+    expect(projectTitle({ name: "ovra" })).toBe("ovra");
   });
 });

@@ -607,3 +607,20 @@ fn a_crashed_shared_mode_store_is_recovered() {
     let store = Store::open(copy.path()).expect("recover");
     assert_eq!(names(&store.list().expect("list")), ["kept"]);
 }
+
+#[test]
+fn enclosing_repo_names_the_repository_a_project_sits_in() {
+    let dir = TempDir::new().expect("temp dir");
+    let base = dir.path().canonicalize().expect("canonical temp dir");
+    let ios = base.join("tgym").join("apps").join("ios");
+    std::fs::create_dir_all(&ios).expect("create folders");
+    assert_eq!(enclosing_repo(&ios, None), None, "no repository above");
+
+    std::fs::create_dir(base.join("tgym").join(".git")).expect("create .git");
+    assert_eq!(enclosing_repo(&ios, None).as_deref(), Some("tgym"));
+    // A repository's own root has no parent to show.
+    assert_eq!(enclosing_repo(&base.join("tgym"), None), None);
+    // A repository in the home folder, or above it, names nothing.
+    assert_eq!(enclosing_repo(&ios, Some(&base.join("tgym"))), None);
+    assert_eq!(enclosing_repo(&ios, Some(&ios)), None);
+}

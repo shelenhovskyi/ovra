@@ -157,5 +157,10 @@ export function projectMark(name: string): string {
   return letters.toUpperCase();
 }
 
+/** The project's name with the repository it sits in, as words: "tgym / ios". */
+export function projectTitle(project: { name: string; parent?: string }): string {
+  return project.parent ? `${project.parent} / ${project.name}` : project.name;
+}
+
 /** Hues far enough apart to tell up to eight projects by colour. */
 const HUES = [35, 200, 290, 145, 330, 80, 245, 5];

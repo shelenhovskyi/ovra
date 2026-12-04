@@ -116,6 +116,7 @@ impl ProjectStore for MemoryProjects {
         let project = Project {
             id: ProjectId(format!("p{added}")),
             name,
+            parent: None,
             root,
             last_opened_ms: None,
             trusted: false,

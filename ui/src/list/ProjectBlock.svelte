@@ -19,6 +19,8 @@ import type { MenuAnchor } from "../menu/context-menu.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import ProjectMark from "../shell/ProjectMark.svelte";
+import ProjectName from "../shell/ProjectName.svelte";
+import { projectTitle } from "../shell/open-projects.svelte";
 import { type Arrangement, arrange, nest, type Place, placeOf, toEarlier } from "./groups";
 import Row from "./Row.svelte";
 import { urgent } from "./urgent";
@@ -182,7 +184,7 @@ $effect(() => {
 });
 </script>
 
-<section class="block" class:boxed={head} aria-label={head ? project.name : undefined} data-project={project.id}>
+<section class="block" class:boxed={head} aria-label={head ? projectTitle(project) : undefined} data-project={project.id}>
   {#if head}
     <div class="head">
       <!-- The head is the project's Coordinator (owner, 2026-12-04, variant 3): its name, "Coordinator" under it. -->
@@ -192,7 +194,7 @@ $effect(() => {
         data-row="coordinator:{project.id}"
         aria-current={coordinator?.open ? "page" : undefined}
         tabindex={coordinator?.open || (stop === null && workspace.project?.id === project.id) ? 0 : -1}
-        title="Open the {project.name} Coordinator"
+        title="Open the {projectTitle(project)} Coordinator"
         onclick={() => oncoordinator?.()}
         oncontextmenu={(event) => onheadmenu(event)}
       >
@@ -200,7 +202,7 @@ $effect(() => {
           ><ProjectMark {project} /><span class="mini" aria-hidden="true"><Icon name="network" small /></span></span
         >
         <span class="two">
-          <span class="name">{project.name}</span>
+          <span class="name"><ProjectName {project} /></span>
           <span class="sub" class:fresh={coordinator?.fresh}
             >Coordinator{#if coordinator?.text}<span class="status">{` · ${coordinator.text}`}</span>{/if}</span
           >
@@ -279,6 +281,7 @@ $effect(() => {
     display: flex;
     align-items: center;
     gap: 2px;
+    border-radius: var(--r-sm);
   }
   /* The head opens the project's Coordinator: a row of its own, two lines. */
   .who {
@@ -300,9 +303,12 @@ $effect(() => {
   .fold:hover {
     background: var(--s3);
   }
-  .who[aria-current="page"],
-  .who[aria-current="page"]:hover {
+  /* The open Coordinator lights the whole head, up to and under the chevron. */
+  .head:has(.who[aria-current="page"]) {
     background: var(--sel);
+  }
+  .head:has(.who[aria-current="page"]) .who {
+    background: transparent;
   }
   .badge {
     position: relative;

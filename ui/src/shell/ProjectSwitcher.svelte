@@ -16,6 +16,8 @@ import type { Project, ProjectId } from "../lib/protocol";
 import { FolderOpener } from "../tree/folder-opener.svelte";
 import { useOvra } from "./context";
 import Icon from "./Icon.svelte";
+import { projectTitle } from "./open-projects.svelte";
+import ProjectName from "./ProjectName.svelte";
 import { menuTarget } from "./menu";
 import { folderDialogCommand, openAnotherFolder } from "./open-folder";
 import { type ProjectState, projectState } from "./project-state";
@@ -161,12 +163,12 @@ $effect(() => {
     aria-haspopup="menu"
     aria-expanded={open}
     aria-controls={open ? "project-menu" : undefined}
-    aria-label={`Project ${project.name}, switch project`}
+    aria-label={`Project ${projectTitle(project)}, switch project`}
     bind:this={button}
     onclick={() => (open ? close(false) : void show("first"))}
     onkeydown={onButtonKeydown}
   >
-    <span class="label">{project.name}</span>
+    <span class="label"><ProjectName {project} /></span>
     <Icon name="chevron" small />
   </button>
   {#if open}
@@ -180,13 +182,13 @@ $effect(() => {
               type="button"
               role="menuitem"
               tabindex="-1"
-              aria-label={state ? `${other.name}, ${state.word}` : other.name}
+              aria-label={state ? `${projectTitle(other)}, ${state.word}` : projectTitle(other)}
               aria-describedby={`project-menu-root-${other.id}`}
               disabled={opener.busy}
               onclick={() => void switchTo(other)}
             >
               <span class="name"
-                >{other.name}{#if state}<span class="state" data-testid="project-state" data-tip={state.word}
+                ><ProjectName project={other} />{#if state}<span class="state" data-testid="project-state" data-tip={state.word}
                     ><StatusGlyph kind={state.kind} /></span
                   >{/if}</span
               >

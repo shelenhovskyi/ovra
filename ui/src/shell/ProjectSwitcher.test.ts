@@ -96,6 +96,18 @@ describe("ProjectSwitcher", () => {
     expect(document.activeElement).toBe(items()[0]);
   });
 
+  it("puts the repository a project sits in before its name, in the bar and in the menu", async () => {
+    const ios = { ...project("p1", "ios"), parent: "tgym" };
+    const { button, items } = await mountSwitcher(
+      new FakeCore(new Map([["", []]]), [ios, { ...project("p2", "web"), parent: "tgym" }]),
+    );
+    expect(button()?.textContent?.replace(/\s+/g, "")).toBe("tgym/ios");
+    expect(button()?.getAttribute("aria-label")).toBe("Project tgym / ios, switch project");
+    button()?.click();
+    await settle();
+    expect(items()[0]?.getAttribute("aria-label")).toBe("tgym / web");
+  });
+
   it("shows the project's folder in the title bar's own tooltip, not the system one over the bar", async () => {
     const { button } = await mountSwitcher();
     expect(button()?.classList.contains("tip")).toBe(true);
