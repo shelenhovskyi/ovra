@@ -104,6 +104,10 @@ pub(super) struct Entry {
     /// `ReviewItem::ready_ms`.
     #[serde(default)]
     ready_ms: Option<u64>,
+    /// When it became ready, in [`super::settle::tick`]s of this run of
+    /// Ovra: the person's words that settle it come after (`settle`).
+    #[serde(skip)]
+    pub(super) ready_tick: u64,
     /// `ReviewItem::auto_kept`.
     #[serde(default)]
     pub(super) auto_kept: bool,
@@ -250,6 +254,7 @@ fn workspace_in(core: &Core, session: &SessionId, linked: Option<ProjectId>, wor
         kept_from: None,
         step: None,
         ready_ms: None,
+        ready_tick: 0,
         auto_kept: false,
         manual: false,
         held: None,
@@ -265,12 +270,18 @@ pub(super) fn waits_from_now(core: &Core, session: &SessionId) {
     let mut any = false;
     let mine = |r: &&mut Entry| &r.session == session && live(r.state);
     for entry in state.reviews.iter_mut().filter(mine) {
-        entry.ready_ms = Some(agents::now_ms());
+        ready_now(entry);
         any = true;
     }
     if any {
         orchestration.save(&state);
     }
+}
+
+/// `entry` waits for the person from now.
+fn ready_now(entry: &mut Entry) {
+    entry.ready_ms = Some(agents::now_ms());
+    entry.ready_tick = super::settle::tick();
 }
 
 /// Whether the person kept or discarded all of `entry`, with no replace
@@ -2354,14 +2365,14 @@ pub(super) fn request(core: &Core, session: &SessionId, summary: String) -> Resu
         e.summary = Some(summary.clone());
         e.requested = true;
         e.state = state;
-        e.ready_ms = Some(agents::now_ms());
+        ready_now(e);
     })?;
     // Its open items in linked repositories carry the same summary.
     for repo in super::repos::task_repos(core, session).iter().skip(1) {
         if let Some(linked) = of_session_in(core, session, repo).filter(|e| live(e.state)) {
             let _ = update(core, &linked.id, |e| {
                 e.summary = Some(summary.clone());
-                e.ready_ms = Some(agents::now_ms());
+                ready_now(e);
             });
         }
     }
@@ -2434,6 +2445,7 @@ fn open_after(core: &Core, decided: &Entry) -> Entry {
         kept: None,
         kept_from: None,
         ready_ms: Some(agents::now_ms()),
+        ready_tick: super::settle::tick(),
         auto_kept: false,
         // What follows a discard, or an item the person took in hand,
         // is new work they asked for: it waits for them too.

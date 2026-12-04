@@ -37,8 +37,8 @@ use crate::orchestration::direct::Direct;
 use crate::policy::offer::Offer;
 use crate::protocol::agents::SandboxReport;
 use crate::protocol::agents::{
-    AgentKind, AgentMessage, AgentStatus, AgentsEvent, Billing, SessionId, SessionInfo,
-    SessionMode, ToolCall, ToolKind,
+    AgentKind, AgentMessage, AgentStatus, AgentsEvent, Billing, MessageFrom, SessionId,
+    SessionInfo, SessionMode, ToolCall, ToolKind,
 };
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::levels::{Level, LevelPick};
@@ -78,7 +78,26 @@ pub(crate) fn queue_parts(
             "this session runs in a terminal: type the message on its screen",
         ));
     }
-    queue::queue(ctx, session, parts, Vec::new())
+    queue::queue(ctx, session, parts, Vec::new(), false)
+}
+
+/// Runs `f`, which adds messages to `session`'s transcript; with `phone`,
+/// the person's words among them are marked as written on a paired phone,
+/// where Keep and Discard are not allowed: a task's lead may not settle
+/// reviews on them (`docs/adr/0030-the-lead-settles-reviews-on-the-persons-words.md`).
+pub(super) fn on_phone<T>(
+    sessions: &Sessions,
+    session: &SessionId,
+    phone: bool,
+    f: impl FnOnce() -> T,
+) -> T {
+    if !phone {
+        return f();
+    }
+    let _ = sessions.find(session, |s| s.session.phone = true);
+    let out = f();
+    let _ = sessions.find(session, |s| s.session.phone = false);
+    out
 }
 
 /// The model, effort and context `info` asks for.
@@ -191,6 +210,9 @@ struct Session {
     error_retries: u8,
     /// Its current turn reported an error.
     turn_error: bool,
+    /// Set while the person's message from a paired phone is added
+    /// ([`on_phone`]).
+    phone: bool,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -310,6 +332,7 @@ impl Sessions {
                 partial: String::new(),
                 stopped_note: None,
                 asked_folders: Vec::new(),
+                phone: false,
             };
             // What a go-back restored is kept with the checkpoints, if it
             // still can be undone.
@@ -409,6 +432,7 @@ impl Sessions {
             partial: String::new(),
             stopped_note: None,
             asked_folders: Vec::new(),
+            phone: false,
         };
         let _ = self.store.save(&session.stored());
         list.push(session);
@@ -1608,9 +1632,27 @@ impl AgentHost {
                 self.message(AgentMessage::AssistantText { text, parent: None });
             }
         }
-        if let Ok(((message, seq), stuck, activity)) = self.sessions.find(&self.session, |s| {
-            (s.push(message), s.stuck_changed(), s.activity_changed())
-        }) {
+        if let Ok(((message, seq), stuck, activity, phone)) =
+            self.sessions.find(&self.session, |s| {
+                let phone = s.session.phone;
+                (
+                    s.push(message),
+                    s.stuck_changed(),
+                    s.activity_changed(),
+                    phone,
+                )
+            })
+        {
+            if let (
+                AgentMessage::UserText {
+                    text,
+                    from: MessageFrom::Person,
+                },
+                Some(core),
+            ) = (&message, self.sessions.core())
+            {
+                crate::orchestration::person_wrote(&core, &self.session, text, phone);
+            }
             self.sink.emit(AgentsEvent::Message {
                 session: self.session.clone(),
                 message,

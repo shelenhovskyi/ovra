@@ -24,6 +24,8 @@ struct Waiting {
     id: u32,
     parts: Parts,
     images: Vec<AgentImage>,
+    /// Written on a paired phone ([`super::on_phone`]).
+    phone: bool,
 }
 
 impl Later {
@@ -43,7 +45,12 @@ impl SessionView<'_> {
     /// Adds `parts` to the queue of a session whose turn runs or that
     /// waits to start; `Ok(false)` for an idle session, which takes them
     /// now.
-    fn queue(&mut self, parts: &Parts, images: &[AgentImage]) -> Result<bool, ProtocolError> {
+    fn queue(
+        &mut self,
+        parts: &Parts,
+        images: &[AgentImage],
+        phone: bool,
+    ) -> Result<bool, ProtocolError> {
         let status = self.status().clone();
         if self.stopping() || status.is_ended() {
             return Err(conflict("the session has ended"));
@@ -62,6 +69,7 @@ impl SessionView<'_> {
             id: later.made,
             parts: parts.clone(),
             images: images.to_vec(),
+            phone,
         });
         Ok(true)
     }
@@ -74,14 +82,14 @@ impl SessionView<'_> {
     }
 
     /// The oldest message, once its session is idle and not stopping.
-    fn next_queued(&mut self) -> Option<(Parts, Vec<AgentImage>)> {
+    fn next_queued(&mut self) -> Option<(Parts, Vec<AgentImage>, bool)> {
         if self.stopping() || *self.status() != AgentStatus::Idle {
             return None;
         }
         let messages = &mut self.session.later.messages;
         (!messages.is_empty()).then(|| {
             let first = messages.remove(0);
-            (first.parts, first.images)
+            (first.parts, first.images, first.phone)
         })
     }
 
@@ -100,16 +108,21 @@ pub(super) fn queue(
     session: &SessionId,
     parts: Parts,
     images: Vec<AgentImage>,
+    phone: bool,
 ) -> Result<(), ProtocolError> {
     super::requests::check_parts(&parts)?;
-    let queued = ctx.sessions.find(session, |s| s.queue(&parts, &images))??;
+    let queued = ctx
+        .sessions
+        .find(session, |s| s.queue(&parts, &images, phone))??;
     if queued {
         changed(ctx, session);
         Ok(())
     } else {
         let mut parts = parts;
         let commands = super::requests::with_commands(ctx, session, &mut parts);
-        let sent = super::requests::send_parts(ctx, session.clone(), parts, images);
+        let sent = super::on_phone(ctx.sessions, session, phone, || {
+            super::requests::send_parts(ctx, session.clone(), parts, images)
+        });
         super::requests::commands_settled(ctx, session, &commands, sent.is_ok());
         sent
     }
@@ -144,7 +157,8 @@ impl AgentHost {
             return;
         };
         let ctx = core.agents_ctx();
-        let Ok(Some((mut parts, images))) = self.sessions.find(&self.session, |s| s.next_queued())
+        let Ok(Some((mut parts, images, phone))) =
+            self.sessions.find(&self.session, |s| s.next_queued())
         else {
             return;
         };
@@ -153,7 +167,9 @@ impl AgentHost {
         let commands = super::requests::with_commands(&ctx, &self.session, &mut parts);
         // Checked when queued; a session that ended meanwhile refuses, and
         // the transcript says what did not go.
-        let sent = super::requests::send_parts(&ctx, self.session.clone(), parts.clone(), images);
+        let sent = super::on_phone(&self.sessions, &self.session, phone, || {
+            super::requests::send_parts(&ctx, self.session.clone(), parts.clone(), images)
+        });
         super::requests::commands_settled(&ctx, &self.session, &commands, sent.is_ok());
         if let Err(err) = sent {
             let text = parts.first().map(|(t, _)| t.as_str()).unwrap_or_default();

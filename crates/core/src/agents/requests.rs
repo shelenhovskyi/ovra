@@ -319,7 +319,10 @@ pub(crate) async fn agents(
             }
             let (mut parts, images, picks) = person_parts(ctx, &session, text, &context).await?;
             let commands = with_commands(ctx, &session, &mut parts);
-            let sent = send_parts(ctx, session.clone(), parts, images);
+            let phone = matches!(by, DecidedBy::Phone { .. });
+            let sent = super::on_phone(sessions, &session, phone, || {
+                send_parts(ctx, session.clone(), parts, images)
+            });
             commands_settled(ctx, &session, &commands, sent.is_ok());
             sent?;
             if let (Some(core), Some(count)) = (sessions.core(), picks) {
@@ -348,7 +351,8 @@ pub(crate) async fn agents(
                 Some(_) => parts[..parts.len() - 1].to_vec(),
                 None => parts,
             };
-            super::queue::queue(ctx, &session, parts, images)?;
+            let phone = matches!(by, DecidedBy::Phone { .. });
+            super::queue::queue(ctx, &session, parts, images, phone)?;
             Ok(OK)
         }
         AgentsRequest::Aside { session, question } => {

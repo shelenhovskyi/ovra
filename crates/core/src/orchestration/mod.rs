@@ -35,6 +35,7 @@ mod repos;
 mod results;
 mod review;
 mod saved;
+mod settle;
 mod setup;
 mod slots;
 mod step;
@@ -65,6 +66,8 @@ pub(crate) use prepare::work_env;
 pub(crate) use ready::forget_project as forget_ready_copy;
 pub(crate) use review::{end_committed_keeps, review_folder, waits_for_review};
 pub(crate) use saved::restore;
+pub use settle::Settle;
+pub(crate) use settle::person_wrote;
 pub(crate) use slots::{
     Reservation, capacity, research_view as research_limit, reserve, reserve_research, set_limit,
     set_research_limit, start_next_queued, start_queued, view as limit,
@@ -151,6 +154,9 @@ struct State {
     ready: BTreeMap<ProjectId, ready::Ready>,
     /// Items Ovra is keeping for the person now ([`auto_keep`]); not saved.
     keeping: BTreeSet<crate::protocol::review::ReviewId>,
+    /// The person's latest words each task's lead heard ([`settle`]); not
+    /// saved.
+    heard: BTreeMap<SessionId, settle::Heard>,
 }
 
 impl Orchestration {

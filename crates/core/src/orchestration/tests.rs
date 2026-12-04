@@ -4212,6 +4212,7 @@ mod last_step;
 mod lead;
 mod levels;
 mod ready;
+mod settle;
 
 /// A file change by `session` in its worktree, as the runtime maps one.
 fn edit_in(worker: &str, path: &str) -> crate::protocol::agents::ToolCall {
