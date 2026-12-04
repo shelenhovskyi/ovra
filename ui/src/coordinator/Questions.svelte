@@ -6,7 +6,7 @@
 // wait; nothing is sent before Send.
 import { SvelteMap } from "svelte/reactivity";
 import ContextInput from "../agents/ContextInput.svelte";
-import { sendBoxFiles } from "../agents/context.svelte";
+import { ANSWER_IN_MESSAGE, sendAnswerFiles } from "../agents/context.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import type { Need } from "../needs/queue";
 import { useOvra } from "../shell/context";
@@ -68,9 +68,11 @@ async function send(): Promise<void> {
   }));
   try {
     for (const answer of answers) {
-      await boards.answer(answer.task, answer.question, answer.text);
-      // The board carries words only: the files the answer names follow as a message to the task's lead.
-      if (answer.lead) await sendBoxFiles(transport, `answer:${answer.key}`, answer.lead);
+      // The board carries words only: an answer with files goes to the task's lead as the person's message, first.
+      const withFiles = answer.lead
+        ? await sendAnswerFiles(transport, `answer:${answer.key}`, answer.lead, answer.text)
+        : false;
+      await boards.answer(answer.task, answer.question, withFiles ? ANSWER_IN_MESSAGE : answer.text);
       words.delete(answer.key);
     }
     open = null;

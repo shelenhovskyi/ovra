@@ -31,7 +31,7 @@ import {
   contextSuggestions,
   describeItem,
   type Suggestion,
-  sendBoxFiles,
+  sendAnswerFiles,
   type Target,
   WARNINGS,
 } from "./context.svelte";
@@ -279,6 +279,8 @@ $effect(() => {
   layer.setAttribute("aria-hidden", "true");
   layer.dataset.testid = "context-pills";
   box.before(layer);
+  // A field with its own ground would hide the pills under it: the layer takes the ground.
+  layer.style.backgroundColor = getComputedStyle(box).backgroundColor;
   box.classList.add("ctx-over");
   const place = () => {
     const style = getComputedStyle(box);
@@ -340,6 +342,10 @@ const COPIED = [
   "border-bottom-width",
   "border-left-width",
   "border-right-width",
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-bottom-left-radius",
+  "border-bottom-right-radius",
   "box-sizing",
 ];
 
@@ -596,8 +602,9 @@ async function addPaths(get: () => Promise<string[]>): Promise<void> {
  * board): sends its files to `session` as a message of their own, queued
  * behind a running turn, and empties the box's chips.
  */
-export function sendFiles(session: string): Promise<void> {
-  return sendBoxFiles(transport, target, session);
+/** Sends `text` with the box's files to `session` as a message, when it holds files (`sendAnswerFiles`). */
+export function sendWithFiles(session: string, text: string): Promise<boolean> {
+  return sendAnswerFiles(transport, target, session, text);
 }
 
 /** Reads the `@query` at the caret; the parent calls it on input and caret moves. */
@@ -953,9 +960,11 @@ function choose(option: Row): void {
     border-color: transparent;
     pointer-events: none;
   }
-  :global(textarea.ctx-over) {
+  /* The class twice outweighs a field's own scoped ground (`.field` in a component). */
+  :global(textarea.ctx-over.ctx-over) {
     position: relative;
     z-index: 1;
+    background: transparent;
   }
   /* A tint of the text's own colour reads as a pill on every field and theme. */
   :global(.ctx-mirror .pill) {

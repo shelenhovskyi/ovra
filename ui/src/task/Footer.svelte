@@ -6,6 +6,7 @@
 // rule 1). The composer stays under the boxes that still take a message.
 import { tick } from "svelte";
 import ContextInput from "../agents/ContextInput.svelte";
+import { ANSWER_IN_MESSAGE } from "../agents/context.svelte";
 import PlanBar from "../agents/PlanBar.svelte";
 import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -172,14 +173,15 @@ export async function focus(): Promise<void> {
 async function reply(entry: BoardEntry, text: string): Promise<void> {
   const body = text.trim();
   if (!task.board || !body) return;
+  let withFiles = false;
   await task.run(async () => {
-    await boards.answer(task.board as string, entry.id, body);
-    // The board carries words only: the files the answer names follow as a message.
-    await answerFiles?.sendFiles(session.id);
+    // The board carries words only: an answer with files goes as the person's message, first.
+    withFiles = (await answerFiles?.sendWithFiles(session.id, body)) ?? false;
+    await boards.answer(task.board as string, entry.id, withFiles ? ANSWER_IN_MESSAGE : body);
   });
   if (!task.error) {
     answer = "";
-    footer.answer(`Answered: ${body}`);
+    footer.answer(withFiles ? "Answered" : `Answered: ${body}`);
   }
 }
 

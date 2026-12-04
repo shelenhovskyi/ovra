@@ -83,6 +83,8 @@ test("a screenshot goes with a message to the Coordinator and with an answer, as
   await pasteScreenshot(page);
   await expect(field).toHaveValue(/^Like  Screenshot 10\.33/);
   await expect(questions.getByTestId("context-pills").locator(".pill img")).toHaveCount(1);
+  // The field's own ground would hide the pill: the layer under it takes the ground.
+  await expect(field).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await questions.getByRole("button", { name: "Send 2 answers" }).click();
   await expect(questions).toHaveCount(0);
 });

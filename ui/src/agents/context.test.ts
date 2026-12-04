@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Request } from "../lib/protocol";
 import type { Transport } from "../lib/transport";
-import { atQuery, ContextDrafts, describeItem } from "./context.svelte";
+import { atQuery, ContextDrafts, contextDrafts, describeItem, sendAnswerFiles } from "./context.svelte";
 
 describe("atQuery", () => {
   it("finds the @ word the caret is in, and only one that starts a word", () => {
@@ -53,5 +53,31 @@ describe("chips", () => {
     expect(drafts.items("new:p1")).toEqual([{ kind: "file", path: ".env", confirmed: true }]);
     drafts.remove("new:p1", key);
     expect(drafts.of("new:p1")).toEqual([]);
+  });
+
+  it("send an answer with files as the person's message, and nothing for an answer without", async () => {
+    const calls: Request[] = [];
+    const transport = {
+      call: async (request: Request) => {
+        calls.push(request);
+        return { type: "context.checked", data: { notes: [] } };
+      },
+      onEvent: () => () => {},
+    } as unknown as Transport;
+    expect(await sendAnswerFiles(transport, "answer:s1", "s1", "Like this")).toBe(false);
+    await contextDrafts(transport).add("p1", "answer:s1", { kind: "image", path: ".ovra-attachments/a.png" }, true);
+    calls.length = 0;
+    expect(await sendAnswerFiles(transport, "answer:s1", "s1", "Like \u2003a.png ")).toBe(true);
+    expect(calls).toEqual([
+      {
+        method: "agents.queue",
+        params: {
+          session: "s1",
+          text: "Like \u2003a.png ",
+          context: [{ kind: "image", path: ".ovra-attachments/a.png", confirmed: false }],
+        },
+      },
+    ]);
+    expect(contextDrafts(transport).of("answer:s1")).toEqual([]);
   });
 });

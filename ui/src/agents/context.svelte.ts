@@ -225,18 +225,26 @@ export function atQuery(text: string, caret: number): { start: number; query: st
   return { start: caret - query.length - 1, query };
 }
 
-/** What goes with the files of an answer, which go as a message of their own. */
-const FILES_TEXT = "The files my answer names.";
+/** The board's answer when the answer went as a message, with its files. */
+export const ANSWER_IN_MESSAGE = "My answer, with the files it names, is in my message.";
 
 /**
  * For a box whose words go where files cannot (an answer on a task's
- * board): sends the files of `target` to `session` as a message of their
- * own, queued behind a running turn, and empties the box's chips.
+ * board): when `target` holds files, sends `text` with them to `session`
+ * as the person's message (now to an idle session, else after its turn),
+ * empties the box's chips and returns true; the board then gets
+ * `ANSWER_IN_MESSAGE`. Without files, sends nothing and returns false.
  */
-export async function sendBoxFiles(transport: Transport, target: Target, session: string): Promise<void> {
+export async function sendAnswerFiles(
+  transport: Transport,
+  target: Target,
+  session: string,
+  text: string,
+): Promise<boolean> {
   const drafts = contextDrafts(transport);
   const context = drafts.items(target);
-  if (context.length === 0) return;
-  await transport.call({ method: "agents.queue", params: { session, text: FILES_TEXT, context } });
+  if (context.length === 0) return false;
+  await transport.call({ method: "agents.queue", params: { session, text, context } });
   drafts.clear(target);
+  return true;
 }
