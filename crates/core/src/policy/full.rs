@@ -627,8 +627,8 @@ fn code_word(part: &[String], command: &str) -> Option<usize> {
 /// What a program's `code` may name, to check as paths: the code with its
 /// brackets and braces as spaces (a list or a dict names nothing), and each
 /// path in it on its own (a word with a `/`, or one that starts with `.`,
-/// `~`, `[` or `{`), a bracketed part as `*`, the most it may match as a
-/// glob (`~/.cl[a]ude/*`).
+/// `~`, `[` or `{`, but not an index), a bracketed part as `*`, the most
+/// it may match as a glob (`~/.cl[a]ude/*`).
 fn code_names(code: &str) -> Vec<String> {
     let mut names = vec![code.replace(['[', ']', '{', '}'], " ")];
     let separators = |c: char| {
@@ -669,7 +669,19 @@ fn code_names(code: &str) -> Vec<String> {
     }
     for token in strings.into_iter().chain(code.split(separators)) {
         let path = token.contains('/') || token.starts_with(['.', '~', '[', '{']);
-        if path {
+        // An index (`[-1]`, `[1:]`, `[0][2]`) names nothing: as a bare `*`
+        // it would match every name, keys too. A glob of digits, `-` and
+        // `:` alone matches no key, agent or Ovra name either.
+        // No `[` inside a group: a range up to it (`[:-[]`) takes letters,
+        // and Node and Ruby on a Mac match without case.
+        let mut open = false;
+        let index = token.starts_with('[')
+            && token.chars().all(|c| {
+                let ok = c.is_ascii_digit() || matches!(c, '-' | ':' | ']') || (c == '[' && !open);
+                open = (open || c == '[') && c != ']';
+                ok
+            });
+        if path && !index {
             names.push(bracketed_as_star(token));
         }
     }

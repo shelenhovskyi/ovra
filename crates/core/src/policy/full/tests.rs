@@ -748,6 +748,9 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
         "ruby -e 'puts [1, 2].map { |x| x * 2 }'",
         "perl -e 'my @a = (1, 2); print \"$a[0]\\n\"'",
         r#"python3 -c 'print(open("data/x[1].json").read())'"#,
+        // An index alone is no path (`[-1]` read as `*` matched `*.pem`).
+        "xcrun simctl list devices -j | python3 -c \"\nimport json,sys\nd=json.load(sys.stdin)['devices']\nfor rt,ds in d.items():\n    for x in ds:\n        print(rt.split('.')[-1], x['udid'])\n\"",
+        "node -e 'console.log(process.argv.slice(1)[0], x[1:][-2])'",
     ] {
         assert_eq!(asks(command), None, "{command}");
     }
@@ -767,6 +770,15 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
         r#"ruby -e 'puts Dir.glob("/Users/me/Library/Application Support/{dev.ovra.app,x}/ovra.db")'"#,
         r#"python3 -c 'open("/Users/me/Library/Application Support/dev.ovra.app/ovra.db")'"#,
         r#"python3 -c 'import glob; glob.glob("~/[!a]ssh/*")'"#,
+        // Groups that may spell a name are no index.
+        r#"ruby -e 'Dir.glob("{,}{/Users/me/Library/Application Support/dev.ovra.app/ovra.db}")'"#,
+        r#"ruby -e 'Dir.glob("{,}{.env}")'"#,
+        r#"ruby -e 'Dir.glob("{id_rsa}")'"#,
+        r#"python3 -c 'import glob; glob.glob("[s][e][r][v][e][r][.][p][e][m]")'"#,
+        r#"python3 -c 'import glob; glob.glob("[%-0][e][n][v]", include_hidden=True)'"#,
+        r#"python3 -c 'import glob; glob.glob("[a-z]*")'"#,
+        r#"node -e 'require("fs").globSync("[:-[][:-[][:-[][--[][:-[][:-[][:-[]")'"#,
+        r#"ruby -e 'Dir.glob("[--[][:-[][:-[][:-[]", File::FNM_DOTMATCH)'"#,
         // Code the shell changes first is checked as before.
         r#"python3 -c "x = [1, $(cat ~/.ssh/id_rsa)]""#,
         "python3 -c x=[1] ~/.ssh/id_rsa",
