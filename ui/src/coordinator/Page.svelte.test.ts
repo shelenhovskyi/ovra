@@ -157,7 +157,7 @@ it("names what the setup check found, and the API key warning until Got it", asy
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   expect(target.querySelector("[data-testid=coordinator-setup]")?.textContent).toContain(
-    "No sandbox on this computer, and 1 more.",
+    "No sandbox on this computer, and 1 more",
   );
   const key = target.querySelector("[data-testid=coordinator-api-key]");
   expect(key?.textContent).toContain("ANTHROPIC_API_KEY");
@@ -179,8 +179,8 @@ it("says when the project's own Claude settings are off, and Check and trust ope
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
   const note = target.querySelector("[data-testid=coordinator-trust]");
-  expect(note?.textContent).toContain("This project's own Claude settings are off until you trust them (1 warning).");
-  note?.querySelector<HTMLButtonElement>("button")?.click();
+  expect(note?.textContent).toBe("Project's Claude settings off (1 warning)");
+  (note as HTMLButtonElement | null)?.click();
   await settle();
   expect(target.querySelector("[data-testid=coordinator-trust]")).toBeNull();
   expect(target.textContent).toContain("This project has its own Claude settings");

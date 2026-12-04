@@ -267,7 +267,7 @@ function show(tab: SideTab): void {
       <!-- A lead runs in the folder but its parts change copies: only a task that changes the folder itself says so. -->
       {#if info.mode === "direct" && role?.kind !== "coordinator"}
         <span class="folder" data-testid="task-in-folder" title="This task changes your project folder itself, not a copy"
-          >In your folder</span
+          ><Icon name="folder" small />In your folder</span
         >
       {/if}
     {/snippet}
@@ -315,8 +315,12 @@ function show(tab: SideTab): void {
 
 <style>
   /* Warm: no copy stands between this task and the person's files. */
+  /* Where it works, not a state: in the quiet colour, with a folder (owner, 2026-12-04, design-leads 2A). */
   .folder {
-    color: var(--warn);
+    display: inline-flex;
+    gap: var(--sp-1);
+    align-items: center;
+    color: var(--text-2);
     white-space: nowrap;
   }
   /* The access choices open from here, right under More. */

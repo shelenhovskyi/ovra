@@ -132,15 +132,24 @@ $effect(() => {
 });
 </script>
 
-{#if problems.length > 0}
-  <p class="note" data-testid="coordinator-setup">
+<!-- What to check, in one quiet line: each part opens where it is fixed (owner, 2026-12-04, design-leads 5A). -->
+{#if problems.length > 0 || (trustWaiting.waiting && !trustWaiting.shown)}
+  <p class="note quiet" data-testid="coordinator-checks">
     <Icon name="warning" small />
-    <span class="text"
-      >{problems[0]}{problems.length > 1
-        ? `, and ${problems.length - 1} more`
-        : ""}.</span
-    >
-    <button type="button" class="btn sm" onclick={() => openSettings("setup")}>Check setup</button>
+    <span class="text parts">
+      {#if problems.length > 0}<button type="button" class="btn quiet sm" data-testid="coordinator-setup" title="Check setup" onclick={() => openSettings("setup")}
+          >{problems[0]}{problems.length > 1 ? `, and ${problems.length - 1} more` : ""}</button
+        >{/if}{#if problems.length > 0 && trustWaiting.waiting && !trustWaiting.shown}<span class="sep" aria-hidden="true">·</span>{/if}{#if trustWaiting.waiting && !trustWaiting.shown}<button
+          type="button"
+          class="btn quiet sm"
+          data-testid="coordinator-trust"
+          title="Check and trust…"
+          onclick={() => trustWaiting.open?.()}
+          >{trustWaiting.changed ? "Project's Claude settings changed" : "Project's Claude settings off"}{trustWaiting.warnings > 0
+            ? ` (${trustWaiting.warnings} ${trustWaiting.warnings === 1 ? "warning" : "warnings"})`
+            : ""}</button
+        >{/if}
+    </span>
   </p>
 {/if}
 {#if other}
@@ -148,19 +157,6 @@ $effect(() => {
     <Icon name="warning" small />
     <span class="text">{other.text}.</span>
     <button type="button" class="btn sm" disabled={busy} onclick={() => void useOther()}>{other.label}</button>
-  </p>
-{/if}
-{#if trustWaiting.waiting && !trustWaiting.shown}
-  <p class="note" data-testid="coordinator-trust">
-    <Icon name="shield-alert" small />
-    <span class="text"
-      >{trustWaiting.changed
-        ? "This project's own Claude settings changed, so they stay off until you check them"
-        : "This project's own Claude settings are off until you trust them"}{trustWaiting.warnings > 0
-        ? ` (${trustWaiting.warnings} ${trustWaiting.warnings === 1 ? "warning" : "warnings"})`
-        : ""}.</span
-    >
-    <button type="button" class="btn sm" onclick={() => trustWaiting.open?.()}>Check and trust…</button>
   </p>
 {/if}
 {#if keyWarning && !keySeen}
@@ -192,5 +188,19 @@ $effect(() => {
   }
   .note .btn {
     flex: none;
+  }
+  /* The checks' line: no plate, the quiet colour; its parts are the buttons. */
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .note.quiet {
+    padding: 0;
+    color: var(--text-2);
+    background: none;
+  }
+  .sep {
+    margin-inline: var(--sp-1);
   }
 </style>

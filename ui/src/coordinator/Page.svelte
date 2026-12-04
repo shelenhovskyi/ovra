@@ -385,7 +385,8 @@ export function focus(): void {
       <div role="log" aria-label="Conversation with the Coordinator" bind:this={talk}>
         <ol class="talk">
           <li class="said">
-            <p class="who">Coordinator</p>
+            <!-- The page is the Coordinator's: its greeting needs no name above it, but a screen reader hears who speaks. -->
+            <p class="visually-hidden">Coordinator</p>
             <p>Say what you want done. I answer quick questions and start a task, in a separate copy, for real work.</p>
           </li>
           {#each entries as entry (entry.id)}
