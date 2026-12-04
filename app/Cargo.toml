@@ -56,8 +56,13 @@ tokio = { workspace = true, features = ["sync", "time"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Turns WebKit's 60 fps cap off on ProMotion displays (`src/frame_rate.rs`).
 objc2 = "0.6"
+# Reads what a drop hands over only to Ovra, a screenshot's file promise (`src/drop_promise.rs`).
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSFilePromiseReceiver", "NSPasteboard"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSDictionary", "NSError", "NSOperation", "NSString", "NSURL"] }
 
-# The workspace forbids `unsafe`; only `src/frame_rate.rs` allows it.
+# The workspace forbids `unsafe`; only `src/frame_rate.rs` and
+# `src/drop_promise.rs` (macOS APIs) allow it.
 [lints.rust]
 unreachable_pub = "warn"
 unsafe_code = "deny"

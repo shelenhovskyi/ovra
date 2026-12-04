@@ -3590,8 +3590,11 @@ dependencies = [
 name = "ovra-app"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "insta",
  "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "ovra-acp-client",
  "ovra-agent-runtime",
  "ovra-browser",
