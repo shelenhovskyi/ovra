@@ -423,7 +423,11 @@ function copy(value: string): void {
       <div class="card" data-testid="task-plan-wait">
         <span class="buttons spread">
           <p class="line">
-            Your plan reached its usage limit. The task goes on by itself at {aheadText(box.until, Date.now())}.
+            {#if box.retry}
+              The service was busy, so the last turn stopped. Ovra tries again at {aheadText(box.until, Date.now())}.
+            {:else}
+              Your plan reached its usage limit. The task goes on by itself at {aheadText(box.until, Date.now())}.
+            {/if}
           </p>
           <button type="button" class="btn sm" disabled={task.busy} onclick={() => void task.cancelPlanWait()}
             >Don't continue</button

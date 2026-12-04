@@ -38,6 +38,8 @@ export type FooterState = {
   turnFailed: boolean;
   /** When Ovra continues the task by itself: its plan hit its usage limit; null when nothing waits. */
   planWait: number | null;
+  /** That wait tries a turn that failed in passing again, not the plan's limit. */
+  waitRetry?: boolean;
   /** A research answer waits to be saved or handed on. */
   report: boolean;
   /** What the person's last answer in the footer did, and when. */
@@ -61,7 +63,7 @@ export type FooterBox =
   | { kind: "ended" }
   | { kind: "research" }
   | { kind: "error" }
-  | { kind: "plan-wait"; until: number }
+  | { kind: "plan-wait"; until: number; retry: boolean }
   | { kind: "composer" };
 
 export type FooterKind = FooterBox["kind"];
@@ -126,7 +128,8 @@ export function footerBox(state: FooterState): FooterBox {
   const idle = state.status.state === "idle";
   if (state.planReady && idle) return { kind: "plan" };
   if (state.report && idle) return { kind: "research" };
-  if (state.planWait !== null && idle) return { kind: "plan-wait", until: state.planWait };
+  if (state.planWait !== null && idle)
+    return { kind: "plan-wait", until: state.planWait, retry: state.waitRetry === true };
   if (state.turnFailed && idle) return { kind: "error" };
   return { kind: "composer" };
 }

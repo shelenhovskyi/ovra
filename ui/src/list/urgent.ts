@@ -11,6 +11,7 @@ const ORDER: readonly Word[] = [
   "check-failed",
   "setup-failed",
   "waits-for-plan",
+  "tries-again",
   "ready-for-review",
   "working",
   "queued",

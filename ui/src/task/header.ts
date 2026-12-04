@@ -24,6 +24,8 @@ export type HeaderInput = {
   setupFailed?: boolean;
   /** When Ovra continues it by itself: its plan hit its usage limit (`SessionInfo.plan_wait_ms`). */
   planWait?: number | null;
+  /** The wait tries a turn that failed in passing again (`SessionInfo.wait_retry`). */
+  waitRetry?: boolean;
   /** What of the task waits, from the Needs you list (as its card says); undefined: judged from the fields above. */
   needs?: Needs | null;
   /** Nothing works on a turn but work left in the background runs (`taskInBackground`). */
@@ -53,10 +55,10 @@ export function headerState(input: HeaderInput): { word: Word; line: string } {
     input.review?.state ?? null,
     needs,
     input.setupFailed === true,
-    planWait !== null,
+    planWait !== null && (input.waitRetry === true ? "retry" : true),
     input.background === true,
   );
-  if (shown === "waits-for-plan" && planWait !== null)
+  if ((shown === "waits-for-plan" || shown === "tries-again") && planWait !== null)
     return { word: shown, line: `${WORD[shown]} · until ${aheadText(planWait, input.now)}` };
   const since =
     needs === "approval"

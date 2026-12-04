@@ -198,23 +198,31 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
   }
 
   const status = taskStatus(all);
-  const planWait = all.find((s) => s.plan_wait_ms)?.plan_wait_ms ?? null;
+  const resuming = all.find((s) => s.plan_wait_ms);
+  const planWait = resuming?.plan_wait_ms ?? null;
   const setup = failed !== undefined && setupOnly(facts, failed);
   const shown = word(
     status,
     reviewState(reviews.filter((r) => counts(facts, r))),
     needs,
     setup,
-    planWait !== null,
+    planWait !== null && (resuming?.wait_retry === true ? "retry" : true),
     taskInBackground(all),
   );
   const column: Column = needs
     ? "needs"
-    : shown === "working" || shown === "background" || shown === "queued" || shown === "waits-for-plan"
+    : shown === "working" ||
+        shown === "background" ||
+        shown === "queued" ||
+        shown === "waits-for-plan" ||
+        shown === "tries-again"
       ? "working"
       : "finished";
   if (shown === "waits-for-plan" && planWait !== null) {
     line = "Its plan reached its usage limit. It goes on by itself when the limit resets.";
+    since = planWait;
+  } else if (shown === "tries-again" && planWait !== null) {
+    line = "The service was busy, so its last turn stopped. It tries again by itself.";
     since = planWait;
   } else if (column === "working") {
     // The core's activity, said as the live line says it; nothing reported yet is the busy line.
@@ -350,7 +358,7 @@ export const LONG_WAIT = 60 * 60_000;
 /** The state line's time: `waiting 2 h` under Needs you once it is long, `12 min` of work under Working, nothing else. */
 export function sinceText(card: Card, now: number): string {
   if (card.since === null) return "";
-  if (card.word === "waits-for-plan") return `until ${aheadText(card.since, now)}`;
+  if (card.word === "waits-for-plan" || card.word === "tries-again") return `until ${aheadText(card.since, now)}`;
   if (card.column === "needs") return now - card.since < LONG_WAIT ? "" : `waiting ${duration(card.since, now)}`;
   if (card.column === "working" && card.word === "working") return duration(card.since, now);
   return "";

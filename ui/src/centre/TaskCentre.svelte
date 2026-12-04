@@ -280,6 +280,7 @@ function show(tab: SideTab): void {
           failed: task.signedOut !== null || task.setupFailed,
           setupFailed: task.signedOut === null && task.setupFailed,
           planWait: info.plan_wait_ms ?? null,
+          waitRetry: info.wait_retry === true,
           // The same word as the task's row: what waits, from the Needs you list.
           needs: needsOf(needs.list, session),
         }}

@@ -309,6 +309,14 @@ it("a task whose plan hit its usage limit works on: Waits for your plan, until w
   expect(sinceText(c as Card, new Date(2026, 11, 2, 15, 0).getTime())).toBe("until 18:40");
 });
 
+it("a turn the busy service failed works on: Tries again soon, until when", () => {
+  const at = new Date(2026, 11, 2, 18, 40).getTime();
+  const s = session("a", { state: "idle" }, { plan_wait_ms: at, wait_retry: true });
+  const [c] = cards(facts({ sessions: [s] }));
+  expect([c?.word, c?.column, c?.since]).toEqual(["tries-again", "working", at]);
+  expect(c?.line).toBe("The service was busy, so its last turn stopped. It tries again by itself.");
+});
+
 it("a task that follows another names it and says what it waits for", () => {
   const roles = new Map<SessionId, SessionRole>([
     ["a", worker("t1", null, "agent")],

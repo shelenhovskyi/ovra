@@ -116,6 +116,7 @@ check it yet. Merging the two tables is a follow-up.
 | Stopped (status: stopped by the person, or failed)                                      | Failed, Ended, Interrupted                                         |
 | Queued (status)                                                                         | Waiting, Pending                                                   |
 | Waits for your plan (status: the plan's usage limit, until it resets)                   | Rate limited, Paused, Failed                                       |
+| Tries again soon (status: the service was busy; Ovra tries the turn again by itself)    | Retrying, Overloaded, Failed                                       |
 | Ask first (access level)                                                                | Ask me first                                                       |
 | Edit files (access level)                                                               | Ask before commands                                                |
 | Work alone (access level)                                                               | Work on its own, quiet mode                                        |
