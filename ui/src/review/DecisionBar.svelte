@@ -100,15 +100,16 @@ $effect(() => {
 const keeps = $derived(review.keeps);
 /**
  * The agent is still at work on these changes: nothing is decided yet, so no
- * bar stands under its Thinking (the core would refuse Keep). A split task
- * says which part Keep all waits for instead.
+ * bar stands under its Thinking (the core would refuse Keep); for a split
+ * task, while any of its parts with changes still works.
  */
-const working = $derived(!review.split && open.some((i) => atWork(sessions?.byId.get(i.session)?.status)));
+const working = $derived(open.some((i) => atWork(sessions?.byId.get(i.session)?.status)));
 const busy = $derived(review.busy);
 const failed = $derived(failedCheck(open));
 const waits = $derived(keeps.map((i) => keepWaits(i, review.looksAt(i).unseen(i))).find((w) => w !== null) ?? null);
+// A split task's parts are kept together without their protected files: a part that has some is opened instead.
 const ticks = $derived(
-  open.flatMap((item) => {
+  (review.split ? [] : open).flatMap((item) => {
     const looks = review.looksAt(item);
     const shown = protectedTick(looks.includable(item), looks.includableUnseen(item));
     return shown ? [{ item, looks, ...shown }] : [];
@@ -128,7 +129,14 @@ const clash = $derived(
   ) ?? null,
 );
 /** The part Keep all stopped at, while it still waits: the main button opens it. */
-const stuck = $derived(review.split ? (open.find((i) => i.session === review.stuck) ?? null) : null);
+const stuck = $derived(
+  review.split
+    ? (open.find((i) => i.session === review.stuck) ??
+        (keeps.length === 0 && review.keepAllWaits !== null
+          ? (open.find((i) => i.check?.state === "failed" || i.files.some((f) => f.protected)) ?? null)
+          : null))
+    : null,
+);
 /** Keep's words: "Keep all 3" for a split task's parts. */
 const keepWord = $derived(
   review.split
@@ -178,20 +186,20 @@ const compact = $derived((barWidth > 0 && barWidth < COMPACT) || (windowWidth > 
 const gitWarnings = $derived(shown ? [] : open.map(gitWarning).filter((w): w is string => w !== null));
 /** The reason the git warning already gives is not said twice. */
 const held = $derived(gitWarnings.length > 0 && open.some((i) => i.held?.kind === "git") ? null : heldLine(open));
+/**
+ * The row holds two answers, Ask for changes and Keep (owner, 2026-12-04);
+ * Show changes and Discard wait in More. A split task's Keep all waits until
+ * every part was on screen, and a folder task's Keep until its files that can
+ * run code were: Show changes then takes Keep's place.
+ */
+const showsInPlace = $derived(!shown && !stuck && !clash && !failed && (review.split || waits !== null));
 const moved = $derived([
-  // Keep acts without them on screen; Show changes stands beside it, also in a narrow row (Keep is
-  // never the only way on), and in More only where the row holds other answers.
-  ...(!shown && (clash !== null || failed !== null) ? [{ label: "Show changes", run: showChanges }] : []),
-  ...(compact
-    ? [
-        { label: "Ask for changes", run: () => void ask() },
-        { label: "Discard", danger: true, run: () => void discard() },
-      ]
-    : []),
+  ...(!shown && !showsInPlace ? [{ label: "Show changes", run: showChanges }] : []),
+  ...(compact ? [{ label: "Ask for changes", run: () => void ask() }] : []),
+  { label: "Discard", danger: true, run: () => void discard() },
 ]);
 let draft = $state("");
 let confirming = $state(false);
-let discardButton = $state<HTMLButtonElement>();
 let forGoodButton = $state<HTMLButtonElement>();
 /** The failed check an ask to fix was sent for: the button waits until it changes. */
 let fixedFor = $state<string | null>(null);
@@ -258,7 +266,7 @@ async function discard(): Promise<void> {
 async function keepIt(): Promise<void> {
   confirming = false;
   await tick();
-  (discardButton ?? barEl?.querySelector<HTMLElement>('[data-testid="review-more"]'))?.focus();
+  barEl?.querySelector<HTMLElement>('[data-testid="review-more"]')?.focus();
 }
 
 async function discardForGood(): Promise<void> {
@@ -392,7 +400,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
     {/each}
     {#each gitWarnings as warning (warning)}<p class="case" role="note">{warning}</p>{/each}
     {#if waits}<p class="case">{waits}</p>{/if}
-    {#if review.keepAllWaits}<p class="case">{review.keepAllWaits}</p>{/if}
+    {#if review.keepAllWaits && !stuck}<p class="case">{review.keepAllWaits}</p>{/if}
     {#if inbox.error}<p class="case error" role="alert">{inbox.error}</p>{/if}
     {#if asking}
       <textarea
@@ -416,9 +424,6 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
       </div>
     {:else}
       <div class="row decide">
-        {#if !compact}<button type="button" class="btn lg danger" aria-disabled={busy || confirming} bind:this={discardButton} onclick={() => void discard()}
-            >Discard</button
-          >{/if}
         <div class="line">
           {#if confirming}
             <span>{DISCARD_WARNING}</span>
@@ -435,7 +440,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           {:else if held}
             <span class="say" title={held}>{held}</span>
           {:else if !shown}
-            {@const first = review.seenLine ?? showFirstLine(review.list)}
+            {@const first = showFirstLine(review.list)}
             <span class="say" title={first}>{first}</span>
           {:else}
             <span class="say" title={`${readFirst}${keepTitle}`}>{readFirst}{keepLine(keeps, null)}</span>
@@ -471,9 +476,11 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           {#if !compact}<button type="button" class="btn lg" data-ask aria-disabled={busy} onclick={() => void ask()}
               >Ask for changes{#if review.comments.length > 0}&nbsp;· {review.comments.length}{/if}</button
             >{/if}
-          {#if !shown}
-            <button type="button" class="btn lg" data-testid="review-show-changes" onclick={showChanges}>Show changes</button>
-          {/if}
+          {#if showsInPlace}
+            <button type="button" class="btn lg primary" data-testid="review-show-changes" data-need={needKey} onclick={showChanges}
+              >Show changes</button
+            >
+          {:else}
           <button
             type="button"
             class="btn lg primary"
@@ -485,6 +492,7 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
           >
             {keepWord}
           </button>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -540,9 +548,6 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
       order: -1;
       justify-content: flex-start;
       text-align: left;
-    }
-    .decide > .danger {
-      margin-inline-end: auto;
     }
   }
   /* One row: More on the left, the main button on the right; the plain sentence goes to the tooltip. A

@@ -18,6 +18,7 @@ import { registerCommand } from "../keys/commands";
 import { announce, spoke } from "../kit/announce.svelte";
 import type { PermissionId, SessionId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
+import { intoProjectOf } from "../needs/project";
 import { toolKey } from "../needs/queue";
 import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
@@ -51,10 +52,11 @@ const notifier = new Notifier(system);
 /** Focuses the request the notification is about, not just the first one. */
 function review(id: PermissionId): void {
   const need = needs.list.find((n) => n.key === toolKey(id));
-  if (need) void showNeed(workspace, need);
+  if (need) void showNeed(transport, workspace, need);
 }
 
-function openReview(lead: SessionId): void {
+async function openReview(lead: SessionId): Promise<void> {
+  await intoProjectOf(transport, workspace, lead);
   workspace.openSheet({ kind: "task", session: lead, tab: "review" });
 }
 

@@ -276,13 +276,12 @@ describe("a split task's one review of its parts", () => {
   const part = (id: string, session: string, extra: Partial<ReviewItem> = {}) =>
     review(id, { session, mode: "isolated", files: [change(`${id}.md`)], ...extra });
 
-  it("counts the parts seen, and keeps all of them in order without them on screen", async () => {
+  it("finds the next part not seen, and keeps all of them in order without them on screen", async () => {
     const { core, task, see } = await split([part("r2", "s2"), part("r3", "s3")]);
     expect(task.split).toBe(true);
     expect(task.list.repos.map((r) => r.name)).toEqual(["docs", "tests"]);
     expect(task.unseenPart).toBe("s2");
     see("s2");
-    expect(task.seenLine).toBe("1 of 2 parts seen.");
     expect(task.unseenPart).toBe("s3");
     expect(task.shown).toBe(false);
     expect(await task.keep()).toBe(true);

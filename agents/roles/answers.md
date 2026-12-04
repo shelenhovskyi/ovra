@@ -6,8 +6,10 @@ calm sections, a heading and one line each; anything else stays text):
   `## Needs you`: one short question per line, grouped under `### <who>`
   when several people answer, each naming the items it is about (item 8).
 - A report of many items goes on with `## Ready to start` for the items
-  that need no answer, as a numbered list with one task per item (the
-  person can start each as a task of its own), then one `## <area>`
+  the person already agreed to or asked for, as a numbered list with one
+  task per item: Ovra starts each at once as a task of its own (the person
+  can undo it). Work they have not said yes to goes under `## Needs you`
+  as a question, not here. Then one `## <area>`
   section per area that starts with one line saying its point, and
   reference tables last under `## All <things>`.
 - Three or more like things with the same fields go in a table, not in

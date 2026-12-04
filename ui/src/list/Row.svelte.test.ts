@@ -68,22 +68,14 @@ it("pops the glyph of a task that just became ready, not of one that was ready l
   expect(glyph()?.classList.contains("enter")).toBe(false);
 });
 
-it("names a part's state when it needs the person or differs from its task's", () => {
+it("draws no part rows: parts are in the side's Parts tab", () => {
   const task: Card = {
     ...card("wants-approval", null),
-    parts: [
-      { id: "p1", name: "docs", word: "wants-approval" },
-      { id: "p2", name: "lint", word: "ready-for-review" },
-    ],
+    parts: [{ id: "p1", name: "docs", word: "wants-approval" }],
   };
-  app = mount(Row, {
-    target,
-    props: { card: task, selected: "s1", now: Date.now(), stop: null, onopen: () => {} },
-  });
+  app = mount(Row, { target, props: { card: task, selected: "s1", now: Date.now(), stop: null, onopen: () => {} } });
   flushSync();
-  const words = [...target.querySelectorAll(".row.part")].map((r) => r.querySelector(".word")?.textContent ?? null);
-  // What waits for the person is said even when the task says it too.
-  expect(words).toEqual(["Wants approval", "Ready"]);
+  expect(target.querySelectorAll("[data-row]")).toHaveLength(1);
 });
 
 it("shows a task's word only on the open row while it waits, and a question's own glyph", () => {

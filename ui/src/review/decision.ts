@@ -16,8 +16,6 @@ export function keepLine(items: readonly ReviewItem[], branch: string | null): s
   return `Keep adds these changes to ${into}. Nothing is uploaded.`;
 }
 
-const names = (files: readonly FileChange[]) => files.map((f) => f.path).join(", ");
-
 /**
  * Why Keep cannot act yet, else null: a task in the person's folder keeps
  * its protected files only once each was on screen (they are already
@@ -25,7 +23,8 @@ const names = (files: readonly FileChange[]) => files.map((f) => f.path).join(",
  */
 export function keepWaits(item: ReviewItem, unseen: readonly FileChange[]): string | null {
   if (item.mode !== "direct" || unseen.length === 0) return null;
-  return `Look at ${names(unseen)} first: ${unseen.length === 1 ? "it can" : "they can"} run code or change agent rules.`;
+  const files = unseen.length === 1 ? "1 file" : `${unseen.length} files`;
+  return `Look at ${files} first: ${unseen.length === 1 ? "it can" : "they can"} run code or change agent rules.`;
 }
 
 /** The tick for a copy's protected files: what it says, and why it cannot be ticked yet. */
@@ -37,7 +36,7 @@ export function protectedTick(
   const count = includable.length === 1 ? "1 file" : `${includable.length} files`;
   return {
     label: `Also keep ${count} that can run code or change agent rules`,
-    waits: unseen.length > 0 ? `Open ${names(unseen)} first.` : null,
+    waits: unseen.length > 0 ? "Look at them first." : null,
   };
 }
 

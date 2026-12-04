@@ -5,6 +5,7 @@
 // nothing that can be pressed lands where a decision button was (ROUND-3
 // rule 1). The composer stays under the boxes that still take a message.
 import { tick } from "svelte";
+import ContextInput from "../agents/ContextInput.svelte";
 import PlanBar from "../agents/PlanBar.svelte";
 import { taskPrompt } from "../agents/report";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -12,6 +13,7 @@ import { claudeAccounts } from "../agents/setup/claude-accounts.svelte";
 import { signInCommand } from "../agents/setup/claude-texts";
 import WorkerSetup from "../agents/WorkerSetup.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
+import { runsIn } from "../approvals/runs-in";
 import { taskBoards } from "../board/boards.svelte";
 import { handOff } from "../home/hand-off.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
@@ -21,6 +23,7 @@ import type { BoardEntry } from "../lib/protocol/board";
 import DecisionBar from "../review/DecisionBar.svelte";
 import type { OpenReview } from "../review/open-review.svelte";
 import { useOvra } from "../shell/context";
+import { sidePick } from "../side/pick.svelte";
 import Composer from "./Composer.svelte";
 import { DECIDES, ENDED, type FooterKind, RESULT_MS, WITH_COMPOSER } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
@@ -50,6 +53,9 @@ const accounts = claudeAccounts(transport);
 
 let composer = $state<Composer>();
 let answer = $state("");
+/** The answer's field and its files (dropped, pasted or picked with @, as in the composer). */
+let answerField = $state<HTMLTextAreaElement>();
+let answerFiles = $state<ContextInput>();
 /** The height of the last box whose buttons decided something: a result line keeps it. */
 let decided = $state(0);
 let boxEl = $state<HTMLDivElement>();
@@ -165,20 +171,15 @@ export async function focus(): Promise<void> {
 async function reply(entry: BoardEntry, text: string): Promise<void> {
   const body = text.trim();
   if (!task.board || !body) return;
-  await task.run(() => boards.answer(task.board as string, entry.id, body));
+  await task.run(async () => {
+    await boards.answer(task.board as string, entry.id, body);
+    // The board carries words only: the files the answer names follow as a message.
+    await answerFiles?.sendFiles(session.id);
+  });
   if (!task.error) {
     answer = "";
     footer.answer(`Answered: ${body}`);
   }
-}
-
-/** Where a request of the task (or of one of its parts) runs; nothing for a session not known yet: no guess. */
-function runsIn(id: string): string {
-  const name = workspace.project?.name ?? "the project";
-  const mode = sessions.byId.get(id)?.mode;
-  if (mode === "direct") return `your folder ${name}`;
-  if (mode === "research") return `your folder ${name}, reading only`;
-  return mode === "isolated" ? `its copy of ${name}` : "";
 }
 
 function copy(value: string): void {
@@ -192,7 +193,7 @@ function copy(value: string): void {
       <div class="result" style:min-height={decided ? `${decided}px` : null}><ResultLine text={box.text} /></div>
     {:else if box.kind === "approval"}
       {@const asked = { kind: "tool" as const, request: box.request }}
-      <ApprovalBox {asked} page runs={runsIn(box.request.session)} onanswer={(_, __, said) => footer.answer(said)} />
+      <ApprovalBox {asked} page runs={runsIn(box.request, sessions.byId.get(box.request.session)?.mode, workspace.project)} onanswer={(_, __, said) => footer.answer(said)} />
     {:else if box.kind === "question"}
       {@const entry = box.entry}
       {@const body = entry.body.kind === "question" ? entry.body : null}
@@ -222,10 +223,51 @@ function copy(value: string): void {
         {/if}
         <span class="buttons">
           <label for="task-answer" class="visually-hidden">Answer</label>
-          <input id="task-answer" class="field" placeholder="Answer in your words" bind:value={answer} />
+          <textarea
+            id="task-answer"
+            class="field"
+            rows="1"
+            placeholder="Answer in your words"
+            bind:this={answerField}
+            bind:value={answer}
+            oninput={() => answerFiles?.refresh()}
+            onclick={() => answerFiles?.refresh()}
+            onkeydown={(event) => {
+              if (answerFiles?.keydown(event)) return;
+              if (event.code === "Enter" && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                if (answer.trim()) void reply(entry, answer);
+              }
+            }}
+          ></textarea>
           <button type="submit" class="btn" disabled={task.busy || !answer.trim()}>Answer</button>
         </span>
+        <ContextInput
+          bind:this={answerFiles}
+          field={answerField}
+          bind:value={answer}
+          project={session.project}
+          target="answer:{session.id}"
+          id="task-answer-context"
+        />
       </form>
+    {:else if box.kind === "parts-ask"}
+      {@const first = box.parts[0] ?? ""}
+      <div class="card" data-testid="task-parts-ask">
+        <span class="buttons spread">
+          <p class="line">
+            {box.parts.length === 1 ? `${partName(first)} wants approval.` : `${box.parts.length} parts want approval.`}
+          </p>
+          <button
+            type="button"
+            class="btn primary sm"
+            onclick={() => {
+              sidePick.part = first;
+              workspace.setSide({ open: true, tab: "parts", scope: "task" });
+            }}>Open Parts</button
+          >
+        </span>
+      </div>
     {:else if box.kind === "signed-out"}
       {@const command = signInCommand(accounts.state(session.account)?.account.config_dir ?? null)}
       <div class="card" role="alert" data-testid="task-signed-out">
@@ -435,8 +477,12 @@ function copy(value: string): void {
     box-sizing: border-box;
     flex: 1;
     min-width: 0;
-    height: var(--ctl);
-    padding: 0 var(--sp-4);
+    min-height: var(--ctl);
+    max-height: 30vh;
+    /* One line until the answer wraps: then the field grows with it. */
+    field-sizing: content;
+    resize: none;
+    padding: calc((var(--ctl) - 1lh) / 2 - 1px) var(--sp-4);
     color: var(--text);
     font: var(--t-body);
     background: var(--s0);

@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { expectOneScroll } from "../scroll";
 import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test } from "../test";
 
 // Tasks in the new window (docs/specs/redesign-list.md): started from the
@@ -132,42 +133,51 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   await expect(box(page)).toBeFocused();
   await expect(box(page)).toHaveValue("");
 
-  // Its parts ask one by one; the list's warm group and the top bar count what waits, and so does the title.
+  // Its parts ask one by one; the top bar counts what waits, and so does the title. The parts have no rows of
+  // their own: the task's row says the most urgent of them (docs/specs/several-projects.md, S3).
   const list = page.getByRole("navigation", { name: "Tasks" });
   await expect(page.getByTestId("top-bar").getByRole("button", { name: /^Needs you/ })).toHaveText(/3/);
   await expect(page).toHaveTitle("(3) Ovra");
-  for (const part of ["docs", "tests", "lint"])
-    await expect(list.getByRole("button", { name: new RegExp(`^${part}`) })).toContainText("Wants approval");
+  await expect(list.getByRole("button", { name: /^Write the notes/ })).toContainText("Wants approval");
+  await expect(list.getByRole("button", { name: /^(docs|tests|lint)/ })).toHaveCount(0);
 
-  // Next (Alt+J in a browser tab) opens the first part that waits, its request in the dock and focused.
+  // Next (Alt+J in a browser tab) opens the first part that waits beside its task, on the side's Parts tab,
+  // its request focused.
   const task = page.getByRole("main", { name: "Task" });
-  const write = approval(page, "Wants to change a file");
+  const side = page.getByTestId("side");
+  const write = side.getByRole("group", { name: "Approval: Wants to change a file" });
   await page.keyboard.press("Alt+J");
   await expect(write).toBeFocused();
   await expect(write).toContainText("NOTES.md");
+  await expect(side.getByRole("tab", { name: /^Parts/ })).toHaveAttribute("aria-selected", "true");
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  // The others: one from its row in the warm group, the last from the whole
-  // task, which shows its parts' requests too. Allowed there, the result line
-  // holds Allow's place for a moment, then the field comes back.
-  const waiting = list.getByRole("button", { name: /^(docs|tests|lint).*Wants approval$/ });
-  await expect(waiting).toHaveCount(2);
-  await waiting.first().click();
+  // The task's dock does not repeat a part's request: it says which parts want approval, and Open Parts goes there.
+  const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
+  await expect(asks).toContainText("2 parts want approval.");
+  await asks.getByRole("button", { name: "Open Parts" }).click();
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  await expect(waiting).toHaveCount(1);
-  await list.getByRole("button", { name: /^Write the notes/ }).click();
+  await expect(asks).toContainText(/^\w+ wants approval\./);
+  await asks.getByRole("button", { name: "Open Parts" }).click();
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  await expect(task.getByText("Allowed once.")).toBeVisible();
-  await expect(waiting).toHaveCount(0);
+  await expect(side.getByText("Allowed once.")).toBeVisible();
+  await expect(asks).toHaveCount(0);
   await page.clock.fastForward(600);
-  // Then the field comes back, or the parts' decision bar, which stands alone once they are ready.
-  await expect(task.getByTestId("task-composer").or(task.getByTestId("review-keep")).first()).toBeVisible();
-  // A part then waits for review: its dock holds its decision bar.
-  await list.getByRole("button", { name: /^lint/ }).click();
-  await expect(task.getByRole("button", { name: "Ask for changes" })).toBeVisible();
-  // Each part now waits for review instead, in words on its row; the title still counts them.
+  // Then the task's field comes back, or the parts' decision bar, which stands alone once they are ready.
+  await expect(
+    task
+      .getByTestId("task-composer")
+      .or(task.getByTestId("review-keep"))
+      .or(task.getByTestId("review-show-changes"))
+      .first(),
+  ).toBeVisible();
+  // A part then waits for review: its own dock on Parts holds its decision bar.
+  const chips = side.getByRole("group", { name: "Parts" });
+  await chips.getByRole("button", { name: "lint" }).click();
+  await expect(side.getByTestId("part-chat").getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  // Each part now waits for review instead, in words on its chip; the title still counts them.
   await expect(page).toHaveTitle("(3) Ovra");
   for (const part of ["docs", "tests", "lint"])
-    await expect(list.getByRole("button", { name: new RegExp(`^${part}`) })).not.toContainText("Wants approval");
+    await expect(chips.getByRole("button", { name: part })).toHaveAttribute("title", /Ready for review$/);
 });
 
 test("a working agent's text streams under a live line; a reply waits for its step and a side question does not", async ({
@@ -219,6 +229,10 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await task.getByRole("button", { name: "Send", exact: true }).click();
   const status = approval(page, "Wants to run a command");
   await expect(status.locator("pre")).toHaveText("git status");
+  // The request in the dock leaves the log little room: it scrolls alone, with no blank under it.
+  await page.setViewportSize({ width: 1024, height: 520 });
+  await expectOneScroll(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Tidy up/ });
   await expect(row).toContainText("Wants approval");
 
@@ -290,18 +304,22 @@ test("plan first holds the agent's changes until the person approves its plan", 
   await expect(approval(page, "Wants to run a command").locator("pre")).toHaveText("git status");
 });
 
-test("an answer's numbered items each start their own task in one press", async ({ page }) => {
+test("a report's Ready to start items start by themselves; Undo offers them as a question", async ({ page }) => {
   await openProject(page, "ovra-tasks-items-", { git: true });
   await startInFolder(page, "Find bugs");
   const items = page.getByTestId("agent-items");
+  const tasks = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Item/ });
+  await expect(items.getByTestId("agent-items-line")).toHaveText("Started items 1 and 2 as separate tasks.");
+  await expect(tasks).toHaveCount(2);
+  await items.getByRole("button", { name: "Undo" }).click();
+  await expect(items.getByRole("heading", { name: "Start these as separate tasks?" })).toBeVisible();
+  await expect(tasks).toHaveCount(0);
   // A question about the card reaches the agent with the items it shows.
   await items.getByRole("button", { name: "Ask about these" }).click();
   await expect(page.getByRole("textbox", { name: "Message to Claude" })).toHaveValue(/1\. Race in watch\.rs/);
-  await items.getByRole("checkbox", { name: /Race in watch\.rs/ }).check();
-  await items.getByRole("checkbox", { name: /Typo in README\.md/ }).check();
   await items.getByRole("button", { name: "Start all" }).click();
   await expect(items.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
-  await expect(page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Item/ })).toHaveCount(2);
+  await expect(tasks).toHaveCount(2);
 });
 
 test("a file and an issue added with @ go with the task, and always allow adds a rule that the next request meets", async ({

@@ -537,6 +537,11 @@ export class FakeAgentCore implements Transport {
         };
       case "projects.list":
         return { type: "projects.list", data: [...this.projects] };
+      case "projects.open": {
+        const project = this.projects.find((p) => p.id === request.params.id);
+        if (!project) throw new CoreError({ code: "not_found", message: "no such project" });
+        return { type: "projects.project", data: project };
+      }
       case "projects.trust": {
         const { id, trusted, fingerprint } = request.params;
         if (trusted && fingerprint !== this.config.fingerprint)

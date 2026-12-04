@@ -147,7 +147,8 @@ export class ContextDrafts {
    */
   async add(project: ProjectId, target: Target, what: ContextWhat, inline = false): Promise<Chip | undefined> {
     if (this.of(target).some((chip) => same(chip.what, what))) return undefined;
-    const session = target.startsWith("new:") ? undefined : target;
+    // A session's reply box is keyed by the session; other boxes (`new:<project>`, `answer:<session>`) by a name.
+    const session = target.includes(":") ? undefined : target;
     const answer = await this.transport.call({
       method: "context.check",
       params: { project, items: [what], ...(session ? { session } : {}) },
@@ -222,4 +223,20 @@ export function atQuery(text: string, caret: number): { start: number; query: st
   if (!found) return null;
   const query = found[2] ?? "";
   return { start: caret - query.length - 1, query };
+}
+
+/** What goes with the files of an answer, which go as a message of their own. */
+const FILES_TEXT = "The files my answer names.";
+
+/**
+ * For a box whose words go where files cannot (an answer on a task's
+ * board): sends the files of `target` to `session` as a message of their
+ * own, queued behind a running turn, and empties the box's chips.
+ */
+export async function sendBoxFiles(transport: Transport, target: Target, session: string): Promise<void> {
+  const drafts = contextDrafts(transport);
+  const context = drafts.items(target);
+  if (context.length === 0) return;
+  await transport.call({ method: "agents.queue", params: { session, text: FILES_TEXT, context } });
+  drafts.clear(target);
 }

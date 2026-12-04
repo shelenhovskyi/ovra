@@ -539,7 +539,7 @@ async fn an_agent_that_does_not_see_images_gets_their_names() {
     assert!(spec.images.is_empty());
     assert!(
         spec.prompt
-            .contains("\n\nImage: `.ovra-attachments/shot.png`")
+            .contains("\n\nImage: `.ovra-attachments/shot.png`. Read the file to see it")
             && !spec.prompt.contains("attached to this message"),
         "{}",
         spec.prompt

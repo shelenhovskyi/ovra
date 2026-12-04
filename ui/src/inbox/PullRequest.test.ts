@@ -265,7 +265,12 @@ describe("Pull requests from a review", () => {
     const core = await setup([published]);
     expect($("[data-testid=pr-chip]")?.textContent).toBe("PR #7");
     expect(button(/^Open pull request/)).toBeUndefined();
+    // Discard waits in More, beside the bar's two answers.
+    $("[data-testid=review-more]")?.click();
+    await settle();
     expect(button(/^Discard$/)).toBeDefined();
+    $("[data-testid=review-more]")?.click();
+    await settle();
     expect(button(/^Update pull request$/)).toBeUndefined();
 
     core.prStatus = {

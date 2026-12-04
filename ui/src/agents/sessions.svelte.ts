@@ -464,6 +464,15 @@ export class AgentSessions {
     this.saveClosed(info.project);
   }
 
+  /** Undo of a start: the session stops at once, busy or not, and leaves the list (History still has it). */
+  async cancel(id: SessionId): Promise<void> {
+    const info = this.byId.get(id);
+    if (!info) return;
+    if (!isEnded(info.status)) await this.stop(id);
+    this.closed.add(id);
+    this.saveClosed(info.project);
+  }
+
   /** Shows a closed session in its project's list again (History opened it). */
   reopen(id: SessionId): void {
     const info = this.byId.get(id);

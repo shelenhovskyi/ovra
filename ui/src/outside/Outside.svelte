@@ -53,7 +53,7 @@ $effect(() => {
 $effect(() =>
   transport.onOpenNeed?.((key) => {
     const need = needs.list.find((n) => n.key === key);
-    if (need) void showNeed(workspace, need);
+    if (need) void showNeed(transport, workspace, need);
   }),
 );
 </script>

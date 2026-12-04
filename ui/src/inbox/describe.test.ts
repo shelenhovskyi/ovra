@@ -190,7 +190,9 @@ describe("inbox wording", () => {
     }
     const partial = review("r5", { mode: "isolated", state: "partly_approved", not_copied: ["NOTES.md"] });
     expect(itemSummary(partial)).toBe("1 file, 1 not copied");
-    expect(notCopiedHint(partial)).toContain("your version changed since the copy was made: NOTES.md");
+    expect(notCopiedHint(partial)).toBe(
+      "Not copied into your folder: NOTES.md (yours changed since the copy was made). Their diffs are below.",
+    );
     const both = review("r6", {
       mode: "isolated",
       state: "partly_approved",
@@ -198,7 +200,7 @@ describe("inbox wording", () => {
       not_copied: [".envrc", "NOTES.md", "a.rs"],
     });
     expect(notCopiedHint(both)).toBe(
-      "Not copied into your project folder, because your version changed since the copy was made: NOTES.md; and because the task in this folder had changed them too: a.rs; and because they can run code or change agent rules: .envrc. The copy's version of each is in its diff below. Replace yours with the copy's version (you can undo it), copy parts by hand, or keep yours and mark this done.",
+      "Not copied into your folder: NOTES.md (yours changed since the copy was made); a.rs (changed by the task in this folder too); .envrc (can run code or change agent rules). Their diffs are below.",
     );
     // A rename away from a protected path leaves both paths, for the same reason.
     const moved = review("r7", {
@@ -207,8 +209,19 @@ describe("inbox wording", () => {
       files: [change("notes.md", { kind: "renamed", from: "CLAUDE.md", protected: true })],
       not_copied: ["CLAUDE.md", "notes.md"],
     });
-    expect(notCopiedHint(moved)).toContain("because they can run code or change agent rules: CLAUDE.md, notes.md.");
-    expect(notCopiedHint(moved)).not.toContain("your version changed");
+    expect(notCopiedHint(moved)).toBe(
+      "Not copied into your folder: CLAUDE.md and notes.md (can run code or change agent rules). Their diffs are below.",
+    );
+    // Many: a count, not a wall of paths.
+    const many = review("r8", {
+      mode: "isolated",
+      state: "partly_approved",
+      files: ["a", "b", "c"].map((p) => change(`${p}.py`, { protected: true })),
+      not_copied: ["a.py", "b.py", "c.py"],
+    });
+    expect(notCopiedHint(many)).toBe(
+      "Not copied into your folder: 3 files (can run code or change agent rules). Their diffs are below.",
+    );
     expect(fileMarkers(change("a.rs", { blocked: true }), false, "partly_approved")).toEqual([
       "Not copied: it waited for the task in this folder",
     ]);

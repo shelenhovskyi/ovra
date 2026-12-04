@@ -130,11 +130,11 @@ describe("the decision bar's words", () => {
       "These changes are already in your folder; Keep accepts them. Nothing is uploaded.",
     );
     const guarded = change(".mcp.json", { protected: true });
-    expect(keepWaits(review("r1"), [guarded])).toBe("Look at .mcp.json first: it can run code or change agent rules.");
+    expect(keepWaits(review("r1"), [guarded])).toBe("Look at 1 file first: it can run code or change agent rules.");
     expect(keepWaits(review("r1", { mode: "isolated" }), [guarded])).toBeNull();
     expect(protectedTick([guarded], [guarded])).toEqual({
       label: "Also keep 1 file that can run code or change agent rules",
-      waits: "Open .mcp.json first.",
+      waits: "Look at them first.",
     });
     expect(protectedTick([], [])).toBeNull();
   });

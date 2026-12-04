@@ -980,9 +980,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         // agents of their own (ui/src/agents/items.ts).
         (
             "Find bugs",
-            say(
-                "Found two:\n\n1. **Race** in `watch.rs`\n2. Typo in README.md\n\nWant me to fix them?",
-            ),
+            say("Found two.\n\n## Ready to start\n1. **Race** in `watch.rs`\n2. Typo in README.md"),
         ),
         // Each item handed on from that answer ends at once, asking nothing.
         ("Item ", say("Done.")),

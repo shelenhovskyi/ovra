@@ -21,6 +21,7 @@ function state(change: Partial<FooterState> = {}): FooterState {
     setupFailed: false,
     planReady: false,
     decision: null,
+    partsAsk: [],
     partsReview: [],
     turnFailed: false,
     planWait: null,
@@ -42,6 +43,9 @@ describe("footer", () => {
       [{ status: idle }, "composer"],
       [{ approval: request, question, signedOut: "Signed out" }, "approval"],
       [{ question, signedOut: "Signed out" }, "question"],
+      // A part's request is answered on the side's Parts tab: the task says which parts wait.
+      [{ partsAsk: ["w1"], signedOut: "Signed out", decision: review("r1") }, "parts-ask"],
+      [{ approval: request, partsAsk: ["w1"] }, "approval"],
       [{ signedOut: "Signed out", setupFailed: true }, "signed-out"],
       [{ setupFailed: true, decision: review("r1") }, "setup-failed"],
       [{ decision: review("r1"), partsReview: [review("r2")], status: idle, planReady: true }, "decision"],

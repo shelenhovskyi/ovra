@@ -328,13 +328,13 @@ it("saves an idle research answer as a doc under a free name, and opens it", asy
   expect(task.saved).toBeNull();
 });
 
-it("starts one agent in its own copy for each picked item of an answer, and lists none while it works", async () => {
+it("starts one agent in its own copy for each picked item of a report, and lists none while it works", async () => {
   const core = session({ state: "idle" });
   core.transcripts.set("s1", [
     { kind: "user_text", text: "Find bugs", from: "person" },
     {
       kind: "assistant_text",
-      text: "Found:\n\n1. Race in watch.rs\n2. Slow test\n3. Typo in README\n\nShall I fix them?",
+      text: "Found three.\n\n## Ready to start\n1. Race in watch.rs\n2. Slow test\n3. Typo in README",
     },
   ]);
   const { task } = await openTask(core);
@@ -375,7 +375,7 @@ it("makes a picked account the task's project's before its items start, whatever
   const core = session({ state: "idle" });
   core.transcripts.set("s1", [
     { kind: "user_text", text: "Find bugs", from: "person" },
-    { kind: "assistant_text", text: "Found:\n\n1. Race in watch.rs\n2. Slow test\n\nShall I fix them?" },
+    { kind: "assistant_text", text: "Found two.\n\n## Ready to start\n1. Race in watch.rs\n2. Slow test" },
   ]);
   core.projectAccounts.set("p0", "work");
   await claudeAccounts(core).load("p0");
@@ -591,4 +591,55 @@ it("says when a task whose plan hit its limit goes on, and cancels that on reque
   await settle();
   expect(core.sent("agents.cancel_plan_wait").map((c) => c.params)).toEqual([{ session: "s1" }]);
   expect(task.planWait).toBe(null);
+});
+
+it("starts a fresh report's Ready to start items by itself, once, and Undo stops them and offers them again", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Fix it", { state: "idle" });
+  info.status_since_ms = Date.now();
+  core.transcripts.set(info.id, [
+    { kind: "user_text", text: "Fix the pins", from: "person" },
+    {
+      kind: "assistant_text",
+      text: "Done with the first.\n\n## Ready to start\n1. Fix the baseline pin\n2. Fix the lock pin",
+    },
+  ]);
+  const { task } = await openTask(core);
+  const by = { agent: "claude" as const, account: null, model: null };
+  await task.autoStartReady(by);
+  expect(core.sent("orchestration.start")).toHaveLength(2);
+  expect([task.itemsStarted, task.itemsAuto, task.canUndoItems]).toEqual([[1, 2], true, true]);
+  // Asked again (the sheet's effect runs again), nothing more starts.
+  await task.autoStartReady(by);
+  expect(core.sent("orchestration.start")).toHaveLength(2);
+  await task.undoItems();
+  expect(core.sent("agents.stop")).toHaveLength(2);
+  expect([task.itemsStarted, task.items.length]).toEqual([null, 2]);
+  await task.autoStartReady(by);
+  expect(core.sent("orchestration.start")).toHaveLength(2);
+});
+
+it("leaves an old report's Ready to start to the person's press", async () => {
+  localStorage.clear();
+  const core = new FakeAgentCore();
+  const info = core.addSession("p1", "Fix it", { state: "idle" });
+  info.status_since_ms = Date.now() - 31 * 60_000;
+  core.transcripts.set(info.id, [
+    { kind: "user_text", text: "Fix the pins", from: "person" },
+    { kind: "assistant_text", text: "Done.\n\n## Ready to start\n1. Fix the baseline pin" },
+  ]);
+  const { task } = await openTask(core);
+  await task.autoStartReady({ agent: "claude", account: null, model: null });
+  expect([core.sent("orchestration.start").length, task.itemsStarted]).toEqual([0, null]);
+});
+
+it("offers no items from a numbered list that is not a report's Ready to start", async () => {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "assistant_text", text: "Done:\n\n1. Story order kept\n2. Bundle: moved\n3. Readiness test added" },
+  ]);
+  const { task } = await openTask(core);
+  expect(task.items).toEqual([]);
 });

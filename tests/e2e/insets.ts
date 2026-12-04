@@ -45,6 +45,11 @@ export function crampedButtons(within: string | null = null): Cramped[] {
       if (!(n.textContent ?? "").trim() || !holder?.checkVisibility()) continue;
       // Text kept for screen readers only is clipped to nothing.
       if (getComputedStyle(holder).clipPath !== "none" || holder.closest(".visually-hidden, .sr-only")) continue;
+      // A label cut short inside the button (kit/Cut.svelte) fills its capsule on purpose too.
+      if (getComputedStyle(holder).overflow !== "visible" && holder.scrollWidth > holder.clientWidth) {
+        text = false;
+        break;
+      }
       const range = document.createRange();
       range.selectNodeContents(n);
       for (const r of range.getClientRects()) take(r);

@@ -1,35 +1,32 @@
 <script lang="ts">
-// The list (docs/specs/redesign-list.md, track L): the pinned Coordinator
-// row, a warm "Needs you" group, the other tasks in a stable order, and
-// Earlier tasks and Settings at the foot. While the pointer is over the list
-// or the keyboard is in it, no row moves (groups.ts `arrange`); kept and
-// discarded tasks older than a day go to Earlier tasks on their own.
+// The list (docs/specs/redesign-list.md, track L; several projects:
+// docs/specs/several-projects.md): the pinned Coordinator row, then the
+// project's tasks; with several projects open, one block each
+// (ProjectBlock.svelte), each with its own Coordinator row first, and "Open a folder…" and Earlier tasks at the foot. While the
+// pointer is over the list or the keyboard is in it, no row moves.
 // Keys: Up and Down walk the rows, Home and End jump, Enter opens.
-import { untrack } from "svelte";
-import { autoArchive } from "../agents/archive.svelte";
-import { agentPrefs } from "../agents/prefs.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isBusy, isEnded } from "../agents/status";
 import { approvalQueue } from "../approvals/queue.svelte";
 import { taskBoards } from "../board/boards.svelte";
 import { coordinatorBox } from "../coordinator/dock.svelte";
-import { coordinatorThread, startedAgain } from "../coordinator/thread.svelte";
-import { finishedAt, known } from "../home/archive";
 import { type Card, cards, factsOf } from "../home/cards";
 import { listCommands } from "../keys/commands";
 import { formatShortcut, inBrowserTab, isApple, liveKeys } from "../keys/shortcut";
 import { announce } from "../kit/announce.svelte";
 import { clock, tickClock } from "../kit/clock.svelte";
-import { type Place as Drawn, duration, easing, glide, measure } from "../kit/motion";
-import type { SessionId } from "../lib/protocol";
+import type { Project, ProjectId, SessionId } from "../lib/protocol";
 import { type MenuAnchor, openContextMenu } from "../menu/context-menu.svelte";
 import { liveNeeds } from "../needs/live.svelte";
+import { intoProject, intoProjectOf } from "../needs/project";
 import { provideSearchExtras } from "../palette/extras";
 import type { Entry } from "../palette/sources";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
-import { type Arrangement, arrange, keepSame, nest, type Place, placeOf, toEarlier } from "./groups";
-import Row from "./Row.svelte";
+import { openAnotherFolder } from "../shell/open-folder";
+import { openProjects } from "../shell/open-projects.svelte";
+import { keepSame } from "./groups";
+import ProjectBlock from "./ProjectBlock.svelte";
 
 let {
   coordinator = { text: "", fresh: false },
@@ -50,18 +47,31 @@ const sessions = agentSessions(transport);
 const approvals = approvalQueue(transport);
 const boards = taskBoards(transport);
 const waiting = liveNeeds(transport);
+const blocks = openProjects();
 const apple = isApple();
 /** The keys as they work here: in a browser tab, Mod+N belongs to the browser and Alt+N stands in. */
 const hint = (keys: string) => formatShortcut(liveKeys(keys, inBrowserTab()), apple);
 
-const project = $derived(workspace.project);
-/** The cards last drawn, by task: a card that did not change keeps its object, and its row stays as it is. */
-let drawn = new Map<SessionId, Card>();
-const all = $derived.by(() => {
-  const next = project ? keepSame(drawn, cards(factsOf(sessions, approvals, boards, project.id, waiting.list))) : [];
-  drawn = new Map(next.map((c) => [c.id, c]));
+/** The blocks: every open project, the window's own among them even before it joined. */
+const projects = $derived.by((): Project[] => {
+  const own = workspace.project;
+  if (!own) return [];
+  return blocks.list.some((p) => p.id === own.id) ? blocks.list : [...blocks.list, own];
+});
+const several = $derived(projects.length > 1);
+/** The cards last drawn, by project and task: a card that did not change keeps its object, and its row stays as it is. */
+let drawn = new Map<ProjectId, Map<SessionId, Card>>();
+const byProject = $derived.by(() => {
+  const next = new Map<ProjectId, Card[]>();
+  for (const p of projects)
+    next.set(
+      p.id,
+      keepSame(drawn.get(p.id) ?? new Map(), cards(factsOf(sessions, approvals, boards, p.id, waiting.list))),
+    );
+  drawn = new Map([...next].map(([id, list]) => [id, new Map(list.map((c) => [c.id, c]))]));
   return next;
 });
+const all = $derived([...byProject.values()].flat());
 const byId = $derived(new Map(all.map((c) => [c.id, c])));
 const selected = $derived(workspace.selected);
 const now = $derived(clock.now);
@@ -70,13 +80,6 @@ const now = $derived(clock.now);
 let pointer = $state(false);
 let focus = $state(false);
 const held = $derived(pointer || focus);
-let last: Arrangement | null = null;
-/** The open task (a part's task for a part): it keeps its place until the person leaves it. */
-const openTask = $derived(
-  selected === "coordinator"
-    ? null
-    : (all.find((c) => c.id === selected || c.parts.some((p) => p.id === selected))?.id ?? null),
-);
 /**
  * Focus holds the rows only when the keyboard brought it: a row clicked keeps the focus after the
  * pointer leaves, and holding then would keep a task that needs the person among the other tasks.
@@ -88,115 +91,16 @@ function keyboard(target: EventTarget | null): boolean {
     return true;
   }
 }
-/** Where the open task was when the person opened it, or when it first showed while open. */
-let openPlace: Place | null = null;
-const shown = $derived.by(() => {
-  if (openPlace?.id !== openTask) openPlace = openTask ? placeOf(last, openTask) : null;
-  const next = arrange(all, held ? last : null, openPlace);
-  last = next;
-  return next;
-});
-/** A task that follows another sits right under it, a step in. */
-const followsOf = (id: SessionId) => byId.get(id)?.follows ?? null;
-const nested = $derived(nest(shown, followsOf));
-const under = $derived(nested.under);
-const needs = $derived(nested.needs.flatMap((id) => byId.get(id) ?? []));
-const other = $derived(nested.other.flatMap((id) => byId.get(id) ?? []));
 /** The row Tab lands on: the open task or part when it is in the list, else none (the Coordinator row). */
 const stop = $derived(
   selected !== "coordinator" && all.some((c) => c.id === selected || c.parts.some((p) => p.id === selected))
     ? selected
     : null,
 );
+/** A folded block shows no rows: the open task's block unfolds while it is open. */
+const openIn = $derived(selected === "coordinator" ? null : (sessions.byId.get(selected)?.project ?? null));
 
-$effect(() => {
-  if (!project) return;
-  sessions.show(project.id).catch(() => {});
-});
 $effect(tickClock);
-
-// Kept and discarded tasks leave for Earlier tasks once they are a day old
-// (Settings > Agents sets the hours), and a stopped task the Coordinator
-// started again as a new one leaves at once; never the open one, never while
-// the person is in the list. One that needs the person again comes back.
-const archive = autoArchive(sessions);
-const threads = coordinatorThread(transport);
-$effect(() => {
-  if (project) threads.watch(project.id);
-});
-$effect(() => {
-  if (!project || held) return;
-  const id = project.id;
-  const again = startedAgain(threads.entries(id)).filter((task) => byId.has(task));
-  const going = [...toEarlier(all, (task) => finishedAt(sessions, task), agentPrefs.archiveAfterHours, now), ...again];
-  const open = selected;
-  untrack(() => {
-    archive.bringBack(id);
-    for (const task of going)
-      if (task !== open && known(sessions, task) && !archive.needed(task)) void archive.take(id, task);
-  });
-});
-
-// Motion (owner chose "Calm", 2026-12-02): a row that changes place glides
-// there, a new row rises in, and the open row's fill slides to the row it
-// went to. Tasks keep their places while the person is in the list (`held`
-// above); a part row can still come or go. Rows are measured only when the
-// rows or the open one changed, not on every status update.
-// The open row draws its own fill (Row.svelte), so it can never stand apart
-// from its row; only while it slides does a copy travel between the two rows.
-let body: HTMLElement | undefined = $state();
-let ghost: HTMLElement | undefined = $state();
-let sliding = $state(false);
-let before = new Map<string, Drawn>();
-type Box = { id: string; x: number; y: number; w: number; h: number };
-/** The open row before the change: where the fill slides from. */
-let from: Box | null = null;
-let slides = 0;
-const rowsOf = (box: HTMLElement) =>
-  new Map([...box.querySelectorAll<HTMLElement>("[data-row]")].map((row) => [row.dataset.row ?? "", row]));
-function openBox(): Box | null {
-  const row = body?.querySelector<HTMLElement>('[data-row][aria-current="page"]');
-  if (!row) return null;
-  return { id: row.dataset.row ?? "", x: row.offsetLeft, y: row.offsetTop, w: row.offsetWidth, h: row.offsetHeight };
-}
-/** Slides a copy of the fill from the row left to the row opened; the opened row shows its own fill after. */
-function slide(start: Box | null): void {
-  const end = openBox();
-  if (!start || !end || start.id === end.id || !ghost || typeof ghost.animate !== "function") return;
-  const ms = duration("--dur-3");
-  if (ms === 0) return;
-  const at = (b: Box) => ({ transform: `translate(${b.x}px, ${b.y}px)`, width: `${b.w}px`, height: `${b.h}px` });
-  const mine = ++slides;
-  for (const old of ghost.getAnimations()) old.cancel();
-  sliding = true;
-  ghost
-    .animate([at(start), at(end)], { duration: ms, easing: easing(), fill: "forwards" })
-    .finished.catch(() => {})
-    .finally(() => {
-      if (mine === slides) sliding = false;
-    });
-}
-const rowsKey = $derived(
-  [selected, ...[...needs, "|", ...other].map((c) => (typeof c === "string" ? c : `${c.id}:${c.parts.length}`))].join(),
-);
-$effect.pre(() => {
-  void rowsKey;
-  if (!body) return;
-  untrack(() => {
-    before = measure(rowsOf(body as HTMLElement));
-    from = openBox();
-  });
-});
-$effect(() => {
-  void rowsKey;
-  const box = body;
-  if (!box) return;
-  untrack(() => {
-    if (before.size > 0) glide(rowsOf(box), before);
-    slide(from);
-    from = null;
-  });
-});
 
 function run(id: string): void {
   void listCommands()
@@ -220,7 +124,25 @@ function onkeydown(event: KeyboardEvent): void {
   rows[to]?.focus();
 }
 
-function open(id: SessionId): void {
+/** Opens a block's Coordinator: each project keeps its own (owner, 2026-12-04); another block's first opens its project. */
+async function openCoordinatorOf(project: ProjectId): Promise<void> {
+  try {
+    await intoProject(transport, workspace, project);
+  } catch (err) {
+    announce(`Could not open the project: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  workspace.openCoordinator();
+}
+
+/** Opens a task; one of another block first makes its project the window's. */
+async function open(id: SessionId): Promise<void> {
+  try {
+    await intoProjectOf(transport, workspace, id);
+  } catch (err) {
+    announce(`Could not open its project: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
   workspace.openTask(id);
 }
 
@@ -231,7 +153,7 @@ function menu(at: MenuAnchor, id: SessionId): void {
   const busy = info ? isBusy(info.status) || info.status.state === "queued" : false;
   const kept = sessions.reviews.get(id);
   openContextMenu(at, [
-    { label: "Open", run: () => open(id) },
+    { label: "Open", run: () => void open(id) },
     busy && { label: "Stop", run: () => sessions.stop(id) },
     kept?.state === "approved" &&
       kept.can_undo_keep && {
@@ -256,6 +178,22 @@ function menu(at: MenuAnchor, id: SessionId): void {
   ]);
 }
 
+/** A block's More menu: fold or unfold it, or close its project. */
+function headMenu(at: MenuAnchor, project: Project): void {
+  const folded = blocks.isFolded(project.id);
+  openContextMenu(at, [
+    { label: folded ? "Unfold" : "Fold", run: () => blocks.fold(project.id) },
+    { label: "Close project", run: () => closeProject(project) },
+  ]);
+}
+
+/** Closes a block's project; the window's own goes as the project menu closes it, and the next block opens. */
+function closeProject(project: Project): void {
+  if (project.id === workspace.project?.id) run("palette.close_project");
+  else blocks.close(project.id);
+  announce(`Closed ${project.name}.`);
+}
+
 // "Search or run" finds the tasks by name, and hands the typed text to the
 // Coordinator as a new task, or to the open task while it runs.
 const box = coordinatorBox(transport);
@@ -267,7 +205,7 @@ $effect(() =>
         label: card.title,
         detail: card.needs ? "Needs you" : "Task",
         group: "Tasks",
-        run: () => open(card.id),
+        run: () => void open(card.id),
       })),
     forText: (text) => {
       if (!text) return [];
@@ -329,7 +267,7 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
   onfocusout={(e) => (focus = (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null))}
   {onkeydown}
 >
-  <div class="head">
+  {#if !several}<div class="head">
     <button
       type="button"
       class="coordinator"
@@ -345,43 +283,33 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
         {#if coordinator.text}<span class="status" class:fresh={coordinator.fresh}>{coordinator.text}</span>{/if}
       </span>
     </button>
-  </div>
-  <div class="body" class:sliding bind:this={body}>
-    <span class="ghost" bind:this={ghost} aria-hidden="true"></span>
-    {#if needs.length > 0}
-      <!-- No count here: the top bar's "Needs you · N" is the one count (ADR 0022), and it counts parts. -->
-      <!-- Rows settle in place once decided; the heading goes at once when none of them waits any more. -->
-      {#if needs.some((c) => c.needs !== null)}
-        <h2 class="group warm"><Icon name="shield" small />Needs you</h2>
-      {/if}
-      {#each needs as card (card.id)}<Row
-          {card}
-          {selected}
-          {now}
-          {stop}
-          under={under.has(card.id)}
-          onopen={open}
-          onmenu={menu}
-        />{/each}
-    {/if}
-    {#if other.length > 0}
-      <!-- No heading: the gap after Needs you sets the other tasks apart; nothing says when nothing waits. -->
-      {#if needs.length > 0}<div class="gap" aria-hidden="true"></div>{/if}
-      {#each other as card (card.id)}<Row
-          {card}
-          {selected}
-          {now}
-          {stop}
-          under={under.has(card.id)}
-          onopen={open}
-          onmenu={menu}
-        />{/each}
-    {/if}
-    {#if all.length === 0}
-      <p class="empty">No tasks yet.</p>
-    {/if}
+  </div>{/if}
+  <div class="body">
+    {#each projects as project (project.id)}<ProjectBlock
+        {project}
+        all={byProject.get(project.id) ?? []}
+        {sessions}
+        {held}
+        {now}
+        {stop}
+        head={several}
+        folded={several && blocks.isFolded(project.id) && openIn !== project.id}
+        onopen={(id) => void open(id)}
+        onmenu={menu}
+        onfold={() => blocks.fold(project.id)}
+        onheadmenu={(at) => headMenu(at, project)}
+        coordinator={{
+          open: selected === "coordinator" && workspace.project?.id === project.id,
+          ...(workspace.project?.id === project.id ? coordinator : { text: "", fresh: false }),
+          title: `${project.name}'s Coordinator: tell it what to do`,
+        }}
+        oncoordinator={() => void openCoordinatorOf(project.id)}
+      />{/each}
   </div>
   <div class="foot" data-toasts-above>
+    <button type="button" class="row" title={rail ? "Open a folder…" : undefined} onclick={() => void openAnotherFolder()}>
+      <Icon name="folder" /><span class="grow">Open a folder…</span>
+    </button>
     <button type="button" class="row" title={rail ? "Earlier tasks" : undefined} onclick={() => run("agents.history")}>
       <Icon name="clock" /><span class="grow">Earlier tasks</span>
     </button>
@@ -461,52 +389,13 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     padding: var(--sp-2);
     overflow: auto;
   }
-  /* The open row's fill on its way from one row to the next, drawn under the
-     rows; the row it goes to hides its own fill until it arrives. */
-  .ghost {
-    position: absolute;
-    top: 0;
-    left: 0;
-    display: none;
-    background: var(--sel);
-    border-radius: var(--r-sm);
-    pointer-events: none;
-  }
-  .sliding .ghost {
-    display: block;
-  }
-  .body.sliding :global(.row[aria-current="page"]) {
-    background: transparent;
-  }
-  /* A group's name stays at the top while its rows scroll under it. */
-  .group {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: var(--row);
-    margin: var(--sp-2) 0 0;
-    padding: 0 var(--sp-3);
-    color: var(--text-2);
-    font: var(--t-caption);
-    font-weight: 600;
-    background: var(--s1);
-  }
-  .gap {
-    flex: none;
-    height: var(--sp-3);
-  }
-  .group.warm {
-    color: var(--warn);
-  }
-  .empty {
-    margin: var(--sp-3);
-    color: var(--text-2);
-    font: var(--t-small);
-  }
+
+
+
+
+
+
+
   .foot {
     display: flex;
     flex: none;
@@ -557,15 +446,15 @@ async function sendTyped(id: SessionId, title: string, text: string): Promise<vo
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .rail .group,
-  .rail .empty {
+  .rail :global(.group),
+  .rail :global(.empty),
+  .rail :global(.head .name),
+  .rail :global(.head .chevron),
+  .rail :global(.head .more) {
     display: none;
   }
   /* Forced colours drop the fill and the ring: the open Coordinator row keeps an outline in Highlight. */
   @media (forced-colors: active) {
-    .ghost {
-      display: none;
-    }
     .coordinator {
       border: 1px solid CanvasText;
     }

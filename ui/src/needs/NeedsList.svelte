@@ -1,15 +1,19 @@
 <script lang="ts">
-// The rows of the open Needs you list (docs/specs/redesign-board.md, N3):
-// as they were when it opened, in walk order. A row opens its task's sheet;
-// an approval is answered in its row. An answered row stays where it was,
-// as high as it was, and says so: nothing moves under the pointer.
-import ApprovalBox from "../approvals/ApprovalBox.svelte";
+// The rows of the open Needs you list (docs/specs/redesign-board.md, N3), in
+// walk order, one line each (owner, 2026-12-04): the task's word, its name
+// and what waits. A row opens its task's conversation, where the details
+// are; an approval is answered in its row with Deny or Allow. An answered
+// row leaves the list at once: the count drops with it.
+import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
+import { sessionBrowsers } from "../browser/browser.svelte";
 import Cut from "../kit/Cut.svelte";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH } from "../kit/status";
-import type { SessionId } from "../lib/protocol";
+import type { PermissionRequest, Project, SessionId } from "../lib/protocol";
+import { useOvra } from "../shell/context";
+import ProjectMark from "../shell/ProjectMark.svelte";
 import type { Need, Row } from "./queue";
-import { rowText, waited } from "./rows";
+import { askLine, rowText, waited } from "./rows";
 
 let {
   rows,
@@ -17,6 +21,8 @@ let {
   title,
   openTask = null,
   mark = () => null,
+  away = () => "",
+  project = () => null,
   onopen,
 }: {
   rows: Row[];
@@ -28,46 +34,90 @@ let {
   openTask?: SessionId | null;
   /** How the session's agent runs when that is a risk ("No sandbox"), beside its approvals. */
   mark?: (session: SessionId) => string | null;
+  /** Where a request runs when that is not its usual place (`runsAway`), said in its row. */
+  away?: (request: PermissionRequest) => string;
+  /** The project a row belongs to, marked while several are open (docs/specs/several-projects.md). */
+  project?: (need: Need) => Project | null;
   onopen: (need: Need) => void;
 } = $props();
+
+const { transport } = useOvra();
+const queue = approvalQueue(transport);
+const browsers = sessionBrowsers(transport);
+
+const shown = $derived(rows.filter((row) => !row.settled));
+
+// Deny and Allow take a press only a moment after the list opened, so a
+// double click on Needs you never answers (as the approval box does).
+let armed = $state(false);
+$effect(() => {
+  const wait = setTimeout(() => (armed = true), ARM_MS);
+  return () => clearTimeout(wait);
+});
+let failed = $state<string | null>(null);
+
+async function answer(need: Need, allow: boolean): Promise<void> {
+  if (!armed) return;
+  failed = null;
+  if (need.what === "tool") {
+    if (!(await queue.answer(need.request.id, allow ? "allow" : "deny"))) failed = queue.error;
+  } else if (need.what === "site") {
+    try {
+      await browsers.answer(need.ask, allow);
+    } catch (err) {
+      failed = `Could not send the answer: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+}
+
+function name(need: Need): string {
+  return need.session === need.lead ? title(need.lead) : `${title(need.lead)} · ${title(need.session)}`;
+}
 </script>
 
-{#if rows.length === 0}
+{#if shown.length === 0}
   <p class="empty">Nothing is waiting for you.</p>
 {:else}
+  {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
   <ul class="rows">
-    {#each rows as row (row.need.key)}
-      {@const text = rowText(row.need)}
+    {#each shown as row (row.need.key)}
+      {@const need = row.need}
+      {@const asks = openTask !== need.lead && (need.what === "tool" || need.what === "site")}
+      {@const text = rowText(need)}
       {@const glyph = WORD_GLYPH[text.word]}
-      {@const risk = row.need.kind === "approval" && !row.settled ? mark(row.need.session) : null}
-      {@const boxed = openTask !== row.need.lead && (row.need.what === "tool" || row.need.what === "site")}
-      {@const since = row.settled ? "no longer waits" : waited(row.need.since, now)}
-      <li class="row" data-testid="needs-row" data-settled={row.settled}>
+      {@const ask = asks ? askLine(need) : null}
+      {@const risk = need.kind === "approval" ? mark(need.session) : null}
+      {@const elsewhere = asks && need.what === "tool" ? away(need.request) : ""}
+      {@const since = waited(need.since, now)}
+      {@const of = project(need)}
+      <li class="row" data-testid="needs-row">
         <button
           type="button"
           class="open"
-          aria-current={openTask === row.need.lead ? "true" : undefined}
-          onclick={() => onopen(row.need)}
+          title={ask?.whole || undefined}
+          aria-current={openTask === need.lead ? "true" : undefined}
+          onclick={() => onopen(need)}
         >
-          {#if row.settled}
-            <StatusGlyph kind="done" /><span class="word">Answered</span>
-          {:else}
-            <StatusGlyph kind={glyph.kind} still={glyph.still} /><span class="word waits">{WORD[text.word]}</span>
-          {/if}
+          {#if of}<ProjectMark project={of} small /><span class="visually-hidden">{of.name}:</span>{/if}
+          <StatusGlyph kind={glyph.kind} still={glyph.still} />
+          {#if !asks}<span class="word">{WORD[text.word]}</span>{/if}
           <span class="what"
-            ><Cut text={row.need.session === row.need.lead ? title(row.need.lead) : `${title(row.need.lead)} · ${title(row.need.session)}`} />{" "}<span class="line"
-              ><!-- The box below says what it wants: the line does not say it again. -->{#if !boxed}<Cut text={text.line} />{/if}{#if risk}<span class="risk" data-testid="needs-risk">{boxed ? "" : "· "}{risk}</span>{/if}{#if since}<span
-                class="since">· {since}</span
+            ><span class="name"><Cut text={name(need)} /></span>{" "}<span class="line"
+              ><Cut text={ask ? ask.line : text.line} /></span
+            >{#if elsewhere}<span class="risk away" data-testid="needs-away"><Cut text={elsewhere} /></span>{/if}{#if risk}<span class="risk" data-testid="needs-risk">{risk}</span>{/if}{#if since}<span class="since"
+                >{since}</span
               >{/if}</span
-            ></span
           >
         </button>
-        {#if openTask !== row.need.lead}
-          {#if row.need.what === "tool"}
-            <ApprovalBox asked={{ kind: "tool", request: row.need.request }} compact />
-          {:else if row.need.what === "site"}
-            <ApprovalBox asked={{ kind: "site", ask: row.need.ask }} compact />
-          {/if}
+        {#if asks}
+          <span class="answers">
+            <button type="button" class="btn sm" aria-disabled={!armed} onclick={() => void answer(need, false)}
+              >Deny</button
+            >
+            <button type="button" class="btn sm primary" aria-disabled={!armed} onclick={() => void answer(need, true)}
+              >Allow</button
+            >
+          </span>
         {/if}
       </li>
     {/each}
@@ -75,14 +125,15 @@ let {
 {/if}
 
 <style>
-  .empty {
+  .empty,
+  .failed {
     margin: 0;
     padding: var(--sp-2) var(--sp-3);
     color: var(--text-2);
-    font: var(--t-caption);
-  }
-  .empty {
     font: var(--t-small);
+  }
+  .failed {
+    color: var(--danger);
   }
   .rows {
     display: flex;
@@ -94,20 +145,20 @@ let {
   }
   .row {
     display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: var(--sp-1);
     min-width: 0;
+    border-radius: var(--r-sm);
   }
-  .row :global([data-testid="approval-box"]) {
-    margin: 0 var(--sp-2) var(--sp-2);
+  .row:hover {
+    background: var(--s3);
   }
   .open {
-    display: grid;
-    /* The title takes the rest; how long it waits follows the line under it, so a long title is not squeezed. */
-    grid-template-columns: auto calc(var(--sp-12) * 2 + var(--sp-6)) minmax(0, 1fr);
+    display: flex;
+    flex: 1;
     align-items: center;
     gap: var(--sp-2);
-    width: 100%;
+    min-width: 0;
     padding: var(--sp-2) var(--sp-3);
     border: 0;
     border-radius: var(--r-sm);
@@ -117,42 +168,54 @@ let {
     text-align: left;
     cursor: pointer;
   }
-  .open:hover {
-    background: var(--s3);
-  }
   .open[aria-current="true"] {
     background: var(--s2);
   }
   .word {
-    color: var(--text-2);
+    flex: none;
+    color: var(--waits);
     font: var(--t-small);
     white-space: nowrap;
   }
-  .word.waits {
-    color: var(--waits);
-  }
   .what {
     display: flex;
-    flex-direction: column;
+    flex: 1;
+    gap: var(--sp-2);
+    align-items: baseline;
     min-width: 0;
-  }
-  .line,
-  .since {
-    color: var(--text-2);
-    font: var(--t-caption);
     white-space: nowrap;
   }
-  .line {
-    display: flex;
-    gap: var(--sp-1);
+  .name {
+    flex: 0 1 auto;
     min-width: 0;
+    max-width: 50%;
+  }
+  .line {
+    flex: 1 1 0;
+    min-width: 0;
+    color: var(--text-2);
+    font: var(--t-small);
   }
   /* Warm only where it is a risk (P0-3), as on the task's access chip. */
-  .risk {
-    flex: none;
-    color: var(--warn);
-  }
+  .risk,
   .since {
     flex: none;
+    font: var(--t-caption);
+  }
+  .risk {
+    color: var(--warn);
+  }
+  .risk.away {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .since {
+    color: var(--text-2);
+  }
+  .answers {
+    display: flex;
+    flex: none;
+    gap: var(--btn-gap);
+    padding-right: var(--sp-2);
   }
 </style>

@@ -9,6 +9,7 @@
 import { tick } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import ApprovalBox from "../approvals/ApprovalBox.svelte";
+import { runsIn } from "../approvals/runs-in";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
 import type { SessionId } from "../lib/protocol";
@@ -67,15 +68,6 @@ $effect(() => {
   return () => held?.close();
 });
 
-/** Where a request runs, as the task's page says it; nothing for a session not known yet. */
-function runsIn(id: SessionId): string {
-  const name = workspace.project?.name ?? "the project";
-  const mode = sessions.byId.get(id)?.mode;
-  if (mode === "direct") return `your folder ${name}`;
-  if (mode === "research") return `your folder ${name}, reading only`;
-  return mode === "isolated" ? `its copy of ${name}` : "";
-}
-
 /** Show changes: the task opens with its changes, where they can be read. */
 function show(): void {
   workspace.openTask(lead);
@@ -106,7 +98,7 @@ function press(): void {
           <ApprovalBox
             asked={{ kind: "tool", request: need.request }}
             compact
-            runs={runsIn(need.request.session)}
+            runs={runsIn(need.request, sessions.byId.get(need.request.session)?.mode, workspace.project)}
             onanswer={(_, __, text) => onsaid({ text, review: false })}
           />
         {:else if need.what === "site"}

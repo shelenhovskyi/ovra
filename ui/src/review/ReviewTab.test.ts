@@ -246,19 +246,23 @@ describe("a task's Review tab", () => {
     expect(core.sent("review.comment")).toHaveLength(1);
     expect(text("review-decision")).toContain("Sent to the agent.");
 
-    named("Discard")?.click();
-    named("Discard")?.click();
-    await settle();
+    const more = () => target.querySelector<HTMLButtonElement>("[data-testid=review-more]");
+    const discard = async () => {
+      more()?.click();
+      await settle();
+      named("Discard")?.click();
+      await settle();
+    };
+    await discard();
     expect(core.sent("review.reject")).toHaveLength(0);
     expect(text("review-decision")).toContain("This cannot be undone.");
-    // The question is read out and takes the focus; Cancel gives it back to Discard.
+    // The question is read out and takes the focus; Cancel gives it back to More, where Discard is.
     expect(announced.text).toContain("This cannot be undone.");
     expect(document.activeElement).toBe(named("Discard for good"));
     named("Cancel")?.click();
     await settle();
-    expect(document.activeElement).toBe(named("Discard"));
-    named("Discard")?.click();
-    await settle();
+    expect(document.activeElement).toBe(more());
+    await discard();
     named("Discard for good")?.click();
     await settle();
     expect(core.sent("review.reject")).toHaveLength(1);
@@ -293,6 +297,29 @@ describe("a task's Review tab", () => {
     expect(named("Keep changes")).toBeTruthy();
   });
 
+  it("opens a split task's part with protected files instead of a tick and a list of paths", async () => {
+    const core = new FakeReviewCore();
+    core.items = [
+      review("r2", {
+        session: "s2",
+        mode: "isolated",
+        files: [change("a.md"), change(".claude/x.md", { protected: true })],
+      }),
+    ];
+    const inbox = new ReviewInbox(core);
+    await inbox.show("p1");
+    const task = new OpenReview(inbox, "lead", () => [], new ReviewReads());
+    task.parts = () => [{ session: "s2", name: "setup", working: false }];
+    const workspace = new Workspace();
+    app = mount(TestHost, { target, props: { transport: core, review: task, workspace, tab: false } });
+    await settle();
+    expect(target.querySelector("input[type=checkbox]")).toBeNull();
+    expect(text("review-decision")).not.toContain("protected files");
+    expect(text("review-decision")).not.toContain("parts seen");
+    named("Open setup")?.click();
+    expect(workspace.selected).toBe("s2");
+  });
+
   it("keeps a part of a split task whose files the project changed too without Bring in: the core merges", async () => {
     const { core } = await setup(
       review("r1", {
@@ -309,7 +336,7 @@ describe("a task's Review tab", () => {
     expect(core.sent("review.approve")).toHaveLength(1);
   });
 
-  it("offers Keep at once with Show changes beside it, and counts what was read of a big change", async () => {
+  it("offers Keep at once with Show changes in More, and counts what was read of a big change", async () => {
     let asked = 0;
     const files = Array.from({ length: 12 }, (_, i) => change(`src/f${i}.ts`));
     const { core, task } = await setup(review("r1", { mode: "isolated", files }), {
@@ -321,12 +348,15 @@ describe("a task's Review tab", () => {
     });
     const buttons = () =>
       [...target.querySelectorAll(".decide > button, .decide .more > button")].map((b) => b.textContent?.trim());
-    expect(buttons()).toEqual(["Discard", "", "Ask for changes", "Show changes", "Keep changes"]);
+    // Two answers in the row; Show changes and Discard wait in More.
+    expect(buttons()).toEqual(["", "Ask for changes", "Keep changes"]);
     expect(text("review-decision")).toContain("12 files changed.");
+    target.querySelector<HTMLButtonElement>("[data-testid=review-more]")?.click();
+    await settle();
     named("Show changes")?.click();
     await settle();
     expect(asked).toBe(1);
-    expect(buttons()).toEqual(["Discard", "", "Ask for changes", "Keep changes"]);
+    expect(buttons()).toEqual(["", "Ask for changes", "Keep changes"]);
     expect(text("review-decision")).toContain("0 of 12 read. Keep adds these changes");
     // The Keep key keeps, seen or not: Undo takes it back.
     press("KeyK", { key: "K", ctrlKey: true, shiftKey: true });

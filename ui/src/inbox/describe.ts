@@ -362,13 +362,15 @@ export function notCopiedHint(item: ReviewItem, keptFrom: ReadonlyMap<string, st
     const who = keptFrom.get(p);
     if (who) byWorker.set(who, [...(byWorker.get(who) ?? []), p]);
   }
+  // One or two files by name, more as a count: their diffs below list them.
+  const which = (files: readonly string[]) => (files.length <= 2 ? files.join(" and ") : `${files.length} files`);
   const why = [
-    ...[...byWorker].map(([who, files]) => `because you kept ${who}'s different version first: ${files.join(", ")}`),
-    changed.length > 0 ? `because your version changed since the copy was made: ${changed.join(", ")}` : "",
-    waited.length > 0 ? `because the task in this folder had changed them too: ${waited.join(", ")}` : "",
-    left.length > 0 ? `because they can run code or change agent rules: ${left.join(", ")}` : "",
+    ...[...byWorker].map(([who, files]) => `${which(files)} (you kept ${who}'s version first)`),
+    changed.length > 0 ? `${which(changed)} (yours changed since the copy was made)` : "",
+    waited.length > 0 ? `${which(waited)} (changed by the task in this folder too)` : "",
+    left.length > 0 ? `${which(left)} (can run code or change agent rules)` : "",
   ].filter(Boolean);
-  return `Not copied into your project folder, ${why.join("; and ")}. The copy's version of each is in its diff below. Replace yours with the copy's version (you can undo it), copy parts by hand, or keep yours and mark this done.`;
+  return `Not copied into your folder: ${why.join("; ")}. Their diffs are below.`;
 }
 
 /** What reject does: only what the agent's own file tools changed is restored. */

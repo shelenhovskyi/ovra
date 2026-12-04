@@ -80,6 +80,9 @@ it("answers an approval and keeps changes in the Coordinator's rows, with the ta
   // Changes: Show changes opens the task with them in the side.
   button(row("Add slugify"), "Add slugify")?.click();
   await settle();
+  // Show changes waits in More, beside Discard: the row holds Ask for changes and Keep.
+  row("Add slugify")?.querySelector<HTMLButtonElement>("[data-testid=review-more]")?.click();
+  await settle();
   button(row("Add slugify"), "Show changes")?.click();
   await settle();
   expect(workspace.selected).toBe(done.id);

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ReviewItem } from "../lib/protocol";
 import type { Need } from "./queue";
-import { rowText, waited } from "./rows";
+import { askLine, rowText, waited } from "./rows";
 
 const need = (what: Partial<Need> & Pick<Need, "kind" | "what">): Need =>
   ({ key: "k", lead: "s1", session: "s1", task: null, since: null, ...what }) as Need;
@@ -32,4 +32,26 @@ it("says for how long it waits once it is an hour or more, in the largest whole 
     [0, 59_000, 12 * 60_000, 3 * 3600_000, 26 * 3600_000, 3 * 24 * 3600_000].map((ago) => waited(now - ago, now)),
   ).toEqual(["", "", "", "waiting 3 h", "waiting 1 day", "waiting 3 days"]);
   expect(waited(null, now)).toBe("");
+});
+
+it("says what an approval asks in a few words: the agent's own for a command, else the call's summary", () => {
+  const request = (input: object) =>
+    ({
+      id: "q",
+      session: "s1",
+      project: "p1",
+      tool: "Bash",
+      input,
+      title: null,
+      call: { kind: "execute", command: "cd /w && uv run pytest" },
+    }) as unknown as Extract<Need, { what: "tool" }>["request"];
+  const tool = (input: object) => need({ kind: "approval", what: "tool", request: request(input) });
+  expect(askLine(tool({ command: "cd /w && uv run pytest", description: "Run the tests via uv" }))).toEqual({
+    line: "Run the tests via uv",
+    whole: "cd /w && uv run pytest",
+  });
+  expect(askLine(tool({ command: "cd /w && uv run pytest" })).line).toBe("Run cd /w && uv run pytest");
+  expect(
+    askLine(need({ kind: "approval", what: "site", ask: { page: "p", session: "s1", origin: "https://a.test" } })),
+  ).toEqual({ line: "Open https://a.test", whole: "https://a.test" });
 });

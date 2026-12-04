@@ -93,20 +93,58 @@ async function allowWrites(page: Page, count: number, rows: RegExp): Promise<voi
   }
 }
 
+/**
+ * Allows `count` parts' requests "Wants to change a file" from the side's Parts
+ * tab: the task's dock says which parts want approval, Open Parts goes there.
+ */
+async function allowParts(page: Page, count: number): Promise<void> {
+  await row(page, "Write the notes").click();
+  const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
+  const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
+  for (let left = count; left > 0; left--) {
+    await expect(asks).toContainText(left === 1 ? /^\w+ wants approval\./ : `${left} parts want approval.`);
+    await asks.getByRole("button", { name: "Open Parts" }).click();
+    await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  }
+  await expect(asks).toHaveCount(0);
+}
+
+/** The side's Parts tab on the part `name`: its conversation and its own dock. */
+async function openPart(page: Page, name: string): Promise<Locator> {
+  const side = page.getByTestId("side");
+  if (!(await side.isVisible())) await page.getByTestId("centre-side").click();
+  await side.getByRole("tab", { name: /^Parts/ }).click();
+  await side.getByRole("group", { name: "Parts" }).getByRole("button", { name, exact: true }).click();
+  return side.getByTestId("part-chat");
+}
+
+/** Show changes from the bar: its own button where it takes Keep's place (a split task), else in More. */
+async function showChanges(page: Page, bar: Locator): Promise<void> {
+  const own = bar.getByTestId("review-show-changes");
+  if (await own.isVisible()) return own.click();
+  await bar.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Show changes" }).click();
+}
+
+/** Discard waits in the bar's More. */
+async function discard(page: Page, bar: Locator): Promise<void> {
+  await bar.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Discard" }).click();
+}
+
 test("a task's three parts are kept, discarded and sent back from their dock, with Undo after the Keep", async ({
   page,
 }) => {
   const dir = await openGitProject(page, "ovra-review-parts-");
   await start(page, "Write the notes");
-  await allowWrites(page, 3, /^(docs|tests|lint).*Wants approval$/);
-  const task = page.getByRole("main", { name: "Task" });
-  const dock = page.getByTestId("centre-dock");
+  await allowParts(page, 3);
   const side = page.getByTestId("side");
 
-  // Show changes, beside Keep until they were on screen, opens the side on them.
-  await row(page, "docs").click();
-  await expect(task.getByRole("heading", { name: "Write the docs notes." })).toBeVisible();
-  await dock.getByTestId("review-show-changes").click();
+  // A part's own dock is on the side's Parts tab; Show changes, in More until they were on screen, turns the side
+  // to them.
+  let dock = await openPart(page, "docs");
+  await expect(dock).toContainText("Write the docs notes.");
+  await showChanges(page, dock);
   await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
   const review = side.getByTestId("review-tab");
   // A small change in the side reads as one stream: the summary, then each file's diff.
@@ -117,15 +155,15 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   expect((await list.boundingBox())?.width).toBeGreaterThan(200);
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 960, height: 700 });
-  // In a narrow window the side keeps the decision with the changes.
-  await expect(side.getByRole("button", { name: /^Keep changes/ })).toBeVisible();
-  // There the changes open over the window on their first file, with Keep and More in one row.
+  // In a narrow window the side keeps the task's decision with the changes.
+  await expect(side.getByTestId("side-dock").getByTestId("review-decision")).toBeVisible();
+  // There the changes open over the window on their first file, with the decision and More in one row.
   await side.getByRole("button", { name: "Hide the side" }).click();
   await page.getByTestId("centre-side").click();
   const over = page.getByTestId("side-over");
   await expect(over.getByRole("region", { name: "NOTES.md" })).toBeVisible();
   const bar = over.getByTestId("review-decision");
-  await expect(bar.getByRole("button", { name: /^Keep changes/ })).toBeVisible();
+  await expect(bar).toBeVisible();
   await expect(bar.getByRole("button", { name: "Discard" })).toHaveCount(0);
   await bar.getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menuitem", { name: "Discard" })).toBeVisible();
@@ -135,9 +173,10 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await page.keyboard.press("ControlOrMeta+Shift+Enter");
   await expect(over).toBeHidden();
   if (wide) await page.setViewportSize(wide);
+  dock = await openPart(page, "docs");
   await dock.getByRole("button", { name: /^Keep changes/ }).click();
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
-  await expect(task.getByText(/^Kept\./)).toBeVisible();
+  await expect(dock.getByText(/^Kept\./)).toBeVisible();
   // Undo, in the task's More menu and never where Keep was, takes the Keep back; it can be kept again.
   await undoFromMore(page);
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
@@ -145,29 +184,31 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBe("Notes from a worker.\n");
 
   // Discard of a separate copy cannot be undone, so it asks once, in the middle of the bar.
-  await row(page, "tests").click();
-  await expect(task.getByRole("heading", { name: "Write the tests notes." })).toBeVisible();
-  await dock.getByRole("button", { name: "Discard", exact: true }).click();
+  dock = await openPart(page, "tests");
+  await expect(dock).toContainText("Write the tests notes.");
+  await discard(page, dock);
   await dock.getByRole("button", { name: "Discard for good" }).click();
-  await expect(task.getByText(/^Discarded\./)).toBeVisible();
+  await expect(dock.getByText(/^Discarded\./)).toBeVisible();
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 
   // Ask for changes sends the person's words; the rework shows in the same review once the write is allowed.
-  await row(page, "lint").click();
-  await expect(task.getByRole("heading", { name: "Write the lint notes." })).toBeVisible();
-  await dock.getByRole("button", { name: "Ask for changes" }).click();
+  dock = await openPart(page, "lint");
+  await expect(dock).toContainText("Write the lint notes.");
+  // In the side's narrow dock Ask for changes waits in More.
+  await dock.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Ask for changes" }).click();
   await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Say what lint checks.");
   await dock.getByRole("button", { name: "Send to the agent" }).click();
   const rework = dock.getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }));
-  // The side is one for the window and still shows Changes: this part's are on screen already.
-  await expect(side.getByRole("tab", { name: /^Changes/ })).toHaveAttribute("aria-selected", "true");
+  await showChanges(page, dock);
   await expect(review).toContainText("Notes reworked after your comment.");
   // The project moved on with the docs part's Keep, on the same line: no Bring in. Keep merges what it can and
   // leaves only that file for the person, naming the part kept first.
+  dock = await openPart(page, "lint");
   await expect(dock.getByTestId("review-bring-in")).toHaveCount(0);
   await dock.getByTestId("review-keep").click();
-  await expect(dock).toContainText("because you kept docs's different version first: NOTES.md");
+  await expect(dock).toContainText("NOTES.md (you kept docs's version first)");
   await expect(dock.getByRole("button", { name: "Use the copy's version" })).toBeVisible();
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 });
@@ -175,11 +216,11 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
 test("a split task's parts are kept together from the task's own dock, after each was on screen", async ({ page }) => {
   const dir = await openGitProject(page, "ovra-review-keep-all-");
   await start(page, "Write the notes");
-  await allowWrites(page, 3, /^(docs|tests|lint).*Wants approval$/);
+  await allowParts(page, 3);
   const dock = page.getByTestId("centre-dock");
   const review = page.getByTestId("side").getByTestId("review-tab");
   await row(page, "Write the notes").click();
-  await expect(dock).toContainText("0 of 3 parts seen.");
+  await expect(dock.getByTestId("review-show-changes")).toBeVisible();
   // The bar stands alone; Ask for changes opens the field to the Coordinator under it, focused.
   const field = dock.getByRole("textbox", { name: /^Message to/ });
   await expect(field).toHaveCount(0);
@@ -191,13 +232,13 @@ test("a split task's parts are kept together from the task's own dock, after eac
     ["tests", 2],
     ["lint", 3],
   ] as const) {
-    await dock.getByTestId("review-show-changes").click();
+    await showChanges(page, dock);
     await expect(page.getByRole("group", { name: "Changes of" }).getByRole("button", { name: part })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(review).toContainText("Notes from a worker.");
-    if (seen < 3) await expect(dock).toContainText(`${seen} of 3 parts seen.`);
+    if (seen < 3) await expect(dock.getByTestId("review-show-changes")).toBeVisible();
   }
   // The three parts wrote the same lines: each Keep merges with the one before it.
   await dock.getByRole("button", { name: "Keep all 3" }).click();
@@ -214,7 +255,7 @@ test("one agent's copy is explained, gets a second opinion and is kept from the 
   // It wrote its own copy, not the project's folder.
   expect(readIfThere(join(dir, "NOTES.md"))).toBeNull();
   const dock = page.getByTestId("centre-dock");
-  await dock.getByTestId("review-show-changes").click();
+  await showChanges(page, dock);
   const review = page.getByTestId("side").getByTestId("review-tab");
 
   // Explain: a read-only agent's plain words, on the summary.
@@ -257,7 +298,7 @@ test("with Keep changes set to Automatically, a finished copy lands by itself an
     await undoFromMore(page);
     await expect.poll(() => readIfThere(join(dir, "NOTES.md")), { intervals: [25] }).toBeNull();
     // Undone, it waits for the person's own Keep.
-    await expect(page.getByTestId("centre-dock").getByTestId("review-show-changes")).toBeVisible();
+    await expect(page.getByTestId("centre-dock").getByTestId("review-keep")).toBeVisible();
   } finally {
     await callDaemon(daemon, "review.set_auto_keep", { on: false });
   }
@@ -352,10 +393,10 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
   const setup = { setup: [{ command: ["pnpm", "install"] }, { command: ["fail"] }] };
   await openGitProject(page, "ovra-review-setup-", { ".ovra/worktree.json": JSON.stringify(setup) });
   await start(page, "Write the notes");
-  // A part whose setup failed stays unfolded and says so; its page says where.
-  const docs = row(page, "docs");
-  await expect(docs).toContainText("Setup failed");
-  await docs.click();
+  // A part whose setup failed: its task's row says so, and its page says where.
+  const lead = row(page, "Write the notes");
+  await expect(lead).toContainText("Setup failed");
+  await lead.click();
   const task = page.getByRole("main", { name: "Task" });
   const prepared = task.getByTestId("worker-setup");
   await expect(prepared.getByTestId("worker-setup-failed")).toHaveText("Step 2 of 2: fail exited with code 1");
@@ -363,8 +404,9 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
   await expect(prepared.getByTestId("worker-setup-log")).toHaveText("fake fail");
   await expect(prepared.getByRole("button", { name: "Retry" })).toBeVisible();
   await prepared.getByRole("button", { name: "Start anyway" }).click();
-  // The part's agent starts in its copy and asks to write its notes.
-  const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
+  // The part's agent starts in its copy and asks to write its notes, on the side's Parts tab.
+  await page.getByTestId("centre-dock").getByRole("button", { name: "Open Parts" }).click();
+  const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
   await expect(prepared).toHaveCount(0);
 });
@@ -385,7 +427,7 @@ test("a task in your folder: files that can run code and git hooks need a look b
   writeFileSync(join(dir, ".envrc"), "echo hi\n");
   writeFileSync(join(dir, ".mcp.json"), "{}\n");
   writeFileSync(join(dir, ".git/hooks/pre-commit"), "#!/bin/sh\n");
-  await expect(dock).toContainText("Look at .envrc, .mcp.json first: they can run code or change agent rules.");
+  await expect(dock).toContainText("Look at 2 files first: they can run code or change agent rules.");
   await dock.getByRole("button", { name: "Show changes" }).click();
   const review = page.getByTestId("side").getByTestId("review-tab");
   await expect(review).toContainText(
@@ -464,7 +506,7 @@ test("go back to a message: its file is gone and the message is back in the box;
   await expect(task.getByTestId("set-back-divider")).toBeHidden();
 
   // The whole task, from its decision bar: Discard puts the folder back as it was, and Undo in More brings it back.
-  await dock.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard(page, dock);
   await expect.poll(() => [readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))]).toEqual([null, null]);
   await undoFromMore(page);
   await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");

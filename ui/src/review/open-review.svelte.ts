@@ -161,14 +161,6 @@ export class OpenReview {
     return null;
   }
 
-  /** "1 of 3 parts seen." while Keep all waits for the rest; null otherwise. */
-  get seenLine(): string | null {
-    if (!this.split) return null;
-    const open = this.open;
-    const unseen = open.filter((i) => !this.reads.wereShown(i.session, taskReview([i], (x) => x.project).files));
-    return unseen.length === 0 ? null : `${open.length - unseen.length} of ${open.length} parts seen.`;
-  }
-
   /** The list of changes is on screen. */
   sawChanges(): void {
     this.reads.sawChanges(this.session, this.list.files);

@@ -49,13 +49,21 @@ export class SheetFooter {
     const waiting = inbox.waiting.filter((i) => !atWork(sessions.byId.get(i.session)?.status));
     // A part's changes are decided in the part's own sheet: the task's says which wait there.
     const first = waiting.find((i) => i.session === current.id);
-    const parts = waiting.filter((i) => i.session !== current.id && own.has(i.session));
+    // The parts are kept together: while any of them still works, none waits for Keep all.
+    const all = inbox.waiting.filter((i) => i.session !== current.id && own.has(i.session));
+    const parts = all.some((i) => atWork(sessions.byId.get(i.session)?.status)) ? [] : all;
     const answered = this.#answered?.session === current.id ? this.#answered : null;
     return footerBox({
       status: current.status,
       resumable: current.resumable,
       interrupted: current.interrupted ?? false,
-      approval: approvals.pending.find((r) => own.has(r.session)) ?? null,
+      approval: approvals.pending.find((r) => r.session === current.id) ?? null,
+      // A part's request is answered in its conversation on the side's Parts tab: the task's footer says which wait.
+      partsAsk: [
+        ...new Set(
+          approvals.pending.filter((r) => r.session !== current.id && own.has(r.session)).map((r) => r.session),
+        ),
+      ],
       question: task.board ? (boards.openForPerson(task.board)[0] ?? null) : null,
       signedOut: task.signedOut,
       setupFailed: task.setupFailed,

@@ -342,7 +342,26 @@ describe("Notifications", () => {
       expect(target.textContent).toContain("Fix the typo is ready for review: 1 file changed.");
     });
     [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Review")?.click();
-    expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "review" });
+    await vi.waitFor(() => expect(workspace.place.sheet).toEqual({ kind: "task", session: "s1", tab: "review" }));
+  });
+
+  it("opens another project's task in its own project, never inside the open one", async () => {
+    const core = new FakeAgentCore();
+    core.projects.push({ id: "p2", name: "aidd-desk", root: "/aidd-desk", last_opened_ms: null, trusted: false });
+    core.addSession("p2", "Chat copy", { state: "waiting_for_approval" });
+    await agentSessions(core).show("p2");
+    const workspace = new Workspace();
+    workspace.project = core.projects[0] ?? null;
+    app = mount(TestHost, { target, props: { transport: core, workspace } });
+    await settle();
+    core.ask({ id: "q1", session: "s1", project: "p2", tool: "Bash", input: { command: "ls" }, title: null });
+    await vi.waitFor(() => {
+      flushSync();
+      expect(target.textContent).toContain("Chat copy needs you");
+    });
+    [...target.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Show")?.click();
+    await vi.waitFor(() => expect(workspace.place.sheet).toMatchObject({ kind: "task", session: "s1" }));
+    expect(workspace.project?.id).toBe("p2");
   });
 
   it("only says a done task while its row is in sight, and says nothing about the task open in the centre", async () => {
