@@ -116,7 +116,7 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     // Next to a part's review lands on the task's decision bar, where its parts are kept together, not on the task's row.
     await next();
     await expect(
-      centre.getByRole("button", { name: /^(Keep changes|Show changes|Bring in project changes)$/ }),
+      centre.getByRole("button", { name: /^(Keep changes|Show changes( · \d+)?|Bring in project changes)$/ }),
     ).toBeFocused();
 
     // Forced colours drop fills: the open row keeps a line of its own.
