@@ -208,8 +208,15 @@ const base = $derived.by(() => {
 });
 /** The older entries the person asked for, in this conversation. */
 let older = $state.raw<{ head: AgentMessage | undefined; count: number }>({ head: undefined, count: 0 });
+/**
+ * Where the drawn entries start once the oldest went, in this conversation: while the person
+ * follows the end, entries over `FIRST + MORE` go from the top, so a task that runs for hours
+ * costs as little per new message as a fresh one.
+ */
+let trim = $state.raw<{ head: AgentMessage | undefined; at: number }>({ head: undefined, at: 0 });
+const start = $derived(Math.max(base, trim.head === head ? trim.at : 0));
 const from = $derived(
-  Math.min(Math.max(0, base - FIRST - (older.head === head ? older.count : 0)), Math.max(0, shown.length - FIRST)),
+  Math.min(Math.max(0, start - FIRST - (older.head === head ? older.count : 0)), Math.max(0, shown.length - FIRST)),
 );
 const drawn = $derived(from > 0 ? shown.slice(from) : shown);
 
@@ -326,6 +333,13 @@ function onscroll(): void {
   if (away && !detached) seen = shown.length;
   detached = away;
 }
+
+// Older entries the person asked for stay, and so does all of it while they read up.
+$effect(() => {
+  const count = shown.length;
+  if (detached || (older.head === head && older.count > 0) || count - from <= FIRST + MORE) return;
+  trim = { head, at: count };
+});
 
 function jump(): void {
   if (!box) return;

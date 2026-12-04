@@ -344,6 +344,37 @@ it("opens a long conversation at its last 60 entries and draws older ones on req
   expect(texts()[0]).toBe("Other 40");
 });
 
+it("drops the oldest drawn entries while it follows the end, never while the person reads up", () => {
+  const said = (from: number, n: number): AgentMessage[] =>
+    Array.from({ length: n }, (_, i) => ({ kind: "assistant_text", text: `Message ${from + i}` }) as AgentMessage);
+  const props = $state<{ messages: AgentMessage[] }>({ messages: said(0, 100) });
+  app = mount(Transcript, { target: document.body, props });
+  flushSync();
+  const texts = () =>
+    [...document.querySelectorAll("li.assistant_text [data-testid=agent-text]")].map((p) => p.textContent?.trim());
+  expect(texts()[0]).toBe("Message 40");
+  // Up to 120 drawn, new ones join below; one more and only the last 60 stay.
+  props.messages = [...props.messages, ...said(100, 60)];
+  flushSync();
+  expect(texts()).toHaveLength(120);
+  props.messages = [...props.messages, ...said(160, 1)];
+  flushSync();
+  expect(texts()).toHaveLength(60);
+  expect(texts()[0]).toBe("Message 101");
+  expect(document.querySelector("[data-testid=show-earlier]")).not.toBeNull();
+  // Scrolled up to read: nothing goes from under the person.
+  const log = document.querySelector<HTMLElement>("[role=log]");
+  if (!log) throw new Error("no log");
+  Object.defineProperty(log, "scrollHeight", { value: 1000 });
+  Object.defineProperty(log, "clientHeight", { value: 100 });
+  log.scrollTop = 500;
+  log.dispatchEvent(new Event("scroll"));
+  props.messages = [...props.messages, ...said(161, 80)];
+  flushSync();
+  expect(texts()).toHaveLength(140);
+  expect(texts()[0]).toBe("Message 101");
+});
+
 it("follows the end on a new state, not on each new status object of the same state", () => {
   const props = $state<{ messages: AgentMessage[]; status: AgentStatus }>({
     messages: [{ kind: "user_text", text: "Fix it", from: "person" }],
