@@ -686,8 +686,22 @@ pub(crate) fn forget(dir: &Path) {
 /// files too, and only files changed since are hashed again.
 const CACHE: &str = "ovra-index";
 
+/// Caches that running code or checks writes beside the sources, which no
+/// project keeps: an agent that ran `pytest` must not hand the person its
+/// `__pycache__` even where `.gitignore` does not name it. Files the
+/// project tracks there stay as the real index has them.
+const BY_PRODUCTS: &[&str] = &["__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"];
+
+/// Whether `path`, from the top, is in a [`BY_PRODUCTS`] folder or is
+/// compiled Python.
+fn by_product(path: &str) -> bool {
+    let mut folders = path.split('/').rev().skip(1);
+    path.ends_with(".pyc") || folders.any(|f| BY_PRODUCTS.contains(&f))
+}
+
 /// The tree of everything in the working tree of `dir`: tracked files as
-/// they are on disk, untracked files that are not ignored, deletions.
+/// they are on disk, untracked files that are not ignored or
+/// [`BY_PRODUCTS`], deletions.
 pub(crate) fn working_tree(dir: &Path) -> Result<String> {
     let dirs = dirs(dir)?;
     let (git_dir, real) = (&dirs.git_dir, dirs.git_dir.join("index"));
@@ -710,21 +724,35 @@ pub(crate) fn working_tree(dir: &Path) -> Result<String> {
             .and_then(|m| m.modified())
             .is_ok_and(|exclude| cached.is_some_and(|cached| exclude >= cached));
     if cached.is_some() && rules_changed {
-        forget_ignored(dir, &index)?;
+        forget_untracked(dir, &index, &["--ignored", "--exclude-standard"])?;
+    }
+    // The index we keep never holds them, so `add` names them each time,
+    // from the top.
+    let added = String::from_utf8_lossy(&added);
+    let by_products: Vec<&str> = added
+        .lines()
+        .filter_map(|line| line.strip_prefix("add '")?.strip_suffix('\''))
+        .filter(|path| by_product(path))
+        .collect();
+    if !by_products.is_empty() {
+        let paths: Vec<&str> = std::iter::once("--").chain(by_products).collect();
+        forget_untracked(dir, &index, &paths)?;
     }
     let tree = Git::new(dir, "write-tree").index(&index).text()?;
     index.keep_as(&cache);
     Ok(tree)
 }
 
-/// `add --all` keeps files it once added even after they are ignored. Drops
-/// those, unless the real index tracks them.
-fn forget_ignored(dir: &Path, index: &TempIndex) -> Result<()> {
+/// Drops from `index` the files `ls-files` lists with `which`, unless the
+/// real index tracks them: files `add --all` once added that are ignored
+/// now, and by-products `add` named.
+fn forget_untracked(dir: &Path, index: &TempIndex, which: &[&str]) -> Result<()> {
     // From the top: `ls-files` only lists the folder it runs in.
     let top = dirs(dir)?.top;
     let ignored = |index: Option<&TempIndex>| -> Result<Vec<u8>> {
-        let mut git =
-            Git::new(&top, "ls-files").args(["-z", "--cached", "--ignored", "--exclude-standard"]);
+        let mut git = Git::new(&top, "ls-files")
+            .args(["-z", "--cached"])
+            .args(which.iter().copied());
         if let Some(index) = index {
             git = git.index(index);
         }

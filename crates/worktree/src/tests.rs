@@ -405,6 +405,10 @@ async fn a_worker_sees_its_changes_against_the_base() {
     put(&wt, "bin.dat", "\0\x03");
     put(&wt, "c.rs", "new\n");
     put(&wt, "debug.log", "ignored\n");
+    // Caches from running the code, which no .gitignore here names.
+    put(&wt, "__pycache__/c.cpython-313.pyc", "\0");
+    put(&wt, "dir/__pycache__/d.pyc", "\0");
+    put(&wt, ".pytest_cache/v/cache/nodeids", "[]");
 
     let changes = w.changes(wt.clone(), base.clone()).await;
     let summary: Vec<String> = changes
