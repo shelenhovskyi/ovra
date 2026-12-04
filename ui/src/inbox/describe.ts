@@ -365,12 +365,12 @@ export function notCopiedHint(item: ReviewItem, keptFrom: ReadonlyMap<string, st
   // One or two files by name, more as a count: their diffs below list them.
   const which = (files: readonly string[]) => (files.length <= 2 ? files.join(" and ") : `${files.length} files`);
   const why = [
-    ...[...byWorker].map(([who, files]) => `${which(files)} (you kept ${who}'s version first)`),
-    changed.length > 0 ? `${which(changed)} (yours changed since the copy was made)` : "",
-    waited.length > 0 ? `${which(waited)} (changed by the task in this folder too)` : "",
+    ...[...byWorker].map(([who, files]) => `${which(files)} (you kept ${who}'s version of it first)`),
+    changed.length > 0 ? `${which(changed)} (you changed it since the agent started)` : "",
+    waited.length > 0 ? `${which(waited)} (the task in this folder changes it too)` : "",
     left.length > 0 ? `${which(left)} (can run code or change agent rules)` : "",
   ].filter(Boolean);
-  return `Not copied into your folder: ${why.join("; ")}. Their diffs are below.`;
+  return `Left out of your project: ${why.join("; ")}. Their diffs are below.`;
 }
 
 /** What reject does: only what the agent's own file tools changed is restored. */

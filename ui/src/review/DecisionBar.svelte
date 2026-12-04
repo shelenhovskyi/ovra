@@ -375,10 +375,12 @@ const needKey = $derived(keys && review.items[0] ? `review:${review.items[0].id}
         <div class="buttons">
           <button type="button" class="btn sm" aria-disabled={busy || review.looksAt(item).takeUnseen(item).length > 0}
             onclick={() => !busy && review.looksAt(item).takeUnseen(item).length === 0 && void inbox.take(item.id, review.looksAt(item).takeGuarded(item).length > 0)}
-            >Use the copy's version</button
+            title="Puts the agent's version in your project in place of yours. You can undo it."
+            >Use the agent's version</button
           >
           <button type="button" class="btn quiet sm" aria-disabled={busy} onclick={() => !busy && void inbox.resolve(item.id)}
-            >Keep mine</button
+            title="Leaves your version. The agent's stays in its copy."
+            >Keep yours</button
           >
         </div>
       </div>

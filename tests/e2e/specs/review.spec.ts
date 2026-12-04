@@ -205,8 +205,8 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   dock = await openPart(page, "lint");
   await expect(dock.getByTestId("review-bring-in")).toHaveCount(0);
   await dock.getByTestId("review-keep").click();
-  await expect(dock).toContainText("NOTES.md (you kept docs's version first)");
-  await expect(dock.getByRole("button", { name: "Use the copy's version" })).toBeVisible();
+  await expect(dock).toContainText("NOTES.md (you kept docs's version of it first)");
+  await expect(dock.getByRole("button", { name: "Use the agent's version" })).toBeVisible();
   expect(readIfThere(join(dir, "NOTES.md"))).toBe("Notes from a worker.\n");
 });
 

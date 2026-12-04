@@ -191,7 +191,7 @@ describe("inbox wording", () => {
     const partial = review("r5", { mode: "isolated", state: "partly_approved", not_copied: ["NOTES.md"] });
     expect(itemSummary(partial)).toBe("1 file, 1 not copied");
     expect(notCopiedHint(partial)).toBe(
-      "Not copied into your folder: NOTES.md (yours changed since the copy was made). Their diffs are below.",
+      "Left out of your project: NOTES.md (you changed it since the agent started). Their diffs are below.",
     );
     const both = review("r6", {
       mode: "isolated",
@@ -200,7 +200,7 @@ describe("inbox wording", () => {
       not_copied: [".envrc", "NOTES.md", "a.rs"],
     });
     expect(notCopiedHint(both)).toBe(
-      "Not copied into your folder: NOTES.md (yours changed since the copy was made); a.rs (changed by the task in this folder too); .envrc (can run code or change agent rules). Their diffs are below.",
+      "Left out of your project: NOTES.md (you changed it since the agent started); a.rs (the task in this folder changes it too); .envrc (can run code or change agent rules). Their diffs are below.",
     );
     // A rename away from a protected path leaves both paths, for the same reason.
     const moved = review("r7", {
@@ -210,7 +210,7 @@ describe("inbox wording", () => {
       not_copied: ["CLAUDE.md", "notes.md"],
     });
     expect(notCopiedHint(moved)).toBe(
-      "Not copied into your folder: CLAUDE.md and notes.md (can run code or change agent rules). Their diffs are below.",
+      "Left out of your project: CLAUDE.md and notes.md (can run code or change agent rules). Their diffs are below.",
     );
     // Many: a count, not a wall of paths.
     const many = review("r8", {
@@ -220,7 +220,7 @@ describe("inbox wording", () => {
       not_copied: ["a.py", "b.py", "c.py"],
     });
     expect(notCopiedHint(many)).toBe(
-      "Not copied into your folder: 3 files (can run code or change agent rules). Their diffs are below.",
+      "Left out of your project: 3 files (can run code or change agent rules). Their diffs are below.",
     );
     expect(fileMarkers(change("a.rs", { blocked: true }), false, "partly_approved")).toEqual([
       "Not copied: it waited for the task in this folder",
