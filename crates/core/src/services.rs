@@ -1943,6 +1943,14 @@ pub trait Worktrees: Send + Sync + Debug {
     fn include(&self, root: PathBuf, dir: PathBuf) -> BoxFuture<'_, Result<Included>>;
     /// The size of `dir` on disk, walking for at most `budget`.
     fn usage(&self, dir: PathBuf, budget: Duration) -> BoxFuture<'_, Result<DiskUsage>>;
+    /// Readies the folder in the project at `root` that holds its tasks'
+    /// copies (`docs/specs/copies-in-project.md`): `<root>/.ovra-copies`,
+    /// kept out of git, Spotlight and Time Machine. `None`: copies stay in
+    /// Ovra's data folder (a project a cloud service syncs, or whose
+    /// `.git` is not its own folder).
+    fn copies_dir(&self, _root: PathBuf) -> BoxFuture<'_, Result<Option<PathBuf>>> {
+        Box::pin(async { Ok(None) })
+    }
     /// Removes the build output in the worktree at `dir`: ignored folders
     /// only a build makes (`target`, `.build`), never what `included`
     /// copied in, never through a link. Answers the folders removed.
