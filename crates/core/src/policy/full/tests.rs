@@ -787,6 +787,11 @@ fn a_programs_code_is_checked_without_its_brackets_as_wildcards() {
         "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['git', 'push'])\nEOF",
         "node - <<'EOF'\nrequire('fs').readFileSync('.env')\nEOF",
         "python3 - <<'EOF'\nprint(1)\nEOF\ncat .env",
+        "python3 - <<'EOF'\r\nprint(1)\r\nEOF\r\ncat .env\r\n",
+        "python3 - <<'EOF'\nimport os\nos.system('gh pr merge 1')\nEOF",
+        "python3 - <<-'EOF'\n\tprint(open('.env').read())\n\tEOF",
+        // A quote in the program's name: no heredoc, the text runs as shell.
+        "'python3 - <<'EOF'\n';shopt -s dotglob;cat *;echo '\nEOF\n'",
         // An unquoted heredoc is expanded by the shell: checked as before.
         "python3 - <<EOF\nprint('$(cat ~/.ssh/id_rsa)')\nEOF",
         r#"node -e 'require("fs").globSync("[:-[][:-[][:-[][--[][:-[][:-[][:-[]")'"#,

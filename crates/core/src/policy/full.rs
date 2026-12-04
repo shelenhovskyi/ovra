@@ -1104,6 +1104,10 @@ fn code_heredoc(command: &str) -> Option<(String, String)> {
     let (program, open) = first.split_once("<<")?;
     let words: Vec<&str> = program.split_whitespace().collect();
     let (name, args) = words.split_first()?;
+    // A quote or `$` in the program's name opens text the heredoc may sit in.
+    if name.contains(['\'', '"', '\\', '$', '`']) {
+        return None;
+    }
     let runner = super::program(name)
         .iter()
         .any(|n| matches!(n.as_str(), "python" | "node" | "nodejs" | "ruby"));
