@@ -510,3 +510,121 @@ async fn the_coordinator_is_told_to_open_an_image_the_person_sent_it() {
         asked[0].prompt
     );
 }
+
+#[tokio::test]
+async fn the_projects_rules_files_go_with_every_message() {
+    let fs = Arc::new(MemoryFs::default());
+    let root = std::path::Path::new(ROOT);
+    fs.put(
+        root,
+        "AGENTS.md",
+        "Add permissive dependencies without asking.\n",
+    );
+    fs.put(
+        root,
+        "CLAUDE.md",
+        &format!("Reply in Ukrainian. <b>\n{}", "x".repeat(9_000)),
+    );
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .fs(fs)
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "May I add serde?"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let prompt = agent
+        .answered_once
+        .lock()
+        .map(|a| a[0].prompt.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains(
+        "<rules file=\"AGENTS.md\">\nAdd permissive dependencies without asking.\n</rules>\n"
+    ));
+    // Marks inside a file cannot close the rules; a long file is cut.
+    assert!(prompt.contains("<rules file=\"CLAUDE.md\">\nReply in Ukrainian. &lt;b>\n"));
+    assert!(prompt.contains("x\n[cut]\n</rules>\n"));
+}
+
+#[tokio::test]
+async fn the_coordinator_answers_tasks_questions_from_the_persons_words() {
+    use crate::protocol::board::{Author, Choices, EntryBody};
+    let (f, _rx) = board_fx().await;
+    let lint = caller("s2", ToolRole::Worker);
+    let choices = |must_answer| Choices {
+        options: vec!["Keep".into(), "Drop".into()],
+        recommended: Some(1),
+        reason: Some("Nobody uses it".into()),
+        must_answer,
+        ..Choices::default()
+    };
+    let asked = f
+        .core
+        .board_ask_choosing(&lint, "person", "Keep the old flag?", choices(false))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let must = f
+        .core
+        .board_ask_choosing(&lint, "person", "Delete the old data?", choices(true))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut events = f.core.subscribe();
+    ok(
+        &f.core,
+        json!({"method": "coordinator.send", "params": {
+            "project": "p1", "text": "Take what you recommend"}}),
+    )
+    .await;
+    next_line(&mut events).await;
+    let (said, _) = next_line(&mut events).await;
+    let Said::Answered {
+        reply_to: 1,
+        answers,
+        left,
+    } = said
+    else {
+        panic!("unexpected {said:?}");
+    };
+    assert_eq!(answers.len(), 1);
+    assert_eq!(
+        (answers[0].question.as_str(), answers[0].answer.as_str()),
+        ("Keep the old flag?", "Drop")
+    );
+    assert_eq!(answers[0].session, SessionId("s1".into()));
+    // A question only the person answers waits for their own press.
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].question, "Delete the old data?");
+    let prompt = f
+        .agent
+        .answered_once
+        .lock()
+        .map(|a| a[0].prompt.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains("- Q1: task "), "{prompt}");
+    assert!(prompt.contains("only the person answers it, in its task"));
+    let (all, _) = f
+        .core
+        .board_read(&lint, 0)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let answered: Vec<_> = all
+        .iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::Answer { question, text } => Some((question, text, &e.author)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answered.len(), 1);
+    assert_eq!(answered[0].0, &asked.0.id);
+    assert!(answered[0].1.starts_with("Drop. "));
+    assert_eq!(answered[0].2, &Author::Person);
+    assert_ne!(answered[0].0, &must.0.id);
+}

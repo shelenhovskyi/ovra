@@ -4,16 +4,17 @@
 //! reads ([`crate::agents::answer_once`]); whatever goes wrong, the message
 //! starts a task as it did before.
 
-use super::{coordinator, lead, tasks};
+use super::{board, coordinator, lead, tasks};
 use crate::Core;
 use crate::protocol::agents::{AgentKind, AgentStatus, SessionId};
 use crate::protocol::audit::AuditEvent;
 use crate::protocol::context::ContextItem;
-use crate::protocol::coordinator::{Entry, Said};
+use crate::protocol::coordinator::{Entry, QuestionAnswer, Said};
 use crate::protocol::levels::TaskLevels;
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
 use crate::provenance::escaped;
+use crate::untrusted::untrusted;
 
 /// What the Coordinator is told before the facts and the message.
 const PROMPT: &str = include_str!("../../../../agents/roles/coordinator-answer.md");
@@ -27,6 +28,9 @@ const PASS: &str = "TASK T";
 /// The answer that goes on with stopped or failed work: `RESUME T1 A3`.
 const RESUME: &str = "RESUME";
 
+/// The answer that answers tasks' questions for the person: `ANSWER Q1=2`.
+const ANSWER: &str = "ANSWER";
+
 /// How many of the conversation's last lines go with the message.
 const LINES: usize = 12;
 
@@ -35,6 +39,14 @@ const TASKS: usize = 20;
 
 /// The longest reply kept, in characters.
 const MAX_REPLY: usize = 20_000;
+
+/// The project's rules files the Coordinator reads with every message:
+/// the person's standing rules and decisions ("Remember this" writes to
+/// `AGENTS.md`).
+const RULES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
+
+/// How much of each rules file goes with the message, in characters.
+const MAX_RULES: usize = 8_000;
 
 /// How the person wants a task to run, if the message needs one.
 pub(super) struct Message {
@@ -165,6 +177,36 @@ async fn answer(core: &Core, message: Message) {
                 coordinator::started(core, &project, reply_to, &task, Some(again.session));
             }
         }
+        Ok(Answer::Questions(picked)) => {
+            let mut answers = Vec::new();
+            let mut left = Vec::new();
+            for (asked, option) in picked {
+                let sent = board::answer_from_words(core, &asked.task, &asked.id, option);
+                let (to, answer) = match sent {
+                    Ok(option) => (&mut answers, option),
+                    Err(error) => (&mut left, error.message),
+                };
+                to.push(QuestionAnswer {
+                    task: asked.task,
+                    session: asked.session,
+                    question: asked.text,
+                    answer,
+                });
+            }
+            let said = if answers.is_empty() && left.is_empty() {
+                Said::NotStarted {
+                    reply_to,
+                    message: "the Coordinator named no open question".into(),
+                }
+            } else {
+                Said::Answered {
+                    reply_to,
+                    answers,
+                    left,
+                }
+            };
+            coordinator::say(core, &project, said);
+        }
         Ok(Answer::PassOn(task, lead)) => {
             let said = match lead::pass_on(core, &lead, text).await {
                 Ok(()) => Said::Forwarded {
@@ -253,6 +295,8 @@ enum Answer {
     ),
     /// The person asked to go on with these listed sessions or tasks' leads.
     Resume(Vec<SessionId>),
+    /// Open questions with the option (from 0) the person picked in words.
+    Questions(Vec<(board::OpenQuestion, usize)>),
 }
 
 /// The Coordinator's own answer, or why the message becomes a task.
@@ -297,6 +341,23 @@ async fn answered(
         // never a task with "go on" as its prompt.
         return Ok(Answer::Resume(sessions));
     }
+    if let Some(picked) = answer_labels(&answer) {
+        if !context.is_empty() {
+            return Err("a message with @ items starts a task of its own".into());
+        }
+        let mut questions = labels.questions;
+        let mut out = Vec::new();
+        for (label, option) in picked {
+            let Some(slot) = questions.get_mut(label.wrapping_sub(1)) else {
+                continue;
+            };
+            // Each question once, with its first pick.
+            if let (Some(option), Some(asked)) = (option.checked_sub(1), slot.take()) {
+                out.push((asked, option));
+            }
+        }
+        return Ok(Answer::Questions(out));
+    }
     if let Some(label) = pass_label(&answer) {
         // Only the person's own words go on: a message with `@` items
         // starts a task of its own.
@@ -322,6 +383,23 @@ fn pass_label(answer: &str) -> Option<usize> {
 
 /// A label in the facts: `T2` a task started from the conversation, `A3`
 /// a line of the project's tasks and agents.
+/// `ANSWER Q1=2 Q3=1`: each question label with its option, from 1.
+fn answer_labels(answer: &str) -> Option<Vec<(usize, usize)>> {
+    let first = answer.trim().lines().next()?.trim().trim_matches('`');
+    let rest = first.strip_prefix(ANSWER)?;
+    if !rest.is_empty() && !rest.starts_with([' ', ':']) {
+        return None;
+    }
+    Some(
+        rest.split([' ', ',', ':'])
+            .filter_map(|w| {
+                let (label, option) = w.strip_prefix('Q')?.split_once('=')?;
+                Some((label.parse().ok()?, option.parse().ok()?))
+            })
+            .collect(),
+    )
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum Label {
     Task(usize),
@@ -376,10 +454,12 @@ fn parsed(answer: &str) -> Option<String> {
 
 /// What the facts' labels name: `T1`, `T2`, ... the tasks started from
 /// the conversation, `A1`, `A2`, ... the project's sessions.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Labels {
     tasks: Vec<crate::protocol::orchestration::TaskId>,
     agents: Vec<SessionId>,
+    /// `Some` until an answer takes it.
+    questions: Vec<Option<board::OpenQuestion>>,
 }
 
 /// The whole prompt: instructions, what Ovra knows, the conversation so
@@ -455,6 +535,7 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
         Ok(None) => "Git: not a git repository\n".to_owned(),
         Err(_) => "Git: unknown\n".to_owned(),
     });
+    out.push_str(&rules(core, &found.root).await);
     let sessions = core.sessions().list(project);
     let mut tasks: Vec<_> = sessions.iter().rev().take(TASKS).collect();
     tasks.reverse();
@@ -472,7 +553,7 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
             out.push_str(&format!(
                 "- A{}: {}: {}{interrupted}\n",
                 labels.agents.len(),
-                crate::untrusted::untrusted("agent", &info.title),
+                untrusted("agent", &info.title),
                 words(&info.status)
             ));
         }
@@ -485,13 +566,92 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
             out.push_str(&format!(
                 "- T{}: {}: {}\n",
                 n + 1,
-                crate::untrusted::untrusted("agent", &title),
+                untrusted("agent", &title),
                 state
             ));
             labels.tasks.push(task);
         }
     }
+    out.push_str(&questions(core, project, &mut labels));
     (out, labels)
+}
+
+/// The questions open for the person on the project's tasks, by `Q<n>`
+/// label; every word an agent wrote in `<untrusted>` marks.
+fn questions(core: &Core, project: &ProjectId, labels: &mut Labels) -> String {
+    let asked = board::open_questions(core, project);
+    let mut out = String::new();
+    if !asked.is_empty() {
+        out.push_str("Questions the tasks ask the person, by label, oldest first:\n");
+    }
+    for question in asked {
+        let title = core
+            .sessions()
+            .find(&question.session, |s| s.info().title)
+            .unwrap_or_default();
+        let choices = &question.choices;
+        let options: Vec<String> = choices
+            .options
+            .iter()
+            .enumerate()
+            .map(|(n, option)| {
+                let recommended = if choices.recommended == Some(n) {
+                    " (recommended)"
+                } else {
+                    ""
+                };
+                format!("{}. {}{recommended}", n + 1, untrusted("agent", option))
+            })
+            .collect();
+        let options = if options.is_empty() {
+            "no options, the person replies in the task".to_owned()
+        } else {
+            format!("options: {}", options.join(", "))
+        };
+        let only_person = if choices.must_answer {
+            "; only the person answers it, in its task"
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "- Q{}: task {} asks {}; {options}{only_person}\n",
+            labels.questions.len() + 1,
+            untrusted("agent", &title),
+            untrusted("agent", &question.text),
+        ));
+        labels.questions.push(Some(question));
+    }
+    out
+}
+
+/// The project's rules files, each in a `<rules>` mark, cut to
+/// [`MAX_RULES`]; nothing for a file that is missing or not text.
+async fn rules(core: &Core, root: &str) -> String {
+    let mut out = String::new();
+    for file in RULES {
+        let Ok(path) = crate::path::RelPath::parse(file) else {
+            continue;
+        };
+        let Ok(found) = core
+            .fs_service()
+            .read_file(std::path::PathBuf::from(root), path)
+            .await
+        else {
+            continue;
+        };
+        let crate::protocol::fs::FileBody::Text { text } = found.body else {
+            continue;
+        };
+        let text = match text.char_indices().nth(MAX_RULES) {
+            Some((at, _)) => format!("{}\n[cut]", &text[..at]),
+            None => text,
+        };
+        out.push_str(&format!(
+            "<rules file=\"{file}\">\n{}\n</rules>\n",
+            escaped(text.trim())
+        ));
+    }
+    out
 }
 
 /// The title of `task`: its lead's name.
@@ -544,7 +704,7 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                     let state = lead::words(&item.outcome, None);
                     said.push_str(&format!("\n\"{title}\": {state}"));
                     if let Some(text) = &item.text {
-                        let text = crate::untrusted::untrusted("agent", text);
+                        let text = untrusted("agent", text);
                         said.push_str(&format!(" {text}"));
                     }
                 }
@@ -569,12 +729,25 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                 };
                 let mut said = "Coordinator: went on with".to_owned();
                 for session in sessions {
-                    let title = crate::untrusted::untrusted("agent", &title(session));
+                    let title = untrusted("agent", &title(session));
                     said.push_str(&format!("\n{title}"));
                 }
                 for left in not_resumed {
-                    let title = crate::untrusted::untrusted("agent", &title(&left.session));
+                    let title = untrusted("agent", &title(&left.session));
                     said.push_str(&format!("\ncould not go on with {title}: {}", left.reason));
+                }
+                said
+            }
+            Said::Answered { answers, left, .. } => {
+                let mut said = "Coordinator: answered for the person".to_owned();
+                for a in answers {
+                    let q = untrusted("agent", &a.question);
+                    let o = untrusted("agent", &a.answer);
+                    said.push_str(&format!("\n{q}: {o}"));
+                }
+                for a in left {
+                    let q = untrusted("agent", &a.question);
+                    said.push_str(&format!("\ncould not answer {q}: {}", a.answer));
                 }
                 said
             }
@@ -590,7 +763,22 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Label, parsed, pass_label, resume_labels};
+    use super::{Label, answer_labels, parsed, pass_label, resume_labels};
+
+    #[test]
+    fn answer_names_each_question_with_its_option() {
+        assert_eq!(
+            answer_labels("ANSWER Q1=2 Q3=1"),
+            Some(vec![(1, 2), (3, 1)])
+        );
+        assert_eq!(
+            answer_labels(" `ANSWER: Q2=1, Q4=3`"),
+            Some(vec![(2, 1), (4, 3)])
+        );
+        assert_eq!(answer_labels("ANSWER Q1 Q2=x"), Some(Vec::new()));
+        assert_eq!(answer_labels("ANSWERED Q1=1"), None);
+        assert_eq!(answer_labels("I will ANSWER Q1=1"), None);
+    }
 
     #[test]
     fn resume_names_the_labels_to_go_on_with() {

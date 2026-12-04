@@ -24,8 +24,21 @@ export type Said =
   | { kind: "forwarded"; reply_to: number; task: TaskId; session: SessionId }
   /** The person's line `reply_to` asked to go on with stopped or failed work: the sessions continued, each at its own access level, and those that could not, with why. */
   | { kind: "resumed"; reply_to: number; sessions?: SessionId[]; not_resumed?: NotResumed[] }
+  /** The person's line `reply_to` answered questions open on tasks' boards in words: the Coordinator sent each picked option as the person; `left`: what it could not send, with why. */
+  | { kind: "answered"; reply_to: number; answers?: QuestionAnswer[]; left?: QuestionAnswer[] }
   /** The person started the conversation over: earlier lines stay, shown only when asked; the Coordinator no longer reads them. */
   | { kind: "fresh" };
+
+/** A question in an `answered` line: the option sent, or why none was. */
+export type QuestionAnswer = {
+  task: TaskId;
+  /** The session its task's page opens on. */
+  session: SessionId;
+  /** The question, as an agent wrote it. */
+  question: string;
+  /** The option sent, or, in `left`, why nothing was. */
+  answer: string;
+};
 
 /** What a settled task came to. */
 export type Outcome =

@@ -77,10 +77,32 @@ pub enum Said {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         not_resumed: Vec<NotResumed>,
     },
+    /// The person's line `reply_to` answered questions open on tasks'
+    /// boards in words: the Coordinator sent each picked option as the
+    /// person; `left`: what it could not send, with why.
+    Answered {
+        reply_to: u64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        answers: Vec<QuestionAnswer>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        left: Vec<QuestionAnswer>,
+    },
     /// The person started the conversation over (`coordinator.start_over`):
     /// the lines before this one stay, but the page shows them only when
     /// asked and the Coordinator no longer reads them.
     Fresh,
+}
+
+/// A question in a [`Said::Answered`]: the option sent, or why none was.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestionAnswer {
+    pub task: TaskId,
+    /// The session its task's page opens on.
+    pub session: SessionId,
+    /// The question, as an agent wrote it.
+    pub question: String,
+    /// The option sent, or, in `left`, why nothing was.
+    pub answer: String,
 }
 
 /// One settled task in a [`Said::Report`].
@@ -133,7 +155,8 @@ impl Said {
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
             | Self::Forwarded { reply_to, .. }
-            | Self::Resumed { reply_to, .. } => Some(*reply_to),
+            | Self::Resumed { reply_to, .. }
+            | Self::Answered { reply_to, .. } => Some(*reply_to),
         }
     }
 }
@@ -308,6 +331,25 @@ mod tests {
                 }],
             },
         };
+        let answered = Entry {
+            id: 11,
+            at_ms: 2_100,
+            said: Said::Answered {
+                reply_to: 8,
+                answers: vec![QuestionAnswer {
+                    task: TaskId("t1".into()),
+                    session: SessionId("s1".into()),
+                    question: "Keep the old flag?".into(),
+                    answer: "Drop".into(),
+                }],
+                left: vec![QuestionAnswer {
+                    task: TaskId("t2".into()),
+                    session: SessionId("s4".into()),
+                    question: "Delete the old data?".into(),
+                    answer: "only you answer this one, in its task".into(),
+                }],
+            },
+        };
         let fresh = Entry {
             id: 10,
             at_ms: 2_000,
@@ -331,7 +373,7 @@ mod tests {
                 }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {
-                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed, fresh],
+                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed, answered, fresh],
                 unread: 3,
                 answering: vec![5],
             }))],

@@ -477,6 +477,16 @@ export function focus(): void {
                 <p class="who">Coordinator</p>
                 <p>Passed on to {@render name(session)}.</p>
               </li>
+            {:else if entry.kind === "answered"}
+              <li class="said" data-entry={entry.id} tabindex="-1" data-testid="coordinator-answered" in:rise>
+                <p class="who">Coordinator</p>
+                {#each entry.answers ?? [] as sent, i (i)}
+                  <p>Answered {@render name(sent.session)}: "{sent.question}" {sent.answer}.</p>
+                {/each}
+                {#each entry.left ?? [] as miss, i (i)}
+                  <p class="said-text">Left "{miss.question}" for you: {miss.answer}.</p>
+                {/each}
+              </li>
             {:else if entry.kind === "resumed"}
               {@const went = entry.sessions ?? []}
               {@const left = entry.not_resumed ?? []}

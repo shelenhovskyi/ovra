@@ -109,6 +109,20 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(several?.textContent).toContain("Continued 2 tasks:");
   expect(several?.querySelectorAll('[data-testid="coordinator-task"]')).toHaveLength(2);
 
+  // Answering tasks' questions in words: what it sent, and what waits for the person's own press.
+  core.say("p1", {
+    kind: "answered",
+    reply_to: 5,
+    answers: [{ task: "t1", session: started, question: "Keep the old flag?", answer: "Drop" }],
+    left: [
+      { task: "t1", session: started, question: "Delete the data?", answer: "only you answer this one, in its task" },
+    ],
+  });
+  await settle();
+  const answered = target.querySelector('[data-testid="coordinator-answered"]')?.textContent?.replace(/\s+/g, " ");
+  expect(answered).toContain('Answered Add a health check endpoint: "Keep the old flag?" Drop.');
+  expect(answered).toContain('Left "Delete the data?" for you: only you answer this one, in its task.');
+
   // Over a task, Mod+N opens the box there; the task stays selected.
   const task = core.sessions[0]?.id ?? "";
   workspace.openTask(task);

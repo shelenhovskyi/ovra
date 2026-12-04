@@ -1544,6 +1544,18 @@ impl AgentRuntime for ScriptedAgent {
                 (matches!(kind, "A" | "T") && ended).then(|| format!("{kind}{n}"))
             })
             .collect();
+        // Each open question the facts list, with its recommended option.
+        let recommended: Vec<String> = spec
+            .prompt
+            .lines()
+            .filter_map(|l| {
+                let (n, rest) = l.strip_prefix("- Q")?.split_once(':')?;
+                let before = &rest[..rest.find(" (recommended)")?];
+                let at = before.rfind(". <untrusted")?;
+                let option = before[..at].rsplit(' ').next()?;
+                Some(format!("Q{n}={option}"))
+            })
+            .collect();
         lock(&self.answered_once).push(spec);
         if let Some(error) = lock(&self.answer_error).clone() {
             return Box::pin(async move { Err(ProtocolError::new(ErrorCode::Internal, error)) });
@@ -1552,6 +1564,8 @@ impl AgentRuntime for ScriptedAgent {
             format!("Answer: {message}{branch}")
         } else if let (true, Some(label)) = (message.starts_with("Also"), label) {
             format!("TASK T{label}")
+        } else if message.starts_with("Take what you recommend") {
+            format!("ANSWER {}", recommended.join(" "))
         } else if message.starts_with("Resume") {
             format!("RESUME {}", ended.join(" ")).trim_end().to_owned()
         } else {

@@ -381,6 +381,82 @@ pub(crate) fn take_recommended(core: &Core, now: u64) {
     }
 }
 
+/// A question for the person open on one of a project's tasks.
+pub(super) struct OpenQuestion {
+    pub(super) task: TaskId,
+    /// The session the task's page opens on.
+    pub(super) session: SessionId,
+    pub(super) id: EntryId,
+    pub(super) text: String,
+    pub(super) choices: Choices,
+}
+
+/// Every question for the person open on `project`'s tasks, oldest task
+/// first, in the order they were asked.
+pub(super) fn open_questions(
+    core: &Core,
+    project: &crate::protocol::projects::ProjectId,
+) -> Vec<OpenQuestion> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let mut out = Vec::new();
+    for task in state.tasks.iter().filter(|t| &t.project == project) {
+        let Some(board) = state.boards.get(&task.id) else {
+            continue;
+        };
+        for id in open_for_person(&board.entries) {
+            let Some(EntryBody::Question { text, choices, .. }) =
+                board.entries.iter().find(|e| e.id == id).map(|e| &e.body)
+            else {
+                continue;
+            };
+            out.push(OpenQuestion {
+                task: task.id.clone(),
+                session: task.coordinator.clone(),
+                id,
+                text: text.clone(),
+                choices: choices.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Answers the person's open `question` on `task` with its option
+/// `option` (from 0), as the person, who picked it in words in the
+/// Coordinator conversation. A `must_answer` question waits for the
+/// person's own press. Returns the option's text.
+pub(super) fn answer_from_words(
+    core: &Core,
+    task: &TaskId,
+    question: &EntryId,
+    option: usize,
+) -> Result<String> {
+    let picked = {
+        let state = core.orchestration_state();
+        let state = state.lock();
+        let asked = state
+            .boards
+            .get(task)
+            .and_then(|b| b.entries.iter().find(|e| &e.id == question));
+        match asked.map(|e| &e.body) {
+            Some(EntryBody::Question { choices, .. }) if choices.must_answer => {
+                return Err(forbidden("only you answer this one, in its task"));
+            }
+            Some(EntryBody::Question { choices, .. }) => choices
+                .options
+                .get(option)
+                .cloned()
+                .ok_or_else(|| bad("that question has no such option"))?,
+            _ => return Err(not_found(format!("question {}", question.0))),
+        }
+    };
+    let seat = person(core, task, &DecidedBy::Person)?;
+    let text = format!("{picked}. The person chose it in the Coordinator conversation.");
+    answer(core, &seat, question, &text)?;
+    Ok(picked)
+}
+
 /// Puts Ovra's own `text` on `task`'s board without delivering it: the
 /// agents it concerns were told already.
 pub(super) fn record(core: &Core, task: &TaskId, text: String) {

@@ -26,6 +26,11 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string)
       const left = (entry.not_resumed ?? []).map((m) => `Could not continue "${title(m.session)}": ${m.reason}`);
       return { who: "Coordinator", text: [...went, ...left].join("\n\n") };
     }
+    case "answered": {
+      const sent = (entry.answers ?? []).map((a) => `Answered "${a.question}": ${a.answer}.`);
+      const left = (entry.left ?? []).map((a) => `Left "${a.question}" for you: ${a.answer}.`);
+      return { who: "Coordinator", text: [...sent, ...left].join("\n\n") };
+    }
     case "forwarded":
       return { who: "Coordinator", text: `Passed on to "${title(entry.session)}".` };
     case "not_started":
