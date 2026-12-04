@@ -13,7 +13,7 @@ use crate::services::ToolRole;
 pub(crate) const IDE_TOOL_PREFIX: &str = "mcp__ovra__";
 
 /// Tools only a coordinator may call.
-const COORDINATOR_TOOLS: [&str; 6] = [
+const COORDINATOR_TOOLS: [&str; 7] = [
     "spawn_agent",
     "set_steps",
     "list_agents",
