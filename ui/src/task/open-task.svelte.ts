@@ -9,7 +9,7 @@ import { type Asides, asides } from "../agents/asides.svelte";
 import { resultText, undoneTurns } from "../agents/checkpoints";
 import { type ContextDrafts, contextDrafts } from "../agents/context.svelte";
 import { signedOutError, turnError } from "../agents/errors";
-import { itemPrompt, listItems } from "../agents/items";
+import { itemPrompt } from "../agents/items";
 import { type Providers, providers } from "../agents/providers.svelte";
 import { REPORT_DIR, reportFile, reportOf, reportPath } from "../agents/report";
 import { answerScaffold, readyItems } from "../agents/sections";
@@ -533,13 +533,13 @@ export class OpenTask {
     });
   }
 
-  /** The numbered items of an idle session's last answer, which the person can hand to agents of their own. */
+  /** The Ready to start items of an idle session's last report, which the person can hand to agents of their own. */
   readonly items = $derived.by(() => {
     const answer = this.#lastAnswer;
     if (!answer) return [];
-    // A report's Ready to start is what it hands out, even one item.
-    const ready = readyItems(answer);
-    return ready.length > 0 ? ready : listItems(answer);
+    // Only a report's Ready to start hands out work: any other numbered list
+    // is a description (what changed, in what order), not tasks to start.
+    return readyItems(answer);
   });
 
   /** The reply that answers the last answer's Needs you, or null when it asks nothing. */

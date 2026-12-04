@@ -301,18 +301,22 @@ test("plan first holds the agent's changes until the person approves its plan", 
   await expect(approval(page, "Wants to run a command").locator("pre")).toHaveText("git status");
 });
 
-test("an answer's numbered items each start their own task in one press", async ({ page }) => {
+test("a report's Ready to start items start by themselves; Undo offers them as a question", async ({ page }) => {
   await openProject(page, "ovra-tasks-items-", { git: true });
   await startInFolder(page, "Find bugs");
   const items = page.getByTestId("agent-items");
+  const tasks = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Item/ });
+  await expect(items.getByTestId("agent-items-line")).toHaveText("Started items 1 and 2 as separate tasks.");
+  await expect(tasks).toHaveCount(2);
+  await items.getByRole("button", { name: "Undo" }).click();
+  await expect(items.getByRole("heading", { name: "Start these as separate tasks?" })).toBeVisible();
+  await expect(tasks).toHaveCount(0);
   // A question about the card reaches the agent with the items it shows.
   await items.getByRole("button", { name: "Ask about these" }).click();
   await expect(page.getByRole("textbox", { name: "Message to Claude" })).toHaveValue(/1\. Race in watch\.rs/);
-  await items.getByRole("checkbox", { name: /Race in watch\.rs/ }).check();
-  await items.getByRole("checkbox", { name: /Typo in README\.md/ }).check();
   await items.getByRole("button", { name: "Start all" }).click();
   await expect(items.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
-  await expect(page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Item/ })).toHaveCount(2);
+  await expect(tasks).toHaveCount(2);
 });
 
 test("a file and an issue added with @ go with the task, and always allow adds a rule that the next request meets", async ({

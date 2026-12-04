@@ -328,13 +328,13 @@ it("saves an idle research answer as a doc under a free name, and opens it", asy
   expect(task.saved).toBeNull();
 });
 
-it("starts one agent in its own copy for each picked item of an answer, and lists none while it works", async () => {
+it("starts one agent in its own copy for each picked item of a report, and lists none while it works", async () => {
   const core = session({ state: "idle" });
   core.transcripts.set("s1", [
     { kind: "user_text", text: "Find bugs", from: "person" },
     {
       kind: "assistant_text",
-      text: "Found:\n\n1. Race in watch.rs\n2. Slow test\n3. Typo in README\n\nShall I fix them?",
+      text: "Found three.\n\n## Ready to start\n1. Race in watch.rs\n2. Slow test\n3. Typo in README",
     },
   ]);
   const { task } = await openTask(core);
@@ -375,7 +375,7 @@ it("makes a picked account the task's project's before its items start, whatever
   const core = session({ state: "idle" });
   core.transcripts.set("s1", [
     { kind: "user_text", text: "Find bugs", from: "person" },
-    { kind: "assistant_text", text: "Found:\n\n1. Race in watch.rs\n2. Slow test\n\nShall I fix them?" },
+    { kind: "assistant_text", text: "Found two.\n\n## Ready to start\n1. Race in watch.rs\n2. Slow test" },
   ]);
   core.projectAccounts.set("p0", "work");
   await claudeAccounts(core).load("p0");
@@ -632,4 +632,14 @@ it("leaves an old report's Ready to start to the person's press", async () => {
   const { task } = await openTask(core);
   await task.autoStartReady({ agent: "claude", account: null, model: null });
   expect([core.sent("orchestration.start").length, task.itemsStarted]).toEqual([0, null]);
+});
+
+it("offers no items from a numbered list that is not a report's Ready to start", async () => {
+  const core = session({ state: "idle" });
+  core.transcripts.set("s1", [
+    { kind: "user_text", text: "Fix it", from: "person" },
+    { kind: "assistant_text", text: "Done:\n\n1. Story order kept\n2. Bundle: moved\n3. Readiness test added" },
+  ]);
+  const { task } = await openTask(core);
+  expect(task.items).toEqual([]);
 });

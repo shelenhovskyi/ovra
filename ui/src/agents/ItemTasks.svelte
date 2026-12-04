@@ -98,7 +98,7 @@ const line = $derived(
   aria-label={started ? "Started items" : undefined}
   data-testid="agent-items"
 >
-  {#if !started}<h4 id="agent-items-heading">Start items as separate tasks</h4>{/if}
+  {#if !started}<h4 id="agent-items-heading">{items.length === 1 ? "Start this as its own task?" : "Start these as separate tasks?"}</h4>{/if}
   {#if !started}
     <ul aria-labelledby="agent-items-heading">
       {#each lines as { item, head, more } (item.n)}
@@ -135,12 +135,12 @@ const line = $derived(
     {/if}
     {#if !started}
       <button
-        class="btn sm"
+        class="btn sm primary"
         type="button"
         bind:this={start}
         data-testid="agent-items-start"
         disabled={why !== null}
-        onclick={() => onstart(chosen)}>{all ? "Start all" : `Start ${numbersText(chosen)}`}</button
+        onclick={() => onstart(chosen)}>{all ? (items.length === 1 ? "Start" : "Start all") : `Start ${numbersText(chosen)}`}</button
       >
     {/if}
   </div>
