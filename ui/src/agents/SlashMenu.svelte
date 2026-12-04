@@ -6,6 +6,7 @@
 // parent's: it calls `keydown` first from its own handler and `refresh` on
 // input.
 import { untrack } from "svelte";
+import { listCommands } from "../keys/commands";
 import type { ProjectId } from "../lib/protocol";
 import { openSettings } from "../settings/commands";
 import { useOvra } from "../shell/context";
@@ -15,7 +16,9 @@ import {
   applyRow,
   argRows,
   builtIns,
+  GROUP_LABELS,
   type SlashCommand,
+  type SlashGroup,
   type SlashPlace,
   type SlashRow,
   sessionCommands,
@@ -56,7 +59,7 @@ let {
   id: string;
 } = $props();
 
-const { transport } = useOvra();
+const { transport, workspace } = useOvra();
 
 /** The typed `/query`, or the word after a command's name; null while the menu is closed. */
 let query = $state<string | null>(null);
@@ -70,11 +73,12 @@ let spot = $state({ left: 0, bottom: 0, width: 280 });
 let found = $state<SlashCommand[] | null>(null);
 let loading = $state(false);
 
-type Row = SlashRow | { key: "settings"; kind: "settings"; label: string; detail: string };
+type Row = SlashRow | { key: "settings"; kind: "settings"; group: "templates"; label: string; detail: string };
 
 const SETTINGS_ROW: Row = {
   key: "settings",
   kind: "settings",
+  group: "templates",
   label: "Task templates…",
   detail: "Save texts you use often, in Settings",
 };
@@ -102,9 +106,37 @@ const rows = $derived.by((): Row[] => {
     return builtIn ? argRows(builtIn, query) : [];
   }
   const listed: Row[] = slashRows(query, { templates: agentPrefs.templates, commands: offered, builtIns: own, aside });
-  // With no templates yet, the menu says where they come from.
-  return agentPrefs.templates.length === 0 && query === "" ? [...listed, SETTINGS_ROW] : listed;
+  // With no templates yet, the menu says where they come from, in the templates' place.
+  if (agentPrefs.templates.length > 0 || query !== "") return listed;
+  const at = listed.findIndex((r) => "group" in r && r.group === "project");
+  return at < 0 ? [...listed, SETTINGS_ROW] : [...listed.slice(0, at), SETTINGS_ROW, ...listed.slice(at)];
 });
+
+/** The rows in runs of one group, each under its name; a command's words have none. */
+const groups = $derived.by(() => {
+  const out: { key: string; group: SlashGroup | null; rows: { row: Row; i: number }[] }[] = [];
+  rows.forEach((row, i) => {
+    const group = "group" in row ? row.group : null;
+    const last = out.at(-1);
+    if (last && last.group === group) last.rows.push({ row, i });
+    else out.push({ key: `${group ?? "words"} ${out.length}`, group, rows: [{ row, i }] });
+  });
+  return out;
+});
+
+/** The project's own commands are listed but do not load yet: the group says so once. */
+const untrusted = $derived(
+  workspace.project?.id === project &&
+    !workspace.project.trusted &&
+    rows.some((r) => r.kind === "command" && r.command.whenTrusted),
+);
+
+function trust(): void {
+  query = null;
+  void listCommands()
+    .find((c) => c.id === "projects.review_trust")
+    ?.run();
+}
 
 /** Open for a name, or for a built-in command's words while it has some to offer. */
 const open = $derived(query !== null && (command === null || rows.length > 0));
@@ -151,6 +183,12 @@ $effect(() => {
     box.removeAttribute("aria-controls");
     box.removeAttribute("aria-activedescendant");
   };
+});
+
+// The highlighted row stays in view as the arrows move past the menu's edge.
+$effect(() => {
+  if (!open) return;
+  document.getElementById(`${id}-option-${active}`)?.scrollIntoView?.({ block: "nearest" });
 });
 
 $effect(() => {
@@ -245,7 +283,7 @@ function choose(row: Row): void {
 </script>
 
 {#if open}
-  <ul
+  <div
     class="slash-menu"
     id="{id}-menu"
     role="listbox"
@@ -256,84 +294,145 @@ function choose(row: Row): void {
     style:width="{spot.width}px"
   >
     {#if rows.length === 0}
-      <li class="none" role="option" aria-selected="false" aria-disabled="true" data-testid="slash-menu-empty">
+      <div class="none" role="option" aria-selected="false" aria-disabled="true" data-testid="slash-menu-empty">
         {loading ? "Looking…" : "No matching template or command"}
-      </li>
+      </div>
     {/if}
-    {#each rows as row, i (row.key)}
-      <li
-        id="{id}-option-{i}"
-        role="option"
-        aria-selected={i === active}
-        data-kind={row.kind}
-        onpointerdown={(event) => {
-          event.preventDefault();
-          choose(row);
-        }}
-        onpointermove={() => (active = i)}
-      >
-        <Icon
-          name={row.kind === "template"
-            ? "file"
-            : row.kind === "settings"
-              ? "settings"
-              : row.kind === "aside"
-                ? "text"
-                : row.kind === "arg"
-                  ? "chevron-right"
-                  : "terminal"}
-          small
-        />
-        <span class="name">{row.label}</span>
-        <span class="detail">{row.detail}</span>
-      </li>
+    {#each groups as part (part.key)}
+      <div role="group" aria-labelledby={part.group ? `${id}-group-${part.group}` : undefined}>
+        {#if part.group}
+          <div class="group" id="{id}-group-{part.group}" data-testid="slash-group">
+            <span>{GROUP_LABELS[part.group]}</span>
+            {#if part.group === "project" && untrusted}
+              <span class="note" title="Its commands and skills load once you trust the project">
+                <Icon name="shield" small />Loads once you trust it
+                <button type="button" class="link" onpointerdown={(event) => event.preventDefault()} onclick={trust}
+                  >Trust…</button
+                >
+              </span>
+            {/if}
+          </div>
+        {/if}
+        {#each part.rows as { row, i } (row.key)}
+          <div
+            id="{id}-option-{i}"
+            class="row"
+            role="option"
+            aria-selected={i === active}
+            data-kind={row.kind}
+            onpointerdown={(event) => {
+              event.preventDefault();
+              choose(row);
+            }}
+            onpointermove={() => (active = i)}
+          >
+            <Icon
+              name={row.kind === "template"
+                ? "file"
+                : row.kind === "settings"
+                  ? "settings"
+                  : row.kind === "aside"
+                    ? "text"
+                    : row.kind === "arg"
+                      ? "chevron-right"
+                      : "terminal"}
+              small
+            />
+            <span class="text">
+              <span class="name">{row.label}</span>
+              <span class="detail">{row.detail}</span>
+            </span>
+          </div>
+        {/each}
+      </div>
     {/each}
-  </ul>
+  </div>
 {/if}
 
 <style>
   .slash-menu {
     position: fixed;
     z-index: 20;
-    max-width: 420px;
-    max-height: 320px;
+    max-width: 480px;
+    max-height: 360px;
     overflow-y: auto;
-    margin: 0;
     padding: var(--sp-2);
-    list-style: none;
     background: var(--s4);
     border-radius: var(--radius-lg);
     box-shadow: var(--card-shadow);
   }
-  .slash-menu li {
+  .group {
     display: flex;
     align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) var(--sp-1);
+    font-size: var(--fs-ui-sm);
+    opacity: 0.7;
+  }
+  [role="group"]:first-child .group {
+    padding-top: var(--sp-1);
+  }
+  .group .note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    min-width: 0;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .group .link {
+    padding: 0;
+    color: var(--accent);
+    background: none;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+  .row {
+    display: flex;
+    align-items: flex-start;
     gap: var(--sp-2);
     min-width: 0;
     padding: var(--sp-1) var(--sp-2);
     border-radius: var(--radius);
     cursor: default;
   }
-  .slash-menu li[aria-selected="true"] {
+  .row > :global(svg) {
+    flex: none;
+    margin-top: 2px;
+  }
+  .row[aria-selected="true"] {
     background: var(--sel-focus);
   }
-  .slash-menu li.none {
+  .none {
+    padding: var(--sp-1) var(--sp-2);
     opacity: 0.7;
   }
-  .slash-menu .name {
-    flex: 0 0 auto;
-    max-width: 50%;
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .name {
     overflow: hidden;
     font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .slash-menu .detail {
-    min-width: 0;
+  .detail {
     overflow: hidden;
     font-size: var(--fs-ui-sm);
     white-space: nowrap;
     text-overflow: ellipsis;
     opacity: 0.7;
+  }
+  /* The highlighted row tells its whole story, up to three lines. */
+  .row[aria-selected="true"] .detail {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
   }
 </style>

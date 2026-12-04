@@ -77,6 +77,19 @@ it("asks one question per chip, and a picked answer closes its menu and names it
 
 it("offers Claude's commands: /model picks this task's model, and a command runs as one agent", async () => {
   const core = new FakeAgentCore();
+  core.catalog = [
+    {
+      kind: "skill",
+      name: "ship",
+      description: "Ship it",
+      path: ".claude/skills/ship/SKILL.md",
+      agents: ["claude"],
+      loads: "when_trusted",
+      fields: [],
+      files: [],
+      problem: null,
+    },
+  ];
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
@@ -100,6 +113,19 @@ it("offers Claude's commands: /model picks this task's model, and a command runs
   const names = options().map((o) => o.querySelector(".name")?.textContent);
   expect(names).toEqual(expect.arrayContaining(["/model", "/init", "/security-review"]));
   expect(names).not.toContain("/clear");
+  // The arrows keep the highlighted row in view.
+  const shown: string[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    shown.push(this.id);
+  };
+  await press("ArrowDown");
+  expect(shown.at(-1)).toMatch(/-option-1$/);
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  expect([...target.querySelectorAll('[data-testid="slash-group"]')].map((g) => g.textContent?.trim())).toEqual([
+    "Claude",
+    "Templates",
+    "This project Loads once you trust it Trust…",
+  ]);
 
   // /model lists the models; a pick sets the task's model and leaves the box empty.
   await type("/mod");

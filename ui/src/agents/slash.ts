@@ -13,6 +13,8 @@ export type SlashCommand = {
   kind: "command" | "skill";
   /** It loads only once the person trusts the project. */
   whenTrusted: boolean;
+  /** Written in the project, or only named by the running session (Claude's own, a plugin's). */
+  from: "project" | "session";
 };
 
 /** Starts a side question (`docs/specs/side-questions.md`), as in Claude Code. */
@@ -145,21 +147,33 @@ export function sessionCommands(names: readonly string[], listed: readonly strin
   for (const name of names) {
     if (taken.has(name) || HIDDEN.has(name) || name.startsWith("_") || (!usage && USAGE.has(name))) continue;
     taken.add(name);
-    out.push({ name, description: null, kind: "command", whenTrusted: false });
+    out.push({ name, description: null, kind: "command", whenTrusted: false, from: "session" });
   }
   return out;
 }
 
+/** The menu's groups, in its order: Claude's commands, the person's own texts, the project's. */
+export type SlashGroup = "templates" | "claude" | "project";
+
+export const GROUP_LABELS: Record<SlashGroup, string> = {
+  templates: "Templates",
+  claude: "Claude",
+  project: "This project",
+};
+
+type Grouped = { key: string; label: string; detail: string; group: SlashGroup };
+
 export type SlashRow =
-  | { key: string; kind: "template"; label: string; detail: string; template: Template }
-  | { key: string; kind: "command"; label: string; detail: string; command: SlashCommand }
-  | { key: string; kind: "builtin"; label: string; detail: string; builtIn: BuiltIn }
-  | { key: string; kind: "arg"; label: string; detail: string; command: string; arg: string }
-  | { key: string; kind: "aside"; label: string; detail: string };
+  | (Grouped & { kind: "template"; template: Template })
+  | (Grouped & { kind: "command"; command: SlashCommand })
+  | (Grouped & { kind: "builtin"; builtIn: BuiltIn })
+  | (Grouped & { kind: "aside" })
+  | { key: string; kind: "arg"; label: string; detail: string; command: string; arg: string };
 
 const ASIDE_ROW: SlashRow = {
   key: "aside",
   kind: "aside",
+  group: "claude",
   label: `/${ASIDE}`,
   detail: "Ask without stopping the agent",
 };
@@ -214,7 +228,13 @@ export function slashCommands(items: readonly CatalogItem[]): SlashCommand[] {
     // A name with a space could not be typed as one command.
     if (!name || /\s/.test(name) || seen.has(name)) continue;
     seen.add(name);
-    out.push({ name, description: item.description, kind: item.kind, whenTrusted: item.loads === "when_trusted" });
+    out.push({
+      name,
+      description: item.description,
+      kind: item.kind,
+      whenTrusted: item.loads === "when_trusted",
+      from: "project",
+    });
   }
   return out;
 }
@@ -236,14 +256,15 @@ export type SlashOffer = {
 };
 
 /**
- * The menu's rows for `query`: `/btw` first when offered and it matches,
- * then templates, Claude's own commands and the project's, best matches
- * first in each.
+ * The menu's rows for `query`, by group: Claude's (`/btw` first when
+ * offered and it matches, its commands, the ones the session knows), then
+ * templates, then the project's, best matches first in each.
  */
 export function slashRows(query: string, offer: SlashOffer): SlashRow[] {
   const ownRows: SlashRow[] = rank(offer.templates, (t) => t.name, query, MAX_ROWS).map(({ item }) => ({
     key: `template ${item.id}`,
     kind: "template",
+    group: "templates",
     label: item.name,
     detail: firstLine(item.text),
     template: item,
@@ -251,6 +272,7 @@ export function slashRows(query: string, offer: SlashOffer): SlashRow[] {
   const builtInRows: SlashRow[] = rank(offer.builtIns ?? [], (b) => b.name, query, MAX_ROWS).map(({ item }) => ({
     key: `builtin ${item.name}`,
     kind: "builtin",
+    group: "claude",
     label: `/${item.name}`,
     detail: item.detail,
     builtIn: item,
@@ -258,17 +280,16 @@ export function slashRows(query: string, offer: SlashOffer): SlashRow[] {
   const commandRows: SlashRow[] = rank(offer.commands, (c) => c.name, query, MAX_ROWS).map(({ item }) => ({
     key: `command ${item.name}`,
     kind: "command",
+    group: item.from === "project" ? "project" : "claude",
     label: `/${item.name}`,
-    detail: [
-      item.whenTrusted ? "Only in a trusted project" : null,
-      item.description ?? (item.kind === "skill" ? "Skill" : "Command"),
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    detail: item.description ?? (item.kind === "skill" ? "Skill" : "Command"),
     command: item,
   }));
   const asideRows = offer.aside && rank([ASIDE], (name) => name, query, 1).length > 0 ? [ASIDE_ROW] : [];
-  return [...asideRows, ...ownRows, ...builtInRows, ...commandRows].slice(0, MAX_ROWS);
+  const rows = [...asideRows, ...ownRows, ...builtInRows, ...commandRows];
+  // Each group in one piece, best matches first within it.
+  const order: SlashGroup[] = ["claude", "templates", "project"];
+  return order.flatMap((group) => rows.filter((r) => r.kind !== "arg" && r.group === group)).slice(0, MAX_ROWS);
 }
 
 /**

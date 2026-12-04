@@ -66,6 +66,26 @@ describe("slash menu", () => {
     expect(slashRows("zzz", { templates, commands })).toEqual([]);
   });
 
+  it("keeps each group in one piece: Claude's, then templates, then the project's, without the trust words", () => {
+    const templates = [{ id: "t1", name: "Spec it", text: "Write a spec." }];
+    const project = slashCommands([
+      item({ kind: "skill", name: "spec-apply", description: "Apply a spec" }),
+      item({ kind: "skill", name: "spec-new", description: null, loads: "always" }),
+    ]);
+    const known = sessionCommands(
+      ["spec-plugin"],
+      project.map((c) => c.name),
+      false,
+    );
+    const rows = slashRows("spec", { templates, commands: [...project, ...known], builtIns: [] });
+    expect(rows.map((r) => [r.kind !== "arg" && r.group, r.label, r.detail])).toEqual([
+      ["claude", "/spec-plugin", "Command"],
+      ["templates", "Spec it", "Write a spec."],
+      ["project", "/spec-new", "Skill"],
+      ["project", "/spec-apply", "Apply a spec"],
+    ]);
+  });
+
   it("offers /btw first while the agent works, and reads the question after it", () => {
     const none = { templates: [], commands: [] };
     expect(slashRows("", { ...none, aside: true })[0]?.kind).toBe("aside");
