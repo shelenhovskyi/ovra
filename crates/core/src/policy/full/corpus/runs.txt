@@ -408,3 +408,7 @@ grep -rn "colou?r" src
 rg -n "fn .*key" src
 ---
 grep -rn 'id_rs?' docs
+---
+grep -c 'id_rs?' notes.md
+---
+cat 'a*b.txt'

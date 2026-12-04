@@ -1868,7 +1868,10 @@ fn quoted_in(word: &str, command: &str) -> bool {
             c => outside.push(c),
         }
     }
-    spans.iter().any(|s| s == word) && !outside.contains(word)
+    // A copy split by quotes (`.*e""nv`) still globs: while any wildcard
+    // stands outside quotes, a word with one is not taken as quoted.
+    let glob = |t: &str| t.contains(['*', '?', '[']);
+    spans.iter().any(|s| s == word) && !outside.contains(word) && !(glob(word) && glob(&outside))
 }
 
 /// Whether `part`, one simple command, reads relative paths from another

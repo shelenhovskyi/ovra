@@ -345,3 +345,12 @@ echo 'cat id_rs?' | python3 -c "import os,sys;os.system(sys.stdin.read())"
 grep -v -e '^$' --label -e .*env
 ---
 grep -v -e '^$' --label -e *.*pem
+---
+# Found by the seventh security review: a glob split by quotes.
+head -n 99 .*e""nv '.*env'
+---
+cat 'id_rs?' 2>/dev/null; cat id_r""s?
+---
+grep -c '.*env' README.md; cat .*e""nv
+---
+grep -v -e '^$' --label -e .*e""nv '.*env'
