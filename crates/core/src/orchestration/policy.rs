@@ -87,6 +87,10 @@ const SIMULATOR_TOOLS: [&str; 11] = [
     "simulator_type_password",
 ];
 
+/// Other tools only a worker may call: a coordinator runs no commands,
+/// long ones neither (`docs/specs/long-runs.md`).
+const WORKER_TOOLS: [&str; 1] = ["run_long"];
+
 /// Decides a call of the IDE tool `name` (without the prefix) by `session`.
 pub(crate) fn decide(
     core: &Core,
@@ -116,7 +120,7 @@ fn decide_for(
         return Err("this session has no Ovra tools".to_owned());
     };
     let coordinator_only = COORDINATOR_TOOLS.contains(&name);
-    let worker_only = SIMULATOR_TOOLS.contains(&name);
+    let worker_only = SIMULATOR_TOOLS.contains(&name) || WORKER_TOOLS.contains(&name);
     if !coordinator_only && !worker_only && !SHARED_TOOLS.contains(&name) {
         return Err(format!("Ovra has no tool named {name}"));
     }
@@ -187,7 +191,8 @@ mod tests {
             assert!(
                 COORDINATOR_TOOLS.contains(&name)
                     || SHARED_TOOLS.contains(&name)
-                    || SIMULATOR_TOOLS.contains(&name),
+                    || SIMULATOR_TOOLS.contains(&name)
+                    || WORKER_TOOLS.contains(&name),
                 "{name}"
             );
         }
@@ -202,6 +207,8 @@ mod tests {
         assert_eq!(call(ToolRole::Worker, "simulator_tap"), Ok(()));
         assert_eq!(call(ToolRole::Worker, "simulator_list"), Ok(()));
         assert!(call(ToolRole::Coordinator, "simulator_screenshot").is_err());
+        assert_eq!(call(ToolRole::Worker, "run_long"), Ok(()));
+        assert!(call(ToolRole::Coordinator, "run_long").is_err());
     }
 
     #[test]

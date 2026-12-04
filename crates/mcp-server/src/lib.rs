@@ -73,9 +73,11 @@ const SHARED_TOOLS: [&str; 41] = [
 ];
 
 /// Tools only a worker may call: a coordinator has no changes of its own
-/// to push, and hands simulator work to a worker (ADR 0023).
-const WORKER_TOOLS: [&str; 12] = [
+/// to push, runs no commands, and hands simulator work to a worker
+/// (ADR 0023).
+const WORKER_TOOLS: [&str; 13] = [
     "push",
+    "run_long",
     "simulator_list",
     "simulator_boot",
     "simulator_screenshot",

@@ -15,7 +15,8 @@ lost and starts over.
 
 ## What changes
 
-Ovra gives agents one tool, `run_long` {command, description}. Ovra runs
+Ovra gives workers (every agent with Ovra's tools that runs commands; a
+coordinator runs none) one tool, `run_long` {command, description}. Ovra runs
 the command itself, outside the agent's process, so it survives that
 process restarting:
 

@@ -1286,6 +1286,29 @@
     }
   },
   {
+    "name": "run_long",
+    "description": "Run a shell command that takes longer than a minute (a full test suite, xcodebuild test) outside your own process, in your folder, under the same rules and sandbox as your Bash commands. It survives your process restarting. Returns at once; when the command ends, Ovra sends you its exit code, the end of its output and its log's path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "The shell command, as you would give it to Bash."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What it does in a few words, such as Run the iOS tests; the person sees it while it runs."
+        }
+      },
+      "required": ["command", "description"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "simulator_list",
     "description": "The iOS simulators on the person's Mac, running ones first; only in a project that is a mobile app. can_tap is false until the person installs AXe.",
     "inputSchema": {

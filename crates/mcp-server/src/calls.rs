@@ -56,6 +56,13 @@ struct Push {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RunLong {
+    command: String,
+    description: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct StartTask {
     project: String,
     task: String,
@@ -273,6 +280,15 @@ pub(crate) async fn call(
                 "Pushed commit {short} to {}/{}{from}.",
                 pushed.remote, pushed.branch
             ))
+        }
+        "run_long" => {
+            let RunLong {
+                command,
+                description,
+            } = parse(arguments)?;
+            core.run_long(caller, &command, &description)
+                .await
+                .map_err(failed)
         }
         "start_task" => {
             let StartTask { project, task } = parse(arguments)?;

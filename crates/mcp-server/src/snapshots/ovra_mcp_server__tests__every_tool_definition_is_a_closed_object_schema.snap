@@ -1651,6 +1651,32 @@ expression: tools
     "name": "browser_eval"
   },
   {
+    "description": "Run a shell command that takes longer than a minute (a full test suite, xcodebuild test) outside your own process, in your folder, under the same rules and sandbox as your Bash commands. It survives your process restarting. Returns at once; when the command ends, Ovra sends you its exit code, the end of its output and its log's path.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "The shell command, as you would give it to Bash.",
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "description": {
+          "description": "What it does in a few words, such as Run the iOS tests; the person sees it while it runs.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "type": "object"
+    },
+    "name": "run_long"
+  },
+  {
     "description": "The iOS simulators on the person's Mac, running ones first; only in a project that is a mobile app. can_tap is false until the person installs AXe.",
     "inputSchema": {
       "additionalProperties": false,
