@@ -458,10 +458,24 @@ export class AgentSessions {
     const info = this.byId.get(id);
     if (!info || isBusy(info.status)) return;
     if (!isEnded(info.status)) await this.stop(id);
+    else await this.endTask(id);
     this.closed.add(id);
     // A task closes with its workers; stopping its coordinator stopped them.
     if (this.roles.get(id)?.kind === "coordinator") for (const worker of this.workers(id)) this.closed.add(worker);
     this.saveClosed(info.project);
+  }
+
+  /**
+   * Ends the task `id` leads (its coordinator, or one agent in its own copy)
+   * once it stopped on its own or with Ovra: only the person's stop ends a
+   * task, and the core removes an ended task's copies once nothing in them
+   * waits. Without one, closing hides it as before.
+   */
+  private async endTask(id: SessionId): Promise<void> {
+    const role = this.roles.get(id);
+    const leads = role?.kind === "coordinator" || (role?.kind === "worker" && role.coordinator === null);
+    if (!role || !leads) return;
+    await this.transport.call({ method: "orchestration.stop", params: { task: role.task } }).catch(() => undefined);
   }
 
   /** Undo of a start: the session stops at once, busy or not, and leaves the list (History still has it). */

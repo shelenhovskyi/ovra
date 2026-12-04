@@ -164,3 +164,17 @@ it("waits until the tasks are read before it archives a copy's session", async (
   await settle();
   expect(sessions.closed.size).toBe(0);
 });
+
+it("ends a task that stopped on its own when it is archived, so its copy can go", async () => {
+  const core = new FakeAgentCore();
+  const kept = solo(core, "Stopped with Ovra");
+  core.status(kept, { state: "stopped" });
+  core.reviews = [review("r1", { session: kept, mode: "isolated", state: "approved" })];
+  const { sessions, archive } = await setUp(core);
+  archive.sweep("p1", null);
+  await settle();
+  expect(sessions.closed.has(kept)).toBe(true);
+  // Only the person's stop ends a task: archiving says it for a stopped one too.
+  expect(core.stopped).toEqual([]);
+  expect(core.calls.filter((c) => c.method === "orchestration.stop").map((c) => c.params)).toEqual([{ task: "t1" }]);
+});
