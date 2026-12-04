@@ -513,7 +513,7 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
     let git = part
         .get(at)
         .is_some_and(|w| super::program(w).iter().any(|n| n == "git"));
-    let patterns = search_patterns(&part[at..]);
+    let patterns = search_patterns(&part[at..], command);
     let text = |i: usize| {
         (i >= at && patterns.contains(&(i - at)))
             || (git && i > 0 && matches!(part[i - 1].as_str(), "-m" | "--message"))
@@ -598,7 +598,7 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
 /// `sed` script may read, write or run files in ways not read here: each
 /// token of it, and what follows each `r`, `w` or `e` in one, is checked so
 /// too, and a script from a file asks.
-fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
+fn backstop(parts: &[Vec<String>], inner: &[Vec<String>], command: &str) -> Option<Asks> {
     let mut key = false;
     let mut settings = false;
     let shells = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
@@ -618,7 +618,7 @@ fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
         let git = whole
             .get(at)
             .is_some_and(|w| super::program(w).iter().any(|n| n == "git"));
-        let patterns = search_patterns(&whole[at..]);
+        let patterns = search_patterns(&whole[at..], command);
         let program = whole.get(at).map(|w| super::program(w)).unwrap_or_default();
         let is = |names: &[&str]| program.iter().any(|n| names.contains(&n.as_str()));
         // Programs that show a folder's names, not what its files hold.
@@ -960,7 +960,7 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
         .flatten()
         .flat_map(|w| inner_parts(w, 3))
         .collect();
-    if let Some(asks) = backstop(&parts, &shell_inner) {
+    if let Some(asks) = backstop(&parts, &shell_inner, command) {
         return Some(asks);
     }
     parts
@@ -996,7 +996,7 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
             } else {
                 code_word(part, command).filter(|&i| Some(i) != script)
             };
-            let patterns = search_patterns(part);
+            let patterns = search_patterns(part, command);
             // A pattern that is a key's name (`grep -e. id_rsa` read wrong)
             // is checked as the key's path.
             let patterns: Vec<usize> = patterns
@@ -1749,7 +1749,7 @@ fn script_word(part: &[String]) -> Option<usize> {
 /// text, not paths, though one that is a key's name still asks. None
 /// when the patterns come from a file (`-f`) or sit in an option's word
 /// (`-e.`), where the next word is a file.
-fn search_patterns(part: &[String]) -> Vec<usize> {
+fn search_patterns(part: &[String], command: &str) -> Vec<usize> {
     let names = part.first().map(|w| super::program(w)).unwrap_or_default();
     let Some(program) = names.iter().find(|n| SEARCHERS.contains(&n.as_str())) else {
         return Vec::new();
@@ -1783,15 +1783,12 @@ fn search_patterns(part: &[String]) -> Vec<usize> {
         }
     }
     given.retain(|&i| i < part.len());
-    // A glob that may name a key is a file, whatever option came before
-    // it (`--label -e id_rs?`: the `-e` is `--label`'s value); a regex
-    // (`.*`, `^x$`) is none.
+    // A word the shell globs that may name a key is a file, whatever
+    // option came before it (`--label -e id_rs?`: the `-e` is `--label`'s
+    // value); in quotes it is a pattern.
     let file_like = |i: &usize| {
         let w = &part[*i];
-        w.contains(['*', '?', '['])
-            && !w.contains(".*")
-            && !w.contains(['^', '$', '\\', '|', '(', ')', '+'])
-            && crate::context::may_name_key(w)
+        w.contains(['*', '?', '[']) && !quoted_in(w, command) && crate::context::may_name_key(w)
     };
     given.retain(|i| !file_like(i));
     if !given.is_empty() {

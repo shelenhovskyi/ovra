@@ -341,3 +341,7 @@ grep -v -e '^$' --label -e id_rs?
 grep -v -e '^$' --exclude -e .en?
 ---
 echo 'cat id_rs?' | python3 -c "import os,sys;os.system(sys.stdin.read())"
+---
+grep -v -e '^$' --label -e .*env
+---
+grep -v -e '^$' --label -e *.*pem
