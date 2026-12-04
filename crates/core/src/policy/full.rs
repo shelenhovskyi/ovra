@@ -986,13 +986,12 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
                 })
         })
     });
-    if runs_a_file {
-        if let Some(asks) = files
+    if runs_a_file
+        && let Some(asks) = files
             .iter()
             .find_map(|text| backstop(&shell_words(text), &[], text))
-        {
-            return Some(asks);
-        }
+    {
+        return Some(asks);
     }
     let first_code = parts.len();
     for code in codes {

@@ -76,11 +76,11 @@ three, and the owner approved them with its decisions D1, D2 and D10.
      (`.claude/skills`, `commands`, `agents`, in any project or at home)
      and listing names in an agent folder (`Glob`, `LS`, `ls`) no longer
      ask. Settings, hooks, logins and any change there still ask.
-  A file a command writes through a heredoc and then runs is checked for
-  keys and agents' settings as a command is. The checks stay lexical: a
-  link someone else made earlier (in `/tmp`, or in a cloned project's
-  `skills/`) is followed unseen, as in the task's own folder. The command
-  corpus (`policy/full/corpus/`) holds each case and its bypasses.
+     A file a command writes through a heredoc and then runs is checked for
+     keys and agents' settings as a command is. The checks stay lexical: a
+     link someone else made earlier (in `/tmp`, or in a cloned project's
+     `skills/`) is followed unseen, as in the task's own folder. The command
+     corpus (`policy/full/corpus/`) holds each case and its bypasses.
 - **Folder rules survive full access.** A rule the person made stricter
   (Read only; Read, ask before writing) still holds; the full-access box
   lists them, each with Lift. Full access opens only the implicit last row,
