@@ -377,6 +377,13 @@ pub(crate) async fn agents(
         AgentsRequest::Context { session } => Ok(Response::Agents(AgentsResponse::Context(
             super::usage::context(ctx, &session).await?,
         ))),
+        AgentsRequest::BackgroundOutput { session, job } => Ok(Response::Agents(
+            AgentsResponse::BackgroundOutput(super::background::output(ctx, &session, &job).await?),
+        )),
+        AgentsRequest::StopBackground { session, job } => {
+            super::background::stop(ctx, &session, &job)?;
+            Ok(OK)
+        }
         AgentsRequest::PlanUsage { session } => Ok(Response::Agents(AgentsResponse::PlanUsage {
             windows: super::usage::plan(ctx, session.as_ref()).await?,
         })),
@@ -889,6 +896,7 @@ pub(crate) async fn start(ctx: &Ctx<'_>, new: NewSession) -> Result<SessionInfo>
         schedule: new.schedule.as_deref().map(Into::into),
         activity: None,
         access: Some(access),
+        background: Vec::new(),
     };
     // With its folder and role from the start, so that it counts in its
     // role, and its first message if it waits.

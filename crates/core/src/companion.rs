@@ -74,6 +74,9 @@ pub(crate) fn allows(request: &Request) -> bool {
             // Usage displays are a Settings choice of the computer's.
             | AgentsRequest::Context { .. }
             | AgentsRequest::PlanUsage { .. }
+            // Background work is followed and stopped on the computer.
+            | AgentsRequest::BackgroundOutput { .. }
+            | AgentsRequest::StopBackground { .. }
             // Edits go into the computer's editor.
             | AgentsRequest::Edit { .. }
             | AgentsRequest::Resume { .. }
@@ -201,6 +204,7 @@ pub(crate) fn shows(event: &Event) -> bool {
             | AgentsEvent::Message { .. }
             | AgentsEvent::Status { .. }
             | AgentsEvent::Activity { .. }
+            | AgentsEvent::Background { .. }
             | AgentsEvent::Billing { .. }
             | AgentsEvent::Sandbox { .. }
             | AgentsEvent::Queue { .. }

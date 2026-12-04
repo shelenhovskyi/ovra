@@ -104,6 +104,7 @@ check it yet. Merging the two tables is a follow-up.
 | sheet (what opens over the board)                                                       | panel, view, tab, dock                                             |
 | Needs you (the first column, the one list and count, ADR 0022)                          | Reviews, Inbox, Approvals as places                                |
 | Working (status)                                                                        | In progress, Running                                               |
+| Working in background (status: work it left in the background runs)                     | Kept, Done, Running in background                                  |
 | Asks you (status)                                                                       | Needs you as a status, Question                                    |
 | Wants approval (status)                                                                 | Needs approval, Needs you as a status                              |
 | Ready for review (status)                                                               | Ready, Done as a status                                            |

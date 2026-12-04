@@ -184,6 +184,7 @@ mod tests {
                 status_since_ms: Some(2),
                 activity: None,
                 access: None,
+                background: Vec::new(),
                 interrupted: false,
                 turn_stopped: false,
                 terminal: false,

@@ -1174,6 +1174,10 @@ pub enum Step {
     Fail(&'static str),
     /// Goes on after this many milliseconds (of paused time in a test).
     Wait(u64),
+    /// Reports what runs in the background from now on: one command per
+    /// entry, its text both id and description; empty when nothing does.
+    /// `stop_background` takes one out; its output is `output of <id>`.
+    Background(&'static [&'static str]),
 }
 
 /// An agent that plays a script: turn 0 on start, turn N on the N-th
@@ -1384,11 +1388,13 @@ impl AgentRuntime for ScriptedAgent {
             .iter()
             .find(|(role, _)| Some(*role) == spec.tools)
             .map_or_else(|| self.turns.clone(), |(_, turns)| turns.clone());
+        let background = Background::default();
         let tools = Tools {
             role: spec.tools,
             cwd: spec.cwd.clone(),
             writer: self.writer.clone(),
             hooks: self.hooks,
+            background: background.clone(),
         };
         // A session in a terminal draws a prompt and echoes what is typed.
         let screen = spec.terminal.then(|| host.clone());
@@ -1404,6 +1410,8 @@ impl AgentRuntime for ScriptedAgent {
             images: self.images.clone(),
             levels: self.levels.clone(),
             screen,
+            host: host.clone(),
+            background,
         };
         tokio::spawn(async move {
             let mut turns = turns.into_iter();
@@ -1636,6 +1644,27 @@ struct Tools {
     cwd: PathBuf,
     writer: Option<Arc<Writer>>,
     hooks: bool,
+    background: Background,
+}
+
+/// What a scripted session runs in the background, shared by its script
+/// and its process.
+#[derive(Debug, Clone, Default)]
+struct Background(Arc<Mutex<Vec<&'static str>>>);
+
+impl Background {
+    fn set(&self, host: &AgentHost, ids: Vec<&'static str>) {
+        let tasks = ids
+            .iter()
+            .map(|id| crate::services::BackgroundTask {
+                id: (*id).to_owned(),
+                description: (*id).to_owned(),
+                kind: crate::protocol::agents::BackgroundKind::Command,
+            })
+            .collect();
+        *lock(&self.0) = ids;
+        host.background(tasks);
+    }
 }
 
 impl Tools {
@@ -1738,6 +1767,7 @@ async fn play(
                 return false;
             }
             Step::Wait(ms) => tokio::time::sleep(std::time::Duration::from_millis(ms)).await,
+            Step::Background(ids) => tools.background.set(host, ids.to_vec()),
         }
     }
     true
@@ -1785,9 +1815,36 @@ struct ScriptedProcess {
     levels: Arc<Mutex<Vec<Level>>>,
     /// The host of a session in a terminal, which shows what is typed.
     screen: Option<AgentHost>,
+    host: AgentHost,
+    background: Background,
 }
 
 impl RunningAgent for ScriptedProcess {
+    fn background_output(
+        &self,
+        job: &str,
+    ) -> crate::services::BoxFuture<'static, Result<crate::protocol::agents::BackgroundOutput>>
+    {
+        let known = lock(&self.background.0).contains(&job);
+        let output = format!("output of {job}");
+        Box::pin(async move {
+            if !known {
+                return Err(ProtocolError::new(ErrorCode::NotFound, "no such task"));
+            }
+            Ok(crate::protocol::agents::BackgroundOutput {
+                output,
+                truncated: false,
+            })
+        })
+    }
+
+    fn stop_background(&self, job: &str) -> Result<()> {
+        let mut ids = lock(&self.background.0).clone();
+        ids.retain(|id| *id != job);
+        self.background.set(&self.host, ids);
+        Ok(())
+    }
+
     fn send(&self, text: String) -> Result<()> {
         self.tx
             .send(Some(text))

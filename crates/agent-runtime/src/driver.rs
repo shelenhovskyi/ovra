@@ -32,17 +32,21 @@ pub(crate) enum Command {
     Level(Level),
     /// Asks the CLI something and passes on its answer.
     Ask(Ask, oneshot::Sender<Result<Value, String>>),
+    /// Stops one background task.
+    StopTask(String),
     /// Interrupts the turn and closes stdin, which ends the process.
     Stop,
 }
 
 /// What [`Command::Ask`] asks.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) enum Ask {
     /// What fills the context, by part.
     Context,
     /// The plan's usage windows.
     Plan,
+    /// The end of a background command's output.
+    TaskOutput(String),
 }
 
 /// How the conversation ended.
@@ -170,8 +174,13 @@ impl Driver {
                 self.write(match ask {
                     Ask::Context => wire::get_context_usage(&id),
                     Ask::Plan => wire::get_usage(&id),
+                    Ask::TaskOutput(task) => wire::get_task_output(&id, &task),
                 });
                 self.questions.insert(id, answer);
+            }
+            Some(Command::StopTask(task)) => {
+                self.asked += 1;
+                self.write(wire::stop_task(&format!("stop{}", self.asked), &task));
             }
             // A dropped handle means the core forgot the session.
             Some(Command::Stop) | None => {
@@ -228,6 +237,7 @@ impl Driver {
                 }
             }
             Incoming::TextDelta(text) => self.host.text_delta(text),
+            Incoming::Background(tasks) => self.host.background(tasks),
             Incoming::RateLimit {
                 rejected,
                 resets_at_ms,

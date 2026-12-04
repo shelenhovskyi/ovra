@@ -950,6 +950,12 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
             });
         }
     }
+    // Sessions for tasks that start with "Background" leave the tests
+    // running in the background as their turn ends.
+    let background = ScriptedAgent::new(vec![vec![
+        Step::Background(&["Run both test targets"]),
+        Step::Say("The tests run in the background; I will write the result when they finish."),
+    ]]);
     // Sessions that stream are caught mid-sentence until interrupted.
     let streaming = ScriptedAgent::new(vec![vec![Step::Partial(
         "Reading the code first, then I will run the tests",
@@ -1146,6 +1152,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
         git_actions,
         browsing,
         sandboxed,
+        background,
         streaming,
         checkpoints,
         claude: ClaudeCli::new(None, services_sandbox(args)),
@@ -1234,6 +1241,8 @@ struct FakeAgent {
     browsing: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Sandboxed".
     sandboxed: ovra_core::fakes::ScriptedAgent,
+    /// For tasks that start with "Background".
+    background: ovra_core::fakes::ScriptedAgent,
     /// For tasks that start with "Stream".
     streaming: ovra_core::fakes::ScriptedAgent,
     /// For the git panel's agent actions, the "Write a README" starter and "Find bugs", by the start of their prompt.
@@ -1278,6 +1287,9 @@ impl AgentRuntime for FakeAgent {
             .find(|(start, _)| spec.prompt.starts_with(start))
         {
             return agent.start(spec, host);
+        }
+        if spec.prompt.starts_with("Background") {
+            return self.background.start(spec, host);
         }
         if spec.prompt.starts_with("Stream") {
             return self.streaming.start(spec, host);

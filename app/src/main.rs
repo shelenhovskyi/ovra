@@ -495,6 +495,10 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build();
     let restored = core.clone();
     tauri::async_runtime::spawn(async move { remote.restore(restored) });
+    app.manage(QuitGuard {
+        core: core.clone(),
+        confirmed: std::sync::atomic::AtomicBool::new(false),
+    });
     app.manage(ServersDir(servers_dir));
     app.manage(remote::Remotes::new(ssh));
     app.manage(mailbox::Mailboxes::default());
@@ -521,6 +525,42 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     Ok(())
+}
+
+/// Asks before the person quits while agents work.
+struct QuitGuard {
+    core: Core,
+    /// The person said Quit: the next exit goes through.
+    confirmed: std::sync::atomic::AtomicBool,
+}
+
+impl QuitGuard {
+    /// Whether the exit waits for the person's answer.
+    fn ask(&self, app: &tauri::AppHandle) -> bool {
+        use std::sync::atomic::Ordering;
+        if self.confirmed.load(Ordering::SeqCst) {
+            return false;
+        }
+        let Some(warning) = self.core.quit_warning() else {
+            return false;
+        };
+        let handle = app.clone();
+        app.dialog()
+            .message(warning)
+            .title("Quit Ovra?")
+            .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
+            .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                "Quit".to_owned(),
+                "Cancel".to_owned(),
+            ))
+            .show(move |quit| {
+                if quit && let Some(guard) = handle.try_state::<QuitGuard>() {
+                    guard.confirmed.store(true, Ordering::SeqCst);
+                    handle.exit(0);
+                }
+            });
+        true
+    }
 }
 
 /// Says why Ovra cannot start and quits once the person closes the message.
@@ -631,6 +671,16 @@ fn main() {
         .build(tauri::generate_context!());
     match result {
         Ok(app) => app.run(|app, event| {
+            // The person's own quit (Cmd+Q, the last window closed) asks
+            // first while agents work: it stops them for good.
+            if let tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } = &event
+                && let Some(guard) = app.try_state::<QuitGuard>()
+                && guard.ask(app)
+            {
+                api.prevent_exit();
+            }
             if let tauri::RunEvent::Exit = event
                 && let Some(dir) = app.try_state::<ServersDir>()
             {

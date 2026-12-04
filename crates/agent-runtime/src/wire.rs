@@ -6,8 +6,9 @@ use ovra_core::protocol::agents::{
     AgentMessage, Billing, CompactTrigger, ContextBreakdown, ContextPart, ContextPartKind,
     PassportServer, PlanWindow, SessionPassport, TurnUsage,
 };
+use ovra_core::protocol::agents::{BackgroundKind, BackgroundOutput};
 use ovra_core::protocol::permissions::PermissionReason;
-use ovra_core::services::AgentImage;
+use ovra_core::services::{AgentImage, BackgroundTask};
 use serde_json::{Value, json};
 
 /// Request id of our `initialize` control request.
@@ -53,6 +54,9 @@ pub(crate) enum Incoming {
         rejected: bool,
         resets_at_ms: Option<u64>,
     },
+    /// `system/background_tasks_changed`: everything the session runs in
+    /// the background now, the whole set on each change.
+    Background(Vec<BackgroundTask>),
     /// Transcript entries from an `assistant` or `user` message.
     Messages(Vec<AgentMessage>),
     /// The next piece of the text the agent is writing
@@ -223,6 +227,7 @@ pub(crate) fn parse(line: &str) -> Incoming {
                     tokens_before: meta.get("pre_tokens").and_then(Value::as_u64),
                 }
             }
+            Some("background_tasks_changed") => Incoming::Background(background(&v)),
             _ => Incoming::Ignored,
         },
         "assistant" | "user" => Incoming::Messages(messages(&v)),
@@ -561,6 +566,50 @@ fn rfc3339_ms(t: &str) -> Option<u64> {
     u64::try_from(secs).ok()?.checked_mul(1000)
 }
 
+/// The live background tasks of `system/background_tasks_changed` (Claude
+/// Code 2.1.336) that the person should see: shell commands and subagents,
+/// without the CLI's own housekeeping (`ambient`).
+fn background(v: &Value) -> Vec<BackgroundTask> {
+    v.get("tasks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|t| t.get("ambient").and_then(Value::as_bool) != Some(true))
+        .filter_map(|t| {
+            let kind = match t.get("task_type").and_then(Value::as_str)? {
+                "local_bash" => BackgroundKind::Command,
+                "local_agent" | "remote_agent" | "in_process_teammate" => BackgroundKind::Agent,
+                _ => return None,
+            };
+            Some(BackgroundTask {
+                id: str_field(t, "task_id")?,
+                description: str_field(t, "description").unwrap_or_default(),
+                kind,
+            })
+        })
+        .collect()
+}
+
+/// Asks for the end of a background command's output (the last 8 KiB).
+pub(crate) fn get_task_output(request_id: &str, task: &str) -> Value {
+    json!({"type": "control_request", "request_id": request_id,
+        "request": {"subtype": "get_task_output", "task_id": task}})
+}
+
+/// The answer to [`get_task_output`].
+pub(crate) fn task_output(v: &Value) -> Option<BackgroundOutput> {
+    Some(BackgroundOutput {
+        output: str_field(v, "output")?,
+        truncated: v.get("truncated").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+/// Stops one background task; the session goes on.
+pub(crate) fn stop_task(request_id: &str, task: &str) -> Value {
+    json!({"type": "control_request", "request_id": request_id,
+        "request": {"subtype": "stop_task", "task_id": task}})
+}
+
 /// Asks the running session what fills its context, by part (`/context`).
 /// `summary` counts from the last answer's usage, without calls to the
 /// API. Checked on Claude Code 2.1.335.
@@ -811,6 +860,42 @@ mod tests {
         ] {
             assert_eq!(parse(line), Incoming::Ignored, "{line}");
         }
+    }
+
+    #[test]
+    fn background_work_is_the_whole_live_set_without_the_clis_own() {
+        let line = r#"{"type":"system","subtype":"background_tasks_changed","session_id":"x",
+            "tasks":[{"task_id":"b1","task_type":"local_bash","description":"Run both test targets"},
+            {"task_id":"a1","task_type":"local_agent","description":"Check the docs"},
+            {"task_id":"m1","task_type":"post_turn_memory","description":"memory"},
+            {"task_id":"d1","task_type":"local_bash","description":"x","ambient":true}]}"#;
+        let line = line.replace('\n', "");
+        let Incoming::Background(tasks) = parse(&line) else {
+            panic!("not background work");
+        };
+        let seen: Vec<_> = tasks
+            .iter()
+            .map(|t| (t.id.as_str(), t.description.as_str(), t.kind))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("b1", "Run both test targets", BackgroundKind::Command),
+                ("a1", "Check the docs", BackgroundKind::Agent),
+            ]
+        );
+        let empty = r#"{"type":"system","subtype":"background_tasks_changed","tasks":[]}"#;
+        assert_eq!(parse(empty), Incoming::Background(Vec::new()));
+        let output = task_output(
+            &json!({"output": "Test Suite passed", "total_bytes": 9000, "truncated": true}),
+        );
+        assert_eq!(
+            output,
+            Some(BackgroundOutput {
+                output: "Test Suite passed".into(),
+                truncated: true
+            })
+        );
     }
 
     #[test]

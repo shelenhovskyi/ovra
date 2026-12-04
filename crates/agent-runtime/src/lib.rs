@@ -28,9 +28,9 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use ovra_core::protocol::agents::{
-    AgentKind, AgentSetup, AgentStatus, Capabilities, ContextBreakdown, PlanWindow,
-    ProjectAgentConfig, ProviderInfo, SandboxNetwork, SandboxReport, TerminalConversation,
-    ToolCall,
+    AgentKind, AgentSetup, AgentStatus, BackgroundOutput, Capabilities, ContextBreakdown,
+    PlanWindow, ProjectAgentConfig, ProviderInfo, SandboxNetwork, SandboxReport,
+    TerminalConversation, ToolCall,
 };
 use ovra_core::protocol::catalog::Plugin;
 use ovra_core::protocol::levels::Level;
@@ -685,6 +685,17 @@ impl RunningAgent for ClaudeProcess {
     fn plan_usage(&self) -> BoxFuture<'static, Result<Vec<PlanWindow>>> {
         let answer = self.ask(Ask::Plan);
         Box::pin(async move { Ok(wire::plan_windows(&answer.await?)) })
+    }
+    fn background_output(&self, job: &str) -> BoxFuture<'static, Result<BackgroundOutput>> {
+        let answer = self.ask(Ask::TaskOutput(job.to_owned()));
+        Box::pin(async move {
+            wire::task_output(&answer.await?).ok_or_else(|| {
+                ProtocolError::new(ErrorCode::Unavailable, "claude did not send the output")
+            })
+        })
+    }
+    fn stop_background(&self, job: &str) -> Result<()> {
+        self.command(Command::StopTask(job.to_owned()))
     }
     fn stop(&self) {
         let _ = self.command(Command::Stop);

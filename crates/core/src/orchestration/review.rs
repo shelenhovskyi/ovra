@@ -11,7 +11,7 @@ use crate::Core;
 use crate::agents;
 use crate::path::RelPath;
 use crate::protected;
-use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId, SessionMode};
+use crate::protocol::agents::{MessageFrom, SessionId, SessionMode};
 use crate::protocol::audit::{AuditEvent, MAX_AUDIT_FILES, ReviewAction};
 use crate::protocol::fs::{FileBody, FileContent};
 use crate::protocol::pr::PullRequest;
@@ -1634,9 +1634,7 @@ pub(super) async fn servers_stopped(core: &Core, session: &SessionId) -> Result<
 
 pub(super) fn busy(core: &Core, session: &SessionId) -> bool {
     core.sessions()
-        .find(session, |s| {
-            !s.status().is_ended() && *s.status() != AgentStatus::Idle
-        })
+        .find(session, |s| !s.status().is_ended() && s.busy())
         .unwrap_or(false)
 }
 

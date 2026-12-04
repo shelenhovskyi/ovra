@@ -6,6 +6,7 @@ pub(crate) mod access;
 pub(crate) mod accounts;
 mod answer;
 mod aside;
+pub(crate) mod background;
 pub(crate) mod edit;
 mod from_terminal;
 mod history;
@@ -175,6 +176,10 @@ struct Session {
     /// Why Ovra stopped a program of the running tool call
     /// (`resources::prompting`), for the agent once the call ends.
     stopped_note: Option<String>,
+    /// Its turn ended while work it left in the background ran: what a
+    /// finished turn sets off (the coordinator hears, the review opens) waits
+    /// until that work ends too (`background`).
+    idle_deferred: bool,
 }
 
 /// A session that has not ended, as the resource monitor sees it.
@@ -284,6 +289,7 @@ impl Sessions {
                 later: queue::Later::default(),
                 watch: stuck::Watch::default(),
                 doing: state::Doing::default(),
+                idle_deferred: false,
                 spec: None,
                 aside: None,
                 asked_name: false,
@@ -378,6 +384,7 @@ impl Sessions {
             later: queue::Later::default(),
             watch: stuck::Watch::default(),
             doing: state::Doing::default(),
+            idle_deferred: false,
             spec: None,
             aside: None,
             asked_name: false,
@@ -526,10 +533,7 @@ impl Sessions {
                     && s.info.mode == SessionMode::Direct
                     && s.launch.as_ref().and_then(|l| l.tools) != Some(ToolRole::Coordinator)
             })
-            .map(|s| {
-                let idle = s.info.status == AgentStatus::Idle;
-                (s.info.id.clone(), idle, s.stopping)
-            })
+            .map(|s| (s.info.id.clone(), !s.busy(), s.stopping))
             .collect()
     }
 
@@ -538,7 +542,25 @@ impl Sessions {
     pub(crate) fn any_working(&self) -> bool {
         lock(&self.list)
             .iter()
-            .any(|s| !s.info.status.is_ended() && s.info.status != AgentStatus::Idle)
+            .any(|s| !s.info.status.is_ended() && s.busy())
+    }
+
+    /// How many sessions work on a turn now, and how many more only run
+    /// work they left in the background: what quitting Ovra would stop.
+    /// Queued ones start again after a restart, so they do not count.
+    pub(crate) fn at_work(&self) -> (usize, usize) {
+        let list = lock(&self.list);
+        let live = || {
+            list.iter()
+                .filter(|s| !s.info.status.is_ended() && s.info.status != AgentStatus::Queued)
+        };
+        let working = live()
+            .filter(|s| s.info.status != AgentStatus::Idle)
+            .count();
+        let background = live()
+            .filter(|s| s.info.status == AgentStatus::Idle && !s.info.background.is_empty())
+            .count();
+        (working, background)
     }
 
     /// Sessions of `project` that have not ended, with their state and
@@ -672,6 +694,12 @@ impl Sessions {
 }
 
 impl Session {
+    /// Not idle: a turn runs or waits to, or work it left in the
+    /// background runs.
+    fn busy(&self) -> bool {
+        self.info.status != AgentStatus::Idle || !self.info.background.is_empty()
+    }
+
     fn info(&self) -> SessionInfo {
         let ended = self.info.status.is_ended();
         SessionInfo {
@@ -694,6 +722,7 @@ impl Session {
             info: SessionInfo {
                 queue: Vec::new(),
                 activity: None,
+                background: Vec::new(),
                 ..self.info()
             },
             agent_session: self.agent_session.clone(),
@@ -938,6 +967,10 @@ impl SessionView<'_> {
         if status.is_ended() {
             self.session.process = None;
             self.session.pid = None;
+            self.session.info.background.clear();
+        }
+        if status != AgentStatus::Idle {
+            self.session.idle_deferred = false;
         }
         if status.is_ended() || status == AgentStatus::Idle {
             self.session.stopped_note = None;
@@ -1602,10 +1635,11 @@ impl AgentHost {
                 changed.then(|| s.told(status.clone())),
                 s.run(),
                 s.stuck_changed(),
+                changed && s.defer_idle(),
             )
         });
         // The run that ended: a resume may have started the next one since.
-        let (told, run, stuck) = changed.unwrap_or((None, 0, None));
+        let (told, run, stuck, deferred) = changed.unwrap_or((None, 0, None, false));
         let changed = told.is_some();
         if let Some(told) = told {
             self.sink.emit(told);
@@ -1622,7 +1656,9 @@ impl AgentHost {
                     stuck::wake(&core);
                 }
                 crate::resources::wake(&core);
-                crate::orchestration::on_status(&core, &self.session, &status);
+                if !deferred {
+                    crate::orchestration::on_status(&core, &self.session, &status);
+                }
                 crate::power::sessions_changed(&core);
                 if status.is_ended() {
                     crate::servers::session_ended(&core, &self.session, run);

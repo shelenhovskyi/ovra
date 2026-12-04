@@ -124,6 +124,7 @@ pub(super) async fn take(ctx: &Ctx<'_>, project: &ProjectId, id: &str) -> Result
         schedule: None,
         activity: None,
         access: Some(access),
+        background: Vec::new(),
         plan_wait_ms: None,
     };
     let launch = Launch {

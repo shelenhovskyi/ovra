@@ -590,6 +590,27 @@ impl Core {
             .store(!attended, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// What to ask before Ovra quits: quitting stops every agent at work,
+    /// with the commands it left in the background, and that cannot be
+    /// undone. `None` when nothing would be lost.
+    pub fn quit_warning(&self) -> Option<String> {
+        let (working, background) = self.inner.sessions.at_work();
+        let agents = working + background;
+        if agents == 0 {
+            return None;
+        }
+        let who = match agents {
+            1 => "An agent is".to_owned(),
+            n => format!("{n} agents are"),
+        };
+        let what = if background > 0 {
+            "Quitting stops them, with the commands they run in the background."
+        } else {
+            "Quitting stops them."
+        };
+        Some(format!("{who} still working. {what}"))
+    }
+
     /// Whether an agent session, a dev server or a shell still runs: a
     /// remote core without a client stays while one does.
     pub fn runs_anything(&self) -> bool {

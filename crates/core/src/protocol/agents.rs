@@ -278,6 +278,43 @@ pub struct SessionInfo {
     /// for new tasks, as it is at each call. A new session always has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<AccessLevel>,
+    /// What the agent left running in the background (a command it started
+    /// with `run_in_background`, a background subagent), oldest first.
+    /// While any runs, the task is not done: the agent goes on by itself
+    /// once each ends. Never stored (`agents.background` sends changes).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub background: Vec<BackgroundJob>,
+}
+
+/// One piece of work a session left running in the background
+/// (`SessionInfo::background`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackgroundJob {
+    /// The agent's own id for it.
+    pub id: String,
+    /// What it runs, in the agent's words (a command's description).
+    pub description: String,
+    pub kind: BackgroundKind,
+    /// When Ovra first saw it, in ms since the Unix epoch.
+    pub started_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundKind {
+    /// A shell command: `agents.background_output` reads its output.
+    Command,
+    /// A subagent working on its own.
+    Agent,
+}
+
+/// The end of a background command's output (`agents.background_output`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackgroundOutput {
+    /// The last few KiB the command wrote, as plain text.
+    pub output: String,
+    /// `output` is only the end of a longer output.
+    pub truncated: bool,
 }
 
 /// The tool call a session is on now (`SessionInfo::activity`): enough for
@@ -1206,6 +1243,16 @@ pub enum AgentsRequest {
     /// session has ended. Answers `agents.context`.
     #[serde(rename = "agents.context")]
     Context { session: SessionId },
+    /// The end of what a background command of a running session wrote
+    /// (`SessionInfo::background`). Asks the agent; `unavailable` where it
+    /// cannot say, `conflict` once the session has ended. Answers
+    /// `agents.background_output`.
+    #[serde(rename = "agents.background_output")]
+    BackgroundOutput { session: SessionId, job: String },
+    /// Stops one background command or subagent of a running session; the
+    /// session goes on. Answers `ok`; `agents.background` follows.
+    #[serde(rename = "agents.stop_background")]
+    StopBackground { session: SessionId, job: String },
     /// The usage windows of the plan that pays for `session`, or for any
     /// running Claude session when `None`. Asks the agent, which asks the
     /// plan; empty when the plan has no windows (an API key).
@@ -1400,6 +1447,8 @@ pub enum AgentsResponse {
     Aside { answer: String },
     #[serde(rename = "agents.context")]
     Context(ContextBreakdown),
+    #[serde(rename = "agents.background_output")]
+    BackgroundOutput(BackgroundOutput),
     #[serde(rename = "agents.plan_usage")]
     PlanUsage { windows: Vec<PlanWindow> },
     #[serde(rename = "agents.undid_go_back")]
@@ -1458,6 +1507,13 @@ pub enum AgentsEvent {
         /// `SessionInfo::access`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         access: Option<AccessLevel>,
+    },
+    /// What the session left running in the background changed
+    /// (`SessionInfo::background`).
+    #[serde(rename = "agents.background")]
+    Background {
+        session: SessionId,
+        jobs: Vec<BackgroundJob>,
     },
     /// What a working session is doing changed while its status stayed
     /// (`SessionInfo::activity`; `None`: between tool calls).

@@ -434,6 +434,15 @@ pub struct MarketListing {
     pub marketplaces: BTreeMap<String, String>,
 }
 
+/// One piece of work a running agent left in the background, as its
+/// runtime reports it ([`crate::agents::AgentHost::background`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundTask {
+    pub id: String,
+    pub description: String,
+    pub kind: crate::protocol::agents::BackgroundKind,
+}
+
 /// An image the person sent with a message, such as a pasted screenshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentImage {
@@ -1743,6 +1752,19 @@ pub trait RunningAgent: Send + Sync + Debug {
             ))
         })
     }
+    /// The end of what the background command `job` wrote.
+    fn background_output(
+        &self,
+        job: &str,
+    ) -> BoxFuture<'static, Result<crate::protocol::agents::BackgroundOutput>> {
+        let _ = job;
+        Box::pin(async { Err(no_background()) })
+    }
+    /// Stops the background command or subagent `job`; the session goes on.
+    fn stop_background(&self, job: &str) -> Result<()> {
+        let _ = job;
+        Err(no_background())
+    }
     /// Passes keys the person typed to a session's terminal
     /// (`docs/specs/claude-terminal-fallback.md`).
     fn screen_input(&self, data: &str) -> Result<()> {
@@ -1756,6 +1778,13 @@ pub trait RunningAgent: Send + Sync + Debug {
     }
     /// Ends the session. The runtime reports `stopped` through the host.
     fn stop(&self);
+}
+
+fn no_background() -> ProtocolError {
+    ProtocolError::new(
+        ErrorCode::Unavailable,
+        "this agent does not run work in the background",
+    )
 }
 
 fn no_screen() -> ProtocolError {
