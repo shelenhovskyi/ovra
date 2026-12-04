@@ -41,7 +41,7 @@ pub struct Pty {
     #[cfg(test)]
     program: Option<Vec<String>>,
     /// How often tests look at the foreground instead of every second.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     watch_every: Option<std::time::Duration>,
 }
 
@@ -83,6 +83,7 @@ impl Pty {
     fn with_program(program: &[&str]) -> Self {
         Self {
             program: Some(program.iter().map(|s| (*s).to_owned()).collect()),
+            #[cfg(unix)]
             watch_every: Some(std::time::Duration::from_millis(10)),
             ..Self::default()
         }
