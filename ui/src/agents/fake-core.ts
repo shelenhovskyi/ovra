@@ -509,7 +509,7 @@ export class FakeAgentCore implements Transport {
           sandbox_switch: on,
           sandbox: on
             ? { state: "available", name: "Seatbelt", gaps: [], quiet: false }
-            : { state: "unavailable", reason: "turned off in Settings > Access" },
+            : { state: "unavailable", reason: "the macOS sandbox is turned off in Settings > Access" },
         };
         return { type: "setup.report", data: this.setupReport };
       }

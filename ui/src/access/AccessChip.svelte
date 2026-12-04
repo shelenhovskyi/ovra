@@ -126,6 +126,7 @@ async function choose(to: AccessLevel, how: Choice): Promise<void> {
             waiting={{ count: waiting.length, commands: waiting.every((r) => r.tool === "Bash") }}
             note={mode === "direct" ? OWN_FOLDER : null}
             {stay}
+            onsandbox={computer.switch === false ? () => computer.setSandbox(true) : null}
             onchoose={choose}
           />
         </Popover>

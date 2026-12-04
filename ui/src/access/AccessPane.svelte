@@ -6,6 +6,8 @@
 // full access; what leaves this computer; the answers the person saved, removable; and the pages for
 // sites, keys, the project's own agent settings, all rules and the log.
 // Folders and what always asks are folded: the page leads with the level.
+// Where the sandbox has a switch, the person turns it on here
+// (docs/specs/sandbox-switch.md); it is this computer's, not the project's.
 import { untrack } from "svelte";
 import { announce } from "../kit/announce.svelte";
 import ResultLine from "../kit/ResultLine.svelte";
@@ -32,6 +34,7 @@ import {
   levelsSwitch,
   levelsWait,
   onlyYou,
+  sandboxLine,
   savedAnswersSwitch,
 } from "./words";
 
@@ -146,9 +149,37 @@ function log(): void {
   >
 {/snippet}
 
+{#snippet sandboxSwitch()}
+  {#if computer.switch !== null}
+    <section>
+      <div class="box">
+        <label class="row">
+          <span class="text"
+            ><strong>Sandbox</strong><span class="line" id="access-sandbox-line">{sandboxLine(computer)}</span></span
+          >
+          <input
+            type="checkbox"
+            role="switch"
+            checked={computer.switch}
+            disabled={busy}
+            aria-describedby="access-sandbox-line"
+            data-testid="access-sandbox-switch"
+            onchange={(event) => {
+              const input = event.currentTarget;
+              void run(() => computer.setSandbox(input.checked)).then(() => (input.checked = computer.switch ?? false));
+            }}
+          />
+        </label>
+      </div>
+    </section>
+  {/if}
+{/snippet}
+
 <div class="access" data-testid="access-pane">
   {#if !workspace.project}
     <p class="line">Open a project to set what its agents may do without asking.</p>
+    {@render sandboxSwitch()}
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
   {:else}
     <section>
       <div class="box">
@@ -165,9 +196,12 @@ function log(): void {
           suggest={policy.suggested ? policy.newTasks : null}
           {stay}
           onchoose={choose}
+          onsandbox={computer.switch === false ? () => computer.setSandbox(true) : null}
         />
       </div>
     </section>
+
+    {@render sandboxSwitch()}
 
     {#if computer.known && !here.sandbox}
       <section data-testid="access-no-sandbox">

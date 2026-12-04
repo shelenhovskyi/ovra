@@ -87,7 +87,7 @@ it("explains what was not or could not be checked", () => {
     ],
     git: { state: "checked", found: { installed: false, version: null } },
     gh: { state: "skipped" },
-    sandbox: { state: "unavailable", reason: "turned off in Settings > Access" },
+    sandbox: { state: "unavailable", reason: "the macOS sandbox is turned off in Settings > Access" },
     sandbox_switch: false,
   };
   const rows = checkRows(report);

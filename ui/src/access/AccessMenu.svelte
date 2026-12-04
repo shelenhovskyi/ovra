@@ -20,6 +20,7 @@ import {
   levelLine,
   RUNNING_KEEP,
   riskSentence,
+  SANDBOX_OFFER,
   SCHEDULED,
   STILL_ASKS,
   sandboxSentence,
@@ -44,6 +45,7 @@ let {
   direct = false,
   reach = null,
   commandsReach = null,
+  onsandbox = null,
   onchoose,
   children,
 }: {
@@ -80,6 +82,8 @@ let {
    * without a sandbox, `commands` is the second press for commands at Work alone.
    */
   onchoose: (level: AccessLevel, how: Choice) => Promise<void>;
+  /** Turns the sandbox on, offered in Full access's box where it is off and can be (docs/specs/sandbox-switch.md). */
+  onsandbox?: (() => Promise<void>) | null;
   children?: Snippet;
 } = $props();
 
@@ -150,6 +154,20 @@ async function choose(level: AccessLevel, confirmed: boolean): Promise<void> {
       commands: confirmed && runsCommands(level),
     });
     pending = null;
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy = false;
+  }
+}
+
+/** The sandbox instead of Full access: the box closes, the level stays, so Work alone can be picked. */
+async function sandboxInstead(): Promise<void> {
+  if (!onsandbox) return;
+  busy = true;
+  try {
+    await onsandbox();
+    cancel();
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   } finally {
@@ -259,9 +277,17 @@ function focusBox(node: HTMLElement): void {
       {#if pending === "full_access"}
         {#if project}<p class="quiet">{SCHEDULED}</p>{/if}
         <p class="quiet">{STILL_ASKS}{stay.length > 0 ? ` So do your stricter folders: ${stay.join(", ")}.` : ""}</p>
+        {#if onsandbox}<p class="quiet" data-testid="access-sandbox-offer">{SANDBOX_OFFER}</p>{/if}
       {/if}
       <span class="buttons">
         <button type="button" class="btn quiet sm" disabled={busy} onclick={cancel}>Cancel</button>
+        {#if pending === "full_access" && onsandbox}<button
+            type="button"
+            class="btn quiet sm"
+            disabled={busy}
+            data-testid="access-sandbox-on"
+            onclick={() => void sandboxInstead()}>Turn on the sandbox</button
+          >{/if}
         <button
           type="button"
           class="btn primary sm"

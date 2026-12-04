@@ -240,3 +240,13 @@ export function didAloneLead(steps: number, cut: boolean): string {
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** The sandbox switch's line in Settings > Access: what it does now, or why it is not there although on. */
+export function sandboxLine({ switch: on, reason }: { switch: boolean | null; reason: string | null }): string {
+  if (on && reason) return `Not working: ${reason}.`;
+  return on ? "Agents' commands stay in their folders." : "Agents' commands run as you.";
+}
+
+/** Full access's box, where the sandbox is off and can be turned on (docs/specs/sandbox-switch.md). */
+export const SANDBOX_OFFER =
+  "With the sandbox on, Work alone runs commands without asking and keeps them in their folders.";

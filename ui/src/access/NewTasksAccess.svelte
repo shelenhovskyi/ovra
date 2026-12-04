@@ -89,6 +89,7 @@ function folders(): void {
         stored={policy.newTasks}
         suggest={policy.suggested ? policy.newTasks : null}
         {stay}
+        onsandbox={computer.switch === false ? () => computer.setSandbox(true) : null}
         onchoose={choose}
       >
         <hr />

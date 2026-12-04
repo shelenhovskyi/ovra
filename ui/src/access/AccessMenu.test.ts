@@ -190,3 +190,51 @@ it("gives Full access only from the second press, says what still asks, and offe
   unmount(menu);
   target.remove();
 });
+
+it("offers the sandbox in Full access's box where it is off, and turning it on closes the box without a level", async () => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const onchoose = vi.fn(() => Promise.resolve());
+  const onsandbox = vi.fn(() => Promise.resolve());
+  const open = (offer: boolean) =>
+    mount(AccessMenu, {
+      target,
+      props: {
+        heading: "New tasks start with",
+        levels: ["ask_first", "edit_files", "work_alone", "full_access"],
+        current: "edit_files",
+        here: { sandbox: false, computer: "this Mac" },
+        counts: true,
+        onchoose,
+        onsandbox: offer ? onsandbox : null,
+      },
+    });
+  const $ = (id: string) => target.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
+  let menu = open(false);
+  $("access-level-full_access")?.click();
+  flushSync();
+  expect($("access-sandbox-offer")).toBeNull();
+  expect($("access-sandbox-on")).toBeNull();
+  unmount(menu);
+
+  menu = open(true);
+  // Not for the ladder's levels: only beside Full access.
+  $("access-level-work_alone")?.click();
+  flushSync();
+  expect($("access-sandbox-on")).toBeNull();
+  [...target.querySelectorAll<HTMLButtonElement>("[data-testid=access-risk] button")]
+    .find((b) => b.textContent === "Cancel")
+    ?.click();
+  flushSync();
+  $("access-level-full_access")?.click();
+  flushSync();
+  expect($("access-sandbox-offer")?.textContent).toContain("Work alone runs commands without asking");
+  $("access-sandbox-on")?.click();
+  await tick();
+  await tick();
+  expect(onsandbox).toHaveBeenCalledTimes(1);
+  expect(onchoose).not.toHaveBeenCalled();
+  expect($("access-risk")).toBeNull();
+  unmount(menu);
+  target.remove();
+});

@@ -148,7 +148,7 @@ it("says it is ready first, keeps notes as rows and folds every check that passe
       state: "checked",
       found: { installed: true, version: "2.60.0", host: "gitlab.com", login: null, signed_in: false },
     },
-    sandbox: { state: "unavailable", reason: "turned off in Settings > Access" },
+    sandbox: { state: "unavailable", reason: "the macOS sandbox is turned off in Settings > Access" },
     sandbox_switch: false,
   } as SetupReport;
   const copied: string[] = [];

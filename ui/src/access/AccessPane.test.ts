@@ -104,3 +104,72 @@ it("on a Mac without a sandbox: says so, asks for the yes to levels apart from s
   await settle();
   expect(core.rules.get("p1")).toEqual([saved]);
 });
+
+it("turns this computer's sandbox on and off where it has a switch, and offers it beside Full access while off", async () => {
+  const core = new FakePolicyCore();
+  core.rules.set("p1", []);
+  let report = {
+    agents: [],
+    git: { state: "skipped" },
+    gh: { state: "skipped" },
+    sandbox: { state: "unavailable", reason: "the macOS sandbox is turned off in Settings > Access" },
+    sandbox_switch: false as boolean | null,
+  };
+  const switched: boolean[] = [];
+  const transport: Transport = {
+    call: ((request: Request): Promise<unknown> => {
+      if (request.method === "policy.get")
+        return core.call(request).then((r) => ({
+          ...r,
+          data: { ...r.data, levels: ["ask_first", "edit_files", "work_alone", "full_access"] },
+        }));
+      if (request.method.startsWith("policy.")) return core.call(request);
+      if (request.method === "setup.check") return Promise.resolve({ type: "setup.report", data: report });
+      if (request.method === "setup.sandbox") {
+        switched.push(request.params.on);
+        report = {
+          ...report,
+          sandbox_switch: request.params.on,
+          sandbox: request.params.on
+            ? { state: "unavailable", reason: "sandbox-exec is missing" }
+            : { state: "unavailable", reason: "the macOS sandbox is turned off in Settings > Access" },
+        };
+        return Promise.resolve({ type: "setup.report", data: report });
+      }
+      return new Promise(() => {});
+    }) as unknown as Transport["call"],
+    onEvent: (listener) => core.onEvent(listener),
+    onStatus: (listener) => core.onStatus(listener),
+  };
+  const target = document.createElement("div");
+  document.body.append(target);
+  const workspace = new Workspace();
+  workspace.project = { id: "p1", name: "spark", root: "/spark", last_opened_ms: null, trusted: true };
+  const app = mount(TestHost, { target, props: { transport, workspace, board: true } });
+  cleanup.push(() => {
+    unmount(app);
+    target.remove();
+  });
+  openSettings("access");
+  await settle();
+  const $ = <T extends HTMLElement>(id: string) => target.querySelector<T>(`[data-testid=${id}]`);
+  const toggle = $<HTMLInputElement>("access-sandbox-switch");
+  expect(toggle?.checked).toBe(false);
+  expect(document.getElementById("access-sandbox-line")?.textContent).toBe("Agents' commands run as you.");
+  $("access-level-full_access")?.click();
+  await settle();
+  expect($("access-sandbox-offer")).not.toBeNull();
+  $("access-sandbox-on")?.click();
+  await settle();
+  expect(switched).toEqual([true]);
+  expect($("access-risk")).toBeNull();
+  // On, but the Mac cannot run it: the row says why.
+  expect($<HTMLInputElement>("access-sandbox-switch")?.checked).toBe(true);
+  expect(document.getElementById("access-sandbox-line")?.textContent).toBe("Not working: sandbox-exec is missing.");
+  $("access-level-full_access")?.click();
+  await settle();
+  expect($("access-sandbox-offer")).toBeNull();
+  $<HTMLInputElement>("access-sandbox-switch")?.click();
+  await settle();
+  expect(switched).toEqual([true, false]);
+});
