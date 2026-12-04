@@ -9,6 +9,7 @@ import type { SettingsChange } from "../lib/protocol/board";
 import { CoreError, type Transport } from "../lib/transport";
 import { ProjectPolicy } from "../policy/policy.svelte";
 import { ruleLabel } from "../policy/rules";
+import { addServer } from "../servers/config";
 
 /** One change as the card shows it; `risk` is said in red under a change that loosens security. */
 export type ChangeLine = { text: string; risk: string | null };
@@ -51,6 +52,14 @@ export function describe(change: SettingsChange, now: Now): ChangeLine {
       return { text: `This task's effort: ${EFFORT_NAMES[change.effort]}`, risk: null };
     case "agent_limit":
       return { text: `Agents at once: ${change.limit}`, risk: null };
+    case "server": {
+      const { name, command, cwd, port } = change.server;
+      const where = cwd ? ` in ${cwd}` : "";
+      return {
+        text: `Dev server ${name}: ${command.join(" ")}${where}, port ${port}`,
+        risk: "Ovra runs this command each time the server starts.",
+      };
+    }
   }
 }
 
@@ -129,6 +138,11 @@ async function applyOne(
       return;
     case "agent_limit":
       await transport.call({ method: "agents.set_limit", params: { limit: change.limit } });
+      return;
+    case "server":
+      // Into the project's own file, as the Servers form adds one; the
+      // project's workers see it too (`docs/specs/settings-requests.md`).
+      await addServer(transport, session.project, change.server);
       return;
   }
 }

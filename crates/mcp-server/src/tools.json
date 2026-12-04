@@ -354,7 +354,7 @@
   },
   {
     "name": "request_settings_change",
-    "description": "Ask the person to change Ovra settings for you instead of telling them where to click: your task's access level, model or effort, the project's level for new tasks, a rule, a site for the network list, or how many agents work at once. Nothing changes until the person presses Apply on the card Ovra shows; you cannot change settings yourself. Returns at once with a request_id; the answer comes as a board entry in a later message, and only an answer that starts with \"Applied:\" means the change was made. Ask only for what the work needs now, say why in one line, and keep working on what does not depend on it.",
+    "description": "Ask the person to change Ovra settings for you instead of telling them where to click: your task's access level, model or effort, the project's level for new tasks, a rule, a site for the network list, how many agents work at once, or a dev server for the project. Nothing changes until the person presses Apply on the card Ovra shows; you cannot change settings yourself. Returns at once with a request_id; the answer comes as a board entry in a later message, and only an answer that starts with \"Applied:\" means the change was made. Ask only for what the work needs now, say why in one line, and keep working on what does not depend on it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -446,6 +446,43 @@
                   "limit": { "type": "integer", "minimum": 1, "maximum": 8 }
                 },
                 "required": ["key", "limit"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "key": { "const": "server" },
+                  "server": {
+                    "type": "object",
+                    "description": "A dev server for the project's .ovra/servers.json, which only the person changes. Read the project's scripts and give the command that starts it.",
+                    "properties": {
+                      "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+                      "command": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 32,
+                        "items": { "type": "string", "minLength": 1, "maxLength": 512 },
+                        "description": "A program and its arguments, run without a shell, such as [\"pnpm\", \"dev\"]."
+                      },
+                      "cwd": {
+                        "type": "string",
+                        "description": "Its folder in the project, such as ui; leave out for the project itself."
+                      },
+                      "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+                      "ready": {
+                        "type": "object",
+                        "properties": {
+                          "log": { "type": "string", "minLength": 1 },
+                          "http": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["name", "command", "port"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["key", "server"],
                 "additionalProperties": false
               }
             ]

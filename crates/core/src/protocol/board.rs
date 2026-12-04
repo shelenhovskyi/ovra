@@ -9,6 +9,7 @@ use super::netproxy::AllowedHost;
 use super::orchestration::TaskId;
 use super::policy::{AccessLevel, PolicyRule};
 use super::projects::ProjectId;
+use super::servers::ServerDef;
 
 /// `b1`, `b2`, ... in the order entries were written, per task.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -135,6 +136,9 @@ pub enum SettingsChange {
     Effort { effort: AgentEffort },
     /// How many agents may work at once (`agents.set_limit`).
     AgentLimit { limit: u32 },
+    /// A server added to the project's `.ovra/servers.json`, which only the
+    /// person changes; never with `env`.
+    Server { server: ServerDef },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

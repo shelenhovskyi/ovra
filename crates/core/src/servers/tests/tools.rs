@@ -34,7 +34,7 @@ async fn an_agent_reaches_only_its_own_work_dirs_servers() {
     let own = f.core.server_start(&worker, "web", Duration::ZERO).await;
     let own = own.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
-        code(f.core.server_start(&worker, "api", Duration::ZERO).await),
+        code(f.core.server_start(&worker, "docs", Duration::ZERO).await),
         ErrorCode::NotFound
     );
     // Neither reaches the other's servers by id.

@@ -7,6 +7,7 @@ import type { AllowedHost } from "./netproxy";
 import type { TaskId } from "./orchestration";
 import type { AccessLevel, PolicyRule } from "./policy";
 import type { ProjectId } from "./projects";
+import type { ServerDef } from "./servers";
 
 /** `b1`, `b2`, ... in the order entries were written, per task. */
 export type EntryId = string;
@@ -53,7 +54,8 @@ export type SettingsChange =
   | { key: "site"; site: AllowedHost }
   | { key: "model"; model: AgentModel }
   | { key: "effort"; effort: AgentEffort }
-  | { key: "agent_limit"; limit: number };
+  | { key: "agent_limit"; limit: number }
+  | { key: "server"; server: ServerDef };
 
 export type EntryBody =
   /** A worker takes these paths (relative, globs allowed). */

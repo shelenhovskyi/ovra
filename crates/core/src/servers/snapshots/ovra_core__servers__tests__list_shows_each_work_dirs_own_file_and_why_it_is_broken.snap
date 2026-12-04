@@ -1,6 +1,5 @@
 ---
 source: crates/core/src/servers/tests.rs
-assertion_line: 195
 expression: "(worker, broken)"
 ---
 (
@@ -15,6 +14,17 @@ expression: "(worker, broken)"
                 cwd: None,
                 env: {},
                 port: 5173,
+                ready: None,
+            },
+            ServerDef {
+                name: "api",
+                command: [
+                    "cargo",
+                    "run",
+                ],
+                cwd: None,
+                env: {},
+                port: 8080,
                 ready: None,
             },
         ],

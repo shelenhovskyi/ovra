@@ -438,7 +438,7 @@ expression: tools
     "name": "answer"
   },
   {
-    "description": "Ask the person to change Ovra settings for you instead of telling them where to click: your task's access level, model or effort, the project's level for new tasks, a rule, a site for the network list, or how many agents work at once. Nothing changes until the person presses Apply on the card Ovra shows; you cannot change settings yourself. Returns at once with a request_id; the answer comes as a board entry in a later message, and only an answer that starts with \"Applied:\" means the change was made. Ask only for what the work needs now, say why in one line, and keep working on what does not depend on it.",
+    "description": "Ask the person to change Ovra settings for you instead of telling them where to click: your task's access level, model or effort, the project's level for new tasks, a rule, a site for the network list, how many agents work at once, or a dev server for the project. Nothing changes until the person presses Apply on the card Ovra shows; you cannot change settings yourself. Returns at once with a request_id; the answer comes as a board entry in a later message, and only an answer that starts with \"Applied:\" means the change was made. Ask only for what the work needs now, say why in one line, and keep working on what does not depend on it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -622,6 +622,68 @@ expression: tools
                 "required": [
                   "key",
                   "limit"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "const": "server"
+                  },
+                  "server": {
+                    "additionalProperties": false,
+                    "description": "A dev server for the project's .ovra/servers.json, which only the person changes. Read the project's scripts and give the command that starts it.",
+                    "properties": {
+                      "command": {
+                        "description": "A program and its arguments, run without a shell, such as [\"pnpm\", \"dev\"].",
+                        "items": {
+                          "maxLength": 512,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 32,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "cwd": {
+                        "description": "Its folder in the project, such as ui; leave out for the project itself.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+                        "type": "string"
+                      },
+                      "port": {
+                        "maximum": 65535,
+                        "minimum": 1024,
+                        "type": "integer"
+                      },
+                      "ready": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "http": {
+                            "type": "string"
+                          },
+                          "log": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "command",
+                      "port"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "key",
+                  "server"
                 ],
                 "type": "object"
               }

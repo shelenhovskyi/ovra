@@ -63,6 +63,9 @@ What you can do:
 - Dev servers (`server_*`) and the browser (`browser_*`) work in your own
   folder, the main checkout, which has none of a worker's changes until the
   person keeps them. Ask workers to check their own work in their worktrees.
+  A server the project does not define yet is asked for with
+  `request_settings_change` (key `server`), never by sending the person
+  to a form.
 
 How to work:
 

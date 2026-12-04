@@ -244,9 +244,10 @@ async fn a_ready_server_is_granted_to_the_sessions_of_its_work_dir_only() {
     let own = starts_in(&f, "web", Some("s2")).await;
     let own = own.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(own.work_dir, Some(SessionId("s2".into())));
-    // The worktree defines no api; the main checkout's web already runs.
+    // Neither the worktree nor the main checkout defines docs; the main
+    // checkout's web already runs.
     assert_eq!(
-        code(starts_in(&f, "api", Some("s2")).await),
+        code(starts_in(&f, "docs", Some("s2")).await),
         ErrorCode::NotFound
     );
     assert_eq!(code(starts_in(&f, "web", None).await), ErrorCode::Conflict);
@@ -781,4 +782,39 @@ async fn a_dropped_run_of_steps_ends_its_pods_proxy_too() {
     run.abort();
     assert!(run.await.is_err_and(|e| e.is_cancelled()));
     assert_eq!(proxies(), 0);
+}
+
+#[tokio::test]
+async fn a_worker_also_has_the_servers_the_person_added_to_the_project_later() {
+    let f = fx().await;
+    let worktree = coordinator_and_worker(&f).await;
+    // The person's Apply on a settings request adds `docs` to the project
+    // after the worker's copy was made; `web` and `api` are in both.
+    let later = r#"{"servers": [
+        {"name": "web", "command": ["npm", "start"], "port": 3000},
+        {"name": "api", "command": ["cargo", "run"], "port": 5173},
+        {"name": "docs", "command": ["pnpm", "docs"], "port": 4000}
+    ]}"#;
+    f.fs.put(Path::new(ROOT), ".ovra/servers.json", later);
+    let names: Vec<(String, Vec<String>)> = list(&f, Some("s2"))
+        .await
+        .definitions
+        .into_iter()
+        .map(|d| (d.name, d.command))
+        .collect();
+    // Its own file wins: its `web` stays, `api` reuses its port and is left out.
+    assert_eq!(
+        names,
+        [
+            ("web".to_owned(), vec!["pnpm".to_owned(), "dev".to_owned()]),
+            (
+                "docs".to_owned(),
+                vec!["pnpm".to_owned(), "docs".to_owned()]
+            ),
+        ]
+    );
+    // A broken project file adds nothing and breaks nothing.
+    f.fs.put(Path::new(ROOT), ".ovra/servers.json", "{");
+    assert_eq!(list(&f, Some("s2")).await.definitions.len(), 1);
+    drop(worktree);
 }

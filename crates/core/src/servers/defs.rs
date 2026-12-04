@@ -44,6 +44,29 @@ pub(crate) async fn read(fs: &dyn FsService, dir: &Path) -> Result<Vec<ServerDef
     }
 }
 
+/// The definitions of `place`: a worker's worktree also has those the
+/// person added to the main checkout after its copy was made
+/// (`docs/specs/settings-requests.md`), unless its own file names that
+/// server or port. A main checkout file that cannot be read adds none.
+pub(crate) async fn of(core: &crate::Core, place: &super::Place) -> Result<Vec<ServerDef>, String> {
+    let mut defs = read(core.fs_service(), &place.dir).await?;
+    if place.session.is_none() {
+        return Ok(defs);
+    }
+    let Ok(root) = core.root(&place.project) else {
+        return Ok(defs);
+    };
+    for def in read(core.fs_service(), &root).await.unwrap_or_default() {
+        let taken = defs
+            .iter()
+            .any(|d| d.name == def.name || d.port == def.port);
+        if !taken && defs.len() < MAX_SERVERS {
+            defs.push(def);
+        }
+    }
+    Ok(defs)
+}
+
 /// Parses and checks the file's text.
 pub(crate) fn parse(text: &str) -> Result<Vec<ServerDef>, String> {
     let file: File = serde_json::from_str(text).map_err(|e| format!("{FILE}: {e}"))?;
@@ -65,7 +88,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<ServerDef>, String> {
     Ok(file.servers)
 }
 
-fn check(def: &ServerDef) -> Result<(), String> {
+pub(crate) fn check(def: &ServerDef) -> Result<(), String> {
     if !valid_name(&def.name) {
         return Err("the name must match ^[a-z0-9][a-z0-9-]{0,31}$".to_owned());
     }

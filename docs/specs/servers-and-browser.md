@@ -54,7 +54,10 @@ The person defines servers in `.ovra/servers.json` in the project:
   when its port accepts a connection.
 - `.ovra/` becomes a protected path (`PROTECTED_IN_WORK_DIR`): an agent
   cannot add a command that a later start runs. An agent that needs a new
-  server says so; the person edits the file. `servers.list` reads the file
+  server asks for it with `request_settings_change` (key `server`); the
+  person adds it with one press (`docs/specs/settings-requests.md`). A
+  worker's worktree also has the main checkout's definitions that its
+  own file does not name. `servers.list` reads the file
   of the work dir it is asked about; a broken file is an error the UI shows.
 - Agents start only defined servers. Ad-hoc commands stay what they are
   today: Bash in the agent's own sandbox.

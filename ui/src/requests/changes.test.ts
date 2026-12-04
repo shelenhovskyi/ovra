@@ -28,6 +28,7 @@ group("a settings request", () => {
         { key: "model", model: "sonnet" },
         { key: "effort", effort: "low" },
         { key: "agent_limit", limit: 4 },
+        { key: "server", server: { name: "web", command: ["pnpm", "dev"], cwd: "ui", port: 5173 } },
       ] as SettingsChange[]
     ).map((c) => describe(c, now));
     expect(lines.map((l) => `${l.text}${l.risk ? " [red]" : ""}`)).toEqual([
@@ -40,6 +41,7 @@ group("a settings request", () => {
       "This task's model: Sonnet",
       "This task's effort: Low",
       "Agents at once: 4",
+      "Dev server web: pnpm dev in ui, port 5173 [red]",
     ]);
     // Without a sandbox, a looser level says what its menu says.
     const bare = describe(
@@ -110,5 +112,32 @@ group("a settings request", () => {
       (err: unknown) => err,
     );
     expect((refused as AppliedSome).made).toBe(0);
+  });
+
+  it("adds a dev server to the project's servers file, after what is there", async () => {
+    const written: Request[] = [];
+    const transport = {
+      call: ((request: Request): Promise<unknown> => {
+        if (request.method === "fs.read_file")
+          return Promise.resolve({
+            type: "fs.file",
+            data: {
+              body: { kind: "text", text: '{"servers": [{"name": "api", "command": ["x"], "port": 8080}]}' },
+              mtime_ms: 7,
+            },
+          });
+        written.push(request);
+        return Promise.resolve({ type: "ok" });
+      }) as unknown as Transport["call"],
+      onEvent: () => () => {},
+    } as Transport;
+    const server = { name: "web", command: ["pnpm", "dev"], port: 5173 };
+    await apply(transport, session, [{ key: "server", server }]);
+    const [write] = written;
+    if (write?.method !== "fs.write_file") throw new Error(`unexpected ${write?.method}`);
+    expect(written).toHaveLength(1);
+    const params = write.params;
+    expect([params.project, params.path, params.expected_mtime_ms]).toEqual(["p1", ".ovra/servers.json", 7]);
+    expect(JSON.parse(params.text).servers.map((s: { name: string }) => s.name)).toEqual(["api", "web"]);
   });
 });

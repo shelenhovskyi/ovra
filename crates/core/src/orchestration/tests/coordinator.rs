@@ -852,6 +852,8 @@ async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_c
         {"key": "site", "site": {"host": "registry.npmjs.org"}},
         {"key": "model", "model": "sonnet"},
         {"key": "agent_limit", "limit": 4},
+        {"key": "server", "server": {"name": "web", "command": ["pnpm", "dev"], "cwd": "ui", "port": 5173,
+            "ready": {"log": "ready in"}}},
     ]));
     let entry = f
         .core
@@ -888,6 +890,14 @@ async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_c
         json!([{"key": "site", "site": {"host": "169.254.169.254"}}]),
         json!([{"key": "site", "site": {"host": "gist.github.com"}}]),
         json!(vec![json!({"key": "model", "model": "sonnet"}); 9]),
+        // A server as the file would refuse it, with env, or with hidden characters.
+        json!([{"key": "server", "server": {"name": "Web", "command": ["pnpm", "dev"], "port": 5173}}]),
+        json!([{"key": "server", "server": {"name": "web", "command": [], "port": 5173}}]),
+        json!([{"key": "server", "server": {"name": "web", "command": ["pnpm"], "port": 3128}}]),
+        json!([{"key": "server", "server": {"name": "web", "command": ["pnpm"], "cwd": "../x", "port": 5173}}]),
+        json!([{"key": "server", "server": {"name": "web", "command": ["pnpm"], "port": 5173,
+            "env": {"LD_PRELOAD": "/tmp/x.so"}}}]),
+        json!([{"key": "server", "server": {"name": "web", "command": ["pnpm", "dev\u{202e}"], "port": 5173}}]),
     ] {
         let changes = parse(refused.clone());
         assert!(

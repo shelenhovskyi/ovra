@@ -7,7 +7,7 @@
 //! lock or calling the netproxy, never the other way round. Nothing here
 //! calls [`DevServers`] with the lock held: it may report at once.
 
-mod defs;
+pub(crate) mod defs;
 mod grants;
 mod logs;
 mod pods;
@@ -257,7 +257,7 @@ pub(crate) fn place(
 }
 
 async fn list(core: &Core, place: &Place) -> ServerList {
-    let (definitions, error) = match defs::read(core.fs_service(), &place.dir).await {
+    let (definitions, error) = match defs::of(core, place).await {
         Ok(defs) => (defs, None),
         Err(why) => (Vec::new(), Some(why)),
     };
@@ -402,7 +402,7 @@ async fn start(
         }
     }
     let _one = servers.starting.lock().await;
-    let defs = defs::read(core.fs_service(), &place.dir)
+    let defs = defs::of(core, &place)
         .await
         .map_err(|why| ProtocolError::new(ErrorCode::BadRequest, why))?;
     let def = defs
@@ -682,7 +682,7 @@ async fn restart(
     if let SandboxStatus::Unavailable { reason } = core.dev_servers().dev.status() {
         // Refused at once where it may not run without one: nothing to show.
         unsandboxed_start(core, &by, reason)?;
-        let defs = defs::read(core.fs_service(), &place.dir)
+        let defs = defs::of(core, &place)
             .await
             .map_err(|why| ProtocolError::new(ErrorCode::BadRequest, why))?;
         if let Some(def) = defs.iter().find(|d| d.name == name)

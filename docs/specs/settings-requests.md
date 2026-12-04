@@ -26,7 +26,15 @@ IDE, extension and MCP keys (step C) build on this card later.
      keeps it, and never one where anyone can receive data (such as
      github.com): those stay in Settings with their warning;
    - `model {model}`, `effort {effort}`: the asking task's model and effort;
-   - `agent_limit {limit}`: how many agents work at once (1 to 8).
+   - `agent_limit {limit}`: how many agents work at once (1 to 8);
+   - `server {server}`: a dev server added to the project's
+     `.ovra/servers.json` (owner, 2026-12-04: "the agent drafts it, the
+     person adds it with one press"). It is checked as the file is, and
+     never carries `env`. The card shows the command in red: Ovra runs it
+     each time the server starts. Apply appends it to the main checkout's
+     file as the Servers form does; a worker's worktree also has the
+     definitions of the main checkout that its own file does not name
+     (by name or port), so the asking part can start it at once.
      Anything else does not parse, and the tool says so. Keys and secrets,
      deleting data and pairing a phone are never keys. No text the card
      shows may carry a character that hides or reorders what the person
@@ -44,7 +52,8 @@ IDE, extension and MCP keys (step C) build on this card later.
    under it stays, so the person can answer in words instead.
 5. **Ovra applies it, as the person.** "Apply" calls the same methods
    Settings calls (`agents.set_access`, `policy.set`, `netproxy.*`,
-   `agents.set_level`, `agents.set_limit`), each logged as the person's as
+   `agents.set_level`, `agents.set_limit`, and for a server the Servers
+   form's `fs.write_file`), each logged as the person's as
    today, and then answers the question "Applied: ..." with the lines. A
    refusal stops there and shows on the card; nothing after it is applied.
    "Not now" answers "Not applied." The agent learns only from the answer,

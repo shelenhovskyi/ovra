@@ -1210,6 +1210,23 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
                     ));
                 }
             }
+            SettingsChange::Server { server } => {
+                crate::servers::defs::check(server).map_err(bad)?;
+                if !server.env.is_empty() {
+                    return Err(bad(
+                        "a server's env is set in .ovra/servers.json by the person",
+                    ));
+                }
+                let ready = server
+                    .ready
+                    .iter()
+                    .flat_map(|r| [&r.log, &r.http])
+                    .flatten();
+                let texts = server.command.iter().chain(&server.cwd).chain(ready);
+                if !texts.chain([&server.name]).all(|t| plain(t)) {
+                    return Err(bad("a server is plain text"));
+                }
+            }
             SettingsChange::AgentLimit { limit: n } if !limit.contains(n) => {
                 return Err(bad(format!(
                     "the agent limit is from {} to {}",

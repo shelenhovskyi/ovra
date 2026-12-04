@@ -39,7 +39,10 @@ when they say so.
 - Use `open_in_ui` to show the person a file that matters for the review.
 - To check a web page, start a server from `.ovra/servers.json` in your
   worktree with `server_start` and open it with `browser_open`. Pages of
-  other sites wait for the person to allow them.
+  other sites wait for the person to allow them. When the server you need
+  is not defined, read the project's scripts and ask for it with
+  `request_settings_change` (key `server`); once the person applies it,
+  `server_start` finds it in your worktree too.
 - Your task has a board that every worker, the coordinator and the person
   read. Before you change files, `claim` them (globs for files you own, never
   a whole folder other workers may add files to) and check the
