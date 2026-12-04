@@ -59,7 +59,8 @@ export type Word =
   | "no-changes"
   | "stopped"
   | "queued"
-  | "waits-for-plan";
+  | "waits-for-plan"
+  | "tries-again";
 
 export const WORD: Record<Word, string> = {
   working: "Working",
@@ -75,6 +76,7 @@ export const WORD: Record<Word, string> = {
   stopped: "Stopped",
   queued: "Queued",
   "waits-for-plan": "Waits for your plan",
+  "tries-again": "Tries again soon",
 };
 
 /** A shape `StatusGlyph` draws: the five kinds, and two more that only the board's words use. */
@@ -96,6 +98,7 @@ export const WORD_GLYPH: Record<Word, { kind: GlyphKind; still?: boolean }> = {
   stopped: { kind: "stopped" },
   queued: { kind: "working", still: true },
   "waits-for-plan": { kind: "working", still: true },
+  "tries-again": { kind: "working", still: true },
 };
 
 /**
@@ -146,7 +149,8 @@ export type Needs = "approval" | "question" | "failed" | "review";
  * that is not a check's has no word of its own: the task is Stopped and its
  * card's line says why. A task that finished its turn with nothing to review
  * says No changes. `planWait`: an idle task whose plan hit its usage limit
- * goes on by itself once the limit resets: Waits for your plan. `background`:
+ * goes on by itself once the limit resets: Waits for your plan; `"retry"`: its
+ * turn failed in passing and Ovra tries it again: Tries again soon. `background`:
  * nothing works on a turn but work left in the background runs (`inBackground`).
  */
 export function word(
@@ -154,7 +158,7 @@ export function word(
   review: ReviewState | null,
   needs: Needs | null,
   setup = false,
-  planWait = false,
+  planWait: boolean | "retry" = false,
   background = false,
 ): Word {
   const reviewOpen = review === "open" || review === "published";
@@ -179,7 +183,7 @@ export function word(
     case "idle":
     case "stopped":
     case "failed":
-      if (planWait && session.state === "idle") return "waits-for-plan";
+      if (planWait && session.state === "idle") return planWait === "retry" ? "tries-again" : "waits-for-plan";
       if (reviewOpen) return "ready-for-review";
       if (review === "rejected") return "discarded";
       if (review) return "kept";

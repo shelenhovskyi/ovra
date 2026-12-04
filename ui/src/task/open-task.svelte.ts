@@ -315,6 +315,8 @@ export class OpenTask {
 
   /** When Ovra continues the open session by itself: its plan hit its usage limit. */
   readonly planWait = $derived(this.current?.plan_wait_ms ?? null);
+  /** That wait tries a turn that failed in passing again, not the plan's limit. */
+  readonly waitRetry = $derived(this.current?.wait_retry === true);
 
   /** Ovra does not continue the open session by itself when the limit resets. */
   cancelPlanWait(): Promise<void> {

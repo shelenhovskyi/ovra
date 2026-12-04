@@ -45,7 +45,7 @@ it("puts every agent state into one of the five kinds the person sees", () => {
   expect(Object.values(STATUS_WORD)).toEqual(["Working", "Needs you", "Ready", "Done", "Failed"]);
 });
 
-it("gives a task one of the thirteen words, what waits for the person first", () => {
+it("gives a task one of the fourteen words, what waits for the person first", () => {
   expect(Object.values(WORD)).toEqual([
     "Working",
     "Working in background",
@@ -60,6 +60,7 @@ it("gives a task one of the thirteen words, what waits for the person first", ()
     "Stopped",
     "Queued",
     "Waits for your plan",
+    "Tries again soon",
   ]);
   expect(Object.keys(WORD_GLYPH)).toEqual(Object.keys(WORD));
   // What waits decides, whatever the agent's state says.
@@ -73,6 +74,8 @@ it("gives a task one of the thirteen words, what waits for the person first", ()
   expect(word(at("preparing"), null, "failed", true)).toBe("setup-failed");
   // An idle task whose plan hit its usage limit goes on by itself; what waits for the person still wins.
   expect(word(at("idle"), null, null, false, true)).toBe("waits-for-plan");
+  // A turn the busy service failed is tried again by itself.
+  expect(word(at("idle"), null, null, false, "retry")).toBe("tries-again");
   expect(word(at("idle"), "open", "review", false, true)).toBe("ready-for-review");
   expect(word(at("working"), null, null, false, true)).toBe("working");
   expect(word(at("working"), null, "failed", true)).toBe("setup-failed");

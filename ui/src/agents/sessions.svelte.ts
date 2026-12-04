@@ -950,7 +950,10 @@ export class AgentSessions {
       });
       void this.load(project).catch(() => {});
     } else if (event.type === "agents.plan_wait") {
-      this.patch(event.data.session, { plan_wait_ms: event.data.until_ms ?? null });
+      this.patch(event.data.session, {
+        plan_wait_ms: event.data.until_ms ?? null,
+        wait_retry: event.data.retry === true,
+      });
     } else if (event.type === "agents.stuck") {
       this.patch(event.data.session, { stuck: event.data.stuck });
     } else if (event.type === "agents.billing") {
