@@ -114,7 +114,10 @@ export type CoordinatorResponseFor<M extends CoordinatorRequest["method"]> = M e
   : { type: "ok" };
 
 /** A line was added, the line `removed` went (an undone start over), or (both absent) the person read it elsewhere. */
-export type CoordinatorEvent = {
-  type: "coordinator.message";
-  data: { project: ProjectId; entry?: CoordinatorEntry; removed?: number; unread: number; answering?: number[] };
-};
+export type CoordinatorEvent =
+  | {
+      type: "coordinator.message";
+      data: { project: ProjectId; entry?: CoordinatorEntry; removed?: number; unread: number; answering?: number[] };
+    }
+  /** The answer to the person's line `reply_to` so far, as it is written; its `coordinator.message` ends it. */
+  | { type: "coordinator.partial"; data: { project: ProjectId; reply_to: number; text: string } };

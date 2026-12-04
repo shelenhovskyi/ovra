@@ -74,6 +74,16 @@ always start a task. The box's other ways (one agent in a copy, the folder,
 reading only) are explicit choices and still start a task with
 `orchestration.start` and `from_coordinator`. The phone cannot send.
 
+## The answer as it is written
+
+The answer runs with `--output-format stream-json --include-partial-messages`
+(`AgentRuntime::answer_streaming`). The core sends `coordinator.partial
+{project, reply_to, text}` with the text of the message being written once
+its first line can no longer be `START_TASK`, `TASK`, `RESUME`, `ANSWER` or
+`SAY`; those never show. The page shows that text in place of its live
+Thinking line (dots and seconds) until the reply's own line comes. Partials
+are not saved.
+
 ## Going on with stopped work
 
 Found on a Mac (2026-12-02): after a restart the person wrote "start all the

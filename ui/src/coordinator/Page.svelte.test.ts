@@ -65,6 +65,11 @@ it("tells the Coordinator from the dock, which answers or starts a task; Mod+N o
   expect(target.querySelector('[data-testid="coordinator-thinking"]')?.textContent).toContain("Thinking");
   // Pulsing dots, as a working task shows, so a long answer never looks frozen.
   expect(target.querySelectorAll('[data-testid="coordinator-thinking"] .dots i')).toHaveLength(3);
+  // The answer shows as it is written, in place of Thinking.
+  core.emit({ type: "coordinator.partial", data: { project: "p1", reply_to: 3, text: "On **ma" } });
+  await settle();
+  expect(target.querySelector('[data-testid="coordinator-thinking"]')?.textContent).toContain("On");
+  expect(target.querySelector('[data-testid="coordinator-thinking"] .dots')).toBeNull();
   core.say("p1", { kind: "reply", reply_to: 3, text: "On **main**." });
   core.answers = "answer";
   await settle();

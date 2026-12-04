@@ -360,9 +360,17 @@ async fn answered(
     };
     let ctx = core.agents_ctx();
     let account = how.account.as_deref();
-    let answer = crate::agents::answer_once(&ctx, project, account, prompt, how.levels.first().0)
-        .await
-        .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
+    let partial = streamed(core, project, reply_to);
+    let answer = crate::agents::answer_once(
+        &ctx,
+        project,
+        account,
+        prompt,
+        how.levels.first().0,
+        partial,
+    )
+    .await
+    .map_err(|e| format!("the Coordinator could not answer: {}", cut(&e.message)))?;
     if let Some(asked) = resume_labels(&answer) {
         if !context.is_empty() {
             return Err("a message with @ items starts a task of its own".into());
@@ -437,6 +445,47 @@ async fn answered(
     parsed(&answer)
         .map(Answer::Reply)
         .ok_or_else(|| "the Coordinator chose a task for it".into())
+}
+
+/// Tells the front ends the answer to `reply_to` as it is written, once
+/// its first line shows it is a reply and not one of the answers that
+/// start, pass on, go on or answer (those never show).
+fn streamed(core: &Core, project: &ProjectId, reply_to: u64) -> crate::services::Partial {
+    let (core, project) = (core.downgrade(), project.clone());
+    Box::new(move |text| {
+        let (Some(core), Some(text)) = (core.upgrade(), shown_partial(text)) else {
+            return;
+        };
+        core.emit(crate::protocol::coordinator::CoordinatorEvent::Partial {
+            project: project.clone(),
+            reply_to,
+            text,
+        });
+    })
+}
+
+/// The answer so far as the person may see it: `None` while its first
+/// line could still be `START_TASK`, `TASK T1`, `RESUME`, `ANSWER` or
+/// `SAY`, or is one.
+fn shown_partial(text: &str) -> Option<String> {
+    let text = text.trim_start();
+    let first = text.lines().next().unwrap_or("").trim().trim_matches('`');
+    let longest = [START, PASS, RESUME, ANSWER, SAY]
+        .iter()
+        .map(|w| w.len())
+        .max()
+        .unwrap_or(0);
+    let known = text.contains('\n') || first.len() > longest;
+    let control = [START, PASS, RESUME, ANSWER, SAY]
+        .iter()
+        .any(|w| first.starts_with(w) || (!known && w.starts_with(first)));
+    if !known || control {
+        return None;
+    }
+    Some(match text.char_indices().nth(MAX_REPLY) {
+        Some((at, _)) => text[..at].to_owned(),
+        None => text.to_owned(),
+    })
 }
 
 /// The label of a `TASK T2` or `TASK A5` answer.
@@ -913,7 +962,10 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Label, answer_labels, parsed, pass_label, resume_labels, say_label, too_short};
+    use super::{
+        Label, answer_labels, parsed, pass_label, resume_labels, say_label, shown_partial,
+        too_short,
+    };
 
     #[test]
     fn answer_names_each_question_with_its_option() {
@@ -970,6 +1022,25 @@ mod tests {
         assert_eq!(pass_label("TASK Q1"), None);
         assert_eq!(pass_label("TASKS T1"), None);
         assert_eq!(pass_label("The TASK T1 is done"), None);
+    }
+
+    #[test]
+    fn a_reply_shows_as_it_is_written_and_a_control_word_never_does() {
+        assert_eq!(shown_partial("You are"), None);
+        assert_eq!(
+            shown_partial("You are on main, 2 ahead").as_deref(),
+            Some("You are on main, 2 ahead")
+        );
+        assert_eq!(shown_partial("Ok.\nMore").as_deref(), Some("Ok.\nMore"));
+        for word in [
+            "START_TA",
+            "START_TASK\nbecause it",
+            "`TASK T2`\n",
+            "RESUME T1 A3 A4 A5",
+            "SAY Q1",
+        ] {
+            assert_eq!(shown_partial(word), None, "{word}");
+        }
     }
 
     #[test]

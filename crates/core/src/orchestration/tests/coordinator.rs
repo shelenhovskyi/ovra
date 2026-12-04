@@ -1043,3 +1043,38 @@ async fn the_person_s_words_never_reach_an_ended_part_or_a_task_started_elsewher
         )
     );
 }
+
+#[tokio::test]
+async fn a_reply_streams_as_it_is_written_and_a_start_never_shows() {
+    use crate::protocol::coordinator::CoordinatorEvent;
+    let f = fx(say()).await;
+    let mut events = f.core.subscribe();
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    // Everything said about `reply_to` until its line comes.
+    async fn partials(events: &mut broadcast::Receiver<Event>, reply_to: u64) -> Vec<String> {
+        let mut seen = Vec::new();
+        loop {
+            match Core::next_event(events).await {
+                Some(Event::Coordinator(CoordinatorEvent::Partial {
+                    reply_to: r, text, ..
+                })) if r == reply_to => {
+                    seen.push(text);
+                }
+                Some(Event::Coordinator(CoordinatorEvent::Message {
+                    entry: Some(entry), ..
+                })) if entry.said.reply_to() == Some(reply_to) => return seen,
+                Some(_) => {}
+                None => panic!("core closed"),
+            }
+        }
+    }
+    ok(&f.core, send("Which branch are we on?")).await;
+    let seen = partials(&mut events, 1).await;
+    assert_eq!(
+        seen.last().map(String::as_str),
+        Some("Answer: Which branch are we on?")
+    );
+    assert!(seen.len() > 1, "{seen:?}");
+    ok(&f.core, send("Add a dark theme")).await;
+    assert!(partials(&mut events, 3).await.is_empty());
+}

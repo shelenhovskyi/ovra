@@ -20,7 +20,7 @@ type Result<T> = std::result::Result<T, ProtocolError>;
 static MADE: AtomicU64 = AtomicU64::new(0);
 
 /// Asks `prompt` of Claude with `account` (`None`: the project's), reading
-/// only.
+/// only; `partial` hears the answer's text as it is written.
 /// Refused where Claude runs in a terminal: `-p` is what that avoids.
 pub(crate) async fn ask(
     ctx: &Ctx<'_>,
@@ -28,10 +28,11 @@ pub(crate) async fn ask(
     account: Option<&str>,
     prompt: String,
     level: Level,
+    partial: crate::services::Partial,
 ) -> Result<String> {
     let (spec, _proxy) =
         once_spec(ctx, "coordinator-answer", project, account, prompt, level).await?;
-    ctx.runtime.answer_once(spec).await
+    ctx.runtime.answer_streaming(spec, partial).await
 }
 
 /// The spec of one answer that is not kept, its id named after `kind`: in

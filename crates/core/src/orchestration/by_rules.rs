@@ -73,8 +73,15 @@ async fn settle(core: &Core, task: &TaskId, id: &EntryId) {
         untrusted("agent", &asked.text),
     );
     let ctx = core.agents_ctx();
-    let Ok(reply) =
-        crate::agents::answer_once(&ctx, &project, None, prompt, Default::default()).await
+    let Ok(reply) = crate::agents::answer_once(
+        &ctx,
+        &project,
+        None,
+        prompt,
+        Default::default(),
+        Box::new(|_| {}),
+    )
+    .await
     else {
         return;
     };

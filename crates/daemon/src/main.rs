@@ -1332,6 +1332,14 @@ impl AgentRuntime for FakeAgent {
         self.script.answer_once(spec)
     }
 
+    fn answer_streaming(
+        &self,
+        spec: ovra_core::services::AgentSpec,
+        partial: ovra_core::services::Partial,
+    ) -> ovra_core::services::BoxFuture<'_, ovra_core::services::Result<String>> {
+        self.script.answer_streaming(spec, partial)
+    }
+
     fn ask_once(
         &self,
         spec: ovra_core::services::AgentSpec,

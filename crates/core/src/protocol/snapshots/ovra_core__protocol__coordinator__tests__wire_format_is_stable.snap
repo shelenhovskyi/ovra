@@ -1,6 +1,7 @@
 ---
 source: crates/core/src/protocol/coordinator.rs
-expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::StartOver\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::UndoStartOver\n    { project: project.clone(), id: 10 }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, levels:\n        Default::default(), access: None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries:\n        vec![you, started.clone(), failed, reply, report, forwarded, resumed,\n        answered, decided, fresh], unread: 3, answering: vec![5],\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), removed: None, unread:\n        1, answering: vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    {\n        project, entry: None, removed: Some(10), unread: 0, answering:\n        Vec::new(),\n    }),],\n})"
+assertion_line: 397
+expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(CoordinatorRequest::History\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::Read\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::StartOver\n    { project: project.clone() }),\n    Request::Coordinator(CoordinatorRequest::UndoStartOver\n    { project: project.clone(), id: 10 }),\n    Request::Coordinator(CoordinatorRequest::Send\n    {\n        project: project.clone(), text: \"Which branch are we on?\".into(),\n        context: Vec::new(), agent: AgentKind::Claude, model: None, levels:\n        Default::default(), access: None, account: None,\n    }),], \"responses\":\n    [Response::Coordinator(CoordinatorResponse::History(Thread\n    {\n        entries:\n        vec![you, started.clone(), failed, reply, report, forwarded, resumed,\n        answered, decided, fresh], unread: 3, answering: vec![5],\n    }))], \"events\":\n    [Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: Some(started), removed: None, unread:\n        1, answering: vec![5],\n    }),\n    Event::from(CoordinatorEvent::Message\n    {\n        project: project.clone(), entry: None, removed: Some(10), unread: 0,\n        answering: Vec::new(),\n    }),\n    Event::from(CoordinatorEvent::Partial\n    { project, reply_to: 5, text: \"You are on\".into(), }),],\n})"
 ---
 {
   "events": [
@@ -29,6 +30,14 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
         "unread": 0
       },
       "type": "coordinator.message"
+    },
+    {
+      "data": {
+        "project": "p1",
+        "reply_to": 5,
+        "text": "You are on"
+      },
+      "type": "coordinator.partial"
     }
   ],
   "requests": [

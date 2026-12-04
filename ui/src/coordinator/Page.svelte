@@ -77,6 +77,8 @@ const canUndo = $derived(
   fresh.fresh !== null && undoable !== null && fresh.fresh.id > undoable && !fresh.now.some((e) => e.kind === "you"),
 );
 const thinking = $derived(project ? threads.answering(project.id).length > 0 : false);
+/** The answer being written now: it shows in place of Thinking as it comes. */
+const streaming = $derived(project ? threads.partial(project.id) : null);
 /** When the oldest line it answers now was sent: the Thinking line counts from there. */
 const thinkingSince = $derived.by(() => {
   const ids = project ? threads.answering(project.id) : [];
@@ -595,7 +597,11 @@ export function focus(): void {
             <!-- Not read out: the answer that follows is (one action, one announcement). -->
             <li class="said" data-testid="coordinator-thinking" aria-hidden="true" in:rise={{ y: 0 }}>
               <p class="who">Coordinator</p>
-              <Pulse word="Thinking" since={thinkingSince} />
+              {#if streaming}
+                <AgentText text={streaming.text} streaming onlink={openLink} />
+              {:else}
+                <Pulse word="Thinking" since={thinkingSince} />
+              {/if}
             </li>
           {/if}
           {#if waitsBefore === null}{@render waitsNow()}{/if}

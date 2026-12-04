@@ -54,6 +54,10 @@ use crate::protocol::terminals::{TermSize, TerminalCommand, TerminalId};
 use crate::protocol::{ErrorCode, Event, ProtocolError};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Told an answer's text so far, each time it grows
+/// ([`AgentRuntime::answer_streaming`]).
+pub type Partial = Box<dyn Fn(&str) + Send + Sync>;
 pub type Result<T> = std::result::Result<T, ProtocolError>;
 
 /// Lets services push events to every connected front end.
@@ -1690,6 +1694,13 @@ pub trait AgentRuntime: Send + Sync + Debug {
                 "this agent cannot answer in the Coordinator conversation",
             ))
         })
+    }
+    /// [`Self::answer_once`], telling `partial` the answer's text so far
+    /// each time it grows, so the person sees it being written. Runtimes
+    /// that cannot stream answer once, at the end.
+    fn answer_streaming(&self, spec: AgentSpec, partial: Partial) -> BoxFuture<'_, Result<String>> {
+        let _ = partial;
+        self.answer_once(spec)
     }
     /// Asks `spec.prompt` once, in a new conversation with no tools that
     /// is not kept, and returns the answer: Ovra names tasks with it.

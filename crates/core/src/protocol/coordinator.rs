@@ -259,6 +259,15 @@ pub enum CoordinatorEvent {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         answering: Vec<u64>,
     },
+    /// The answer to the person's line `reply_to` so far, as it is
+    /// written; the `coordinator.message` with the answer ends it. Not
+    /// saved: a front end that missed it shows the answer when it comes.
+    #[serde(rename = "coordinator.partial")]
+    Partial {
+        project: ProjectId,
+        reply_to: u64,
+        text: String,
+    },
 }
 
 #[cfg(test)]
@@ -416,11 +425,16 @@ mod tests {
                     answering: vec![5],
                 }),
                 Event::from(CoordinatorEvent::Message {
-                    project,
+                    project: project.clone(),
                     entry: None,
                     removed: Some(10),
                     unread: 0,
                     answering: Vec::new(),
+                }),
+                Event::from(CoordinatorEvent::Partial {
+                    project,
+                    reply_to: 5,
+                    text: "You are on".into(),
                 }),
             ],
         }));

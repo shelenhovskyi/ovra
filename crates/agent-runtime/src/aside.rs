@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use ovra_core::protocol::levels::Level;
 use ovra_core::protocol::{ErrorCode, ProtocolError};
-use ovra_core::services::{AgentSpec, Result, Sandbox};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use ovra_core::services::{AgentSpec, Partial, Result, Sandbox};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStderr, ChildStdout};
 
 use crate::{detect, launch};
 
@@ -95,32 +96,8 @@ pub(crate) async fn run(
     spec: AgentSpec,
     args: Vec<OsString>,
 ) -> Result<String> {
-    let executable = detect::find(executable.as_deref(), &detect::Env::current())
-        .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
-    detect::check_version(&executable)
-        .await
-        .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
-    let line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
-    let (line, _) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
     let run = async {
-        let mut child = launch::spawnable(&line)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| failed(format!("could not start {}: {e}", executable.display())))?;
-        let (Some(mut stdin), Some(stdout), Some(stderr)) =
-            (child.stdin.take(), child.stdout.take(), child.stderr.take())
-        else {
-            return Err(failed("claude started without pipes"));
-        };
-        // The question goes on stdin, so no shell sees it.
-        stdin
-            .write_all(spec.prompt.as_bytes())
-            .await
-            .map_err(|e| failed(format!("could not ask claude: {e}")))?;
-        drop(stdin);
+        let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args).await?;
         let (mut out, mut err) = (Vec::new(), String::new());
         let (mut stdout, mut stderr) = (stdout.take(MAX_OUTPUT), stderr.take(MAX_OUTPUT));
         let (read, _) = tokio::join!(
@@ -141,6 +118,135 @@ pub(crate) async fn run(
     tokio::time::timeout(TIMEOUT, run)
         .await
         .map_err(|_| failed("the agent took too long to answer"))?
+}
+
+/// [`run`] with `--output-format stream-json`: tells `partial` the text of
+/// the message being written each time it grows, and answers with the
+/// result text as [`run`] does.
+pub(crate) async fn run_streaming(
+    executable: Option<PathBuf>,
+    sandbox: Arc<dyn Sandbox>,
+    spec: AgentSpec,
+    args: Vec<OsString>,
+    partial: Partial,
+) -> Result<String> {
+    let run = async {
+        let (mut child, stdout, stderr) = spawn(executable, sandbox, spec, args).await?;
+        let mut err = String::new();
+        let mut stderr = stderr.take(MAX_OUTPUT);
+        let read = async {
+            let mut lines = BufReader::new(stdout.take(MAX_OUTPUT)).lines();
+            let (mut text, mut result, mut read) = (String::new(), None, 0u64);
+            while let Some(line) = lines
+                .next_line()
+                .await
+                .map_err(|e| failed(format!("could not read claude's answer: {e}")))?
+            {
+                read += line.len() as u64 + 1;
+                match streamed(&line) {
+                    Streamed::Text(more) => {
+                        text.push_str(&more);
+                        partial(&text);
+                    }
+                    Streamed::NewMessage => text.clear(),
+                    Streamed::Result => result = Some(line),
+                    Streamed::Other => {}
+                }
+            }
+            if read >= MAX_OUTPUT {
+                return Err(failed("the agent's answer was too long"));
+            }
+            Ok(result)
+        };
+        let (result, _) = tokio::join!(read, stderr.read_to_string(&mut err));
+        let result = result?;
+        let exit = child
+            .wait()
+            .await
+            .map_err(|e| failed(format!("claude did not exit cleanly: {e}")))?;
+        parse(result.unwrap_or_default().as_bytes(), exit.success(), &err)
+    };
+    tokio::time::timeout(TIMEOUT, run)
+        .await
+        .map_err(|_| failed("the agent took too long to answer"))?
+}
+
+/// Starts `claude` with `args` in `spec`'s sandbox and gives it the
+/// prompt on stdin, so no shell sees it.
+async fn spawn(
+    executable: Option<PathBuf>,
+    sandbox: Arc<dyn Sandbox>,
+    spec: AgentSpec,
+    args: Vec<OsString>,
+) -> Result<(Child, ChildStdout, ChildStderr)> {
+    let executable = detect::find(executable.as_deref(), &detect::Env::current())
+        .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
+    detect::check_version(&executable)
+        .await
+        .map_err(|problem| ProtocolError::new(ErrorCode::Unavailable, problem.to_string()))?;
+    let line = launch::line(&executable, args, &spec.cwd, spec.config_dir.as_deref());
+    let (line, _) = crate::contained(&*sandbox, &spec, line).map_err(failed)?;
+    let mut child = launch::spawnable(&line)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| failed(format!("could not start {}: {e}", executable.display())))?;
+    let (Some(mut stdin), Some(stdout), Some(stderr)) =
+        (child.stdin.take(), child.stdout.take(), child.stderr.take())
+    else {
+        return Err(failed("claude started without pipes"));
+    };
+    stdin
+        .write_all(spec.prompt.as_bytes())
+        .await
+        .map_err(|e| failed(format!("could not ask claude: {e}")))?;
+    drop(stdin);
+    Ok((child, stdout, stderr))
+}
+
+/// What one line of `stream-json` means for the answer being written.
+#[derive(Debug, PartialEq, Eq)]
+enum Streamed {
+    /// More text of the message being written.
+    Text(String),
+    /// A new message starts: the text so far was not the answer (it went
+    /// on with a tool call).
+    NewMessage,
+    /// The result line, with the answer.
+    Result,
+    Other,
+}
+
+fn streamed(line: &str) -> Streamed {
+    match crate::wire::parse(line) {
+        crate::wire::Incoming::TextDelta(text) => return Streamed::Text(text),
+        crate::wire::Incoming::TurnEnd { .. } => return Streamed::Result,
+        _ => {}
+    }
+    let v: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+    let starts = v.get("type").and_then(serde_json::Value::as_str) == Some("stream_event")
+        && v.pointer("/event/type").and_then(serde_json::Value::as_str) == Some("message_start")
+        && v.get("parent_tool_use_id")
+            .is_none_or(serde_json::Value::is_null);
+    if starts {
+        Streamed::NewMessage
+    } else {
+        Streamed::Other
+    }
+}
+
+/// [`lookup_args`] for an answer read as it is written: `stream-json` with
+/// the text of each message as it streams.
+pub(crate) fn streaming_lookup_args(level: Level) -> Vec<OsString> {
+    let mut args = lookup_args(level);
+    if let Some(format) = args.iter().position(|a| a == "json") {
+        args[format] = OsString::from("stream-json");
+        args.insert(format + 1, OsString::from("--verbose"));
+        args.insert(format + 2, OsString::from("--include-partial-messages"));
+    }
+    args
 }
 
 /// The answer in `claude -p --output-format json`'s result, or why there
@@ -265,5 +371,36 @@ mod tests {
         );
         let err = parse(b"", false, "boom").err().map(|e| e.message);
         assert_eq!(err.as_deref(), Some("the agent could not answer: boom"));
+    }
+
+    #[test]
+    fn a_streamed_answer_reads_its_text_as_it_comes_and_its_result_at_the_end() {
+        let args: Vec<String> = streaming_lookup_args(Level::default())
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.windows(4).any(|w| w
+            == [
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--include-partial-messages"
+            ]));
+        assert_eq!(args[args.len() - 2..], ["--tools", "Read,Grep,Glob"]);
+        let delta = r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"On "}}}"#;
+        assert_eq!(streamed(delta), Streamed::Text("On ".into()));
+        let start = r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start","message":{}}}"#;
+        assert_eq!(streamed(start), Streamed::NewMessage);
+        let result =
+            r#"{"type":"result","subtype":"success","is_error":false,"result":"On main."}"#;
+        assert_eq!(streamed(result), Streamed::Result);
+        assert_eq!(
+            parse(result.as_bytes(), true, "").ok().as_deref(),
+            Some("On main.")
+        );
+        assert_eq!(
+            streamed(r#"{"type":"assistant","message":{"content":[]}}"#),
+            Streamed::Other
+        );
     }
 }

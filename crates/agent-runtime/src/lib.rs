@@ -353,6 +353,23 @@ impl AgentRuntime for ClaudeCli {
         Box::pin(aside::run(executable, self.sandbox.clone(), spec, args))
     }
 
+    fn answer_streaming(
+        &self,
+        mut spec: AgentSpec,
+        partial: ovra_core::services::Partial,
+    ) -> BoxFuture<'_, Result<String>> {
+        spec.resume = None;
+        let executable = spec.executable.clone().or_else(|| self.executable.clone());
+        let args = aside::streaming_lookup_args(spec.level);
+        Box::pin(aside::run_streaming(
+            executable,
+            self.sandbox.clone(),
+            spec,
+            args,
+            partial,
+        ))
+    }
+
     fn plugins(&self, config_dir: Option<PathBuf>) -> BoxFuture<'_, Vec<Plugin>> {
         Box::pin(async move {
             let Some(account) = market::account(config_dir) else {

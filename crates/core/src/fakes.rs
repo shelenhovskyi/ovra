@@ -1609,6 +1609,24 @@ impl AgentRuntime for ScriptedAgent {
         Box::pin(async move { Ok(answer) })
     }
 
+    /// [`Self::answer_once`], telling `partial` the answer a word at a time.
+    fn answer_streaming(
+        &self,
+        spec: AgentSpec,
+        partial: crate::services::Partial,
+    ) -> BoxFuture<'_, Result<String>> {
+        let answer = self.answer_once(spec);
+        Box::pin(async move {
+            let answer = answer.await?;
+            let mut so_far = String::new();
+            for word in answer.split_inclusive(' ') {
+                so_far.push_str(word);
+                partial(&so_far);
+            }
+            Ok(answer)
+        })
+    }
+
     fn ask_once(&self, spec: AgentSpec) -> BoxFuture<'_, Result<String>> {
         let edited = edited(&spec.prompt);
         lock(&self.asked_once).push(spec);

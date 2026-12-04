@@ -96,6 +96,8 @@ function storage(): Storage | null {
 export class CoordinatorThreads {
   readonly #logs = new SvelteMap<ProjectId, Log>();
   readonly #watched = new Set<ProjectId>();
+  /** The answer each project's Coordinator is writing now (`coordinator.partial`). */
+  readonly #partials = new SvelteMap<ProjectId, { reply_to: number; text: string }>();
   /** The line the page should bring into view and focus next, until it has. */
   shown = $state<number | null>(null);
   /** Whether the Coordinator page is on screen: lines that arrive then are read at once. */
@@ -129,7 +131,13 @@ export class CoordinatorThreads {
     return this.#logs.get(project)?.unread ?? 0;
   }
 
-  /** The person's lines the Coordinator is answering now ("Thinking…"). */
+  /** The answer being written now, with the line it answers; null when none streams. */
+  partial(project: ProjectId): { reply_to: number; text: string } | null {
+    const partial = this.#partials.get(project);
+    return partial && this.answering(project).includes(partial.reply_to) ? partial : null;
+  }
+
+  /** The person's lines the Coordinator is answering now ("Thinking"). */
   answering(project: ProjectId): number[] {
     return this.#logs.get(project)?.answering ?? [];
   }
@@ -187,6 +195,11 @@ export class CoordinatorThreads {
       for (const project of this.#watched) void this.load(project);
       return;
     }
+    if (event.type === "coordinator.partial") {
+      const { project, reply_to, text } = event.data;
+      if (this.#watched.has(project)) this.#partials.set(project, { reply_to, text });
+      return;
+    }
     if (event.type !== "coordinator.message") return;
     const { project, entry, removed, unread, answering = [] } = event.data;
     if (!this.#watched.has(project)) return;
@@ -194,6 +207,9 @@ export class CoordinatorThreads {
     let entries = entry ? added(log.entries, entry) : log.entries;
     if (removed !== undefined) entries = entries.filter((e) => e.id !== removed);
     this.#logs.set(project, { entries, unread, answering });
+    // The line that answers ends what streamed for it.
+    const answered = entry && "reply_to" in entry ? entry.reply_to : undefined;
+    if (answered !== undefined && this.#partials.get(project)?.reply_to === answered) this.#partials.delete(project);
     if (entry && unread > 0 && this.onScreen === project) void this.read(project);
   }
 }
