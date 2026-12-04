@@ -743,7 +743,11 @@ const LITERAL: ReadonlySet<string> = new Set([
     border: none;
     border-radius: var(--r-control);
   }
+  /* Positioned, so the hidden labels in it (.visually-hidden, absolute) stay
+     inside the log that scrolls: placed by a box outside it, they stuck out
+     below it and made the page around it scroll too, over a window of blank. */
   .transcript {
+    position: relative;
     margin: 0;
     padding: var(--sp-1) var(--sp-4) var(--sp-4);
     display: flex;

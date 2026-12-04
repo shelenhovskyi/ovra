@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { expectOneScroll } from "../scroll";
 import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test } from "../test";
 
 // Tasks in the new window (docs/specs/redesign-list.md): started from the
@@ -225,6 +226,10 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await task.getByRole("button", { name: "Send", exact: true }).click();
   const status = approval(page, "Wants to run a command");
   await expect(status.locator("pre")).toHaveText("git status");
+  // The request in the dock leaves the log little room: it scrolls alone, with no blank under it.
+  await page.setViewportSize({ width: 1024, height: 520 });
+  await expectOneScroll(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const row = page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Tidy up/ });
   await expect(row).toContainText("Wants approval");
 
