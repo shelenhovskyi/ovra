@@ -2,7 +2,9 @@
 //! `ovra_core::services::LongRuns`; fake: `ovra_core::fakes::FakeLongRuns`.
 //!
 //! Each run gets a pseudo-terminal of its own, so tools write their output
-//! line by line, and stopping it hangs up every process it started. One
+//! line by line. It leads a process group of its own (the terminal's
+//! session), and stopping it kills that whole group: what the command
+//! started stops with it, also what ignores the terminal's hangup. One
 //! thread copies the output to the log, another waits for the end.
 
 use std::collections::HashMap;
@@ -38,6 +40,8 @@ pub struct LongRunner {
 }
 
 struct Running {
+    /// The command's process, the leader of its group (Unix).
+    pid: Option<u32>,
     killer: Box<dyn ChildKiller + Send + Sync>,
     /// Dropped when it ends or is stopped: the terminal hangs up.
     master: Box<dyn MasterPty + Send>,
@@ -123,6 +127,7 @@ impl LongRuns for LongRunner {
         lock(&self.runs).insert(
             id.to_owned(),
             Running {
+                pid: child.process_id(),
                 killer: child.clone_killer(),
                 master: pair.master,
             },
@@ -173,10 +178,39 @@ impl LongRuns for LongRunner {
 
     fn stop(&self, id: &str) {
         if let Some(mut run) = lock(&self.runs).remove(id) {
-            let _ = run.killer.kill();
+            // Still in the list, so not reaped yet: its id names its group.
+            if !run.pid.is_some_and(kill_group) {
+                let _ = run.killer.kill();
+            }
             drop(run.master);
         }
     }
+}
+
+/// Kills process group `leader` (the pseudo-terminal made the command a
+/// session and group leader) with `SIGKILL`; whether that worked. Through
+/// `kill(1)`, as this workspace forbids `unsafe`.
+#[cfg(unix)]
+fn kill_group(leader: u32) -> bool {
+    // Never group 0 or 1: those are not a run's.
+    if leader <= 1 {
+        return false;
+    }
+    ["/bin/kill", "/usr/bin/kill"].iter().any(|kill| {
+        std::process::Command::new(kill)
+            .args(["-KILL", "--", &format!("-{leader}")])
+            .env_clear()
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
+#[cfg(not(unix))]
+fn kill_group(_: u32) -> bool {
+    false
 }
 
 #[cfg(all(test, unix))]
@@ -231,6 +265,47 @@ mod tests {
         let ended = run(&runner, "r2", line(&dir, "exec sleep 30"), &log);
         runner.stop("r2");
         assert_eq!(ended.recv_timeout(Duration::from_secs(2)), Ok(None));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Whether process `pid` still runs (a zombie does not).
+    fn alive(pid: &str) -> bool {
+        let out = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", pid])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_default();
+        !out.is_empty() && !out.starts_with('Z')
+    }
+
+    #[test]
+    fn stopping_a_run_kills_what_it_started_even_past_a_hangup() {
+        let dir = std::env::temp_dir().join(format!("ovra-long-run-group-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let log = dir.join("r.log");
+        let pid = dir.join("child.pid");
+        let runner = LongRunner::new();
+        let script = "(trap '' HUP; exec sleep 30) & echo $! > child.pid; wait";
+        let ended = run(&runner, "r", line(&dir, script), &log);
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let child = loop {
+            let text = std::fs::read_to_string(&pid).unwrap_or_default();
+            if text.ends_with('\n') {
+                break text.trim().to_owned();
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the child never started"
+            );
+            thread::yield_now();
+        };
+        assert!(alive(&child));
+        runner.stop("r");
+        assert_eq!(ended.recv_timeout(Duration::from_secs(2)), Ok(None));
+        while alive(&child) {
+            assert!(std::time::Instant::now() < deadline, "{child} still runs");
+            thread::yield_now();
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
