@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuditEntry, AuditEvent } from "../lib/protocol";
 import { bash, entry } from "./fake-audit";
 import { gather, rowOf } from "./rows";
@@ -100,6 +100,9 @@ describe("gather", () => {
   });
 
   it("names each task once, folds routine runs and says time and agent only where they change", () => {
+    // Times of today show without their date: the test runs on the entries' day.
+    vi.useFakeTimers({ now: new Date(2026, 11, 3, 22, 0) });
+    onTestFinished(() => vi.useRealTimers());
     const groups = gather(entries, how(true));
     expect(groups.map((g) => g.title)).toEqual(["Rename total", "Project"]);
     const rows = groups[0]?.items.map((i) => [i.row.lead || i.row.code, i.row.agent, i.row.time, i.fold?.length ?? 0]);
