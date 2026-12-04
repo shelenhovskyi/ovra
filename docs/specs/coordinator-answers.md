@@ -52,6 +52,11 @@ Claude once whether it can answer:
    The task's Activity then says why it is a task
    (`coordinator_started_task`, with the reason, e.g. "the Coordinator could
    not answer: Failed to authenticate…").
+   A message Claude cannot tell what to do with ("these", or "in the
+   screenshot" with nothing attached) gets a short question back, never a
+   task. One word with nothing added with `@` never starts a task, whatever
+   the answer: the Coordinator replies "What should be done? Say it in a
+   sentence: a task gets only your message, not this conversation."
 
 Answers run one at a time per project, so a follow-up's prompt has the
 answer before it and a burst of messages runs one `claude` at a time. The

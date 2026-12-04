@@ -311,6 +311,54 @@ async fn starting_over_keeps_the_lines_but_the_coordinator_no_longer_reads_them_
 }
 
 #[tokio::test]
+async fn one_word_gets_a_question_back_and_never_a_task() {
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt)
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    // The fake asks for a task for anything but a question; a failed
+    // answer would start one too. Neither does for one word.
+    ok(&core, send("\u{446}\u{456}")).await;
+    next_line(&mut events).await;
+    let (said, answering) = next_line(&mut events).await;
+    assert!(
+        matches!(&said, Said::Reply { reply_to: 1, text } if text.starts_with("What should be done?")),
+        "{said:?}"
+    );
+    assert!(answering.is_empty());
+    if let Ok(mut error) = agent.answer_error.lock() {
+        *error = Some("signed out".into());
+    }
+    ok(&core, send("these")).await;
+    next_line(&mut events).await;
+    assert!(matches!(
+        next_line(&mut events).await.0,
+        Said::Reply { reply_to: 3, .. }
+    ));
+    assert!(core.sessions().list(&ProjectId("p1".into())).is_empty());
+    // The prompt tells the Coordinator to ask back itself, too.
+    let asked = agent
+        .answered_once
+        .lock()
+        .map(|a| a[0].prompt.clone())
+        .unwrap_or_default();
+    assert!(asked.contains("Ask back instead"));
+    assert_eq!(history(&core).await.entries.len(), 4);
+}
+
+#[tokio::test]
 async fn the_answer_reaches_only_claude_and_anything_but_an_answer_starts_the_task() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

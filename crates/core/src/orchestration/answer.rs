@@ -31,6 +31,9 @@ const RESUME: &str = "RESUME";
 /// The answer that answers tasks' questions for the person: `ANSWER Q1=2`.
 const ANSWER: &str = "ANSWER";
 
+/// What the Coordinator says to a message too short to start a task with.
+const ASK_BACK: &str = "What should be done? Say it in a sentence: a task gets only your message, not this conversation.";
+
 /// How many of the conversation's last lines go with the message.
 const LINES: usize = 12;
 
@@ -218,6 +221,16 @@ async fn answer(core: &Core, message: Message) {
                     reply_to,
                     message: format!("could not pass it on to the task: {}", error.message),
                 },
+            };
+            coordinator::say(core, &project, said);
+        }
+        Err(_) if too_short(&text, &context) => {
+            // A task gets only the message: one word ("these", "yes")
+            // tells it nothing, so the Coordinator asks back instead.
+            tracing::info!(project = %project.0, "the Coordinator asks back instead of starting a task");
+            let said = Said::Reply {
+                reply_to,
+                text: ASK_BACK.into(),
             };
             coordinator::say(core, &project, said);
         }
@@ -428,6 +441,13 @@ fn resume_labels(answer: &str) -> Option<Vec<Label>> {
             })
             .collect(),
     )
+}
+
+/// Whether `text` is too short to start a task with: one word and
+/// nothing added with `@`. A task's lead sees only the message, never the
+/// conversation, so it could not tell what the word refers to.
+fn too_short(text: &str, context: &[ContextItem]) -> bool {
+    context.is_empty() && text.split_whitespace().nth(1).is_none()
 }
 
 /// The first 1000 characters of an error, for the log.
@@ -804,7 +824,7 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Label, answer_labels, parsed, pass_label, resume_labels};
+    use super::{Label, answer_labels, parsed, pass_label, resume_labels, too_short};
 
     #[test]
     fn answer_names_each_question_with_its_option() {
@@ -819,6 +839,21 @@ mod tests {
         assert_eq!(answer_labels("ANSWER Q1 Q2=x"), Some(Vec::new()));
         assert_eq!(answer_labels("ANSWERED Q1=1"), None);
         assert_eq!(answer_labels("I will ANSWER Q1=1"), None);
+    }
+
+    #[test]
+    fn one_word_without_items_is_too_short_for_a_task() {
+        assert!(too_short("\u{446}\u{456}", &[]));
+        assert!(too_short("  yes \n", &[]));
+        assert!(too_short("", &[]));
+        assert!(!too_short("fix tests", &[]));
+        let item = crate::protocol::context::ContextItem {
+            what: crate::protocol::context::ContextWhat::Image {
+                path: ".ovra-attachments/shot.png".into(),
+            },
+            confirmed: false,
+        };
+        assert!(!too_short("these", &[item]));
     }
 
     #[test]

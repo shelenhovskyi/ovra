@@ -90,3 +90,27 @@ it("a kept task names what went into the project, a few files at most", () => {
   expect(keptWords(["docs/adr/0140.md"])).toBe("Now in the project: docs/adr/0140.md.");
   expect(keptWords(["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"])).toBe("Now in the project: a.rs, b.rs, c.rs and 2 more.");
 });
+
+it("leaves out a task whose Started line is right above, as one task", () => {
+  const started = (id: number, session: string): CoordinatorEntry => ({
+    id,
+    at_ms: id,
+    kind: "started",
+    reply_to: 1,
+    task: `t-${session}`,
+    session,
+  });
+  const report = (id: number, items: ReportItem[]): CoordinatorEntry => ({ id, at_ms: id, kind: "report", items });
+  const you: CoordinatorEntry = { id: 1, at_ms: 1, kind: "you", text: "fix it" };
+  const done = (s: string) => item(s, { state: "done" });
+  // Started s1, then its report: one row, the Started line.
+  expect(shownReports([you, started(2, "s1"), report(3, [done("s1")])]).size).toBe(0);
+  // Another task in the same report still shows.
+  expect(shownReports([you, started(2, "s1"), report(3, [done("s1"), done("s2")])]).get(3)).toEqual([done("s2")]);
+  // Files it put into the project are said only there: the row stays.
+  const kept = { ...done("s1"), kept: ["a.rs"] };
+  expect(shownReports([you, started(2, "s1"), report(3, [kept])]).get(3)).toEqual([kept]);
+  // Words between: the report shows it again.
+  const reply: CoordinatorEntry = { id: 4, at_ms: 4, kind: "reply", reply_to: 1, text: "ok" };
+  expect(shownReports([you, started(2, "s1"), reply, report(5, [done("s1")])]).get(5)).toEqual([done("s1")]);
+});

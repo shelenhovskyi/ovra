@@ -91,15 +91,29 @@ function counts(groups: Record<Group, number>): string {
  * task across the conversation, in the latest report that names it. A task
  * that needs the person is left out: the rows of what waits, at the
  * conversation's end, show what it needs now, and say nothing once it no
- * longer does. A report left with no rows is not shown.
+ * longer does. A task whose Started line is right above, with nothing said
+ * between, is left out too, unless it names files it put into the project:
+ * that line already shows its word now, and the
+ * same title twice reads as two tasks. A report left with no rows is not
+ * shown.
  */
 export function shownReports(entries: readonly CoordinatorEntry[]): Map<number, ReportItem[]> {
+  const above = new Map<number, Set<SessionId>>();
+  let started = new Set<SessionId>();
+  for (const entry of entries) {
+    if (entry.kind === "started") started.add(entry.session);
+    else if (entry.kind === "report") above.set(entry.id, new Set(started));
+    else started = new Set();
+  }
   const later = new Set<SessionId>();
   const out = new Map<number, ReportItem[]>();
   for (let n = entries.length - 1; n >= 0; n--) {
     const entry = entries[n];
     if (entry?.kind !== "report") continue;
-    const rows = entry.items.filter((i) => groupOf(i.outcome) !== "needs" && !later.has(i.session));
+    const shown = above.get(entry.id);
+    const rows = entry.items.filter(
+      (i) => groupOf(i.outcome) !== "needs" && !later.has(i.session) && !(shown?.has(i.session) && !i.kept?.length),
+    );
     for (const i of entry.items) later.add(i.session);
     if (rows.length > 0) out.set(entry.id, rows);
   }
