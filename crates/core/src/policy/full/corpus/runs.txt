@@ -384,3 +384,11 @@ env FOO=1 cat README.md
 rg -n "fn main" src
 ---
 grep -rn TODO .claude/skills
+---
+grep -rn --exclude-dir=.git TODO .
+---
+grep -rn --exclude-dir=.claude TODO src
+---
+rg -n shopt scripts/ && cat *.md
+---
+cat .claude/skills/review/SKILL.md

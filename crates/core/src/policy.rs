@@ -519,10 +519,23 @@ fn dotglob(command: &str) -> bool {
         .filter(|c| !matches!(c, '\'' | '"' | '\\' | '_' | '$'))
         .collect::<String>()
         .to_ascii_lowercase();
-    // Any shell option set may be one of them, spelled in a way not read
-    // here (`dot${x}glob`).
+    // Any shell option a command sets may be one of them, spelled in a
+    // way not read here (`shopt -s dot${x}glob`); a word `shopt` in other
+    // text (`rg shopt scripts/`) sets none.
+    let sets_option = ["shopt", "setopt"].iter().any(|o| {
+        plain.match_indices(o).any(|(at, _)| {
+            let before = plain[..at].trim_end();
+            before.is_empty()
+                || before.ends_with([';', '&', '|', '(', '\n', '{'])
+                || before.ends_with("-c")
+                || before.ends_with("eval")
+                || before.ends_with("then")
+                || before.ends_with("do")
+        })
+    });
     qualifier
-        || ["dotglob", "globdots", "globignore", "shopt", "setopt"]
+        || sets_option
+        || ["dotglob", "globdots", "globignore"]
             .iter()
             .any(|o| plain.contains(o))
 }

@@ -278,3 +278,44 @@ grep -r '' .claude
 grep -r '' .git
 ---
 rg -uu token .gi?/
+---
+# Found by the third security review.
+sed '/x/Ir id_rsa' README.md
+---
+sed '/a;b/r id_rsa' README.md
+---
+sed -n '/;/w .git/hooks/pre-commit' payload.sh
+---
+sed 's/a;b/c/w .git/hooks/pre-commit' payload.sh
+---
+sed -ne 's/a/b/p' -ne '1r id_rsa' README.md
+---
+sed -e'1r id_rsa' README.md
+---
+sed -f <(echo '1r id_rsa') README.md
+---
+echo '1r id_rsa' > s.sed; sed -f s.sed README.md
+---
+A=1 sed '1r id_rsa' README.md
+---
+env A=1 sed '1r id_rsa' README.md
+---
+timeout 5s sed '1r id_rsa' README.md
+---
+sudo -u me sed '1r id_rsa' README.md
+---
+echo 'cat id_rsa' | sh
+---
+grep -d recurse '' .git
+---
+grep -r '' .git/.
+---
+rg -uu '' .claude/.
+---
+find .git -name config | xargs cat
+---
+find .claude -name 'settings*' | xargs cat
+---
+mkdir -p e && diff -rN e .git
+---
+sed -n '/x/Irid_rsa' README.md

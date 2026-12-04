@@ -589,6 +589,137 @@ fn hands_a_secret(part: &[String], command: &str) -> bool {
     valued || header || user || keychain
 }
 
+/// A check under the finer ones, which model only part of what a program
+/// may read: every token of every word (split at spaces and the
+/// punctuation of code), but a search's pattern and a commit message, that
+/// is a key's name asks as a key (`echo 'cat id_rsa' | sh`); one that names
+/// a repository's or an agent's own folder (`find .git | xargs cat`), its
+/// hooks or its settings asks as settings, but as a search's exclusion. A
+/// `sed` script may read, write or run files in ways not read here: each
+/// token of it, and what follows each `r`, `w` or `e` in one, is checked so
+/// too, and a script from a file asks.
+fn backstop(parts: &[Vec<String>], inner: &[Vec<String>]) -> Option<Asks> {
+    let mut key = false;
+    let mut settings = false;
+    for whole in parts.iter().chain(inner) {
+        let at = command_at(whole).unwrap_or(0);
+        let git = whole
+            .get(at)
+            .is_some_and(|w| super::program(w).iter().any(|n| n == "git"));
+        let patterns = search_patterns(&whole[at..]);
+        let sed = whole
+            .iter()
+            .any(|w| super::program(w).iter().any(|n| n == "sed" || n == "gsed"));
+        if sed
+            && whole.iter().any(|w| {
+                w == "--file"
+                    || (w.starts_with("-f")
+                        || (w.starts_with('-') && !w.starts_with("--") && w.contains('f')))
+            })
+        {
+            return Some(Asks::Unknown);
+        }
+        for (i, word) in whole.iter().enumerate() {
+            let before = i.checked_sub(1).map(|b| whole[b].as_str());
+            let text = (i >= at && patterns.contains(&(i - at)))
+                || (git && matches!(before, Some("-m" | "--message")));
+            if text {
+                continue;
+            }
+            let excluded = matches!(
+                before,
+                Some(
+                    "--exclude-dir"
+                        | "--exclude"
+                        | "--ignore"
+                        | "--ignore-dir"
+                        | "-g"
+                        | "--glob"
+                        | "--iglob"
+                )
+            );
+            let mut tokens: Vec<String> = word
+                .split(|c: char| {
+                    c.is_whitespace()
+                        || matches!(
+                            c,
+                            '\'' | '"'
+                                | '`'
+                                | '('
+                                | ')'
+                                | '['
+                                | ']'
+                                | '{'
+                                | '}'
+                                | ','
+                                | ';'
+                                | '='
+                                | '<'
+                                | '>'
+                                | '|'
+                                | '&'
+                                | ':'
+                        )
+                })
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+                .collect();
+            if sed {
+                let after: Vec<String> = tokens
+                    .iter()
+                    .flat_map(|t| {
+                        t.match_indices(['r', 'R', 'w', 'W', 'e'])
+                            .map(|(at, _)| t[at + 1..].to_owned())
+                            .collect::<Vec<_>>()
+                    })
+                    .collect();
+                tokens.extend(after);
+            }
+            for token in &tokens {
+                let unix = token.replace('\\', "/");
+                let path = unix.strip_prefix("./").unwrap_or(&unix);
+                let path = claude_worktree(path).unwrap_or(path);
+                key |= crate::context::names_key(path);
+                let segs: Vec<String> = path
+                    .split('/')
+                    .filter(|s| !s.is_empty() && *s != ".")
+                    .map(super::fold)
+                    .collect();
+                // A glob with a letter of the name (`.gi?`); a code's regex
+                // (`.*?`) is none.
+                let state_is = |s: &str, f: &str| {
+                    s == f
+                        || (s.contains(['*', '?', '[', '{'])
+                            && s.chars().any(|c| c.is_ascii_alphabetic())
+                            && super::may_match(s, f))
+                };
+                let state = |s: &str| {
+                    [".git", ".claude", ".codex", ".gemini"]
+                        .iter()
+                        .any(|f| state_is(s, f))
+                };
+                settings |= !excluded
+                    && segs.iter().position(|s| state(s)).is_some_and(|at| {
+                        let rest = &segs[at + 1..];
+                        rest.is_empty()
+                            || (state_is(&segs[at], ".git")
+                                && matches!(rest[0].as_str(), "config" | "hooks"))
+                            || (!state_is(&segs[at], ".git")
+                                && rest.last().is_some_and(|f| f.starts_with("settings")))
+                            || (sed && !rest.is_empty())
+                    });
+            }
+        }
+    }
+    if key {
+        Some(Asks::Key)
+    } else if settings {
+        Some(Asks::Settings)
+    } else {
+        None
+    }
+}
+
 /// Whether a word of `command`, its heredocs' text too, is the path of a
 /// key (`~/.ssh/id_rsa`, `./.env`, `config/prod.pem`): one with a `/` or
 /// that starts with `.` or `~`. A bare word (`grep -n token`) names none.
@@ -782,41 +913,8 @@ fn always_asks_command(guard: &Guard<'_>, work_dir: &Path, command: &str) -> Opt
         .flatten()
         .flat_map(|w| inner_parts(w, 3))
         .collect();
-    // A search through a repository's or an agent's own folder (`grep -r
-    // '' .git`, `rg x .claude`) reads its config or settings, where a key
-    // may sit.
-    let searches_state = parts.iter().chain(&shell_inner).any(|whole| {
-        let at = command_at(whole).unwrap_or(0);
-        let part = &whole[at..];
-        let names = part.first().map(|w| programs(w)).unwrap_or_default();
-        let deep = names
-            .iter()
-            .any(|n| matches!(n.as_str(), "rg" | "ag" | "ack"))
-            || (names
-                .iter()
-                .any(|n| matches!(n.as_str(), "grep" | "egrep" | "fgrep"))
-                && part.iter().skip(1).any(|w| {
-                    w == "--recursive"
-                        || w == "--dereference-recursive"
-                        || (w.starts_with('-') && !w.starts_with("--") && w.contains(['r', 'R']))
-                }));
-        let patterns = search_patterns(part);
-        deep && part.iter().enumerate().skip(1).any(|(i, w)| {
-            let last = w.trim_end_matches(['/', '\\']);
-            let last = last.rsplit(['/', '\\']).next().unwrap_or(last);
-            !patterns.contains(&i)
-                && [".git", ".claude", ".codex", ".gemini"]
-                    .iter()
-                    .any(|state| {
-                        let last = super::fold(last);
-                        last == *state
-                            || (last.contains(['*', '?', '[', '{'])
-                                && super::may_match(&last, state))
-                    })
-        })
-    });
-    if searches_state {
-        return Some(Asks::Settings);
+    if let Some(asks) = backstop(&parts, &shell_inner) {
+        return Some(asks);
     }
     parts
         .iter()
