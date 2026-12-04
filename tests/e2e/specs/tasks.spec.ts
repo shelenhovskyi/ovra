@@ -158,13 +158,11 @@ test("a Coordinator task's parts wait in Needs you, and Next walks the person th
   };
   expect(await bottom(side.getByTestId("part-chat"))).toBe(await bottom(page.getByTestId("centre-dock")));
   await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  // Several parts' requests: the task's dock says how many, and Open Parts goes there.
+  // Several parts' requests: each is a row in the task's dock, answered there; Details opens its full card.
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
-  await expect(asks).toContainText("2 parts want approval.");
-  await asks.getByRole("button", { name: "Open Parts" }).click();
-  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  // One request left: the dock answers it in place; Details would open its full card.
-  await expect(asks.getByRole("button", { name: "Details" })).toBeVisible();
+  await expect(asks.getByTestId("parts-ask-row")).toHaveCount(2);
+  await clickWhenArmed(page, asks.getByTestId("parts-ask-row").first().getByRole("button", { name: "Allow once" }));
+  await expect(asks.getByTestId("parts-ask-row")).toHaveCount(1);
   await clickWhenArmed(page, asks.getByRole("button", { name: "Allow once" }));
   await expect(page.getByTestId("centre-dock").getByText("Allowed once.")).toBeVisible();
   await expect(asks).toHaveCount(0);

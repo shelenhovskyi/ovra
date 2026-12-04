@@ -177,7 +177,7 @@ it("sends under 'N parts wait for review' to a lead that stopped, and offers no 
   }
 });
 
-it("answers a part's one request in the task's footer, and sends several to Parts", async () => {
+it("answers each request of the parts in the task's footer, one row each", async () => {
   const core = new FakeAgentCore();
   const lead = core.addSession("p1", "Split the parser", { state: "working" });
   const part = core.addSession("p1", "Tests", { state: "waiting_for_approval" });
@@ -210,25 +210,26 @@ it("answers a part's one request in the task's footer, and sends several to Part
   app = mount(TestHost, { target: document.body, props: { transport: core, workspace, session: lead.id } });
   await settle();
 
-  // Two requests: how many, and Open Parts, where each is answered.
+  // Each request in its own row: the part, what it asks, Details, Deny and Allow once; no Always allow.
   const asks = () => document.querySelector("[data-testid=task-parts-ask]");
-  const buttons = () => [...(asks()?.querySelectorAll("button") ?? [])].map((b) => b.textContent?.trim());
-  expect(asks()?.textContent).toContain("tests wants 2 approvals.");
-  expect(buttons()).toEqual(["Open Parts"]);
-
-  // One request: what it asks in one line, Details, Deny and Allow once; no Always allow.
-  await queue.answer("q2", "deny");
-  await settle();
-  expect(asks()?.textContent).toContain("tests");
-  expect(asks()?.textContent).toContain("npm test");
-  expect(buttons()).toEqual(["Details", "Deny", "Allow once"]);
-  const allow = [...(asks()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Allow once");
+  const rows = () => [...(asks()?.querySelectorAll<HTMLElement>("[data-testid=parts-ask-row]") ?? [])];
+  const buttons = (row?: HTMLElement) => [...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent?.trim());
+  expect(rows().map((r) => r.textContent?.includes("npm test") || r.textContent?.includes("npm run lint"))).toEqual([
+    true,
+    true,
+  ]);
+  expect(buttons(rows()[0])).toEqual(["Details", "Deny", "Allow once"]);
+  const press = (row: HTMLElement | undefined, label: string) =>
+    [...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label)?.click();
   // Not armed yet: a press meant for something else never answers.
-  allow?.click();
+  press(rows()[1], "Deny");
   await settle();
-  expect(core.sent("permissions.answer").map((c) => c.params.id)).toEqual(["q2"]);
+  expect(core.sent("permissions.answer")).toEqual([]);
   await settle(ARM_MS);
-  allow?.click();
+  press(rows()[1], "Deny");
+  await settle();
+  expect(rows()).toHaveLength(1);
+  press(rows()[0], "Allow once");
   await settle();
   expect(core.sent("permissions.answer").map((c) => [c.params.id, c.params.decision])).toEqual([
     ["q2", "deny"],
@@ -236,6 +237,11 @@ it("answers a part's one request in the task's footer, and sends several to Part
   ]);
   const result = document.querySelector("[data-testid=task-footer] .box [role=status]");
   expect(result?.textContent).toBe("Allowed once. A command that ran cannot be undone.");
+  // Past three, the rest are a count and Open Parts.
+  for (const n of [3, 4, 5, 6]) bash(`q${n}`, `step ${n}`);
+  await settle(RESULT_MS);
+  expect(rows()).toHaveLength(3);
+  expect(asks()?.textContent).toContain("1 more request");
 });
 
 it("takes a line the Preview asks for into the field, after what is there", async () => {

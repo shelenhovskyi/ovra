@@ -1,16 +1,19 @@
 <script lang="ts">
 // What the task's footer says while its parts ask for approval (owner,
-// 2026-12-04), by the Needs you list's rule: one request is answered right
-// here, Deny or Allow once, in one line with the part's name and what it
-// asks; Details opens the part's full card on the side's Parts tab. Several
-// say how many and open Parts. Always allow and Deny with a reason stay on
-// the full card.
+// 2026-12-04): each request is answered right here, Deny or Allow once, in
+// one line with the part's name and what it asks; Details opens the part's
+// full card on the side's Parts tab. Past SHOWN requests the rest are a
+// count and Open Parts. Always allow and Deny with a reason stay on the
+// full card.
+
+import { SvelteSet } from "svelte/reactivity";
 import { taskMark } from "../access/levels";
 import { agentSessions } from "../agents/sessions.svelte";
 import { allowLabel, resultText } from "../approvals/box";
 import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { runsAway } from "../approvals/runs-in";
 import Cut from "../kit/Cut.svelte";
+import type { PermissionRequest } from "../lib/protocol";
 import { toolAsk } from "../needs/rows";
 import { useOvra } from "../shell/context";
 
@@ -35,66 +38,77 @@ const queue = approvalQueue(transport);
 const sessions = agentSessions(transport);
 
 const asks = $derived(queue.pending.filter((r) => parts.includes(r.session)));
-const one = $derived(asks.length === 1 ? asks[0] : null);
-const what = $derived(one ? toolAsk(one) : null);
-const risk = $derived.by(() => {
-  const info = one ? sessions.byId.get(one.session) : undefined;
+/** Requests answered in place; more stay a count and Open Parts. */
+const SHOWN = 3;
+const shown = $derived(asks.slice(0, SHOWN));
+const more = $derived(asks.length - shown.length);
+
+function riskOf(request: PermissionRequest): string | null {
+  const info = sessions.byId.get(request.session);
   return info ? taskMark(info) : null;
-});
-const away = $derived(one ? runsAway(one, sessions.byId.get(one.session)?.mode, workspace.project) : "");
+}
 
 // Deny and Allow take a press only a moment after the request appeared, as on the full card.
-let armed = $state(false);
+const armed = new SvelteSet<string>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
 $effect(() => {
-  if (!one?.id) return;
-  armed = false;
-  const wait = setTimeout(() => (armed = true), ARM_MS);
-  return () => clearTimeout(wait);
+  for (const request of shown) {
+    if (timers.has(request.id)) continue;
+    timers.set(
+      request.id,
+      setTimeout(() => armed.add(request.id), ARM_MS),
+    );
+  }
+});
+$effect(() => () => {
+  for (const timer of timers.values()) clearTimeout(timer);
 });
 let failed = $state<string | null>(null);
 
-async function answer(allow: boolean): Promise<void> {
-  const request = one;
-  if (!request || !armed) return;
+async function answer(request: PermissionRequest, allow: boolean): Promise<void> {
+  if (!armed.has(request.id)) return;
   failed = null;
   const decision = allow ? "allow" : "deny";
-  if (await queue.answer(request.id, decision)) onanswer(resultText(decision, { kind: "tool", request }));
-  else failed = queue.error;
+  // The footer's result line takes the bar's place: only once no other request waits under it.
+  const last = asks.length === 1;
+  if (!(await queue.answer(request.id, decision))) failed = queue.error;
+  else if (last) onanswer(resultText(decision, { kind: "tool", request }));
 }
-
-const line = $derived(
-  parts.length > 1
-    ? `${parts.length} parts want approval.`
-    : asks.length > 1
-      ? `${name(parts[0] ?? "")} wants ${asks.length} approvals.`
-      : `${name(parts[0] ?? "")} wants approval.`,
-);
 </script>
 
-<div class="card" data-testid="task-parts-ask" data-one={one ? "" : undefined}>
-  {#if one && what}
-    <span class="ask">
+<div class="card" data-testid="task-parts-ask" data-one={asks.length === 1 ? "" : undefined}>
+  {#each shown as request (request.id)}
+    {@const what = toolAsk(request)}
+    {@const away = runsAway(request, sessions.byId.get(request.session)?.mode, workspace.project)}
+    {@const risk = riskOf(request)}
+    <span class="ask" data-testid="parts-ask-row">
       <span class="what" title={what.whole || undefined}
-        ><span class="name"><Cut text={name(one.session)} /></span>{" "}<span class="line"><Cut text={what.line} /></span
+        ><span class="name"><Cut text={name(request.session)} /></span>{" "}<span class="line"><Cut text={what.line} /></span
         >{#if away}<span class="risk"><Cut text={away} /></span>{/if}{#if risk}<span class="risk" data-testid="parts-ask-risk"
             >{risk}</span
           >{/if}</span
       >
       <span class="answers">
-        <button type="button" class="btn quiet sm" onclick={() => onopen(one.session)}>Details</button>
-        <button type="button" class="btn sm" aria-disabled={!armed} onclick={() => void answer(false)}>Deny</button>
-        <button type="button" class="btn primary sm" aria-disabled={!armed} onclick={() => void answer(true)}
-          >{allowLabel({ kind: "tool", request: one })}</button
+        <button type="button" class="btn quiet sm" onclick={() => onopen(request.session)}>Details</button>
+        <button type="button" class="btn sm" aria-disabled={!armed.has(request.id)} onclick={() => void answer(request, false)}
+          >Deny</button
+        >
+        <button
+          type="button"
+          class="btn primary sm"
+          aria-disabled={!armed.has(request.id)}
+          onclick={() => void answer(request, true)}>{allowLabel({ kind: "tool", request })}</button
         >
       </span>
     </span>
-    {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
-  {:else}
+  {/each}
+  {#if more > 0}
     <span class="ask">
-      <p class="line">{line}</p>
-      <button type="button" class="btn primary sm" onclick={() => onopen(parts[0] ?? "")}>Open Parts</button>
+      <p class="line">{more === 1 ? "1 more request" : `${more} more requests`}</p>
+      <button type="button" class="btn sm" onclick={() => onopen(asks[SHOWN]?.session ?? "")}>Open Parts</button>
     </span>
   {/if}
+  {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
 </div>
 
 <style>

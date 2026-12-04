@@ -93,23 +93,15 @@ async function allowWrites(page: Page, count: number, rows: RegExp): Promise<voi
   }
 }
 
-/**
- * Allows `count` parts' requests "Wants to change a file": while several wait,
- * from the side's Parts tab (Open Parts); the last one in the task's dock.
- */
+/** Allows `count` parts' requests "Wants to change a file", each from its own row in the task's dock. */
 async function allowParts(page: Page, count: number): Promise<void> {
   await row(page, "Write the notes").click();
   const asks = page.getByTestId("centre-dock").getByTestId("task-parts-ask");
-  const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
+  // Details opens the side on the part's conversation in Parts, where the tests read each part next.
+  if (count > 1) await asks.getByRole("button", { name: "Details" }).first().click();
   for (let left = count; left > 0; left--) {
-    if (left === 1) {
-      // The last request is answered in the dock itself.
-      await clickWhenArmed(page, asks.getByRole("button", { name: "Allow once" }));
-      continue;
-    }
-    await expect(asks).toContainText(`${left} parts want approval.`);
-    await asks.getByRole("button", { name: "Open Parts" }).click();
-    await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+    await expect(asks.getByTestId("parts-ask-row")).toHaveCount(left);
+    await clickWhenArmed(page, asks.getByTestId("parts-ask-row").first().getByRole("button", { name: "Allow once" }));
   }
   await expect(asks).toHaveCount(0);
 }
