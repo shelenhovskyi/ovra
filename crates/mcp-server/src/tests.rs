@@ -37,7 +37,7 @@ fn names(reply: &Option<Value>) -> Vec<&str> {
 #[test]
 fn every_tool_definition_is_a_closed_object_schema() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(tools.len(), 54);
+    assert_eq!(tools.len(), 55);
     for tool in &tools {
         let name = tool["name"].as_str().unwrap_or("");
         assert!(
@@ -655,7 +655,7 @@ async fn workers_use_the_board_through_the_tools() {
                 .is_some_and(|n| n.contains("Applied:")),
         "{asked}"
     );
-    let (read, _) = tool(&core, me.clone(), "read_board", json!({"since": 4})).await;
+    let (read, _) = tool(&core, me.clone(), "read_board", json!({"since": 5})).await;
     let body = &parsed(&read)["entries"][0]["body"];
     assert_eq!(
         (body["must_answer"].clone(), body["settings"].clone()),
