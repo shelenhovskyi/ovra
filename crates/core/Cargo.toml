@@ -12,16 +12,16 @@ publish = false
 fakes = ["tokio/rt"]
 
 [dependencies]
-base64 = "0.22"
+base64 = "=0.22.1"
 # Local times of schedules from a bundled time-zone database (ADR 0017).
-jiff = { version = "1.0.3", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jiff = { version = "=1.0.3", default-features = false, features = ["std", "tzdb-bundle-always"] }
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "=0.10.9"
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
-toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+toml = { version = "=1.2.2+spec-1.1.0", default-features = false, features = ["parse", "serde"] }
 tracing.workspace = true
-zeroize = "1"
+zeroize = "=1.9.2"
 
 [dev-dependencies]
 insta.workspace = true

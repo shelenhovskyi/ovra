@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 ovra-core.workspace = true
-keepawake = "0.6"
+keepawake = "=0.6.1"
 
 [lints]
 workspace = true
