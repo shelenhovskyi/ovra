@@ -485,3 +485,18 @@ fn a_target_through_a_link_is_refused_and_a_swap_after_the_plan_is_not_followed(
     assert!(!root.join("src/d").exists());
     assert_eq!(read(&root.join("att-old/d/x.txt")), "x");
 }
+
+#[test]
+fn a_file_the_system_refuses_says_so_in_words_and_offers_a_paste() {
+    let refused = io::Error::from_raw_os_error(1);
+    let err = failure("Screenshot 10.33.36.png", &refused);
+    assert_eq!(err.code, ErrorCode::Forbidden);
+    assert!(
+        err.message.ends_with(
+            "did not let Ovra open Screenshot 10.33.36.png. Copy it and paste it here instead."
+        ),
+        "{}",
+        err.message
+    );
+    assert!(!err.message.contains("os error"), "{}", err.message);
+}

@@ -1816,9 +1816,12 @@ pub(crate) fn permissions(
     }
 }
 
-/// The first line of the prompt, at most 80 characters.
+/// The first line of the prompt, at most 80 characters. Without the em
+/// spaces that mark a file's name in the box (`ui/src/agents/inline.ts`):
+/// in a title they read as a gap.
 pub(super) fn title(prompt: &str) -> String {
     let line = prompt.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let line = line.replace('\u{2003}', "");
     let line = line.trim();
     match line.char_indices().nth(80) {
         Some((cut, _)) => format!("{}…", &line[..cut]),
@@ -1886,6 +1889,10 @@ mod tests {
             "Why does login fail?"
         );
         assert_eq!(task_title("Fix the build"), "Fix the build");
+        assert_eq!(
+            task_title("Look at \u{2003}Screenshot 10.33 and fix it"),
+            "Look at Screenshot 10.33 and fix it"
+        );
         assert_eq!(task_title("Use e.g. a map here"), "Use e.g. a map here");
         assert_eq!(
             task_title(

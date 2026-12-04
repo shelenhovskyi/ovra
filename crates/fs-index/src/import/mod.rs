@@ -268,12 +268,29 @@ fn exists(name: &str) -> ProtocolError {
 fn failure(shown: &str, err: &io::Error) -> ProtocolError {
     match err.kind() {
         io::ErrorKind::AlreadyExists => exists(shown),
+        io::ErrorKind::PermissionDenied => not_allowed(shown),
         _ if err.raw_os_error().is_some() => resolve::io_error(shown, err),
         _ => ProtocolError::new(
             ErrorCode::Internal,
             format!("{shown} changed while it was copied."),
         ),
     }
+}
+
+/// The system refused Ovra a dropped file: on macOS, a folder its privacy
+/// settings guard (Desktop, Documents, Downloads) or a screenshot's
+/// thumbnail, which only the app that took the drop may open. A paste
+/// carries the bytes, so it works where the file cannot be opened.
+fn not_allowed(shown: &str) -> ProtocolError {
+    let system = if cfg!(target_os = "macos") {
+        "macOS"
+    } else {
+        "The system"
+    };
+    ProtocolError::new(
+        ErrorCode::Forbidden,
+        format!("{system} did not let Ovra open {shown}. Copy it and paste it here instead."),
+    )
 }
 
 /// The key two names clash by on a file system that ignores case and
