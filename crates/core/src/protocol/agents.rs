@@ -758,8 +758,13 @@ pub struct AgentSettings {
     /// [`Account::default_account`] unless an entry with its id
     /// renames it.
     pub accounts: Vec<Account>,
+    /// The account ([`Account::id`]) every project's sessions start with
+    /// when neither the session nor the project chose one; `None` is
+    /// [`DEFAULT_ACCOUNT`].
+    pub default_account: Option<String>,
     /// Each project's account ([`Account::id`]) for sessions started
-    /// without one; a project not listed uses the default account.
+    /// without one, over [`Self::default_account`]; a project not listed
+    /// uses that.
     pub project_accounts: std::collections::BTreeMap<ProjectId, String>,
     /// How many agents may work at once in one project
     /// ([`AgentLimit`]); `None` is the default.
@@ -922,9 +927,13 @@ pub struct AccountsOverview {
     /// Configuration folders found on this computer (`~/.claude-*`) that
     /// no account uses yet: suggestions only.
     pub found: Vec<String>,
-    /// The asked project's account; `None` for the default one or when no
-    /// project was asked about.
+    /// The asked project's own account, over `default_account`; `None`
+    /// when it has none or no project was asked about.
     pub project_account: Option<String>,
+    /// The account every project starts with unless it has its own;
+    /// `None` for [`DEFAULT_ACCOUNT`].
+    #[serde(default)]
+    pub default_account: Option<String>,
 }
 
 /// The project's own agent configuration, which loads only once the user
@@ -1046,8 +1055,12 @@ pub enum AgentsRequest {
     /// it. Answers `agents.accounts`, each account checked again.
     #[serde(rename = "agents.sign_in")]
     SignIn { account: String },
+    /// Sets the account every project's sessions start with unless the
+    /// project has its own; `null` is the default account. Answers `ok`.
+    #[serde(rename = "agents.set_default_account")]
+    SetDefaultAccount { account: Option<String> },
     /// Sets (or with `null` clears) the account `project`'s sessions start
-    /// with when none is chosen. Answers `ok`.
+    /// with when none is chosen, over the default account. Answers `ok`.
     #[serde(rename = "agents.set_project_account")]
     SetProjectAccount {
         project: ProjectId,

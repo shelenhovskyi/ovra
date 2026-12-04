@@ -122,6 +122,7 @@ export class FakeAgentCore implements Transport {
   /** Folders `agents.accounts` reports as found. */
   found: string[] = [];
   projectAccounts = new Map<ProjectId, string>();
+  defaultAccount: string | null = null;
   /** What `agents.project_config` reports as current. */
   config: ProjectAgentConfig = { fingerprint: "f0", items: [] };
   /** What the user trusted, per project. */
@@ -540,6 +541,9 @@ export class FakeAgentCore implements Transport {
       case "agents.remove_account":
         this.accounts = this.accounts.filter((a) => a.account.id !== request.params.id);
         return { type: "agents.accounts", data: this.accountsOverview(null) };
+      case "agents.set_default_account":
+        this.defaultAccount = request.params.account === "default" ? null : request.params.account;
+        return { type: "ok" };
       case "agents.set_project_account":
         if (request.params.account) this.projectAccounts.set(request.params.project, request.params.account);
         else this.projectAccounts.delete(request.params.project);
@@ -726,6 +730,7 @@ export class FakeAgentCore implements Transport {
       accounts: this.accounts.map((a) => ({ ...a })),
       found: [...this.found],
       project_account: project ? (this.projectAccounts.get(project) ?? null) : null,
+      default_account: this.defaultAccount,
     };
   }
 

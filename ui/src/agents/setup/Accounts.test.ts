@@ -108,6 +108,20 @@ describe("signing in for the sandbox", () => {
 });
 
 describe("the loaded accounts", () => {
+  it("Make default is every project's, and takes over a project that kept its own", async () => {
+    const core = new FakeAgentCore();
+    core.projectAccounts.set("p1", "default");
+    const accounts = new Accounts(core);
+    await accounts.makeDefault("work", "p1");
+    expect([accounts.projectAccount, core.defaultAccount, core.projectAccounts.has("p1")]).toEqual([
+      "work",
+      "work",
+      false,
+    ]);
+    await accounts.load("p2");
+    expect(accounts.projectAccount).toBe("work");
+  });
+
   it("belong to the project asked for last, even when an earlier answer comes late", async () => {
     const core = new FakeAgentCore();
     core.projectAccounts.set("p1", "work");

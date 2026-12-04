@@ -24,9 +24,14 @@ export class Accounts {
     return this.overview?.accounts ?? [];
   }
 
-  /** The id a new session of the loaded project starts with. */
+  /** The id a new session of the loaded project starts with: its own, else every project's default. */
   get projectAccount(): string {
-    return this.overview?.project_account ?? DEFAULT_ACCOUNT;
+    return this.overview?.project_account ?? this.defaultAccount;
+  }
+
+  /** The id every project starts with unless it has its own. */
+  get defaultAccount(): string {
+    return this.overview?.default_account ?? DEFAULT_ACCOUNT;
   }
 
   /**
@@ -96,13 +101,24 @@ export class Accounts {
     await this.load();
   }
 
-  /** Makes `id` the account `project`'s sessions start with. */
-  async setProject(project: ProjectId, id: string): Promise<void> {
+  /**
+   * Makes `id` the account every project starts with, and `project`'s too:
+   * an account the project kept for itself would hide the choice there.
+   */
+  async makeDefault(id: string, project: ProjectId | null): Promise<void> {
     const account = id === DEFAULT_ACCOUNT ? null : id;
-    await this.transport.call({ method: "agents.set_project_account", params: { project, account } });
+    await this.transport.call({ method: "agents.set_default_account", params: { account } });
+    if (project)
+      await this.transport.call({ method: "agents.set_project_account", params: { project, account: null } });
+    await this.load(project ?? this.wanted);
+  }
+
+  /** Makes `id` the account `project`'s own sessions start with, over the default. */
+  async setProject(project: ProjectId, id: string): Promise<void> {
+    await this.transport.call({ method: "agents.set_project_account", params: { project, account: id } });
     // A load for this project still on its way may have been answered before the change: ask again.
     if (this.pending?.project === project) await this.load(project);
-    else if (this.overview && this.project === project) this.overview = { ...this.overview, project_account: account };
+    else if (this.overview && this.project === project) this.overview = { ...this.overview, project_account: id };
   }
 
   /** Whether `id` is known to be the account `project`'s sessions start with: loaded for that project, not another's. */

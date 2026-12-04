@@ -146,8 +146,11 @@ describe("the Coordinator field", () => {
       action: { label: "Use Work", account: "work" },
     });
     await composer.useAccount("work");
-    expect([composer.blocker, accounts.projectAccount, core.projectAccounts.get("p1")]).toEqual([null, "work", "work"]);
+    expect([composer.blocker, accounts.projectAccount, core.defaultAccount]).toEqual([null, "work", "work"]);
     expect(composer.canStart).toBe(true);
+    // Every project, not only this one: another starts with Work too.
+    await accounts.load("p2");
+    expect(accounts.projectAccount).toBe("work");
   });
 
   it("makes a chosen account the project's before the Coordinator starts with it, whatever was loaded", async () => {

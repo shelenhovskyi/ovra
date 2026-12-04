@@ -129,6 +129,7 @@ fn contract(store: &dyn ProjectStore, folders: &Folders) {
             name: "Work".into(),
             config_dir: Some("/home/me/.claude-work".into()),
         }],
+        default_account: Some("account-1".into()),
         project_accounts: [(a.id.clone(), "account-1".into())].into(),
         max_working: Some(5),
         research_limit: Some(4),

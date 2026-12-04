@@ -27,8 +27,9 @@ pub(crate) struct Chosen {
 }
 
 /// The account a session of `project` runs with: `explicit` if given (it
-/// must exist), else the project's, else the default one. A project's
-/// account that was removed meanwhile counts as unset.
+/// must exist), else the project's, else the one every project starts
+/// with, else the built-in default. A project's or the default account
+/// that was removed meanwhile counts as unset.
 pub(crate) fn choose(
     settings: &AgentSettings,
     project: &ProjectId,
@@ -40,6 +41,7 @@ pub(crate) fn choose(
             .project_accounts
             .get(project)
             .and_then(|id| settings.account(Some(id)))
+            .or_else(|| default_of(settings))
             .unwrap_or_else(|| {
                 settings
                     .account(None)
@@ -51,6 +53,14 @@ pub(crate) fn choose(
         config_dir: account.config_dir.clone(),
         id: (account.id != DEFAULT_ACCOUNT).then_some(account.id),
     })
+}
+
+/// The account every project starts with, if one was chosen and exists.
+fn default_of(settings: &AgentSettings) -> Option<Account> {
+    settings
+        .default_account
+        .as_deref()
+        .and_then(|id| settings.account(Some(id)))
 }
 
 /// The account `id`, which must exist.
@@ -103,10 +113,14 @@ pub(crate) async fn overview(
         .and_then(|p| settings.project_accounts.get(p))
         .filter(|id| settings.account(Some(id)).is_some())
         .cloned();
+    let default_account = default_of(&settings)
+        .map(|a| a.id)
+        .filter(|id| id != DEFAULT_ACCOUNT);
     Ok(AccountsOverview {
         accounts,
         found,
         project_account,
+        default_account,
     })
 }
 
@@ -175,16 +189,31 @@ pub(crate) fn remove(settings: &mut AgentSettings, id: &str) -> Result<()> {
         return Err(missing(id));
     }
     settings.project_accounts.retain(|_, account| account != id);
+    if settings.default_account.as_deref() == Some(id) {
+        settings.default_account = None;
+    }
     Ok(())
 }
 
-/// Sets `project`'s account; `None` or the default account clears it.
+/// Sets the account every project starts with; `None` or the built-in
+/// default account clears it.
+pub(crate) fn set_default(settings: &mut AgentSettings, account: Option<String>) -> Result<()> {
+    let account = account.filter(|id| id != DEFAULT_ACCOUNT);
+    if let Some(id) = &account {
+        settings.account(Some(id)).ok_or_else(|| missing(id))?;
+    }
+    settings.default_account = account;
+    Ok(())
+}
+
+/// Sets `project`'s own account, kept even when it is the built-in default
+/// (another account may be every project's default); `None` clears it.
 pub(crate) fn set_project(
     settings: &mut AgentSettings,
     project: &ProjectId,
     account: Option<String>,
 ) -> Result<()> {
-    match account.filter(|id| id != DEFAULT_ACCOUNT) {
+    match account {
         Some(id) => {
             settings.account(Some(&id)).ok_or_else(|| missing(&id))?;
             settings.project_accounts.insert(project.clone(), id);
@@ -379,6 +408,39 @@ mod tests {
         remove(&mut settings, "account-1").unwrap_or_else(|e| panic!("{e:?}"));
         assert!(settings.project_accounts.is_empty());
         assert_eq!(chosen(&settings, None).id, None);
+    }
+
+    #[test]
+    fn every_project_starts_with_the_default_account_unless_it_has_its_own() {
+        let mut settings = AgentSettings::default();
+        save(&mut settings, work()).unwrap_or_else(|e| panic!("{e:?}"));
+        let (one, two) = (ProjectId("p1".into()), ProjectId("p2".into()));
+        let id = |s: &AgentSettings, p: &ProjectId| {
+            choose(s, p, None).unwrap_or_else(|e| panic!("{e:?}")).id
+        };
+        assert!(set_default(&mut settings, Some("gone".into())).is_err());
+        set_default(&mut settings, Some("account-1".into())).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(id(&settings, &one).as_deref(), Some("account-1"));
+        assert_eq!(id(&settings, &two).as_deref(), Some("account-1"));
+
+        // A project may keep the built-in account although Work is the default.
+        set_project(&mut settings, &two, Some(DEFAULT_ACCOUNT.into()))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(id(&settings, &two), None);
+        assert_eq!(id(&settings, &one).as_deref(), Some("account-1"));
+
+        // Kept across a restart.
+        let saved = serde_json::to_string(&settings).unwrap_or_else(|e| panic!("{e}"));
+        let loaded: AgentSettings = serde_json::from_str(&saved).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(id(&loaded, &one).as_deref(), Some("account-1"));
+
+        set_default(&mut settings, Some(DEFAULT_ACCOUNT.into()))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(settings.default_account, None);
+        set_default(&mut settings, Some("account-1".into())).unwrap_or_else(|e| panic!("{e:?}"));
+        remove(&mut settings, "account-1").unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(settings.default_account, None);
+        assert_eq!(id(&settings, &one), None);
     }
 
     #[test]

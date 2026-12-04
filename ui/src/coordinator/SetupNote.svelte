@@ -77,7 +77,7 @@ async function otherAccount(project: string | null): Promise<typeof other> {
     return {
       text: `Claude is signed out for this project, but signed in as ${ready.account.name}`,
       label: `Use ${ready.account.name}`,
-      use: () => accounts.setProject(project, ready.account.id),
+      use: () => accounts.makeDefault(ready.account.id, project),
     };
   }
   const dir = accounts.overview?.found[0];
@@ -89,7 +89,7 @@ async function otherAccount(project: string | null): Promise<typeof other> {
     use: async () => {
       await accounts.save({ provider: "claude", id: "", name, config_dir: dir });
       const added = accounts.list.find((s) => s.account.config_dir === dir);
-      if (project && added) await accounts.setProject(project, added.account.id);
+      if (added) await accounts.makeDefault(added.account.id, project);
     },
   };
 }
@@ -108,9 +108,13 @@ async function useOther(): Promise<void> {
   }
 }
 
+/** The account the project's tasks start with: when the box's Use <name> changes it, the note checks again. */
+const using = $derived(accounts.projectAccount);
+
 $effect(() => {
   const project = workspace.project?.id ?? null;
   void again;
+  void using;
   untrack(() => {
     const mine = ++run;
     check(project)

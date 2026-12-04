@@ -148,7 +148,7 @@ export class Composer {
     const state = this.accounts.state(account)?.setup.state.state;
     const settings = { label: "Open Settings", settings: "agents" as const };
     if (state === "signed_out" || state === "signed_out_in_sandbox") {
-      // Another account is signed in: one click switches to it and makes it the project's default.
+      // Another account is signed in: one click switches to it and makes it every project's default.
       const other = this.accounts.signedIn;
       if (other)
         return {
@@ -219,14 +219,12 @@ export class Composer {
     return this.text !== "";
   }
 
-  /** Starts new tasks with `id` from now on: this task, and the project's default. */
+  /** Starts new tasks with `id` from now on: this task, and every project's default. */
   async useAccount(id: string): Promise<void> {
-    const project = this.project();
     this.account = id;
     this.error = null;
-    if (!project) return;
     try {
-      await this.accounts.setProject(project, id);
+      await this.accounts.makeDefault(id, this.project());
     } catch (err) {
       this.error = `Could not make it the default: ${err instanceof CoreError ? err.error.message : String(err)}`;
     }

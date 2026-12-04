@@ -165,6 +165,10 @@ pub(crate) async fn agents(
             let overview = accounts::overview(ctx, None).await?;
             Ok(Response::Agents(AgentsResponse::Accounts(overview)))
         }
+        AgentsRequest::SetDefaultAccount { account } => {
+            super::change_settings(ctx.projects, |s| accounts::set_default(s, account))?;
+            Ok(OK)
+        }
         AgentsRequest::SetProjectAccount { project, account } => {
             ctx.projects.get(&project)?;
             super::change_settings(ctx.projects, |s| {

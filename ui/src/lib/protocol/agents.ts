@@ -373,8 +373,10 @@ export type AccountsOverview = {
   accounts: AccountState[];
   /** Configuration folders found on this computer that no account uses yet: suggestions only. */
   found: string[];
-  /** The asked project's account; null for the default one or when no project was asked about. */
+  /** The asked project's own account, over `default_account`; null when it has none or no project was asked about. */
   project_account: string | null;
+  /** The account every project starts with unless it has its own; null for the built-in default account. */
+  default_account: string | null;
 };
 
 /** The project's own agent configuration, which loads only once the project is trusted. */
@@ -428,7 +430,9 @@ export type AgentsRequest =
   | { method: "agents.remove_account"; params: { id: string } }
   /** Runs the account's own sign-in for sandboxed agents, which opens the browser, and waits for it to end. Answers `agents.accounts`. */
   | { method: "agents.sign_in"; params: { account: string } }
-  /** `account: null` goes back to the default account. Answers `ok`. */
+  /** The account every project starts with unless it has its own; `account: null` is the built-in default account. Answers `ok`. */
+  | { method: "agents.set_default_account"; params: { account: string | null } }
+  /** The project's own account, over the default one; `account: null` goes back to the default account. Answers `ok`. */
   | { method: "agents.set_project_account"; params: { project: ProjectId; account: string | null } }
   | { method: "agents.project_config"; params: { project: ProjectId } }
   | { method: "agents.list"; params: { project: ProjectId } }

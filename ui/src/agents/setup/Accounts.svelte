@@ -153,8 +153,8 @@ function startRename(state: AccountState): void {
       <button class="btn quiet{sm}" type="button" onclick={() => ((managing = false), (adding = false))}>Done</button>
     </span>
   </div>
-  {#if project && list.length > 1}
-    <p class="detail">New tasks in {project.name} start with the default account. A task can pick another under More.</p>
+  {#if list.length > 1}
+    <p class="detail">New tasks start with the default account. A task can pick another under More.</p>
   {/if}
   <ul aria-labelledby="claude-accounts-heading">
     {#each list as state (state.account.id)}
@@ -176,19 +176,19 @@ function startRename(state: AccountState): void {
         {:else}
           <div class="row">
             <strong
-              >{state.account.name}{#if project && state.account.id === accounts.projectAccount}<span
+              >{state.account.name}{#if list.length > 1 && state.account.id === accounts.projectAccount}<span
                   class="badge"
                   data-testid="claude-account-default">Default</span
                 >{/if}</strong
             >
             <span class="buttons">
-              {#if project && state.account.id !== accounts.projectAccount}
+              {#if state.account.id !== accounts.projectAccount}
                 <button
                   type="button"
                   class="btn{sm} link"
                   disabled={busy}
-                  title="New tasks in {project.name} start with this account"
-                  onclick={() => void run(() => accounts.setProject(project.id, state.account.id))}
+                  title="New tasks in every project start with this account"
+                  onclick={() => void run(() => accounts.makeDefault(state.account.id, project?.id ?? null))}
                   >Make default</button
                 >
               {/if}

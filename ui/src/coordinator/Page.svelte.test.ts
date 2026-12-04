@@ -226,7 +226,7 @@ it("says when the project's own Claude settings are off, and Check and trust ope
   expect(target.textContent).toContain("This project has its own Claude settings");
 });
 
-it("knows the open project's Claude account, and Use Work makes it that project's default", async () => {
+it("knows the open project's Claude account, and Use Work makes it every project's default", async () => {
   const core = new FakeAgentCore();
   const out = { ...core.setup, state: { state: "signed_out" as const } };
   core.accounts = [
@@ -236,22 +236,47 @@ it("knows the open project's Claude account, and Use Work makes it that project'
       setup: core.setup,
     },
   ];
+  // The check above the conversation runs with the project's account, as the core's does.
+  const report = (project: string | null) => {
+    const own = (project && core.projectAccounts.get(project)) ?? core.defaultAccount ?? "default";
+    return {
+      agents: [{ id: "claude" as const, name: "Claude", setup: own === "work" ? core.setup : out }],
+      git: { state: "checked" as const, found: { installed: true, version: "2.47.0" } },
+      gh: { state: "skipped" as const },
+      sandbox: { state: "available" as const, name: "bubblewrap", gaps: [], quiet: true },
+      sandbox_switch: null,
+    };
+  };
+  const call = core.call.bind(core);
+  core.call = (async (request: Parameters<typeof call>[0]) => {
+    if (request.method === "setup.check") core.setupReport = report(request.params.project ?? null);
+    return call(request);
+  }) as typeof core.call;
   core.projectAccounts.set("p1", "work");
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
-  const note = () => target.querySelector(".note")?.textContent ?? "";
-  expect(note()).not.toContain("signed out");
+  const note = () => target.querySelector(".box .note")?.textContent ?? "";
+  const banner = () => target.querySelector("[data-testid=coordinator-account]")?.textContent ?? "";
+  expect([note(), banner()]).toEqual(["", ""]);
 
-  // Another project with no account of its own starts with Home: the box says so, not p1's Work.
+  // Another project with no account of its own starts with Home: the box and the note above say so, not p1's Work.
   workspace.project = { id: "p2", name: "other", root: "/other", last_opened_ms: null, trusted: false };
   await settle();
-  expect(core.sent("agents.accounts").map((c) => c.params.project)).toEqual(["p1", "p2"]);
+  expect(core.sent("agents.accounts").map((c) => c.params.project)).toContain("p2");
   expect(note()).toContain("Home is signed out. Work is signed in.");
-  [...target.querySelectorAll<HTMLButtonElement>(".note button")].find((b) => b.textContent === "Use Work")?.click();
+  expect(banner()).toContain("signed in as Work");
+  [...target.querySelectorAll<HTMLButtonElement>(".box .note button")]
+    .find((b) => b.textContent === "Use Work")
+    ?.click();
   await settle();
-  expect([note(), core.projectAccounts.get("p2")]).toEqual(["", "work"]);
+  // One choice for every project, and the note above checks again: both are gone.
+  expect([note(), banner(), core.defaultAccount, core.projectAccounts.get("p2")]).toEqual(["", "", "work", undefined]);
+
+  workspace.project = { id: "p3", name: "third", root: "/third", last_opened_ms: null, trusted: false };
+  await settle();
+  expect([note(), banner()]).toEqual(["", ""]);
 });
 
 it("lists the tasks' questions one row each with the answer to send; a row opens its options, and Send answers them all", async () => {
@@ -512,7 +537,7 @@ it("offers another Claude account on this computer when this project's is signed
     name: "Work",
     config_dir: "/Users/me/.claude-work",
   });
-  expect(core.sent("agents.set_project_account")[0]?.params).toEqual({ project: "p1", account: "account-1" });
+  expect(core.sent("agents.set_default_account")[0]?.params).toEqual({ account: "account-1" });
 });
 
 it("keeps the person's latest line and what came after it below what waits, so it never lands mid-chat", async () => {

@@ -272,6 +272,7 @@ export type ResponseFor<R extends Request> = R extends { method: "info.get" }
                                                               | "agents.interrupt"
                                                               | "agents.stop"
                                                               | "agents.set_access"
+                                                              | "agents.set_default_account"
                                                               | "agents.set_project_account"
                                                               | "permissions.answer"
                                                               | "review.comment"

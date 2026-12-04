@@ -54,6 +54,7 @@ pub(crate) fn allows(request: &Request) -> bool {
             | AgentsRequest::SaveAccount { .. }
             | AgentsRequest::SignIn { .. }
             | AgentsRequest::RemoveAccount { .. }
+            | AgentsRequest::SetDefaultAccount { .. }
             | AgentsRequest::SetProjectAccount { .. }
             | AgentsRequest::ProjectConfig { .. }
             // Past tasks of every project stay on the computer.
