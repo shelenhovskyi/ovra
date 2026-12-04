@@ -258,6 +258,13 @@ export class OpenTask {
     });
   }
 
+  /** `text` in the reply box after the draft, and the focus there: what the person then asks is about it. */
+  askAbout(text: string): Promise<void> {
+    const draft = this.reply.trimEnd();
+    this.reply = draft ? `${draft}\n\n${text}` : text;
+    return this.#d.focusReply();
+  }
+
   /** A queued message back in the reply box, out of the queue. */
   editQueued(message: QueuedMessage): Promise<void> {
     const id = this.current?.id;

@@ -19,6 +19,7 @@ import type { SessionInfo } from "../lib/protocol";
 import { useOvra } from "../shell/context";
 import CommandRuns from "./CommandRuns.svelte";
 import { taskCommands } from "./commands.svelte";
+import { ENDED } from "./footer";
 import type { OpenTask } from "./open-task.svelte";
 
 let {
@@ -122,6 +123,7 @@ const free = $derived(capacity ? Math.max(0, capacity.limit - capacity.working -
         why={null}
         started={task.itemsStarted}
         onstart={(ns) => void task.startItems(ns, { agent: session.agent, account: null, model: session.model ?? null })}
+        onask={!ENDED.has(session.status.state) || session.resumable ? (text) => void task.askAbout(text) : undefined}
       />
     {/key}
   {/snippet}

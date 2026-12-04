@@ -130,3 +130,26 @@ export function itemPrompt(question: string, item: ListItem, others: number): st
       : "Change only what this item needs.";
   return `Item ${item.n} of the answer to "${asked}":\n\n${quoted}\n\nDo this item. ${alone}`;
 }
+
+// Where an item's first sentence ends: ". ", ": ", "! ", "? " or a dash between words.
+const HEAD_END = /[.!?:](?=\s)|\s[—–-]\s/g;
+
+/**
+ * An item split for the pick list: `head` is its first sentence (a short
+ * name to scan by), `more` the rest of it, sub-points included, without
+ * Markdown marks; empty when the first sentence is all there is.
+ */
+export function headline(item: ListItem): { head: string; more: string } {
+  const [, ...rest] = item.body.split("\n");
+  const lines = rest.map((l) => plain(l.replace(/^\s*(?:[-*+]|\d{1,3}[.)])\s+/, "• "))).filter(Boolean);
+  let head = item.title;
+  let tail = "";
+  for (const end of item.title.matchAll(HEAD_END)) {
+    // A cut this early is an abbreviation or a label, not a sentence ("e.g. ", "1. ").
+    if (end.index < 12) continue;
+    head = item.title.slice(0, end.index).trim();
+    tail = item.title.slice(end.index + end[0].length).trim();
+    break;
+  }
+  return { head: head.replace(/[.:]$/, ""), more: [tail, ...lines].filter(Boolean).join("\n") };
+}

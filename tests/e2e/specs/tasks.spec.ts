@@ -294,9 +294,12 @@ test("an answer's numbered items each start their own task in one press", async 
   await openProject(page, "ovra-tasks-items-", { git: true });
   await startInFolder(page, "Find bugs");
   const items = page.getByTestId("agent-items");
+  // A question about the card reaches the agent with the items it shows.
+  await items.getByRole("button", { name: "Ask about these" }).click();
+  await expect(page.getByRole("textbox", { name: "Message to Claude" })).toHaveValue(/1\. Race in watch\.rs/);
   await items.getByRole("checkbox", { name: /Race in watch\.rs/ }).check();
   await items.getByRole("checkbox", { name: /Typo in README\.md/ }).check();
-  await items.getByRole("button", { name: "Start 1 and 2" }).click();
+  await items.getByRole("button", { name: "Start all" }).click();
   await expect(items.getByTestId("agent-items-line")).toContainText("Started items 1 and 2");
   await expect(page.getByRole("navigation", { name: "Tasks" }).getByRole("button", { name: /^Item/ })).toHaveCount(2);
 });

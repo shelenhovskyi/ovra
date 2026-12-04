@@ -4,7 +4,8 @@
 // come back one by one in Reviews. Beyond the agent limit they wait their
 // turn. Nothing starts without the press.
 import { tick } from "svelte";
-import { type ListItem, numbersText } from "./items";
+import Icon from "../shell/Icon.svelte";
+import { headline, type ListItem, numbersText } from "./items";
 
 let {
   items,
@@ -12,6 +13,7 @@ let {
   why,
   started,
   onstart,
+  onask,
 }: {
   items: ListItem[];
   /** Places free under the agent limit now; undefined while unknown. */
@@ -21,9 +23,14 @@ let {
   /** The numbers already started from this answer, or null. */
   started: number[] | null;
   onstart: (ns: number[]) => void;
+  /** Puts the items in the reply box, so a question about them reaches the agent with them. */
+  onask?: (quote: string) => void;
 } = $props();
 
 let picked = $state<number[]>([]);
+/** Items whose details are open. */
+let open = $state<number[]>([]);
+const lines = $derived(items.map((item) => ({ item, ...headline(item) })));
 let box = $state<HTMLElement>();
 let start = $state<HTMLButtonElement>();
 
@@ -35,21 +42,30 @@ export function pickAll(): void {
   void tick().then(() => start?.focus());
 }
 const ordered = $derived(items.map((i) => i.n).filter((n) => picked.includes(n)));
+/** What Start starts: the ticked items, or all of them while none is ticked. */
+const chosen = $derived(ordered.length > 0 ? ordered : items.map((i) => i.n));
+const all = $derived(chosen.length === items.length);
 
 function toggle(n: number): void {
   picked = picked.includes(n) ? picked.filter((p) => p !== n) : [...picked, n];
 }
+/** The card as the agent reads it: it only sees its own answer, not this card. */
+function quote(): string {
+  const list = lines.map(({ item, head }) => `${item.n}. ${head}`).join("\n");
+  return `About the items of your last answer that I can start as separate tasks:\n${list}\n\n`;
+}
+function fold(n: number): void {
+  open = open.includes(n) ? open.filter((p) => p !== n) : [...open, n];
+}
 
-const waits = $derived(free === undefined ? 0 : Math.max(0, ordered.length - free));
+const waits = $derived(free === undefined ? 0 : Math.max(0, chosen.length - free));
 const line = $derived(
   started
     ? `Started ${started.length === 1 ? "item" : "items"} ${numbersText(started)}, each with its own agent. Their changes come to Reviews.`
     : (why ??
         (waits > 0
-          ? `${ordered.length - waits} start now, ${waits} ${waits === 1 ? "waits" : "wait"} for a free agent.`
-          : ordered.length === 0
-            ? "Tick the items to start. Each gets its own agent and copy of the project."
-            : "Each picked item gets its own agent and a separate copy of the project.")),
+          ? `${chosen.length - waits} start now, ${waits} ${waits === 1 ? "waits" : "wait"} for a free agent.`
+          : "Each gets its own agent and copy of the project.")),
 );
 </script>
 
@@ -57,27 +73,43 @@ const line = $derived(
   <h4 id="agent-items-heading">Start items as separate tasks</h4>
   {#if !started}
     <ul aria-labelledby="agent-items-heading">
-      {#each items as item (item.n)}
+      {#each lines as { item, head, more } (item.n)}
         <li>
-          <label title={item.title}>
-            <input type="checkbox" checked={picked.includes(item.n)} onchange={() => toggle(item.n)} />
-            <span class="n">{item.n}.</span>
-            <span class="title">{item.title}</span>
-          </label>
+          <div class="item">
+            <label>
+              <input type="checkbox" checked={picked.includes(item.n)} onchange={() => toggle(item.n)} />
+              <span class="n">{item.n}.</span>
+              <span class="title">{head}</span>
+            </label>
+            {#if more}
+              <button
+                class="btn quiet icon sm"
+                type="button"
+                aria-label={open.includes(item.n) ? `Hide details of item ${item.n}` : `Details of item ${item.n}`}
+                aria-expanded={open.includes(item.n)}
+                onclick={() => fold(item.n)}
+                ><span class="chev" class:down={open.includes(item.n)}><Icon name="chevron-right" small /></span></button
+              >
+            {/if}
+          </div>
+          {#if more && open.includes(item.n)}<p class="more">{more}</p>{/if}
         </li>
       {/each}
     </ul>
   {/if}
   <div class="row">
     <span class="line" data-testid="agent-items-line">{line}</span>
+    {#if !started && onask}
+      <button class="btn quiet sm" type="button" data-testid="agent-items-ask" onclick={() => onask(quote())}>Ask about these</button>
+    {/if}
     {#if !started}
       <button
         class="btn sm"
         type="button"
         bind:this={start}
         data-testid="agent-items-start"
-        disabled={ordered.length === 0 || why !== null}
-        onclick={() => onstart(ordered)}>{ordered.length === 0 ? "Start" : `Start ${numbersText(ordered)}`}</button
+        disabled={why !== null}
+        onclick={() => onstart(chosen)}>{all ? "Start all" : `Start ${numbersText(chosen)}`}</button
       >
     {/if}
   </div>
@@ -106,23 +138,33 @@ const line = $derived(
     flex-direction: column;
     gap: 2px;
   }
-  /* The whole item is the target; its first lines show, the rest is in the answer above. */
-  label {
+  /* A row sits --sp-2 inside the card, so its corners are the card's
+     radius less that inset (concentric), not a capsule. */
+  .item {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
+    gap: var(--sp-1);
+    border-radius: var(--r-md);
+  }
+  .item:hover {
+    background: var(--s3);
+  }
+  /* The whole row but the details button is the target: one line, the item's first sentence. */
+  label {
+    flex: 1;
+    display: flex;
+    align-items: center;
     gap: var(--sp-2);
     min-width: 0;
-    padding: var(--sp-2) var(--sp-2);
-    line-height: 20px;
-    border-radius: var(--r-control);
+    padding: var(--sp-2);
+    font: var(--t-small);
     cursor: pointer;
-  }
-  label:hover {
-    background: var(--s3);
   }
   input {
     flex: none;
-    margin: var(--sp-1) 0 0;
+    width: 16px;
+    height: 16px;
+    margin: 0;
   }
   .n {
     flex: none;
@@ -133,10 +175,28 @@ const line = $derived(
   .title {
     min-width: 0;
     overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .item > button {
+    flex: none;
+    margin-right: var(--sp-1);
+    color: var(--text-2);
+  }
+  .chev {
+    display: inline-flex;
+  }
+  .chev.down {
+    transform: rotate(90deg);
+  }
+  /* The rest of the item, under its title. */
+  .more {
+    margin: 0 0 var(--sp-2);
+    padding: 0 var(--sp-3) 0 calc(var(--sp-2) + var(--sp-4) + var(--sp-2) + 2ch + var(--sp-2));
+    color: var(--text-2);
+    font: var(--t-small);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .row {
     display: flex;
