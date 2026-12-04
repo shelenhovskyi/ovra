@@ -126,23 +126,28 @@ it("gives each row a menu and lists the tasks in Search or run", async () => {
   expect(extras?.forText("Add a test").map((e) => e.id)).toEqual(["ask:new", "ask:send"]);
 });
 
-it("draws the open row's fill under the open task and none for the Coordinator", async () => {
+it("marks the open row itself and slides no copy of its fill at rest", async () => {
   localStorage.clear();
   const core = new FakeAgentCore();
   core.addSession("p1", "Fix the login form", { state: "idle" });
+  core.addSession("p1", "Add a test", { state: "idle" });
   const workspace = new Workspace();
   workspace.project = { id: "p1", name: "demo", root: "/demo", last_opened_ms: null, trusted: false };
   app = mount(TestHost, { target, props: { transport: core, workspace } });
   await settle();
 
-  const mark = () => target.querySelector(".mark");
-  expect(mark()?.classList.contains("on")).toBe(false);
+  const open = () =>
+    [...target.querySelectorAll('[data-row][aria-current="page"]')].map((r) => r.getAttribute("data-row"));
+  const sliding = () => target.querySelector(".body")?.classList.contains("sliding");
+  expect(open()).toEqual(["coordinator"]);
   workspace.openTask("s1");
   await settle();
-  expect(mark()?.classList.contains("on")).toBe(true);
-  workspace.openCoordinator();
+  expect(open()).toEqual(["s1"]);
+  workspace.openTask("s2");
   await settle();
-  expect(mark()?.classList.contains("on")).toBe(false);
+  expect(open()).toEqual(["s2"]);
+  // No motion in tests (durations read 0): the row's own fill shows at once.
+  expect(sliding()).toBe(false);
 });
 
 it("leaves a stopped task for Earlier tasks once the Coordinator started it again", async () => {

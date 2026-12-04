@@ -103,6 +103,8 @@ $effect.pre(() => {
 
 <style>
   .row {
+    /* StatusGlyph's width. */
+    --glyph: 14px;
     position: relative;
     display: flex;
     flex: none;
@@ -131,10 +133,10 @@ $effect.pre(() => {
       transition: background-color var(--dur-1);
     }
   }
-  /* The list draws the open row's fill and bar (List.svelte, .mark) so they can slide. */
+  /* The open row: a fill, the same under the pointer (List.svelte slides it to the next one opened). */
   .row[aria-current="page"],
   .row[aria-current="page"]:hover {
-    background: transparent;
+    background: var(--sel);
   }
   .text {
     display: flex;
@@ -172,10 +174,11 @@ $effect.pre(() => {
   .part.ready .word {
     color: var(--accent);
   }
-  /* Parts, and a task that follows the one above it, sit a step in. */
+  /* Parts, and a task that follows the one above it, sit a step in: their
+     glyph stands under the text of the row above (padding, glyph, gap). */
   .part,
   .task.under {
-    padding-left: var(--sp-8);
+    padding-left: calc(var(--sp-3) + var(--glyph) + var(--sp-3));
   }
   .name {
     display: flex;

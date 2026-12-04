@@ -13,7 +13,8 @@ export function duration(token: string): number {
   return value.endsWith("ms") ? ms : ms * 1000;
 }
 
-function easing(): string {
+/** The `--ease-out` token, for motion drawn from script. */
+export function easing(): string {
   return getComputedStyle(document.documentElement).getPropertyValue("--ease-out").trim() || "ease-out";
 }
 
