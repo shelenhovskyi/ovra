@@ -470,3 +470,7 @@ open(p, 'w').write(s)
 EOF
 ---
 python3 -I -c "import json; print(json.load(open('package.json'))['name'])"
+---
+cd /tmp && ~/.claude/bin/redmine raw /issues/1.json > /tmp/i1.json
+---
+make && ~/.claude/bin/redmine issues

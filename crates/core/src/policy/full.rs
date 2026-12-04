@@ -929,7 +929,7 @@ fn plain_below(word: &str) -> bool {
 fn redirected(command: &str, word: &str) -> bool {
     command
         .match_indices(word)
-        .any(|(at, _)| command[..at].trim_end().ends_with(['>', '<', '&']))
+        .any(|(at, _)| command[..at].trim_end().ends_with(['>', '<']))
 }
 
 /// Whether `part`, one simple command, links or binds a folder that holds
