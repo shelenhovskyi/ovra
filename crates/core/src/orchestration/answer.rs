@@ -239,7 +239,7 @@ async fn answer(core: &Core, message: Message) {
             coordinator::say(core, &project, said);
         }
         Ok(Answer::PassOn(task, lead)) => {
-            let said = match lead::pass_on(core, &lead, text).await {
+            let said = match lead::pass_on(core, &lead, text) {
                 Ok(()) => Said::Forwarded {
                     reply_to,
                     task,
@@ -405,11 +405,13 @@ async fn answered(
         if !context.is_empty() {
             return Err("a message with @ items starts a task of its own".into());
         }
+        // Only a question of a task started here that goes on (ADR 0025).
         let asked = labels
             .questions
             .into_iter()
             .nth(label.wrapping_sub(1))
-            .flatten();
+            .flatten()
+            .filter(|q| lead::pass_target(core, &q.task).is_some());
         return asked
             .map(Answer::Say)
             .ok_or_else(|| "the Coordinator named no open question".into());
@@ -462,8 +464,6 @@ fn say_label(answer: &str) -> Option<usize> {
         .ok()
 }
 
-/// A label in the facts: `T2` a task started from the conversation, `A3`
-/// a line of the project's tasks and agents.
 /// `ANSWER Q1=2 Q3=1`: each question label with its option, from 1.
 fn answer_labels(answer: &str) -> Option<Vec<(usize, usize)>> {
     let first = answer.trim().lines().next()?.trim().trim_matches('`');
@@ -481,6 +481,8 @@ fn answer_labels(answer: &str) -> Option<Vec<(usize, usize)>> {
     )
 }
 
+/// A label in the facts: `T2` a task started from the conversation, `A3`
+/// a line of the project's tasks and agents.
 #[derive(Debug, PartialEq, Eq)]
 enum Label {
     Task(usize),

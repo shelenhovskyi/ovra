@@ -22,9 +22,14 @@ theirs.
 - The Coordinator's answer may name one part of a task it started:
   `TASK A<n>`. Ovra sends that part the person's message, unchanged and
   marked as the person's (`MessageFrom::Person`), as it sends a lead with
-  `TASK T<n>`: now if the part is idle, after its turn if it works,
-  resuming it if it ended. A part the person stopped is never sent one.
-- The answer may name one open question for the person: `SAY Q<n>`. Ovra
+  `TASK T<n>`: now if the part is idle, after its turn if it works.
+  Only a part that has not ended, of a task that has not ended and whose
+  lead has not ended, gets one: an ended part or lead goes on only through
+  `RESUME`, which keeps Full access, Bypass and anything above the box's
+  level to the person's own press (ADR 0019). `TASK T<n>` follows the same
+  rule for a lead.
+- The answer may name one open question for the person, on a task the
+  Coordinator started that has not ended: `SAY Q<n>`. Ovra
   answers it on the board as the person, with the message's text
   unchanged. That includes a `must_answer` question: the words are the
   person's own.

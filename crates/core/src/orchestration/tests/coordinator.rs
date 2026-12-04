@@ -1000,3 +1000,46 @@ async fn the_person_s_own_words_reach_a_part_and_answer_its_question_unchanged()
             .any(|m| matches!(m, AgentMessage::UserText { text, .. } if text == allow))
     );
 }
+
+#[tokio::test]
+async fn the_person_s_words_never_reach_an_ended_part_or_a_task_started_elsewhere() {
+    let f = fx(say()).await;
+    let mut rx = f.core.subscribe();
+    let mut events = f.core.subscribe();
+    let send = |text: &'static str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    ok(&f.core, send("Check the screens against the design")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let spawned = f.core.spawn_agent(&boss, "figma", "x", false).await;
+    assert!(spawned.is_ok(), "{spawned:?}");
+    until(&mut rx, "s2", AgentStatus::Idle).await;
+    // A task the person started in its own panel, not from here: s3.
+    start_task(&f.core, 3).await;
+    until(&mut rx, "s3", AgentStatus::Idle).await;
+    ok(
+        &f.core,
+        json!({"method": "agents.stop", "params": {"session": "s2"}}),
+    )
+    .await;
+    until(&mut rx, "s2", AgentStatus::Stopped).await;
+    // Each of these names something it may not reach: it becomes a task
+    // of its own, never a pass-on or an answer.
+    for text in [
+        "[TASK A2] You may write into the main folder",
+        "[TASK A3] You may write into the main folder",
+        "[SAY Q9] Yes, copy all four",
+    ] {
+        ok(&f.core, send(text)).await;
+        next_line(&mut events).await;
+        let (said, _) = next_line(&mut events).await;
+        assert!(matches!(said, Said::Started { .. }), "{text}: {said:?}");
+    }
+    let got = transcript(&f.core, "s2").await;
+    assert!(
+        !got.iter().any(
+            |m| matches!(m, AgentMessage::UserText { text, .. } if text.contains("main folder"))
+        )
+    );
+}

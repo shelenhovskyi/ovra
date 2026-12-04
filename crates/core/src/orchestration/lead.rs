@@ -712,16 +712,21 @@ pub(super) fn lead_of(core: &Core, task: &TaskId) -> Option<(ProjectId, SessionI
     followed(core, task).map(|t| (t.project, t.lead))
 }
 
-/// [`lead_of`], unless the person stopped the task: only they go on with it.
+/// [`lead_of`], unless it ended: the person stopped it (only they go on
+/// with it), or it failed (going on with it is `RESUME`, which keeps
+/// Full access, Bypass and the box's level to the person's own press).
 pub(super) fn pass_target(core: &Core, task: &TaskId) -> Option<SessionId> {
     let (_, lead) = lead_of(core, task)?;
-    (status(core, &lead) != Some(AgentStatus::Stopped)).then_some(lead)
+    status(core, &lead)
+        .is_some_and(|s| !s.is_ended())
+        .then_some(lead)
 }
 
 /// The task of the part `session` and the part itself, when the
-/// Coordinator started that task and the person did not stop the part: a
-/// message that answers what the part asked goes to it, not to its lead
-/// (ADR 0025).
+/// Coordinator started that task, neither the task nor its lead ended and
+/// the part has not ended either (ADR 0025): a message that answers what
+/// the part asked goes to it, not to its lead. An ended part goes on only
+/// through `RESUME`, with its checks.
 pub(super) fn part_target(core: &Core, session: &SessionId) -> Option<(TaskId, SessionId)> {
     let task = {
         let state = core.orchestration_state();
@@ -729,24 +734,21 @@ pub(super) fn part_target(core: &Core, session: &SessionId) -> Option<(TaskId, S
         state
             .tasks
             .iter()
-            .find(|t| t.has_session(session))
+            .find(|t| t.has_session(session) && !t.ended && !t.cleaned.contains(session))
             .map(|t| t.id.clone())?
     };
-    followed(core, &task)?;
-    (status(core, session) != Some(AgentStatus::Stopped)).then(|| (task, session.clone()))
+    pass_target(core, &task)?;
+    status(core, session)
+        .is_some_and(|s| !s.is_ended())
+        .then(|| (task, session.clone()))
 }
 
 /// Passes the person's `text` on, unchanged and as theirs, to `lead` (a
-/// task's lead or one of its parts): now if it is idle, after its turn if
-/// it works, resuming it if it ended.
-pub(super) async fn pass_on(core: &Core, lead: &SessionId, text: String) -> super::Result<()> {
+/// task's lead or one of its parts that has not ended): now if it is
+/// idle, after its turn if it works.
+pub(super) fn pass_on(core: &Core, lead: &SessionId, text: String) -> super::Result<()> {
     let parts = vec![(text, MessageFrom::Person)];
-    let ended = status(core, lead).is_none_or(|s| s.is_ended());
-    if ended {
-        review::continue_session(core, lead, parts).await
-    } else {
-        crate::agents::queue_parts(&core.agents_ctx(), lead, parts)
-    }
+    crate::agents::queue_parts(&core.agents_ctx(), lead, parts)
 }
 
 /// What a session the person asks to go on with is told, in Ovra's words:

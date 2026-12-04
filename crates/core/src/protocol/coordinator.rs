@@ -60,8 +60,8 @@ pub enum Said {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         working: Vec<SessionId>,
     },
-    /// The person's line `reply_to` was passed on, unchanged, to the
-    /// running task `task`, led by `session`.
+    /// The person's line `reply_to` was passed on, unchanged, to
+    /// `session` of the running task `task`: its lead or one of its parts.
     Forwarded {
         reply_to: u64,
         task: TaskId,
