@@ -266,3 +266,34 @@ async fn without_a_login_file_sandbox_nothing_runs() {
     assert_eq!(error.code, ErrorCode::Unavailable);
     assert!(fixture.sandbox.sign_ins.lock().is_ok_and(|s| s.is_empty()));
 }
+
+/// Reads `output` as `claude`'s and answers the pages it opened.
+async fn pages_in(output: Vec<u8>) -> Vec<String> {
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let record = opened.clone();
+    let open_page = OpenPage(Arc::new(move |url: &str| {
+        record
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(url.to_owned());
+    }));
+    let (mut claude, ovra) = tokio::io::duplex(4096);
+    let reader = tokio::spawn(open_sign_in_page(ovra, open_page));
+    // Written through a small pipe: this ends only if all of it is read.
+    tokio::io::AsyncWriteExt::write_all(&mut claude, &output)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    drop(claude);
+    reader.await.unwrap_or_else(|e| panic!("{e}"));
+    std::mem::take(&mut *opened.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+#[tokio::test]
+async fn output_is_read_to_its_end_but_searched_only_so_far() {
+    let mut late = vec![b'x'; OUTPUT_LIMIT as usize];
+    late.extend_from_slice(b"\nhttps://claude.ai/late\n");
+    assert!(pages_in(late).await.is_empty());
+    let mut after_bytes = b"\xff\xfe not text\n".to_vec();
+    after_bytes.extend_from_slice(b"https://claude.ai/page\r\n");
+    assert_eq!(pages_in(after_bytes).await, ["https://claude.ai/page"]);
+}

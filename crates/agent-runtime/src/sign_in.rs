@@ -60,11 +60,19 @@ impl std::fmt::Debug for OpenPage {
 /// Opens `url` in the default browser, as the person's own action.
 fn open_in_browser(url: &str) {
     #[cfg(target_os = "macos")]
-    if let Err(e) = std::process::Command::new("/usr/bin/open").arg(url).spawn() {
-        tracing::warn!("could not open the sign-in page: {e}");
+    match tokio::process::Command::new("/usr/bin/open")
+        .arg(url)
+        .spawn()
+    {
+        // Waited for, so that it leaves no zombie behind.
+        Ok(mut open) => drop(tokio::spawn(async move { open.wait().await })),
+        Err(e) => tracing::warn!("could not open the sign-in page: {e}"),
     }
     #[cfg(not(target_os = "macos"))]
-    tracing::warn!("no browser to open the sign-in page {url} on this system");
+    {
+        let _ = url;
+        tracing::warn!("no browser to open the sign-in page on this system");
+    }
 }
 
 /// The sign-in page in a line `claude` printed: an `https` address on one
@@ -81,14 +89,17 @@ fn sign_in_page(line: &str) -> Option<&str> {
 /// the rest is read and dropped, so that `claude` never waits on a full
 /// pipe.
 async fn open_sign_in_page(output: impl AsyncRead + Unpin, open_page: OpenPage) {
-    let mut lines = BufReader::new(output.take(OUTPUT_LIMIT)).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        if let Some(url) = sign_in_page(&line) {
+    let mut lines = BufReader::new(output.take(OUTPUT_LIMIT));
+    let mut line = Vec::new();
+    while matches!(lines.read_until(b'\n', &mut line).await, Ok(1..)) {
+        // A line that is no text is no page, but later lines still count.
+        if let Some(url) = std::str::from_utf8(&line).ok().and_then(sign_in_page) {
             (open_page.0)(url);
             break;
         }
+        line.clear();
     }
-    let mut rest = lines.into_inner().into_inner().into_inner();
+    let mut rest = lines.into_inner().into_inner();
     let _ = tokio::io::copy(&mut rest, &mut tokio::io::sink()).await;
 }
 

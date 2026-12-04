@@ -11,7 +11,7 @@ The macOS sandbox never lets an agent reach the keychain
 `<config>/.credentials.json`. It saves and refreshes that file itself
 (through `platform.claude.com`, which the netproxy already allows). Signing
 in needs what the agent profile forbids: a listener on loopback for the
-browser's callback, and Launch Services to open the browser.
+browser's callback. Ovra opens the browser itself.
 
 ## Behaviour
 
@@ -26,7 +26,8 @@ browser's callback, and Launch Services to open the browser.
   an `https` address on `claude.ai`, `claude.com`, `platform.claude.com` or
   `console.anthropic.com`; it reads nothing else of what `claude` prints and
   passes no code or token. (The sandbox lets `claude` open no program:
-  Launch Services would start it outside the sandbox.) When `claude` exits, setup is checked again.
+  Launch Services would start it outside the sandbox.) When `claude`
+  exits, setup is checked again.
 - A failed or cancelled sign-in leaves the state as it was, with
   `claude`'s own message.
 

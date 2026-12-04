@@ -378,7 +378,7 @@ fn only_claudes_missing_login_file_becomes_writable() {
 }
 
 #[test]
-fn a_sign_in_adds_only_a_loopback_listener_and_opening_the_browser() {
+fn a_sign_in_adds_only_a_loopback_listener() {
     let root = Root::new("sign-in");
     let setup = root.setup();
     let config = root.dir("home/.claude-work");
