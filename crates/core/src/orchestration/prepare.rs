@@ -18,6 +18,7 @@ use crate::Core;
 use crate::agents::{self, AgentHost};
 use crate::core::WeakCore;
 use crate::path::RelPath;
+use crate::protected::COPIES_DIR;
 use crate::protocol::ErrorCode;
 use crate::protocol::agents::{AgentStatus, MessageFrom, SessionId};
 use crate::protocol::fs::{DirListing, EntryKind, FileBody};
@@ -716,13 +717,16 @@ pub(super) fn count_disk(core: &Core, session: &SessionId) {
     });
 }
 
-/// Folders under the project's worktrees folder that no task knows, with
+/// Folders under the project's copies folders that no task knows, with
 /// their size; Ovra never removes them on its own.
 pub(super) async fn leftovers(core: &Core, project: &ProjectId) -> Result<Vec<Leftover>> {
     core.project_store().get(project)?;
     let Some(dir) = core.orchestration_state().worktrees_dir.clone() else {
         return Ok(Vec::new());
     };
+    // Copies made in the project (`docs/specs/copies-in-project.md`) and
+    // older ones in Ovra's data folder.
+    let in_project = core.root(project)?.join(COPIES_DIR);
     let known: BTreeSet<PathBuf> = {
         let state = core.orchestration_state();
         let guard = state.lock();
@@ -734,8 +738,9 @@ pub(super) async fn leftovers(core: &Core, project: &ProjectId) -> Result<Vec<Le
         let starting = guard.tasks.iter().flat_map(|t| {
             let own = dir.join(&t.project.0).join(&t.id.0);
             let here = dir.join(&project.0).join(&t.id.0);
+            let inside = in_project.join(&t.id.0);
             t.starting_names()
-                .flat_map(move |name| [own.join(name), here.join(name)])
+                .flat_map(move |name| [own.join(name), here.join(name), inside.join(name)])
         });
         workers
             .flat_map(|w| {
@@ -755,24 +760,25 @@ pub(super) async fn leftovers(core: &Core, project: &ProjectId) -> Result<Vec<Le
             .map(|e| e.name)
             .collect::<Vec<_>>()
     };
-    let under = dir.join(&project.0);
-    let tasks = match fs.list_dir(under.clone(), RelPath::root()).await {
-        Ok(listing) => folders(listing),
-        Err(err) if err.code == ErrorCode::NotFound => return Ok(Vec::new()),
-        Err(err) => return Err(err),
-    };
     let mut found = Vec::new();
-    for task in tasks {
-        let Ok(rel) = RelPath::parse(&task) else {
-            continue;
+    for under in [dir.join(&project.0), in_project] {
+        let tasks = match fs.list_dir(under.clone(), RelPath::root()).await {
+            Ok(listing) => folders(listing),
+            Err(err) if err.code == ErrorCode::NotFound => continue,
+            Err(err) => return Err(err),
         };
-        let Ok(listing) = fs.list_dir(under.clone(), rel).await else {
-            continue;
-        };
-        for name in folders(listing) {
-            let path = under.join(&task).join(name);
-            if !known.contains(&path) {
-                found.push(path);
+        for task in tasks {
+            let Ok(rel) = RelPath::parse(&task) else {
+                continue;
+            };
+            let Ok(listing) = fs.list_dir(under.clone(), rel).await else {
+                continue;
+            };
+            for name in folders(listing) {
+                let path = under.join(&task).join(name);
+                if !known.contains(&path) {
+                    found.push(path);
+                }
             }
         }
     }

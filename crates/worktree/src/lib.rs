@@ -8,6 +8,7 @@
 //! the real index and the stash only change in `commit`.
 
 mod built;
+mod copies;
 mod diff;
 #[cfg(test)]
 mod direct;
@@ -152,6 +153,9 @@ fn create(root: &Path, dir: &Path, branch: &str, base: &str) -> Result<WorktreeI
     let conflict = |what: String| Err(ProtocolError::new(ErrorCode::Conflict, what));
     if dir.exists() {
         return conflict(format!("{} already exists", dir.display()));
+    }
+    if !copies::no_links_below(root, dir) {
+        return conflict(format!("{} is behind a link", dir.display()));
     }
     let base = git::commit_id(root, base)?;
     let existing = Git::new(root, "rev-parse")
@@ -534,6 +538,10 @@ impl Worktrees for GitWorktrees {
 
     fn usage(&self, dir: PathBuf, budget: Duration) -> BoxFuture<'_, Result<DiskUsage>> {
         blocking(move || Ok(usage::usage(&dir, budget)))
+    }
+
+    fn copies_dir(&self, root: PathBuf) -> BoxFuture<'_, Result<Option<PathBuf>>> {
+        blocking(move || copies::copies_dir(&root))
     }
 
     fn drop_built(

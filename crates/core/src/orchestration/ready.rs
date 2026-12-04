@@ -424,6 +424,7 @@ async fn make(core: &Core, project: &ProjectId) {
     if prepare::low_disk(core, &worktrees_dir).await.is_some() {
         return finish(core, project, &root, None).await;
     }
+    let copies = super::copies::base(core, project, &worktrees_dir).await;
     let Ok(base) = core.worktrees().snapshot(root.clone()).await else {
         return finish(core, project, &root, None).await;
     };
@@ -435,10 +436,7 @@ async fn make(core: &Core, project: &ProjectId) {
         let copy = port.map(|port| {
             ready.made += 1;
             let copy = Ahead {
-                dir: worktrees_dir
-                    .join(&project.0)
-                    .join("ready")
-                    .join(ready.made.to_string()),
+                dir: copies.join("ready").join(ready.made.to_string()),
                 branch: format!("ovra/ready/{}", ready.made),
                 base,
                 port,

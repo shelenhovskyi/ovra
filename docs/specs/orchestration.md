@@ -11,8 +11,10 @@ and ADR 0006 (Claude through the user's `claude` CLI).
 - **Worker**: an isolated session in its own git worktree, started by the
   coordinator with `spawn_agent`. Its worktree starts from a snapshot commit
   of the main checkout (ADR 0005), on branch `ovra/<task>/<name>`.
-  Worktrees live under Ovra's data directory, outside the repository, so
-  watchers and indexers of the main checkout never see them.
+  Worktrees live in the project's `.ovra-copies` folder, kept out of git,
+  Ovra's watchers and search, Spotlight and Time Machine; a project in a
+  cloud-synced folder keeps them under Ovra's data directory
+  (`docs/specs/copies-in-project.md`).
 - **Direct session**: at most one per project, in the main checkout; reviewed
   as a diff against its baseline (ADR 0005). The person starts it; the
   coordinator cannot.

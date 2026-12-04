@@ -40,6 +40,10 @@ pub struct MemoryWorktrees {
     pub removed: Mutex<Vec<(PathBuf, Vec<IncludedFile>)>>,
     /// The dir of every `drop_built` call.
     pub dropped_built: Mutex<Vec<PathBuf>>,
+    /// When set, `copies_dir` answers `<root>/.ovra-copies`, as the real
+    /// one does for a plain repository; otherwise copies stay in the data
+    /// folder.
+    pub copies_in_project: Mutex<bool>,
     /// What `include` reports. Each copied path the main checkout has is
     /// copied into the worktree with its text.
     pub to_include: Mutex<Included>,
@@ -640,6 +644,13 @@ impl Worktrees for MemoryWorktrees {
                 bytes,
                 complete: true,
             })
+        })
+    }
+
+    fn copies_dir(&self, root: PathBuf) -> BoxFuture<'_, Result<Option<PathBuf>>> {
+        Box::pin(async move {
+            let inside = *lock(&self.copies_in_project);
+            Ok(inside.then(|| root.join(crate::protected::COPIES_DIR)))
         })
     }
 

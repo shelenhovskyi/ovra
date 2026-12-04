@@ -1178,14 +1178,14 @@ async fn create_worker(
     } = new;
     let root = core.root(&task.project)?;
     let worktrees = core.worktrees();
+    let dir: PathBuf = super::copies::base(core, &task.project, worktrees_dir)
+        .await
+        .join(&task.id.0)
+        .join(name);
     let base = match base {
         Some(base) => base,
         None => worktrees.snapshot(root.clone()).await?,
     };
-    let dir: PathBuf = worktrees_dir
-        .join(&task.project.0)
-        .join(&task.id.0)
-        .join(name);
     let branch = format!("ovra/{}/{name}", task.id.0);
     let reason = format!("Ovra: {}/{name}", task.id.0);
     // A worker that starts from the project as it is now takes the copy

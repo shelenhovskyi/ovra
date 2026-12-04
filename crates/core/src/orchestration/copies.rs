@@ -3,7 +3,7 @@
 //! agents all stopped, so `tasks::clean_up` removes their copies once
 //! nothing in them waits for the person.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::time::Instant;
@@ -13,6 +13,19 @@ use crate::Core;
 use crate::protocol::agents::{AgentStatus, SessionId};
 use crate::protocol::orchestration::{Copies, DiskUsage};
 use crate::protocol::projects::ProjectId;
+
+/// Where `project`'s task copies go (`docs/specs/copies-in-project.md`):
+/// its own `.ovra-copies` folder when it can have one, otherwise
+/// `worktrees_dir/<project>` in Ovra's data folder. Called before the
+/// snapshot a copy starts from, so that snapshot never holds other copies.
+pub(super) async fn base(core: &Core, project: &ProjectId, worktrees_dir: &Path) -> PathBuf {
+    if let Ok(root) = core.root(project)
+        && let Ok(Some(dir)) = core.worktrees().copies_dir(root).await
+    {
+        return dir;
+    }
+    worktrees_dir.join(&project.0)
+}
 
 /// How long counting all of a project's copies may walk.
 const BUDGET: Duration = Duration::from_secs(3);

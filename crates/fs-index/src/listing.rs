@@ -95,6 +95,11 @@ fn on_disk(
         } else {
             EntryKind::File
         };
+        // The task copies are never shown, whatever "show ignored files"
+        // says (`docs/specs/copies-in-project.md`).
+        if path.is_root() && name == ovra_core::protected::COPIES_DIR {
+            continue;
+        }
         let ignored = name == ".git"
             || !visible.contains(&name)
             || (kind == EntryKind::Dir && ignores_itself(&entry.path()));
@@ -178,6 +183,21 @@ fn split_digits(s: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_task_copies_are_never_listed_at_the_root() {
+        let tmp = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        fs::create_dir_all(tmp.path().join(".ovra-copies/t1")).unwrap_or_else(|e| panic!("{e}"));
+        fs::create_dir_all(tmp.path().join("src/.ovra-copies")).unwrap_or_else(|e| panic!("{e}"));
+        let names = |path: &RelPath| -> Vec<String> {
+            let listing = list(tmp.path(), path, None).unwrap_or_else(|e| panic!("{e:?}"));
+            listing.entries.into_iter().map(|e| e.name).collect()
+        };
+        assert_eq!(names(&RelPath::root()), vec!["src"]);
+        // Only the project's own: the name elsewhere is a plain folder.
+        let src = RelPath::parse("src").unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(names(&src), vec![".ovra-copies"]);
+    }
 
     #[test]
     fn natural_order() {

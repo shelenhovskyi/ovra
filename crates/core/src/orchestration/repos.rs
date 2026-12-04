@@ -127,8 +127,11 @@ async fn make_one(
 ) -> Result<Made> {
     let root = core.root(repo)?;
     let worktrees = core.worktrees();
+    let dir = super::copies::base(core, repo, worktrees_dir)
+        .await
+        .join(&task.id.0)
+        .join(name);
     let base = worktrees.snapshot(root.clone()).await?;
-    let dir = worktrees_dir.join(&repo.0).join(&task.id.0).join(name);
     let branch = format!("ovra/{}/{name}", task.id.0);
     let reason = format!("Ovra: {}/{name}", task.id.0);
     let made = prepare::make(core, &root, dir, branch, base, reason).await?;

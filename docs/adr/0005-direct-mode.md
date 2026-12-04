@@ -45,3 +45,12 @@ one agent simply works in the project's main checkout.
 - People editing the same files at the same time as the agent is possible but
   not merged automatically; the editor's change banner and the inbox's
   "changed outside the agent" marker make it visible.
+
+## Amendment 2026-12-04: copies inside the project
+
+Isolated sessions' worktrees now go to `<project>/.ovra-copies/<task>/<part>`
+(`docs/specs/copies-in-project.md`, approved by the owner), not Ovra's data
+folder, except for projects in a cloud-synced folder or whose `.git` is not a
+folder of their own. `.ovra-copies` is listed in `.git/info/exclude`, skipped
+by Ovra's tree, search and watcher, and read-only for the direct session's
+sandbox (`PROTECTED_IN_WORK_DIR`); full access asks before `git clean -x`.

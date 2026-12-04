@@ -111,3 +111,24 @@ async fn build_output_goes_once_the_work_is_kept_and_not_while_it_waits() {
     settle().await;
     assert_eq!(dropped(&f), vec![PathBuf::from(&worker.worktree)]);
 }
+
+#[tokio::test]
+async fn a_new_copy_goes_into_the_project_and_its_leftovers_are_found_there() {
+    let f = fx(say()).await;
+    if let Ok(mut inside) = f.wt.copies_in_project.lock() {
+        *inside = true;
+    }
+    let worker = solo_task(&f).await;
+    let copies = PathBuf::from(ROOT).join(".ovra-copies");
+    assert_eq!(
+        PathBuf::from(&worker.worktree),
+        copies.join("t1").join("agent")
+    );
+    let leftovers = json!({"method": "orchestration.leftovers", "params": {"project": "p1"}});
+    let Response::Orchestration(OrchestrationResponse::Leftovers(left)) =
+        ok(&f.core, leftovers).await
+    else {
+        panic!("no leftovers");
+    };
+    assert_eq!(left, Vec::new(), "the task's own copy is no leftover");
+}

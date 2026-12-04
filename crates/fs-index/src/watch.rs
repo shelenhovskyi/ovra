@@ -726,10 +726,13 @@ impl Worker {
     }
 
     /// The project-relative path of a changed file, or `None` for paths that
-    /// clients never see (outside the root, inside `.git`, our temp files).
+    /// clients never see (outside the root, inside `.git` or the task
+    /// copies, our temp files).
     fn relative(&self, path: &Path) -> Option<String> {
         let rel = file_list::relative(&self.root, path)?;
-        let hidden = rel.split('/').any(|p| p == ".git") || rel.ends_with(TMP_SUFFIX);
+        let hidden = rel.split('/').any(|p| p == ".git")
+            || rel.split('/').next() == Some(ovra_core::protected::COPIES_DIR)
+            || rel.ends_with(TMP_SUFFIX);
         (!hidden).then_some(rel)
     }
 
