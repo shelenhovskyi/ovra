@@ -59,9 +59,17 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await expect(page.getByTestId("needs-button")).toHaveText(/· 1$/);
     // At 200% zoom (640 px) the project's name and the Needs you count never lie under each other.
     await page.setViewportSize({ width: 640, height: 400 });
-    const name = await page.getByTestId("project-name").boundingBox();
-    const needs = await page.getByTestId("needs-button").boundingBox();
-    expect(name && needs && name.x + name.width <= needs.x && name.width >= 24).toBe(true);
+    // The narrow layout follows the resize a frame or two later: poll until it settles.
+    await expect
+      .poll(
+        async () => {
+          const name = await page.getByTestId("project-name").boundingBox();
+          const needs = await page.getByTestId("needs-button").boundingBox();
+          return !!name && !!needs && name.x + name.width <= needs.x && name.width >= 24;
+        },
+        { intervals: [25] },
+      )
+      .toBe(true);
     await page.setViewportSize({ width: 1280, height: 720 });
     // The task's line under the Coordinator's opens it: the focus lands on the task's title.
     await centre.getByRole("button", { name: "Write the notes", exact: true }).press("Enter");
