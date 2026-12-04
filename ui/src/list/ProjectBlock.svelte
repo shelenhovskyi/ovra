@@ -310,24 +310,25 @@ $effect(() => {
     position: relative;
     display: inline-flex;
     flex: none;
+    margin-right: var(--sp-1);
   }
   /* The Coordinator's icon on the project's mark says what the head opens. */
   .mini {
     position: absolute;
-    right: -5px;
-    bottom: -5px;
+    right: -8px;
+    bottom: -7px;
     display: grid;
     place-items: center;
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     color: var(--accent);
     background: var(--s2);
     border-radius: var(--r-pill);
     box-shadow: 0 0 0 1px var(--separator);
   }
   .mini :global(svg) {
-    width: 10px;
-    height: 10px;
+    width: 9px;
+    height: 9px;
   }
   .two {
     display: flex;
