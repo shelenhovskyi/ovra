@@ -18,8 +18,8 @@ use ovra_core::protocol::agents::{AgentKind, SessionId};
 use ovra_core::protocol::netproxy::{AllowedHost, Allowlist};
 use ovra_core::protocol::projects::ProjectId;
 use ovra_core::services::{
-    AgentState, CommandLine, NetProxy, NetReporter, ProfileKind, ProfileNetwork, Sandbox,
-    SandboxProfile, SandboxStatus,
+    AgentState, BoxFuture, Browser, BrowserSink, CommandLine, NetProxy, NetReporter, ProfileKind,
+    ProfileNetwork, Sandbox, SandboxProfile, SandboxStatus,
 };
 use ovra_netproxy::NetProxies;
 use ovra_sandbox_macos::{Seatbelt, Setup};
@@ -711,4 +711,125 @@ fn an_agent_neither_listens_on_loopback_nor_opens_a_page() {
         &[],
     );
     assert_eq!(failed(&control), Vec::<&str>::new(), "{control}");
+}
+
+#[derive(Debug, Default)]
+struct BrowserLog(std::sync::Mutex<Vec<String>>);
+
+impl BrowserSink for BrowserLog {
+    fn frame(
+        &self,
+        _: &ovra_core::protocol::browser::PageId,
+        _: String,
+        _: ovra_core::protocol::browser::FrameMetadata,
+    ) {
+    }
+    fn page(&self, info: ovra_core::protocol::browser::PageInfo) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("page {} {}", info.url, info.title));
+    }
+    fn closed(&self, _: &ovra_core::protocol::browser::PageId) {}
+    fn navigation(
+        &self,
+        _: &ovra_core::protocol::browser::PageId,
+        origin: String,
+    ) -> BoxFuture<'_, bool> {
+        self.0.lock().unwrap().push(format!("ask {origin}"));
+        Box::pin(async { true })
+    }
+}
+
+/// The agent browser (`docs/specs/browser-in-sandbox.md`): the person's
+/// own Chrome in Seatbelt, with the sandbox switched off for agents, loads
+/// a page through the netproxy bridge, answering its token over CDP. Needs
+/// Chrome and the internet, so it runs only when asked:
+/// `cargo test -p ovra-security-tests --test attacks_macos -- --ignored
+/// the_agent_browser --nocapture` (with `log stream` for the deny log).
+#[test]
+#[ignore = "the person's Chrome and the internet: run on a Mac with --ignored"]
+fn the_agent_browser_loads_a_page_in_seatbelt_through_the_netproxy() {
+    let world = World::new("browser");
+    let sandbox = Seatbelt::detect(Setup {
+        helper: AGENT.into(),
+        home: world.home.clone(),
+        path: "/usr/bin:/bin".into(),
+        toolchains: Vec::new(),
+        data_dir: world.data.clone(),
+        caches: world.data.join("sandbox-caches"),
+        temp: world.data.join("sandbox-temp"),
+        hidden: vec![std::env::temp_dir()],
+        protected: &ovra_sandbox::PROTECTED_IN_WORK_DIR,
+    });
+    assert_eq!(
+        sandbox.switch(),
+        Some(std::env::var_os("OVRA_MACOS_SANDBOX").is_some())
+    );
+    if let SandboxStatus::Unavailable { reason } = sandbox.browser_status() {
+        panic!("no sandbox for the browser: {reason}");
+    }
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let secrets = std::sync::Arc::new(ovra_core::fakes::MemorySecrets::default());
+    let proxies = NetProxies::from_env(secrets).unwrap();
+    let core = Core::new("test");
+    let session = SessionId("s1".into());
+    let allow = Allowlist {
+        hosts: vec![AllowedHost {
+            host: "example.com".into(),
+            port: None,
+        }],
+    };
+    let reporter = NetReporter::new(ProjectId("p1".into()), session.clone(), core.sink());
+    let address = rt
+        .block_on(proxies.start(
+            session.clone(),
+            Some(AgentKind::Claude),
+            allow,
+            reporter,
+            Vec::new(),
+        ))
+        .unwrap()
+        .address;
+    let browser = ovra_browser::ChromiumBrowser::new(std::sync::Arc::new(sandbox), None);
+    assert_eq!(browser.refusal(), None, "{:?}", browser.status());
+    let profile = SandboxProfile {
+        kind: ProfileKind::Browser,
+        agent_state: None,
+        project: None,
+        work_dir: PathBuf::new(),
+        ..world.profile(ProfileNetwork::Proxy {
+            address,
+            ca_bundle: None,
+            variables: Vec::new(),
+        })
+    };
+    let profile = SandboxProfile {
+        read: Vec::new(),
+        ..profile
+    };
+    let log = std::sync::Arc::new(BrowserLog::default());
+    let sink: std::sync::Arc<dyn BrowserSink> = log.clone();
+    let opened = rt.block_on(async {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            browser.open(
+                session.clone(),
+                profile,
+                "https://example.com/".into(),
+                None,
+                sink,
+            ),
+        )
+        .await
+    });
+    eprintln!("opened: {opened:?}\nlog: {:?}", log.0.lock().unwrap());
+    browser.end(&session);
+    proxies.stop(&session);
+    let page = opened.expect("within 30 s").expect("opened");
+    assert_eq!(page.title, "Example Domain");
 }
