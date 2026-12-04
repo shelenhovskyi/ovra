@@ -57,8 +57,11 @@ it("says who bills, takes a new folder and starts the first task in it", async (
   expect(step("agent")?.textContent).toMatch(
     /Usage counts against your Claude plan's limits\.|Billed to your own account\./,
   );
+  // A ready agent is one line, no card with a heading; the page starts at the folder.
+  expect(step("agent")?.querySelector("h2")).toBeNull();
   expect(step("folder")?.getAttribute("aria-current")).toBe("step");
-  expect(step("task")?.querySelector("textarea")).toBeNull();
+  // The first task's step comes once there is a folder to run it in.
+  expect(step("task")).toBeNull();
 
   await pick();
   expect(workspace.project).toBeNull();

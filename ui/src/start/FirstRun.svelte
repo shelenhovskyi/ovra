@@ -6,6 +6,9 @@
 // open from the start, so nothing jumps. Step 2 is open at once too: a person
 // whose agent broke still reaches their projects. A known project opens the
 // board; a folder chosen the first time asks for the first task in step 3.
+// The page starts at the step that needs the person: a ready agent is one
+// line (where usage is billed, ADR 0006), and step 3 shows once a folder is
+// chosen (review against the ux-interface-design skill, owner 2026-12-04).
 import { untrack } from "svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
@@ -95,10 +98,17 @@ function onkeydown(event: KeyboardEvent): void {
     <FolderBrowser {transport} {opener} onclose={() => (opener.browsing = false)} />
   {/if}
   <ol>
-    <li class={states[0]} aria-current={states[0] === "now" ? "step" : undefined} data-testid="step-agent">
+    <li
+      class={states[0]}
+      class:line={states[0] === "done" && !billing?.warning}
+      aria-current={states[0] === "now" ? "step" : undefined}
+      data-testid="step-agent"
+    >
       <span class="num" aria-hidden="true">{#if states[0] === "done"}<Icon name="check" small />{:else}1{/if}</span>
       <div class="text">
-        {#if states[0] === "done"}
+        {#if states[0] === "done" && !billing?.warning}
+          <p class="note"><strong>{names.name(agent ?? "claude")} is ready</strong> · {billing?.paid ?? "Billed to your own account."}</p>
+        {:else if states[0] === "done"}
           <h2>{names.name(agent ?? "claude")} is ready</h2>
           {#if billing?.warning}
             <p class="warning" role="note">{billing.warning}</p>
@@ -134,13 +144,11 @@ function onkeydown(event: KeyboardEvent): void {
           <p class="note" title={chosen.root}>{chosen.root}</p>
         {:else}
           <h2>Choose your project folder</h2>
-          <p class="note">
-            Agents work in a copy; your folder changes only when you keep a result.
-          </p>
           <ProjectList {transport} {opener} bare />
         {/if}
       </div>
     </li>
+    {#if chosen}
     <li class={states[2]} aria-current={states[2] === "now" ? "step" : undefined} data-testid="step-task">
       <span class="num" aria-hidden="true">3</span>
       <div class="text">
@@ -173,6 +181,7 @@ function onkeydown(event: KeyboardEvent): void {
         {/if}
       </div>
     </li>
+    {/if}
   </ol>
 </main>
 
@@ -210,6 +219,16 @@ function onkeydown(event: KeyboardEvent): void {
   }
   li.later {
     background: transparent;
+  }
+  /* A ready agent: one quiet line, no card. */
+  li.line {
+    padding: 0 var(--sp-5);
+    background: transparent;
+    box-shadow: none;
+  }
+  li.line strong {
+    color: var(--text);
+    font-weight: 600;
   }
   .num {
     display: grid;
