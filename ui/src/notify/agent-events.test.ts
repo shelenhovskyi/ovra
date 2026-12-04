@@ -3,7 +3,8 @@ import { FakeAgentCore } from "../agents/fake-core";
 import { agentSessions } from "../agents/sessions.svelte";
 import type { ReviewItem } from "../lib/protocol";
 import { watchAgents } from "./agent-events";
-import { Notifier, type SystemNotifications } from "./notifier.svelte";
+import { Notifier } from "./notifier.svelte";
+import type { SystemNotifications } from "./system.svelte";
 
 const quiet: SystemNotifications = {
   permission: () => "denied",

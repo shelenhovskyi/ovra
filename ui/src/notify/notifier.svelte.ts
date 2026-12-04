@@ -1,7 +1,7 @@
 // In-app notifications (toasts) and, while Ovra is in the background, system
-// notifications through the standard Web Notification API. The desktop app
-// provides that API through its notification plugin, so this code never
-// needs to know where it runs.
+// notifications (`system.svelte.ts`).
+
+import { type SystemNotifications, webNotifications } from "./system.svelte";
 
 type Level = "info" | "attention" | "error";
 
@@ -23,19 +23,6 @@ export type Toast = {
    */
   about?: string[];
 };
-
-type Permission = "granted" | "denied" | "default" | "unsupported";
-
-export interface SystemNotifications {
-  permission(): Permission;
-  /** Asks the person; must run from a click or key press. */
-  request(): Promise<Permission>;
-  show(title: string, body: string, tag: string, onClick: () => void): void;
-  /** Takes back the notification shown with this tag, if it is still there. */
-  close(tag: string): void;
-  /** Whether Ovra is the window the person looks at. */
-  inForeground(): boolean;
-}
 
 /** How long an `info` toast stays. `attention` and `error` stay until dismissed or resolved. */
 export const INFO_MS = 6000;
@@ -61,7 +48,14 @@ export class Notifier {
     }
     const id = this.nextId++;
     if (system && this.system.permission() === "granted" && !this.system.inForeground()) {
-      this.system.show(title, toast.text, toast.key ?? `ovra-${id}`, () => toast.action?.run());
+      const thread = toast.about?.[0];
+      this.system.show(
+        title,
+        toast.text,
+        toast.key ?? `ovra-${id}`,
+        () => toast.action?.run(),
+        thread ? { thread } : undefined,
+      );
     }
     let toasts = [...this.toasts, { ...toast, id }];
     while (toasts.length > MAX_TOASTS) {
@@ -102,38 +96,4 @@ export function overlaps(a: Box, b: Box): boolean {
   const empty = (box: Box) => box.bottom <= box.top || box.right <= box.left;
   if (empty(a) || empty(b)) return false;
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-}
-
-function webNotifications(): SystemNotifications {
-  const api = () => (typeof Notification === "undefined" ? undefined : Notification);
-  const open = new Map<string, Notification>();
-  return {
-    permission: () => api()?.permission ?? "unsupported",
-    request: async () => {
-      const notification = api();
-      if (!notification) return "unsupported";
-      await notification.requestPermission();
-      // Read it back: the desktop app's stand-in may answer with other words.
-      return notification.permission;
-    },
-    show: (title, body, tag, onClick) => {
-      const notification = api();
-      if (!notification) return;
-      const shown = new notification(title, { body, tag });
-      open.set(tag, shown);
-      shown.onclose = () => {
-        if (open.get(tag) === shown) open.delete(tag);
-      };
-      shown.onclick = () => {
-        window.focus();
-        onClick();
-        shown.close();
-      };
-    },
-    close: (tag) => {
-      open.get(tag)?.close();
-      open.delete(tag);
-    },
-    inForeground: () => document.visibilityState === "visible" && document.hasFocus(),
-  };
 }

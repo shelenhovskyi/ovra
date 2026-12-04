@@ -6,6 +6,7 @@ import { approvalQueue } from "../approvals/queue.svelte";
 import { announced } from "../kit/announce.svelte";
 import type { PermissionRequest, ReviewItem } from "../lib/protocol";
 import { Workspace } from "../shell/workspace.svelte";
+import type { More, Permission, SystemNotifications } from "./system.svelte";
 import TestHost from "./TestHost.svelte";
 
 const bash = (id: string): PermissionRequest => ({
@@ -455,5 +456,85 @@ describe("Notifications", () => {
     expect(target.querySelector("[data-testid=toasts-urgent]")?.textContent?.trim()).toBe(
       "Fix the typo needs you: Run ls",
     );
+  });
+
+  it("asks for the permission the first time something needs the person, then tells one notice per task", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    let permission: Permission = "default";
+    let front = true;
+    const shown: { tag: string; body: string; more?: More }[] = [];
+    const closed: string[] = [];
+    const system: SystemNotifications = {
+      asksItself: true,
+      permission: () => permission,
+      request: async () => {
+        permission = "granted";
+        return permission;
+      },
+      show: (_title, body, tag, _click, more) => shown.push({ tag, body, more }),
+      close: (tag) => closed.push(tag),
+      inForeground: () => front,
+    };
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace(), system } });
+    await settle();
+    // Seen in the window: asked for the permission, nothing sent.
+    core.status("s1", { state: "waiting_for_approval" });
+    core.ask(bash("perm1"));
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    expect(permission).toBe("granted");
+    expect(shown).toEqual([]);
+    // Behind: a new request is told, one notice for the task.
+    front = false;
+    core.ask({ ...bash("perm2"), input: { command: "pwd" } });
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    expect(shown.map((s) => [s.tag, s.body, s.more?.ask?.id])).toEqual([
+      ["needs:s1", "2 approvals wait for you", undefined],
+    ]);
+    // One answered elsewhere: said again as it is now, with Allow once for the one left.
+    core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "allow" } });
+    await settle();
+    expect(shown.at(-1)?.more?.ask?.id).toBe("perm2");
+    // Not within the moment after the request came, as on a card.
+    shown.at(-1)?.more?.ask?.answer("allow");
+    await settle();
+    expect(core.sent("permissions.answer")).toEqual([]);
+    vi.setSystemTime(Date.now() + 1000);
+    shown.at(-1)?.more?.ask?.answer("allow");
+    await settle();
+    expect(core.sent("permissions.answer").map((c) => c.params)).toEqual([{ id: "perm2", decision: "allow" }]);
+    await settle();
+    expect(closed).toContain("needs:s1");
+  });
+
+  it("takes a changed notice back instead of showing it over Ovra", async () => {
+    const core = new FakeAgentCore();
+    core.addSession("p1", "Fix the typo", { state: "working" });
+    let front = false;
+    const shown: string[] = [];
+    const closed: string[] = [];
+    const system: SystemNotifications = {
+      permission: () => "granted",
+      request: async () => "granted",
+      show: (_title, body) => shown.push(body),
+      close: (tag) => closed.push(tag),
+      inForeground: () => front,
+    };
+    app = mount(TestHost, { target, props: { transport: core, workspace: new Workspace(), system } });
+    await settle();
+    core.ask(bash("perm1"));
+    core.ask({ ...bash("perm2"), input: { command: "pwd" } });
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    expect(shown.at(-1)).toBe("2 approvals wait for you");
+    const told = shown.length;
+    front = true;
+    core.emit({ type: "permissions.resolved", data: { id: "perm1", decision: "allow" } });
+    await settle();
+    expect(shown).toHaveLength(told);
+    expect(closed).toEqual(["needs:s1"]);
   });
 });

@@ -13,10 +13,10 @@
 // task open in the centre, whose own lines say it.
 import { tick, untrack } from "svelte";
 import { agentSessions } from "../agents/sessions.svelte";
-import { approvalQueue } from "../approvals/queue.svelte";
+import { ARM_MS, approvalQueue } from "../approvals/queue.svelte";
 import { registerCommand } from "../keys/commands";
 import { announce, spoke } from "../kit/announce.svelte";
-import type { PermissionId, SessionId } from "../lib/protocol";
+import type { Decision, PermissionId, SessionId } from "../lib/protocol";
 import { liveNeeds } from "../needs/live.svelte";
 import { intoProjectOf } from "../needs/project";
 import { toolKey, waitingTasks } from "../needs/queue";
@@ -24,7 +24,9 @@ import { showNeed } from "../needs/walk.svelte";
 import { useOvra } from "../shell/context";
 import Icon from "../shell/Icon.svelte";
 import { APPROVALS_KEY, watchAgents } from "./agent-events";
-import { Notifier, overlaps, type SystemNotifications, type Toast } from "./notifier.svelte";
+import { type NeedNotice, needNotices } from "./need-notices";
+import { Notifier, overlaps, type Toast } from "./notifier.svelte";
+import { notifyPrefs, refreshPermission, type SystemNotifications, systemNotifications } from "./system.svelte";
 
 /** What a task's row says too: requests, done tasks and sessions, changes to review. Not errors. */
 function rowSays(toast: Toast): boolean {
@@ -47,7 +49,7 @@ const needs = liveNeeds(transport);
 // svelte-ignore state_referenced_locally
 const sessions = agentSessions(transport);
 // svelte-ignore state_referenced_locally
-const notifier = new Notifier(system);
+const notifier = new Notifier(system ?? systemNotifications(transport));
 
 /** Focuses the request the notification is about, not just the first one. */
 function review(id: PermissionId): void {
@@ -61,6 +63,87 @@ async function openReview(lead: SessionId): Promise<void> {
 }
 
 $effect(() => watchAgents(transport, notifier, review, openReview));
+
+/**
+ * System notifications for what holds a task up, one per task, only for
+ * entries that came while Ovra was behind: what came while it was in front
+ * was seen. The first time something needs the person, Ovra asks for the
+ * permission where the system asks by itself.
+ */
+const told = new Set<string>();
+/** The tags shown, with what each said. */
+const sent = new Map<string, string>();
+let askedOnce = false;
+
+/** As a card would: never within `ARM_MS` of the request's arrival. */
+function answerFromNotice(id: PermissionId, decision: Decision): void {
+  const arrived = approvals.arrived.get(id);
+  if (arrived === undefined || Date.now() - arrived < ARM_MS) return;
+  void approvals.answer(id, decision);
+}
+
+function send(notice: NeedNotice): void {
+  const ask = notice.ask;
+  sent.set(notice.tag, `${notice.body}\n${ask?.id ?? ""}`);
+  // Named only when told: the list changes far more often than a notification is sent.
+  notifier.system.show(
+    sessions.name(notice.lead),
+    notice.body,
+    notice.tag,
+    () => void showNeed(transport, workspace, notice.first),
+    {
+      thread: notice.lead,
+      ...(ask ? { ask: { id: ask.id, answer: (decision) => answerFromNotice(ask.id, decision) } } : {}),
+    },
+  );
+}
+
+function tell(notices: NeedNotice[]): void {
+  const system = notifier.system;
+  const live = new Set(notices.map((n) => n.tag));
+  for (const tag of [...sent.keys()]) {
+    if (live.has(tag)) continue;
+    system.close(tag);
+    sent.delete(tag);
+  }
+  const fresh = notices.filter((n) => n.keys.some((key) => !told.has(key)));
+  told.clear();
+  for (const notice of notices) for (const key of notice.keys) told.add(key);
+  // Told before and changed since (one of two answered): said again, as it is now.
+  const changed = notices.filter(
+    (n) => !fresh.includes(n) && sent.has(n.tag) && sent.get(n.tag) !== `${n.body}\n${n.ask?.id ?? ""}`,
+  );
+  if (fresh.length === 0 && changed.length === 0) return;
+  if (fresh.length > 0 && system.asksItself && system.permission() === "default" && notifyPrefs.system && !askedOnce) {
+    askedOnce = true;
+    void system.request().then((answer) => {
+      if (answer === "granted" && !system.inForeground()) for (const notice of fresh) send(notice);
+    });
+    return;
+  }
+  if (system.permission() !== "granted") return;
+  // In front, a changed one is only taken back: no banner over Ovra.
+  if (system.inForeground()) {
+    for (const notice of changed) {
+      system.close(notice.tag);
+      sent.delete(notice.tag);
+    }
+    return;
+  }
+  for (const notice of [...changed, ...fresh]) send(notice);
+}
+
+$effect(() => {
+  const notices = needNotices(needs.list);
+  untrack(() => tell(notices));
+});
+
+// Back in front: the person may have changed the permission in the system's settings.
+$effect(() => {
+  const again = () => void refreshPermission(transport);
+  window.addEventListener("focus", again);
+  return () => window.removeEventListener("focus", again);
+});
 
 // Seen from another tab or window too: "(2) Ovra" while two things wait in the Needs you list.
 const approvals = approvalQueue(transport);
@@ -78,6 +161,7 @@ $effect(() =>
     id: "notify.enable_system",
     title: "Turn on system notifications",
     run: async () => {
+      notifyPrefs.system = true;
       const answer = await notifier.system.request();
       const text = {
         granted: "System notifications on: Ovra tells you when an agent needs you.",

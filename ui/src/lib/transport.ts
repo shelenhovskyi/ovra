@@ -63,6 +63,11 @@ export interface Transport {
   openPreview?(url: string): Promise<void>;
   /** Draws the whole window at `scale` (1 is the default size; Settings > General). Absent in a browser tab. */
   setZoom?(scale: number): Promise<void>;
+  /**
+   * The app's own system notifications (`app/src/notices.rs`): where they say
+   * `unsupported`, the page's `Notification` is used. Laptop's app window only.
+   */
+  notices?: AppNotices;
   /** Keys of the rows the person picks in the menu-bar icon's menu. Laptop's app window only. */
   onOpenNeed?(listener: (key: string) => void): () => void;
   /** Allow or Deny the person picked for a task's one approval in the menu-bar icon's menu. Laptop's app window only. */
@@ -96,6 +101,33 @@ export type AttentionTask = {
   /** Its one approval's request, spelled out: the menu answers it with Allow or Deny. Null otherwise. */
   ask: string | null;
 };
+
+/** Whether the person allows system notifications; `default` until they were asked. */
+export type NoticePermission = "granted" | "denied" | "default" | "unsupported";
+
+/** One system notification; a later one with the same tag replaces it. */
+export type AppNotice = {
+  tag: string;
+  title: string;
+  body: string;
+  /** Notifications of one thread are grouped: one per task. */
+  thread?: string;
+  /** The one request for approval it is about: it then offers Allow once and Deny. */
+  ask?: string;
+};
+
+/** What the person pressed on a notification: the notification itself, or one of its buttons. */
+export type NoticePressed = { tag: string; ask: string | null; action: "open" | "allow" | "deny" };
+
+export interface AppNotices {
+  permission(): Promise<NoticePermission>;
+  /** Asks the person; the system shows its question only the first time. */
+  request(): Promise<NoticePermission>;
+  /** Rejects with what the system said when it refused. */
+  show(notice: AppNotice): Promise<void>;
+  close(tag: string): Promise<void>;
+  onPressed(listener: (pressed: NoticePressed) => void): () => void;
+}
 
 /** A remote machine as its window knows it: from the app, never from the machine. */
 type RemoteMachine = { id: string; name: string };
@@ -235,6 +267,7 @@ type AppMessage =
   | { menu: string }
   | { need: string }
   | { answer: { key: string; allow: boolean } }
+  | { notice: NoticePressed }
   | { drop: WindowDrop }
   | { dragOver: Point | null }
   | { sshStatus: RemoteLink & { id: string } }
@@ -278,6 +311,7 @@ export function connectTauri(): Transport {
   const installListeners = new Set<(id: string, sent: number, total: number) => void>();
   const needListeners = new Set<(key: string) => void>();
   const answerListeners = new Set<(key: string, allow: boolean) => void>();
+  const noticeListeners = new Set<(pressed: NoticePressed) => void>();
   // Everything the app tells this window comes on the window's own channel:
   // app events would reach every window, a remote machine's too.
   const ready = import("@tauri-apps/api/core").then(async (core) => {
@@ -287,6 +321,7 @@ export function connectTauri(): Transport {
       else if ("need" in message && !machine) for (const listener of needListeners) listener(message.need);
       else if ("answer" in message && !machine)
         for (const listener of answerListeners) listener(message.answer.key, message.answer.allow === true);
+      else if ("notice" in message && !machine) for (const listener of noticeListeners) listener(message.notice);
       else if ("drop" in message) for (const listener of dropListeners) listener(message.drop);
       // The app follows the drag too, so its position is in CSS pixels on every platform.
       else if ("dragOver" in message) for (const listener of overListeners) listener(message.dragOver);
@@ -392,7 +427,31 @@ export function connectTauri(): Transport {
       answerListeners.add(listener);
       return () => answerListeners.delete(listener);
     },
+    notices: appNotices(ready, noticeListeners),
   });
+}
+
+/** The app's notifications through `ovra_notice`; a refusal is an `Error` with the app's words. */
+function appNotices(
+  ready: Promise<<T>(command: string, args?: Record<string, unknown>) => Promise<T>>,
+  listeners: Set<(pressed: NoticePressed) => void>,
+): AppNotices {
+  const call = <T>(call: Record<string, unknown>) =>
+    ready
+      .then((invoke) => invoke<T>("ovra_notice", { call }))
+      .catch((err: unknown) => {
+        throw err instanceof Error ? err : new Error(String(err));
+      });
+  return {
+    permission: () => call<NoticePermission>({ kind: "permission" }),
+    request: () => call<NoticePermission>({ kind: "request" }),
+    show: (notice) => call<void>({ kind: "show", ...notice }),
+    close: (tag) => call<void>({ kind: "close", tag }),
+    onPressed: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
 }
 
 /** The part of `WebSocket` the transport uses, so tests can pass a fake. */

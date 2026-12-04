@@ -4,11 +4,13 @@ import type { Transport } from "../lib/transport";
 import { provideOvra } from "../shell/context";
 import type { Workspace } from "../shell/workspace.svelte";
 import Notifications from "./Notifications.svelte";
+import type { SystemNotifications } from "./system.svelte";
 
-let { transport, workspace }: { transport: Transport; workspace: Workspace } = $props();
+let { transport, workspace, system }: { transport: Transport; workspace: Workspace; system?: SystemNotifications } =
+  $props();
 
 // svelte-ignore state_referenced_locally
 provideOvra({ transport, workspace });
 </script>
 
-<Notifications />
+<Notifications {system} />

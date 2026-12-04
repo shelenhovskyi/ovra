@@ -191,6 +191,26 @@ describe("Ovra outside its window", () => {
       ["tool:2", false],
     ]);
   });
+
+  it("shows the app's notifications and hands back what the person pressed", async () => {
+    tauri.state.channel = null;
+    const transport = connectTauri();
+    await vi.waitFor(() => expect(tauri.state.channel).not.toBeNull());
+    tauri.invoke.mockResolvedValueOnce("default");
+    expect(await transport.notices?.permission()).toBe("default");
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_notice", { call: { kind: "permission" } });
+    tauri.invoke.mockResolvedValueOnce(null);
+    await transport.notices?.show({ tag: "need:s1", title: "Fix login", body: "Run ls", ask: "p1" });
+    expect(tauri.invoke).toHaveBeenCalledWith("ovra_notice", {
+      call: { kind: "show", tag: "need:s1", title: "Fix login", body: "Run ls", ask: "p1" },
+    });
+    tauri.invoke.mockRejectedValueOnce("macOS did not show the notification: not allowed");
+    await expect(transport.notices?.close("need:s1")).rejects.toThrow("not allowed");
+    const pressed: unknown[] = [];
+    transport.notices?.onPressed((p) => pressed.push(p));
+    send({ notice: { tag: "need:s1", ask: "p1", action: "allow" } });
+    expect(pressed).toEqual([{ tag: "need:s1", ask: "p1", action: "allow" }]);
+  });
 });
 
 describe("a remote machine's Tauri window", () => {
@@ -227,6 +247,7 @@ describe("a remote machine's Tauri window", () => {
     expect(transport.openPreview).toBeUndefined();
     expect(transport.onOpenNeed).toBeUndefined();
     expect(transport.onAnswerNeed).toBeUndefined();
+    expect(transport.notices).toBeUndefined();
   });
 
   it("follows its own machine's link only", async () => {

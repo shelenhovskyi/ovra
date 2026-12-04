@@ -1,42 +1,52 @@
 <script lang="ts">
-// Whether Ovra may show system notifications, and the done sound: the old
-// UI's Notifications pane and the board's General page show the same fields.
-import { listCommands } from "../keys/commands";
+// Whether Ovra shows system notifications while it is behind, and the done
+// sound. On by default; where the system asks by itself (the Mac app), Ovra
+// asks the first time something needs the person, or when they turn it on
+// here. A hint only where there is something to do about them.
+import { notifyPrefs, type Permission, refreshPermission, systemNotifications } from "../notify/system.svelte";
+import { useOvra } from "../shell/context";
 import DoneSoundField from "./DoneSoundField.svelte";
 
-let permission = $state(notificationPermission());
+const { transport } = useOvra();
+// svelte-ignore state_referenced_locally
+const system = systemNotifications(transport);
+let permission = $state<Permission>(system.permission());
 
-function notificationPermission(): NotificationPermission | "unsupported" {
-  return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
+$effect(() => {
+  void refreshPermission(transport).then(() => (permission = system.permission()));
+});
+
+async function ask(): Promise<void> {
+  permission = await system.request();
 }
 
-async function turnOn(): Promise<void> {
-  await listCommands()
-    .find((c) => c.id === "notify.enable_system")
-    ?.run();
-  permission = notificationPermission();
+async function onchange(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+  notifyPrefs.system = event.currentTarget.checked;
+  if (notifyPrefs.system && system.permission() === "default") await ask();
 }
 </script>
 
 <div class="xrow">
   <span class="text">
-    <span id="notify-label" title="Shown while Ovra is in the background">System notifications</span>
-    <!-- A hint only where there is something to do about them. -->
-    {#if permission === "denied"}<span class="hint">Allow them for Ovra in your system's settings.</span>{/if}
+    <label for="system-notify" title="Shown while Ovra is in the background">System notifications</label>
+    {#if permission === "unsupported"}
+      <span class="hint">Not available here.</span>
+    {:else if notifyPrefs.system && permission === "denied"}
+      <span class="hint" data-testid="notifications-blocked">Allow them for Ovra in your system's settings.</span>
+    {/if}
   </span>
-  {#if permission === "default"}
-    <button type="button" class="btn sm" aria-describedby="notify-label" onclick={() => void turnOn()}>Turn on</button>
-  {:else}
-    <strong class="state" data-testid="notifications-state"
-      >{{ granted: "On", denied: "Blocked", default: "Off", unsupported: "Not available here" }[permission]}</strong
-    >
+  <!-- A page asks only from a click: on, but never asked. -->
+  {#if notifyPrefs.system && permission === "default" && !system.asksItself}
+    <button type="button" class="btn sm" onclick={() => void ask()}>Allow</button>
   {/if}
+  <input
+    id="system-notify"
+    type="checkbox"
+    role="switch"
+    checked={notifyPrefs.system && permission !== "unsupported"}
+    disabled={permission === "unsupported"}
+    {onchange}
+    data-testid="notifications-state"
+  />
 </div>
 <DoneSoundField />
-
-<style>
-  .state {
-    color: var(--text-2);
-    font-weight: 400;
-  }
-</style>

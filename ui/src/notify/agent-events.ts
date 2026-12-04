@@ -161,8 +161,11 @@ export function watchAgents(
   const asks = (request: PermissionRequest) =>
     `${name(request.session)} needs you: ${describeTool(request.tool, request.input, request.call).action}`;
 
-  /** The one approvals toast: the request itself while it is alone, else how many wait. */
-  function approvalsToast(system: boolean): void {
+  /**
+   * The one approvals toast: the request itself while it is alone, else how many wait. The
+   * system notifications for requests are one per task (`need-notices.ts`), not this one.
+   */
+  function approvalsToast(): void {
     const [first] = pending.values();
     if (!first) {
       notifier.dismissKey(APPROVALS_KEY);
@@ -180,7 +183,7 @@ export function watchAgents(
         action: { label: "Show", run: () => review(first.id) },
       },
       "Approval needed",
-      system,
+      false,
     );
   }
 
@@ -209,7 +212,7 @@ export function watchAgents(
     // A session that just started may not have its title or task yet.
     await sessions.named(request.project, request.session);
     if (!pending.has(request.id)) return;
-    approvalsToast(true);
+    approvalsToast();
     notifier.asked = { id: request.id, text: asks(request) };
   }
 
@@ -222,7 +225,7 @@ export function watchAgents(
         void decided(event.data.project);
         break;
       case "permissions.resolved":
-        if (pending.delete(event.data.id)) approvalsToast(false);
+        if (pending.delete(event.data.id)) approvalsToast();
         break;
       case "agents.status": {
         const { session, project, status } = event.data;
