@@ -20,6 +20,7 @@ test("terminals open from the keyboard, run commands in tabs and hide without en
 
   // The shell computes the answer, so the tty echo of the command alone cannot match.
   const first = panel.getByRole("tabpanel", { name: "Terminal 1" });
+  await expect(first.locator(".xterm-helper-textarea")).toBeFocused();
   await page.keyboard.type("echo ovra-$((1+1))\n");
   await expect(first.locator(".xterm-rows")).toContainText("ovra-2");
 
@@ -27,6 +28,7 @@ test("terminals open from the keyboard, run commands in tabs and hide without en
   await expect(tabs.getByRole("tab")).toHaveText(["Terminal 1", "Terminal 2"]);
   await expect(tabs.getByRole("tab", { name: "Terminal 2" })).toHaveAttribute("aria-selected", "true");
   const second = panel.getByRole("tabpanel", { name: "Terminal 2" });
+  await expect(second.locator(".xterm-helper-textarea")).toBeFocused();
   await page.keyboard.insertText("echo second-$((2+3))");
   await page.keyboard.press("Enter");
   await expect(second.locator(".xterm-rows")).toContainText("second-5");
@@ -77,6 +79,7 @@ test("a terminal redraws output it missed from the core's scrollback, and comes 
 
   await page.keyboard.press("Control+Backquote");
   const rows = page.getByRole("tabpanel", { name: "Terminal 1" }).locator(".xterm-rows");
+  await expect(page.getByRole("tabpanel", { name: "Terminal 1" }).locator(".xterm-helper-textarea")).toBeFocused();
   await page.keyboard.insertText("echo ready-$((0+1))");
   await page.keyboard.press("Enter");
   await expect(rows).toContainText("ready-1");
@@ -124,6 +127,8 @@ test("a path in the output opens on Ctrl+click, and Ctrl+Shift+F finds in the ou
   await page.keyboard.press("Control+Backquote");
   const panel = page.getByRole("tabpanel", { name: "Terminal 1" });
   const rows = panel.locator(".xterm-rows");
+  // The terminal loads with the first one opened, then takes the keys.
+  await expect(panel.locator(".xterm-helper-textarea")).toBeFocused();
   // printf builds the path, so only the output, not the typed line, names the file.
   await page.keyboard.insertText("printf 'at src/%s.rs:2:5 found-%s\\n' main $((1+1))");
   await page.keyboard.press("Enter");

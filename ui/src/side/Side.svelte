@@ -20,7 +20,6 @@
 // review's decision bar), so the person can decide without stepping back.
 import { type Snippet, tick, untrack } from "svelte";
 import DidAlone from "../access/DidAlone.svelte";
-import AgentScreen from "../agents/AgentScreen.svelte";
 import { providers } from "../agents/providers.svelte";
 import { agentSessions } from "../agents/sessions.svelte";
 import { isEnded } from "../agents/status";
@@ -463,7 +462,10 @@ $effect(() => {
       {#if scope === "task" && info}
         {#if info.terminal}
           <div class="fill" data-bleed>
-            <AgentScreen session={info.id} ended={isEnded(info.status)} agent={names.name(info.agent)} />
+            <!-- Loaded when first shown: xterm stays out of the window's first load. -->
+            {#await import("../agents/AgentScreen.svelte") then { default: AgentScreen }}
+              <AgentScreen session={info.id} ended={isEnded(info.status)} agent={names.name(info.agent)} />
+            {/await}
           </div>
         {:else}
           <div class="pad">

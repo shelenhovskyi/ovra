@@ -1,6 +1,6 @@
 import type { ILink, ILinkProvider } from "@xterm/xterm";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { listCommands } from "../keys/commands";
 import type { Project } from "../lib/protocol";
 import { CoreError } from "../lib/transport";
@@ -121,6 +121,8 @@ vi.mock("@xterm/addon-fit", () => ({
 
 const PROJECT: Project = { id: "p1", name: "demo", root: "/w/demo", last_opened_ms: null, trusted: false };
 const cleanups: (() => void)[] = [];
+// The panel loads its view on first use; loaded once here, it is there by the next tick.
+beforeAll(() => import("./TerminalView.svelte"));
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   xterms.length = 0;

@@ -26,7 +26,7 @@ import { clipboardKeys } from "./keys";
 import { handleOpenTerminalIn, handleShowTerminal } from "./open-in";
 import { loadOpen, loadScreenReader, saveOpen, saveScreenReader, tabStore } from "./prefs";
 import { exitNotice, LOST_NOTICE, type TerminalSession, TerminalSessions } from "./sessions.svelte";
-import TerminalView from "./TerminalView.svelte";
+import type TerminalView from "./TerminalView.svelte";
 
 const { transport, workspace } = useOvra();
 const savedTabs = tabStore();
@@ -112,9 +112,21 @@ function rememberFocus(): void {
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 }
 
+// Fetched once the window is up, so the first terminal opens at once.
+$effect(() => {
+  const soon = setTimeout(() => void import("./TerminalView.svelte"), 1_000);
+  return () => clearTimeout(soon);
+});
+
+/** The tab to focus once its view has loaded (the first terminal loads xterm). */
+let focusWhenLoaded: number | null = null;
+
 async function focusActive(): Promise<void> {
   await tick();
-  if (active) xterms.get(active.key)?.focus();
+  if (!active) return;
+  const terminal = xterms.get(active.key);
+  if (terminal) terminal.focus();
+  else focusWhenLoaded = active.key;
 }
 
 function setOpen(value: boolean): void {
@@ -132,6 +144,7 @@ export async function show(): Promise<void> {
 
 /** Hides the panel; the shells keep running. Focus inside goes back to where it was before. */
 export function hide(): void {
+  focusWhenLoaded = null;
   const hadFocus = focusInPanel();
   setOpen(false);
   if (hadFocus && returnFocus?.isConnected) returnFocus.focus();
@@ -378,6 +391,8 @@ $effect(() => {
             <button type="button" class="link" onclick={() => restart(session)}>Restart</button>
           </div>
         {/if}
+        <!-- Loaded with the first terminal: xterm stays out of the window's first load. -->
+        {#await import("./TerminalView.svelte") then { default: TerminalView }}
         <TerminalView
           bind:this={views[session.key]}
           {session}
@@ -389,8 +404,13 @@ $effect(() => {
           onterminal={(terminal) => {
             if (terminal) xterms.set(session.key, terminal);
             else xterms.delete(session.key);
+            if (terminal && focusWhenLoaded === session.key) {
+              focusWhenLoaded = null;
+              terminal.focus();
+            }
           }}
         />
+        {/await}
       </div>
     {/each}
   </div>
