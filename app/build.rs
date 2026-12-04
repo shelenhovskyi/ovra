@@ -16,6 +16,7 @@ fn main() {
         "ovra_preview_open",
         "ovra_attention",
         "ovra_global_shortcut",
+        "ovra_notice",
         "ovra_zoom",
     ]);
     remote_builds();

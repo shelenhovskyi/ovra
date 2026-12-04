@@ -56,8 +56,12 @@ tokio = { workspace = true, features = ["sync", "time"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Turns WebKit's 60 fps cap off on ProMotion displays (`src/frame_rate.rs`).
 objc2 = "0.6"
+# System notifications with Allow once / Deny (`src/notices/mac.rs`).
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSSet", "NSString"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
-# The workspace forbids `unsafe`; only `src/frame_rate.rs` allows it.
+# The workspace forbids `unsafe`; only `src/frame_rate.rs` and `src/notices/mac.rs` allow it.
 [lints.rust]
 unreachable_pub = "warn"
 unsafe_code = "deny"

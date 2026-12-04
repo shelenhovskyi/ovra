@@ -8,6 +8,7 @@ mod frame_rate;
 mod glyph;
 mod mailbox;
 mod menu;
+mod notices;
 mod outside;
 mod preview;
 mod remote;
@@ -188,6 +189,17 @@ fn ovra_attention(
     outside
         .show(&app, &attention)
         .map_err(|err| format!("Ovra could not update its menu-bar icon: {err}"))
+}
+
+/// The app's own system notifications, for the main window only
+/// (`notices`): their permission, and showing or taking back one.
+#[tauri::command]
+async fn ovra_notice(
+    window: tauri::WebviewWindow,
+    call: notices::NoticeCall,
+) -> Result<Option<&'static str>, String> {
+    main_only(&window)?;
+    notices::run(call).await
 }
 
 /// The keys that bring Ovra up from any app, as the person set them in
@@ -501,6 +513,7 @@ fn main() {
             app.manage(ServersDir(servers_dir));
             app.manage(remote::Remotes::new(ssh));
             app.manage(mailbox::Mailboxes::default());
+            notices::setup(app.handle());
             app.manage(outside::Outside::default());
             app.manage(Importer {
                 fs: fs.clone(),
@@ -563,6 +576,7 @@ fn main() {
             ovra_preview_open,
             ovra_attention,
             ovra_global_shortcut,
+            ovra_notice,
             ovra_zoom
         ])
         .build(tauri::generate_context!());

@@ -241,6 +241,7 @@ mod tests {
                 "allow-ovra-remote-install",
                 "allow-ovra-attention",
                 "allow-ovra-global-shortcut",
+                "allow-ovra-notice",
                 "allow-ovra-zoom",
                 "allow-ovra-preview-open",
                 "core:window:allow-start-dragging",
