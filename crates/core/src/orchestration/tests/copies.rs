@@ -132,3 +132,33 @@ async fn a_new_copy_goes_into_the_project_and_its_leftovers_are_found_there() {
     };
     assert_eq!(left, Vec::new(), "the task's own copy is no leftover");
 }
+
+#[tokio::test]
+async fn a_session_in_the_project_folder_starts_with_the_copies_folder_made() {
+    let f = fx(say()).await;
+    let asked = || {
+        f.wt.copies_dirs_asked
+            .lock()
+            .map(|a| a.clone())
+            .unwrap_or_default()
+    };
+    let mut rx = f.core.subscribe();
+    let start = json!({"method": "agents.start", "params": {
+        "project": "p1", "agent": "claude", "mode": "direct", "prompt": "go"}});
+    let Response::Agents(crate::protocol::agents::AgentsResponse::Session(info)) =
+        ok(&f.core, start).await
+    else {
+        panic!("not started");
+    };
+    until(&mut rx, &info.id.0, AgentStatus::Idle).await;
+    // Made before its sandbox: Linux and Windows protect only what exists.
+    assert_eq!(asked(), vec![PathBuf::from(ROOT)]);
+    // A worker's session works in its copy: only its task asks, for the
+    // project's root, never for the copy.
+    let worker = solo_task(&f).await;
+    assert!(
+        !asked().contains(&PathBuf::from(&worker.worktree)),
+        "{:?}",
+        asked()
+    );
+}
