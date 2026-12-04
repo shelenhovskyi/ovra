@@ -297,6 +297,7 @@ fn a_language_server() {
         Some(root.dir("data/lsp/p1/rust/target").into()),
     )];
     let plan = Plan::server(&setup, &profile, &line).unwrap();
+    assert!(!plan.developer_tools);
     assert_eq!(plan.write, vec![root.dir("data/lsp/p1/rust")]);
     assert!(plan.read.contains(&root.dir("projects/app")));
     assert_eq!(plan.net, Net::Blocked);
@@ -556,6 +557,7 @@ fn the_browser_writes_only_its_profile_and_reaches_only_the_bridge() {
         OsString::from("--proxy-server=http://elsewhere:1")
     );
     let plan = Plan::browser(&setup, &profile, &line).unwrap();
+    assert!(!plan.developer_tools);
     let work_dir = real(&profile.work_dir).unwrap();
     assert_eq!(plan.write, vec![work_dir.clone()]);
     assert!(plan.write_files.is_empty() && plan.protected.is_empty());

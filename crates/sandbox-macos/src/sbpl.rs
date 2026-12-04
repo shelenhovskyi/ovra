@@ -35,9 +35,9 @@ const KEYCHAIN_HELPER: &str = r#"(regex #"/[gG][iI][tT]-[cC][rR][eE][dD][eE][nN]
 /// settings, use `/dev/null` and the ptys it opens itself (no `/dev/tty`:
 /// the helper leaves the person's terminal with `setsid`), and look up the
 /// few system services that resolve users, read preferences, log, and
-/// check certificates (agents add Xcode's, `DEVELOPER`). Not the keychain (`com.apple.SecurityServer`): it
-/// would answer for any item `/usr/bin/security` may read, the person's
-/// `gh` login among them, so `claude` in the sandbox keeps its login in
+/// check certificates (agents add Xcode's, `DEVELOPER`). Not the keychain
+/// (`com.apple.SecurityServer`): it would answer for any item
+/// `/usr/bin/security` may read, the person's `gh` login among them, so `claude` in the sandbox keeps its login in
 /// its file instead. No service that starts programs outside the sandbox
 /// (Launch Services, `launchd` jobs) and no DNS: names are resolved by the
 /// netproxy.
@@ -133,7 +133,8 @@ pub(crate) fn chrome(app: &str) -> Result<String> {
 /// simulators, and what it launches there runs outside the sandbox, with
 /// the person's files and an open network: the owner accepted that for
 /// Xcode and simulators inside a task's boundary (2026-12-04). Core
-/// Services opens nothing: Launch Services still refuses `lsopen`.
+/// Services should open nothing, as `lsopen` stays refused: to check on
+/// a Mac (`docs/specs/sandbox-macos.md`, checklist step 12).
 const DEVELOPER: &str = r#"(allow mach-lookup
   (global-name "com.apple.TrustEvaluationAgent")
   (global-name "com.apple.SystemConfiguration.configd")

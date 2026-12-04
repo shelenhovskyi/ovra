@@ -136,6 +136,11 @@ must do) and ADR 0011 (`ProviderLists`).
 
 Sessions report these (`GAPS` in `src/lib.rs`):
 
+- apps an agent runs in a simulator: they run outside the sandbox, with
+  the person's files and an open network (owner's choice, 2026-12-04,
+  `docs/specs/task-boundary.md`);
+- names of files that change anywhere, through FSEvents (agents, for
+  Xcode's tools);
 - other apps' preferences, read through `cfprefsd` (`defaults read`);
 - whether a file exists, and its size, anywhere on the Mac;
 - the session's proxy and its token, for the person's other programs that
