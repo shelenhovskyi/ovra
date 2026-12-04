@@ -174,6 +174,51 @@ it("takes the focus to the chosen tab, into the overlay and back, covers what li
   target.remove();
 });
 
+it("gives the focus back to the opener drawn again while the side was open", async () => {
+  const transport: Transport = {
+    call: (() => new Promise(() => {})) as unknown as Transport["call"],
+    onEvent: () => () => {},
+  };
+  const workspace = new Workspace();
+  const target = document.createElement("div");
+  document.body.append(target);
+  app = mount(TestHost, { target, props: { transport, workspace } });
+  flushSync();
+  const bar = document.createElement("div");
+  document.body.append(bar);
+  const draw = () => {
+    const button = document.createElement("button");
+    button.dataset.testid = "review-show-changes";
+    button.dataset.need = "review:r1";
+    bar.replaceChildren(button);
+    return button;
+  };
+  draw().focus();
+  workspace.setSide({ open: true, tab: "changes" });
+  flushSync();
+  await tick();
+  const again = draw();
+  workspace.setSide({ open: false });
+  flushSync();
+  await tick();
+  expect(document.activeElement).toBe(again);
+
+  // The bar draws it only once the side has gone: the header holds the focus until then.
+  workspace.setSide({ open: true, tab: "changes" });
+  flushSync();
+  await tick();
+  bar.replaceChildren();
+  workspace.setSide({ open: false });
+  flushSync();
+  await tick();
+  expect(document.activeElement?.getAttribute("data-testid")).toBe("centre-side");
+  const later = draw();
+  await new Promise((done) => queueMicrotask(() => done(null)));
+  expect(document.activeElement).toBe(later);
+  bar.remove();
+  target.remove();
+});
+
 it("shows a split task's parts by their own names, without a count of nothing, and switches between them", () => {
   const transport: Transport = {
     call: (() => new Promise(() => {})) as unknown as Transport["call"],

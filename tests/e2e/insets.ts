@@ -4,7 +4,7 @@
 // in from the right (2026-12-04): the panel had taken the capsule's padding
 // away. `crampedButtons` runs in the page: it lists every shown `.btn` (not
 // an icon-only circle) whose drawn content, the text and the icons' ink
-// rather than their square boxes, starts or ends closer than --sp-2 (8 px)
+// rather than their square boxes, and empty marks such as a dot, starts or ends closer than --sp-2 (8 px)
 // to the capsule's edge, or, in a capsule that centres its content, sits
 // more than 4 px nearer one end than the other.
 
@@ -74,6 +74,12 @@ export function crampedButtons(within: string | null = null): Cramped[] {
         right: r.left + (ink.x - view.x + ink.width + stroke / 2) * scale,
         width: ink.width,
       });
+    }
+    // A drawn mark without text or ink of its own (the running dot) is content too.
+    for (const mark of button.querySelectorAll<HTMLElement>("[aria-hidden=true]:not(svg):empty")) {
+      const r = mark.getBoundingClientRect();
+      // A layer under the whole capsule is not a mark.
+      if (mark.checkVisibility() && r.width < box.width / 3) take(r);
     }
     if (left === Number.POSITIVE_INFINITY) continue;
     const gap = { left: left - box.left, right: box.right - right };

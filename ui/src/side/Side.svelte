@@ -29,6 +29,7 @@ import TaskCode from "../code/TaskCode.svelte";
 import { reviewInbox } from "../inbox/reviews.svelte";
 import { registerBoardCommand } from "../keys/board-commands";
 import { formatShortcut, isApple } from "../keys/shortcut";
+import { focusWhenDrawn } from "../kit/drawn";
 import { appear, type Box, reveal } from "../kit/motion";
 import StatusGlyph from "../kit/StatusGlyph.svelte";
 import { WORD, WORD_GLYPH, type Word, word, wordStatus } from "../kit/status";
@@ -304,6 +305,17 @@ const ids = $derived(`side-${selected}`);
  */
 let over = $state<HTMLElement>();
 let opener: HTMLElement | null = null;
+/**
+ * The opener drawn again while the side was open: its bar redrew it, or put
+ * the next step for the same need (Keep after Show changes) in its place.
+ */
+function drawnAgain(gone: HTMLElement | null): HTMLElement | null {
+  const need = gone?.dataset.need;
+  const id = gone?.dataset.testid;
+  if (need) return document.querySelector<HTMLElement>(`[data-need="${CSS.escape(need)}"]`);
+  return id ? document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`) : null;
+}
+
 let was = untrack(() => ({ selected, open: side.open, width: side.width, tab }));
 $effect.pre(() => {
   const now = { selected, open: side.open, width: side.width, tab };
@@ -333,9 +345,11 @@ $effect.pre(() => {
     if (now.open && !before.open) {
       if (!taken) tabButtons[tab]?.focus();
     } else if (!now.open && (inside || lost)) {
-      const back = opener?.isConnected ? opener : null;
+      const gone = opener;
       opener = null;
-      (back ?? document.querySelector<HTMLElement>('[data-testid="centre-side"]'))?.focus();
+      if (gone?.isConnected) gone.focus();
+      // Gone: "Changes N" holds the focus until the bar draws the same need again.
+      else focusWhenDrawn(() => drawnAgain(gone), document.querySelector<HTMLElement>('[data-testid="centre-side"]'));
     } else if (now.open && (inside || lost))
       (now.width === "side" ? slot : over)?.querySelector<HTMLElement>("[data-width-toggle]")?.focus();
   });

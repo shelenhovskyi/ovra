@@ -7,6 +7,7 @@
 
 import { tick } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
+import { focusWhenDrawn } from "../kit/drawn";
 import { unowned } from "../kit/unowned.svelte";
 import type { Transport } from "../lib/transport";
 import type { TaskTab, Workspace } from "../shell/workspace.svelte";
@@ -34,10 +35,11 @@ export async function openNeed(transport: Transport, workspace: Workspace, need:
 export async function showNeed(transport: Transport, workspace: Workspace, need: Need): Promise<void> {
   await openNeed(transport, workspace, need);
   await tick();
-  const shown =
-    document.querySelector<HTMLElement>(`[data-need="${CSS.escape(need.key)}"]`) ??
-    document.querySelector<HTMLElement>(`[data-need-lead="${CSS.escape(need.lead)}"]`);
-  shown?.focus();
+  // A review bar may load its review a moment later: its task holds the focus until then.
+  focusWhenDrawn(
+    () => document.querySelector<HTMLElement>(`[data-need="${CSS.escape(need.key)}"]`),
+    document.querySelector<HTMLElement>(`[data-need-lead="${CSS.escape(need.lead)}"]`),
+  );
 }
 
 export class NeedsWalk {

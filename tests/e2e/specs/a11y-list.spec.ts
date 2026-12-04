@@ -109,9 +109,9 @@ test("the new window passes axe and keeps the focus along a task, the side and b
     await page.keyboard.press("Escape");
     await expect(side.getByRole("button", { name: "Expand the side" })).toBeFocused();
     await page.keyboard.press("Escape");
-    // The focus goes back to Show changes.
+    // The focus goes back to Show changes, or to Keep when the changes counted as seen meanwhile.
     await expect(side).toBeHidden();
-    await expect(more).toBeFocused();
+    await expect(centre.getByTestId("review-decision").locator("[data-need]")).toBeFocused();
 
     // Next to a part's review lands on the task's decision bar, where its parts are kept together, not on the task's row.
     await next();
