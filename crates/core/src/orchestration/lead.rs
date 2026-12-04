@@ -832,6 +832,9 @@ pub(super) async fn resume_asked(
         if level == AccessLevel::FullAccess {
             return Some("it runs with Full access; open it to continue it yourself");
         }
+        if level == AccessLevel::Bypass {
+            return Some("it runs with Bypass; open it to continue it yourself");
+        }
         (level > ceiling).then_some(
             "its access level is above the one new tasks get now; open it to continue it yourself",
         )

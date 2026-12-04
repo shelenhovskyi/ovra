@@ -13,7 +13,7 @@ use crate::protocol::permissions::{
     Decision, PermissionAnswer, PermissionId, PermissionRequest, PermissionsEvent,
 };
 use crate::protocol::policy::{
-    AccessLevel, Policy, PolicyAction, PolicyEvent, PolicyRequest, PolicyResponse, PolicyRule,
+    Policy, PolicyAction, PolicyEvent, PolicyRequest, PolicyResponse, PolicyRule,
 };
 use crate::protocol::projects::ProjectId;
 use crate::protocol::{ErrorCode, ProtocolError, Response};
@@ -215,8 +215,8 @@ pub(crate) fn handle(core: &Core, request: PolicyRequest) -> Result<Response, Pr
             for rule in &policy.rules {
                 check(rule)?;
             }
-            if policy.new_tasks == Some(AccessLevel::FullAccess) {
-                access::check(Some(core), AccessLevel::FullAccess)?;
+            if let Some(level) = policy.new_tasks {
+                access::check(Some(core), level)?;
             }
             // Comparing and storing under one lock: two changes built from
             // the same policy cannot both be kept.

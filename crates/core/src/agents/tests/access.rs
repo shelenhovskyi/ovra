@@ -482,9 +482,68 @@ async fn full_access_runs_what_no_rule_decides_but_never_the_always_asks_list() 
 }
 
 #[tokio::test]
-async fn only_a_full_access_session_runs_outside_the_sandbox() {
+async fn bypass_runs_everything_but_what_the_persons_deny_rules_refuse() {
+    let rules = json!({"rules": [
+        {"tool": "Bash", "match": "git push", "action": "deny"},
+        {"tool": "Edit", "match": "src/a.rs", "action": "ask"},
+    ]});
+    let lines = decided(Some("bypass"), rules).await;
+    insta::assert_snapshot!(lines.join("\n"), @r#"
+    Read {"file_path":"src/a.rs"}: runs
+    Read {"file_path":"/etc/passwd"}: runs
+    Edit {"file_path":"src/a.rs"}: runs
+    Bash {"command":"git status"}: runs
+    Bash {"command":"npm test"}: runs
+    Bash {"command":"git push"}: refused
+    WebFetch {"url":"https://docs.rs/serde"}: runs
+    "#);
+}
+
+#[tokio::test]
+async fn bypass_runs_the_always_asks_list_too_and_logs_each_call() {
+    let (core, audit) = running("bypass").await;
+    for command in [
+        "git push origin main",
+        "gh pr list",
+        "cat ~/.ssh/id_rsa",
+        "cd .. && ls",
+    ] {
+        let request = crate::fakes::tool("Bash", json!({ "command": command }));
+        let answer = host(&core).ask(request, None, None).await;
+        assert_eq!(answer.decision, Decision::Allow, "{command}");
+    }
+    use crate::services::AuditLog;
+    let entries = audit.list(&ProjectId("p1".into()), Default::default(), 100);
+    let logged = entries
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| {
+            matches!(&e.event, AuditEvent::ToolDecided { allowed: true,
+                by: crate::protocol::audit::DecidedBy::Policy { rule }, .. } if rule == "bypass")
+        })
+        .count();
+    assert_eq!(logged, 4);
+}
+
+#[tokio::test]
+async fn bypass_is_refused_on_a_remote_machine_before_anything_starts() {
+    let core = Core::builder("remote")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(Arc::new(ScriptedAgent::default()))
+        .build();
+    project(&core).await;
+    let mut begin = start("x");
+    begin["params"]["access"] = json!("bypass");
+    assert_eq!(code(&core, begin).await, ErrorCode::BadRequest);
+    let set = json!({"method": "policy.set", "params": {"project": "p1",
+        "policy": {"rules": [], "new_tasks": "bypass"}}});
+    assert_eq!(code(&core, set).await, ErrorCode::BadRequest);
+}
+
+#[tokio::test]
+async fn only_full_access_and_bypass_sessions_run_outside_the_sandbox() {
     let mut outside = Vec::new();
-    for level in ["ask_first", "work_alone", "full_access"] {
+    for level in ["ask_first", "work_alone", "full_access", "bypass"] {
         let agent = Arc::new(ScriptedAgent::default());
         let core = Core::builder("test")
             .projects(Arc::new(MemoryProjects::default()))
@@ -496,7 +555,7 @@ async fn only_a_full_access_session_runs_outside_the_sandbox() {
         ok(&core, begin).await;
         outside.push(super::lock_started(&agent, 0).outside_sandbox);
     }
-    assert_eq!(outside, [false, false, true]);
+    assert_eq!(outside, [false, false, true, true]);
 }
 
 #[cfg(unix)]

@@ -16,3 +16,5 @@ layout of `docs/specs/redesign-board.md`):
 - [0022](0022-one-needs-you-list.md) One "needs you" list.
 - [0023](0023-ios-simulator-through-xcode-tools.md) The iOS Simulator
   through Xcode's own tools (accepted).
+- [0024](0024-bypass.md) Bypass: a level where nothing asks, the
+  default for new projects (accepted).

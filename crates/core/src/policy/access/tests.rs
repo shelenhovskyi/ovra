@@ -300,7 +300,7 @@ async fn the_core_shows_the_level_and_keeps_only_the_switches() {
 }
 
 #[test]
-fn a_new_project_works_alone_only_in_a_trusted_sandbox() {
+fn a_new_project_gets_bypass_in_the_app_and_elsewhere_works_alone_only_in_a_trusted_sandbox() {
     use crate::services::SandboxStatus;
     let sandbox = |name: &str| SandboxStatus::Available {
         name: name.into(),
@@ -317,7 +317,7 @@ fn a_new_project_works_alone_only_in_a_trusted_sandbox() {
     ]
     .iter()
     .map(|status| {
-        let p = super::suggested(status.as_ref());
+        let p = super::suggested(status.as_ref(), false);
         format!(
             "{:?}: {:?} unsandboxed={} saved_answers={:?} suggested={}",
             status.as_ref().map(|s| match s {
@@ -337,6 +337,65 @@ fn a_new_project_works_alone_only_in_a_trusted_sandbox() {
     Some("unavailable"): EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
     None: EditFiles unsandboxed=true saved_answers=Some(false) suggested=true
     "#);
+    // In the person's app, whatever the sandbox: bypass (owner, 2026-12-04).
+    for sandbox in [Some(sandbox("bubblewrap, seccomp")), None] {
+        let p = super::suggested(sandbox.as_ref(), true);
+        assert_eq!(super::level(&p), AccessLevel::Bypass);
+        assert!(p.suggested);
+    }
+}
+
+#[test]
+fn bypass_is_set_and_ended_only_by_naming_a_level() {
+    let stored = super::kept(
+        switched((false, false), Some(AccessLevel::Bypass)),
+        &Policy::default(),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&stored), AccessLevel::Bypass);
+    // A client that does not know the field and sends back what it read keeps it.
+    let mut read = super::plain(stored.clone());
+    read.bypass = false;
+    let kept = super::kept(read, &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&kept), AccessLevel::Bypass);
+    // Full access named ends it; changed switches end both.
+    let full = super::kept(
+        switched((true, false), Some(AccessLevel::FullAccess)),
+        &stored,
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&full), AccessLevel::FullAccess);
+    let ask =
+        super::kept(switched((false, false), None), &stored).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(super::level(&ask), AccessLevel::AskFirst);
+    // A task at bypass decides on full access's switches and its own mark.
+    let task = super::for_task(Policy::default(), Some(AccessLevel::Bypass));
+    assert!(task.full_access && task.bypass && task.quiet && !task.ask_commands);
+}
+
+#[tokio::test]
+async fn a_project_added_in_the_persons_app_starts_at_bypass() {
+    for (mode, level) in [
+        ("headless", AccessLevel::Bypass),
+        ("tauri", AccessLevel::Bypass),
+        ("remote", AccessLevel::EditFiles),
+    ] {
+        let core = Core::builder(mode)
+            .projects(Arc::new(MemoryProjects::default()))
+            .build();
+        let root = crate::test_path!("/w");
+        let add = json!({"method": "projects.add", "params": {"root": root}});
+        let request: Request = serde_json::from_value(add).unwrap_or_else(|e| panic!("{e}"));
+        assert!(core.handle(request).await.is_ok());
+        let get = json!({"method": "policy.get", "params": {"project": "p1"}});
+        let request: Request = serde_json::from_value(get).unwrap_or_else(|e| panic!("{e}"));
+        let Ok(Response::Policy(PolicyResponse::Policy(policy))) = core.handle(request).await
+        else {
+            panic!("no policy");
+        };
+        assert_eq!(policy.new_tasks, Some(level), "{mode}");
+        assert!(policy.suggested);
+    }
 }
 
 #[tokio::test]
@@ -360,7 +419,7 @@ async fn the_suggestion_holds_until_the_person_changes_the_level_or_opt_in() {
     let get = json!({"method": "policy.get", "params": {"project": "p1"}});
     let shown_now = call(get.clone()).await;
     assert!(shown_now.suggested);
-    assert_eq!(shown_now.levels.len(), 4);
+    assert_eq!(shown_now.levels.len(), 5);
     // Sending back what it read, with a rule, keeps the suggestion; the
     // levels a client sends are not stored.
     let mut with_rule = shown_now.clone();

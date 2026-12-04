@@ -24,6 +24,7 @@ fn quiet(rules: Vec<PolicyRule>) -> Policy {
         saved_answers: None,
         unsandboxed_commands: false,
         full_access: false,
+        bypass: false,
         new_tasks: None,
         suggested: false,
         levels: Vec::new(),

@@ -9,23 +9,28 @@ use crate::protocol::policy::{AccessLevel, Policy};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::SandboxStatus;
 
+/// The rule name bypass decides by, in the activity log.
+pub(crate) const BYPASS_RULE: &str = "bypass";
+
 /// The level of the project's new tasks.
 pub(crate) fn level(policy: &Policy) -> AccessLevel {
-    if policy.full_access {
+    if policy.full_access && policy.bypass {
+        AccessLevel::Bypass
+    } else if policy.full_access {
         AccessLevel::FullAccess
     } else {
         AccessLevel::from_switches(policy.quiet, policy.ask_commands)
     }
 }
 
-/// `bad_request` for a level this core never gives: full access on a
-/// remote machine (or a core shutting down).
+/// `bad_request` for a level this core never gives: full access or bypass
+/// on a remote machine (or a core shutting down).
 pub(crate) fn check(core: Option<&crate::Core>, level: AccessLevel) -> Result<(), ProtocolError> {
     let remote = core.is_none_or(crate::Core::on_remote_machine);
-    if level == AccessLevel::FullAccess && remote {
+    if level.outside_sandbox() && remote {
         return Err(ProtocolError::new(
             ErrorCode::BadRequest,
-            "full access is never given on a remote machine",
+            "full access and bypass are never given on a remote machine",
         ));
     }
     Ok(())
@@ -34,33 +39,35 @@ pub(crate) fn check(core: Option<&crate::Core>, level: AccessLevel) -> Result<()
 /// `policy` as it decides the calls of a session whose task has `level`:
 /// the level's switches instead of the project's; the project's own
 /// without one. Rules and the other switches are the project's. Full
-/// access decides on Work alone's switches and then by `policy::full`.
+/// access and bypass decide on Work alone's switches, then on their own.
 pub(crate) fn for_task(mut policy: Policy, level: Option<AccessLevel>) -> Policy {
     if let Some(level) = level {
         // Full access decides on Work alone's switches, then on its own
         // (`policy::full`).
         (policy.quiet, policy.ask_commands) = level.switches().unwrap_or((true, false));
-        policy.full_access = level == AccessLevel::FullAccess;
+        policy.full_access = level.outside_sandbox();
+        policy.bypass = level == AccessLevel::Bypass;
     }
     policy
 }
 
 /// The levels a task may be given, from the strictest.
-const LEVELS: [AccessLevel; 4] = [
+const LEVELS: [AccessLevel; 5] = [
     AccessLevel::AskFirst,
     AccessLevel::EditFiles,
     AccessLevel::WorkAlone,
     AccessLevel::FullAccess,
+    AccessLevel::Bypass,
 ];
 
 /// `policy` as clients see it: with the level it means and the levels
-/// this core gives (no full access on a remote machine).
+/// this core gives (neither full access nor bypass on a remote machine).
 pub(super) fn shown(mut policy: Policy, remote: bool) -> Policy {
     policy.new_tasks = Some(level(&policy));
     policy.levels = LEVELS
         .iter()
         .copied()
-        .filter(|l| !(remote && *l == AccessLevel::FullAccess))
+        .filter(|l| !(remote && l.outside_sandbox()))
         .collect();
     policy
 }
@@ -72,23 +79,28 @@ pub(super) fn plain(mut policy: Policy) -> Policy {
     policy
 }
 
-/// The policy of a project added now (ADR 0019, D1): Work alone where a
-/// sandbox quiet mode trusts is on, else Edit files with the level opt-in
-/// on and saved answers off. Marked as suggested.
-pub(crate) fn suggested(sandbox: Option<&SandboxStatus>) -> Policy {
+/// The policy of a project added now: with `bypass` (the person's own app,
+/// ADR 0024) Bypass, else Work alone where a sandbox quiet mode trusts is
+/// on and Edit files where none is (ADR 0019, D1); the level opt-in on and
+/// saved answers off without a trusted sandbox. Marked as suggested.
+pub(crate) fn suggested(sandbox: Option<&SandboxStatus>, bypass: bool) -> Policy {
     let trusted = matches!(sandbox, Some(SandboxStatus::Available { name, .. })
         if super::quiet::trusts_sandbox(name));
-    let level = if trusted {
+    let level = if bypass {
+        AccessLevel::Bypass
+    } else if trusted {
         AccessLevel::WorkAlone
     } else {
         AccessLevel::EditFiles
     };
-    let (quiet, ask_commands) = level.switches().unwrap_or_default();
+    let (quiet, ask_commands) = level.switches().unwrap_or((true, false));
     Policy {
         quiet,
         ask_commands,
         unsandboxed: !trusted,
         saved_answers: (!trusted).then_some(false),
+        full_access: level.outside_sandbox(),
+        bypass: level == AccessLevel::Bypass,
         suggested: true,
         ..Policy::default()
     }
@@ -116,21 +128,25 @@ pub(super) fn kept(asked: Policy, stored: &Policy) -> Result<Policy, ProtocolErr
     // stored without it could come back on without the second press.
     policy.unsandboxed_commands &= policy.unsandboxed;
     let switched = (policy.quiet, policy.ask_commands) != (stored.quiet, stored.ask_commands);
-    // Full access is set only by naming it: a client that does not know
-    // the field keeps it, unless it changed the switches itself.
+    // Full access and bypass are set only by naming them: a client that
+    // does not know the fields keeps them, unless it changed the switches
+    // itself.
     policy.full_access = stored.full_access && !switched;
+    policy.bypass = stored.bypass && policy.full_access;
     let Some(wanted) = asked.new_tasks else {
         return Ok(policy);
     };
     if wanted == level(stored) {
         policy.full_access = stored.full_access;
+        policy.bypass = stored.bypass;
         return Ok(policy);
     }
     if switched && AccessLevel::from_switches(policy.quiet, policy.ask_commands) != wanted {
         return bad("new_tasks and the quiet and ask_commands switches name different levels");
     }
     (policy.quiet, policy.ask_commands) = wanted.switches().unwrap_or((true, false));
-    policy.full_access = wanted == AccessLevel::FullAccess;
+    policy.full_access = wanted.outside_sandbox();
+    policy.bypass = wanted == AccessLevel::Bypass;
     Ok(policy)
 }
 

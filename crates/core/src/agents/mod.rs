@@ -1199,6 +1199,21 @@ impl AgentHost {
                 sandbox.as_ref(),
             )
         };
+        // Bypass (ADR 0024): everything runs unasked but what the person's
+        // own rules refuse, across repositories too; never on a remote
+        // machine.
+        if access == Some(AccessLevel::Bypass) && !core.on_remote_machine() {
+            if let Some((PolicyAction::Deny, _)) = decided {
+                return Ok((decided, None));
+            }
+            return Ok((
+                Some((
+                    PolicyAction::Auto,
+                    crate::policy::access::BYPASS_RULE.to_owned(),
+                )),
+                None,
+            ));
+        }
         // Quiet mode decides only what no rule does, as an auto rule would
         // (ADR 0015). Not across repositories: its checks know only the
         // main copy, and a command could reach a linked one past that
@@ -1342,13 +1357,16 @@ impl AgentHost {
             .sessions
             .find(&self.session, |s| (s.info().access, s.info().sandbox))
             .ok()?;
-        if access == Some(AccessLevel::FullAccess) && !core.on_remote_machine() {
-            return Some(AccessLevel::FullAccess);
+        if let Some(level) = access.filter(|l| l.outside_sandbox())
+            && !core.on_remote_machine()
+        {
+            return Some(level);
         }
         let policy = core.project_store().policy(&self.project).ok()?;
         let counts = crate::policy::quiet::trusted(sandbox.as_ref()) || policy.unsandboxed;
         let mut policy = crate::policy::access::for_task(policy, access);
         policy.full_access = false;
+        policy.bypass = false;
         Some(match crate::policy::access::level(&policy) {
             _ if !counts => AccessLevel::AskFirst,
             level => level,

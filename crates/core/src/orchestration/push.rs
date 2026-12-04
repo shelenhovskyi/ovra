@@ -13,7 +13,7 @@ use crate::protocol::agents::{SessionMode, ToolCall};
 use crate::protocol::audit::{AuditEvent, DecidedBy};
 use crate::protocol::orchestration::{PushPlan, PushedFile};
 use crate::protocol::permissions::Decision;
-use crate::protocol::policy::PolicyAction;
+use crate::protocol::policy::{AccessLevel, PolicyAction};
 use crate::protocol::review::ReviewState;
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{ToolCaller, ToolRole};
@@ -350,9 +350,9 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
         call: ToolCall::default(),
         written: None,
     };
-    let sandbox = core
+    let (sandbox, access) = core
         .sessions()
-        .find(&caller.session, |s| s.info().sandbox)
+        .find(&caller.session, |s| (s.info().sandbox, s.info().access))
         .map_err(|_| conflict("the session ended"))?;
     let target = plan.target();
     // An unreadable policy decides nothing: the person is asked.
@@ -384,6 +384,12 @@ async fn approved(core: &Core, caller: &ToolCaller, plan: &PushPlan) -> Result<(
             return Ok(());
         }
         _ => {}
+    }
+    // Bypass (ADR 0024): nothing asks, a push neither.
+    if access == Some(AccessLevel::Bypass) && !core.on_remote_machine() {
+        let rule = crate::policy::access::BYPASS_RULE.to_owned();
+        let _ = record(true, DecidedBy::Policy { rule }).await;
+        return Ok(());
     }
     let host = AgentHost::new(
         caller.session.clone(),

@@ -1488,14 +1488,16 @@ async fn run(
     } else {
         None
     };
-    // Full access runs as the person (ADR 0019): only Claude, whose every
+    // Full access and bypass run as the person (ADR 0019, 0024): only Claude, whose every
     // call the core decides, never a terminal session (its hook knows only
     // the policy) or a research session, and never on a remote machine.
     let outside_sandbox = agent == AgentKind::Claude
         && !target.terminal
         && mode != SessionMode::Research
         && core.as_ref().is_some_and(|c| !c.on_remote_machine())
-        && sessions.find(id, |s| s.info().access)? == Some(AccessLevel::FullAccess);
+        && sessions
+            .find(id, |s| s.info().access)?
+            .is_some_and(AccessLevel::outside_sandbox);
     let spec = AgentSpec {
         session: id.clone(),
         agent,

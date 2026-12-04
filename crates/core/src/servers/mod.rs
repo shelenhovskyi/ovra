@@ -454,7 +454,7 @@ async fn start(
 
 /// Whether `by` may start a server without a sandbox, on a system that has
 /// none (macOS for now; owner 2026-12-03): the person may, as from their
-/// own terminal, and an agent only at Full access, which runs its commands
+/// own terminal, and an agent only at Full access or Bypass, which runs its commands
 /// as the person already.
 fn unsandboxed_start(core: &Core, by: &StartedBy, reason: String) -> Result<()> {
     // On a remote machine `localhost` would name the wrong computer.
@@ -465,7 +465,7 @@ fn unsandboxed_start(core: &Core, by: &StartedBy, reason: String) -> Result<()> 
         return Ok(());
     };
     let access = core.sessions().find(session, |s| s.info().access)?;
-    if access == Some(AccessLevel::FullAccess) {
+    if access.is_some_and(AccessLevel::outside_sandbox) {
         return Ok(());
     }
     Err(ProtocolError::new(
