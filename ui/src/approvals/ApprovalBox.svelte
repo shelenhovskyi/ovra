@@ -177,7 +177,7 @@ let explaining = $state(false);
 let note = $state("");
 let noteField = $state<HTMLInputElement>();
 let box = $state<HTMLElement>();
-/** The request's text: four lines high, and cut (`cut`) when it holds more, until shown whole (SEC-8). */
+/** The request's text: four lines high, and cut (`cut`) when it holds more, until shown whole (SEC-8), at most half the window. */
 let code = $state<HTMLPreElement>();
 let cut = $state(false);
 /** Scrolled to its end: nothing below is faded any more. */
@@ -609,8 +609,9 @@ function pageKeydown(event: KeyboardEvent): void {
   .code.cut {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5lh), transparent);
   }
+  /* Whole, it still scrolls inside itself past half the window: the buttons stay on screen. */
   .code.whole {
-    max-height: none;
+    max-height: 50vh;
   }
   .more {
     align-self: flex-start;
