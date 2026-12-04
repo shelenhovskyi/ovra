@@ -132,6 +132,26 @@ pub(crate) fn unsandboxed(
     CommandLine { env, ..line }
 }
 
+/// `line` with `temp` as its temporary folder: `TMPDIR`, and on Windows
+/// `TEMP` and `TMP`. Set last, so they win over Ovra's own.
+pub(crate) fn with_temp(
+    mut line: CommandLine,
+    temp: &std::path::Path,
+    windows: bool,
+) -> CommandLine {
+    let names: &[&str] = if windows {
+        &["TMPDIR", "TEMP", "TMP"]
+    } else {
+        &["TMPDIR"]
+    };
+    line.env.extend(
+        names
+            .iter()
+            .map(|name| (OsString::from(name), Some(temp.as_os_str().to_owned()))),
+    );
+    line
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +283,27 @@ mod tests {
                 "CLAUDE_CONFIG_DIR",
                 "CLAUDECODE",
             ]
+        );
+    }
+
+    #[test]
+    fn a_session_gets_its_own_temporary_folder_over_ovras() {
+        let outer = OUTER.map(OsString::from);
+        let line = with_temp(
+            unsandboxed(line(), outer, false),
+            std::path::Path::new("/t/ovra-task-1"),
+            false,
+        );
+        let tmp: Vec<_> = line.env.iter().filter(|(n, _)| n == "TMPDIR").collect();
+        assert_eq!(
+            tmp.last(),
+            Some(&&("TMPDIR".into(), Some("/t/ovra-task-1".into())))
+        );
+        let line = with_temp(line, std::path::Path::new("C:\\t"), true);
+        assert!(
+            ["TEMP", "TMP"]
+                .iter()
+                .all(|n| line.env.iter().any(|(k, _)| k == n))
         );
     }
 }

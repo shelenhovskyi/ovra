@@ -466,10 +466,20 @@ async fn session(
         &spec.cwd,
         spec.config_dir.as_deref(),
     );
-    let line = match contained(sandbox, &spec, line) {
+    // A session no sandbox contains gets a temporary folder of its own
+    // (`TMPDIR`), removed when it exits; full access lets it work there
+    // unasked (ADR 0019).
+    let (line, own_temp) = match contained(sandbox, &spec, line) {
         Ok((line, report)) => {
+            let unsandboxed = report.is_none();
             host.sandboxed(report);
-            line
+            let temp = unsandboxed
+                .then(|| tempfile::Builder::new().prefix("ovra-task-").tempdir().ok())
+                .flatten();
+            match temp {
+                Some(temp) => (env::with_temp(line, temp.path(), cfg!(windows)), Some(temp)),
+                None => (line, None),
+            }
         }
         // Not reported: the session never ran, and a resume already
         // dropped the last run's report.
@@ -534,6 +544,7 @@ async fn session(
         let _ = child.start_kill();
     }
     let exit = child.wait().await;
+    drop(own_temp);
     let stderr = stderr.await.unwrap_or_default();
     match (ended, exit) {
         (Ended::Closed { stopped: true } | Ended::Unresponsive, _) => AgentStatus::Stopped,
