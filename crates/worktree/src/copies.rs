@@ -133,7 +133,9 @@ fn failed(path: &Path, e: &std::io::Error) -> ovra_core::protocol::ProtocolError
 mod tests {
     use std::fs;
 
-    use super::{EXCLUDE_LINE, copies_dir, no_links_below, synced};
+    #[cfg(unix)]
+    use super::no_links_below;
+    use super::{EXCLUDE_LINE, copies_dir, synced};
     use crate::tests::{Repo, git, put};
 
     #[test]

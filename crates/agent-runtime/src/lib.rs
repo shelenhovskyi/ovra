@@ -84,7 +84,7 @@ impl ClaudeCli {
     }
 
     /// Hands sign-in pages to `open_page` instead of the browser.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn with_open_page(mut self, open_page: sign_in::OpenPage) -> Self {
         self.open_page = open_page;
         self
