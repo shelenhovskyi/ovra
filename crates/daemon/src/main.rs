@@ -1087,7 +1087,7 @@ fn agents(args: &Args) -> Arc<dyn AgentRuntime> {
                 vec![
                     Step::Use {
                         tool: "mcp__ovra__spawn_agent",
-                        input: serde_json::json!({ "name": "feedback-triage", "task": "Sort the feedback into areas." }),
+                        input: serde_json::json!({ "name": "feedback-triage", "title": "Sort the feedback", "task": "Sort the feedback into areas." }),
                     },
                     Step::Say("The part is on it. I go on when its report is in."),
                 ],
