@@ -43,6 +43,10 @@ const DEFAULT_SIZE: (u32, u32) = (1280, 800);
 #[derive(Debug)]
 pub struct ChromiumBrowser {
     launcher: Option<Box<dyn Launch>>,
+    /// The sandbox and browser it was made with, judged again on every
+    /// call: a sandbox the person turns on works without a restart
+    /// (`docs/specs/sandbox-switch.md`). `None`: `status` holds.
+    live: Option<Live>,
     status: SandboxStatus,
     /// Why `status` is unavailable.
     refusal: Option<BrowserRefusal>,
@@ -60,50 +64,36 @@ impl ChromiumBrowser {
     pub fn new(sandbox: Arc<dyn Sandbox>, chromium: Option<PathBuf>) -> Self {
         let path = ovra_core::child_path::or_inherited(std::env::var_os("PATH"));
         let found = launch::find(chromium.as_deref(), path.as_deref());
-        let unavailable =
-            |code, reason: String| (SandboxStatus::Unavailable { reason }, Some(code));
-        let (status, refusal) = match (&found, sandbox.status()) {
-            _ if !cfg!(unix) => unavailable(
-                BrowserRefusal::NotSupported,
-                "the agent browser needs Linux for now".into(),
-            ),
-            (_, SandboxStatus::Unavailable { reason }) => unavailable(
-                BrowserRefusal::NoSandbox,
-                format!(
-                    "the agent browser runs only in the sandbox, which is unavailable: {reason}"
-                ),
-            ),
-            (None, _) => unavailable(
-                BrowserRefusal::NoChromium,
-                match &chromium {
-                    Some(path) => format!("no browser at {}", path.display()),
-                    None => format!(
-                        "install Chromium or Google Chrome: none of {} is on PATH",
-                        launch::NAMES.join(", ")
-                    ),
-                },
-            ),
-            // What the sandbox does not cover, the browser in it does not either.
-            (Some(program), SandboxStatus::Available { gaps, .. }) => (
-                SandboxStatus::Available {
-                    name: format!("Chromium at {}", program.display()),
-                    gaps,
-                },
-                None,
-            ),
+        let live = Live {
+            sandbox: sandbox.clone(),
+            found: found.clone(),
+            chromium,
         };
+        let (status, refusal) = live.judge();
+        // Whether it may run is asked at each start; the sandbox's `wrap`
+        // refuses as well while it is off.
         let launcher = found
-            .filter(|_| matches!(status, SandboxStatus::Available { .. }))
+            .filter(|_| cfg!(unix))
             .map(|program| Box::new(launch::Chromium { program, sandbox }) as Box<dyn Launch>);
         Self {
+            live: Some(live),
             refusal,
             ..Self::with(launcher, status)
+        }
+    }
+
+    /// Whether a browser may start now, and if not why.
+    fn now(&self) -> (SandboxStatus, Option<BrowserRefusal>) {
+        match &self.live {
+            Some(live) => live.judge(),
+            None => (self.status.clone(), self.refusal),
         }
     }
 
     fn with(launcher: Option<Box<dyn Launch>>, status: SandboxStatus) -> Self {
         Self {
             launcher,
+            live: None,
             status,
             refusal: None,
             sessions: Sessions::default(),
@@ -134,13 +124,18 @@ impl ChromiumBrowser {
         if let Some(session) = lock(&self.sessions).get(id).cloned() {
             return Ok(session);
         }
-        let launcher = self.launcher.as_ref().ok_or_else(|| {
-            let reason = match &self.status {
-                SandboxStatus::Unavailable { reason } => reason.clone(),
-                SandboxStatus::Available { .. } => "the agent browser is unavailable".into(),
-            };
-            ProtocolError::new(ErrorCode::Unavailable, reason)
-        })?;
+        let launcher = match (self.now().0, self.launcher.as_ref()) {
+            (SandboxStatus::Available { .. }, Some(launcher)) => launcher,
+            (SandboxStatus::Unavailable { reason }, _) => {
+                return Err(ProtocolError::new(ErrorCode::Unavailable, reason));
+            }
+            (SandboxStatus::Available { .. }, None) => {
+                return Err(ProtocolError::new(
+                    ErrorCode::Unavailable,
+                    "the agent browser is unavailable",
+                ));
+            }
+        };
         let dir = profile_dir(&std::env::temp_dir())?;
         // The core passes a placeholder: the browser's folder is its work dir.
         profile.work_dir.clone_from(&dir);
@@ -156,6 +151,52 @@ impl ChromiumBrowser {
         let session = Session::start(id.clone(), launched, sink, Some(dir), &self.sessions).await?;
         lock(&self.sessions).insert(id.clone(), session.clone());
         Ok(session)
+    }
+}
+
+/// What [`ChromiumBrowser::new`] found, judged again on each call.
+#[derive(Debug)]
+struct Live {
+    sandbox: Arc<dyn Sandbox>,
+    found: Option<PathBuf>,
+    /// The path the person chose, for the refusal's words.
+    chromium: Option<PathBuf>,
+}
+
+impl Live {
+    fn judge(&self) -> (SandboxStatus, Option<BrowserRefusal>) {
+        let unavailable =
+            |code, reason: String| (SandboxStatus::Unavailable { reason }, Some(code));
+        match (&self.found, self.sandbox.status()) {
+            _ if !cfg!(unix) => unavailable(
+                BrowserRefusal::NotSupported,
+                "the agent browser needs Linux for now".into(),
+            ),
+            (_, SandboxStatus::Unavailable { reason }) => unavailable(
+                BrowserRefusal::NoSandbox,
+                format!(
+                    "the agent browser runs only in the sandbox, which is unavailable: {reason}"
+                ),
+            ),
+            (None, _) => unavailable(
+                BrowserRefusal::NoChromium,
+                match &self.chromium {
+                    Some(path) => format!("no browser at {}", path.display()),
+                    None => format!(
+                        "install Chromium or Google Chrome: none of {} is on PATH",
+                        launch::NAMES.join(", ")
+                    ),
+                },
+            ),
+            // What the sandbox does not cover, the browser in it does not either.
+            (Some(program), SandboxStatus::Available { gaps, .. }) => (
+                SandboxStatus::Available {
+                    name: format!("Chromium at {}", program.display()),
+                    gaps,
+                },
+                None,
+            ),
+        }
     }
 }
 
@@ -186,11 +227,11 @@ fn profile_dir(parent: &std::path::Path) -> Result<PathBuf> {
 
 impl Browser for ChromiumBrowser {
     fn status(&self) -> SandboxStatus {
-        self.status.clone()
+        self.now().0
     }
 
     fn refusal(&self) -> Option<BrowserRefusal> {
-        self.refusal
+        self.now().1
     }
 
     fn open(

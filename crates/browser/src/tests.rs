@@ -773,3 +773,43 @@ async fn routes_answer_the_main_frames_fetch_and_xhr_on_their_origin_only() {
         .collect();
     insta::assert_debug_snapshot!(answered);
 }
+
+/// A sandbox the person switches, off until turned on.
+#[derive(Debug, Default)]
+struct Switched(AtomicBool);
+
+impl Sandbox for Switched {
+    fn status(&self) -> SandboxStatus {
+        if self.0.load(Ordering::Relaxed) {
+            SandboxStatus::Available {
+                name: "fake".into(),
+                gaps: Vec::new(),
+            }
+        } else {
+            SandboxStatus::Unavailable {
+                reason: "turned off".into(),
+            }
+        }
+    }
+
+    fn wrap(
+        &self,
+        _: &SandboxProfile,
+        line: ovra_core::services::CommandLine,
+    ) -> Result<ovra_core::services::CommandLine> {
+        Ok(line)
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sandbox_turned_on_later_counts_without_a_restart() {
+    let sandbox = Arc::new(Switched::default());
+    let browser = ChromiumBrowser::new(sandbox.clone(), Some("/bin/sh".into()));
+    assert_eq!(browser.refusal(), Some(BrowserRefusal::NoSandbox));
+    sandbox.0.store(true, Ordering::Relaxed);
+    assert_eq!(browser.refusal(), None);
+    assert!(matches!(browser.status(), SandboxStatus::Available { .. }));
+    sandbox.0.store(false, Ordering::Relaxed);
+    assert_eq!(browser.refusal(), Some(BrowserRefusal::NoSandbox));
+}

@@ -43,8 +43,8 @@ same box.
   `sandbox_switch: bool | null`. On a remote machine agents, servers and
   the browser go through `Required`, so a switch there can only make them
   refuse; its setup check keeps the machine's own state.
-- The agent browser reads the sandbox once at start: after turning the
-  sandbox on, it waits for a restart of Ovra (it runs only on Linux now).
+- The agent browser asks the sandbox again at every start, so it follows
+  the switch without a restart.
 
 ## Tests
 
