@@ -129,6 +129,10 @@ pub struct ReportItem {
     /// written by an agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// For a task whose work the person kept: the files that went into the
+    /// project, in Ovra's own record (`decided`), whatever the lead said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<String>,
 }
 
 /// What a settled task came to.
@@ -309,6 +313,7 @@ mod tests {
                         session: SessionId("s1".into()),
                         outcome: Outcome::Review,
                         text: Some("Added the theme switch.".into()),
+                        kept: Vec::new(),
                     },
                     ReportItem {
                         task: TaskId("t2".into()),
@@ -318,6 +323,7 @@ mod tests {
                             retried: true,
                         },
                         text: None,
+                        kept: vec!["docs/adr/0140.md".into()],
                     },
                 ],
                 working: vec![SessionId("s7".into())],

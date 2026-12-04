@@ -114,6 +114,9 @@ expression: "serde_json::json!({\n    \"requests\":\n    [Request::Coordinator(C
                 "text": "Added the theme switch."
               },
               {
+                "kept": [
+                  "docs/adr/0140.md"
+                ],
                 "outcome": {
                   "message": "API error",
                   "retried": true,

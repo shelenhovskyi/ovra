@@ -170,6 +170,8 @@ async fn a_task_whose_changes_were_kept_says_kept_when_it_settles_again() {
             decided: Some(ReviewState::Approved)
         }
     );
+    // What went into the project, by Ovra's record, not the lead's words.
+    assert_eq!(items[0].kept, ["a.rs"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -787,4 +789,60 @@ async fn an_ask_to_go_on_that_names_nothing_stopped_never_becomes_a_task() {
         "{said:?}"
     );
     assert!(core.sessions().list(&ProjectId("p1".into())).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_coordinator_sees_a_task_whose_copy_holds_work_not_kept() {
+    // So a new ask for the same work goes on with it, not from scratch.
+    let agent = Arc::new(ScriptedAgent::new(vec![vec![Step::Say("Changed it.")]]));
+    let wt = Arc::new(MemoryWorktrees::default());
+    wt.put(ROOT, "a.rs", "one\n");
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .worktrees(wt.clone())
+        .worktrees_dir(PathBuf::from(WORKTREES))
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut rx = core.subscribe();
+    let start = json!({"method": "orchestration.start", "params": {
+        "project": "p1", "prompt": "Change a", "solo": true}});
+    let (session, copy) = match ok(&core, start).await {
+        Response::Orchestration(OrchestrationResponse::Task(task)) => (
+            task.workers[0].session.clone(),
+            task.workers[0].worktree.clone(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    };
+    wt.put(&copy, "a.rs", "one\ntwo\n");
+    until(&mut rx, &session.0, AgentStatus::Idle).await;
+    ok(
+        &core,
+        json!({"method": "coordinator.send", "params": {"project": "p1", "text": "Is a done?"}}),
+    )
+    .await;
+    loop {
+        if agent
+            .answered_once
+            .lock()
+            .map(|a| !a.is_empty())
+            .unwrap_or(false)
+        {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    let prompt = agent
+        .answered_once
+        .lock()
+        .map(|a| a[0].prompt.clone())
+        .unwrap_or_default();
+    assert!(
+        prompt.contains("finished its turn, waits for the person; its copy has changes that are not in the project yet"),
+        "{prompt}"
+    );
 }

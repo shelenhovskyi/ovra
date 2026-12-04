@@ -5,7 +5,7 @@
 import type { Said } from "../agents/export";
 import { WORD } from "../kit/status";
 import type { CoordinatorEntry, SessionId } from "../lib/protocol";
-import { reportView } from "./report";
+import { keptWords, reportView } from "./report";
 
 export function coordinatorBlocks(entries: readonly CoordinatorEntry[], title: (session: SessionId) => string): Said[] {
   return entries.map((entry) => blockOf(entry, title));
@@ -44,7 +44,8 @@ function blockOf(entry: CoordinatorEntry, title: (session: SessionId) => string)
       const view = reportView(entry.items, entry.working ?? [], title);
       const rows = view.rows.map(({ item, key }) => {
         const text = item.text ?? (item.outcome.state === "failed" ? item.outcome.message : "");
-        return `- ${WORD[key]}: "${title(item.session)}"${text ? `. ${text.replace(/\s+/g, " ").trim()}` : ""}`;
+        const kept = keptWords(item.kept);
+        return `- ${WORD[key]}: "${title(item.session)}"${text ? `. ${text.replace(/\s+/g, " ").trim()}` : ""}${kept ? ` ${kept}` : ""}`;
       });
       const working =
         view.working.length > 0 ? `\n\nStill working: ${view.working.map((s) => `"${title(s)}"`).join(", ")}.` : "";

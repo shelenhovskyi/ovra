@@ -138,3 +138,14 @@ export function sinceWords(entries: readonly CoordinatorEntry[], since: number):
   }
   return any ? counts(tally) : null;
 }
+
+/** At most this many kept files are named. */
+const NAMED_FILES = 3;
+
+/** What a kept task put into the project, by Ovra's own record: "Now in the project: a.rs, b.rs and 4 more." */
+export function keptWords(files: readonly string[] | undefined): string | null {
+  if (!files || files.length === 0) return null;
+  const named = files.slice(0, NAMED_FILES);
+  const more = files.length - named.length;
+  return `Now in the project: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+}

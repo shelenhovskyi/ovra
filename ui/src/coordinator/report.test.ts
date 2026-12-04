@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CoordinatorEntry, ReportItem } from "../lib/protocol";
-import { reportView, shownReports, sinceWords } from "./report";
+import { keptWords, reportView, shownReports, sinceWords } from "./report";
 
 const item = (session: string, outcome: ReportItem["outcome"], text?: string): ReportItem => ({
   task: `t-${session}`,
@@ -82,4 +82,11 @@ it("shows each task once, in its latest report, and leaves what needs the person
     [1, ["s2"]],
   ]);
   expect(shownReports([report(1, [item("s1", { state: "question" })])]).size).toBe(0);
+});
+
+it("a kept task names what went into the project, a few files at most", () => {
+  expect(keptWords(undefined)).toBeNull();
+  expect(keptWords([])).toBeNull();
+  expect(keptWords(["docs/adr/0140.md"])).toBe("Now in the project: docs/adr/0140.md.");
+  expect(keptWords(["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"])).toBe("Now in the project: a.rs, b.rs, c.rs and 2 more.");
 });

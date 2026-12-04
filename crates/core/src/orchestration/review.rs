@@ -756,6 +756,56 @@ pub(super) async fn settled(
     changes.is_ok_and(|c| c.is_empty()).then_some(base)
 }
 
+/// The longest list of files a note or a report names.
+const NAMED_FILES: usize = 12;
+
+/// Which files went into the project, in Ovra's words, so a coordinator
+/// reports what landed and nothing more.
+fn files_line(files: impl Iterator<Item = String>) -> String {
+    let files: Vec<String> = files.collect();
+    if files.is_empty() {
+        return "Nothing was copied into the project: it had no changes.".to_owned();
+    }
+    let more = files.len().saturating_sub(NAMED_FILES);
+    let named: Vec<String> = files
+        .iter()
+        .take(NAMED_FILES)
+        .map(|f| format!("`{f}`"))
+        .collect();
+    let more = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    format!(
+        "Copied into the project, {} in all: {}{more}",
+        files.len(),
+        named.join(", ")
+    )
+}
+
+/// The files the person kept of `session`'s work, in the order they were
+/// decided: what went into the project, without those not copied.
+pub(super) fn kept_files(core: &Core, session: &SessionId) -> Vec<String> {
+    let state = core.orchestration_state();
+    let state = state.lock();
+    let mut out: Vec<String> = Vec::new();
+    for entry in state.reviews.iter().filter(|r| &r.session == session) {
+        if !matches!(
+            entry.state,
+            ReviewState::Approved | ReviewState::PartlyApproved
+        ) {
+            continue;
+        }
+        for file in &entry.decided {
+            if !entry.not_copied.contains(&file.path) && !out.contains(&file.path) {
+                out.push(file.path.clone());
+            }
+        }
+    }
+    out
+}
+
 /// Whether `session`'s work waits for the person in Reviews: an item of it
 /// is partly kept, or its latest item is open with changes. A workspace
 /// that cannot be read (removed) holds nothing back.
@@ -1298,14 +1348,20 @@ pub(super) async fn keep(
     } else {
         "approved by the person"
     };
+    let copied = files_line(
+        item.files
+            .iter()
+            .map(|f| f.path.clone())
+            .filter(|p| !item.not_copied.contains(p)),
+    );
     let what = if partly {
         format!(
-            "had its work {by}, except files the person had changed too, that wait for the direct session, or protected files the person did not include: those were not copied and wait for the person"
+            "had its work {by}, except files the person had changed too, that wait for the direct session, or protected files the person did not include: those were not copied and wait for the person. {copied}"
         )
     } else if conflicts.is_empty() {
-        format!("had its work {by}")
+        format!("had its work {by}. {copied}")
     } else {
-        format!("had its work {by}; files they had changed too keep their version")
+        format!("had its work {by}; files they had changed too keep their version. {copied}")
     };
     super::tasks::tell_coordinator(core, &item.session, &what);
     super::after::decided(core, &item.session);

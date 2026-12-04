@@ -549,9 +549,16 @@ async fn facts(core: &Core, project: &ProjectId) -> (String, Labels) {
             } else {
                 ""
             };
+            // Work done but not kept: a new task must not redo it.
+            let waiting =
+                if !busy(&info.status) && super::review::waits_for_review(core, &info.id).await {
+                    "; its copy has changes that are not in the project yet"
+                } else {
+                    ""
+                };
             labels.agents.push(info.id.clone());
             out.push_str(&format!(
-                "- A{}: {}: {}{interrupted}\n",
+                "- A{}: {}: {}{interrupted}{waiting}\n",
                 labels.agents.len(),
                 untrusted("agent", &info.title),
                 words(&info.status)
@@ -676,6 +683,13 @@ fn labels_title(core: &Core, task: &crate::protocol::orchestration::TaskId) -> S
     lead::lead_of(core, task)
         .and_then(|(_, lead)| core.sessions().find(&lead, |s| s.info().title).ok())
         .unwrap_or_default()
+}
+
+fn busy(status: &AgentStatus) -> bool {
+    matches!(
+        status,
+        AgentStatus::Queued | AgentStatus::Preparing | AgentStatus::Starting | AgentStatus::Working
+    )
 }
 
 fn words(status: &AgentStatus) -> &'static str {

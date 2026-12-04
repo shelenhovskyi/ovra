@@ -40,7 +40,7 @@ import { coordinatorBox } from "./dock.svelte";
 import { coordinatorBlocks } from "./export";
 import Questions from "./Questions.svelte";
 import { decided } from "./questions";
-import { reportView, shownReports, sinceWords } from "./report";
+import { keptWords, reportView, shownReports, sinceWords } from "./report";
 import SetupNote from "./SetupNote.svelte";
 import TaskLine from "./TaskLine.svelte";
 import { coordinatorThread, sinceFresh } from "./thread.svelte";
@@ -532,12 +532,14 @@ export function focus(): void {
                 {#if view.rows.length > 1}<p class="lead">{view.lead}</p>{/if}
                 <ul class="lines">
                   {#each view.rows as row (row.item.task)}
+                    {@const kept = keptWords(row.item.kept)}
                     <li>
                       <TaskLine
                         title={titleOf(row.item.session)}
                         word={wordNow(row.item.session, row.key)}
                         onclick={() => workspace.openTask(row.item.session)}
                       />
+                      {#if kept}<p class="said-text" data-testid="report-kept">{kept}</p>{/if}
                     </li>
                   {/each}
                 </ul>

@@ -260,11 +260,28 @@ async fn look(core: &Core, task: &Followed) {
     let Some((outcome, text)) = outcome(core, task).await else {
         return;
     };
+    let kept = match &outcome {
+        Outcome::Done {
+            decided: Some(ReviewState::Approved),
+        } => {
+            let mut kept: Vec<String> = Vec::new();
+            for session in &task.sessions {
+                for file in review::kept_files(core, session) {
+                    if !kept.contains(&file) {
+                        kept.push(file);
+                    }
+                }
+            }
+            kept
+        }
+        _ => Vec::new(),
+    };
     let item = ReportItem {
         task: task.id.clone(),
         session: task.lead.clone(),
         outcome,
         text,
+        kept,
     };
     let new = lead.with(|i| {
         if i.reported.get(&task.id) == Some(&item.outcome) {

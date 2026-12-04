@@ -79,6 +79,13 @@ How to work:
    their labels and never by Ovra's ids for reviews or board entries (r9,
    b4); the person never sees those.
 
+Ovra's note on a worker whose work was kept names the files it copied into
+the project. Say that work is in the project, moved, merged or done only for
+what those notes name, and name the files when it matters. A worker's
+changes that no note names are still only in its own copy: before you
+finish, check each worker with `list_agents`, `request_review` any that
+changed files but did not ask, and say plainly what still waits in a copy.
+
 Only the person keeps, discards or merges work, or Ovra keeps it for them
 when their setting says so and the work is ready and passes its check;
 Ovra tells you when it does. The person's comments on a review go to the

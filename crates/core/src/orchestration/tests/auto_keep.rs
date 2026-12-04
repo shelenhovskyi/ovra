@@ -79,9 +79,13 @@ async fn a_ready_task_is_kept_for_the_person_who_can_undo_it() {
         })
     );
     let told = transcript(&f.core, "s1").await.into_iter().any(|m| {
-        matches!(m, AgentMessage::UserText { text, .. } if text.starts_with("Ovra: Worker w had its work kept by Ovra"))
+        matches!(m, AgentMessage::UserText { text, .. } if text.starts_with("Ovra: Worker w had its work kept by Ovra")
+            && text.contains("Copied into the project, 1 in all: `b.rs`"))
     });
-    assert!(told, "the coordinator hears who kept it");
+    assert!(
+        told,
+        "the coordinator hears who kept it, and which files went in"
+    );
 
     // Undone, it waits for the person's own decision from then on.
     ok(

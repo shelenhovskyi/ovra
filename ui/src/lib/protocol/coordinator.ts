@@ -58,6 +58,8 @@ export type ReportItem = {
   outcome: Outcome;
   /** The lead's last words (three sentences at most) or the open question; written by an agent. */
   text?: string;
+  /** For a task whose work the person kept: the files that went into the project, by Ovra's own record. */
+  kept?: string[];
 };
 
 export type CoordinatorEntry = {
