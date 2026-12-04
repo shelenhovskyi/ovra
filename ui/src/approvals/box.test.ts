@@ -16,7 +16,7 @@ import {
   uncontainedLine,
 } from "./box";
 import { claudeCall } from "./claude-calls";
-import { KEY_TOOL } from "./describe";
+import { KEY_TOOL, START_TASK_TOOL } from "./describe";
 
 const tool = (name: string, input: unknown, extra: Partial<PermissionRequest> = {}) => ({
   kind: "tool" as const,
@@ -155,4 +155,21 @@ it("says a script on a page the person typed into could read it, apart from open
   );
   expect(boxText({ kind: "site", ask }).head).toBe("Wants to open a site");
   expect(siteKey({ ...ask, script: true })).not.toBe(siteKey(ask));
+});
+
+it("shows a task for another project whole, and offers Always allow for that project", () => {
+  const input = { project: "product-docs", root: "/w/product-docs", from: "equip", prompt: "Add the row." };
+  const rule = { tool: START_TASK_TOOL, match: "/w/product-docs", action: "auto" as const };
+  const asked = tool(START_TASK_TOOL, input, { always: rule, cwd: "/w/equip" });
+  const text = boxText(asked);
+  expect([text.head, text.code.split("\n")[0]]).toEqual([
+    "Wants to start a task in another project",
+    "Start a task in product-docs",
+  ]);
+  expect(text.code).toContain("Add the row.");
+  expect([allowLabel(asked), resultText("allow", asked)]).toEqual([
+    "Allow",
+    "Allowed. The task works in its own copy of that project.",
+  ]);
+  expect(alwaysOffer(asked.request, "equip")?.label).toBe("Always allow tasks in product-docs");
 });

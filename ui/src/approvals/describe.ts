@@ -84,6 +84,23 @@ export function describeTool(tool: string, input: unknown, call: ToolCall | unde
       };
     }
   }
+  if (tool === START_TASK_TOOL) {
+    const project = str(input, "project");
+    const prompt = str(input, "prompt");
+    if (project !== undefined && prompt !== undefined) {
+      return {
+        action: `Start a task in ${project}`,
+        object: "",
+        details: [
+          { label: "task", text: prompt },
+          {
+            label: "what happens",
+            text: `One agent works on it in its own copy of ${project}. You keep or discard its changes there.`,
+          },
+        ],
+      };
+    }
+  }
   const ide = isIdeTool(tool) ? describeIdeTool(tool.slice(IDE_PREFIX.length), input) : null;
   if (ide) return { action: ide, object: "", details: pick("task", "text", "summary", "path") };
   if (kind === "execute" && call?.command !== undefined) {
@@ -125,6 +142,12 @@ export const PUSH_TOOL = "Push";
  * is `{ key, host }`, and an allow holds for the session.
  */
 export const KEY_TOOL = "UseKey";
+
+/**
+ * The tool name of a task an agent starts in another of your projects (`docs/specs/tasks-in-other-projects.md`); its
+ * input is `{ project, root, from, prompt }`.
+ */
+export const START_TASK_TOOL = "StartTask";
 
 const KIND_LETTER: Record<string, string> = { added: "A", modified: "M", deleted: "D", renamed: "R" };
 
@@ -175,6 +198,7 @@ const IDE_TOOLS = new Set([
   "stop_agent",
   "request_review",
   "open_in_ui",
+  "start_task",
 ]);
 
 /** Whether `tool` is one of Ovra's own tools, by its exact name. */
@@ -212,6 +236,10 @@ function describeIdeTool(name: string, input: unknown): string | null {
       const summary = str(input, "summary");
       // "Ready" as in the task list (docs/glossary.md): "review" is what the person does.
       return `Mark ${agent ? `${worker}'s changes` : "changes"} ready${summary ? `: ${oneLine(summary)}` : ""}`;
+    }
+    case "start_task": {
+      const project = str(input, "project");
+      return `Start a task in ${project ?? "another project"}`;
     }
     case "open_in_ui": {
       const target = str(input, "path") ?? (agent ? worker : str(input, "review_id") ? "a review" : "something");

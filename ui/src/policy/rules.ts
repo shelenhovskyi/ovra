@@ -8,7 +8,17 @@ import { FOLDER_TOOLS, folderProblem } from "./folders";
 const FILE_TOOLS = ["Read", "Edit", "MultiEdit", "Write", "NotebookEdit"];
 
 /** Tool names offered while typing; any other name is allowed too. */
-export const KNOWN_TOOLS = ["Bash", ...FILE_TOOLS, "Grep", "Glob", "WebFetch", "WebSearch", "Push", ...FOLDER_TOOLS];
+export const KNOWN_TOOLS = [
+  "Bash",
+  ...FILE_TOOLS,
+  "Grep",
+  "Glob",
+  "WebFetch",
+  "WebSearch",
+  "Push",
+  "StartTask",
+  ...FOLDER_TOOLS,
+];
 
 /** A branch name the core pushes to (`ref_name` in `crates/core/src/pr.rs`). */
 function branchName(name: string): boolean {
@@ -59,6 +69,7 @@ export function takesMatch(tool: string): boolean {
     name === "Bash" ||
     name === "WebFetch" ||
     name === "Push" ||
+    name === "StartTask" ||
     FILE_TOOLS.includes(name) ||
     FOLDER_TOOLS.includes(name)
   );
@@ -82,6 +93,8 @@ export function matchHint(tool: string): string {
     return "One host, such as docs.rs. Deny and Ask also cover its subdomains and URLs whose host is unclear; Auto covers that host only. With a deny rule present, URLs Ovra cannot read, including private addresses such as 192.168.1.1, are denied too.";
   if (name === "Push")
     return "A remote and a branch, such as origin fix-login, or origin ovra/*. A rule ending in /* or without a match lets each worker push to its own branch only; any other branch, and shared ones such as main, are pushed to without asking only by an Auto rule that names them exactly.";
+  if (name === "StartTask")
+    return "Another project's folder, by its full path. Auto lets this project's agents start tasks there without asking; each task still works in its own copy and waits for your Keep.";
   if (FOLDER_TOOLS.includes(name))
     return "A folder outside the project, by its full path. Settings > Safety > Folders sets these for you.";
   if (name !== "") return `${name} takes no match: the rule covers every call.`;
@@ -105,6 +118,8 @@ export function formProblem(rule: PolicyRule): FormProblem | null {
   if (rule.tool === "") return tool("Choose a tool first.");
   if (rule.tool.startsWith(IDE_TOOL_PREFIX))
     return tool("Ovra's own tools follow their role's rules; a policy cannot change them.");
+  if (rule.tool === "StartTask" && rule.match === undefined && rule.action === "auto")
+    return match("An Auto StartTask rule names one project's folder.");
   if (rule.match === undefined || rule.tool === "Bash") return null;
   // The core takes a host as the netproxy writes it; this catches the usual slips only.
   if (rule.tool === "WebFetch")
@@ -115,6 +130,10 @@ export function formProblem(rule: PolicyRule): FormProblem | null {
     return pushMatch(rule.match)
       ? null
       : match("Write a remote and a branch, such as origin fix-login or origin ovra/*: names only, no URL.");
+  if (rule.tool === "StartTask")
+    return /^([/\\]|[A-Za-z]:[/\\])/.test(rule.match) && !rule.match.split(/[/\\]/).some((p) => p === "." || p === "..")
+      ? null
+      : match("Write the other project's folder by its full path, such as /Users/me/product-docs.");
   if (FOLDER_TOOLS.includes(rule.tool)) {
     const problem = folderProblem(rule.match);
     if (problem) return match(problem);
@@ -168,7 +187,7 @@ export function caveats(rule: PolicyRule): string[] {
       }
     } else if (FILE_TOOLS.includes(rule.tool)) {
       notes.push(`Advisory: Grep, Glob or cat in Bash still reach these files. ${BOUNDARY}`);
-    } else if (rule.tool !== "Push") {
+    } else if (rule.tool !== "Push" && rule.tool !== "StartTask") {
       notes.push("Only this tool is refused; others such as Bash can do the same.");
     }
   }
@@ -182,7 +201,9 @@ export function caveats(rule: PolicyRule): string[] {
       notes.push(`Advisory: Bash commands like cat still reach it. ${BOUNDARY}`);
     }
   }
-  if (rule.action === "auto") {
+  if (rule.action === "auto" && rule.tool === "StartTask") {
+    notes.push("Each task still works in its own copy of that project and waits for your Keep there.");
+  } else if (rule.action === "auto") {
     notes.push(
       "Applies only to an agent in the sandbox with limited network access. Otherwise the call is decided as if this rule were not there.",
     );

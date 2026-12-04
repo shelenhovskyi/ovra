@@ -7,7 +7,7 @@ import type { NavigationAsk } from "../browser/browser.svelte";
 import type { AlwaysRefused, Decision, PermissionRequest, PolicyRule, SessionInfo } from "../lib/protocol";
 import { READ_FOLDER } from "../policy/folders";
 import { cardBody, type Part } from "./body";
-import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope } from "./describe";
+import { describeTool, KEY_TOOL, PUSH_TOOL, pushScope, START_TASK_TOOL } from "./describe";
 import { pathScopes } from "./scope";
 
 /** What a box asks about: a permission request, or a site the agent's browser wants to open. */
@@ -30,6 +30,8 @@ function heads(request: PermissionRequest): [string, string] {
   const kind = request.call?.kind ?? "other";
   if (request.tool === PUSH_TOOL) return ["Wants to push commits", "Wanted to push commits"];
   if (request.tool === KEY_TOOL) return ["Wants to use one of your keys", "Wanted to use one of your keys"];
+  if (request.tool === START_TASK_TOOL)
+    return ["Wants to start a task in another project", "Wanted to start a task in another project"];
   switch (kind) {
     case "execute":
       return ["Wants to run a command", "Wanted to run a command"];
@@ -89,7 +91,7 @@ function requestText(request: PermissionRequest): BoxText {
 
 /** What Allow says: a key, once allowed, holds for the task (`docs/specs/secrets-consent.md`). */
 export function allowLabel(asked: Asked): string {
-  if (asked.kind === "site") return "Allow";
+  if (asked.kind === "site" || asked.request.tool === START_TASK_TOOL) return "Allow";
   return asked.request.tool === KEY_TOOL ? "Allow for this task" : "Allow once";
 }
 
@@ -103,6 +105,7 @@ export function resultText(decision: Decision, asked: Asked, explained = false):
     return `Allowed: the agent may run scripts on ${asked.ask.origin} for this task.`;
   if (asked.kind === "site") return `Allowed: the agent may open ${asked.ask.origin}.`;
   if (asked.request.tool === KEY_TOOL) return "Allowed for this task.";
+  if (asked.request.tool === START_TASK_TOOL) return "Allowed. The task works in its own copy of that project.";
   return asked.request.call?.kind === "execute"
     ? "Allowed once. A command that ran cannot be undone."
     : "Allowed once.";
@@ -139,6 +142,10 @@ export type AlwaysOffer = {
 const KEY_NOTE =
   "Every agent in this project will use this key without asking. You can turn this off in Settings > Keys.";
 
+/** Beside "Always allow" for tasks in another project: where the person takes it back. */
+const START_TASK_NOTE =
+  "Agents of this project start tasks there without asking. You can turn this off in Settings > Access > Rules.";
+
 /** Beside "Always allow" for a command: the rule covers the command, not what it runs. */
 const COMMAND_NOTE = "Runs whatever this project's scripts say.";
 
@@ -156,6 +163,12 @@ export function alwaysOffer(request: PermissionRequest, where: string): AlwaysOf
   if (rule.tool === READ_FOLDER && rule.match)
     return { label: `Always allow reading ${rule.match}`, rule, prefix: null, note: "", optIn };
   if (request.tool === KEY_TOOL) return { label: "Always allow", rule, prefix: null, note: KEY_NOTE, optIn };
+  if (request.tool === START_TASK_TOOL) {
+    const input = request.input as { project?: unknown } | null;
+    const project = input?.project;
+    if (typeof project !== "string") return null;
+    return { label: `Always allow tasks in ${project}`, rule, prefix: null, note: START_TASK_NOTE, optIn };
+  }
   const push = request.tool === PUSH_TOOL && rule.match ? pushScope(rule.match) : null;
   if (push)
     return { label: `Always allow pushes to ${push.branches} on ${push.remote}`, rule, prefix: null, note: "", optIn };

@@ -7,6 +7,7 @@ import {
   matchHint,
   ruleLabel,
   ruleText,
+  takesMatch,
   toolNote,
   toolWarning,
 } from "./rules";
@@ -138,4 +139,20 @@ describe("policy rules", () => {
     expect(toolWarning("Shell")).toMatch(/does not know a tool named Shell/);
     expect(caveats({ tool: "webfetch", action: "deny" })[0]).toMatch(/never matches WebFetch/);
   });
+});
+
+it("takes a StartTask rule for one project's folder and says its tasks still wait for Keep", () => {
+  const rule = { tool: "StartTask", match: "/Users/me/product-docs", action: "auto" as const };
+  expect(takesMatch("starttask")).toBe(true);
+  expect(formProblem(rule)).toBeNull();
+  expect(formProblem({ ...rule, match: "product-docs" })?.field).toBe("match");
+  expect(formProblem({ ...rule, match: "/Users/me/../x" })?.field).toBe("match");
+  expect(caveats(rule)).toEqual([
+    "Each task still works in its own copy of that project and waits for your Keep there.",
+  ]);
+});
+
+it("refuses an Auto StartTask rule for every project, as the core does", () => {
+  expect(formProblem({ tool: "StartTask", action: "auto" })?.field).toBe("match");
+  expect(formProblem({ tool: "StartTask", action: "deny" })).toBeNull();
 });
