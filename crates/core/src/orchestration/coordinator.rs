@@ -95,15 +95,13 @@ impl Log {
 
     /// The tasks the Coordinator started, oldest first.
     pub(super) fn started_tasks(&self) -> Vec<TaskId> {
-        let mut tasks = Vec::new();
-        for entry in &self.entries {
-            if let Said::Started { task, .. } = &entry.said
-                && !tasks.contains(task)
-            {
-                tasks.push(task.clone());
-            }
-        }
-        tasks
+        tasks_in(&self.entries)
+    }
+
+    /// The tasks the Coordinator started since the person last started
+    /// the conversation over, oldest first: the ones it still talks about.
+    pub(super) fn started_since_fresh(&self) -> Vec<TaskId> {
+        tasks_in(since_fresh(&self.entries))
     }
 
     fn unread(&self) -> u32 {
@@ -159,6 +157,7 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
                 core.emit(CoordinatorEvent::Message {
                     project,
                     entry: None,
+                    removed: None,
                     unread: 0,
                     answering,
                 });
@@ -196,7 +195,70 @@ pub(crate) fn handle(core: &Core, request: CoordinatorRequest) -> Result<Respons
             tokio::spawn(async move { super::answer::reply(&core, message).await });
             Ok(Response::Ok(OkResponse::Ok))
         }
+        CoordinatorRequest::StartOver { project } => {
+            core.project_store().get(&project)?;
+            let fresh = {
+                let orchestration = core.orchestration_state();
+                let state = orchestration.lock();
+                state
+                    .coordinator
+                    .get(&project)
+                    .and_then(|l| l.entries.last())
+                    .is_some_and(|e| !matches!(e.said, Said::Fresh))
+            };
+            if fresh {
+                say(core, &project, Said::Fresh);
+            }
+            Ok(Response::Ok(OkResponse::Ok))
+        }
+        CoordinatorRequest::UndoStartOver { project, id } => {
+            core.project_store().get(&project)?;
+            let orchestration = core.orchestration_state();
+            let mut state = orchestration.lock();
+            let Some(log) = state.coordinator.get_mut(&project) else {
+                return Ok(Response::Ok(OkResponse::Ok));
+            };
+            let before = log.entries.len();
+            log.entries
+                .retain(|e| !(e.id == id && matches!(e.said, Said::Fresh)));
+            if log.entries.len() == before {
+                return Ok(Response::Ok(OkResponse::Ok));
+            }
+            let (unread, answering) = (log.unread(), log.answering.clone());
+            orchestration.save(&state);
+            drop(state);
+            core.emit(CoordinatorEvent::Message {
+                project,
+                entry: None,
+                removed: Some(id),
+                unread,
+                answering,
+            });
+            Ok(Response::Ok(OkResponse::Ok))
+        }
     }
+}
+
+/// The tasks started in `entries`, oldest first.
+fn tasks_in(entries: &[Entry]) -> Vec<TaskId> {
+    let mut tasks = Vec::new();
+    for entry in entries {
+        if let Said::Started { task, .. } = &entry.said
+            && !tasks.contains(task)
+        {
+            tasks.push(task.clone());
+        }
+    }
+    tasks
+}
+
+/// The lines after the last [`Said::Fresh`]: the conversation as it goes on now.
+pub(super) fn since_fresh(entries: &[Entry]) -> &[Entry] {
+    let start = entries
+        .iter()
+        .rposition(|e| matches!(e.said, Said::Fresh))
+        .map_or(0, |at| at + 1);
+    &entries[start..]
 }
 
 /// `project`'s conversation so far, oldest first.
@@ -233,6 +295,7 @@ pub(super) fn say(core: &Core, project: &ProjectId, said: Said) -> u64 {
     core.emit(CoordinatorEvent::Message {
         project: project.clone(),
         entry: Some(entry),
+        removed: None,
         unread,
         answering,
     });

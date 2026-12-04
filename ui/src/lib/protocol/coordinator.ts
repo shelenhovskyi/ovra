@@ -23,7 +23,9 @@ export type Said =
   /** The person's line `reply_to` was passed on, unchanged, to the running task led by `session`. */
   | { kind: "forwarded"; reply_to: number; task: TaskId; session: SessionId }
   /** The person's line `reply_to` asked to go on with stopped or failed work: the sessions continued, each at its own access level, and those that could not, with why. */
-  | { kind: "resumed"; reply_to: number; sessions?: SessionId[]; not_resumed?: NotResumed[] };
+  | { kind: "resumed"; reply_to: number; sessions?: SessionId[]; not_resumed?: NotResumed[] }
+  /** The person started the conversation over: earlier lines stay, shown only when asked; the Coordinator no longer reads them. */
+  | { kind: "fresh" };
 
 /** What a settled task came to. */
 export type Outcome =
@@ -82,7 +84,11 @@ export type CoordinatorRequest =
       };
     }
   /** The person saw every line so far. */
-  | { method: "coordinator.read"; params: { project: ProjectId } };
+  | { method: "coordinator.read"; params: { project: ProjectId } }
+  /** Starts the conversation over with a `fresh` line, unless the last line is one. Nothing is deleted. */
+  | { method: "coordinator.start_over"; params: { project: ProjectId } }
+  /** Undo of a start over: the `fresh` line `id` goes, and the lines before it count again. */
+  | { method: "coordinator.undo_start_over"; params: { project: ProjectId; id: number } };
 
 export type CoordinatorResponse = { type: "coordinator.history"; data: CoordinatorThread };
 
@@ -90,8 +96,8 @@ export type CoordinatorResponseFor<M extends CoordinatorRequest["method"]> = M e
   ? CoordinatorResponse
   : { type: "ok" };
 
-/** A line was added, or (`entry` absent) the person read the conversation elsewhere. */
+/** A line was added, the line `removed` went (an undone start over), or (both absent) the person read it elsewhere. */
 export type CoordinatorEvent = {
   type: "coordinator.message";
-  data: { project: ProjectId; entry?: CoordinatorEntry; unread: number; answering?: number[] };
+  data: { project: ProjectId; entry?: CoordinatorEntry; removed?: number; unread: number; answering?: number[] };
 };

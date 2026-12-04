@@ -250,6 +250,67 @@ async fn the_coordinator_answers_a_quick_ask_itself_and_starts_a_task_for_work()
 }
 
 #[tokio::test]
+async fn starting_over_keeps_the_lines_but_the_coordinator_no_longer_reads_them_until_undone() {
+    let agent = Arc::new(ScriptedAgent::new(say()));
+    let core = Core::builder("test")
+        .projects(Arc::new(MemoryProjects::default()))
+        .agents(agent.clone())
+        .build();
+    ok(
+        &core,
+        json!({"method": "projects.add", "params": {"root": ROOT}}),
+    )
+    .await;
+    let mut events = core.subscribe();
+    let send = |text: &str| json!({"method": "coordinator.send", "params": {"project": "p1", "text": text}});
+    let over = json!({"method": "coordinator.start_over", "params": {"project": "p1"}});
+    // An empty conversation has nothing to start over.
+    ok(&core, over.clone()).await;
+    assert!(history(&core).await.entries.is_empty());
+    ok(&core, send("Which branch are we on?")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    ok(&core, over.clone()).await;
+    assert_eq!(next_line(&mut events).await, (Said::Fresh, Vec::new()));
+    // Twice in a row makes one line; a new line counts as nothing unread.
+    ok(&core, over).await;
+    let thread = history(&core).await;
+    assert_eq!(said(&thread).len(), 3);
+    assert_eq!(thread.unread, 1);
+    ok(&core, send("What next?")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    let prompts = || {
+        agent
+            .answered_once
+            .lock()
+            .map(|a| a.iter().map(|s| s.prompt.clone()).collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    assert!(prompts()[1].contains("<conversation>\n</conversation>"));
+
+    // Undo: the line goes, and the earlier lines count again.
+    ok(
+        &core,
+        json!({"method": "coordinator.undo_start_over", "params": {"project": "p1", "id": 3}}),
+    )
+    .await;
+    assert!(matches!(
+        events.recv().await,
+        Ok(Event::Coordinator(CoordinatorEvent::Message {
+            entry: None,
+            removed: Some(3),
+            ..
+        }))
+    ));
+    assert!(!said(&history(&core).await).contains(&Said::Fresh));
+    ok(&core, send("And now?")).await;
+    next_line(&mut events).await;
+    next_line(&mut events).await;
+    assert!(prompts()[2].contains("<conversation>\nPerson: Which branch are we on?\n"));
+}
+
+#[tokio::test]
 async fn the_answer_reaches_only_claude_and_anything_but_an_answer_starts_the_task() {
     let wt = Arc::new(MemoryWorktrees::default());
     wt.put(ROOT, "a.rs", "one\n");

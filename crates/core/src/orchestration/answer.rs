@@ -514,10 +514,14 @@ fn words(status: &AgentStatus) -> &'static str {
     }
 }
 
-/// The conversation's last lines before `reply_to`, one per line.
+/// The conversation's last lines before `reply_to`, one per line; none
+/// from before the person last started it over.
 fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
     let entries = coordinator::entries(core, project);
-    let before: Vec<&Entry> = entries.iter().filter(|e| e.id < reply_to).collect();
+    let before: Vec<&Entry> = coordinator::since_fresh(&entries)
+        .iter()
+        .filter(|e| e.id < reply_to)
+        .collect();
     let mut out = String::new();
     for entry in &before[before.len().saturating_sub(LINES)..] {
         let line = match &entry.said {
@@ -574,6 +578,7 @@ fn conversation(core: &Core, project: &ProjectId, reply_to: u64) -> String {
                 }
                 said
             }
+            Said::Fresh => continue,
         };
         // Lines after the first are indented: no text but the person's
         // starts a line with "Person:".

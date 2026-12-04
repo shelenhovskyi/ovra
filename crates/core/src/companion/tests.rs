@@ -108,6 +108,8 @@ fn a_phone_reads_answers_replies_and_stops_but_changes_nothing_else() {
         json!({"method": "coordinator.history", "params": p}),
         json!({"method": "coordinator.read", "params": p}),
         json!({"method": "coordinator.send", "params": {"project": "p1", "text": "x"}}),
+        json!({"method": "coordinator.start_over", "params": p}),
+        json!({"method": "coordinator.undo_start_over", "params": {"project": "p1", "id": 1}}),
         // Notes and the 30-minute rule stay on the computer.
         json!({"method": "board.post", "params": {"task": "t1", "text": "x"}}),
         json!({"method": "board.set_take_recommended", "params": {"on": true}}),
@@ -144,6 +146,7 @@ fn a_phone_gets_status_and_approvals_but_no_files_or_streamed_text() {
         crate::protocol::coordinator::CoordinatorEvent::Message {
             project: ProjectId("p1".into()),
             entry: None,
+            removed: None,
             unread: 0,
             answering: Vec::new(),
         }

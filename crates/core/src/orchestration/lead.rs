@@ -626,7 +626,7 @@ pub(super) fn facts(core: &Core, project: &ProjectId) -> Vec<(TaskId, String)> {
         state
             .coordinator
             .get(project)
-            .map(coordinator::Log::started_tasks)
+            .map(coordinator::Log::started_since_fresh)
             .unwrap_or_default()
     };
     let reported = core.orchestration_state().lead.with(|i| i.reported.clone());

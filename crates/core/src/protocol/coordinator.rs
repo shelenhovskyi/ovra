@@ -77,6 +77,10 @@ pub enum Said {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         not_resumed: Vec<NotResumed>,
     },
+    /// The person started the conversation over (`coordinator.start_over`):
+    /// the lines before this one stay, but the page shows them only when
+    /// asked and the Coordinator no longer reads them.
+    Fresh,
 }
 
 /// One settled task in a [`Said::Report`].
@@ -118,13 +122,13 @@ pub enum Outcome {
 impl Said {
     /// The Coordinator's own lines, which count as unread.
     pub(crate) fn is_reply(&self) -> bool {
-        !matches!(self, Self::You { .. })
+        !matches!(self, Self::You { .. } | Self::Fresh)
     }
 
     /// The person's line this one answers.
     pub(crate) fn reply_to(&self) -> Option<u64> {
         match self {
-            Self::You { .. } | Self::Report { .. } => None,
+            Self::You { .. } | Self::Report { .. } | Self::Fresh => None,
             Self::Reply { reply_to, .. }
             | Self::Started { reply_to, .. }
             | Self::NotStarted { reply_to, .. }
@@ -181,6 +185,14 @@ pub enum CoordinatorRequest {
     /// The person saw every line so far. Answers `ok`.
     #[serde(rename = "coordinator.read")]
     Read { project: ProjectId },
+    /// The person starts the conversation over: a [`Said::Fresh`] line,
+    /// unless the last line is one already. Nothing is deleted. Answers `ok`.
+    #[serde(rename = "coordinator.start_over")]
+    StartOver { project: ProjectId },
+    /// Undo of `start_over`: the [`Said::Fresh`] line `id` goes, and the
+    /// lines before it count again. Answers `ok`, also when it is gone.
+    #[serde(rename = "coordinator.undo_start_over")]
+    UndoStartOver { project: ProjectId, id: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,13 +205,15 @@ pub enum CoordinatorResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
 pub enum CoordinatorEvent {
-    /// A line was added, or (`entry` absent) the person read the
-    /// conversation elsewhere.
+    /// A line was added, the line `removed` went (an undone start over),
+    /// or (both absent) the person read the conversation elsewhere.
     #[serde(rename = "coordinator.message")]
     Message {
         project: ProjectId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         entry: Option<Entry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        removed: Option<u64>,
         unread: u32,
         /// As [`Thread::answering`].
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -294,10 +308,17 @@ mod tests {
                 }],
             },
         };
+        let fresh = Entry {
+            id: 10,
+            at_ms: 2_000,
+            said: Said::Fresh,
+        };
         insta::assert_json_snapshot!(serde_json::json!({
             "requests": [
                 Request::Coordinator(CoordinatorRequest::History { project: project.clone() }),
                 Request::Coordinator(CoordinatorRequest::Read { project: project.clone() }),
+                Request::Coordinator(CoordinatorRequest::StartOver { project: project.clone() }),
+                Request::Coordinator(CoordinatorRequest::UndoStartOver { project: project.clone(), id: 10 }),
                 Request::Coordinator(CoordinatorRequest::Send {
                     project: project.clone(),
                     text: "Which branch are we on?".into(),
@@ -310,7 +331,7 @@ mod tests {
                 }),
             ],
             "responses": [Response::Coordinator(CoordinatorResponse::History(Thread {
-                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed],
+                entries: vec![you, started.clone(), failed, reply, report, forwarded, resumed, fresh],
                 unread: 3,
                 answering: vec![5],
             }))],
@@ -318,12 +339,14 @@ mod tests {
                 Event::from(CoordinatorEvent::Message {
                     project: project.clone(),
                     entry: Some(started),
+                    removed: None,
                     unread: 1,
                     answering: vec![5],
                 }),
                 Event::from(CoordinatorEvent::Message {
                     project,
                     entry: None,
+                    removed: Some(10),
                     unread: 0,
                     answering: Vec::new(),
                 }),
