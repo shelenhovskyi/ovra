@@ -43,7 +43,12 @@ async fn fx(turns: Vec<Vec<Step>>) -> Fx {
 
 /// [`fx`], with `git` as the project's git when given.
 async fn fx_with_git(turns: Vec<Vec<Step>>, git: Option<Arc<crate::fakes::MemoryGit>>) -> Fx {
-    let agent = Arc::new(ScriptedAgent::new(turns));
+    fx_of(ScriptedAgent::new(turns), git).await
+}
+
+/// [`fx`] with `agent`.
+async fn fx_of(agent: ScriptedAgent, git: Option<Arc<crate::fakes::MemoryGit>>) -> Fx {
+    let agent = Arc::new(agent);
     let wt = Arc::new(MemoryWorktrees::default());
     let fs = Arc::new(MemoryFs::default());
     wt.put(ROOT, "a.rs", "one\n");
@@ -994,7 +999,12 @@ async fn ide_calls_reach_only_the_callers_own_workers() {
     assert_eq!(first.next, 2);
     let rest = f.core.read_output(&boss, &worker.session, first.next, 50);
     assert_eq!(rest.map(|o| o.next).ok(), Some(3), "prompt, text, turn end");
-    assert!(f.core.send_message(&boss, &worker.session, "next").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &worker.session, "next")
+            .await
+            .is_ok()
+    );
 
     // A second task's coordinator cannot reach the first task's worker.
     start_task(&f.core, 3).await;
@@ -1365,7 +1375,7 @@ async fn the_coordinator_hears_when_a_worker_asks_for_review_or_stops() {
     );
     assert!(f.core.stop_agent(&boss, &worker.session).is_ok());
     until(&mut rx, "s2", AgentStatus::Stopped).await;
-    let resumed = f.core.send_message(&boss, &worker.session, "go on");
+    let resumed = f.core.send_message(&boss, &worker.session, "go on").await;
     assert_eq!(
         code(resumed),
         ErrorCode::Conflict,
@@ -1445,6 +1455,7 @@ async fn messages_to_agents_say_who_wrote_them() {
     assert!(
         f.core
             .send_message(&boss, &worker.session, "and the tests")
+            .await
             .is_ok()
     );
     until(&mut rx, "s2", AgentStatus::Idle).await;
@@ -3006,7 +3017,7 @@ async fn workers_past_the_projects_cap_wait_and_start_when_a_place_frees() {
     assert_eq!(started(), 5, "two coordinators and three workers");
 
     // A message to a waiting worker is refused.
-    let Err(sent) = f.core.send_message(&b, &waits, "hello") else {
+    let Err(sent) = f.core.send_message(&b, &waits, "hello").await else {
         panic!("a waiting worker took a message");
     };
     insta::assert_snapshot!(sent.message, @"the agent waits for a free place and starts when another agent finishes");
@@ -3284,7 +3295,12 @@ async fn workers_changing_the_same_file_hear_of_it_once() {
     f.wt.put(&trees[0], "lint.rs", "lint\n");
     f.wt.put(&trees[1], "NOTES.md", "docs\n");
     // lint is working (its command waits for the person); docs waits idle.
-    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "go on")
+            .await
+            .is_ok()
+    );
     until(&mut rx, "s2", AgentStatus::WaitingForApproval).await;
     super::overlap::check(&f.core, &sid("s2")).await;
     super::overlap::check(&f.core, &sid("s3")).await;
@@ -3396,7 +3412,12 @@ async fn a_scripted_worker_answers_ovras_notes_without_using_up_its_script() {
     let note = vec![("Ovra: a note.".to_owned(), MessageFrom::Ovra)];
     assert!(crate::agents::send(&f.core.agents_ctx(), sid("s2"), note).is_ok());
     until(&mut rx, "s2", AgentStatus::Idle).await;
-    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "go on")
+            .await
+            .is_ok()
+    );
     until(&mut rx, "s2", AgentStatus::Idle).await;
     let said: Vec<String> = transcript(&f.core, "s2")
         .await
@@ -3430,9 +3451,19 @@ async fn a_turn_end_finds_an_overlap_and_a_discarded_worker_has_none() {
     f.wt.put(&trees[0], "NOTES.md", "lint\n");
     f.wt.put(&trees[1], "NOTES.md", "docs\n");
     // The ends of their next turns look again; nobody calls the check.
-    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "go on")
+            .await
+            .is_ok()
+    );
     until(&mut rx, "s2", AgentStatus::Idle).await;
-    assert!(f.core.send_message(&boss, &sid("s3"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s3"), "go on")
+            .await
+            .is_ok()
+    );
     loop {
         match Core::next_event(&mut rx).await {
             Some(Event::Agents(AgentsEvent::Message {
@@ -3667,7 +3698,12 @@ async fn what_waits_comes_with_the_next_turn_and_only_some_entries_wake_the_coor
     assert!(board_notes(transcript(&f.core, "s1").await).is_empty());
     assert!(board_notes(transcript(&f.core, "s3").await).is_empty());
     // docs gets lint's question with its next turn, and answers it.
-    assert!(f.core.send_message(&boss, &sid("s3"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s3"), "go on")
+            .await
+            .is_ok()
+    );
     until(&mut rx, "s3", AgentStatus::Idle).await;
     let docs_said = transcript(&f.core, "s3").await;
     let notes = board_notes(docs_said.clone());
@@ -4025,7 +4061,12 @@ async fn a_change_to_a_file_another_worker_claimed_is_told_once() {
     let claimed = f.core.board_claim(&docs, None, &["docs/".to_owned()], "");
     assert!(claimed.is_ok(), "{claimed:?}");
     f.wt.put(&trees[0], "docs/guide.md", "lint\n");
-    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "go on")
+            .await
+            .is_ok()
+    );
     until(&mut rx, "s2", AgentStatus::WaitingForApproval).await;
     super::overlap::check(&f.core, &sid("s2")).await;
     super::overlap::check(&f.core, &sid("s2")).await;
@@ -4746,4 +4787,36 @@ async fn ovra_takes_the_recommendation_after_30_minutes_only_when_the_person_tur
         notes.last().is_some_and(|n| n.contains("kind=\"answer\"")),
         "{notes:?}"
     );
+}
+
+#[tokio::test]
+async fn the_coordinator_resumes_a_worker_that_failed_but_not_one_that_was_stopped() {
+    let agent =
+        ScriptedAgent::new(say()).for_role(ToolRole::Worker, vec![vec![Step::Fail("killed")]]);
+    let f = fx_of(agent, None).await;
+    let mut rx = f.core.subscribe();
+    start_task(&f.core, 3).await;
+    until(&mut rx, "s1", AgentStatus::Idle).await;
+    let boss = caller("s1", ToolRole::Coordinator);
+    let worker = f.core.spawn_agent(&boss, "lint", "x", false).await;
+    let worker = worker.unwrap_or_else(|e| panic!("{e}")).session;
+    loop {
+        if let Some(Event::Agents(AgentsEvent::Status {
+            session,
+            status: AgentStatus::Failed { .. },
+            ..
+        })) = Core::next_event(&mut rx).await
+            && session == worker
+        {
+            break;
+        }
+    }
+    let started = || f.agent.started.lock().map(|s| s.len()).unwrap_or(0);
+    let before = started();
+    // The coordinator leads the task: its message sets the failed worker
+    // going again, as the person's Resume would.
+    let sent = f.core.send_message(&boss, &worker, "go on").await;
+    assert!(sent.is_ok(), "{sent:?}");
+    assert_eq!(started(), before + 1, "resumed");
+    until(&mut rx, &worker.0, AgentStatus::Working).await;
 }

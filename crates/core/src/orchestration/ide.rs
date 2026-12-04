@@ -121,25 +121,41 @@ impl Core {
     /// `send_message`: the running worker's next message. An ended worker
     /// stays ended: resuming one, perhaps one the person stopped, is the
     /// person's choice, not the coordinator's.
-    pub fn send_message(&self, caller: &ToolCaller, agent: &SessionId, text: &str) -> Result<()> {
+    pub async fn send_message(
+        &self,
+        caller: &ToolCaller,
+        agent: &SessionId,
+        text: &str,
+    ) -> Result<()> {
         let worker = self.worker_of(caller, agent)?;
         let parts = vec![(text.to_owned(), MessageFrom::Coordinator)];
         let session = worker.session.clone();
-        agents::send(&self.agents_ctx(), worker.session, parts).map_err(|err| {
-            let ended = self
-                .sessions()
-                .find(&session, |s| s.status().is_ended())
-                .unwrap_or(true);
-            if err.code != ErrorCode::Conflict || !ended {
-                return err;
-            }
-            let why = format!(
-                "worker {} has ended ({}); only the person can resume it. \
+        let err = match agents::send(&self.agents_ctx(), worker.session, parts.clone()) {
+            Ok(()) => return Ok(()),
+            Err(err) => err,
+        };
+        let status = self.sessions().find(&session, |s| s.status().clone()).ok();
+        if err.code != ErrorCode::Conflict || !status.as_ref().is_none_or(|s| s.is_ended()) {
+            return Err(err);
+        }
+        // A worker that failed goes on with the message, as the person's
+        // Resume would: the coordinator leads the task (`docs/vision.md`).
+        // One someone stopped stays stopped.
+        if matches!(status, Some(AgentStatus::Failed { .. }))
+            && !super::tasks::stopped(self, &caller.session)
+        {
+            return agents::resume(&self.agents_ctx(), session, parts)
+                .await
+                .map(drop);
+        }
+        Err(ProtocolError::new(
+            ErrorCode::Conflict,
+            format!(
+                "worker {} was stopped ({}); only the person can resume it. \
                  Start a new worker if the task needs one.",
                 worker.name, err.message
-            );
-            ProtocolError::new(ErrorCode::Conflict, why)
-        })
+            ),
+        ))
     }
 
     /// `stop_agent`: stops a worker; its worktree and review stay.

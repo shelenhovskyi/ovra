@@ -806,7 +806,7 @@ pub(super) fn stop_workers_of(core: &Core, coordinator: &SessionId) {
 
 /// Whether `coordinator` was asked to stop or has ended. An unknown one is
 /// refused later, as no task's coordinator.
-fn stopped(core: &Core, coordinator: &SessionId) -> bool {
+pub(super) fn stopped(core: &Core, coordinator: &SessionId) -> bool {
     core.sessions()
         .find(coordinator, |s| s.stopping() || s.status().is_ended())
         .unwrap_or(false)

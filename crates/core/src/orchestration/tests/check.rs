@@ -246,6 +246,7 @@ async fn the_check_goes_once_the_worker_works_again() {
     assert!(
         f.core
             .send_message(&boss, &sid("s2"), "one more thing")
+            .await
             .is_ok()
     );
     until(&mut rx, "s2", AgentStatus::Idle).await;
@@ -306,7 +307,12 @@ async fn a_request_during_the_turn_runs_once_the_turn_ends() {
     let me = worker(&f, &mut rx).await;
     // Its next turn waits for the person, mid-turn, when it asks for review.
     let boss = caller("s1", ToolRole::Coordinator);
-    assert!(f.core.send_message(&boss, &sid("s2"), "build it").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "build it")
+            .await
+            .is_ok()
+    );
     let asked = loop {
         match Core::next_event(&mut rx).await {
             Some(Event::Permissions(PermissionsEvent::Requested(r))) => break r.id.clone(),
@@ -556,7 +562,12 @@ async fn a_coordinators_worker_is_checked_only_when_review_is_asked() {
     let mut rx = f.core.subscribe();
     let _me = worker(&f, &mut rx).await;
     let boss = caller("s1", ToolRole::Coordinator);
-    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "go on")
+            .await
+            .is_ok()
+    );
     until(&mut rx, "s2", AgentStatus::Working).await;
     until(&mut rx, "s2", AgentStatus::Idle).await;
     for _ in 0..20 {
@@ -645,7 +656,12 @@ async fn ovras_keep_waits_when_the_check_went_unfinished() {
     f.dev.hold_setup.store(true, Ordering::SeqCst);
     assert!(f.core.request_review(&me, None, "done").await.is_ok());
     let boss = caller("s1", ToolRole::Coordinator);
-    assert!(f.core.send_message(&boss, &sid("s2"), "go on").is_ok());
+    assert!(
+        f.core
+            .send_message(&boss, &sid("s2"), "go on")
+            .await
+            .is_ok()
+    );
     until(&mut rx, "s2", AgentStatus::Working).await;
     until(&mut rx, "s2", AgentStatus::Idle).await;
     assert_eq!(check(&f.core).await, None, "the run went");

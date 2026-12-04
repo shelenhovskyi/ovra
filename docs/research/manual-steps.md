@@ -29,7 +29,7 @@ they already look).
 
 | # | What the person does by hand | Status and fix |
 |---|---|---|
-| 12 | A part whose turn ended cannot be messaged by the coordinator: "only the person can resume it" | open: the coordinator resumes its own task's ended parts (`send_message` to an ended part resumes it, within the task's limits) |
+| 12 | A part whose turn ended cannot be messaged by the coordinator: "only the person can resume it" | done: the coordinator's `send_message` resumes a part that failed; one that was stopped stays stopped |
 | 13 | A part's copy setup failed: the person presses Retry or Start anyway | partly done: the coordinator can `spawn_agent` the same name again to retry; open: its note says the setup failed and why, so it retries or starts without the step by itself |
 | 14 | A task's lead ended its turn in an error that is not a passing one: the person presses Retry | partly done: one automatic retry of passing failures; keep for others (the person sees why) |
 | 15 | The project moved on while a part worked: the person presses "Bring in project changes" | open: when the copy merges cleanly, Ovra brings the changes in itself before it keeps the work; only clashes reach the person |

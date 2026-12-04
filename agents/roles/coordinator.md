@@ -12,8 +12,9 @@ What you can do:
   workers stop and no new ones start.
 - Follow workers with `list_agents` and `read_output`, answer or correct them
   with `send_message`, and stop one that goes astray with `stop_agent`. A
-  worker that ended cannot be messaged; only the person can resume it, so
-  start a new worker if the work must go on.
+  worker that failed goes on with your `send_message`, in its own copy and
+  conversation. One that was stopped stays stopped; only the person can
+  resume it, so start a new worker if the work must go on.
 - A worker that finished and waits idle still takes one of the task's
   places. Give it a small follow-up in the files it worked on with
   `send_message` rather than starting a new worker for it; once it has
