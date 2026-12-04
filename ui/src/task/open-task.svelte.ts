@@ -23,6 +23,7 @@ import { secretLooking } from "../agents/worktrees";
 import { type TaskBoards, taskBoards } from "../board/boards.svelte";
 import { type WorkerChanges, whoChanges } from "../board/describe";
 import { type BrowserPicks, browserPicks } from "../browser/picks.svelte";
+import { Drafts } from "../coordinator/thread.svelte";
 import type {
   AccountState,
   AgentKind,
@@ -57,7 +58,16 @@ type OpenTaskDeps = {
   focusReply: () => Promise<void>;
   /** Opens a project file the task wrote, to edit. */
   openFile: (path: string) => void;
+  /** Each task's unsent reply, shared by every open task; none: kept in memory only. */
+  replies?: SvelteMap<SessionId, string>;
 };
+
+/** Task reply drafts kept in the browser's storage, one store for the whole window. */
+let kept: Drafts | null = null;
+function taskReplies(): Drafts {
+  kept ??= new Drafts(undefined, "ovra.task.drafts");
+  return kept;
+}
 
 /**
  * A part's copy while it is prepared (docs/specs/worktree-setup.md): the
@@ -78,8 +88,8 @@ export function partSetup(
 type ItemStarter = { agent: AgentKind; account: string | null; model: AgentModel | null };
 
 export class OpenTask {
-  /** Each task's unsent reply: a draft stays with its task when the person opens another. */
-  readonly #replies = new SvelteMap<SessionId, string>();
+  /** Each task's unsent reply: a draft stays with its task when the person opens another, and over a reload. */
+  readonly #replies: SvelteMap<SessionId, string>;
   /** What the person writes to the open task's agent. */
   get reply(): string {
     const id = this.current?.id;
@@ -120,6 +130,7 @@ export class OpenTask {
 
   constructor(deps: OpenTaskDeps) {
     this.#d = deps;
+    this.#replies = deps.replies ?? new SvelteMap();
   }
 
   get current(): SessionInfo | null {
@@ -714,6 +725,7 @@ export function openTask(
     drafts: contextDrafts(transport),
     names: providers(transport),
     accounts: claudeAccounts(transport),
+    replies: taskReplies(),
     ...ui,
   });
 }

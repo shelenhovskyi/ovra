@@ -84,4 +84,18 @@ describe("Coordinator drafts", () => {
     expect([...new Drafts(store)]).toEqual([]);
     expect(rowStatus(0, new Drafts(store).get("p1") ?? "").text).toBe("");
   });
+
+  it("keep a task's reply under their own key, and a sent reply forgets it", () => {
+    const kept = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+    } as unknown as Storage;
+    const replies = new Drafts(store, "ovra.task.drafts");
+    replies.set("s1", "make sure the button is");
+    expect([...new Drafts(store, "ovra.task.drafts")]).toEqual([["s1", "make sure the button is"]]);
+    expect([...new Drafts(store)]).toEqual([]);
+    replies.delete("s1");
+    expect([...new Drafts(store, "ovra.task.drafts")]).toEqual([]);
+  });
 });

@@ -52,15 +52,20 @@ function added(entries: readonly CoordinatorEntry[], entry: CoordinatorEntry): C
 
 const DRAFTS = "ovra.coordinator.drafts";
 
-/** A project's text in the Coordinator box, kept in the browser's storage so a reload keeps it ("Draft kept"). */
-export class Drafts extends SvelteMap<ProjectId, string> {
+/**
+ * A project's text in the Coordinator box, kept in the browser's storage so a reload keeps it ("Draft kept"); with
+ * another `key`, any other box's drafts by id (a task's reply box).
+ */
+export class Drafts extends SvelteMap<string, string> {
   readonly #store: Storage | null;
+  readonly #key: string;
 
-  constructor(store: Storage | null = storage()) {
+  constructor(store: Storage | null = storage(), key = DRAFTS) {
     super();
     this.#store = store;
+    this.#key = key;
     try {
-      const kept: unknown = JSON.parse(store?.getItem(DRAFTS) ?? "{}");
+      const kept: unknown = JSON.parse(store?.getItem(key) ?? "{}");
       if (kept && typeof kept === "object")
         for (const [id, text] of Object.entries(kept)) if (typeof text === "string" && text) super.set(id, text);
     } catch {
@@ -76,9 +81,15 @@ export class Drafts extends SvelteMap<ProjectId, string> {
     return this;
   }
 
+  override delete(id: string): boolean {
+    const had = super.delete(id);
+    if (had) this.#save();
+    return had;
+  }
+
   #save(): void {
     try {
-      this.#store?.setItem(DRAFTS, JSON.stringify(Object.fromEntries(this)));
+      this.#store?.setItem(this.#key, JSON.stringify(Object.fromEntries(this)));
     } catch {
       // A full or blocked storage only costs the draft after a reload.
     }
