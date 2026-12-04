@@ -28,6 +28,7 @@ expression: "root.show(&plan.line(&setup, line, &[]).unwrap())"
 --env xcrun_db
 --env CLAUDE_CODE_TMPDIR
 --env TMPPREFIX
+--env MAC_CHROMIUM_TMPDIR
 --profile <profile>
 --
 ROOT/home/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
@@ -40,5 +41,6 @@ env:
   xcrun_db=ROOT/tmp/ovra-browser-1/tmp/xcrun_db
   CLAUDE_CODE_TMPDIR=ROOT/tmp/ovra-browser-1/tmp
   TMPPREFIX=ROOT/tmp/ovra-browser-1/tmp/zsh
+  MAC_CHROMIUM_TMPDIR=ROOT/tmp/ovra-browser-1/tmp
   HOME=ROOT/tmp/ovra-browser-1
 cwd: ROOT/tmp/ovra-browser-1

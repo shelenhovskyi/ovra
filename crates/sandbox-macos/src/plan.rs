@@ -348,6 +348,9 @@ impl Plan {
             .map_err(|e| invalid(format!("cannot make {}: {e}", temp.display())))?;
         let temp = real(&temp)?;
         plan.temp_vars(&temp);
+        // Chrome on a Mac ignores `TMPDIR` for its profile lock.
+        plan.set
+            .push(("MAC_CHROMIUM_TMPDIR".into(), Some(temp.clone().into())));
         plan.sockets = Some(temp);
         plan.set.push(("HOME".into(), Some(work_dir.into())));
         plan.kept = env_kept(None);

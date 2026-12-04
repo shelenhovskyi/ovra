@@ -40,7 +40,11 @@ own, nothing needs to ask.
 
 ## macOS
 
-Built 2026-12-04; it waits for a check on a Mac.
+Works on the owner's Mac (2026-12-04, macOS 27, Chrome 157): the ignored
+attack test `the_agent_browser_loads_a_page_in_seatbelt_through_the_netproxy`
+loads a page through the netproxy with the switch off. Chrome needs the
+window server and `launchservicesd`, which can open programs; the owner
+accepted that for the browser alone (`sandbox-macos.md`).
 
 - Chrome or Chromium is found on `PATH`, then in `/Applications` and
   `~/Applications`.

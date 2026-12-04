@@ -92,10 +92,14 @@ pub(crate) const SIGN_IN: &str = r#"(allow network-bind network-inbound (local i
 /// each other by one Mach name each (`<app>.MachPortRendezvousServer.<pid>`,
 /// no other name of the person's own Chrome), fonts, the read-only map of
 /// installed apps and the network settings, and IOSurface for its frames.
-/// It runs headless with `--use-mock-keychain`, so never the keychain;
-/// nothing that starts programs; no DNS: the netproxy resolves names.
-/// Preferences only its own and the global ones (agents read all, see
-/// `BASE`). First guesses until a Mac's deny log confirms each.
+/// Chrome registers itself as an app even headless (`TransformProcessType`)
+/// and aborts without the window server and `launchservicesd`, which can
+/// also open programs: the owner accepted that for the browser
+/// (2026-12-04). Logging (`diagnosticd`) only keeps it from retrying. It
+/// runs with `--use-mock-keychain`, so never the keychain; no DNS: the
+/// netproxy resolves names. Preferences only its own and the global ones
+/// (agents read all, see `BASE`). Checked on a Mac (macOS 27, Chrome 157)
+/// with the deny log.
 pub(crate) fn chrome(app: &str) -> Result<String> {
     if app.is_empty() || !app.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.') {
         return Err(invalid(format!("{app} is not a bundle id")));
@@ -113,6 +117,10 @@ pub(crate) fn chrome(app: &str) -> Result<String> {
   (global-name "com.apple.lsd.mapdb")
   (global-name "com.apple.SystemConfiguration.configd"))
 (allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient"))
+(allow mach-lookup
+  (global-name "com.apple.windowserver.active")
+  (global-name "com.apple.coreservices.launchservicesd")
+  (global-name "com.apple.diagnosticd"))
 "#
     ))
 }

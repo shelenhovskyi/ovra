@@ -115,8 +115,15 @@ must do) and ADR 0011 (`ProviderLists`).
   process, `<bundle id>.MachPortRendezvousServer.<pid>` (registered and
   looked up), so none of the person's own Chrome's other names; the font
   server, `lsd.mapdb` (the map of installed apps, read-only) and
-  `configd` (network settings); IOSurface. These are first guesses until
-  a Mac's deny log confirms each. It runs whatever the switch says.
+  `configd` (network settings); IOSurface; logging (`diagnosticd`). Chrome
+  registers itself as an app even headless and aborts without the window
+  server (`windowserver.active`) and `launchservicesd`, which can also
+  open programs outside the sandbox: a page that breaks Chrome's renderer
+  could use it. The owner accepted that for the browser alone
+  (2026-12-04); agents never get it. `MAC_CHROMIUM_TMPDIR` points Chrome's
+  profile lock into its own folder. Checked with the deny log on macOS 27
+  with Chrome 157 (the ignored `the_agent_browser_*` attack test). It runs
+  whatever the switch says.
 - **Refused for now:** server pods (macOS has no network namespace, so a
   pod's servers would listen on the Mac's loopback), and `forward` ports
   are left out (an agent cannot reach its work dir's servers).
