@@ -1123,10 +1123,6 @@ fn agent_state(lists: &ProviderLists, home: &Path, own: Option<&Path>) -> (PathB
     }
 }
 
-/// Whether `path` (resolved) is in or is one of the home folder's entries
-/// whose name starts with one of [`AGENT_STATE_IN_HOME`]: a known agent's
-/// state or an account's folder such as `.claude-work`, which every
-/// account's sessions load from.
 /// The task's grants (`SandboxProfile::grants`) as real paths, each with
 /// whether it is written: refused when one holds the home folder or Ovra's
 /// data or is in it, holds or is in an agent's state or a key's place in
@@ -1200,6 +1196,10 @@ fn granted_protected(setup: &Setup, dir: &Path, hidden: &[PathBuf]) -> Result<Ve
     kept_protected(found)
 }
 
+/// Whether `path` (resolved) is in or is one of the home folder's entries
+/// whose name starts with one of [`AGENT_STATE_IN_HOME`]: a known agent's
+/// state or an account's folder such as `.claude-work`, which every
+/// account's sessions load from.
 fn holds_agent_state(path: &Path, home: &Path) -> bool {
     path.strip_prefix(home)
         .ok()

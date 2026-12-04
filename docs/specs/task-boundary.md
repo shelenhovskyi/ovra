@@ -188,7 +188,7 @@ before.
   on macOS, the work dir's limit on Linux), and a refusal then reaches
   only the agent; checking once at grant time needs the home folder in
   the core. On Linux a protected name missing when the command starts
-  (`.mcp.json`, `.vscode`) can be made in a written grant; macOS patterns
+  (`.mcp.json`, `.vscode`, a `.git` from `git init`, refused from the next command on) can be made in a written grant; macOS patterns
   cover names made later.
 - Agreement items (`propose_agreement`) are grants: `folders` (path and
   read or write), `sites`, `ovra_tools`, `push_branch` (the task's own

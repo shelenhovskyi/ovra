@@ -1039,9 +1039,6 @@ fn env_kept(lists: Option<&'static ProviderLists>) -> Vec<&'static str> {
         .collect()
 }
 
-/// Whether `path` (resolved) is in or is one of the home folder's entries
-/// whose name starts with one of [`AGENT_STATE_IN_HOME`], ignoring case: a
-/// known agent's state or an account's folder such as `.claude-work`.
 /// The most entries [`holds_repository`] looks at.
 const GRANT_WALK_LIMIT: usize = 50_000;
 
@@ -1073,6 +1070,9 @@ fn holds_repository(dir: &Path) -> Result<bool> {
     Ok(false)
 }
 
+/// Whether `path` (resolved) is in or is one of the home folder's entries
+/// whose name starts with one of [`AGENT_STATE_IN_HOME`], ignoring case: a
+/// known agent's state or an account's folder such as `.claude-work`.
 fn holds_agent_state(path: &Path, home: &Path) -> bool {
     let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
     lower(path)
