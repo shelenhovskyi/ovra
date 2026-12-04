@@ -367,7 +367,7 @@ $effect(() => {
         onkeydown={(event) => tabKey(event, index)}
         title={each.label}
         onclick={() => set(pick(each.id))}
-        ><Icon name={each.icon} small /><span class={each.id === tab ? "label" : "visually-hidden"}>{each.label}</span
+        ><Icon name={each.icon} small /><span class="visually-hidden">{each.label}</span
         >{#if each.id === "changes" && scope === "task" && count > 0}<span class="n">{count}</span>{/if}</button
       >
     {/each}
@@ -395,7 +395,7 @@ $effect(() => {
 
 <!-- What the open tab shows, in words, and whose files: the tabs above are icons alone. -->
 {#snippet titleLine()}
-  <!-- The open tab says its own name: no title repeats it. -->
+  <!-- The tabs are icons alone, named on hover: no title repeats the name. -->
   {#if info}
     <div class="row named"><span class="spacer"></span>{@render scopeSeg()}</div>
   {/if}
@@ -618,24 +618,13 @@ $effect(() => {
     background: var(--sel);
     color: var(--text);
   }
-  /* Each other tab is its icon alone (its name is read out and shows on hover). */
+  /* Each tab is its icon alone, the open one filled, all one width so none moves when another opens
+     (its name is read out and shows on hover; owner, 2026-12-04, design-leads 4A). */
   .seg > :global(:is(.btn, #kit)[role="tab"]) {
     justify-content: center;
     gap: var(--sp-1);
     min-width: var(--ctl-sm);
     padding-inline: var(--sp-1);
-  }
-  /* In a side near its least width the open tab is its icon too, so expand and close stay on the tabs' line
-     (its name is read out and shows on hover). */
-  @container side-head (width < 320px) {
-    .label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
   }
   .seg > :global(:is(.btn, #kit)[role="radio"]) {
     padding-inline: var(--sp-2);
