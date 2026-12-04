@@ -1943,6 +1943,16 @@ pub trait Worktrees: Send + Sync + Debug {
     fn include(&self, root: PathBuf, dir: PathBuf) -> BoxFuture<'_, Result<Included>>;
     /// The size of `dir` on disk, walking for at most `budget`.
     fn usage(&self, dir: PathBuf, budget: Duration) -> BoxFuture<'_, Result<DiskUsage>>;
+    /// Removes the build output in the worktree at `dir`: ignored folders
+    /// only a build makes (`target`, `.build`), never what `included`
+    /// copied in, never through a link. Answers the folders removed.
+    fn drop_built(
+        &self,
+        _dir: PathBuf,
+        _included: Vec<IncludedFile>,
+    ) -> BoxFuture<'_, Result<Vec<String>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     /// `git worktree lock` of the worktree at `dir` in the repository at
     /// `root`, so the person's `git worktree prune` or `remove` leaves it.
     /// Locking a locked worktree again is fine.

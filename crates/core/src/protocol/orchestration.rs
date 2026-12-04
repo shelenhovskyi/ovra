@@ -320,6 +320,14 @@ pub enum OrchestrationRequest {
     /// person asks. Answers `ok`.
     #[serde(rename = "orchestration.remove_leftover")]
     RemoveLeftover { project: ProjectId, path: String },
+    /// What the project's task copies take on disk.
+    #[serde(rename = "orchestration.copies")]
+    Copies { project: ProjectId },
+    /// The person's Clean up: ends the project's tasks whose agents all
+    /// stopped, so their copies go once nothing in them waits for the
+    /// person. Answers `orchestration.copies`.
+    #[serde(rename = "orchestration.clean_up")]
+    CleanUp { project: ProjectId },
     /// The project's copy made ahead (`docs/specs/ready-copy.md`).
     #[serde(rename = "orchestration.ready")]
     Ready { project: ProjectId },
@@ -355,6 +363,19 @@ pub enum OrchestrationResponse {
     Leftovers(Vec<Leftover>),
     #[serde(rename = "orchestration.ready")]
     Ready(ReadyCopy),
+    #[serde(rename = "orchestration.copies")]
+    Copies(Copies),
+}
+
+/// What a project's task copies take on disk: those of its tasks and the
+/// copy made ahead, not the leftovers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Copies {
+    /// `None` without a worktrees folder.
+    pub disk: Option<DiskUsage>,
+    /// Tasks whose agents all stopped that still have a copy: the ones
+    /// Clean up ends.
+    pub stopped: u32,
 }
 
 /// A project's copy made and set up ahead, which the next task takes

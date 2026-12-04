@@ -105,6 +105,14 @@ export type Leftover = {
   disk: DiskUsage | null;
 };
 
+/** What a project's task copies take on disk: its tasks' and the copy made ahead, not leftovers. */
+export type Copies = {
+  /** null without a worktrees folder. */
+  disk: DiskUsage | null;
+  /** Tasks whose agents all stopped that still have a copy: the ones Clean up ends. */
+  stopped: number;
+};
+
 /** A project's copy made and set up ahead, which the next task takes (docs/specs/ready-copy.md). */
 export type ReadyCopy = {
   /** The project's copies run setup steps; without them no copy is made ahead. */
@@ -199,6 +207,9 @@ export type OrchestrationRequest =
   | { method: "orchestration.retry_setup"; params: { session: SessionId; skip_setup?: boolean } }
   | { method: "orchestration.leftovers"; params: { project: ProjectId } }
   | { method: "orchestration.remove_leftover"; params: { project: ProjectId; path: string } }
+  | { method: "orchestration.copies"; params: { project: ProjectId } }
+  /** Ends the tasks whose agents all stopped, so their copies go once nothing waits; answers `orchestration.copies`. */
+  | { method: "orchestration.clean_up"; params: { project: ProjectId } }
   | { method: "orchestration.ready"; params: { project: ProjectId } }
   /** The person's "Keep a copy ready"; answers `orchestration.ready`. */
   | { method: "orchestration.set_ready"; params: { project: ProjectId; on: boolean } }
@@ -209,7 +220,8 @@ export type OrchestrationResponse =
   | { type: "orchestration.task"; data: Task }
   | { type: "orchestration.list"; data: Task[] }
   | { type: "orchestration.leftovers"; data: Leftover[] }
-  | { type: "orchestration.ready"; data: ReadyCopy };
+  | { type: "orchestration.ready"; data: ReadyCopy }
+  | { type: "orchestration.copies"; data: Copies };
 
 export type OrchestrationEvent =
   | { type: "orchestration.changed"; data: { project: ProjectId; task: TaskId } }

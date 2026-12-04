@@ -111,6 +111,8 @@ pub(crate) fn allows(request: &Request) -> bool {
             | OrchestrationRequest::Stop { .. }
             | OrchestrationRequest::RetrySetup { .. }
             | OrchestrationRequest::Leftovers { .. }
+            | OrchestrationRequest::Copies { .. }
+            | OrchestrationRequest::CleanUp { .. }
             | OrchestrationRequest::RemoveLeftover { .. }
             | OrchestrationRequest::Ready { .. }
             | OrchestrationRequest::SetReady { .. }
