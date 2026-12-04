@@ -118,7 +118,7 @@ test("pair a phone, answer an agent's requests, reply and stop it", async ({ pag
   await page.getByRole("textbox", { name: "Name of this phone" }).fill("Test phone");
   await page.getByRole("button", { name: "Pair" }).tap();
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-  await expect.poll(() => listener.signed).toEqual(["c1"]);
+  await expect.poll(() => listener.signed, { intervals: [25] }).toEqual(["c1"]);
 
   const row = page.getByTestId("needs-you").getByRole("link").filter({ hasText: title });
   // Commands are in mono, so `ls` never reads as "Is".

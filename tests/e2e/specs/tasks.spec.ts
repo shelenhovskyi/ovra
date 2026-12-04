@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expectOneScroll } from "../scroll";
-import { clickWhenArmed, expect, expectAccessible, loadProject, stopAgents, test } from "../test";
+import { clickWhenArmed, expect, expectAccessible, loadProject, pastResult, stopAgents, test } from "../test";
 
 // Tasks in the new window (docs/specs/redesign-list.md): started from the
 // Coordinator's box, waiting in the list's Needs you group, answered in the
@@ -91,6 +91,7 @@ test("a task in your folder is answered from the keyboard, and its steps fold on
   await row.focus();
   await page.clock.fastForward(600);
   await page.keyboard.press("ControlOrMeta+Enter");
+  await pastResult(page, run);
   // The next request comes into the same place; Deny and explain sends a message with the Deny.
   const edit = approval(page, "Wants to change a file");
   await expect(edit).toContainText("README.md");
@@ -242,7 +243,7 @@ test("reply to an agent, allow with the mouse, read who decided in the activity 
   await startInFolder(page, "Tidy up");
   const task = page.getByRole("main", { name: "Task" });
   for (const head of ["Wants to run a command", "Wants to change a file"])
-    await clickWhenArmed(page, approval(page, head).getByRole("button", { name: /^Allow once/ }));
+    await clickWhenArmed(page, approval(page, head).getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect(task.getByText("Claude: Done.")).toBeVisible();
 
   const reply = task.getByRole("textbox", { name: "Message to Claude" });
@@ -314,7 +315,7 @@ test("plan first holds the agent's changes until the person approves its plan", 
   await expect(run.locator("pre")).toHaveText("ls -la");
   await expect(run).toContainText("Plan first: the agent wants to run this before you approved its plan.");
   // Its edit is refused without asking; the turn ends with the plan to approve.
-  await clickWhenArmed(page, run.getByRole("button", { name: /^Allow once/ }));
+  await clickWhenArmed(page, run.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   const bar = task.getByTestId("plan-bar");
   await expect(bar.getByRole("button", { name: "Approve plan" })).toBeVisible();
   await expect(approval(page, "Wants to change a file")).toHaveCount(0);

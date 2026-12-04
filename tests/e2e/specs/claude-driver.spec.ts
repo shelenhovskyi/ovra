@@ -31,12 +31,16 @@ test.beforeAll(async () => {
 
 test.afterAll(() => daemon?.stop());
 
-/** Approvals wait 500 ms before they can be answered; skip that wait. `head` is the request's kind, `what` its subject. */
+/** Approvals wait 500 ms before they can be answered, and their result line stands 600 ms; skip both waits. `head` is the request's kind, `what` its subject. */
 async function allow(page: Page, head: string, what: RegExp): Promise<void> {
   const box = page.getByTestId("centre-dock").getByRole("group", { name: `Approval: ${head}` });
   await expect(box).toContainText(what);
   await page.clock.fastForward(600);
-  await box.getByRole("button", { name: /^Allow once/ }).click();
+  const allow = box.getByRole("button", { name: /^Allow once/ });
+  await allow.click();
+  // And the result line's RESULT_MS once it stands, as clickWhenArmed's goOn does.
+  await expect(allow).toBeHidden();
+  await page.clock.fastForward(600);
 }
 
 /** Opens a new project with a README and starts Claude on `prompt`, in the folder, with no Coordinator. */

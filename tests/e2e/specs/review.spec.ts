@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { callDaemon } from "../daemon";
-import { clickWhenArmed, expect, loadProject, openSide, stopAgents, test } from "../test";
+import { clickWhenArmed, expect, loadProject, openSide, pastResult, stopAgents, test } from "../test";
 
 // Reviews in the new window (docs/specs/redesign-list.md, R2 and SD): a task
 // that waits for review shows the decision bar in its dock; "Show changes"
@@ -88,7 +88,7 @@ async function allowWrites(page: Page, count: number, rows: RegExp): Promise<voi
   for (let left = count; left > 0; left--) {
     await expect(waiting).toHaveCount(left);
     await waiting.first().click();
-    await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+    await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
     await expect(waiting).toHaveCount(left - 1);
   }
 }
@@ -103,7 +103,8 @@ async function allowParts(page: Page, count: number): Promise<void> {
     await expect(asks.getByTestId("parts-ask-row")).toHaveCount(left);
     await clickWhenArmed(page, asks.getByTestId("parts-ask-row").first().getByRole("button", { name: "Allow once" }));
   }
-  await expect(asks).toHaveCount(0);
+  // The last answer's result line stands in the rows' place until the clock moves on.
+  await pastResult(page, asks);
 }
 
 /** The side's Parts tab on the part `name`: its conversation and its own dock. */
@@ -197,7 +198,7 @@ test("a task's three parts are kept, discarded and sent back from their dock, wi
   await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Say what lint checks.");
   await dock.getByRole("button", { name: "Send to the agent" }).click();
   const rework = dock.getByRole("group", { name: "Approval: Wants to change a file" });
-  await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }));
+  await clickWhenArmed(page, rework.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await showChanges(page, dock);
   await expect(review).toContainText("Notes reworked after your comment.");
   // The project moved on with the docs part's Keep, on the same line: no Bring in. Keep merges what it can and
@@ -406,7 +407,7 @@ test("a part is prepared, its setup fails, and Start anyway starts it", async ({
   // The part's agent starts in its copy and asks to write its notes: Details opens its card on the side's Parts tab.
   await page.getByTestId("centre-dock").getByRole("button", { name: "Details" }).click();
   const write = page.getByTestId("part-chat").getByRole("group", { name: "Approval: Wants to change a file" });
-  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect(started).toHaveCount(0);
 });
 test("a task in your folder: files that can run code and git hooks need a look before Keep", async ({ page }) => {
@@ -418,6 +419,7 @@ test("a task in your folder: files that can run code and git hooks need a look b
     await clickWhenArmed(
       page,
       dock.getByRole("group", { name: `Approval: ${head}` }).getByRole("button", { name: "Deny", exact: true }),
+      { goOn: true },
     );
   const task = page.getByRole("main", { name: "Task" });
   await expect(task.getByText("Claude: Done.")).toBeVisible();
@@ -479,14 +481,14 @@ test("go back to a message: its file is gone and the message is back in the box;
   const task = page.getByRole("main", { name: "Task" });
   const dock = page.getByTestId("centre-dock");
   const write = dock.getByRole("group", { name: "Approval: Wants to change a file" });
-  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
+  await expect.poll(() => readIfThere(join(dir, "one.txt")), { intervals: [25] }).toBe("one.txt from the agent\n");
   // Its changes wait for review: Ask for changes is the way to tell it more.
   await dock.getByRole("button", { name: "Ask for changes" }).click();
   await dock.getByRole("textbox", { name: "What should the agent change?" }).fill("Now write two");
   await dock.getByRole("button", { name: "Send to the agent" }).click();
-  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
-  await expect.poll(() => readIfThere(join(dir, "two.txt"))).toBe("two.txt from the agent\n");
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
+  await expect.poll(() => readIfThere(join(dir, "two.txt")), { intervals: [25] }).toBe("two.txt from the agent\n");
 
   // From the keyboard: the quiet action shows on focus, and it asks nothing.
   const back = task.getByRole("button", { name: "Go back to here" });
@@ -506,9 +508,11 @@ test("go back to a message: its file is gone and the message is back in the box;
 
   // The whole task, from its decision bar: Discard puts the folder back as it was, and Undo in More brings it back.
   await discard(page, dock);
-  await expect.poll(() => [readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))]).toEqual([null, null]);
+  await expect
+    .poll(() => [readIfThere(join(dir, "one.txt")), readIfThere(join(dir, "two.txt"))], { intervals: [25] })
+    .toEqual([null, null]);
   await undoFromMore(page);
-  await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("one.txt from the agent\n");
+  await expect.poll(() => readIfThere(join(dir, "one.txt")), { intervals: [25] }).toBe("one.txt from the agent\n");
 });
 
 test("a folder task's part is undone in the editor, from the line above it", async ({ page }) => {
@@ -517,7 +521,7 @@ test("a folder task's part is undone in the editor, from the line above it", asy
   await start(page, "Checkpoint: write one", "In my folder");
   await row(page, "Checkpoint").click();
   const write = page.getByTestId("centre-dock").getByRole("group", { name: "Approval: Wants to change a file" });
-  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }));
+  await clickWhenArmed(page, write.getByRole("button", { name: /^Allow once/ }), { goOn: true });
   await expect(page.getByTestId("review-decision")).toBeVisible();
 
   const code = await openSide(page, { tab: "files", width: "full" });
@@ -528,6 +532,6 @@ test("a folder task's part is undone in the editor, from the line above it", asy
   await expect(part).toHaveAttribute("aria-label", "Claude: 1 line added, 2 lines removed");
   await part.getByRole("button", { name: /^Undo this part/ }).click();
   await expect(part).toHaveCount(0);
-  await expect.poll(() => readIfThere(join(dir, "one.txt"))).toBe("first\nsecond\n");
+  await expect.poll(() => readIfThere(join(dir, "one.txt")), { intervals: [25] }).toBe("first\nsecond\n");
   await expect(code.locator(".cm-line").first()).toHaveText("first");
 });

@@ -102,7 +102,9 @@ test("stage a file and one hunk, commit, and switch to a new branch", async ({ p
   await hunks.first().focus();
   await expect(hunks.first()).toHaveCSS("opacity", "1");
   await hunks.first().click();
-  await expect.poll(() => git(dir, "diff", "--cached", "--name-only")).toBe("new.txt\nnotes.txt\n");
+  await expect
+    .poll(() => git(dir, "diff", "--cached", "--name-only"), { intervals: [25] })
+    .toBe("new.txt\nnotes.txt\n");
   expect(git(dir, "diff", "--", "notes.txt")).toContain("+line 28 changed");
   // Escape closes the diff and goes back to the row.
   await page.keyboard.press("Escape");
@@ -152,10 +154,10 @@ test("the editor marks changed lines against the index", async ({ page }) => {
     });
   // The cursor is on line 2; the next change wraps around to line 1.
   await page.clock.fastForward(500);
-  await expect.poll(activeLine).toBe("line 1");
+  await expect.poll(activeLine, { intervals: [25] }).toBe("line 1");
   await page.keyboard.press("Alt+F5");
   await page.clock.fastForward(500);
-  await expect.poll(activeLine).toBe("added line");
+  await expect.poll(activeLine, { intervals: [25] }).toBe("added line");
 });
 
 test("set up git in a folder without it", async ({ page }) => {

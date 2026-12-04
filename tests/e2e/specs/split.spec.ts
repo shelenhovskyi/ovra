@@ -35,7 +35,7 @@ test("split right shows one text in two groups; an edit on the right saves, a re
   await expect(left.locator(".cm-content")).toContainText("gamma");
   await expect(strips.getByRole("tab", { name: "a.txt, unsaved changes" })).toHaveCount(2);
   await page.keyboard.press("ControlOrMeta+S");
-  await expect.poll(() => readFileSync(join(dir, "a.txt"), "utf8")).toBe("alpha\ngamma");
+  await expect.poll(() => readFileSync(join(dir, "a.txt"), "utf8"), { intervals: [25] }).toBe("alpha\ngamma");
   await expect(strips.getByRole("tab", { name: "a.txt", exact: true })).toHaveCount(2);
 
   // Mod+1 (Mod+Alt+1 in a browser tab) focuses the left group, where the tree opens files.

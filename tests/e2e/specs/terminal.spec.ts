@@ -88,7 +88,7 @@ test("a terminal redraws output it missed from the core's scrollback, and comes 
   await page.keyboard.insertText("echo lost-$((1+1))");
   await page.keyboard.press("Enter");
   // Wait until the shell's answer was lost on the way (the typed line reads `lost-$((1+1))`).
-  await expect.poll(() => dropped).toContain("lost-2");
+  await expect.poll(() => dropped, { intervals: [25] }).toContain("lost-2");
   await expect(rows).not.toContainText("lost-2");
   dropping = false;
 

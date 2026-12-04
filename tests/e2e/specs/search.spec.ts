@@ -43,7 +43,7 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
   await expect(page.getByRole("tab", { name: "main.rs" })).toHaveAttribute("aria-selected", "true");
   const text = page.getByTestId("side-over").locator(".cm-content");
   await expect(text).toBeFocused();
-  await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe("needle");
+  await expect.poll(() => page.evaluate(() => document.getSelection()?.toString()), { intervals: [25] }).toBe("needle");
 
   // The tree is one click away and kept its state.
   await page.getByRole("tablist", { name: "Code panes" }).getByRole("tab", { name: "Files" }).click();
@@ -70,7 +70,7 @@ test("Mod+Shift+F searches the project's files and opens a result at its match; 
     "Replaced 3 matches in 2 files. 1 open file has unsaved changes.",
   );
 
-  await expect.poll(() => readFileSync(join(dir, "closed.txt"), "utf8")).toBe("an new (new)\n");
+  await expect.poll(() => readFileSync(join(dir, "closed.txt"), "utf8"), { intervals: [25] }).toBe("an new (new)\n");
   expect(readFileSync(join(dir, "open.txt"), "utf8")).toBe("old\n");
   await expect(text).toHaveText("new");
   await expect(page.getByRole("tab", { name: "open.txt, unsaved changes" })).toBeVisible();

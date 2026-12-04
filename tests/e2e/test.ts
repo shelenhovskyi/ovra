@@ -55,12 +55,29 @@ export { expect };
  * instead of waiting for it. The page must have run `page.clock.install()`
  * before it loaded. Moves the clock again while something new keeps arriving.
  */
-export async function clickWhenArmed(page: Page, button: Locator): Promise<void> {
+export async function clickWhenArmed(
+  page: Page,
+  button: Locator,
+  { goOn = false }: { goOn?: boolean } = {},
+): Promise<void> {
   await expect(async () => {
     await page.clock.fastForward(600);
     await expect(button).toHaveAttribute("aria-disabled", "false", { timeout: 100 });
   }).toPass({ intervals: [0] });
   await button.click();
+  if (goOn) await pastResult(page, button);
+}
+
+/**
+ * An answered request stands as a result line ("Allowed once.") for
+ * RESULT_MS (ui/src/task/footer.ts) before what waits next takes its place.
+ * Its timer starts once the core took the answer, when `answered` (the
+ * request's button or box) goes; then the page's clock moves past it
+ * instead of waiting. The page must have run `page.clock.install()`.
+ */
+export async function pastResult(page: Page, answered: Locator): Promise<void> {
+  await expect(answered).toBeHidden();
+  await page.clock.fastForward(600);
 }
 
 /** A shortcut as the UI labels it on this OS: `⌥P` on a Mac, `Alt+P` elsewhere. */
