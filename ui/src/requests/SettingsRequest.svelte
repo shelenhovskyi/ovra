@@ -4,6 +4,8 @@
 // them as the person before the question is answered "Applied: ...". The agent itself changes nothing.
 import { untrack } from "svelte";
 import { thisComputer } from "../access/here.svelte";
+import { isEnded } from "../agents/status";
+import { ARM_MS } from "../approvals/queue.svelte";
 import type { SessionInfo } from "../lib/protocol";
 import type { SettingsChange } from "../lib/protocol/board";
 import { ProjectPolicy } from "../policy/policy.svelte";
@@ -34,6 +36,12 @@ $effect(() => {
 });
 
 let applying = $state(false);
+/** A press this soon after the card appeared is not meant for it, as on approvals. */
+let armed = $state(false);
+$effect(() => {
+  const wait = setTimeout(() => (armed = true), ARM_MS);
+  return () => clearTimeout(wait);
+});
 let error = $state<string | null>(null);
 
 const lines = $derived(
@@ -42,7 +50,11 @@ const lines = $derived(
   ),
 );
 
+/** The asking task stopped: nothing it asked for is needed until it goes on, so Apply changes nothing. */
+const ended = $derived(isEnded(session.status));
+
 async function yes(): Promise<void> {
+  if (!armed || ended) return;
   applying = true;
   error = null;
   try {
@@ -70,11 +82,13 @@ function errorText(err: unknown): string {
   {/each}
 </ul>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if ended}<p class="ended" data-testid="settings-ended">Its task stopped.</p>{/if}
 <span class="buttons">
   <button
     type="button"
     class="btn primary sm"
-    disabled={busy || applying}
+    disabled={busy || applying || ended}
+    aria-disabled={!armed}
     data-testid="settings-apply"
     onclick={() => void yes()}>Apply</button
   >
@@ -103,6 +117,11 @@ function errorText(err: unknown): string {
   /* A change that loosens security says so in red, with what it risks. */
   .risk {
     color: var(--danger);
+  }
+  .ended {
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--fs-ui-sm);
   }
   .why {
     font-size: var(--fs-ui-sm);
