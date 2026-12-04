@@ -8,8 +8,9 @@ import type {
   ReviewState,
   SessionId,
   SessionInfo,
+  Step,
 } from "../lib/protocol";
-import { agentsLine, type Card, cards, duration, type Facts, settledLine, sinceText } from "./cards";
+import { agentsLine, type Card, cards, duration, type Facts, settledLine, sinceText, stepsDone } from "./cards";
 
 const session = (id: SessionId, status: AgentStatus, more: Partial<SessionInfo> = {}): SessionInfo => ({
   id,
@@ -377,4 +378,24 @@ it("takes what waits from the one list where it is given, so the card and the co
   expect(cards(facts({ sessions: [s], reviews, waits: () => null }))[0]?.column).toBe("finished");
   const [c] = cards(facts({ sessions: [s], waits: () => "failed", label: () => "Failed: signed out" }));
   expect([c?.word, c?.column, c?.line]).toEqual(["stopped", "needs", "Failed: signed out"]);
+});
+
+describe("the lead's plan", () => {
+  const plan: Step[] = [
+    { text: "Check the sign-in", state: "done" },
+    { text: "Fix the button", state: "now" },
+    { text: "Test it all", state: "next" },
+  ];
+
+  it("a task with steps says the one at hand of all; one without says nothing", () => {
+    const head = session("c", { state: "working" });
+    const lead = (steps?: Step[]) =>
+      new Map<SessionId, SessionRole>([["c", { kind: "coordinator", task: "t1", ...(steps ? { steps } : {}) }]]);
+    expect(cards(facts({ sessions: [head], roles: lead(plan) }))[0]?.steps).toBe("2/3");
+    expect(cards(facts({ sessions: [head], roles: lead() }))[0]?.steps).toBeUndefined();
+  });
+
+  it("every step done says all of them", () => {
+    expect(stepsDone(plan.map((s) => ({ ...s, state: "done" as const })))).toBe("3/3");
+  });
 });

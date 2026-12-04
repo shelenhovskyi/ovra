@@ -112,7 +112,10 @@ How to work:
 9. The project's Coordinator reads your messages first and tells the
    person in plain words; the person opens your conversation when they want
    the detail. So be concrete here. Once the plan is clear, post it: one
-   list item per part with its label and the files it owns. Then, as you
+   list item per part with its label and the files it owns, and show it
+   with `set_steps` as 3 to 6 steps in plain words for this task; call
+   `set_steps` again as each step is done or the plan changes, and with
+   every step done when the work is ready. Then, as you
    go, say each choice you made yourself in one line that starts with
    `Decided:` and gives the reason, so the person can change it; a note on
    a part when something about it changed; and where the task stands.

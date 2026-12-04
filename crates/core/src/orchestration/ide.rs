@@ -9,13 +9,19 @@ use crate::path::RelPath;
 use crate::protocol::agents::{AgentMessage, AgentStatus, MessageFrom, SessionId, SessionMode};
 use crate::protocol::board::EntryId;
 use crate::protocol::levels::Level;
-use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget, Worker};
+use crate::protocol::orchestration::{OrchestrationEvent, ShowTarget, Step, StepState, Worker};
 use crate::protocol::review::{ReviewId, ReviewItem, ReviewState};
 use crate::protocol::{ErrorCode, ProtocolError};
 use crate::services::{ToolCaller, ToolRole};
 
 /// Most messages one `read_output` call returns.
 const MAX_OUTPUT_MESSAGES: usize = 200;
+
+/// Most steps of a task's plan.
+const MAX_STEPS: usize = 8;
+
+/// The longest step, in characters.
+const MAX_STEP: usize = 120;
 
 /// A worker as `list_agents` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,6 +162,56 @@ impl Core {
                 worker.name, err.message
             ),
         ))
+    }
+
+    /// `set_steps`: the task's plan as steps worded for it, done before
+    /// `current` (from 0) and that one being worked on; `current` at the end
+    /// marks every step done (ADR 0028). The lead's own task only.
+    pub fn set_steps(&self, caller: &ToolCaller, steps: &[String], current: usize) -> Result<()> {
+        coordinator(caller)?;
+        let invalid = |why: &str| ProtocolError::new(ErrorCode::BadRequest, why.to_owned());
+        if steps.is_empty() || steps.len() > MAX_STEPS {
+            return Err(invalid("give 1 to 8 steps"));
+        }
+        if current > steps.len() {
+            return Err(invalid("current is past the last step"));
+        }
+        let mut plan = Vec::new();
+        for (at, text) in steps.iter().enumerate() {
+            let text = text.trim();
+            if text.is_empty()
+                || text
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+                || text.chars().count() > MAX_STEP
+            {
+                return Err(invalid("each step is one line of 1 to 120 characters"));
+            }
+            let state = match at.cmp(&current) {
+                std::cmp::Ordering::Less => StepState::Done,
+                std::cmp::Ordering::Equal => StepState::Now,
+                std::cmp::Ordering::Greater => StepState::Next,
+            };
+            plan.push(Step {
+                text: text.to_owned(),
+                state,
+            });
+        }
+        let entry = tasks::of_coordinator(self, &caller.session)?;
+        {
+            let state = self.orchestration_state();
+            let mut guard = state.lock();
+            let Some(task) = guard.tasks.iter_mut().find(|t| t.id == entry.id) else {
+                return Ok(());
+            };
+            task.steps = plan;
+            state.save(&guard);
+        }
+        self.emit(OrchestrationEvent::Changed {
+            project: entry.project,
+            task: entry.id,
+        });
+        Ok(())
     }
 
     /// `stop_agent`: stops a worker; its worktree and review stay.

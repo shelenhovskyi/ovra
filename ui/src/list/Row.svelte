@@ -80,6 +80,9 @@ $effect.pre(() => {
       >{card.after ?? WORD[card.word]}</span
     >
   </span>
+  {#if card.steps}<span class="steps" title="Step {card.steps.replace('/', ' of ')}" data-testid="row-steps"
+      >{card.steps}</span
+    >{/if}
 </button>
 
 <style>
@@ -105,6 +108,12 @@ $effect.pre(() => {
        window recalculates the style of all of it, and many tasks made that slow. */
     content-visibility: auto;
     contain-intrinsic-block-size: auto var(--row);
+  }
+  .steps {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
   }
   .row:hover {
     background: var(--s2);

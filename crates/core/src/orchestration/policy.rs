@@ -13,8 +13,9 @@ use crate::services::ToolRole;
 pub(crate) const IDE_TOOL_PREFIX: &str = "mcp__ovra__";
 
 /// Tools only a coordinator may call.
-const COORDINATOR_TOOLS: [&str; 5] = [
+const COORDINATOR_TOOLS: [&str; 6] = [
     "spawn_agent",
+    "set_steps",
     "list_agents",
     "read_output",
     "send_message",
@@ -200,5 +201,17 @@ mod tests {
         assert_eq!(call(ToolRole::Worker, "simulator_tap"), Ok(()));
         assert_eq!(call(ToolRole::Worker, "simulator_list"), Ok(()));
         assert!(call(ToolRole::Coordinator, "simulator_screenshot").is_err());
+    }
+
+    #[test]
+    fn only_a_lead_sets_its_task_s_steps() {
+        let core = Core::new("test");
+        let session = SessionId("s1".into());
+        let call =
+            |role, name| decide_for(&core, &session, Some(role), name, &serde_json::json!({}));
+        assert_eq!(
+            call(ToolRole::Worker, "set_steps"),
+            Err("only the task's coordinator may use set_steps".to_owned())
+        );
     }
 }

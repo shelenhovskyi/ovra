@@ -146,6 +146,26 @@ pub struct Task {
     /// and without `after`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_state: Option<AfterState>,
+    /// The lead's plan as steps worded for the task (`set_steps`, ADR
+    /// 0028); empty for a task without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<Step>,
+}
+
+/// One step of a task's plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step {
+    pub text: String,
+    pub state: StepState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepState {
+    Done,
+    /// Being worked on.
+    Now,
+    Next,
 }
 
 /// A solo task that follows another one (`docs/specs/task-after-task.md`).
@@ -356,7 +376,7 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 #[serde(tag = "type", content = "data")]
 pub enum OrchestrationResponse {
     #[serde(rename = "orchestration.task")]
-    Task(Task),
+    Task(Box<Task>),
     #[serde(rename = "orchestration.list")]
     List(Vec<Task>),
     #[serde(rename = "orchestration.leftovers")]

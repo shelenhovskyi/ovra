@@ -31,6 +31,7 @@ import type {
   ReviewState,
   SessionId,
   SessionInfo,
+  Step,
   TaskId,
 } from "../lib/protocol";
 import { askLines } from "../needs/ask";
@@ -68,6 +69,8 @@ export type Card = {
   follows: SessionId | null;
   /** While the task it follows is not kept: what that means for this one, said instead of its word. */
   after: string | null;
+  /** How far its lead's plan is, "2/4"; absent without one. */
+  steps?: string;
 };
 
 /** What the cards are read from; `AgentSessions` and its neighbours give it (`factsOf`). */
@@ -234,7 +237,14 @@ function card(facts: Facts, { head, parts }: { head: SessionInfo; parts: Session
     column,
     follows: role?.kind === "worker" ? (role.after?.first ?? null) : null,
     after: afterWords(facts, head),
+    ...(role?.kind === "coordinator" && role.steps?.length ? { steps: stepsDone(role.steps) } : {}),
   };
+}
+
+/** "2/4": the step being worked on of all of them; every step done says "4/4". */
+export function stepsDone(steps: readonly Step[]): string {
+  const now = steps.findIndex((s) => s.state !== "done");
+  return `${now === -1 ? steps.length : now + 1}/${steps.length}`;
 }
 
 /**

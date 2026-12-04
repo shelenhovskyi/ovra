@@ -187,6 +187,28 @@
     }
   },
   {
+    "name": "set_steps",
+    "description": "Show the person your task's plan as 3 to 6 steps worded for this task in plain words (\"Check the Apple sign-in on the server\", not part names or files), with the one you work on now. Call it once you have a plan and again whenever a step is done or the plan changes; current equal to the number of steps marks them all done. It changes nothing in the project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "current": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Index (from 0) of the step being worked on; the ones before it are done."
+        }
+      },
+      "required": ["steps", "current"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "stop_agent",
     "description": "Stop a worker. Its worktree and transcript are kept for review.",
     "inputSchema": {

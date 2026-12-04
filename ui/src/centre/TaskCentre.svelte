@@ -43,6 +43,7 @@ import Footer from "../task/Footer.svelte";
 import LiveLine from "../task/LiveLine.svelte";
 import { openTask } from "../task/open-task.svelte";
 import PreviewLine from "../task/PreviewLine.svelte";
+import Steps from "../task/Steps.svelte";
 import { SheetFooter } from "../task/sheet-footer.svelte";
 import TaskMore from "../task/TaskMore.svelte";
 import TaskState from "../task/TaskState.svelte";
@@ -313,6 +314,9 @@ function show(tab: SideTab): void {
       >
     {/snippet}
     {#snippet body()}
+      {#if role?.kind === "coordinator" && role.steps?.length}
+        <Steps steps={role.steps} working={isBusy(taskStatus(all))} />
+      {/if}
       <Conversation {task} session={info} {agent} root={folder()} {onlink} />
     {/snippet}
     {#snippet dock()}

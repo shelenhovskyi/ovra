@@ -66,6 +66,13 @@ struct Agent {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Steps {
+    steps: Vec<String>,
+    current: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ReadOutput {
     agent_id: String,
     #[serde(default)]
@@ -245,6 +252,11 @@ pub(crate) async fn call(
             let target = target(parse(arguments)?)?;
             core.open_in_ui(caller, target).map_err(failed)?;
             Ok("Shown in Ovra.".to_owned())
+        }
+        "set_steps" => {
+            let Steps { steps, current } = parse(arguments)?;
+            core.set_steps(caller, &steps, current).map_err(failed)?;
+            Ok("Shown to the person.".to_owned())
         }
         "stop_agent" => {
             let Agent { agent_id } = parse(arguments)?;

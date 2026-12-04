@@ -27,6 +27,7 @@ import type {
   SessionInfo,
   SessionResources,
   SetupProgress,
+  Step,
   Task,
   TaskId,
   TaskLevels,
@@ -43,7 +44,12 @@ import { diskTotal, preparingLabel, waitingReason } from "./worktrees";
 
 /** A session's part in a task, if it has one. */
 export type SessionRole =
-  | { kind: "coordinator"; task: TaskId }
+  | {
+      kind: "coordinator";
+      task: TaskId;
+      /** The lead's plan (`set_steps`); empty or absent without one. */
+      steps?: Step[];
+    }
   | {
       kind: "worker";
       task: TaskId;
@@ -301,7 +307,7 @@ export class AgentSessions {
       const sessionOf = (task: TaskId) => data.find((t) => t.id === task)?.workers[0]?.session ?? null;
       for (const task of data) {
         if (task.coordinator !== null) {
-          this.roles.set(task.coordinator, { kind: "coordinator", task: task.id });
+          this.roles.set(task.coordinator, { kind: "coordinator", task: task.id, steps: task.steps ?? [] });
           this.failedStarts.set(task.coordinator, task.failed ?? []);
         }
         for (const w of task.workers)

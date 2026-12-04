@@ -56,7 +56,7 @@ and a tool that gives agents more reach needs the owner. Who may call what:
 
 | Tool                                                                                        | Coordinator               | Worker     |
 | ------------------------------------------------------------------------------------------- | ------------------------- | ---------- |
-| `spawn_agent`, `list_agents`, `read_output`, `send_message`, `stop_agent`                   | yes                       | no         |
+| `spawn_agent`, `list_agents`, `read_output`, `send_message`, `stop_agent`, `set_steps`      | yes                       | no         |
 | `request_review`                                                                            | for a worker (`agent_id`) | for itself |
 | `open_in_ui`                                                                                | yes                       | yes        |
 | `push` (`docs/specs/agent-push.md`; the person approves each push or a `Push` rule decides) | no                        | for itself |

@@ -13,7 +13,7 @@ use crate::protocol::coordinator::Said;
 use crate::protocol::levels::{Cap, Level, LevelPick, TaskLevels};
 use crate::protocol::orchestration::{
     After, AfterStart, FailedWorker, OrchestrationEvent, OrchestrationRequest,
-    OrchestrationResponse, Task, TaskId, TaskLimits, Worker,
+    OrchestrationResponse, Step, Task, TaskId, TaskLimits, Worker,
 };
 use crate::protocol::policy::AccessLevel;
 use crate::protocol::projects::ProjectId;
@@ -61,6 +61,9 @@ pub(super) struct Entry {
     /// again from the project (`orchestration.unlink`, or after a restart).
     #[serde(default)]
     pub(super) prompt: Option<String>,
+    /// The lead's plan (`set_steps`).
+    #[serde(default)]
+    pub(super) steps: Vec<Step>,
     /// Workers that could not start, latest attempt per name.
     #[serde(default)]
     failed: Vec<FailedWorker>,
@@ -228,7 +231,9 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
             if let Some(message) = message {
                 super::coordinator::started(core, &in_project, message, &task, None);
             }
-            Ok(Response::Orchestration(OrchestrationResponse::Task(task?)))
+            Ok(Response::Orchestration(OrchestrationResponse::Task(
+                Box::new(task?),
+            )))
         }
         OrchestrationRequest::List { project } => {
             core.project_store().get(&project)?;
@@ -304,7 +309,9 @@ pub(super) async fn handle(core: &Core, request: OrchestrationRequest) -> Result
         )),
         OrchestrationRequest::Unlink { task, drop } => {
             let task = after::unlink(core, &task, drop).await?;
-            Ok(Response::Orchestration(OrchestrationResponse::Task(task)))
+            Ok(Response::Orchestration(OrchestrationResponse::Task(
+                Box::new(task),
+            )))
         }
     }
 }
@@ -418,6 +425,7 @@ async fn start(
             after: None,
             after_done: false,
             prompt: None,
+            steps: Vec::new(),
         };
         state.tasks.push(entry.clone());
         orchestration.save(&state);
@@ -570,6 +578,7 @@ pub(crate) async fn start_solo(
             prompt: after.as_ref().map(|_| prompt.clone()),
             after,
             after_done: false,
+            steps: Vec::new(),
         };
         guard.tasks.push(entry.clone());
         (entry, queued, port)
@@ -839,6 +848,7 @@ pub(super) fn view(core: &Core, entry: &Entry) -> Task {
             let guard = state.lock();
             after::standing(core, &guard, entry)
         }),
+        steps: entry.steps.clone(),
     }
 }
 

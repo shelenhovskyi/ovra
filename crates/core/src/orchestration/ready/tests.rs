@@ -75,7 +75,7 @@ async fn solo(core: &Core) -> Task {
     )
     .await;
     match started {
-        Response::Orchestration(OrchestrationResponse::Task(task)) => task,
+        Response::Orchestration(OrchestrationResponse::Task(task)) => *task,
         other => panic!("unexpected {other:?}"),
     }
 }

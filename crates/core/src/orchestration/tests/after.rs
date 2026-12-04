@@ -10,7 +10,7 @@ fn solo(prompt: &str, after: serde_json::Value) -> serde_json::Value {
 
 async fn task_of(core: &Core, request: serde_json::Value) -> Task {
     match ok(core, request).await {
-        Response::Orchestration(OrchestrationResponse::Task(task)) => task,
+        Response::Orchestration(OrchestrationResponse::Task(task)) => *task,
         other => panic!("unexpected {other:?}"),
     }
 }

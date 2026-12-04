@@ -37,7 +37,7 @@ fn names(reply: &Option<Value>) -> Vec<&str> {
 #[test]
 fn every_tool_definition_is_a_closed_object_schema() {
     let tools: Vec<Value> = serde_json::from_str(TOOLS).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(tools.len(), 58);
+    assert_eq!(tools.len(), 59);
     for tool in &tools {
         let name = tool["name"].as_str().unwrap_or("");
         assert!(
@@ -72,7 +72,7 @@ async fn initialize_lists_and_calls_like_an_mcp_server() {
     assert_eq!(names(&ask(ToolRole::Worker, list.clone()).await), worker);
     let listed = ask(ToolRole::Coordinator, list).await;
     let coordinator = names(&listed);
-    assert_eq!(coordinator.len(), 46);
+    assert_eq!(coordinator.len(), 47);
     assert!(!coordinator.contains(&"push"));
 
     let call = |name: &str| {
@@ -734,4 +734,58 @@ async fn start_task_starts_a_task_in_another_project_by_the_persons_rule() {
         error && text.contains("refuse tasks in product-docs"),
         "{text}"
     );
+}
+
+#[tokio::test]
+async fn the_lead_shows_its_plan_as_steps_and_a_worker_cannot() {
+    let core = task().await;
+    let boss = caller(ToolRole::Coordinator);
+    let steps = || {
+        json!([
+            "Check the sign-in on the server",
+            "Fix the button",
+            "Test it all"
+        ])
+    };
+    let (said, error) = tool(
+        &core,
+        boss.clone(),
+        "set_steps",
+        json!({"steps": steps(), "current": 1}),
+    )
+    .await;
+    assert!(!error, "{said}");
+    let list: Request = serde_json::from_value(
+        json!({"method": "orchestration.list", "params": {"project": "p1"}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let tasks = core.handle(list).await.unwrap_or_else(|e| panic!("{e}"));
+    let tasks = serde_json::to_value(tasks).unwrap_or_default();
+    let steps_of = |tasks: &Value| tasks.pointer("/data/0/steps").cloned();
+    assert_eq!(
+        steps_of(&tasks),
+        Some(json!([
+            {"text": "Check the sign-in on the server", "state": "done"},
+            {"text": "Fix the button", "state": "now"},
+            {"text": "Test it all", "state": "next"},
+        ])),
+        "{tasks}"
+    );
+    // Lines that would break the list, and a current past the end, are refused.
+    for arguments in [
+        json!({"steps": ["one\ntwo"], "current": 0}),
+        json!({"steps": steps(), "current": 4}),
+        json!({"steps": [], "current": 0}),
+    ] {
+        let (said, error) = tool(&core, boss.clone(), "set_steps", arguments).await;
+        assert!(error, "{said}");
+    }
+    let (said, error) = tool(
+        &core,
+        caller(ToolRole::Worker),
+        "set_steps",
+        json!({"steps": steps(), "current": 0}),
+    )
+    .await;
+    assert!(error && said.contains("unknown tool"), "{said}");
 }

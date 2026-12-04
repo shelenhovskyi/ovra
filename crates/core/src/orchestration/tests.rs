@@ -149,7 +149,7 @@ async fn start_task(core: &Core, max_workers: u32) -> Task {
     )
     .await;
     match response {
-        Response::Orchestration(OrchestrationResponse::Task(task)) => task,
+        Response::Orchestration(OrchestrationResponse::Task(task)) => *task,
         other => panic!("unexpected {other:?}"),
     }
 }

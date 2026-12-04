@@ -250,6 +250,35 @@ expression: tools
     "name": "open_in_ui"
   },
   {
+    "description": "Show the person your task's plan as 3 to 6 steps worded for this task in plain words (\"Check the Apple sign-in on the server\", not part names or files), with the one you work on now. Call it once you have a plan and again whenever a step is done or the plan changes; current equal to the number of steps marks them all done. It changes nothing in the project.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "description": "Index (from 0) of the step being worked on; the ones before it are done.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "steps": {
+          "items": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps",
+        "current"
+      ],
+      "type": "object"
+    },
+    "name": "set_steps"
+  },
+  {
     "description": "Stop a worker. Its worktree and transcript are kept for review.",
     "inputSchema": {
       "additionalProperties": false,

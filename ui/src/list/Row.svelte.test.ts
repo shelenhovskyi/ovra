@@ -93,3 +93,13 @@ it("shows a task's word only on the open row while it waits, and a question's ow
   flushSync();
   expect(hidden()).toBe(false);
 });
+
+it("says how far the task's plan is, and nothing without one", () => {
+  const shown = show({ card: card("working", null) });
+  expect(target.querySelector("[data-testid=row-steps]")).toBeNull();
+  shown.card = { ...card("working", null), steps: "2/4" };
+  flushSync();
+  const steps = target.querySelector("[data-testid=row-steps]");
+  expect(steps?.textContent).toBe("2/4");
+  expect(steps?.getAttribute("title")).toBe("Step 2 of 4");
+});

@@ -11,7 +11,7 @@ fn solo(agent: &str, prompt: &str) -> serde_json::Value {
 
 async fn start_solo(core: &Core, agent: &str) -> Task {
     match ok(core, solo(agent, "fix the typo")).await {
-        Response::Orchestration(OrchestrationResponse::Task(task)) => task,
+        Response::Orchestration(OrchestrationResponse::Task(task)) => *task,
         other => panic!("unexpected {other:?}"),
     }
 }

@@ -148,7 +148,12 @@ export type Task = {
   after?: After;
   /** Where the task it follows stands; absent once that one was kept, and without `after`. */
   after_state?: AfterState;
+  /** The lead's plan as steps worded for the task (`set_steps`, ADR 0028); absent without one. */
+  steps?: Step[];
 };
+
+/** One step of a task's plan: done, being worked on now, or next. */
+export type Step = { text: string; state: "done" | "now" | "next" };
 
 /** A solo task that follows another one (`docs/specs/task-after-task.md`). */
 export type After = {
