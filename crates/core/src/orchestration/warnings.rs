@@ -107,7 +107,13 @@ fn scan<'a>(
                     let kind = ReviewWarningKind::AssertionRemoved;
                     count(kind, &mut found, at(kind, path, line));
                 }
-                if test && file.kind != ChangeKind::Added && edited.is_none() {
+                // A changed import weakens nothing: what it no longer
+                // brings in, the test fails without.
+                if test
+                    && file.kind != ChangeKind::Added
+                    && edited.is_none()
+                    && !is_import(&line.text)
+                {
                     edited = Some(line);
                 }
             }
@@ -216,6 +222,16 @@ fn diff_lines(patch: &str) -> Vec<Line> {
 
 /// A test file by the usual names: a `tests` folder, `*.test.*`,
 /// `*_test.*`, `test_*.py` and the like.
+/// Whether `text` is an import line: Python, JavaScript and TypeScript,
+/// Rust, Go, Java and Kotlin, C and C++.
+fn is_import(text: &str) -> bool {
+    let t = text.trim_start();
+    t.starts_with("import ")
+        || (t.starts_with("from ") && t.contains(" import "))
+        || t.starts_with("use ")
+        || t.starts_with("#include")
+}
+
 fn is_test(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     let mut parts = lower.split('/').collect::<Vec<_>>();
@@ -566,6 +582,12 @@ diff --git a/crates/x/tests/it.rs b/crates/x/tests/it.rs
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].kind, ReviewWarningKind::TestEdited);
         assert_eq!((found[0].line, found[0].old), (Some(4), true));
+    }
+
+    #[test]
+    fn a_test_that_only_imports_one_more_name_is_not_edited() {
+        let patch = "@@ -3,1 +3,1 @@\n-from calc import add, div\n+from calc import add, div, neg\n@@ -9,0 +10,2 @@\n+def test_neg():\n+    assert neg(5) == -5\n";
+        assert!(scan_one("test_calc.py", ChangeKind::Modified, patch).is_empty());
     }
 
     #[test]
