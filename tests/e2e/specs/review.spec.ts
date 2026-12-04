@@ -56,7 +56,11 @@ async function openGitProject(page: Page, prefix: string, files: Record<string, 
 /** Undo of the last Keep or Discard, from the open task's More menu. */
 async function undoFromMore(page: Page): Promise<void> {
   await page.getByTestId("task-more").click();
-  await page.getByRole("menuitem", { name: /^Undo / }).click();
+  // The open menu follows the task: Undo comes in at its top once the Keep reached the list, moving
+  // the other items down. Wait for it there, so the click lands on Undo and not on what was there.
+  const first = page.getByRole("menuitem").first();
+  await expect(first).toHaveText(/^Undo /);
+  await first.click();
 }
 
 function readIfThere(path: string): string | null {
