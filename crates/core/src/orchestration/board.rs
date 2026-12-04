@@ -1120,23 +1120,35 @@ const MAX_CONSEQUENCE: usize = 120;
 /// Longest "meanwhile" or "waits on" line, in characters.
 const MAX_ASIDE: usize = 200;
 
-/// 2 to 4 different options of one short line each, without spaces at
-/// their ends (a tap sends one as it is); a recommendation names one of
-/// them, and only a recommendation has a reason of one line. No control
-/// or line-separator character can fake another line of the question, and
-/// no invisible or direction-changing one can hide or reorder text the
-/// person reads. Consequences, one per option, and the meanwhile and waits-on lines are
-/// one line each too.
 /// Most changes in one settings request.
 const MAX_SETTINGS: usize = 8;
 
-/// Refuses a settings request Settings itself could not make: none or too
-/// many changes, Full access or Bypass as the project's default, a rule
-/// the core would refuse, an agent limit out of range.
+/// Tools whose rules a settings request never names: keys, folders
+/// outside the project, pushes and task starts stay a press in Settings.
+const UNREQUESTABLE_TOOLS: [&str; 5] = [
+    crate::policy::keys::KEY_TOOL,
+    crate::policy::folders::READ_FOLDER,
+    crate::policy::folders::WRITE_FOLDER,
+    crate::policy::PUSH_TOOL,
+    crate::policy::start::START_TASK_TOOL,
+];
+
+/// Refuses a settings request Settings itself could not make, or one that
+/// asks for more than one press should give: none or too many changes,
+/// Full access or Bypass as the project's default, a rule the core would
+/// refuse or one for keys, folders, pushes or task starts, an `auto` rule
+/// without a match, a host the network list would refuse or one where
+/// anyone can receive data, an agent limit out of range. No text the card
+/// shows may carry a character that hides or reorders what the person reads.
 fn check_settings(changes: &[SettingsChange]) -> Result<()> {
     if changes.is_empty() || changes.len() > MAX_SETTINGS {
         return Err(bad(format!("give 1 to {MAX_SETTINGS} changes")));
     }
+    let plain = |text: &str| {
+        !text
+            .chars()
+            .any(|c| c.is_control() || crate::untrusted::hides_text(c))
+    };
     let limit = super::slots::MIN_LIMIT..=super::slots::MAX_LIMIT;
     for change in changes {
         match change {
@@ -1150,9 +1162,29 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
                 if rule.from_approval || rule.added_ms.is_some() {
                     return Err(bad("a rule's from_approval and added_ms are Ovra's"));
                 }
+                if UNREQUESTABLE_TOOLS.contains(&rule.tool.as_str()) {
+                    return Err(bad(
+                        "rules for keys, folders, pushes and task starts are set in Settings only",
+                    ));
+                }
+                if rule.action == crate::protocol::policy::PolicyAction::Auto
+                    && rule.pattern.is_none()
+                {
+                    return Err(bad("an auto rule names what it matches"));
+                }
+                if !plain(&rule.tool) || !rule.pattern.as_deref().is_none_or(plain) {
+                    return Err(bad("a rule is plain text"));
+                }
             }
-            SettingsChange::Site { site } if site.host.is_empty() || site.host.len() > 253 => {
-                return Err(bad("a site is a host name"));
+            SettingsChange::Site { site } => {
+                if crate::netproxy::parse_host(&site.host).as_deref() != Ok(site.host.as_str()) {
+                    return Err(bad("a site is a lowercase host name or a public address"));
+                }
+                if crate::netproxy::is_broad(&site.host) {
+                    return Err(bad(
+                        "hosts where anyone can receive data are allowed in Settings only",
+                    ));
+                }
             }
             SettingsChange::AgentLimit { limit: n } if !limit.contains(n) => {
                 return Err(bad(format!(
@@ -1167,6 +1199,13 @@ fn check_settings(changes: &[SettingsChange]) -> Result<()> {
     Ok(())
 }
 
+/// 2 to 4 different options of one short line each, without spaces at
+/// their ends (a tap sends one as it is); a recommendation names one of
+/// them, and only a recommendation has a reason of one line. No control
+/// or line-separator character can fake another line of the question, and
+/// no invisible or direction-changing one can hide or reorder text the
+/// person reads. Consequences, one per option, and the meanwhile and waits-on lines are
+/// one line each too.
 fn check_choices(choices: &Choices) -> Result<()> {
     let line = |text: &str, max: usize| {
         !text.is_empty()

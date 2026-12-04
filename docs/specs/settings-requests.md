@@ -19,12 +19,19 @@ IDE, extension and MCP keys (step C) build on this card later.
    - `new_tasks_access {level}`: the project's level for new tasks, never
      Full access or Bypass (those stay a press in Settings);
    - `rule {rule}`: a rule added to the project's rules (`from_approval`
-     and `added_ms` are the core's, never the agent's);
-   - `site {host}`: a host for the project's network list;
+     and `added_ms` are the core's, never the agent's). Never a rule for
+     keys, folders, pushes or task starts, and never an `auto` rule
+     without a match (a whole tool at once): those stay in Settings;
+   - `site {host}`: a host for the project's network list, as that list
+     keeps it, and never one where anyone can receive data (such as
+     github.com): those stay in Settings with their warning;
    - `model {model}`, `effort {effort}`: the asking task's model and effort;
    - `agent_limit {limit}`: how many agents work at once (1 to 8).
      Anything else does not parse, and the tool says so. Keys and secrets,
-     deleting data and pairing a phone are never keys.
+     deleting data and pairing a phone are never keys. No text the card
+     shows may carry a character that hides or reorders what the person
+     reads. The rule and site values are not closed objects: unknown
+     fields inside them are ignored, as in Settings.
 3. **A question that only the person answers.** The request is a question
    to the person on the task's board, `must_answer`, with the changes in
    its `settings`. It waits in Needs you like any question; Ovra never

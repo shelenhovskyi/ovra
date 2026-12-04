@@ -643,8 +643,31 @@ async fn workers_use_the_board_through_the_tools() {
     let (refused, error) = tool(&core, me.clone(), "ask", only).await;
     assert!(error && refused.contains("to the person"), "{refused}");
     let bad = json!({"to": "person", "question": "?", "options": ["Only one"]});
-    let (refused, error) = tool(&core, me, "ask", bad).await;
+    let (refused, error) = tool(&core, me.clone(), "ask", bad).await;
     assert!(error && refused.contains("2 to 4"), "{refused}");
+    // A settings request is a question only the person answers; Ovra applies it, not the agent.
+    let wish = json!({"changes": [{"key": "task_access", "level": "work_alone"}], "reason": "Tests need it"});
+    let (asked, error) = tool(&core, me.clone(), "request_settings_change", wish).await;
+    assert!(
+        !error
+            && parsed(&asked)["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("Applied:")),
+        "{asked}"
+    );
+    let (read, _) = tool(&core, me.clone(), "read_board", json!({"since": 4})).await;
+    let body = &parsed(&read)["entries"][0]["body"];
+    assert_eq!(
+        (body["must_answer"].clone(), body["settings"].clone()),
+        (
+            json!(true),
+            json!([{"key": "task_access", "level": "work_alone"}])
+        )
+    );
+    let extra =
+        json!({"changes": [{"key": "model", "model": "opus"}], "reason": "x", "apply": true});
+    let (refused, error) = tool(&core, me, "request_settings_change", extra).await;
+    assert!(error && refused.contains("unknown field"), "{refused}");
 }
 
 #[tokio::test]

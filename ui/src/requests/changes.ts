@@ -13,6 +13,7 @@ import { ruleLabel } from "../policy/rules";
 /** One change as the card shows it; `risk` is said in red under a change that loosens security. */
 export type ChangeLine = { text: string; risk: string | null };
 
+const OUTSIDE: AccessLevel[] = ["full_access", "bypass"];
 const ORDER: AccessLevel[] = ["ask_first", "edit_files", "work_alone", "full_access", "bypass"];
 
 function looser(level: AccessLevel, than: AccessLevel | null | undefined): boolean {
@@ -93,11 +94,13 @@ async function applyOne(
       await transport.call({ method: "agents.set_access", params: { session: session.id, level: change.level } });
       return;
     case "new_tasks_access":
+      if (OUTSIDE.includes(change.level)) throw new Error("Full access and Bypass for new tasks are set in Settings.");
       await (await projectPolicy()).setNewTasks(change.level);
       return;
     case "rule": {
       const policy = await projectPolicy();
-      const rules = policy.rules ?? [];
+      const rules = policy.rules;
+      if (!rules) throw new Error("The policy is not read yet.");
       await policy.save([...rules, change.rule], rules);
       return;
     }

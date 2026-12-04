@@ -103,4 +103,12 @@ group("a settings request", () => {
     const level = sent.find((r) => r.method === "agents.set_level");
     expect(level?.params).toEqual({ session: "s1", level: { model: "sonnet", effort: "high", context: undefined } });
   });
+
+  it("never makes Full access or Bypass the level of new tasks", async () => {
+    const transport = { call: () => Promise.resolve({ type: "ok" }), onEvent: () => () => {} } as unknown as Transport;
+    const refused = await apply(transport, session, [{ key: "new_tasks_access", level: "bypass" }]).catch(
+      (err: unknown) => err,
+    );
+    expect((refused as AppliedSome).made).toBe(0);
+  });
 });

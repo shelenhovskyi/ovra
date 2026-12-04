@@ -871,7 +871,22 @@ async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_c
         json!([{"key": "new_tasks_access", "level": "full_access"}]),
         json!([{"key": "agent_limit", "limit": 9}]),
         json!([{"key": "rule", "rule": {"tool": "", "action": "auto"}}]),
-        json!([{"key": "rule", "rule": {"tool": "Bash", "action": "auto", "from_approval": true}}]),
+        json!([{"key": "rule", "rule": {"tool": "Bash", "match": "x", "action": "auto", "from_approval": true}}]),
+        json!([{"key": "rule", "rule": {"tool": "Bash", "match": "x", "action": "auto", "added_ms": 1}}]),
+        // A whole tool at once, keys, folders, pushes and task starts stay in Settings.
+        json!([{"key": "rule", "rule": {"tool": "Bash", "action": "auto"}}]),
+        json!([{"key": "rule", "rule": {"tool": "UseKey", "match": "github", "action": "auto"}}]),
+        json!([{"key": "rule", "rule": {"tool": "WriteFolder", "match": "/etc", "action": "auto"}}]),
+        json!([{"key": "rule", "rule": {"tool": "Push", "match": "origin main", "action": "auto"}}]),
+        json!([{"key": "rule", "rule": {"tool": "StartTask", "match": "x", "action": "auto"}}]),
+        // Nothing on the card hides or reorders what the person reads.
+        json!([{"key": "rule", "rule": {"tool": "Bash", "match": "npm test\u{202e}", "action": "auto"}}]),
+        json!([{"key": "site", "site": {"host": "evil.com\u{200b}"}}]),
+        json!([{"key": "site", "site": {"host": "*.npmjs.org"}}]),
+        json!([{"key": "site", "site": {"host": "Registry.npmjs.org"}}]),
+        json!([{"key": "site", "site": {"host": "169.254.169.254"}}]),
+        json!([{"key": "site", "site": {"host": "gist.github.com"}}]),
+        json!(vec![json!({"key": "model", "model": "sonnet"}); 9]),
     ] {
         let changes = parse(refused.clone());
         assert!(
@@ -879,6 +894,8 @@ async fn a_settings_request_is_a_question_only_the_person_answers_with_checked_c
             "{refused}"
         );
     }
+    let lower = parse(json!([{"key": "new_tasks_access", "level": "edit_files"}]));
+    assert!(f.core.board_request_settings(&lint, lower, "x").is_ok());
     for unknown in [
         json!([{"key": "secret", "name": "TOKEN"}]),
         json!([{"key": "task_access", "level": "work_alone", "also": 1}]),
