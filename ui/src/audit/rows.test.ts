@@ -63,6 +63,8 @@ describe("rowOf", () => {
   it("says reviews, board answers and agent starts as people read them", () => {
     const kept: AuditEvent = { kind: "review_decided", review: "r1", action: "approved", files: ["a", "b"] };
     expect(said(kept)).toEqual(["You kept the changes · 2 files", null, null, false]);
+    const settled: AuditEvent = { kind: "review_decided", review: "r2", action: "coordinator_kept", note: "keep it" };
+    expect(said(settled)).toEqual(["The coordinator kept the changes, as you asked", null, "keep it", false]);
     const answer: AuditEvent = {
       kind: "board_entry",
       task: "t1",

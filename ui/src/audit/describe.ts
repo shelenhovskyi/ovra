@@ -107,6 +107,8 @@ const REVIEW: Record<ReviewAction, string> = {
   undone_keep: "keep undone",
   auto_kept: "kept automatically",
   changes_asked: "sent back with changes asked",
+  coordinator_kept: "kept by the coordinator",
+  coordinator_discarded: "discarded by the coordinator",
 };
 
 const BOARD_ENTRY: Record<BoardEntryKind, string> = {
@@ -266,7 +268,7 @@ export function describe(entry: AuditEntry): Described {
       const words = event.note ? ` Their words: “${event.note}”` : "";
       return {
         title: event.action === "changes_asked" ? "Asked for changes" : `Review ${REVIEW[event.action]}`,
-        detail: `Review ${event.review}, ${REVIEW[event.action]} by a person.${covered}${words}`,
+        detail: `Review ${event.review}, ${REVIEW[event.action]}${event.action.startsWith("coordinator_") ? " on the person's words" : " by a person"}.${covered}${words}`,
         input: count === 0 ? null : [...files, ...(more > 0 ? [`and ${more} more`] : [])].join("\n"),
         raw: null,
         tone: "plain",

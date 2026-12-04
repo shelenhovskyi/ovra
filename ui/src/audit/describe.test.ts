@@ -154,6 +154,10 @@ group("describe", () => {
     expect(line({ kind: "review_decided", review: "r1", action: "approved", files: ["a.rs"] }).detail).toBe(
       "Review r1, kept by a person. 1 file.",
     );
+    // The task's coordinator settled a part on the person's own words (ADR 0030).
+    expect(
+      line({ kind: "review_decided", review: "r3", action: "coordinator_discarded", note: "drop it" }).detail,
+    ).toBe("Review r3, discarded by the coordinator on the person's words. Their words: “drop it”");
     const pushed = {
       kind: "branch_pushed",
       review: "r1",

@@ -172,6 +172,8 @@ const REVIEW: Record<ReviewAction, string> = {
   undone_keep: "You undid the keep",
   auto_kept: "Kept automatically",
   changes_asked: "You asked for changes",
+  coordinator_kept: "The coordinator kept the changes, as you asked",
+  coordinator_discarded: "The coordinator discarded the changes, as you asked",
 };
 
 const row = (icon: IconName, lead: string, more: Partial<Row> = {}): Row => ({

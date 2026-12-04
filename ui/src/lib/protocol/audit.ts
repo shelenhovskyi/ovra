@@ -114,7 +114,10 @@ export type ReviewAction =
   | "undone_keep"
   | "auto_kept"
   /** The person asked the agent for changes; the entry's `note` holds their words. */
-  | "changes_asked";
+  | "changes_asked"
+  /** The task's coordinator kept a part's changes on the person's words (ADR 0030); `note` holds them. */
+  | "coordinator_kept"
+  | "coordinator_discarded";
 
 /** `newest_first` without `before` opens the end of the log; `before` pages back. */
 export type AuditOrder = "oldest_first" | "newest_first";

@@ -154,8 +154,9 @@ fn outcome(action: ReviewAction) -> Option<Outcome> {
         ReviewAction::Approved
         | ReviewAction::AutoKept
         | ReviewAction::PartlyApproved
+        | ReviewAction::CoordinatorKept
         | ReviewAction::Taken => Some(Outcome::Kept),
-        ReviewAction::Rejected => Some(Outcome::Discarded),
+        ReviewAction::Rejected | ReviewAction::CoordinatorDiscarded => Some(Outcome::Discarded),
         ReviewAction::UndoneKeep | ReviewAction::UndoneTake | ReviewAction::UndoneReject => {
             Some(Outcome::Neither)
         }

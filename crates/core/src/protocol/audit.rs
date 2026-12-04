@@ -271,6 +271,11 @@ pub enum ReviewAction {
     UndoneKeep,
     /// The person asked the agent for changes (`review.comment`).
     ChangesAsked,
+    /// The task's coordinator kept a part's changes because the person's
+    /// own words asked for it (ADR 0030); `note` holds those words.
+    CoordinatorKept,
+    /// The same, discarded.
+    CoordinatorDiscarded,
 }
 
 /// The most file paths one review entry keeps.
